@@ -89,7 +89,7 @@ export const products:Product[]=[
  supply("insulated-travel-pouch","TP-01","Vial Travel Case","/assets/yeezy-products/travel-pouch.webp","Black · 9-Slot",24.95,"Zippered case with a mesh pocket and foam insert for six 3 mL vials and three 10 mL vials."),
  supply("sharps-container","SC-01","Sharps Container","/assets/yeezy-products/sharps-container.webp","Black · 1 L",9.95,"Black 1 L sharps container with a translucent split lid and a printed warning label on one side."),
  supply("silicone-vial-caps","VC-01","Silicone Vial Caps","/assets/yeezy-products/silicone-caps.webp","20mm Dust Covers · 10-Pack",6.95,"Black silicone covers that fit over vial tops to keep out dust."),
- supply("portable-peptide-fridge","PF-01","Portable Peptide Fridge","/assets/yeezy-products/portable-fridge.webp","Digital Temp · USB-C Cooler",89.95,"Portable USB-C cooler with a digital temperature display.")
+ supply("portable-peptide-fridge","PF-01","Portable Peptide Fridge","/assets/yeezy-products/portable-fridge.webp","White · 5 L",89.95,"Compact white 5 L fridge with a recessed door latch.")
 ];
 
 export const productGroups:ProductGroup[]=["Products","Supplies"];
