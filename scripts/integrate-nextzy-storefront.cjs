@@ -138,3 +138,5 @@ if(!config.rewrites.some(entry=>entry.source==='/'&&entry.destination==='/index.
 if(!config.rewrites.some(entry=>entry.source==='/cart'&&entry.destination==='/index.html'))throw new Error('Legacy cart route is not folded into the bag checkout.');
 
 console.log(`Yeezy storefront integration verified: ${ids.length} product pages, scaled catalog, scaled text pages without a centered PURE label, icon-only bag, provider-hosted wallets and unified checkout.`);
+
+require('./plain-pages.cjs').build();

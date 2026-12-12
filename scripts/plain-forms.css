@@ -1,0 +1,216 @@
+/* Public account, order and planner screens. Keep dynamic state, keyboard focus
+   and native form controls intact when old page-specific CSS is layered below. */
+/* Zero specificity clears the old themes while allowing storefront element
+   styles (headings, buttons, fields, tables and links) to take precedence. */
+:where(.plain-native) :where(main,dialog) :where(*) {
+  background:transparent; color:inherit; box-shadow:none; text-shadow:none;
+  border-radius:0; border-color:currentColor; letter-spacing:inherit;
+  font-size:inherit; line-height:inherit; font-style:normal; text-transform:inherit;
+}
+:where(.plain-native) :where(main,dialog) :where(p,span,div,label,li,em,small) { font-weight:inherit }
+:where(.plain-native) :where(main,dialog) :where(strong,b,legend,dt,summary,th) { font-weight:700 }
+.plain-native :is(main,dialog) :is(button,a.ap-button) * { color:inherit; background:transparent }
+.plain-native :is(main,dialog) :is(input,textarea,select,button,a.ap-button) { border-radius:0; box-shadow:none }
+.plain-native :is(main,dialog) .ap-button-secondary { background:white; color:black }
+.plain-native main summary { padding-inline:0; gap:8px }
+.plain-native main summary::after { flex:none; font-size:inherit; transform:none }
+.plain-native :is(.nl-capsule,.mx-kicker,.rc-kicker) { display:block; margin-bottom:8px; padding:0; border:0; font-size:13px }
+.plain-native :is(.nl-capsule,.mx-kicker,.mx-card,.nl-partner-rates article,.nl-bulk-benefit,.pss-benefits li)::before,
+.plain-native :is(.mx-card,.nl-partner-rates article,.nl-bulk-benefit,.pss-benefits li)::after { content:none }
+.plain-native :is(.nl-bulk-benefit,.nl-builder-benefit)[data-tier-active=true] strong { text-decoration:underline; text-underline-offset:4px }
+.plain-native main { display:block }
+.plain-native main .ap-container { width:100%; max-width:none; margin-inline:0 }
+.plain-native [hidden], .plain-native dialog:not([open]) { display:none !important }
+.plain-native :is(.pure-auth-visual,.monthly-item-placeholder,.nl-bulk-image,.pure-track-help svg,.spin-save-shortcut,.pure-contact-watermark,.pure-contact-chips,.pure-contact-motto,.pure-contact-kicker,.pure-contact-caption,.account-eyebrow,.confirm-eyebrow) { display:none !important }
+.plain-native :is(.ap-dialog,.pss-plan-drawer,.nl-bulk-sheet) {
+  box-sizing:border-box; max-width:calc(100vw - 24px); max-height:88dvh;
+  overflow:auto; color:black; background:white; border:1px solid; padding:20px;
+}
+.plain-native dialog::backdrop { background:rgb(0 0 0 / 35%) }
+.plain-native :is(.ap-dialog-head,.pss-summary-header,.monthly-summary-heading) {
+  display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+}
+.plain-native :is(.ap-dialog-head,.pss-summary-header,.monthly-summary-heading) h2 { margin:0 }
+.plain-native :is(.native-status,.pure-track-status,.pgc-state,.account-error,.account-message,[role="alert"]):not(:empty) {
+  margin-block:18px; font-weight:700; overflow-wrap:anywhere;
+}
+.plain-native :is(input,textarea,pre,code,[data-gift-code],.transfer-instructions,.interac-instructions) { text-transform:none !important }
+.plain-native :is(.account-form,.ae-form,.dc-fields,.ap-inquiry-form,.pure-track-form,.native-billing,.spin-save-form) {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:18px; margin-block:24px;
+}
+.plain-native :is(.account-form,.ae-form,.dc-fields,.ap-inquiry-form,.pure-track-form,.native-billing,.spin-save-form) > * { margin-block:0 }
+.plain-native :is(.ap-form-row,.ap-form-grid,.ae-fields,.ae-address-grid,.rd-bank-fields,.rd-stat-grid,.monthly-main .fields) {
+  display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));
+}
+.plain-native :is(.ap-form-row,.ae-fields,.ae-address-grid) { align-items:end }
+.plain-native :is(.account-check,.ap-checkbox-label,.pgc-consent,.spin-save-confirm,.monthly-main .check,.payment-option,.dc-method) {
+  display:block; margin-block:10px; line-height:1.6;
+}
+.plain-native main input:is([type="radio"],[type="checkbox"]) {
+  appearance:auto; width:18px; height:18px; min-height:0; margin:0 9px 0 0; padding:0;
+  accent-color:black; vertical-align:middle;
+}
+.plain-native :is(.account-nav-options,.ae-subnav,.ae-actions,.ae-order-actions,.rd-partner-tabs,.confirm-actions,.nl-partner-actions,.pgc-pages) {
+  gap:12px 20px; flex-wrap:wrap; align-items:center; padding:0; margin-block:20px; max-width:100%;
+}
+.plain-native :is(.ae-subnav,.ae-actions,.ae-order-actions,.rd-partner-tabs,.confirm-actions,.nl-partner-actions,.pgc-pages) { display:flex }
+.plain-native :is(.account-nav,.ae-subnav) a[aria-current="page"] { text-decoration:underline; font-weight:700 }
+.plain-native .account-nav { gap:10px 18px; flex-wrap:wrap; margin-block:20px; padding:0 }
+.plain-native .account-nav-options a { padding:4px 0; font-size:14px; white-space:normal; text-align:left }
+.plain-native .ae-panel legend { padding:0; font-size:inherit; font-weight:700 }
+.plain-native .ae-panel .account-muted { margin-bottom:16px }
+@media (min-width:701px) {
+  .plain-native .account-nav { display:flex; align-items:center }
+  .plain-native .account-nav-options > * { flex:none }
+  .plain-native .account-nav-toggle { display:none }
+}
+@media (max-width:700px) {
+  .plain-native .account-nav { display:block }
+  .plain-native .account-nav-toggle { width:100%; justify-content:space-between; padding:10px 14px }
+  .plain-native .account-nav-toggle[aria-expanded=true] + .account-nav-options { display:flex }
+}
+.plain-native :is(.account-shell,.account-card,.native-summary,.interac-panel,.confirm-card,.pure-track-intro,.ae-panel,.rd-partner-dashboard) {
+  display:block; width:100%; min-height:0; max-width:none; padding:0; border:0; text-align:left;
+}
+.plain-native .pure-track-form { width:100%; max-width:none; padding:0; border:0; text-align:left }
+.plain-native .pure-auth-shell:has(.account-form) { max-width:510px; margin-inline:auto }
+.plain-native :is(.account-card,.pure-track-intro,.confirm-card,.pure-track-form,.mx-card,.mx-intro-copy) > :is(h1,p) { text-align:left }
+.plain-native .account-divider { margin-block:16px; text-align:center }
+.plain-native :is(.google-button,.pgc-submit) { width:100%; min-height:44px }
+.plain-native .google-identity-slot { max-width:100%; margin-inline:auto }
+.plain-native :is(.google-button,.google-identity-slot) { margin-top:20px }
+.plain-native :is(.pure-contact-hero,.pure-contact-main,.pure-contact-side,.pure-contact-hero-inner,.pure-contact-form-card) {
+  display:block; min-height:0; padding:0; border:0; margin-bottom:28px;
+}
+.plain-native .pure-contact-outro { display:flex; flex-wrap:wrap; gap:12px 24px; padding:0 }
+.plain-native .pure-contact-links a { padding-block:10px; border:0 }
+.plain-native :is(.ap-form-wide,.ap-form-consent) { grid-column:1 / -1 }
+.plain-native .ap-honeypot { position:absolute; width:1px; height:1px; padding:0; clip-path:inset(50%); overflow:hidden }
+.plain-native :is(.pure-track-help,.nl-partner-step-grid) { display:block; padding:0; margin-block:32px; list-style:none }
+.plain-native :is(.pure-track-help li,.nl-partner-step-grid article,.nl-partner-callout,.pgc-faq,.pgc-account) {
+  display:block; min-height:0; border:0; padding:0; margin-block:28px;
+}
+.plain-native .nl-partner-step-grid article > span:first-child { float:left; margin-right:10px }
+.plain-native :is(.account-disclaimer,.confirm-disclaimer,.monthly-legal,.ap-fine,.pgc-caption) { font-size:13px; line-height:1.6; margin-top:18px }
+.plain-native :is(.dc-layout,.monthly-checkout-layout,.rc-layout,.pgc-layout,.nl-builder-layout,.nl-partner-details) {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:24px; padding:0;
+}
+.plain-native :is(.dc-summary,.dc-section,.monthly-checkout-summary,.rc-panel,.nl-builder-summary) { position:static; padding:0; border:0 }
+.plain-native :is(.dc-cart-item,.monthly-summary-item,.pss-included,.nl-bulk-menu-product-head) { grid-template-columns:minmax(0,1fr) auto }
+.plain-native .pss-selected { grid-template-columns:minmax(0,1fr) auto 44px }
+.plain-native :is(.pss-selected,.pss-included,.monthly-summary-item,.dc-cart-item) { gap:10px; overflow-wrap:anywhere }
+
+/* A gift card's amount is shown by the range and number fields. */
+.plain-native .pgc-aside { display:none }
+.plain-native :is(.pgc-details,.monthly-main,.dc-form) fieldset { min-width:0; margin:0 0 24px; padding:0; border:0 }
+.plain-native :is(.pgc-details,.monthly-main,.dc-form) legend { font-size:inherit; font-weight:700; padding:0; margin-bottom:12px }
+.plain-native .pgc-details label[for]:not(.ap-sr) { margin:16px 0 6px }
+.plain-native .pgc-presets, .plain-native .pgc-mode {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px;
+}
+.plain-native .pgc-mode { grid-template-columns:1fr 1fr }
+.plain-native .pgc-mode label {
+  position:relative; display:grid; place-items:center; min-height:44px;
+  border:1px solid; cursor:pointer; text-align:center; padding:8px; margin:0;
+}
+.plain-native .pgc-mode input { opacity:0; position:absolute }
+.plain-native .pgc-mode label:focus-within { outline:2px solid black; outline-offset:3px }
+.plain-native #pgc-range { width:100%; min-height:28px; padding:0; border:0; margin-top:14px; accent-color:black; appearance:auto }
+
+/* Distinguish a selected amount, plan, filter or strength from its alternatives. */
+.plain-native :is(main,dialog) :is(button[aria-pressed="false"],button[aria-selected="false"],.pgc-mode label:not(:has(input:checked)),.pss-open-slot button) {
+  background:white !important; color:black !important; border:1px solid #777;
+}
+.plain-native :is(main,dialog) :is(button[aria-pressed="true"],button[aria-selected="true"],.pgc-mode label:has(input:checked),.nl-bulk-tier-key [data-tier-active="true"]) {
+  background:black !important; color:white !important; border:1px solid black;
+}
+.plain-native :is(main,dialog) :is(button[aria-pressed],button[aria-selected],.pgc-mode label,.nl-bulk-mobile-bar,.pss-continue) * {
+  color:inherit !important; background:transparent !important;
+}
+.plain-native :is(.nl-bulk-hero,.nl-wide-hero,.pss-hero,.nl-builder-hero,.ap-page-intro,.nl-partner-steps,.mx-intro,.mx-membership-page) {
+  display:block; min-height:0; padding:0; margin:0 0 24px; text-align:left;
+}
+.plain-native .nl-wide-hero::before, .plain-native .nl-wide-hero::after { content:none }
+.plain-native :is(.mx-grid,.mx-card) { display:block; border:0; padding:0; min-height:0; text-align:left; margin-block:30px }
+.plain-native .mx-billing { display:flex; flex-wrap:wrap; gap:8px; border:none; margin:0; padding:0 }
+.plain-native .mx-billing button { min-width:0; min-height:42px; white-space:normal; height:auto }
+.plain-native :is(.mx-price,.mx-price *,.mx-price-period,.nl-bulk-total-units,.nl-bulk-estimate-total strong,.nl-bulk-benefit-rate span,.nl-bulk-net strong,.nl-partner-callout strong) {
+  font-size:inherit !important; font-weight:700; line-height:1.5; letter-spacing:normal;
+}
+.plain-native :is(.mx-price,.mx-choose) { justify-content:start; width:auto; padding:0 }
+.plain-native .mx-choose { min-height:40px; color:black; background:white; border:none; text-decoration:underline }
+.plain-native :is(.nl-bulk-benefits,.nl-partner-rates,.pss-benefits,.nl-builder-benefits,.ap-membership-grid) {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
+  padding:0; margin-block:24px; gap:16px; list-style:none;
+}
+.plain-native :is(.nl-partner-rates article,.pss-benefits li,.nl-bulk-benefit,.nl-bulk-tier-head,.nl-builder-benefit) {
+  display:flex; flex-flow:row wrap; align-items:baseline; gap:4px 12px; min-height:0; height:auto; padding:0; margin:0; border:0;
+}
+.plain-native :is(.nl-bulk-tier-head,.nl-bulk-benefit-copy) { margin:0; width:auto }
+.plain-native :is(.nl-partner-rates article,.pss-benefits li,.nl-bulk-benefit) small { flex-basis:100% }
+.plain-native :is(.nl-partner-rates strong,.nl-partner-step-grid article > span,.pss-benefits strong,.nl-bulk-benefit-rate,.ap-plan-price,.interac-total,#native-total) {
+  font-size:inherit !important; font-weight:700; white-space:normal; letter-spacing:normal;
+}
+
+/* Keep the catalog and order summary usable within the same reading column. */
+.plain-native :is(.nl-bulk-layout,.pss-layout) { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:24px; padding:0 }
+.plain-native :is(.nl-bulk-grid,.pss-grid,.nl-builder-layout .ap-builder-grid) {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr)); gap:28px 20px;
+}
+.plain-native :is(.nl-bulk-product,.pss-card,.nl-builder-product,.pss-card-body,.nl-bulk-product-body) {
+  display:block; min-width:0; padding:0; margin:0; border:0; overflow:visible; height:auto;
+}
+.plain-native .nl-bulk-prices { display:flex; gap:4px 10px; justify-content:end; flex-wrap:wrap; text-align:right }
+.plain-native .nl-bulk-prices :is(strong,del) { white-space:nowrap; flex:none; font-size:14px }
+.plain-native .nl-bulk-sizes button > span:first-child { flex:none; max-width:38% }
+.plain-native .nl-builder-product .ap-product-image { display:block; width:auto; height:auto; aspect-ratio:auto; font-size:13px }
+.plain-native .nl-builder-product .ap-product-image::before { content:attr(aria-label) }
+.plain-native :is(.pss-filters,.nl-bulk-categories,.nl-builder-categories,.nl-builder-product .ap-size-options) { display:flex; gap:8px; flex-wrap:wrap; margin-block:18px }
+.plain-native :is(.pss-sizes,.nl-bulk-sizes) { display:grid; gap:6px; margin-block:12px }
+.plain-native :is(.pss-sizes,.nl-bulk-sizes) button {
+  display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px;
+  width:100%; min-height:44px; white-space:normal; line-height:1.4;
+}
+.plain-native :is(.pss-filters,.nl-bulk-categories,.nl-builder-categories,.pgc-presets) button { font-size:14px; padding:8px; min-height:42px }
+.plain-native :is(.pss-pick,.pss-continue) { width:100%; min-height:44px; white-space:normal }
+.plain-native .nl-bulk-quantity-controls { display:flex; gap:6px; align-items:center; flex-wrap:wrap }
+.plain-native .nl-bulk-quantity-controls :is(input,button) { width:44px; height:44px; min-height:44px; flex:0 0 44px; padding:0; margin:0; text-align:center }
+.plain-native .nl-bulk-quantity-controls .nl-bulk-plus-ten { flex:1 1 54px; min-width:54px }
+.plain-native .nl-bulk-add-label { display:none }
+.plain-native .nl-bulk-short-label { display:inline }
+.plain-native :is(.nl-bulk-faq,.nl-bulk-toolbar,.nl-builder-toolbar) { display:block; padding:0; margin-block:20px }
+.plain-native :is(.nl-bulk-summary,.pss-summary) { min-width:0; top:72px; border:0; margin:0; padding:0; max-height:calc(100dvh - 88px); overflow:auto }
+.plain-native :is(.pss-plan-drawer,.nl-bulk-sheet) :is(.pss-summary,.nl-bulk-summary) { position:static; max-height:none; overflow:visible }
+.plain-native .nl-bulk-totals > div { gap:10px; margin-top:6px; align-items:baseline }
+.plain-native .nl-bulk-totals strong { text-align:right; white-space:normal }
+.plain-native .nl-bulk-totals strong:has(.pure-price-value) { white-space:nowrap; flex:none }
+.plain-native :is(.nl-bulk-menu-product-head,.nl-bulk-menu-controls) { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 12px; margin:8px 0 }
+.plain-native .nl-bulk-rate-badge { padding:0; font-size:13px }
+.plain-native .nl-bulk-menu-line-footer { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px }
+.plain-native .nl-bulk-menu-line-price { grid-column:2; text-align:right }
+.plain-native .nl-bulk-summary-heading { display:flex; flex-wrap:wrap; column-gap:14px; margin-bottom:16px }
+.plain-native .nl-bulk-sheet .nl-bulk-summary-heading { padding-inline-end:48px }
+.plain-native .nl-bulk-sheet .nl-bulk-close { top:12px; right:12px; margin:0 }
+.plain-native #ap-bulk-summary[data-empty=true] [data-action=bulk-checkout],
+.plain-native #ap-bulk-summary[data-empty=false] .nl-bulk-add-products,
+.plain-native .pss-layout .pss-close { display:none }
+.plain-native .pss-plan-drawer .pss-close { display:inline-flex; margin:0 }
+.plain-native :is(.pss-remove,.pss-close,.nl-bulk-close) { width:40px; height:40px; padding:0 }
+.plain-native :is(.nl-bulk-mobile-bar,.pss-mobile-bar) { max-width:100%; white-space:normal; border-top:1px solid }
+.plain-native .pss-mobile-bar { grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); gap:10px; background:white !important }
+.plain-native .pss-mobile-bar :is(a,button) { font-size:13px; min-height:44px; height:auto; min-width:0; line-height:1.35; white-space:normal; padding:6px; flex-wrap:wrap }
+.plain-native :is(.spin-save-disc,.spin-save-disc strong) { border-radius:50% !important }
+@media (min-width:801px) {
+  .plain-native .pss-layout { grid-template-columns:minmax(0,1fr) minmax(0,310px) }
+}
+@media (min-width:1051px) {
+  .plain-native .nl-bulk-layout { grid-template-columns:minmax(0,1fr) minmax(0,310px) }
+  .plain-native .nl-bulk-mobile-bar { display:none }
+}
+@media (max-width:800px) {
+  .plain-native .pss-layout .pss-summary { position:static; max-height:none; overflow:visible }
+  .plain-native:has(.pss-mobile-bar) .plain-footer { padding-bottom:calc(104px + env(safe-area-inset-bottom)) }
+}
+@media (max-width:1050px) {
+  .plain-native:has(.nl-bulk-mobile-bar) .plain-footer { padding-bottom:calc(84px + env(safe-area-inset-bottom)) }
+}
