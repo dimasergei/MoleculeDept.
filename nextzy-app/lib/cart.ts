@@ -19,7 +19,8 @@ const MAX_QTY=100;
 const previousSupplySizes:Record<string,string>={
  "vial-organizer":"Clear Plastic · 12-Slot",
  "insulated-travel-pouch":"Thermal Case + Gel Pack",
- "sharps-container":"1-Quart Biohazard Lock"
+ "sharps-container":"1-Quart Biohazard Lock",
+ "portable-peptide-fridge":"Digital Temp · USB-C Cooler"
 };
 
 function asRecord(value:unknown):Record<string,unknown>|null{
