@@ -1,0 +1,34 @@
+/* Server-side product and report search also works without scripts. */
+#pure-query-main .pc-filters {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,236px),1fr));
+  gap:18px 16px;
+  align-items:end;
+  margin-block:24px;
+}
+#pure-query-main .pc-filters label { display:grid; gap:5px; min-width:0 }
+#pure-query-main .pc-filters label:has([data-display-currency]) { display:block }
+#pure-query-main .pc-filters :is(input,select):not([type="hidden"]) { width:100%; min-width:0 }
+#pure-query-main :is(.pc-form-actions,.pc-card-actions,.pc-pager,.pc-compare) {
+  display:flex; align-items:center; flex-wrap:wrap; gap:12px;
+}
+#pure-query-main .pc-card-actions { margin-top:12px }
+#pure-query-main .pc-pager { margin-block:24px; gap:6px }
+#pure-query-main .pc-pager a { display:grid; place-items:center; min-width:44px; min-height:44px }
+#pure-query-main .pc-pager [aria-current="page"] { text-decoration:none; font-weight:700 }
+#pure-query-main .pc-card .product-image { display:none }
+#pure-query-main :is(.pc-grid,.pc-table-scroll) { margin-top:24px }
+/* Six columns are too narrow even at the content column's maximum width. */
+#pure-query-main .pc-reports { display:block; min-width:0; border-spacing:0 }
+#pure-query-main .pc-reports thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+#pure-query-main .pc-reports :is(tbody,tr,th,td) { display:block; padding:0; border:0; overflow-wrap:anywhere }
+#pure-query-main .pc-reports tr + tr { margin-top:32px }
+#pure-query-main .pc-reports td { margin-top:8px }
+#pure-query-main .pc-reports td::before { content:attr(data-label) ' '; font-weight:700 }
+#pure-query-main .pc-reports td > a { display:inline-block }
+#pure-query-main .pc-reports small { display:block }
+@media (min-width:640px) {
+  #pure-query-main .pc-reports td { padding-left:16ch }
+  #pure-query-main .pc-reports td::before { float:left; margin-left:-16ch }
+  #pure-query-main .pc-reports th small { display:inline; margin-left:1ch }
+}

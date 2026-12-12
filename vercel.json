@@ -1816,6 +1816,10 @@
       "destination": "/api/customer-config?instagram=callback"
     },
     {
+      "source": "/data-privacy-request",
+      "destination": "/privacy-choices/index.html"
+    },
+    {
       "source": "/shop/browse",
       "destination": "/api/customer-config?catalog_view=shop"
     },

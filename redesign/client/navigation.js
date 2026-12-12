@@ -1,14 +1,16 @@
 (() => {
   'use strict';
   const header = document.querySelector('[data-pure-site-header]');
-  if (!header) return;
+  // Standalone search and query indexing also run on the compact text layout.
+  let indexRequest;
+  if (header) connectHeader();
+  function connectHeader() {
   const nav = document.getElementById('pure-site-nav');
   const menuToggle = header.querySelector('.pure-site-menu-toggle');
   const search = document.getElementById('pure-site-search');
   const searchToggle = header.querySelector('[data-pure-search-toggle]');
   const query = document.getElementById('pure-site-query');
   const results = document.getElementById('pure-site-search-results');
-  let indexRequest;
   let searchRevision = 0;
   let menuCloseTimer;
   const desktopMenu = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1100px) and (hover: hover)') : null;
@@ -128,6 +130,29 @@
     if (!search.hidden) { event.preventDefault();setSearch(false,true); }
     else { const button=header.querySelector('.pure-site-sub-toggle[aria-expanded="true"]'); if(button){event.preventDefault();closeSubmenus();button.focus();} }
   });
+  async function showResults() {
+    const revision=++searchRevision; const term=query.value.trim();
+    results.textContent='Searching…';
+    try {
+      const rows=rank(await loadIndex(),term);if(revision!==searchRevision)return;
+      results.replaceChildren(...rows.slice(0,7).map(resultItem));
+      if(!rows.length)results.textContent='No matches. Try a compound name, “COA” or “calculator”.';
+      else if(rows.length>7){const a=document.createElement('a');a.href='/search?q='+encodeURIComponent(term);a.className='pure-site-search-all';a.textContent='View all '+rows.length+' results';results.append(a);}
+    } catch { if(revision===searchRevision)results.textContent='Search is temporarily unavailable. Browse products or the research library from the menu.'; }
+  }
+  query.addEventListener('input',showResults);
+
+  function updateCart() {
+    try {
+      const rows=window.AltaStore?.cart || JSON.parse(localStorage.getItem('pp-cart')||'[]');
+      const count=Array.isArray(rows)?rows.reduce((sum,row)=>sum+(Number.isInteger(row.qty)&&row.qty>0?row.qty:0),0):0;
+      const badge=document.getElementById('cart-count');if(badge)badge.textContent=String(count);
+      header.querySelector('.pure-site-cart')?.setAttribute('aria-label','Your shopping cart, '+count+(count===1?' item':' items'));
+    } catch { /* Browsing remains available when storage is disabled. */ }
+  }
+  updateCart();window.addEventListener('alta:cart',updateCart);window.addEventListener('storage',updateCart);window.addEventListener('pageshow',updateCart);
+  }
+
   // Treat compound identifiers with and without a hyphen alike. Keep '+' in NAD+
   // and keep word boundaries so a search can match multiple fields.
   const normalize = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
@@ -160,28 +185,6 @@
     const type=document.createElement('span');type.textContent=row.type;
     a.append(title,type);return a;
   }
-  async function showResults() {
-    const revision=++searchRevision; const term=query.value.trim();
-    results.textContent='Searching…';
-    try {
-      const rows=rank(await loadIndex(),term);if(revision!==searchRevision)return;
-      results.replaceChildren(...rows.slice(0,7).map(resultItem));
-      if(!rows.length)results.textContent='No matches. Try a compound name, “COA” or “calculator”.';
-      else if(rows.length>7){const a=document.createElement('a');a.href='/search?q='+encodeURIComponent(term);a.className='pure-site-search-all';a.textContent='View all '+rows.length+' results';results.append(a);}
-    } catch { if(revision===searchRevision)results.textContent='Search is temporarily unavailable. Browse products or the research library from the menu.'; }
-  }
-  query.addEventListener('input',showResults);
-
-  function updateCart() {
-    try {
-      const rows=window.AltaStore?.cart || JSON.parse(localStorage.getItem('pp-cart')||'[]');
-      const count=Array.isArray(rows)?rows.reduce((sum,row)=>sum+(Number.isInteger(row.qty)&&row.qty>0?row.qty:0),0):0;
-      const badge=document.getElementById('cart-count');if(badge)badge.textContent=String(count);
-      header.querySelector('.pure-site-cart')?.setAttribute('aria-label','Your shopping cart, '+count+(count===1?' item':' items'));
-    } catch { /* Browsing remains available when storage is disabled. */ }
-  }
-  updateCart();window.addEventListener('alta:cart',updateCart);window.addEventListener('storage',updateCart);window.addEventListener('pageshow',updateCart);
-
   const fullSearch=document.querySelector('[data-pure-full-search]');
   if(fullSearch) {
     const input=fullSearch.querySelector('input[name="q"]');input.value=new URLSearchParams(location.search).get('q')||'';
