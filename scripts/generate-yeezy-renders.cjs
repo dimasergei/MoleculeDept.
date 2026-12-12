@@ -106,11 +106,10 @@ async function printVial(vial, mask, rear, fill) {
   return encode(source(rear ? vial.back : vial.front).composite(layers));
 }
 
-// Only these two supplies still come from the original multi-product sheets.
+// Only the alcohol pads still come from the original multi-product sheets.
 // Each crop is [source, left, top, side]. All other accessories have paired files.
 const sheetPhotos = {
-  'alcohol-pads': [['accessories.webp', 682, 68, 504], ['backs-1.webp', 1]],
-  'portable-fridge': [['supplies.webp', 823, 835, 409], ['backs-2.webp', 2]]
+  'alcohol-pads': [['accessories.webp', 682, 68, 504], ['backs-1.webp', 1]]
 };
 
 const encode = image => image.webp({quality: 95, effort: 5, smartSubsample: true}).toBuffer();
