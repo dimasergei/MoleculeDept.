@@ -9,11 +9,12 @@
   const suggested = m => /qwen3\.5-abliterated:4b$/i.test(m.id);
   function valid(m) {
     // A model ID is also copied into a Terminal command. Allow only literal,
-    // explicitly tagged local names and HTTPS links to the official registry.
+    // explicitly tagged local names and the corresponding registry page.
     return typeof m?.id === 'string' && m.id.length <= 200 &&
-      /^(?:[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9_.-]*:[a-z0-9][a-z0-9_.-]*$/i.test(m.id) &&
+      /^(?:(?:[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9_.-]*:[a-z0-9][a-z0-9_.-]*|hf\.co\/[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_.-]*:Q4_K_M)$/i.test(m.id) &&
       !/\.\.|cloud|remote/i.test(m.id) && typeof m.name === 'string' && m.name.trim() &&
-      typeof m.source === 'string' && /^https:\/\/ollama\.com\/[a-z0-9][a-z0-9_./:-]*$/i.test(m.source) && !m.source.includes('..') &&
+      m.source === (m.id.startsWith('hf.co/') ? 'https://huggingface.co/' + m.id.slice(6).split(':')[0]
+        : 'https://ollama.com/' + (m.id.includes('/') ? '' : 'library/') + m.id) &&
       typeof m.digest === 'string' && /^[a-f0-9]{64}$/.test(m.digest) && Number.isSafeInteger(m.bytes) && m.bytes > 0;
   }
   function node(tag, cls, text) {
@@ -117,9 +118,9 @@
         const score = m => ready(m) ? 2 : suggested(m) ? 1 : 0;
         matches.sort((a,b) => (order === 'suggested' ? score(b) - score(a) : 0) ||
           (order === 'name' ? 0 : a.bytes - b.bytes) || a.name.localeCompare(b.name));
-        count.textContent = matches.length ? matches.length + (matches.length === 1 ? ' model' : ' models') + ' · Download sizes' : 'No matching local models.';
+        count.textContent = matches.length ? matches.length + (matches.length === 1 ? ' build' : ' builds') + ' · Download sizes' : 'No matching local models.';
         list.replaceChildren(); list.scrollTop = 0;
-        for (const m of matches) {
+        function modelRow(m) {
           const option = button('', () => {
             if (disposed || pending) return;
             selected = m; notice.textContent = ''; display();
@@ -130,8 +131,21 @@
           const label = ready(m) ? 'Ready' : installed?.has(m.id.toLowerCase()) ? 'Version differs' : suggested(m) ? 'Suggested' : '';
           option.append(heading, node('code', 'st-model-id', m.id));
           if (label) option.append(node('span', 'st-provider-chip', label));
-          list.append(option);
+          return option;
         }
+        // Search the whole inventory but only create visible batches of controls.
+        let index = 0;
+        const more = button('Show more builds', renderNext, 'st-button st-local-more');
+        function renderNext() {
+          const restore = document.activeElement === more;
+          more.remove();
+          const batch = matches.slice(index, index + 48).map(modelRow);
+          list.append(...batch);
+          index += batch.length;
+          if (index < matches.length) list.append(more);
+          if (restore) batch[0]?.focus({ preventScroll: true });
+        }
+        renderNext();
       };
       search.oninput = sort.onchange = results; results();
     }
