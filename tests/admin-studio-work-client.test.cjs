@@ -445,6 +445,48 @@ test('OpenAI filter shows paid models without authorizing a run or changing rout
   await h.send('Hello.');
   assert.deepEqual(calls(api,'run_start')[0].body.routing,{mode:'fixed_paid',model_id:'openai/gpt-6-luna',allow_paid:true});
 });
+test('Venice credit denial keeps free and paid models visible, and Refresh rechecks access without changing the route', async t => {
+  const api = fixture(), fetch = api.fetch;
+  const denied = { id: 'venice', configured: true, connected: false, error: { code: 'PROVIDER_ACCESS', message: 'Venice API credits or inference access are required.' } };
+  const openai = { id: 'openai', configured: true, connected: true };
+  api.providers = [denied, openai];
+  let providers = api.providers;
+  api.fetch = async (input, options) => {
+    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'models')
+      return Response.json({ models: api.models, configured: true, providers });
+    return fetch(input, options);
+  };
+  const h = await harness(t, api);
+  h.openModels();
+  const option = id => h.doc.querySelector('[data-model="' + id + '"]');
+  const refresh = async venice => { providers = [venice, openai]; h.click('Refresh'); await settle(); };
+  for (const model of models) {
+    assert.equal(option(model.id).disabled, true);
+    assert.match(option(model.id).textContent, /API credits required/);
+    option(model.id).click();
+  }
+  assert.equal(option(chatRouting.model_id).disabled, false);
+  const filter = h.$('dialog-content').querySelector('select');
+  filter.value = 'venice'; filter.dispatchEvent(new h.window.Event('change'));
+  assert.equal(option(chatRouting.model_id), null);
+  assert.equal(option(workRouting.model_id).disabled, true);
+  await refresh({ id: 'venice', configured: true, connected: true });
+  assert.equal(option(workRouting.model_id).disabled, false);
+  assert.doesNotMatch(option(workRouting.model_id).textContent, /API credits required/);
+  await refresh({ ...denied, error: { code: 'PROVIDER_TIMEOUT', retryable: true } });
+  assert.equal(option(workRouting.model_id).disabled, true);
+  assert.match(option(workRouting.model_id).textContent, /Temporarily unavailable/);
+  assert.doesNotMatch(option(workRouting.model_id).textContent, /credits/);
+  await refresh(denied);
+  assert.equal(option('test/free').disabled, true);
+  assert.match(option(workRouting.model_id).textContent, /API credits required/);
+  assert.equal(calls(api, 'thread_save').length, 0);
+  assert.equal(calls(api, 'run_start').length, 0);
+  h.$('dialog-close').click();
+  await h.send('Use the original Chat provider.');
+  assert.deepEqual(calls(api, 'run_start')[0].body.routing, chatRouting);
+});
+
 test('a late Venice catalogue updates an open picker without approving credit use', async t => {
   const api = fixture(), fetch = api.fetch; api.models = [models[1]]; let release;
   api.fetch = async (input, options) => {

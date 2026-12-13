@@ -77,18 +77,6 @@ test('execution catalog blocks denied Venice inference while visibility catalog 
   assert.equal(modelCalls, 2);
 });
 
-test('Studio picker disables every unavailable provider model and execution requires runnable providers', () => {
-  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
-  const client = fs.readFileSync(path.join(root, 'admin-studio.js'), 'utf8');
-  const agent = fs.readFileSync(path.join(root, 'lib/studio-agent.js'), 'utf8');
-  assert.ok(client.includes("const runnable = connected && providerReady(providerId);"));
-  assert.ok(client.includes("option.disabled = busy || !runnable;"));
-  assert.ok(client.includes("API credits required"));
-  assert.ok(client.includes("if (locked() || !runnable) return;"));
-  assert.ok(agent.includes("catalogProvider: catalogScope, requireRunnable: true"));
-});
-
-
 test('dual-provider picker keeps unavailable Venice visible while routing returns only connected models', async () => {
   const deps = {
     env: { VENICE_API_KEY: 'synthetic-venice-key', OPENAI_API_KEY: 'synthetic-openai-key' },

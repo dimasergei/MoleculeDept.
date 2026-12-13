@@ -67,6 +67,10 @@ function stream({ content = '', calls = [], reasoning, usage = { prompt_tokens: 
 async function fetchImpl(input, options = {}) {
   const url = new URL(input); assert.equal(url.origin, 'https://api.venice.ai');
   assert.equal(options.headers.Authorization, 'Bearer ' + env.VENICE_API_KEY); fetches.push(url.pathname);
+  if (url.pathname === '/api/v1/api_keys/rate_limits') {
+    assert.equal(options.method, 'GET');
+    return Response.json(venice.limits());
+  }
   if (url.pathname === '/api/v1/models') return new Response(JSON.stringify({ data: models.map(venice.model) }), { headers: { 'content-type': 'application/json' } });
   assert.equal(url.pathname, '/api/v1/chat/completions'); const payload = JSON.parse(options.body); posts.push(payload); return generation(payload, options);
 }
@@ -219,12 +223,26 @@ test('model tool snapshots and their durable fingerprint stay consistent across 
   assert.equal(posts[1].tools[0].function.parameters.properties.query.maxLength, 1000);
 });
 
+test('a denied Venice account stops Work before generation or a paid reservation', async () => {
+  models = [model('fixture/paid', { prompt: '0.000001', completion: '0.000002' })];
+  for (const routing of [{ mode: 'fixed_paid', model_id: models[0].id }, { mode: 'auto_paid', provider_scope: 'venice' }]) {
+    const { run } = await start({ p_routing: provider.normalizeRouting({ ...routing, allow_paid: true, budget_usd: 1 }) });
+    const result = await slice(run, { fetchImpl: (url, init) => new URL(url).pathname === '/api/v1/api_keys/rate_limits'
+      ? Response.json(venice.limits({ accessPermitted: false })) : fetchImpl(url, init) });
+    assert.equal(result.run.status, 'failed');
+    assert.equal(result.run.model_calls, 0);
+    assert.equal((await steps(run.id)).filter(step => step.kind === 'model').length, 0);
+    assert.equal(posts.length, 0);
+  }
+});
+
 test('one fresh catalogue serves successive tool turns and model timings are recorded', async () => {
   generation = async () => posts.length < 3 ? stream({ calls: [callTool('fixture_read', { query: 'record ' + posts.length }, 'turn_' + posts.length)] }) : stream({ content: 'Finished after two records.' });
   const { run } = await start();
   assert.equal((await slice(run)).run.status, 'completed');
   assert.equal(posts.length, 3); assert.equal(toolCalls.length, 2);
   assert.equal(fetches.filter(value => value === '/api/v1/models').length, 1);
+  assert.equal(fetches.filter(value => value === '/api/v1/api_keys/rate_limits').length, 1);
   for (const step of (await steps(run.id)).filter(row => row.kind === 'model')) {
     assert.ok(Number.isFinite(step.result.timing.duration_ms));
     assert.ok(Number.isFinite(step.result.timing.setup_ms));
