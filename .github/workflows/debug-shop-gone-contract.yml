@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - uses: actions/setup-node@1e60f620b9541d1fbe2b1b98d4c3f60bca8c457a
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
