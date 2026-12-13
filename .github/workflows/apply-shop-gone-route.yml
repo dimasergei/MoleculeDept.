@@ -1,0 +1,33 @@
+name: Apply shop gone route
+
+on:
+  push:
+    branches:
+      - seo/search-discovery-2026-12-13
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-shop-gone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - run: node scripts/normalize-vercel-search-routes.cjs
+      - name: Commit normalized route table
+        run: |
+          if git diff --quiet -- vercel.json; then
+            echo "vercel.json already satisfies the route contract."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vercel.json
+          git commit -m "Restore the retired shop 410 route"
+          git push origin HEAD:${GITHUB_REF_NAME}
