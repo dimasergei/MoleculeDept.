@@ -475,6 +475,33 @@ test('Standard filters the Free picker and preserves that selection through the 
   assert.equal(calls(api,'run_start').length,0);
 });
 
+test('Standard suggests three independent hosts and leaves access checks and explicit selection intact', async t => {
+  const { api, model } = freeCatalogFixture();
+  const row = (host, slug, fields = {}) => ({ ...model, id:'free/'+host+'/'+slug, provider_id:host,
+    provider:host, name:slug, standard:true, supported_parameters:[], ...fields });
+  const picks = [row('kilo','nvidia/nemotron-3.5-lightning:free'),row('malibu','qwen3-8b'),row('kyrune','kyrune-mini-1.0-free')];
+  const restricted = row('electronhub','example:free'), limited = row('abusegpt','example',{standard:false});
+  const other = row('kilo','other:free');
+  api.models.push(restricted,limited,other,picks[2],picks[1],picks[0]);
+  const h = await harness(t,api);
+  h.openModels(); filterModels(h,'free');
+  for (const target of [restricted,limited]) {
+    assert.match(catalogOption(h,target).textContent,/Access unverified/);
+    assert.doesNotMatch(catalogOption(h,target).textContent,/Ready|Suggested/);
+  }
+  h.click('Standard');
+  const rows = () => [...h.doc.querySelectorAll('.st-model-option')].map(b=>b.dataset.model);
+  assert.deepEqual(rows(), [...picks,other,restricted].map(m=>m.id));
+  for (const target of picks) assert.match(catalogOption(h,target).textContent,/Suggested/);
+  Object.assign(picks[0], { available:false, availability_label:'No capacity' });
+  h.click('Refresh'); await settle();
+  assert.equal(rows().at(-1),picks[0].id);
+  assert.equal(catalogOption(h,picks[0]).disabled,true);
+  assert.match(catalogOption(h,picks[0]).textContent,/No capacity/);
+  assert.doesNotMatch(catalogOption(h,picks[0]).textContent,/Suggested/);
+  assert.equal(calls(api,'run_start').length,0);
+});
+
 test('Free counts selectable routes, separates mirrors and keeps account setup within reach', async t => {
   const { api, model } = freeCatalogFixture();
   const entry = id => ({...model, id:'free/'+id+'/test', provider_id:id, provider:id});

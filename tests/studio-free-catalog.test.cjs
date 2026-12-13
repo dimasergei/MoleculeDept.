@@ -61,6 +61,17 @@ test('Free catalog separates keyless endpoints, zero prices and ephemeral worker
   assert.equal(spec.key,'0000000000');
   assert.equal(spec.maxOutput,512);
 });
+test('Crow cost conflicts stay blocked even on a zero-price refresh or direct request',async()=>{
+  const deps=fixture({STUDIO_FREE_CROWLLM_API_KEY:'test-key'});
+  const suspect='gpt-oss-120b-uncensored:free', id='free/crowllm/'+suspect;
+  deps.inventories['https://crowllm.com/api/pricing']=[{...crow,model_name:suspect},crow];
+  const rows=await list(deps);
+  assert.equal(rows.find(m=>m.id===id).available,false);
+  assert.match(rows.find(m=>m.id===id).availability_label,/conflicting cost/);
+  assert.equal(rows.find(m=>m.id==='free/crowllm/'+crow.model_name).available,true);
+  await assert.rejects(resolveForRun(id,deps),{code:'MODEL_UNAVAILABLE'});
+  assert.ok(deps.calls.every(([,options])=>options.method==='GET'));
+});
 test('Crow rechecks price and group on every run and never calls a paid alias',async()=>{
   const deps=fixture({STUDIO_FREE_CROWLLM_API_KEY:'secret-crow'}),id='free/crowllm/'+crow.model_name;
   const row=await modelForRun(id,deps);
