@@ -263,6 +263,8 @@ test('malformed registry entries and unexpected credentials stop before network 
   for (const changes of [
     { providerId: 'kitani' }, { upstream: 'unlisted' }, { key: 'secret\nheader' },
     { endpoint: 'http://api.inferway.ai/v1/chat/completions' },
+    { endpoint: 'https://api.electronhub.ai/v1/chat/completions' },
+    { endpoint: 'https://kyrune.com/api/v1/chat/completions' },
     { endpoint: 'https://api.inferway.ai@other.example/v1/chat/completions' },
     { endpoint: 'https://api.inferway.ai/v1/chat/completions?redirect=outside' }
   ]) {
@@ -284,4 +286,28 @@ test('streaming refusal and network failures stay local to the chosen free provi
   await assert.rejects(f.run(), e => e.code === 'FREE_CAPACITY_UNAVAILABLE' && !e.message.includes('private server detail'));
   assert.equal(f.posts.length, 5);
   assert.ok(f.posts.every(row => row.url === keyed.endpoint));
+});
+
+test('ABUSEGPT reserves 1,024 output tokens separately and limits input before a non-streamed request', async () => {
+  const posts = [];
+  const deps = {env:{STUDIO_FREE_ABUSEGPT_API_KEY:'fixture-abusegpt'},fetchImpl:async (url, options) => {
+    posts.push({url, ...options});
+    return answer('OK');
+  }};
+  const model_id = 'free/abusegpt/qwen3.8-27b-free-uncensored';
+  const model = await catalog.modelForRun(model_id, deps);
+  const selected = provider.selectRoute({models:[model], routing:{mode:'fixed_free', model_id}});
+  assert.equal(model.context_length, 28500 + 1024);
+  assert.equal(selected.max_tokens, 1024);
+  const atLimit = [{role:'user',content:'x'.repeat(2 * 28500 - 66)}];
+  assert.equal(provider.estimateContextTokens(atLimit, [], 0), 28500);
+  await free.streamTurn({route:selected, messages:atLimit}, deps);
+  assert.equal(posts[0].url, 'https://api.abusegpt.net/v1/chat/completions');
+  const body = JSON.parse(posts[0].body);
+  assert.equal(body.max_tokens, 1024);
+  assert.equal(body.stream, false);
+  assert.equal(body.stream_options, undefined);
+  atLimit[0].content += 'x';
+  await assert.rejects(free.streamTurn({route:selected, messages:atLimit}, deps), {code:'CONTEXT_TOO_LARGE'});
+  assert.equal(posts.length, 1);
 });

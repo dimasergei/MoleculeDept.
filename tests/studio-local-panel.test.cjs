@@ -37,11 +37,19 @@ test('every published local build has a unique pinned manifest and a usable mode
   assert.equal(new Set(rows.map(r => r.digest)).size, rows.length);
   for (const row of rows) {
     assert.ok(row.bytes > 0 && row.bytes <= 8e9);
-    assert.equal(row.source, 'https://ollama.com/' + (row.id.includes('/') ? '' : 'library/') + row.id);
+    assert.equal(row.source, row.id.startsWith('hf.co/') ? 'https://huggingface.co/' + row.id.slice(6).split(':')[0]
+      : 'https://ollama.com/' + (row.id.includes('/') ? '' : 'library/') + row.id);
   }
-  const { window, calls, $ } = setup(t, {}, rows);
+  const { window, calls, $, fill } = setup(t, {}, rows);
+  assert.equal(window.document.querySelectorAll('.st-model-option').length, Math.min(48, rows.length));
+  for (let shown = 48; shown < rows.length; shown += 48) $('.st-local-more').click();
   assert.equal(window.document.querySelectorAll('.st-model-option').length, rows.length);
   assert.equal($('.st-model-id').textContent, qwen.id);
+  const hf = rows.find(r => r.id.startsWith('hf.co/'));
+  fill($('input'), hf.id);
+  $('.st-model-option').click();
+  assert.equal($('a').href, hf.source);
+  assert.ok($('.st-local').textContent.includes('ollama pull ' + hf.id));
   assert.equal(calls.length, 0);
 });
 

@@ -6,7 +6,7 @@
   const origin = 'http://127.0.0.1:11435';
   const digestOK = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
   const idOK = id => typeof id === 'string' && id.length <= 200 &&
-    /^(?:[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9_.-]*:[a-z0-9][a-z0-9_.-]*$/i.test(id) &&
+    /^(?:(?:[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9_.-]*:[a-z0-9][a-z0-9_.-]*|hf\.co\/[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_.-]*:Q4_K_M)$/i.test(id) &&
     !/\.\.|cloud|remote/i.test(id);
   const remote = row => Boolean(row?.remote_host || row?.remote_model || row?.cloud || row?.remote || row?.signin_url);
   const fail = message => { throw new Error(message); };

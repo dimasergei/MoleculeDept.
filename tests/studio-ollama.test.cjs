@@ -31,7 +31,8 @@ function setup({ status = { cloud: { disabled: true } }, rows = [local], reply, 
 test('local lookup returns only unambiguous installed manifests, with no background traffic', async () => {
   const alias = 'demo:latest';
   const { api, requests } = setup({ rows: [
-    local, ...['test-cloud:latest', 'provider/model:remote', 'abc:cloud', 'host:1234/test:latest', 'x/../y:latest']
+    local, ...['test-cloud:latest', 'provider/model:remote', 'abc:cloud', 'host:1234/test:latest', 'x/../y:latest',
+      'untrusted.test/author/repo:Q4_K_M', 'hf.co/author/repo:remote', 'hf.co/author/repo:Q4_K_M;echo', 'hf.co/author/repo:latest']
       .map(name => ({ ...local, name, model: name })),
     { ...local, name: alias, model: alias }, { ...local, name: alias, model: alias },
     { ...local, name: 'a:b', model: 'a:b', remote_host: 'https://example.test' },

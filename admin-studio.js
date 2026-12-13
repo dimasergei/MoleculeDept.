@@ -721,7 +721,7 @@
     const freeRank = model => {
       if (!modelRunnable(model)) return 5;
       if (model.provider_id === 'apisfreellm') return 0;
-      if (['aiapifreekey', 'freeapillm', 'freekeyaiapi'].includes(model.provider_id)) return 4;
+      if (model.free_limit?.startsWith('Alternate endpoint')) return 4;
       if (model.provider_id === 'aihorde') return 3;
       if (model.provider_id?.startsWith('hf')) return 2;
       return 1;
@@ -991,7 +991,7 @@
         // contacted until the owner chooses Connect Ollama there.
         const models = window.PureStudioLocalModels;
         if (models?.length && window.PureStudioLocal && window.PureStudioOllama) {
-          const local = button('On this Mac · ' + models.length + ' models', 'st-button st-local-open', () => {
+          const local = button('On this Mac · ' + models.length + ' builds', 'st-button st-local-open', () => {
             if (locked() || !allowed()) return;
             const content = openDialog('On this Mac', $('model-open'));
             dialogCleanup = window.PureStudioLocal.open({ content, models, back });

@@ -461,7 +461,7 @@ const catalogOption = (h, model) => h.doc.querySelector('[data-model="' + model.
 test('Free counts selectable routes, separates mirrors and keeps account setup within reach', async t => {
   const { api, model } = freeCatalogFixture();
   const entry = id => ({...model, id:'free/'+id+'/test', provider_id:id, provider:id});
-  api.models.push(entry('freeapillm'), entry('apisfreellm'), entry('aihorde'));
+  api.models.push({ ...entry('freeapillm'), free_limit:'Alternate endpoint · shared limits' }, entry('apisfreellm'), entry('aihorde'));
   for (const id of ['first','second','third']) api.models.push({ ...entry(id), available:false, key_required:true });
   const h = await harness(t, api);
   h.openModels(); filterModels(h, 'free');

@@ -8,11 +8,25 @@ const provider = require('../lib/studio-provider');
 const horde = { id: 'koboldcpp/Test-7B-abliterated', owned_by:'aihorde', x_horde:{workers:1}, context_length:8192, top_provider:{max_completion_tokens:512} };
 const mac = { id:'glm-5.3-flash-uncensored', owned_by:'macprovider', provider_count:1, available:true };
 const crow = { model_name:'example-uncensored:free', model_ratio:0, model_price:0, enable_groups:['free'], supported_endpoint_types:['openai'] };
+const kyruneUrl = 'https://kyrune.com/api/v1/models';
+const electronUrl = 'https://api.electronhub.ai/v1/models';
+const jollyUrl = 'https://jolly4927-obsidian.hf.space/v1/models';
+const jolly = {id:'qwen35-4b-uncensored',object:'model',owned_by:'jolly'};
+const kyrune = ['gemma-4-31b-sdft-heretic-rp', 'glm-5.3-flash-uncensored', 'glm-4.6-derestricted']
+  .map(id => ({ id, object: 'model', owned_by: 'kammii', created: 1700000000 }));
+const electron = ['gemma-4-26b-a4b-uncensored:free', 'venice-uncensored-1.2:free', 'venice-uncensored-role-play:free', 'deepseek-v4.1-flash-uncensored:free']
+  .map(id => {
+    const pricing = { type: 'per_request', coefficient: id.startsWith('deepseek') ? 2 : 1 };
+    const owned_by = id.startsWith('deepseek') ? 'deepseekai' : id.startsWith('venice') ? 'mistralai' : 'google';
+    return { id, object: 'model', owned_by, pricing, context_length: 40000, premium_model: false, ultimate_model: false,
+      endpoints: ['/v1/chat/completions'], providers: [{ id: owned_by, pricing }] };
+  });
 function fixture(env = {}) {
   const inventories = {
     'https://oai.aihorde.net/v1/models':[horde],
     'https://api.malibu.tech/v1/models':[mac],
-    'https://crowllm.com/api/pricing':[crow]
+    'https://crowllm.com/api/pricing':[crow],
+    [kyruneUrl]: kyrune, [electronUrl]: electron, [jollyUrl]: [jolly]
   };
   const calls = [];
   const fetchImpl = async (url, options) => {
@@ -28,7 +42,7 @@ test('Free catalog separates keyless endpoints, zero prices and ephemeral worker
   assert.equal(new Set(rows.map(r=>r.id)).size, rows.length);
   const publicIds = ['apisfreellm', 'aiapifreekey', 'freeapillm', 'freekeyaiapi', ...Object.keys(require('../lib/studio-free-spaces')), 'hfspace', 'aihorde'];
   assert.deepEqual([...new Set(rows.filter(r=>r.available).map(r=>r.provider_id))],publicIds);
-  assert.equal(new Set(rows.filter(r=>r.key_required).map(r=>r.provider_id)).size,6);
+  assert.equal(new Set(rows.filter(r=>r.key_required).map(r=>r.provider_id)).size,8);
   for(const row of rows) {
     assert.ok(row.id.startsWith('free/'+row.provider_id+'/'));
     assert.equal(row.free,true);
@@ -37,7 +51,7 @@ test('Free catalog separates keyless endpoints, zero prices and ephemeral worker
     assert.deepEqual(row.architecture.input_modalities,['text']);
   }
   assert.doesNotMatch(JSON.stringify(rows),/private-|paid-possible|chat\/completions|0000000000/);
-  assert.equal(deps.calls.length,3);
+  assert.equal(deps.calls.length,6);
   for(const [,opts] of deps.calls) {
     assert.equal(opts.method,'GET'); assert.equal(opts.redirect,'error'); assert.deepEqual(opts.headers,{Accept:'application/json'});
   }
@@ -96,6 +110,10 @@ test('all new public routes resolve and deliver a response through the fixed-fre
       assert.equal(opts.redirect,'error');
       assert.equal(opts.headers.Authorization,undefined);
       assert.doesNotMatch(JSON.stringify(opts),/paid-private/);
+      if (row.provider_id === 'hfjolly' && opts.method === 'GET') {
+        assert.equal(url, jollyUrl);
+        return Response.json({object:'list',data:[jolly]});
+      }
       if (row.provider_id==='hfspace') {
         assert.match(url,/^https:\/\/[a-z0-9-]+\.hf\.space\/gradio_api\/call\//);
         if(opts.method==='POST')return Response.json({event_id:'b'.repeat(32)});
@@ -104,6 +122,10 @@ test('all new public routes resolve and deliver a response through the fixed-fre
       }
       assert.match(url,/^https:\/\/(?:[a-z0-9-]+\.hf\.space|api\.(?:freeapillm|freekeyaiapi)\.com)\/v1\/chat\/completions$/);
       const body=JSON.parse(opts.body);
+      if (row.provider_id === 'hfjolly') {
+        assert.equal(body.think, false);
+        assert.equal(body.stream, false);
+      }
       assert.equal('free/'+row.provider_id+'/'+body.model,row.id);
       assert.deepEqual(body.messages,[{role:'user', content:'Hello'}]);
       return Response.json({choices:[{message:{role:'assistant',content:'OK'},finish_reason:'stop'}]});
@@ -114,7 +136,94 @@ test('all new public routes resolve and deliver a response through the fixed-fre
     assert.equal(result.actual_model,row.id);
     assert.equal(result.assistant.content,'OK');
     assert.equal(received.filter(e=>e.type==='text_delta').map(e=>e.text).join(''),'OK');
-    assert.equal(urls.length,row.provider_id==='hfspace'?2:1);
+    assert.equal(urls.length,row.provider_id==='hfspace'?2:row.provider_id==='hfjolly'?3:1);
     assert.equal(provider.estimateCost(route,[]),0);
   }
+});
+
+test('Jolly requests stop when the active model switches or the inventory is ambiguous', async () => {
+  const deps = fixture(), id = 'free/hfjolly/' + jolly.id;
+  const model = await modelForRun(id, deps);
+  const route = provider.selectRoute({models:[model], routing:{mode:'fixed_free', model_id:id}});
+  const other = {...jolly, id:'other-uncensored'};
+  for (const data of [null, [], [other], [jolly,other], [{...jolly, owned_by:'other'}], [{...jolly,pricing:{prompt:1}}]]) {
+    deps.inventories[jollyUrl] = data;
+    await assert.rejects(provider.streamTurn({route, messages:[{role:'user',content:'Hello'}]}, deps), {code:'MODEL_UNAVAILABLE'});
+  }
+  deps.inventories[jollyUrl] = [other];
+  await assert.rejects(resolveForRun('free/hfjolly/' + other.id, deps), {code:'MODEL_UNAVAILABLE'});
+  assert.ok(deps.calls.every(([url,opts]) => url === jollyUrl && opts.method === 'GET' && !opts.headers.Authorization));
+});
+
+test('Kyrune and Electron Hub probe publicly and send only their own key to the reviewed chat URL', async () => {
+  const deps = fixture({ STUDIO_FREE_KYRUNE_API_KEY: 'secret-kyrune', STUDIO_FREE_ELECTRONHUB_API_KEY: 'secret-electronhub' });
+  const get = deps.fetchImpl;
+  deps.fetchImpl = async (url, options) => {
+    if (options.method === 'GET') return get(url, options);
+    deps.calls.push([url, options]);
+    return Response.json({ choices: [{ message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }] });
+  };
+  const rows = await list(deps);
+  assert.doesNotMatch(JSON.stringify(rows), /secret-/);
+  for (const [host, url, inventory] of [['kyrune', kyruneUrl, kyrune], ['electronhub', electronUrl, electron]]) {
+    const models = rows.filter(r => r.provider_id === host);
+    assert.deepEqual(models.map(r => r.id), inventory.map(r => 'free/' + host + '/' + r.id));
+    for (const model of models) {
+      assert.deepEqual(model.supported_parameters, ['max_tokens']);
+      const route = provider.selectRoute({models, routing:{mode:'fixed_free', model_id:model.id}});
+      deps.calls.length = 0;
+      const result = await provider.streamTurn({route, messages:[{role:'user', content:'Hello'}]}, deps);
+      assert.equal(result.assistant.content, 'OK');
+      assert.deepEqual(deps.calls.map(([u,o]) => [u,o.method]), [[url,'GET'], [url.replace('/models','/chat/completions'),'POST']]);
+      const [, discovery] = deps.calls[0], [, post] = deps.calls[1];
+      assert.deepEqual(discovery.headers, {Accept:'application/json'});
+      assert.equal(discovery.body, undefined);
+      assert.equal(post.redirect, 'error');
+      assert.equal(post.credentials, 'omit');
+      assert.equal(post.headers.Authorization, 'Bearer secret-' + host);
+      const body = JSON.parse(post.body);
+      assert.equal('free/' + host + '/' + body.model, model.id);
+      assert.doesNotMatch(post.body, /secret-|fallback/);
+    }
+  }
+});
+
+test('changed plans, prices, duplicate rows, new aliases and unverified inventories block the POST', async () => {
+  const deps = fixture({ STUDIO_FREE_KYRUNE_API_KEY: 'key-1', STUDIO_FREE_ELECTRONHUB_API_KEY: 'key-2' });
+  const [k] = kyrune, [e] = electron;
+  const cases = [
+    ['kyrune', kyruneUrl, k, [
+      {owned_by:'RouterHub'}, {pricing:null}, {pricing:{billing:'pay_as_you_go_balance',prompt:'0.001'}}, {paid:true}
+    ]],
+    ['electronhub', electronUrl, e, [
+      {premium_model:true}, {ultimate_model:true}, {premium_model:undefined}, {endpoints:['/v1/responses']},
+      {pricing:null}, {pricing:{type:'per_token',coefficient:1}}, {pricing:{...e.pricing, prompt:1}}, {billing:'paid'},
+      {pricing:{...e.pricing, coefficient:2}}, {providers:[]}, {providers:[...e.providers,...e.providers]},
+      {providers:[{id:e.owned_by,pricing:{type:'per_token'}}]}, {providers:[{...e.providers[0],id:'other'}]}
+    ]]
+  ];
+  for (const [host, url, entry, overrides] of cases) {
+    const id = 'free/' + host + '/' + entry.id;
+    const model = await modelForRun(id, deps);
+    const route = provider.selectRoute({models:[model], routing:{mode:'fixed_free', model_id:id}});
+    const invalid = [[], null, [entry,entry], ...overrides.map(change => [{...entry,...change}])];
+    for (const rows of invalid) {
+      deps.inventories[url] = rows;
+      await assert.rejects(provider.streamTurn({route, messages:[{role:'user',content:'Hello'}]}, deps), {code:'MODEL_UNAVAILABLE'});
+    }
+    for (const alias of ['new-uncensored:free','glm-5.3-abliterated', 'venice-uncensored-1.2']) {
+      deps.inventories[url] = [{...entry,id:alias}];
+      await assert.rejects(resolveForRun('free/' + host + '/' + alias,deps), {code:'MODEL_UNAVAILABLE'});
+    }
+  }
+  assert.ok(deps.calls.every(([,o]) => o.method === 'GET' && !o.headers.Authorization));
+});
+
+test('Horde picks up active obliterated models with the same worker checks', async () => {
+  const deps = fixture(), id = 'koboldcpp/Test-Obliterated';
+  deps.inventories['https://oai.aihorde.net/v1/models'] = [{ ...horde, id }];
+  const spec = await resolveForRun('free/aihorde/' + id, deps);
+  assert.equal(spec.upstream, id);
+  deps.inventories['https://oai.aihorde.net/v1/models'] = [{ ...horde, id, x_horde:{workers:0} }];
+  await assert.rejects(resolveForRun(spec.id, deps), {code:'MODEL_UNAVAILABLE'});
 });
