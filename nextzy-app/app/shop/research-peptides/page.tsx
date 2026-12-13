@@ -140,6 +140,7 @@ export default function ResearchPeptidesPage(){
      <Link href="/coas" className="border border-black p-6"><strong className="block text-lg">Testing library</strong><span className="mt-2 block text-sm leading-6 text-black/60">Search published supplier-report references and inspect the named sample, report and lot fields.</span></Link>
      <Link href="/research-documentation" className="border border-black p-6"><strong className="block text-lg">Research library</strong><span className="mt-2 block text-sm leading-6 text-black/60">Read source-linked guides on analytical records, terminology, measurements and traceability.</span></Link>
      <Link href="/faq" className="border border-black p-6"><strong className="block text-lg">Direct answers</strong><span className="mt-2 block text-sm leading-6 text-black/60">Open concise answers covering products, reports, shipping information and research-use limits.</span></Link>
+     <Link href="/buying-in-the-united-states" className="border border-black p-6"><strong className="block text-lg">United States guide</strong><span className="mt-2 block text-sm leading-6 text-black/60">Review current US currency, destination and shipping information before ordering.</span></Link>
      <Link href="/buying-in-canada" className="border border-black p-6"><strong className="block text-lg">Canada guide</strong><span className="mt-2 block text-sm leading-6 text-black/60">Review current Canadian currency, destination and shipping information before ordering.</span></Link>
     </div>
    </section>
