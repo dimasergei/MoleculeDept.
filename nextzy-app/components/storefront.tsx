@@ -69,19 +69,33 @@ export default function Storefront({initialProductId=null}:Props){
    </div>
   </header>
 
+  <section className="px-4 pb-2 pt-5 text-center sm:px-6 sm:pt-7" aria-labelledby="catalog-title">
+   <h1 id="catalog-title" className="font-mono text-[11px] font-semibold uppercase tracking-[.12em] sm:text-[13px]">Research peptides and laboratory supplies</h1>
+   <p className="mx-auto mt-2 max-w-2xl text-[11px] leading-5 text-black/55 sm:text-[12px]">A curated catalog of research compounds and laboratory supplies with product documentation. For laboratory research only.</p>
+  </section>
+
   <section id="catalog" aria-label={`${group} catalog`} className={`grid px-4 pt-4 sm:px-6 lg:px-8 ${densityClass}`}>
    {visibleProducts.map(product=>{
     const startingPrice=Math.min(...product.variants.map(variant=>variant.priceUSD));
-    return <button key={product.id} type="button" onClick={()=>openProduct(product.id)} aria-label={`Open ${product.name}, starting at ${formatMoney(startingPrice)}`} className="group flex min-w-0 flex-col items-center bg-transparent text-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-black">
-     <span className="relative block aspect-square w-full overflow-hidden"><Image src={product.image} alt={`${product.name} studio product render`} fill unoptimized sizes={density==="six"?"(max-width: 639px) 50vw, (max-width: 767px) 33vw, (max-width: 1279px) 25vw, 17vw":"(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"} className={`object-contain p-0 transition-transform duration-500 ease-out ${imageScale}`}/></span>
+    return <Link key={product.id} href={`/product/${product.id}`} onClick={event=>{
+     if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+     event.preventDefault();
+     openProduct(product.id);
+    }} aria-label={`Open ${product.name}, starting at ${formatMoney(startingPrice)}`} className="group flex min-w-0 flex-col items-center bg-transparent text-center focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-black">
+     <span className="relative block aspect-square w-full overflow-hidden"><Image src={product.image} alt={`${product.name} from PURE`} fill unoptimized sizes={density==="six"?"(max-width: 639px) 50vw, (max-width: 767px) 33vw, (max-width: 1279px) 25vw, 17vw":"(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"} className={`object-contain p-0 transition-transform duration-500 ease-out ${imageScale}`}/></span>
      <span className="mt-1 font-mono text-[13px] uppercase tracking-[.08em] text-black sm:text-[16px]">{product.code}</span>
-     <span className="sr-only">{product.name} · {formatMoney(startingPrice)}</span>
-    </button>;
+     <span className="mt-1 font-mono text-[10px] uppercase tracking-[.05em] text-black/55 sm:text-[12px]">{product.name}</span>
+     <span className="sr-only">Starting at {formatMoney(startingPrice)}</span>
+    </Link>;
    })}
   </section>
 
   <footer className="mt-auto px-4 pb-8 pt-16 sm:px-5 sm:pb-10 sm:pt-20">
-   <nav aria-label="Secondary navigation" className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-7 gap-y-3 text-center font-mono text-[11px] uppercase tracking-[.08em] sm:gap-x-9 sm:text-[14px]">
+   <nav aria-label="Research and store navigation" className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-7 gap-y-3 text-center font-mono text-[11px] uppercase tracking-[.08em] sm:gap-x-9 sm:text-[14px]">
+    <Link href="/research-documentation">Research Library</Link>
+    <Link href="/coas">Testing</Link>
+    <Link href="/buying-in-canada">Canada</Link>
+    <Link href="/bulk-orders">Bulk Orders</Link>
     <Link href="/customer-care">Customer Care</Link>
     <Link href="/store-terms">Terms</Link>
     <Link href="/store-privacy">Privacy</Link>
