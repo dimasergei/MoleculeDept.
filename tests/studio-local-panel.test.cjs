@@ -28,6 +28,23 @@ function setup(t, service = {}, models = [small, qwen]) {
   return { window, calls, copies, $, fill, button, cleanup };
 }
 
+test('every published local build has a unique pinned manifest and a usable model row', t => {
+  const data = {window:{}};
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname, '../admin-studio-local-models.js'), 'utf8'), data);
+  const rows = data.window.PureStudioLocalModels;
+  assert.ok(rows.length && rows.some(r => r.id === qwen.id));
+  assert.equal(new Set(rows.map(r => r.id.toLowerCase())).size, rows.length);
+  assert.equal(new Set(rows.map(r => r.digest)).size, rows.length);
+  for (const row of rows) {
+    assert.ok(row.bytes > 0 && row.bytes <= 8e9);
+    assert.equal(row.source, 'https://ollama.com/' + (row.id.includes('/') ? '' : 'library/') + row.id);
+  }
+  const { window, calls, $ } = setup(t, {}, rows);
+  assert.equal(window.document.querySelectorAll('.st-model-option').length, rows.length);
+  assert.equal($('.st-model-id').textContent, qwen.id);
+  assert.equal(calls.length, 0);
+});
+
 test('local catalogue is passive, searchable and sortable, with safe per-model setup commands', async t => {
   const { calls, copies, $, button, fill, window } = setup(t, {}, [small, qwen,
     {...qwen,id:'a/b:latest;exit'}, {...qwen,id:'a/b:$(test)'}, {...qwen,id:'remote:cloud'},

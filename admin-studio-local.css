@@ -1,3 +1,6 @@
+.st-model-dialog .st-free-summary { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px; padding:6px 8px; color:var(--st-muted); font-size:12px; }
+.st-body .st-model-dialog .st-free-summary .st-text-button { min-height:36px; padding:6px 10px; color:var(--st-text); font-size:12px; }
+.st-body .st-model-dialog .st-free-providers[hidden] { display:none; }
 .st-local, .st-local-page, .st-local-title { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; color: var(--st-text); overflow-wrap: anywhere; }
 .st-local-title { gap: 4px; font-size: 16px; line-height: 1.4; }
 .st-local .st-local-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; color: var(--st-text); font-size: 13px; }
