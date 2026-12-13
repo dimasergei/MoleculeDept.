@@ -2,6 +2,10 @@
 
 Updated December 1, 2026. Start with the [complete repository README](../README.md), the [handbook](pure-project-context.md), [decisions](project-decisions.md), and [handoff](studio-handoff.md).
 
+## Research records
+
+The [PURE research field guide](field-guide/README.md) covers label checks, certificate review, measurements, study citations, receiving records and support. It includes blank worksheets and a worked example for mismatched lot numbers.
+
 ## How to use these documents
 
 Current source, live results and the owner's current instruction take precedence over old implementation notes. A specialist contract can include historical sections; check its date and current handler before treating it as production truth. Release records prove only the named release and tests. Configuration examples do not prove live grants, settlement, fulfillment or shipping eligibility.
