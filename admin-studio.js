@@ -440,12 +440,16 @@
   function historyList(container, query = state.search) {
     container.replaceChildren();
     const term = query.trim().toLowerCase();
-    const list = state.threads.filter(thread => (!thread.archived || term) && (!state.projectId || thread.project_id === state.projectId) && [thread.title, thread.focus, thread.model].join(' ').toLowerCase().includes(term)).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
+    // "Your chats" is owner-wide. A default project scopes tools and files,
+    // but Free conversations deliberately run without any project data.
+    const list = state.threads.filter(thread => (!thread.archived || term) &&
+      [thread.title, thread.focus, thread.model].join(' ').toLowerCase().includes(term))
+      .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
     if (!list.length) container.append(node('p', 'st-history-empty', !historyLoaded ? 'Loading conversations…' : term ? 'No conversations match this search.' : 'Your conversations will appear here. Start a new chat when you’re ready.'));
     for (const thread of list) {
       const row = button('', 'st-thread-row', () => { closeDialog(); closeMobilePanels(); void selectThread(thread.id); });
       row.dataset.threadId = thread.id; row.setAttribute('aria-current', String(thread.id === state.thread.id));
-      row.append(node('strong', null, thread.title || 'New conversation'));
+      row.append(node('strong', null, (thread.archived ? 'Archived · ' : '') + (thread.title || 'New conversation')));
       const date = new Date(thread.updated_at);
       row.append(node('span', null, (focuses[thread.focus] || 'General') + (thread.active_run_id ? ' · Active task' : '') + (Number.isNaN(date.valueOf()) ? '' : ' · ' + date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))));
       row.disabled = Boolean(state.busy || state.streaming); container.append(row);
@@ -709,6 +713,8 @@
   }
   async function newThread() {
     if (state.busy || state.streaming) return;
+    state.search = ''; $('history-search').value = '';
+    $('thread-list').parentElement.scrollTop = 0;
     voice?.stop(); cloudBrowser?.reset(); closeMobilePanels(); preserveDraft(); closeDialog(); runs?.detach(); files?.clearSelection(); state.routing = defaultRouting(state.mode); thinkHarder = false; state.selection++; state.loading = false; state.thread = blank(); $('input').value = ''; notice(); streamStatus();
     const epoch = state.epoch, selection = state.selection; let created = false; state.busy = true; render();
     try { await persist(); created = alive(epoch, selection); }
@@ -1893,7 +1899,11 @@
   for (const item of document.querySelectorAll('[data-st-files]')) item.onclick = () => filesPanel(item);
   for (const item of $('mode').querySelectorAll('button')) item.onclick = () => { if (!locked() && state.mode !== item.dataset.mode) { state.modeRevision++; state.mode = item.dataset.mode; state.routing = threadRouting(state.mode, state.routing.model_id); thinkHarder = false; controls(); } };
 
-  $('history-search').oninput = () => { state.search = $('history-search').value; renderHistory(); };
+  $('history-search').oninput = () => {
+    state.search = $('history-search').value;
+    $('thread-list').parentElement.scrollTop = 0;
+    renderHistory();
+  };
   $('history-open').onclick = () => setPanel('history', !historyVisible); $('history-close').onclick = () => setPanel('history', false);
   $('summary-open').onclick = () => setPanel('summary', !summaryVisible); $('summary-close').onclick = () => setPanel('summary', false);
   $('panel-backdrop').onclick = () => setPanel(historyVisible ? 'history' : 'summary', false);
