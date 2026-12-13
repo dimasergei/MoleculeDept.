@@ -3,6 +3,14 @@
   "outputDirectory": "public-build",
   "routes": [
     {
+      "source": "/shop",
+      "statusCode": 410,
+      "headers": {
+        "Cache-Control": "no-store",
+        "X-Robots-Tag": "noindex, nofollow"
+      }
+    },
+    {
       "src": "^/(?!merchant-landing\\.html$|pure-google-tag\\.js$).*$",
       "has": [
         {
@@ -972,11 +980,6 @@
     {
       "source": "/product/vip",
       "destination": "/shop/research-peptides",
-      "permanent": true
-    },
-    {
-      "source": "/shop",
-      "destination": "/",
       "permanent": true
     },
     {
