@@ -14,7 +14,7 @@
   const invalid = () => fail('Ollama returned an invalid or incomplete response.');
   const parse = value => { try { return JSON.parse(value); } catch { invalid(); } };
 
-  // Bound both discovery and generation, including responses without a
+  // Bound discovery, generation and download progress, even without a
   // Content-Length header. Decoder state survives split multibyte characters.
   async function read(path, signal, body, consume) {
     if (signal?.aborted) throw stopped();
@@ -24,7 +24,8 @@
       controller.abort();
       if (reader) void reader.cancel().catch(() => {});
     };
-    const timer = setTimeout(abort, body ? 180000 : 10000);
+    const download = path === '/api/pull';
+    const timer = setTimeout(abort, download ? 3600000 : body ? 180000 : 10000);
     signal?.addEventListener('abort', abort, { once: true });
     try {
       const response = await window.fetch(origin + path, {
@@ -43,7 +44,7 @@
         if (controller.signal.aborted) break;
         if (done) { consume(decoder.decode(), true); return; }
         size += value.byteLength;
-        if (size > 2 * 1024 * 1024) fail('Ollama response exceeded the size limit.');
+        if (size > (download ? 16 : 2) * 1024 * 1024) fail('Ollama response exceeded the size limit.');
         consume(decoder.decode(value, { stream: true }), false);
       }
       throw stopped();
@@ -65,7 +66,7 @@
     return parse(value);
   }
 
-  async function installed(signal) {
+  async function inventory(signal) {
     // /api/status exposes the effective cloud setting, independent of how
     // the user started Ollama. Fail closed on unsupported or missing status.
     const status = await json('/api/status', signal);
@@ -81,7 +82,50 @@
         digestOK(row.digest) && Number.isSafeInteger(row.size) && row.size > 0;
       entries.set(key, usable ? { id, digest: row.digest, bytes: row.size } : null);
     }
-    return [...entries.values()].filter(Boolean);
+    return entries;
+  }
+
+  async function installed(signal) {
+    return [...(await inventory(signal)).values()].filter(Boolean);
+  }
+
+  // Only the Mac UI can request a download. Never accept a URL, override an
+  // existing tag, pass registry credentials or install through the phone relay.
+  async function download(record, { signal, onProgress } = {}) {
+    const { id, digest } = record || {};
+    const catalog = window.PureStudioLocalModels;
+    if (!idOK(id) || !digestOK(digest) || remote(record) || !Array.isArray(catalog) ||
+        !catalog.some(m => m.id === id && m.digest === digest && m.bytes === record.bytes))
+      fail('Select a build from the local catalog.');
+    const before = await inventory(signal), key = id.toLowerCase();
+    if (before.has(key)) {
+      if (before.get(key)?.digest !== digest) fail('An existing version uses this name. No download started.');
+      return [...before.values()].filter(Boolean);
+    }
+    let pending = '', success = false, largest = 0;
+    await read('/api/pull', signal, { model: id, stream: true }, (part, end) => {
+      const lines = (pending + part).split('\n');
+      pending = end ? '' : lines.pop();
+      if (pending.length > 65536) invalid();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        if (success || line.length > 65536) invalid();
+        const row = parse(line);
+        if (row?.error) fail('Ollama could not download this build. Check your connection and free space.');
+        if (!row || typeof row.status !== 'string' || remote(row)) invalid();
+        success = row.status === 'success';
+        if (Number.isSafeInteger(row.completed) && row.completed > largest && row.completed <= row.total &&
+            Number.isSafeInteger(row.total)) {
+          largest = row.completed;
+          onProgress?.(largest);
+        }
+      }
+    });
+    if (!success) fail('Download incomplete. Check Ollama and try again.');
+    const after = await installed(signal);
+    if (!after.some(m => m.id.toLowerCase() === key && m.digest === digest))
+      fail('The download differs from the verified build. Studio will keep it disabled.');
+    return after;
   }
 
   async function chat(record, { text, signal, onText } = {}) {
@@ -124,5 +168,5 @@
     return answer;
   }
 
-  window.PureStudioOllama = Object.freeze({ installed, chat });
+  window.PureStudioOllama = Object.freeze({ installed, download, chat });
 })();
