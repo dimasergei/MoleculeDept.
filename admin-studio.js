@@ -705,6 +705,14 @@
     if (modalities.includes('image')) features.push('Vision'); if (modalities.includes('audio')) features.push('Audio');
     return features.slice(0, 3).join(' · ') || 'Text chat';
   }
+  // Three independent hosts answered Studio's standard chat checks. These
+  // are suggestions only. Keep the explicit selection and consent for each.
+  const standardPicks = [
+    'free/kilo/nvidia/nemotron-3.5-lightning:free',
+    'free/malibu/qwen3-8b',
+    'free/kyrune/kyrune-mini-1.0-free'
+  ];
+  const uncertainAccess = model => ['electronhub','abusegpt'].includes(model.provider_id);
   function orderedModels() {
     // A practical capability order, not a benchmark ranking. These preferred
     // Venice models advertise vision, reasoning and function calling:
@@ -719,7 +727,10 @@
     const venice = state.models.filter(model => modelCategory(model.id) === 'venice').sort((a, b) => group(a) - group(b) || preference(a) - preference(b) || capability(b) - capability(a) || Number(b.context_length || 0) - Number(a.context_length || 0) || (a.name || a.id).localeCompare(b.name || b.id));
     // Show distinct, ready options before alternate endpoints for the same model.
     const freeRank = model => {
-      if (!modelRunnable(model)) return 5;
+      if (!modelRunnable(model)) return 6;
+      if (uncertainAccess(model)) return 5;
+      const pick = standardPicks.indexOf(model.id);
+      if (pick >= 0 && model.standard) return pick - standardPicks.length;
       if (model.free_limit?.startsWith('Alternate endpoint')) return 4;
       if (model.provider_id === 'apisfreellm' || (model.standard && /groq|kilo/.test(model.provider_id))) return 0;
       if (model.provider_id === 'aihorde') return 3;
@@ -749,7 +760,8 @@
     const runnable = modelRunnable(model);
     item.disabled = locked() || !runnable;
     if (isFreeCatalogId(model.id)) {
-      const status = freeModelProblem(model) || model.availability_label || 'Ready';
+      const status = freeModelProblem(model) || (uncertainAccess(model) ? 'Access unverified' :
+        model.standard && standardPicks.includes(model.id) ? 'Suggested' : model.availability_label || 'Ready');
       meta.textContent = ['Free', model.provider, status, supportsWork(model) ? 'Tools' : 'Chat only', model.standard ? 'Standard' : '', model.free_limit].filter(Boolean).join(' · ');
       item.title = model.privacy_notice || status;
     } else if (!runnable) {
