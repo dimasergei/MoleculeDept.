@@ -458,6 +458,97 @@ function filterModels(h, value) {
 }
 const catalogOption = (h, model) => h.doc.querySelector('[data-model="' + model.id + '"]');
 
+function freeAutoFixture() {
+  const { api, model } = freeCatalogFixture();
+  model.auto_eligible = true;
+  const standard = { ...model, id: 'free/second/fast', name: 'Fast', provider: 'Second', provider_id: 'second', standard: true, supported_parameters: [], privacy_notice: 'Second may retain messages.' };
+  api.models.push(standard);
+  return { api, model, standard };
+}
+
+test('Free Auto stays in Free, discloses reviewed providers before opt-in, and restores the scope', async t => {
+  const { api, model, standard } = freeAutoFixture();
+  api.models.push(
+    { ...standard, id: 'free/second/other' },
+    { ...standard, id: 'free/offline/test', provider_id: 'offline', provider: 'Offline', available: false },
+    { ...standard, id: 'free/manual/test', provider_id: 'manual', provider: 'Manual', auto_eligible: false },
+    { ...standard, id: 'free/paid/test', provider_id: 'paid', provider: 'Paid', cost_kind: 'paid' });
+  const h = await harness(t, api), auto = () => h.doc.querySelector('.st-free-auto');
+  h.openModels(); assert.equal(auto(), null);
+  for (const category of ['venice', 'openai']) { filterModels(h, category); assert.equal(auto(), null); }
+  filterModels(h, 'free'); assert.match(auto().textContent, /2 providers/);
+  h.click('Standard'); assert.match(auto().textContent, /Auto · Standard.*1 provider/);
+  const search = h.$('dialog-content').querySelector('input[type=search]');
+  search.value = 'fast'; search.dispatchEvent(new h.window.Event('input'));
+  assert.equal(auto(), null); assert.ok(catalogOption(h, standard));
+  search.value = 'auto'; search.dispatchEvent(new h.window.Event('input'));
+  auto().click();
+  assert.match(h.$('dialog-content').textContent, /another free provider.*current message.*no paid fallback/i);
+  const hosts = h.doc.querySelector('.st-auto-hosts');
+  assert.match(hosts.textContent, /Second may retain messages/);
+  assert.deepEqual([...hosts.querySelectorAll('strong')].map(item => item.textContent), ['Second', 'Offline']);
+  h.click('Cancel'); assert.equal(calls(api, 'thread_save').length, 0);
+  assert.equal(h.$('dialog-content').querySelector('input[type=search]').value, 'auto');
+  assert.equal(h.doc.querySelector('[data-kind=standard]').getAttribute('aria-pressed'), 'true');
+  auto().click(); h.click('Use Free Auto'); await settle();
+  assert.equal(calls(api, 'thread_save')[0].body.model, 'free/auto/standard');
+  assert.equal(calls(api, 'run_start').length, 0);
+  assert.equal(h.$('model-label').textContent, 'Free · Auto · Standard');
+  assert.doesNotMatch(h.$('model-open').title, /free\/auto/);
+  await h.send('Pick a standard model.');
+  assert.deepEqual(calls(api, 'run_start')[0].body.routing, { mode: 'fixed_free', model_id: 'free/auto/standard' });
+  const restored = await harness(t, api);
+  restored.doc.querySelector('[data-thread-id="' + api.threads[0].id + '"]').click(); await settle();
+  restored.openModels();
+  assert.equal(restored.doc.querySelector('.st-free-auto').getAttribute('aria-pressed'), 'true');
+  assert.equal(restored.doc.querySelector('[data-kind=standard]').getAttribute('aria-pressed'), 'true');
+  restored.click('Modified'); assert.equal(restored.doc.querySelector('.st-free-auto').getAttribute('aria-pressed'), 'false');
+  catalogOption(restored, model).click(); restored.click('Use free model'); await settle();
+  assert.equal(restored.$('model-label').textContent, 'Free · Sample Uncensored');
+  restored.$('new').click(); await settle(); assert.equal(restored.$('model-label').textContent, 'GPT-6.2 Astra');
+});
+
+test('Free Auto blocks incompatible scopes in Work and fails closed on stale catalogues', async t => {
+  const { api, model } = freeAutoFixture();
+  api.providers.push({ id: 'openai', configured: true, connected: true });
+  const h = await harness(t, api), auto = () => h.doc.querySelector('.st-free-auto');
+  h.openModels(); filterModels(h, 'free'); h.click('Standard');
+  auto().click(); h.click('Use Free Auto'); await settle();
+  h.doc.querySelector('[data-mode=work]').click(); await h.send('Keep my draft.');
+  assert.match(h.$('input-help').textContent, /Switch to Chat/);
+  h.openModels(); assert.equal(auto().disabled, true);
+  h.click('Modified'); assert.equal(auto().disabled, false);
+  auto().click(); h.click('Use Free Auto'); await settle();
+  await h.send('Run with tools.');
+  const request = calls(api, 'run_start')[0].body;
+  assert.deepEqual(request.routing, { mode: 'fixed_free', model_id: 'free/auto/modified' });
+  assert.deepEqual(request.enabled_connection_ids, []); assert.equal(request.project_id, undefined);
+  model.auto_eligible = false; h.openModels(); h.click('Refresh'); await settle();
+  assert.equal(auto().disabled, true); h.$('dialog-close').click();
+  await h.send('Keep my draft.'); assert.match(h.$('input-help').textContent, /No Auto models/);
+  assert.equal(calls(api, 'run_start').length, 1); assert.equal(h.$('input').value, 'Keep my draft.');
+});
+
+test('Free Auto displays the responding model and switches without pausing or changing the saved scope', async t => {
+  const { api, model, standard } = freeAutoFixture(); api.mode = 'hold';
+  const h = await harness(t, api); h.openModels(); filterModels(h, 'free');
+  h.doc.querySelector('.st-free-auto').click(); h.click('Use Free Auto'); await settle();
+  await h.send('Try a free model.');
+  const run = api.runs[0];
+  assert.deepEqual(run.routing, { mode: 'fixed_free', model_id: 'free/auto/all' });
+  activityEvent(run, 'route_selected', { model_id: model.id, reason: 'Free Auto selected Sample AI.' }); await paintActivity();
+  assert.match(h.$('run').textContent, /Auto · Sample Uncensored · Sample AI/);
+  activityEvent(run, 'waiting', { reason: 'trying_another_free_model', retryable: true }); await paintActivity();
+  assert.match(h.$('run').textContent, /Switching free models/);
+  assert.doesNotMatch(h.$('run').textContent, /Paused|Continue|Sample AI/);
+  run.selected_model = standard.id;
+  activityEvent(run, 'route_selected', { model_id: standard.id, reason: 'Free Auto switched to Second.' });
+  api.delta(run, 'A quick answer.'); api.finish(run); await paintActivity();
+  assert.match(h.$('run').textContent, /Switched to Fast · Second/);
+  assert.equal(h.$('model-label').textContent, 'Free · Auto');
+  assert.equal(calls(api, 'run_continue').length, 0);
+});
+
 test('Standard filters the Free picker and preserves that selection through the consent dialog', async t => {
   const { api,model } = freeCatalogFixture();
   const standard = { ...model, id:'free/kilo/chat:free', name:'Sample standard', provider_id:'kilo', provider:'Kilo', standard:true };

@@ -110,6 +110,10 @@
         const artifact = data.artifact || data;
         if (artifact.id && !current.artifacts.some(item => item.id === artifact.id)) current.artifacts.push(artifact);
         ctx.onArtifact?.(artifact);
+      } else if (type === 'waiting' && data.reason === 'trying_another_free_model' &&
+          /^free\/auto\/(all|standard|modified)$/.test(current.routing?.model_id)) {
+        // The server is still working. This is not a resumable pause.
+        current.status = 'running'; current.wait_reason = data.reason; current.reason = ''; current.retry_at = null;
       } else if (type === 'waiting') {
         current.status = 'waiting'; current.wait_reason = data.reason; current.reason = waitingMessage(data); current.retryable = data.retryable === true; current.approval = data.approval || null;
         const waitingStep = typeof data.step_id === 'string' ? data.step_id : current.steps.findLast(step => step.status === 'running')?.id || null;

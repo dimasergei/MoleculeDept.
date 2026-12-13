@@ -10,6 +10,8 @@
   });
   const defaultRouting = mode => ({ mode: 'fixed_paid', model_id: defaultModels[mode === 'work' ? 'work' : 'chat'].id, allow_paid: true });
   const isFreeCatalogId = id => typeof id === 'string' && id.startsWith('free/');
+  const autoScope = id => /^free\/auto\/(all|standard|modified)$/.exec(id)?.[1];
+  const autoName = scope => scope === 'standard' ? 'Auto · Standard' : scope === 'modified' ? 'Auto · Modified' : 'Auto';
   const modelCategory = id => isFreeCatalogId(id) ? 'free' : id?.startsWith('openai/') ? 'openai' : 'venice';
   // A saved Free choice belongs to this conversation. Mode changes must never turn it into a paid request.
   const threadRouting = (mode, id) => isFreeCatalogId(id) ? { mode: 'fixed_free', model_id: id } : defaultRouting(mode);
@@ -41,7 +43,7 @@
   const reconcilingRun = () => Boolean(runReconciliation && !runReconciliation.done && runReconciliation.epoch === state.epoch && runReconciliation.selection === state.selection && runReconciliation.threadId === state.thread.id);
   const locked = () => Boolean(state.busy || state.loading || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun());
   const currentDraftKey = () => state.thread.id || 'new';
-  const modelName = id => state.models.find(model => model.id === id)?.name || Object.values(defaultModels).find(model => model.id === id)?.name || id || 'Choose a model';
+  const modelName = id => autoScope(id) ? autoName(autoScope(id)) : state.models.find(model => model.id === id)?.name || Object.values(defaultModels).find(model => model.id === id)?.name || id || 'Choose a model';
   const displayModelName = name => name.replace(/^[^/:]+\/(?=[^/]+$)/, '').replace(/^[^:]{1,32}:\s+/, '').replace(/\s*(?:\(free\)|:free)$/i, '').replace(/\s+/g, ' ').trim();
   function compactModelName(id) {
     const text = (isFreeCatalogId(id) ? 'Free · ' : '') + displayModelName(modelName(id));
@@ -776,7 +778,10 @@
     return item;
   }
   function modelDialog() {
-    if (enhanced()) { routingDialog(); return; }
+    if (enhanced()) {
+      const scope = autoScope(state.routing.model_id);
+      routingDialog(scope ? 'free' : 'all', '', scope || 'all'); return;
+    }
     const content = openDialog('Models', $('model-open')), modal = state.modal, epoch = state.epoch;
     $('dialog').classList.add('st-model-dialog');
     const label = node('label', 'st-search'), search = node('input'); search.type = 'search'; search.placeholder = 'Search models'; search.setAttribute('aria-label', 'Search models'); label.append(search);
@@ -890,6 +895,7 @@
     if (isFreeCatalogId(id)) {
       if (state.routing.mode !== 'fixed_free' || state.routing.allow_paid || state.thread.model !== id) return 'Choose this Free model again.';
       if (files?.selected().length) return 'Free models accept text only. Remove the attached files or choose another model.';
+      if (autoScope(id)) return autoProblem(autoMembers(autoScope(id)));
       return freeModelProblem(state.models.find(model => model.id === id));
     }
     if (!modelConnectionReady()) return '';
@@ -910,6 +916,69 @@
   function selectPaidModel(model) {
     if (locked() || isFreeCatalogId(model.id) || !modelRunnable(model)) return;
     void chooseRouting({ mode: 'fixed_paid', model_id: model.id, allow_paid: true });
+  }
+  // Only the server's reviewed set may participate. Scope is saved with the
+  // thread, independently of the search text or the last model that answered.
+  function autoMembers(scope) {
+    return state.models.filter(m => m.auto_eligible === true && m.free_catalog === true &&
+      m.cost_kind === 'free' && m.free_eligible === true && m.privacy_notice && m.provider && m.provider_id &&
+      m.id.startsWith('free/' + m.provider_id + '/') && !autoScope(m.id) &&
+      (scope === 'all' || (m.standard === true) === (scope === 'standard')));
+  }
+  function autoProblem(members) {
+    if (modelsLoading) return 'Checking free models…';
+    if (state.modelError || !modelConnectionReady() || !providerReady('free')) return 'Free Auto unavailable. Refresh models.';
+    if (members.some(modelRunnable)) return '';
+    if (state.mode === 'work' && members.some(m => m.available === true)) return 'Switch to Chat or choose a model with tools.';
+    return 'No Auto models available. Refresh or choose another model.';
+  }
+  function confirmFreeAuto(scope, members, back) {
+    const content = openDialog('Use Free Auto?', $('model-open')), epoch = state.epoch, selection = state.selection, modal = state.modal;
+    const hosts = new Map(members.map(m => [m.provider_id, m]));
+    const details = node('details', 'st-auto-hosts');
+    details.append(node('summary', '', 'Providers and privacy (' + hosts.size + ')'));
+    for (const m of hosts.values()) {
+      details.append(node('strong', '', m.provider), node('p', '', m.privacy_notice));
+    }
+    const pool = scope === 'all' ? 'standard and modified' : scope;
+    const actions = node('div', 'st-dialog-actions'), cancel = button('Cancel', 'st-button', back);
+    const use = button('Use Free Auto', 'st-button st-primary', () => {
+      if (locked() || !alive(epoch, selection) || state.modal !== modal) return;
+      if (autoProblem(members) || members.some(m => !state.models.includes(m))) { back(); return; }
+      void chooseRouting({ mode: 'fixed_free', model_id: 'free/auto/' + scope });
+    });
+    actions.append(cancel, use);
+    content.append(
+      node('p', 'st-dialog-description', 'For each message in this conversation, Auto picks from ' + pool + ' hosted models. If a model is busy or fails, another free provider may receive the same message.'),
+      node('p', 'st-dialog-description', 'Chat shares only your current message. Work can also share public search results, calculations, time and task progress. Studio excludes past chats, saved context, files and connected accounts.'),
+      details,
+      node('p', 'st-form-help', 'Use non-sensitive text only. There is no paid fallback. Choose a model at any time to turn Auto off.'),
+      actions
+    );
+    modelDialogRefresh = () => { cancel.disabled = locked(); use.disabled = locked() || Boolean(autoProblem(members)); };
+    cancel.focus();
+  }
+  function freeAutoOption(scope, back) {
+    const members = autoMembers(scope), problem = autoProblem(members);
+    const count = new Set(members.filter(modelRunnable).map(m => m.provider_id)).size;
+    const option = button('', 'st-free-auto', () => {
+      if (!locked() && allowed() && !autoProblem(members)) confirmFreeAuto(scope, members, back);
+    });
+    const selected = state.routing.mode === 'fixed_free' && state.routing.model_id === 'free/auto/' + scope;
+    option.setAttribute('aria-pressed', String(selected));
+    option.disabled = locked() || Boolean(problem);
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24'); icon.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(icon.namespaceURI, 'path');
+    path.setAttribute('d', 'M3 6h2c6 0 8 12 14 12h2m-4-4 4 4-4 4M3 18h2c2 0 3.5-1.5 5-3.5m4-5C15.5 7.5 17 6 19 6h2m-4-4 4 4-4 4');
+    icon.append(path);
+    const copy = node('span');
+    copy.append(node('strong', '', autoName(scope)),
+      node('small', '', problem || 'Picks per message · ' + count + (count === 1 ? ' provider' : ' providers')));
+    const indicator = node('span', '', selected ? '✓' : '›');
+    indicator.setAttribute('aria-hidden', 'true');
+    option.append(icon, copy, indicator);
+    return option;
   }
   function confirmFreeModel(model, back) {
     const content = openDialog('Use ' + model.provider + '?', $('model-open')), epoch = state.epoch, selection = state.selection, modal = state.modal;
@@ -1009,7 +1078,10 @@
       for (const item of kinds.children) item.setAttribute('aria-pressed', String(item.dataset.kind === freeType));
       const matchesType = model => kinds.hidden || freeType === 'all' || (model.standard === true) === (freeType === 'standard');
       const choices = orderedModels().filter(model => matchesType(model) && (category.value === 'all' || category.value === modelCategory(model.id)) && [model.id, model.name, model.provider, model.free_limit, capabilities(model)].join(' ').toLowerCase().includes(term));
+      const showAuto = category.value === 'free' && state.models.some(m => m.auto_eligible === true && isFreeCatalogId(m.id)) &&
+        ('free ' + autoName(freeType).toLowerCase()).includes(term);
       if (category.value === 'free') {
+        if (showAuto) list.append(freeAutoOption(freeType, back));
         // Local downloads are passive. A phone can use an explicitly shared Mac.
         const models = window.PureStudioLocalModels?.filter(matchesType);
         if (models?.length && window.PureStudioLocal && window.PureStudioOllama) {
@@ -1051,7 +1123,7 @@
           list.append(links);
         }
       }
-      if (!choices.length) {
+      if (!choices.length && !showAuto) {
         const empty = node('p', 'st-history-empty', modelsLoading ? 'The model catalogue is loading.' : state.modelError ? 'Could not load the model catalogue.' : term ? 'No models match this search.' : 'No models in this category.');
         empty.setAttribute('role', 'status'); list.append(empty);
       }
@@ -1212,6 +1284,8 @@
   function renderRun() {
     const run = state.preparing || runs?.snapshot(), target = $('run'); if (!run) { for (const review of $('conversation').querySelectorAll(':scope > .st-run-confirmation')) review.remove(); window.PureStudioModules?.confirmation?.clear(); runViewKey = ''; target.hidden = true; target.replaceChildren(); delete target.dataset.runId; return; }
     const route = run.route || (run.selected_model ? { model: run.selected_model } : null);
+    const auto = autoScope(run.routing?.model_id);
+    const switching = auto && run.wait_reason === 'trying_another_free_model' && run.status === 'running';
     const liveStep = [...(run.steps || [])].reverse().find(step => activityStepState(step, run).state === 'running');
     const viewKey = JSON.stringify([run.id, run.status, run.finished_at, run.mode, run.activity_revision || 0, Boolean(run.response_started && !liveStep), run.connection_state, run.progress, run.cancelling, run.cancel_requested, run.approving, run.retryable, run.wait_reason, run.reason, run.error, run.approval, route && [modelName(route.model), route.cost_kind, route.reason]]);
     // Keep focus, open results, and animation nodes stable during token streaming and identical polls.
@@ -1235,6 +1309,8 @@
       if (run.wait_reason === 'awaiting_tool') label = 'Waiting for ' + (window.PureStudioModules.apps?.get(liveStep?.app || run.device_wait?.app)?.name || 'the computer');
     }
     if (run.status === 'waiting' && run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) label = 'Waiting for the provider';
+    if (switching) label = 'Switching free models…';
+    else if (auto && !route && run.status === 'running') label = 'Choosing a free model…';
     if (run.status === 'waiting' && run.wait_reason === 'browser_handoff') label = 'Browser needs your input';
     if (run.status === 'waiting' && run.wait_reason === 'awaiting_tool' && run.device_wait?.connection_state === 'offline') { statusState = 'waiting'; label = 'Waiting for ' + (run.device_wait.name || window.PureStudioModules.apps?.get(run.device_wait.app)?.name || 'the computer') + ' to reconnect'; }
     if (run.connection_state === 'reconnecting' && !['completed', 'failed', 'cancelled', 'stopped'].includes(run.status)) { statusState = 'waiting'; label = 'Reconnecting'; }
@@ -1253,6 +1329,15 @@
     }
     if (run.status === 'waiting' && run.retryable !== false && !run.approval && !(run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff'].includes(run.wait_reason)) { const resume = button('Continue', 'st-text-button', () => void runs.resume()); resume.dataset.runAction = 'continue'; resume.style.marginInlineStart='auto'; resume.disabled = Boolean(run.cancelling || run.cancel_requested); heading.append(resume); }
     if (heading.childElementCount) activity.append(heading);
+    if (auto && !switching && route && isFreeCatalogId(route.model) && !autoScope(route.model)) {
+      const model = state.models.find(m => m.id === route.model);
+      if (model?.name && model.provider) {
+        const prefix = route.reason?.startsWith('Free Auto switched to ') ? 'Switched to ' : 'Auto · ';
+        const receipt = node('p', 'st-run-route', prefix + displayModelName(model.name) + ' · ' + model.provider);
+        receipt.setAttribute('aria-live', 'polite');
+        activity.append(receipt);
+      }
+    }
     if (!['completed', 'failed', 'cancelled', 'stopped'].includes(run.status)) {
       const updates = node('div', 'st-progress-updates'); updates.setAttribute('role', 'log'); updates.setAttribute('aria-label', 'Live progress'); updates.setAttribute('aria-live', 'polite'); updates.setAttribute('aria-relevant', 'additions text');
       const entries = progressRows(run);
