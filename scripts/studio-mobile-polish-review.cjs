@@ -53,7 +53,7 @@ async function browserImages(browser) {
 
 function hostedModels() {
   const base = {
-    free_catalog: true, free_eligible: true, cost_kind: 'free', standard: false,
+    free_catalog: true, free_eligible: true, auto_eligible: true, cost_kind: 'free', standard: false,
     available: true, availability_label: 'Ready', supported_parameters: ['max_tokens'],
     privacy_notice: 'Public service. Use non-sensitive text only. The service can see your message.'
   };
@@ -69,7 +69,7 @@ function hostedModels() {
     { ...base, id: 'free/apisfreellm/free-ai', name: 'Free-AI 35B Uncensored', provider: 'APIsFreeLLM',
       provider_id: 'apisfreellm', free_limit: '10k requests or 10M tokens/day per IP' },
     { ...base, id: 'free/crowllm/gemma-4-31b-uncensored:free', name: 'Gemma 4 31B Uncensored',
-      provider: 'CrowLLM', provider_id: 'crowllm', available: false, availability_label: 'Needs key',
+      provider: 'CrowLLM', provider_id: 'crowllm', auto_eligible: false, available: false, availability_label: 'Needs key',
       key_required: true, free_limit: 'Free group · shared capacity' }
   ];
 }
@@ -250,6 +250,7 @@ async function review(browser, width, frames) {
 async function reviewFreeCatalog(page, api, hosted, shot) {
   const filter = page.getByLabel('Filter models'), search = page.getByLabel('Search models', { exact: true });
   const types = page.getByRole('group', { name: 'Free model type' });
+  const auto = page.locator('.st-free-auto');
   const button = name => page.getByRole('button', { name, exact: true });
   const option = model => page.locator('[data-model="' + model.id + '"]');
   const groq = hosted.find(model => model.provider_id === 'groq');
@@ -260,7 +261,7 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
     // Vertical scrolling is intentional. Each control and its text must fit horizontally.
     const clipped = await page.locator('#st-dialog').evaluate(async dialog => {
       await Promise.allSettled(dialog.getAnimations().map(animation => animation.finished));
-      const nodes = [dialog, ...dialog.querySelectorAll('#st-dialog-content,.st-free-kinds,.st-free-summary,.st-model-list,button,strong,.st-model-capabilities,.st-setup-code')];
+      const nodes = [dialog, ...dialog.querySelectorAll('#st-dialog-content,.st-free-kinds,.st-free-summary,.st-model-list,button,strong,.st-model-capabilities,.st-setup-code,details,summary')];
       return nodes.filter(element => {
         const rect = element.getBoundingClientRect();
         if (!rect.width || !rect.height) return false;
@@ -274,6 +275,8 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
 
   async function checkHosted(type, expected, builds) {
     assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), [type]);
+    assert.ok(await auto.isVisible() && await auto.isEnabled());
+    assert.ok(await auto.evaluate(el => el.getBoundingClientRect().height >= 44), 'Free Auto needs a phone-sized tap target.');
     assert.equal(await page.locator('.st-local-open').textContent(), 'Mac models · ' + builds + ' builds');
     const ready = expected.filter(model => model.available).length;
     counts[type] = await page.locator('.st-free-summary [role=status]').textContent();
@@ -299,6 +302,7 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
     await checkPanel();
   }
 
+  assert.equal(await auto.isVisible(), false, 'Only the Free category offers Free Auto.');
   await filter.selectOption('free');
   assert.deepEqual(await types.locator('button').allTextContents(), ['All free', 'Standard', 'Modified']);
   await checkHosted('All free', hosted, 845);
@@ -306,6 +310,15 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   await button('Modified').click();
   await checkHosted('Modified', hosted.filter(model => !model.standard), 815);
   await shot('free-modified');
+  await auto.click();
+  const consent = page.locator('#st-dialog-content');
+  const modifiedNotice = await consent.textContent();
+  assert.match(modifiedNotice, /APIsFreeLLM/);
+  assert.doesNotMatch(modifiedNotice, /Groq|Kilo|CrowLLM/);
+  await checkPanel();
+  await button('Cancel').click();
+  assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), ['Modified']);
+  assert.deepEqual(changes(), [], 'Cancelling Free Auto must leave the current model alone.');
   await button('Connect CrowLLM').click();
   assert.equal(await page.locator('#st-dialog input[type=password]').isVisible(), true);
   await shot('free-connect');
@@ -344,6 +357,7 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   assert.equal(await page.evaluate(() => window.__ollamaAttempts), 0);
 
   await search.fill('gRoQ');
+  assert.equal(await auto.isVisible(), false);
   assert.equal(await page.locator('.st-model-option').count(), 1);
   assert.ok(await option(groq).isEnabled());
   await search.fill('GPT-OSS 120B');
@@ -370,14 +384,39 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   await page.locator('#st-model-open').click();
   await page.locator('#st-model-picker-open').click();
   assert.equal(await option(groq).getAttribute('aria-pressed'), 'true');
+  await filter.selectOption('free');
+  await button('Standard').click();
+  await auto.click();
+  const standardNotice = await consent.textContent();
+  assert.ok(standardNotice.includes('Groq') && standardNotice.includes('Kilo'));
+  assert.doesNotMatch(standardNotice, /APIsFreeLLM|CrowLLM/);
+  assert.match(standardNotice, /another free provider.*current message.*no paid fallback/i);
+  await checkPanel();
+  await shot('free-auto-consent');
+  await consent.locator('.st-auto-hosts summary').click();
+  assert.ok((await consent.locator('.st-auto-hosts').innerText()).includes(groq.privacy_notice));
+  await checkPanel();
+  await button('Use Free Auto').click();
+  await page.locator('#st-dialog').waitFor({ state: 'hidden' });
+  assert.deepEqual(changes(), [groq.id, 'free/auto/standard']);
+  assert.equal(await page.locator('#st-model-label').textContent(), 'Free · Auto · Standard');
+  await page.locator('#st-model-open').click();
+  await page.locator('#st-model-picker-open').click();
+  assert.equal(await filter.inputValue(), 'free');
+  assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), ['Standard']);
+  assert.equal(await auto.getAttribute('aria-pressed'), 'true');
+  await checkPanel();
+  await shot('free-auto-selected');
   await filter.selectOption('all');
   assert.equal(await types.isVisible(), false);
+  assert.equal(await auto.isVisible(), false);
   await page.locator('[data-model="test/paid"]').click();
   await page.locator('#st-dialog').waitFor({ state: 'hidden' });
-  assert.deepEqual(changes(), [groq.id, 'test/paid']);
+  assert.deepEqual(changes(), [groq.id, 'free/auto/standard', 'test/paid']);
   assert.equal(await page.locator('#st-model-label').textContent(), 'Paid model');
   assert.equal(api.calls.slice(start).some(call => /^(run_|free_provider_)/.test(call.action)), false);
-  return { counts, privacyConfirmed: groq.name, restoredOriginalModel: true, ollamaRequests: 0 };
+  assert.equal(await page.evaluate(() => window.__ollamaAttempts), 0);
+  return { counts, privacyConfirmed: groq.name, autoConfirmed: 'standard', restoredOriginalModel: true, ollamaRequests: 0 };
 }
 
 async function browserScenario(page, host, cloud, shot, voice) {

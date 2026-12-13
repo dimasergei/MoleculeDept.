@@ -1691,3 +1691,73 @@ test('Free rejects new attachments before starting a durable task',async()=>{
   assert.match(JSON.stringify(response.body),/attachments/);
   assert.equal(fetches.length,0);
 });
+
+async function runFreeAuto(t, respond, extra = {}) {
+  const auto = require('../lib/studio-free-auto'), fresh = auto.createRouter();
+  for (const key of ['rank', 'success', 'failure']) t.mock.method(auto, key, fresh[key]);
+  const routing = provider.normalizeRouting({ mode: 'fixed_free', model_id: 'free/auto/all' });
+  const { run } = await start({ p_mode: 'chat', p_text: 'Hello', p_routing: routing });
+  const hosts = [];
+  const result = await slice(run, {
+    env: { ...env, STUDIO_FREE_GROQ_API_KEY: 'fixture-groq', STUDIO_FREE_INFERWAY_API_KEY: 'fixture-inferway',
+      STUDIO_FREE_UNLID_API_KEY: 'fixture-unlid' },
+    fetchImpl: async (url, options) => {
+      if (options.method === 'GET') return Response.json({ data: [] });
+      hosts.push(new URL(url).hostname);
+      return respond(options, hosts.length);
+    }, ...extra
+  });
+  assert.equal(result.run.routing.model_id, routing.model_id);
+  assert.equal(result.run.routing.allow_paid, false);
+  assert.equal(Number(result.run.budget_usd), 0);
+  return { result, hosts, ledger: await steps(run.id) };
+}
+test('Free Auto cancels a stalled first reply and accepts only the replacement', async t => {
+  let aborted = 0;
+  const { result, hosts, ledger } = await runFreeAuto(t, (options, attempt) => attempt === 1
+    ? new Promise(resolve => options.signal.addEventListener('abort', () => {
+      aborted++;
+      resolve(stream({ content: 'Must not appear' }));
+    }, { once: true }))
+    : stream({ content: 'Replacement' }), { freeAutoTimeoutMs: 100 });
+  assert.equal(aborted, 1);
+  assert.equal(result.run.status, 'completed', JSON.stringify(result.error));
+  assert.deepEqual(hosts, ['api.groq.com', 'api.inferway.ai']);
+  assert.equal(result.messages.at(-1).content, 'Replacement');
+  assert.doesNotMatch(JSON.stringify(result.messages), /Must not appear/);
+  assert.deepEqual(ledger.map(step => step.status), ['failed', 'completed']);
+  assert.equal(Number(result.run.spent_usd), 0);
+});
+test('Free Auto stops after four distinct unavailable hosts, with no paid or background retry', async t => {
+  const { result, hosts, ledger } = await runFreeAuto(t, () => new Response('', { status: 503 }));
+  assert.equal(hosts.length, 4);
+  assert.equal(new Set(hosts).size, 4);
+  assert.ok(ledger.every(step => step.name.startsWith('free/') && step.status === 'failed'));
+  assert.equal(result.run.status, 'failed', JSON.stringify(result.error));
+  assert.equal(result.error.code, 'FREE_AUTO_EXHAUSTED');
+  assert.equal(Number(result.run.spent_usd), 0);
+});
+test('Free Auto never replays a partially streamed reply on a second host', async t => {
+  const { result, hosts, ledger } = await runFreeAuto(t, () => stream({ content: 'Partial reply', done: false }));
+  assert.deepEqual(hosts, ['api.groq.com']);
+  assert.equal(ledger.length, 1);
+  assert.equal(ledger[0].result.partial_text, 'Partial reply');
+  assert.notEqual(result.run.status, 'completed');
+});
+test('Free Auto stops on a contradictory provider cost and records the step only once', async t => {
+  const { result, hosts, ledger } = await runFreeAuto(t, () => stream({ content: 'Stop', usage: { cost: 0.001 } }));
+  assert.deepEqual(hosts, ['api.groq.com']);
+  assert.equal(ledger.length, 1);
+  assert.equal(result.error.code, 'UNEXPECTED_PROVIDER_COST');
+  assert.equal(Number(ledger[0].actual_usd), 0.001);
+});
+test('Free Auto rejects paid or ambiguous policies and cannot select paid inventory', () => {
+  const routing = { mode: 'fixed_free', model_id: 'free/auto/all' };
+  for (const change of [{ mode: 'auto_paid', allow_paid: true }, { mode: 'fixed_paid', allow_paid: true },
+    { mode: 'auto_free' }, { allow_paid: true }, { allow_paid: 'false' }, { budget_usd: 1 }, { provider_scope: 'both' },
+    { reasoning_effort: 'high' }, { model_id: 'free/auto/other' }]) {
+    assert.throws(() => provider.normalizeRouting({ ...routing, ...change }), { code: 'INVALID_ROUTING' });
+  }
+  assert.throws(() => provider.selectRoute({ models: [model(), { ...model(), provider: 'openai' }], routing }),
+    { code: 'FREE_AUTO_EXHAUSTED' });
+});
