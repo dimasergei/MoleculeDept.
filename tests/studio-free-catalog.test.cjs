@@ -26,7 +26,8 @@ test('Free catalog separates keyless endpoints, zero prices and ephemeral worker
   const deps = fixture({OPENAI_API_KEY:'private-openai',VENICE_API_KEY:'private-venice',KITANI_API_KEY:'paid-possible'});
   const rows = await list(deps);
   assert.equal(new Set(rows.map(r=>r.id)).size, rows.length);
-  assert.deepEqual(rows.filter(r=>r.available).map(r=>r.provider_id),['apisfreellm','aiapifreekey','aihorde']);
+  const publicIds = ['apisfreellm', 'aiapifreekey', 'freeapillm', 'freekeyaiapi', ...Object.keys(require('../lib/studio-free-spaces')), 'hfspace', 'aihorde'];
+  assert.deepEqual([...new Set(rows.filter(r=>r.available).map(r=>r.provider_id))],publicIds);
   assert.equal(new Set(rows.filter(r=>r.key_required).map(r=>r.provider_id)).size,6);
   for(const row of rows) {
     assert.ok(row.id.startsWith('free/'+row.provider_id+'/'));
@@ -67,9 +68,9 @@ test('Malibu accepts only allowlisted online community Mac models and fails clos
 test('Malformed discovery, offline pools and arbitrary model IDs never expand access',async()=>{
   const deps=fixture();
   deps.inventories['https://oai.aihorde.net/v1/models']=['hello','../abliterated','<script>heretic','uncensored//evil','https://example.org/uncensored'].map(id=>({...horde,id}));
-  assert.equal((await list(deps)).filter(r=>r.available).length,2);
+  assert.deepEqual((await list(deps)).filter(r=>r.available && ['aihorde','malibu','crowllm'].includes(r.provider_id)),[]);
   deps.fetchImpl=async()=>new Response('x'.repeat(2097153));
-  assert.equal((await list(deps)).filter(r=>r.available).length,2);
+  assert.deepEqual((await list(deps)).filter(r=>r.available && ['aihorde','malibu','crowllm'].includes(r.provider_id)),[]);
   for(const id of ['openai/test','free/__proto__/free-ai','free/apisfreellm/paid','free/aihorde/../heretic','free/aihorde/'+horde.id])
     await assert.rejects(resolveForRun(id,deps),{code:'MODEL_UNAVAILABLE'});
 });
@@ -83,4 +84,37 @@ test('a configured dedicated key resolves only its own free routes and cannot ap
   const spec=await resolveForRun(rows[0].id,deps);
   assert.equal(spec.endpoint,'https://api.inferway.ai/v1/chat/completions');
   assert.equal(spec.key,'secret-inferway');
+});
+test('all new public routes resolve and deliver a response through the fixed-free provider without credentials',async()=>{
+  const rows=(await list(fixture())).filter(r=>r.provider_id.startsWith('hf')||['freeapillm','freekeyaiapi'].includes(r.provider_id));
+  assert.ok(rows.length>=11);
+  for(const row of rows){
+    const urls=[], received=[];
+    const deps={env:{OPENAI_API_KEY:'paid-private',VENICE_API_KEY:'paid-private'}, catalogModelId:row.id, catalogProvider:'free', fetchImpl:async (url,opts)=>{
+      urls.push(url);
+      assert.equal(opts.credentials,'omit');
+      assert.equal(opts.redirect,'error');
+      assert.equal(opts.headers.Authorization,undefined);
+      assert.doesNotMatch(JSON.stringify(opts),/paid-private/);
+      if (row.provider_id==='hfspace') {
+        assert.match(url,/^https:\/\/[a-z0-9-]+\.hf\.space\/gradio_api\/call\//);
+        if(opts.method==='POST')return Response.json({event_id:'b'.repeat(32)});
+        const payload=row.id.includes('thexxxxx')?[[{role:'assistant',content:'OK'}]]:['OK'];
+        return new Response('event: complete\ndata: '+JSON.stringify(payload)+'\n\n',{headers:{'Content-Type':'text/event-stream'}});
+      }
+      assert.match(url,/^https:\/\/(?:[a-z0-9-]+\.hf\.space|api\.(?:freeapillm|freekeyaiapi)\.com)\/v1\/chat\/completions$/);
+      const body=JSON.parse(opts.body);
+      assert.equal('free/'+row.provider_id+'/'+body.model,row.id);
+      assert.deepEqual(body.messages,[{role:'user', content:'Hello'}]);
+      return Response.json({choices:[{message:{role:'assistant',content:'OK'},finish_reason:'stop'}]});
+    }};
+    const models=await provider.catalog(deps);
+    const route=provider.selectRoute({models,routing:{mode:'fixed_free',model_id:row.id}});
+    const result=await provider.streamTurn({route,messages:[{role:'user',content:'Hello'}],onEvent:e=>received.push(e)},deps);
+    assert.equal(result.actual_model,row.id);
+    assert.equal(result.assistant.content,'OK');
+    assert.equal(received.filter(e=>e.type==='text_delta').map(e=>e.text).join(''),'OK');
+    assert.equal(urls.length,row.provider_id==='hfspace'?2:1);
+    assert.equal(provider.estimateCost(route,[]),0);
+  }
 });

@@ -977,6 +977,18 @@
       list.setAttribute('aria-busy', String(modelsLoading)); category.disabled = busy; search.disabled = busy; refresh.disabled = modelsLoading || busy; refresh.textContent = modelsLoading ? 'Refreshing…' : 'Refresh';
       const choices = orderedModels().filter(model => (category.value === 'all' || category.value === modelCategory(model.id)) && [model.id, model.name, model.provider, model.free_limit, capabilities(model)].join(' ').toLowerCase().includes(term));
       if (category.value === 'free') {
+        // Local requests stay in this device's dialog. No listener is
+        // contacted until the owner chooses Connect Ollama there.
+        const models = window.PureStudioLocalModels;
+        if (models?.length && window.PureStudioLocal && window.PureStudioOllama) {
+          const local = button('On this Mac · ' + models.length + ' models', 'st-button st-local-open', () => {
+            if (locked() || !allowed()) return;
+            const content = openDialog('On this Mac', $('model-open'));
+            dialogCleanup = window.PureStudioLocal.open({ content, models, back });
+          });
+          local.disabled = busy;
+          list.append(local);
+        }
         const providers = new Map();
         for (const model of choices) {
           if (model.provider_id && model.free_catalog && (model.key_required || model.key_saved)) providers.set(model.provider_id, model);

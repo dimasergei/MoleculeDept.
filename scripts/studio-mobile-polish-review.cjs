@@ -149,6 +149,17 @@ async function review(browser, width, frames) {
     assert.equal(await page.locator('[data-model="free/demo/locked"]').isDisabled(), true);
     assert.equal(await page.getByRole('button', { name: 'Connect Demo' }).isVisible(), true);
     await shot('free-models');
+    // Browsing installation options must never contact the local server.
+    await page.getByRole('button', { name: /^On this Mac/ }).click();
+    await page.getByLabel('Search local models').fill('qwen3.5-abliterated:4B');
+    const localQwen = page.locator('.st-local .st-model-option').filter({has:page.getByText('huihui_ai/qwen3.5-abliterated:4B', {exact:true})});
+    assert.equal(await localQwen.count(), 1);
+    await shot('local-models');
+    await localQwen.click();
+    assert.ok((await page.locator('.st-local').textContent()).includes('OLLAMA_NO_CLOUD=1'));
+    await shot('local-setup');
+    await page.getByRole('button', {name:'‹ Models'}).click();
+    await page.getByRole('button', {name:'‹ Free'}).click();
     await page.getByRole('button', { name: 'Connect Demo' }).click();
     assert.equal(await page.locator('#st-dialog input[type=password]').isVisible(), true);
     await shot('free-connect');
