@@ -705,9 +705,10 @@
     if (modalities.includes('image')) features.push('Vision'); if (modalities.includes('audio')) features.push('Audio');
     return features.slice(0, 3).join(' · ') || 'Text chat';
   }
-  // Three independent hosts answered Studio's standard chat checks. These
+  // Four independent hosts answered Studio's standard chat checks. These
   // are suggestions only. Keep the explicit selection and consent for each.
   const standardPicks = [
+    'free/groq/openai/gpt-oss-120b',
     'free/kilo/nvidia/nemotron-3.5-lightning:free',
     'free/malibu/qwen3-8b',
     'free/kyrune/kyrune-mini-1.0-free'

@@ -84,6 +84,7 @@
     window.addEventListener('pure-studio-background', hide);
     const returnButton = button('‹ Free', () => {
       if (pairing) { disconnect(); notice.textContent = ''; display(); }
+      else if (selected && !phone && linkSession) endLink('Sharing stopped.');
       else if (selected) { cancel(); selected = null; notice.textContent = ''; display(); }
       else { close(); back(); }
     }, 'st-text-button');
@@ -143,7 +144,7 @@
       connect.disabled = false;
       const hosting = !phone && !!linkSession;
       connect.hidden = Boolean(pairing || hosting || (selected && ready(selected)));
-      share.hidden = phone || !canPair || !installed || hosting;
+      share.hidden = phone || !canPair || !installed || hosting || !(window.PureStudioLocalModels || rows).some(ready);
       share.disabled = false;
       stop.hidden = !phone || !linkSession;
       if (hosting) {
@@ -202,7 +203,8 @@
       count.setAttribute('role', 'status');
       const hint = phone ? (installed ? 'Paired with your Mac. Keep its Studio tab open and select a ready build.' :
         'These models run on your Mac. Pair it to chat from this phone, or pick a build for setup instructions.') :
-        'With Ollama running, chat works offline on this Mac. Connect to check installed builds or share them with your iPhone.';
+        (installed ? 'Pick a build to download or chat. Share verified builds with your iPhone while this tab stays open.' :
+          'Pick a build for setup instructions. If Ollama is already running on port 11435, choose Connect Ollama.');
       page.append(node('p', 'st-local-hint', hint), tools, count, list);
       const results = () => {
         query = search.value; order = sort.value;
@@ -243,15 +245,56 @@
       search.oninput = sort.onchange = results; results();
     }
     function setup(m) {
+      const differs = installed?.has(m.id.toLowerCase());
+      if (!phone && installed && !differs && typeof service?.download === 'function') {
+        const start = button('Download ' + size(m.bytes), async () => {
+          if (disposed || pending || selected !== m || linkSession || !installed) return;
+          const controller = pending = new AbortController();
+          start.hidden = true; stop.hidden = false; connect.disabled = share.disabled = true;
+          notice.textContent = 'Starting download…';
+          stop.focus();
+          try {
+            const local = await service.download(m, {
+              signal: controller.signal,
+              onProgress(bytes) {
+                if (pending === controller) notice.textContent = 'Downloading · ' + size(bytes);
+              }
+            });
+            if (pending !== controller) return;
+            installed = new Map(local.map(entry => [entry.id.toLowerCase(), entry.digest]));
+            notice.textContent = ready(m) ? 'Installed and verified. Chat here or share with your iPhone.' :
+              'Check the installed version before using this build.';
+          } catch (err) {
+            if (pending !== controller) return;
+            notice.textContent = err.message || 'Download failed. Check Ollama and try again.';
+          } finally {
+            if (pending === controller) { pending = null; display(); }
+          }
+        }, 'st-button st-primary');
+        const stop = button('Stop download', () => {
+          if (!pending || disposed || selected !== m) return;
+          cancel(); notice.textContent = 'Download stopped. Ollama may keep partial files.'; display();
+        });
+        stop.hidden = true;
+        const registry = m.id.startsWith('hf.co/') ? 'Hugging Face' : 'the Ollama registry';
+        page.append(node('p', 'st-local-hint', 'Ollama will download this build from ' + registry +
+          ' to your Mac. Keep Terminal and this panel open. Studio checks the version before enabling chat.'), start, stop);
+        return;
+      }
       const intro = node('p', 'st-local-hint');
-      intro.append(link('Install Ollama for Mac', 'https://ollama.com/download/mac'), ' if needed. Run the first command in Terminal on your Mac and leave it open with cloud access off.');
-      if (installed?.has(m.id.toLowerCase())) {
+      intro.append(link('Install Ollama for Mac', 'https://ollama.com/download/mac'), ' if needed. Run this command in Terminal on your Mac and leave it open with cloud access off.');
+      if (differs) {
         page.append(node('p', 'st-local-hint', 'The installed version differs from the verified download. Updating this tag can replace your existing version. A changed registry version will stay disabled.'));
       }
-      page.append(intro, command('1. Start Ollama', serve),
-        command('2. Download in a new tab', host + ' ollama pull ' + m.id),
-        node('p', 'st-local-hint', phone ? 'When the download finishes, connect Ollama in Studio on your Mac. Start sharing and pair here with the new code.' :
-          'When the download finishes, use the button above to check the installed version. Allow local network access if your browser asks. Press Control+C in the first tab to stop Ollama.'));
+      if (!installed || phone) page.append(intro, command('Start Ollama', serve));
+      page.append(node('p', 'st-local-hint', phone ?
+        'In Studio on your Mac, choose Free → On this Mac → Connect Ollama. Select this build, download it and choose Share with iPhone. Pair here with the code.' :
+        differs ? 'Use Check again after changing the installed version.' :
+          'Choose Connect Ollama above, allow local network access if asked, then choose Download. Press Control+C in Terminal to stop Ollama when finished.'));
+      const manual = node('details', 'st-local-hint');
+      manual.append(node('summary', '', 'Manual download in a second Terminal tab'),
+        command('Download', host + ' ollama pull ' + m.id));
+      page.append(manual);
     }
     function chat(m) {
       const message = node('textarea'), reply = node('div', 'st-local-answer'), controls = node('div', 'st-local-line');

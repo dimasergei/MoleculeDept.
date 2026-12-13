@@ -123,3 +123,63 @@ test('abort handles pending streams, late deltas and pre-aborted requests', asyn
   await assert.rejects(api.installed(controller.signal),{name:'AbortError'});
   assert.equal(requests.length,3);
 });
+
+function downloads({ before = [], after = [local], status = {cloud:{disabled:true}}, pull } = {}) {
+  let checked = false;
+  const requests = [];
+  const window = { PureStudioLocalModels:[model], fetch:async (url, options) => {
+    requests.push({url, options});
+    if (url === base + 'status') return Response.json(status);
+    if (url === base + 'tags') return Response.json({models:checked ? after : before});
+    assert.equal(url,base + 'pull'); checked = true;
+    return pull ? pull() : new Response('{"status":"pulling","total":3000,"completed":1024}\n{"status":"success"}\n',{headers});
+  } };
+  vm.runInNewContext(source, {window, AbortController, DOMException, TextDecoder, TextEncoder, setTimeout, clearTimeout});
+  return { api:window.PureStudioOllama, requests };
+}
+
+test('explicit download sends only a catalog tag to local Ollama and rechecks cloud status and manifest', async () => {
+  const {api,requests}=downloads(), progress=[];
+  const rows = await api.download(model,{onProgress:n=>progress.push(n)});
+  assert.deepEqual(JSON.parse(JSON.stringify(rows)),[model]);
+  assert.deepEqual(progress,[1024]);
+  assert.deepEqual(requests.map(r=>r.url),['status','tags','pull','status','tags'].map(p=>base+p));
+  const request=requests[2].options;
+  assert.equal(request.redirect,'error');
+  assert.equal(request.credentials,'omit');
+  assert.equal(request.method,'POST');
+  assert.deepEqual(JSON.parse(request.body),{model:model.id,stream:true});
+  const done=downloads({before:[local]});
+  await done.api.download(model);
+  assert.equal(done.requests.length,2);
+});
+
+test('downloads refuse unknown builds, conflicted tags, remote entries and cloud-enabled runners before a POST', async () => {
+  const {api,requests}=downloads();
+  for (const entry of [{...model,id:'unreviewed:1b'},{...model,id:'test:cloud'},{...model,digest:'f'.repeat(64)},
+    {...model,remote_model:'x'},{...model,bytes:1},null]) await assert.rejects(api.download(entry));
+  assert.equal(requests.length,0);
+  for (const fixture of [{status:{cloud:{disabled:false}}},{before:[{...local,digest:'0'.repeat(64)}]},
+    {before:[local,local]}, {before:[{...local,remote_host:'https://example.test'}]}]) {
+    const attempt=downloads(fixture);
+    await assert.rejects(attempt.api.download(model));
+    assert.ok(attempt.requests.every(r=>r.options.method==='GET'));
+  }
+});
+
+test('downloads fail closed on incomplete responses, mutable tags and abort, without echoing server text', async () => {
+  for (const body of ['{"status":"starting"}','{"status":"success"}\n{"error":"private"}',
+    '{"error":"private"}','{"status":"success","remote":true}','unparseable']) {
+    const {api}=downloads({pull:()=>new Response(body,{headers})});
+    await assert.rejects(api.download(model),e=>!e.message.includes('private'));
+  }
+  await assert.rejects(downloads({after:[{...local,digest:'a'.repeat(64)}]}).api.download(model),/differs/);
+  const controller=new AbortController();
+  let cancelled=false;
+  const {api}=downloads({pull:()=>new Response(new ReadableStream({cancel(){cancelled=true;}}),{headers})});
+  const task=api.download(model,{signal:controller.signal});
+  await new Promise(resolve=>setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(task,{name:'AbortError'});
+  assert.ok(cancelled);
+});

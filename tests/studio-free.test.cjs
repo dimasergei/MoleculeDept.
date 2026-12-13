@@ -240,6 +240,85 @@ test('rate or payment failures never leak raw details, switch accounts or replay
   }
 });
 
+function electronFixture(validate, status = 403) {
+  const requests = [], pricing = { type: 'per_request', coefficient: 1 };
+  const model = { id: 'gemma-4-26b-a4b-uncensored:free', object: 'model', owned_by: 'google', pricing,
+    premium_model: false, ultimate_model: false, endpoints: ['/v1/chat/completions'], providers: [{ id: 'google', pricing }] };
+  const deps = {
+    env: { STUDIO_FREE_ELECTRONHUB_API_KEY: 'ek-proxy-fixture' },
+    fetchImpl: async (url, init) => {
+      requests.push({ url, ...init });
+      if (init.method === 'GET') return Response.json({ data: [model] });
+      if (requests.length === 2) return Response.json({ message: 'private', model: 'paid', url: 'https://other.example' }, { status });
+      return validate();
+    }
+  };
+  const selected = route({ id: 'free/electronhub/' + model.id });
+  return { requests, model, deps, run: signal => free.streamTurn({ route: selected, messages, signal }, deps) };
+}
+
+test('Electron Hub 403 checks only the verified free model and same key without replaying inference', async () => {
+  for (const valid of [false, true]) {
+    const f = electronFixture(() => Response.json({ valid, message: 'private ek-proxy-fixture' }));
+    await assert.rejects(f.run(), { status: 403, code: 'PROVIDER_ACCESS', retryable: false,
+      message: valid ? 'Electron Hub confirmed proxy access but denied this free request.' :
+        'The Electron Hub proxy key lacks access to this model from this server.' });
+    assert.deepEqual(f.requests.map(r => [r.method, r.url]), [
+      ['GET', 'https://api.electronhub.ai/v1/models'],
+      ['POST', 'https://api.electronhub.ai/v1/chat/completions'],
+      ['POST', 'https://api.electronhub.ai/v1/auth/proxy/validate']
+    ]);
+    const [discovery, chat, check] = f.requests;
+    assert.equal(discovery.headers.Authorization, undefined);
+    assert.equal(check.headers.Authorization, 'Bearer ek-proxy-fixture');
+    assert.equal(check.headers.Authorization, chat.headers.Authorization);
+    assert.equal(check.redirect, 'error');
+    assert.equal(check.credentials, 'omit');
+    assert.deepEqual(JSON.parse(check.body), { model: JSON.parse(chat.body).model });
+    assert.equal(JSON.parse(check.body).model, f.model.id);
+    const projected = await catalog.modelForRun('free/electronhub/' + f.model.id, f.deps);
+    assert.match(projected.privacy_notice, /train on :free prompts/);
+  }
+  const changed = electronFixture();
+  changed.model.pricing.coefficient = 99;
+  await assert.rejects(changed.run(), { code: 'MODEL_UNAVAILABLE' });
+  assert.deepEqual(changed.requests.map(r => r.method), ['GET']);
+});
+
+test('inconclusive proxy checks preserve the generic 403 and never trust raw provider detail', async () => {
+  for (const reply of [
+    () => Response.json({ valid: false, message: 'x'.repeat(4096) }),
+    () => Response.json({ valid: 'false' }),
+    () => Response.json({ valid: false }, { status: 403 }),
+    () => new Response('{"valid":false}'),
+    () => new Response('{bad', { headers: { 'content-type': 'application/json' } }),
+    () => { throw new Error('private details'); }
+  ]) {
+    const f = electronFixture(reply);
+    await assert.rejects(f.run(), { status: 403, code: 'PROVIDER_ACCESS', message: 'The provider denied this free request.' });
+    assert.equal(f.requests.length, 3);
+  }
+  const size = electronFixture(null, 413);
+  await assert.rejects(size.run(), { status: 413, code: 'CONTEXT_TOO_LARGE',
+    message: 'The Free provider rejected the request size. Try a shorter message or another model.' });
+  assert.equal(size.requests.length, 2);
+});
+
+test('pending proxy checks stop on the three-second deadline or caller cancellation', { timeout: 2000 }, async t => {
+  const deadline = new AbortController(), caller = new AbortController();
+  const timeout = AbortSignal.timeout;
+  t.mock.method(AbortSignal, 'timeout', ms => ms === 3000 ? deadline.signal : timeout(ms));
+  for (const controller of [caller, deadline]) {
+    const f = electronFixture(() => new Response(new ReadableStream({
+      start() { setImmediate(() => controller.abort()); }
+    }), { headers: { 'content-type': 'application/json' } }));
+    await assert.rejects(f.run(controller === caller ? caller.signal : undefined),
+      controller === caller ? { status: 499, code: 'STOPPED' } : { status: 403, code: 'PROVIDER_ACCESS' });
+    assert.equal(f.requests.length, 3);
+    assert.equal(f.requests[2].signal.aborted, true);
+  }
+});
+
 test('invalid, incomplete and oversized JSON completions are never reported as successes', async t => {
   const replies = [Response.json({ error: { code: 'free_quota_exhausted', message: 'secret' } }),
     Response.json({ choices: [] }), answer('x'.repeat(2100000)), new Response('not JSON', { headers: { 'content-type': 'application/json' } })];

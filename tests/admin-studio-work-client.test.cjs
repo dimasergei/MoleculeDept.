@@ -475,14 +475,15 @@ test('Standard filters the Free picker and preserves that selection through the 
   assert.equal(calls(api,'run_start').length,0);
 });
 
-test('Standard suggests three independent hosts and leaves access checks and explicit selection intact', async t => {
+test('Standard suggests four independent hosts and leaves access checks and explicit selection intact', async t => {
   const { api, model } = freeCatalogFixture();
   const row = (host, slug, fields = {}) => ({ ...model, id:'free/'+host+'/'+slug, provider_id:host,
     provider:host, name:slug, standard:true, supported_parameters:[], ...fields });
-  const picks = [row('kilo','nvidia/nemotron-3.5-lightning:free'),row('malibu','qwen3-8b'),row('kyrune','kyrune-mini-1.0-free')];
+  const picks = [row('groq','openai/gpt-oss-120b'),row('kilo','nvidia/nemotron-3.5-lightning:free'),
+    row('malibu','qwen3-8b'),row('kyrune','kyrune-mini-1.0-free')];
   const restricted = row('electronhub','example:free'), limited = row('abusegpt','example',{standard:false});
   const other = row('kilo','other:free');
-  api.models.push(restricted,limited,other,picks[2],picks[1],picks[0]);
+  api.models.push(restricted,limited,other,...picks.slice().reverse());
   const h = await harness(t,api);
   h.openModels(); filterModels(h,'free');
   for (const target of [restricted,limited]) {

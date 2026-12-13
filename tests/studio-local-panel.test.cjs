@@ -18,6 +18,7 @@ function setup(t, service = {}, models = [small, qwen], paired = null) {
   const button = name => Array.from(window.document.querySelectorAll('button')).find(b => b.textContent === name);
   window.navigator.clipboard = { writeText: async value => copies.push(value) };
   window.PureStudioOllama = {
+    download: service.download,
     installed: async signal => { calls.push('connect'); return service.installed ? service.installed(signal) : [qwen]; },
     chat: async (m, request) => { calls.push(request); return service.chat(m, request); }
   };
@@ -191,4 +192,63 @@ test('Mac sharing requires an explicit action after connecting and only exposes 
   assert.equal(window.localStorage.length,0);
   button('Stop sharing').click();assert.equal(closed,1);assert.equal($('pre'),null);
   button('Share with iPhone').click();cleanup();assert.equal(closed,2);
+});
+
+test('returning to Models after sharing from a Mac model detail stops sharing and clears the code', async t => {
+  const code = 'ba'.repeat(16);
+  let closed = 0;
+  const pair = { host: () => ({ code, close() { closed++; } }) };
+  const { button, $, calls } = setup(t, {}, [qwen], pair);
+  $('.st-model-option').click();
+  button('Connect Ollama').click();
+  await tick();
+  button('Share with iPhone').click();
+  assert.equal($('pre').textContent, code);
+  button('‹ Models').click();
+  assert.equal(closed, 1);
+  assert.equal($('#content').textContent.includes(code), false);
+  assert.equal($('.st-local-status').textContent, 'Sharing stopped.');
+  assert.equal($('.st-model-id').textContent, qwen.id);
+  assert.equal(button('Share with iPhone').hidden, false);
+  assert.deepEqual(calls, ['connect']);
+});
+
+test('only the Mac offers explicit downloads, then enables chat and sharing after verification', async t => {
+  let started=0;
+  const service={installed:async()=>[], download:async (record,options)=>{
+    assert.equal(record.id,qwen.id); started++; options.onProgress(440000000); return [qwen];
+  }};
+  const mac=setup(t,service,[qwen],{host(){assert.fail('Cannot share automatically');}});
+  mac.$('.st-model-option').click();
+  assert.equal(mac.button('Download 3.10 GB'),undefined);
+  mac.button('Connect Ollama').click(); await tick();
+  assert.equal(started,0);
+  assert.ok(mac.button('Share with iPhone').hidden);
+  mac.button('Download 3.10 GB').click();
+  assert.match(mac.$('.st-local-status').textContent,/440 MB/);
+  await tick();
+  assert.equal(started,1);
+  assert.ok(mac.$('textarea'));
+  assert.equal(mac.button('Share with iPhone').hidden,false);
+  const phone=setup(t,service,[qwen],{phone:true});
+  phone.$('.st-model-option').click();
+  assert.equal(phone.button('Download 3.10 GB'),undefined);
+  assert.equal(phone.calls.length,0);
+});
+
+test('stopping or leaving a Mac download cancels and ignores stale progress and late completion', async t => {
+  const calls=[];
+  const mac=setup(t,{installed:async()=>[],download:(_,options)=>new Promise(resolve=>calls.push({resolve,...options}))},[small]);
+  mac.button('Connect Ollama').click(); await tick();
+  mac.$('.st-model-option').click();
+  for (const back of ['Stop download','‹ Models']) {
+    mac.button('Download 440 MB').click();
+    const call=calls.at(-1);
+    mac.button(back).click();
+    assert.ok(call.signal.aborted);
+    call.onProgress(100000000);
+    call.resolve([small]); await tick();
+    assert.equal(mac.$('textarea'),null);
+    assert.doesNotMatch(mac.$('.st-local-status').textContent,/100 MB|verified/);
+  }
 });
