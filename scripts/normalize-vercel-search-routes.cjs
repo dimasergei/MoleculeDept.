@@ -28,7 +28,6 @@ const staleShopRoutes=[
  '/shop/cellular-research','/shop/endocrine-research','/shop/supplies','/shop/blends'
 ];
 const directRedirects=[
- {source:'/shop',destination:'/',permanent:true},
  {source:'/contact',destination:'/customer-care',permanent:true},
  {source:'/terms-and-conditions',destination:'/store-terms',permanent:true},
  {source:'/privacy-policy',destination:'/store-privacy',permanent:true},
@@ -48,6 +47,20 @@ const directRedirects=[
  {source:'/locations/:path*',destination:'/buying-in-canada',permanent:true},
  {source:'/delivery/:path*',destination:'/buying-in-canada',permanent:true},
  {source:'/service-directory',destination:'/buying-in-canada',permanent:true}
+];
+
+const shopGoneRoute={
+ source:'/shop',
+ statusCode:410,
+ headers:{
+  'Cache-Control':'no-store',
+  'X-Robots-Tag':'noindex, nofollow'
+ }
+};
+const existingRoutes=Array.isArray(config.routes)?config.routes:[];
+config.routes=[
+ shopGoneRoute,
+ ...existingRoutes.filter(rule=>String(rule?.source||rule?.src||'')!=='/shop')
 ];
 
 const rewriteSourcesToReplace=new Set([
@@ -93,7 +106,8 @@ const retiredRedirects=[...inferredRetired].sort().map(id=>({
 
 const ownedSources=new Set([
  ...retiredRedirects.map(rule=>rule.source),
- ...directRedirects.map(rule=>rule.source)
+ ...directRedirects.map(rule=>rule.source),
+ '/shop'
 ]);
 const retainedRedirects=(Array.isArray(config.redirects)?config.redirects:[]).filter(rule=>{
  const source=String(rule?.source||'');
@@ -125,6 +139,13 @@ for(const id of inferredRetired){
   throw new Error(`Retired product redirect missing: ${id}`);
  }
 }
+const finalShopRoute=config.routes.find(rule=>String(rule?.source||rule?.src||'')==='/shop');
+if(!finalShopRoute||Number(finalShopRoute.statusCode??finalShopRoute.status)!==410){
+ throw new Error('Retired /shop route must return 410 Gone.');
+}
+if(config.rewrites.some(rule=>rule.source==='/shop')||config.redirects.some(rule=>rule.source==='/shop')){
+ throw new Error('Retired /shop route must not rewrite or redirect.');
+}
 
 fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
 console.log(JSON.stringify({
@@ -132,5 +153,6 @@ console.log(JSON.stringify({
  retiredProductRedirects:retiredRedirects.length,
  marketRewrites:2,
  staleCategoryRedirects:staleShopRoutes.length,
- legacyProductRewriteDestinations:0
+ legacyProductRewriteDestinations:0,
+ retiredShopStatus:410
 },null,2));
