@@ -1640,3 +1640,54 @@ test('a terminal model failure releases a browser session without changing the s
   assert.deepEqual(browser.releases.at(-1), { thread_id: run.thread_id, run_id: run.id, reason: 'failed' });
   assert.equal((await store.get(run.id)).run.status, 'failed'); assert.equal(browser.calls.length, 0);
 });
+
+test('Free Chat only shares the current message, with no Studio history, instructions, credentials or fallback', async () => {
+  const t = await thread(), id = 'free/apisfreellm/free-ai';
+  const prior = await start({thread:t, p_mode:'chat', p_text:'Private history'});
+  const completed = await slice(prior.run);
+  assert.equal(completed.run.status, 'completed');
+  const version = (await pg.query('select version from pure_admin.studio_threads where id=$1',[t.id])).rows[0].version;
+  const {run} = await start({thread:{id:t.id, version}, p_mode:'chat', p_text:'Public message', p_routing:provider.normalizeRouting({mode:'fixed_free', model_id:id})});
+  prepareContext = async () => { throw Error('Should not prepare workspace context'); };
+  const requests = [];
+  const result = await slice(run, {fetchImpl: async (url, options) => {
+    requests.push({url, headers: options.headers, body: JSON.parse(options.body)});
+    return Response.json({id:'chatcmpl-123', model:'free-ai', choices:[{message:{role:'assistant',content:'OK'},finish_reason:'stop'}]});
+  }});
+  assert.equal(result.run.status, 'completed', JSON.stringify(result.error));
+  assert.equal(result.run.selected_model, id);
+  assert.equal(Number(result.run.spent_usd), 0);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, 'https://api.apisfreellm.com/v1/chat/completions');
+  assert.equal(requests[0].headers.Authorization, undefined);
+  assert.deepEqual(requests[0].body.messages, [{role:'user',content:'Public message'}]);
+  assert.equal(requests[0].body.tools, undefined);
+  assert.equal(result.messages.at(-1).content, 'OK');
+  publicSafe(requests);
+});
+test('Free Work uses its dedicated key and cannot schedule another run', async () => {
+  const id='free/inferway/qwen/qwen4-35b-a3b-uncensored';
+  const {run} = await start({p_routing:provider.normalizeRouting({mode:'fixed_free',model_id:id})});
+  toolDefinitions.push(tool({name:'schedule_task'}),tool({name:'calculate'}),tool({name:'list_orders'}));
+  prepareContext = async () => { throw Error('Private context'); };
+  const requests = [];
+  const result = await slice(run, {env:{...env,STUDIO_FREE_INFERWAY_API_KEY:'only-free'}, fetchImpl:async (url, options) => {
+    requests.push({url, headers:options.headers, body:JSON.parse(options.body)});
+    return stream({content:'Done'});
+  }});
+  assert.equal(result.run.status, 'completed', JSON.stringify(result.error));
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].url,'https://api.inferway.ai/v1/chat/completions');
+  assert.equal(requests[0].headers.Authorization,'Bearer only-free');
+  assert.deepEqual(requests[0].body.tools.map(t=>t.function.name),['calculate']);
+  assert.doesNotMatch(JSON.stringify(requests),/Use verified supplier records|list_orders/);
+  assert.equal(Number(result.run.spent_usd),0);
+  assert.doesNotMatch(JSON.stringify(await steps(run.id)),/only-free/);
+});
+test('Free rejects new attachments before starting a durable task',async()=>{
+  const t=await thread();
+  const response=await http('run_start',{request_id:randomUUID(),thread_id:t.id,thread_version:t.version,mode:'chat',message:{text:'Try',attachment_ids:[randomUUID()]},routing:{mode:'fixed_free',model_id:'free/apisfreellm/free-ai'}});
+  assert.equal(response.statusCode,400);
+  assert.match(JSON.stringify(response.body),/attachments/);
+  assert.equal(fetches.length,0);
+});

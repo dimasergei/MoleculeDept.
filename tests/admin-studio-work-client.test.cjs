@@ -145,7 +145,7 @@ test('the composer opens a compact settings popover and the model name opens the
   h.$('model-open').click(); assert.equal(h.$('model-popover').hidden, true);
   h.$('model-open').click(); h.$('model-picker-open').click();
   assert.equal(h.$('model-popover').hidden, true); assert.equal(h.$('dialog').open, true);
-  assert.deepEqual(Array.from(h.doc.querySelector('[aria-label="Filter models"]').options, option => option.textContent), ['All', 'OpenAI', 'Venice']);
+  assert.deepEqual(Array.from(h.doc.querySelector('[aria-label="Filter models"]').options, option => option.textContent), ['All', 'OpenAI', 'Venice', 'Free']);
   for (const row of h.doc.querySelectorAll('.st-model-option')) {
     assert.equal(row.children.length, 2); assert.ok(row.querySelector('strong'));
     assert.ok(row.querySelector('.st-model-capabilities')); assert.equal(row.textContent.includes(row.dataset.model), false);
@@ -432,7 +432,7 @@ test('OpenAI filter shows paid models without authorizing a run or changing rout
   const h=await harness(t,api);
   h.openModels();
   const select = h.$('dialog-content').querySelector('select');
-  assert.deepEqual(Array.from(select.options, option => option.textContent), ['All', 'OpenAI', 'Venice']);
+  assert.deepEqual(Array.from(select.options, option => option.textContent), ['All', 'OpenAI', 'Venice', 'Free']);
   assert.equal(h.$('dialog-content').querySelector('[data-routing], .st-provider-status'), null);
   for (const [category, visible] of [['venice', false], ['openai', true]]) {
     select.value = category; select.dispatchEvent(new h.window.Event('change'));
@@ -445,6 +445,177 @@ test('OpenAI filter shows paid models without authorizing a run or changing rout
   await h.send('Hello.');
   assert.deepEqual(calls(api,'run_start')[0].body.routing,{mode:'fixed_paid',model_id:'openai/gpt-6-luna',allow_paid:true});
 });
+function freeCatalogFixture() {
+  const api = fixture();
+  api.providers = [{ id: 'free', configured: true, connected: true }];
+  const model = { id: 'free/sample/team/model', name: 'Sample Uncensored', provider: 'Sample AI', provider_id: 'sample', cost_kind: 'free', free_eligible: true, free_catalog: true, available: true, availability_label: 'Ready', free_limit: '20 requests per day', privacy_notice: 'Public community provider. Messages may be logged.', supported_parameters: ['tools'] };
+  api.models.push(model);
+  return { api, model };
+}
+function filterModels(h, value) {
+  const filter = h.$('dialog-content').querySelector('[aria-label="Filter models"]');
+  filter.value = value; filter.dispatchEvent(new h.window.Event('change'));
+}
+const catalogOption = (h, model) => h.doc.querySelector('[data-model="' + model.id + '"]');
+
+test('Free catalogue is separate from Venice and OpenAI, searchable by provider, and requires consent before selecting', async t => {
+  const { api, model } = freeCatalogFixture(), fetch = api.fetch, queries = [];
+  api.fetch = async (input, options) => {
+    const query = new URL(input, 'https://getpurelabs.com').searchParams;
+    if (['models', 'status'].includes(query.get('studio'))) queries.push([query.get('studio'), query.get('include_free')]);
+    return fetch(input, options);
+  };
+  const down = { ...model, id: 'free/offline/unavailable', provider_id: 'offline', provider: 'Offline', available: false, availability_label: 'Temporarily unavailable' };
+  const invalid = { ...model, id: 'free/sample/invalid', cost_kind: 'paid' };
+  api.models.push(down, invalid);
+  const h = await harness(t, api);
+  assert.deepEqual(queries.sort(), [['models', '1'], ['status', '1']]);
+  assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra');
+  await h.send('Keep the current provider.'); assert.equal(calls(api, 'run_start').length, 0);
+  h.openModels();
+  assert.equal(catalogOption(h, model).disabled, false);
+  assert.equal(catalogOption(h, { id: chatRouting.model_id }).disabled, true);
+  for (const value of ['openai', 'venice']) {
+    filterModels(h, value); assert.equal(catalogOption(h, model), null);
+  }
+  filterModels(h, 'free');
+  assert.equal(catalogOption(h, models[0]), null, 'legacy zero-cost Venice models remain under Venice');
+  assert.equal(catalogOption(h, down).disabled, true); assert.match(catalogOption(h, down).textContent, /Temporarily unavailable/);
+  assert.equal(catalogOption(h, invalid).disabled, true);
+  assert.match(catalogOption(h, model).textContent, /Sample AI.*Ready.*Tools.*20 requests per day/);
+  const search = h.$('dialog-content').querySelector('input[type=search]');
+  search.value = 'sample ai'; search.dispatchEvent(new h.window.Event('input'));
+  assert.equal(catalogOption(h, down), null);
+  catalogOption(h, model).click();
+  assert.ok(h.$('dialog-content').textContent.includes(model.privacy_notice));
+  assert.match(h.$('dialog-content').textContent, /current message.*public web.*excludes conversation history, saved context, files and connected accounts.*no paid fallback/);
+  h.click('Cancel'); await settle();
+  assert.equal(h.$('dialog-content').querySelector('select').value, 'free');
+  assert.equal(h.$('dialog-content').querySelector('input').value, 'sample ai');
+  assert.equal(calls(api, 'thread_save').length, 0); assert.equal(calls(api, 'run_start').length, 0);
+  catalogOption(h, model).click(); h.click('Use free model'); await settle();
+  assert.equal(calls(api, 'thread_save')[0].body.model, model.id);
+  assert.equal(calls(api, 'run_start').length, 0);
+  assert.equal(h.$('model-label').textContent, 'Free · Sample Uncensored'); assert.match(h.$('model-open').title, /Sample AI.*Free/);
+  const routing = { mode: 'fixed_free', model_id: model.id };
+  await h.send('Current message only.'); assert.deepEqual(calls(api, 'run_start')[0].body.routing, routing);
+  h.doc.querySelector('[data-mode=work]').click(); await h.send('Run with the selected provider.');
+  assert.deepEqual(calls(api, 'run_start')[1].body.routing, routing);
+  const restored = await harness(t, api);
+  restored.doc.querySelector('[data-thread-id="' + api.threads[0].id + '"]').click(); await settle();
+  assert.equal(restored.$('model-label').textContent, 'Free · Sample Uncensored');
+  await restored.send('Continue the saved conversation.');
+  assert.deepEqual(calls(api, 'run_start')[2].body.routing, routing);
+  restored.$('new').click(); await settle();
+  assert.doesNotMatch(restored.$('model-label').textContent, /^Free/);
+});
+
+test('Free catalogue keeps a private prompt staged on Retry, branches safely and excludes paid voice, projects and tools', async t => {
+  const { api, model } = freeCatalogFixture(), fetch = api.fetch;
+  api.providers.push({ id: 'openai', configured: true, connected: true });
+  api.projects.push({ id: id(80), name: 'Operations', version: 2 });
+  api.connections.push({ id: id(81), name: 'Account data', state: 'connected', cost_kind: 'free' });
+  api.settings = { value: { default_project_id: id(80), enabled_connection_ids: [id(81)] }, version: 1 };
+  api.fetch = async (input, options) => {
+    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'thread_branch') return fetch(input, options);
+    const body = JSON.parse(options.body), parent = api.threads.find(row => row.id === body.thread_id);
+    const thread = { ...parent, id: id(90), version: 1, model: '', messages: parent.messages.slice(0, body.index + 1), branch_info: { id: parent.id, title: parent.title, mode: body.mode, count: body.index + 1 } };
+    api.threads.push(thread); return Response.json({ thread });
+  };
+  const h = await harness(t, api, true); await h.send('Original private prompt.');
+  h.$('voice-open').click(); const readback = h.$('dialog-content').querySelector('input[type=checkbox]');
+  readback.checked = true; readback.dispatchEvent(new h.window.Event('change')); h.$('dialog-close').click();
+  h.openModels(); catalogOption(h, model).click(); h.click('Use free model'); await settle();
+  assert.equal(h.$('voice-conversation').hidden, true);
+  h.doc.querySelector('.st-message-retry').click(); await settle();
+  assert.equal(h.$('input').value, 'Original private prompt.'); assert.equal(calls(api, 'run_start').length, 1);
+  await h.send('Public message.');
+  h.$('voice-open').click();
+  const read = [...h.$('dialog-content').querySelectorAll('button')].find(row => row.textContent === 'Read latest reply');
+  assert.equal(read.disabled, true); h.$('dialog-close').click();
+  h.doc.querySelector('.st-branch-submenu button').click(); await settle();
+  assert.equal(api.threads.at(-1).model, model.id);
+  await h.send('Public task.');
+  const freeCalls = calls(api, 'run_start').slice(1).map(call => call.body);
+  assert.deepEqual(freeCalls.map(body => body.mode), ['chat', 'work']);
+  for (const body of freeCalls) {
+    assert.deepEqual(body.routing, { mode: 'fixed_free', model_id: model.id });
+    assert.deepEqual(body.enabled_connection_ids, []); assert.equal(body.project_id, undefined);
+  }
+  assert.equal(calls(api, 'voice_speech').length, 0);
+});
+
+test('Free catalogue blocks attachments, incompatible Work and unavailable selections without falling back', async t => {
+  const { api, model } = freeCatalogFixture();
+  api.providers.push({ id: 'openai', configured: true, connected: true });
+  model.supported_parameters = [];
+  const h = await harness(t, api);
+  await h.upload(); h.$('dialog-close').click();
+  h.openModels(); assert.match(catalogOption(h, model).textContent, /Chat only/);
+  catalogOption(h, model).click(); h.click('Use free model'); await settle();
+  assert.equal(h.$('attach-open').disabled, true);
+  await h.send('Preserve this draft.'); assert.match(h.$('input-help').textContent, /text only/);
+  await h.openFiles(); h.click('Detach'); h.$('dialog-close').click();
+  h.doc.querySelector('[data-mode=work]').click(); await h.send('Preserve this draft.');
+  assert.match(h.$('input-help').textContent, /Switch to Chat/);
+  h.openModels(); assert.equal(catalogOption(h, model).disabled, true); h.$('dialog-close').click();
+  h.doc.querySelector('[data-mode=chat]').click(); assert.equal(h.$('send').disabled, false);
+  api.providers[0].connected = false; h.openModels(); h.click('Refresh'); await settle();
+  assert.equal(catalogOption(h, model).disabled, true); h.$('dialog-close').click(); await h.send('Preserve this draft.');
+  assert.match(h.$('input-help').textContent, /Free provider unavailable/);
+  api.providers[0].connected = true; model.available = false; model.availability_label = 'Daily limit reached';
+  h.openModels(); h.click('Refresh'); await settle(); h.$('dialog-close').click(); await h.send('Preserve this draft.');
+  assert.match(h.$('input-help').textContent, /Daily limit reached/);
+  assert.equal(h.$('input').value, 'Preserve this draft.');
+  assert.equal(calls(api, 'run_start').length, 0); assert.equal(calls(api, 'chat').length, 0);
+});
+
+test('Free catalogue saves and removes one dedicated unfunded key per provider, never exposing the key in the UI', async t => {
+  const { api, model } = freeCatalogFixture(), fetch = api.fetch, requests = [];
+  Object.assign(model, { available: false, key_required: true, signup_url: 'https://provider.example.test/signup', availability_label: 'Key required' });
+  api.providers[0].connected = false;
+  api.models.push({ ...model, id: 'free/sample/second' });
+  api.fetch = async (input, options) => {
+    const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio');
+    if (!['free_provider_save', 'free_provider_delete'].includes(action)) return fetch(input, options);
+    const body = JSON.parse(options.body); requests.push({ action, body });
+    if (requests.length === 1) return Response.json({ error: 'Rejected ' + body.api_key }, { status: 400 });
+    const enabled = action === 'free_provider_save';
+    api.providers[0].connected = enabled;
+    for (const row of api.models.filter(row => row.provider_id === model.provider_id)) Object.assign(row, { key_saved: enabled, available: enabled, availability_label: enabled ? 'Ready' : 'Key required' });
+    return Response.json({ ok: true });
+  };
+  const h = await harness(t, api); h.openModels(); filterModels(h, 'free');
+  assert.equal(h.$('dialog-content').querySelectorAll('.st-free-providers button').length, 1);
+  assert.equal(catalogOption(h, model).disabled, true); h.click('Connect Sample AI');
+  const form = h.$('dialog-content').querySelector('form'), key = form.querySelector('input[type=password]'), agree = form.querySelector('input[type=checkbox]');
+  assert.equal(form.querySelector('a').href, model.signup_url); assert.match(form.textContent, /unfunded account/);
+  key.value = 'synthetic-key'; submit(h, form); await settle(); assert.equal(requests.length, 0);
+  agree.checked = true; submit(h, form); assert.equal(key.value, ''); await settle();
+  assert.doesNotMatch(h.doc.body.textContent, /synthetic-key/); assert.match(h.$('dialog-content').textContent, /Could not save/);
+  key.value = 'synthetic-key'; submit(h, form); await settle();
+  assert.deepEqual(requests[1], { action: 'free_provider_save', body: { provider_id: 'sample', api_key: 'synthetic-key', unfunded: true } });
+  assert.equal(catalogOption(h, model).disabled, false);
+  h.click('Disconnect Sample AI'); h.click('Disconnect'); await settle();
+  assert.deepEqual(requests[2], { action: 'free_provider_delete', body: { provider_id: 'sample' } });
+  assert.equal(catalogOption(h, model).disabled, true);
+  assert.equal(calls(api, 'thread_save').length, 0); assert.equal(calls(api, 'run_start').length, 0);
+});
+
+test('Free catalogue selection cannot be inherited by schedules or silently replaced with another route', async t => {
+  const { api, model } = freeCatalogFixture(), h = await harness(t, api);
+  h.openModels(); catalogOption(h, model).click(); h.click('Use free model'); await settle();
+  await h.panel('Tasks'); h.click('New task');
+  const form = h.$('dialog-content').querySelector('form'), routes = form.elements.routing;
+  assert.equal(routes.value, ''); assert.equal(routes.required, true);
+  assert.equal([...routes.options].some(option => option.value.includes('free/') || option.textContent.includes(model.name)), false);
+  form.elements.name.value = 'Review'; form.elements.prompt.value = 'Review changes.';
+  form.elements.next_run_at.value = new Date(Date.now() + 86400000).toISOString().slice(0, 16);
+  submit(h, form); await settle(); assert.equal(calls(api, 'schedule_save').length, 0);
+  routes.value = 'auto_free'; submit(h, form); await settle();
+  assert.deepEqual(calls(api, 'schedule_save')[0].body.routing, { mode: 'auto_free' });
+});
+
 test('Venice credit denial keeps free and paid models visible, and Refresh rechecks access without changing the route', async t => {
   const api = fixture(), fetch = api.fetch;
   const denied = { id: 'venice', configured: true, connected: false, error: { code: 'PROVIDER_ACCESS', message: 'Venice API credits or inference access are required.' } };
