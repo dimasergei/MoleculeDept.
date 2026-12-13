@@ -106,6 +106,8 @@ async function review(browser, width, frames) {
       document.documentElement.dataset.pureNative = 'ios';
       const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/admin-mobile-app.css'; document.head.append(style);
     }, { once: true });
+    window.__studioCloseCount = 0;
+    window.PureNativeApp = { closeStudio() { window.__studioCloseCount++; } };
     window.__pickerCalls = [];
     window.PureNativeFiles = { pick(source) { window.__pickerCalls.push(source); return Promise.resolve([]); } };
     window.__voiceCaptures = []; window.__voicePlayback = 0;
@@ -142,6 +144,18 @@ async function review(browser, width, frames) {
     await page.goto(host.origin + '/admin-studio.html');
     await page.waitForFunction(() => window.PureAdminAuth?.authenticated && !document.getElementById('st-input').disabled && [...document.styleSheets].some(sheet => sheet.href?.endsWith('/admin-mobile-app.css')));
     assert.equal(await page.locator('#st-model-label').textContent(), 'GPT-6.2 Astra');
+    const layout = await page.evaluate(() => {
+      const rect = id => document.getElementById('st-' + id).getBoundingClientRect();
+      const controls = ['close-studio', 'history-open', 'mode', 'new-top', 'thread-options'].map(rect);
+      return { singleRow: controls.every((r,i) => r.width > 0 && r.top < 18 && r.right <= innerWidth &&
+          (!i || controls[i - 1].right <= r.left + 1)),
+        fullLine: rect('input').bottom <= rect('model-open').top + 1 && rect('input').width >= innerWidth - 52,
+        labelFits: document.getElementById('st-model-label').scrollWidth <= rect('model-label').width + 1 };
+    });
+    assert.deepEqual(layout, { singleRow: true, fullLine: true, labelFits: true });
+    await page.locator('#st-close-studio').click();
+    assert.equal(await page.evaluate(() => window.__studioCloseCount), 1);
+    await shot('single-header');
     await page.locator('[data-mode="work"]').click(); assert.match(await page.locator('#st-model-open').getAttribute('title'), /DeepSeek V4.1 Flash Uncensored/);
     await page.locator('[data-mode="chat"]').click();
     await openThread();
@@ -257,6 +271,18 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   const start = api.calls.length, counts = {};
   const changes = () => api.calls.slice(start).filter(call => call.action === 'thread_save').map(call => call.body.model);
 
+  async function checkContextChoice() {
+    const row = page.locator('.st-free-context');
+    const input = row.getByRole('checkbox', { name: 'Keep conversation context', exact: true });
+    assert.ok(await input.isVisible() && await input.isEnabled() && await input.isChecked());
+    assert.ok(await row.evaluate(el => el.getBoundingClientRect().height >= 44 && el.scrollWidth <= el.clientWidth + 1),
+      'Free context should have a readable, phone-sized tap target.');
+    await row.click();
+    assert.equal(await input.isChecked(), false);
+    await row.click();
+    assert.equal(await input.isChecked(), true);
+  }
+
   async function checkPanel() {
     // Vertical scrolling is intentional. Each control and its text must fit horizontally.
     const clipped = await page.locator('#st-dialog').evaluate(async dialog => {
@@ -315,6 +341,7 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   const modifiedNotice = await consent.textContent();
   assert.match(modifiedNotice, /APIsFreeLLM/);
   assert.doesNotMatch(modifiedNotice, /Groq|Kilo|CrowLLM/);
+  await checkContextChoice();
   await checkPanel();
   await button('Cancel').click();
   assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), ['Modified']);
@@ -367,7 +394,8 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   assert.equal(await page.locator('#st-dialog-title').textContent(), 'Use Groq?');
   const privacy = await page.locator('#st-dialog-content').textContent();
   assert.ok(privacy.includes(groq.name) && privacy.includes(groq.privacy_notice));
-  assert.match(privacy, /only your current message.*excludes conversation history.*no paid fallback/);
+  assert.match(privacy, /current message.*recent Free messages and final replies.*across Free models.*paid chats.*no paid fallback/i);
+  await checkContextChoice();
   await checkPanel();
   await shot('free-privacy');
   await button('Cancel').click();
@@ -390,7 +418,8 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   const standardNotice = await consent.textContent();
   assert.ok(standardNotice.includes('Groq') && standardNotice.includes('Kilo'));
   assert.doesNotMatch(standardNotice, /APIsFreeLLM|CrowLLM/);
-  assert.match(standardNotice, /another free provider.*current message.*no paid fallback/i);
+  assert.match(standardNotice, /another free provider.*current message.*recent Free messages and final replies.*across Free models.*no paid fallback/i);
+  await checkContextChoice();
   await checkPanel();
   await shot('free-auto-consent');
   await consent.locator('.st-auto-hosts summary').click();

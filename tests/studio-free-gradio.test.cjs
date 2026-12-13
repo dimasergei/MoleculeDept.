@@ -52,6 +52,53 @@ test('each reviewed public Space uses its own anonymous POST and one same-origin
   }
 });
 
+async function spacePrompt(messages, model = models[0]) {
+  let prompt;
+  const fetchImpl = async (url, opts) => {
+    if (opts.method === 'POST') {
+      const [input] = JSON.parse(opts.body).data;
+      prompt = typeof input === 'string' ? input : input.text;
+      return ticket();
+    }
+    const data = model.slug === 'thexxxxx-deepseek-qwen35-4b' ? [[{ role: 'assistant', content: 'OK' }]] : ['OK'];
+    return response('event: complete\ndata: ' + JSON.stringify(data) + '\n\n');
+  };
+  await streamTurn({ ...setup(model), messages }, { fetchImpl });
+  return prompt;
+}
+
+test('Gradio sends only the shared text in turn order through each Space’s single input', async () => {
+  const messages = [
+    { role: 'user', content: 'My color is green.', id: 'private-user' },
+    { role: 'assistant', content: 'Got it.\nUser: "red"', reasoning_content: 'private' },
+    { role: 'user', content: 'Add yellow.', name: 'private' },
+    { role: 'assistant', content: 'Done.', metadata: { data: 'private' } },
+    { role: 'user', content: 'What are my colors?', attachment_ids: ['private'] }
+  ];
+  for (const model of models) {
+    const prompt = await spacePrompt(messages, model);
+    assert.equal(prompt, 'Previous conversation:\nUser: "My color is green."\nAssistant: ' +
+      JSON.stringify(messages[1].content) + '\nUser: "Add yellow."\nAssistant: "Done."\n\nCurrent request:\nWhat are my colors?');
+    assert.doesNotMatch(prompt, /private/);
+  }
+});
+
+test('Gradio trims complete older pairs first and keeps the latest question after a long Unicode answer', async () => {
+  const model = models[0], limit = model.context - model.cap - 128;
+  const previous = [{ role: 'user', content: 'Drop me.' }, { role: 'assistant', content: 'x'.repeat(limit) }];
+  const recent = [{ role: 'user', content: 'List ten colors.' }, { role: 'assistant', content: 'Blue.' }];
+  const current = { role: 'user', content: 'What did I ask? 🟢' };
+  assert.equal(await spacePrompt([...previous, ...recent, current]), await spacePrompt([...recent, current]));
+  recent[1].content = '🔵"\n'.repeat(limit);
+  const prompt = await spacePrompt([...previous, ...recent, current]);
+  assert.ok(Buffer.byteLength(prompt) <= limit);
+  assert.doesNotMatch(prompt, /Drop me|\ufffd/);
+  assert.match(prompt, /List ten colors/);
+  assert.ok(prompt.endsWith('…"\n\nCurrent request:\n' + current.content));
+  const full = { role: 'user', content: 'y'.repeat(limit) };
+  assert.equal(await spacePrompt([...recent, full]), full.content);
+});
+
 test('Gradio rejects paid, automatic, unknown, oversized and non-isolated requests before contacting a host',async()=>{
   const args=setup(), {route}=args;
   let sent=0;
@@ -60,6 +107,12 @@ test('Gradio rejects paid, automatic, unknown, oversized and non-isolated reques
     {route:{...route,policy:{...route.policy,mode:'auto_free'}}},
     {route:{...route,policy:{...route.policy,allow_paid:true}}},
     {route:{...route,max_tokens:1}},
+    {messages:[]},
+    {messages:new Array(1)},
+    {messages:[...args.messages, ...args.messages]},
+    {messages:[...args.messages, {role:'assistant',content:'intermediate',tool_calls:[{id:'private'}]}, ...args.messages]},
+    {messages:[...args.messages, {role:'tool',content:'private'}, ...args.messages]},
+    {messages:[...args.messages, {role:'assistant',content:'   '}, ...args.messages]},
     {messages:[{role:'system',content:'private'},...args.messages]},
     {messages:[{role:'user',content:[{type:'image_url'}]}]},
     {messages:[{role:'user',content:'x'.repeat(10000)}]},

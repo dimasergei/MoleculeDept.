@@ -19,6 +19,11 @@ enum BusinessTab: String, CaseIterable, Identifiable {
 
     init() {
         pages = Dictionary(uniqueKeysWithValues: BusinessTab.allCases.map { ($0, StudioWebSession(path: $0.path)) })
+        studio.onCloseStudio = { [weak self] in
+            guard let self, self.studioPresented else { return }
+            self.studio.background()
+            self.studioPresented = false
+        }
         for page in Array(pages.values) + [studio] {
             page.onNavigation = { [weak self, weak page] url in
                 guard let self, let page else { return false }
@@ -107,21 +112,12 @@ struct PureRootView: View {
         .fullScreenCover(isPresented: $model.studioPresented, onDismiss: {
             model.studio.background(); model.foreground()
         }) {
-            NavigationStack {
-                StudioPage(session: model.studio)
-                    .navigationTitle("Studio").navigationBarTitleDisplayMode(.inline)
-                    .toolbarBackground(Color.black, for: .navigationBar)
-                    .toolbarBackground(.visible, for: .navigationBar)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button { model.studio.background(); model.studioPresented = false } label: { Image(systemName: "xmark") }
-                                .accessibilityLabel("Close Studio")
-                        }
-                    }
-            }
-            .tint(.white)
-            .presentationBackground(Color.black)
-            .onAppear { model.pages[model.selected]?.background(); model.studio.foreground() }
+            // Studio owns a single toolbar. Keep the WebView inside the system
+            // safe area so its composer also follows the keyboard.
+            StudioPage(session: model.studio)
+                .presentationBackground(Color.black)
+                .accessibilityAction(.escape) { model.studio.onCloseStudio?() }
+                .onAppear { model.pages[model.selected]?.background() }
         }
     }
 }

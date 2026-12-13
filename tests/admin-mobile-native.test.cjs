@@ -113,6 +113,45 @@ test('native presentation is not injected outside the PURE origin', t => {
   assert.equal(h.document.querySelector('#pure-native-style'), null);
 });
 
+test('only the trusted Studio document can request dismissal and no page content goes with it', t => {
+  for (const url of ['https://outside.example/admin-studio.html', 'https://getpurelabs.com/admin-mobile-home.html']) {
+    assert.equal(harness(t, url).window.PureNativeApp, undefined);
+  }
+  const h = harness(t, 'https://getpurelabs.com/admin-studio.html');
+  assert.ok(Object.isFrozen(h.window.PureNativeApp));
+  h.window.PureNativeApp.closeStudio('private text');
+  assert.deepEqual(JSON.parse(JSON.stringify(h.messages)), [{ type: 'close-studio' }]);
+});
+
+test('Studio replaces the native escape control only after its own header is usable', t => {
+  const h = harness(t, 'https://getpurelabs.com/admin-studio.html');
+  const ready = () => h.messages.filter(message => message.type === 'studio-header-ready');
+  const button = h.document.createElement('button');
+  button.id = 'st-close-studio'; button.hidden = true;
+  h.document.body.append(button);
+  let onResize;
+  h.window.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(control) { assert.equal(control, button); onResize = this.callback; }
+    disconnect() { onResize = undefined; }
+  };
+  h.document.dispatchEvent(new h.window.Event('DOMContentLoaded'));
+  assert.equal(ready().length, 0);
+  button.hidden = false; onResize();
+  assert.equal(ready().length, 0, 'a zero-size control cannot replace native dismissal');
+  button.getBoundingClientRect = () => ({ x: 0, y: 0, width: 44, height: 44 });
+  onResize();
+  assert.equal(onResize, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(ready())), [{ type: 'studio-header-ready' }]);
+  h.window.dispatchEvent(new h.window.Event('resize'));
+  h.flushFrames();
+  assert.equal(ready().length, 1);
+  const restored = new h.window.Event('pageshow');
+  Object.defineProperty(restored, 'persisted', { value: true });
+  h.window.dispatchEvent(restored);
+  assert.equal(ready().length, 2);
+});
+
 test('retained Studio routes preserve the document and draft, and allow the same action again', t => {
   const h = harness(t, 'https://getpurelabs.com/admin-studio.html');
   h.document.body.innerHTML = '<textarea id="draft">Keep this draft</textarea>';
