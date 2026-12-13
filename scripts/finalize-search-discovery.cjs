@@ -161,7 +161,7 @@ function rewriteSitemap(){
 
 function patchRedirectsAndRewrites(){
  const config=JSON.parse(read(configPath));
- const rewrite={source:'/shop/research-peptides',destination:'/shop/research-peptides/index.html'};
+ const rewrite={source:'/shop/research-peptides',destination:'/shop/research-peptides.html'};
  config.rewrites=[rewrite,...(Array.isArray(config.rewrites)?config.rewrites.filter(item=>item.source!==rewrite.source):[])];
  const redirects=[
   {source:'/shop',destination:'/',permanent:true},
