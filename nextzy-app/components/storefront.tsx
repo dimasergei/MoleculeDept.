@@ -96,6 +96,7 @@ export default function Storefront({initialProductId=null}:Props){
     <Link href="/research-documentation">Research Library</Link>
     <Link href="/faq">FAQ</Link>
     <Link href="/coas">Testing</Link>
+    <Link href="/buying-in-the-united-states">United States</Link>
     <Link href="/buying-in-canada">Canada</Link>
     <Link href="/bulk-orders">Bulk Orders</Link>
     <Link href="/customer-care">Customer Care</Link>
