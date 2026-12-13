@@ -169,7 +169,10 @@ test('an old provider key does not configure Venice and its catalogue makes no u
   assert.deepEqual(catalog.res.body.models, []); assert.equal(catalog.res.body.configured, false); assert.equal(f.state.network.length, 0);
 });
 function withStream(payload, width) {
-  return fixture({ fetch: async url => new URL(url).pathname.startsWith('/api/v1/models') ? json({ data: [venice.model(model)] }) : stream(payload, width) });
+  return fixture({ fetch: async url => {
+    if (new URL(url).pathname === '/api/v1/api_keys/rate_limits') return json(venice.limits());
+    return new URL(url).pathname.startsWith('/api/v1/models') ? json({ data: [venice.model(model)] }) : stream(payload, width);
+  } });
 }
 test('SSE survives split UTF-8 and CRLF, ignores comments/reasoning and reads usage-only terminal chunks', async () => {
   const answer = 'Plan café deliveries 🚚 safely.';
@@ -187,6 +190,14 @@ test('SSE survives split UTF-8 and CRLF, ignores comments/reasoning and reads us
   assert.match(sent.messages[0].content, /Dispatch on weekdays/); assert.equal(sent.messages[1].content, chatBody.message);
 });
 
+test('legacy chat blocks generation when Venice denies inference despite a visible model', async () => {
+  const f = fixture({ fetch: async url => new URL(url).pathname === '/api/v1/api_keys/rate_limits'
+    ? json(venice.limits({ accessPermitted: false })) : json({ data: [venice.model(model)] }) });
+  const result = await call(f, 'chat', chatBody);
+  assert.equal(result.events.at(-1).data.code, 'PROVIDER_ACCESS');
+  assert.equal(paidCalls(f).length, 0);
+  noSecrets(result);
+});
 test('legacy chat stops on an unexpected free-route charge and persists the sanitized native usage', async () => {
   const f = withStream(frame({ choices: [{ delta: { content: 'Saved reply.' }, finish_reason: 'stop' }] }) +
     frame({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 4 }, cost: { usd: 0.001, diem: 0 } }) + 'data: [DONE]\n\n');
@@ -200,7 +211,9 @@ test('a completed request replays its saved result with no second provider reque
   const f = fixture(); await call(f, 'chat', chatBody);
   const replay = await call(f, 'chat', chatBody);
   assert.deepEqual(replay.events.map(row => row.event), ['start', 'done']); assert.equal(replay.events[1].data.replayed, true);
-  assert.equal(paidCalls(f).length, 1); assert.equal(f.state.network.length, 2); assert.equal(f.state.thread.messages.length, 2);
+  assert.equal(paidCalls(f).length, 1); assert.deepEqual(f.state.network.map(row => new URL(row.url).pathname).sort(),
+    ['/api/v1/api_keys/rate_limits', '/api/v1/chat/completions', '/api/v1/models']);
+  assert.equal(f.state.thread.messages.length, 2);
 });
 
 test('provider errors after HTTP 200 save partial text and return only meaningful fixed errors', async () => {
@@ -240,6 +253,7 @@ test('normal request close does not abort generation', async () => {
   let request;
   const f = fixture({ fetch: async (url, init) => {
     if (new URL(url).pathname.startsWith('/api/v1/models')) return json({ data: [venice.model(model)] });
+    if (new URL(url).pathname === '/api/v1/api_keys/rate_limits') return json(venice.limits());
     request.emit('close'); assert.equal(init.signal.aborted, false); return stream(normalStream('Completed normally.'));
   } });
   const result = await call(f, 'chat', chatBody, { prepare(req) { request = req; } });
@@ -249,6 +263,7 @@ test('normal request close does not abort generation', async () => {
 test('generation timeout aborts a waiting provider and persists stopped state', async () => {
   const f = fixture({ deps: { timeoutMs: 20 }, fetch: async (url, init) => {
     if (new URL(url).pathname.startsWith('/api/v1/models')) return json({ data: [venice.model(model)] });
+    if (new URL(url).pathname === '/api/v1/api_keys/rate_limits') return json(venice.limits());
     return new Promise((resolve, reject) => {
       const hold = setTimeout(() => reject(new Error('Fixture timeout')), 500);
       init.signal.addEventListener('abort', () => { clearTimeout(hold); reject(new Error(env.VENICE_API_KEY)); }, { once: true });

@@ -702,9 +702,23 @@
     const venice = state.models.filter(model => !isOpenAI(model)).sort((a, b) => group(a) - group(b) || preference(a) - preference(b) || capability(b) - capability(a) || Number(b.context_length || 0) - Number(a.context_length || 0) || (a.name || a.id).localeCompare(b.name || b.id));
     return [...venice, ...state.models.filter(isOpenAI)];
   }
+  function modelRunnable(model) {
+    return modelConnectionReady() && providerReady(model.id.startsWith('openai/') ? 'openai' : 'venice');
+  }
   function modelOption(model) {
     const item = button('', 'st-model-option'); item.dataset.model = model.id;
-    item.append(node('strong', null, displayModelName(model.name || model.id)), node('span', 'st-model-capabilities', capabilities(model)));
+    const meta = node('span', 'st-model-capabilities', capabilities(model));
+    item.append(node('strong', null, displayModelName(model.name || model.id)), meta);
+    const runnable = modelRunnable(model);
+    item.disabled = locked() || !runnable;
+    if (!runnable) {
+      const id = model.id.startsWith('openai/') ? 'openai' : 'venice';
+      const error = dualProvider() ? state.status.providers.find(p => p.id === id)?.error : state.status?.error;
+      const denied = id === 'venice' && ['PROVIDER_ACCESS', 'PROVIDER_CREDITS'].includes(error?.code);
+      const marker = denied ? 'API credits required' : error?.retryable ? 'Temporarily unavailable' : 'Unavailable';
+      meta.textContent = marker + ' · ' + meta.textContent;
+      item.title = error?.message || providerName(id) + ' is unavailable for this model.';
+    }
     return item;
   }
   function modelDialog() {
@@ -721,16 +735,16 @@
       count.textContent = models.length + ' models';
       if (!models.length) list.append(node('p', 'st-history-empty', state.modelError || (term ? 'No models match this search.' : 'The model catalogue is loading.')));
       for (const model of models) {
-        const item = modelOption(model); item.setAttribute('aria-pressed', String(state.thread.model === model.id)); item.disabled = locked();
+        const item = modelOption(model); item.setAttribute('aria-pressed', String(state.thread.model === model.id));
         item.onclick = async () => {
-          if (locked()) return; const previous = state.thread.model; state.busy = true; for (const option of list.querySelectorAll('button')) option.disabled = true; controls();
+          if (locked() || !modelRunnable(model)) return; const previous = state.thread.model; state.busy = true; for (const option of list.querySelectorAll('button')) option.disabled = true; controls();
           try { await persist({ model: model.id }); if (alive(epoch) && state.modal === modal) { if (previous !== model.id) selectionHaptic(); closeDialog(); } }
           catch (error) { formError(epoch, modal, content, error); }
           finally { if (alive(epoch)) { state.busy = false; render(); if (state.modal === modal) results(); } }
         }; list.append(item);
       }
     }
-    search.oninput = results; refresh.onclick = async () => { refresh.disabled = true; await loadModels(); if (alive(epoch) && state.modal === modal) { refresh.disabled = false; results(); } };
+    search.oninput = results; refresh.onclick = async () => { refresh.disabled = true; await loadModels(true); if (alive(epoch) && state.modal === modal) { refresh.disabled = false; results(); } };
     modelDialogRefresh = () => { if (alive(epoch) && state.modal === modal) results(); };
     results(); refresh.focus();
   }
@@ -846,13 +860,13 @@
       const option = node('option', null, text); option.value = value; category.append(option);
     }
     filter.append(category);
-    const refresh = button('Refresh', 'st-text-button', () => void loadModels());
+    const refresh = button('Refresh', 'st-text-button', () => void loadModels(true));
     const toolbar = node('div', 'st-model-toolbar'); toolbar.append(filter, refresh);
     const list = node('div', 'st-model-list'); content.append(label, toolbar, list);
     category.value = 'all';
     function results() {
       list.replaceChildren();
-      const connected = modelConnectionReady(), busy = locked(), term = search.value.trim().toLowerCase();
+      const busy = locked(), term = search.value.trim().toLowerCase();
       list.setAttribute('aria-busy', String(modelsLoading)); category.disabled = busy; search.disabled = busy; refresh.disabled = modelsLoading || busy; refresh.textContent = modelsLoading ? 'Refreshing…' : 'Refresh';
       const choices = orderedModels().filter(model => (category.value === 'all' || category.value === 'openai' && model.id.startsWith('openai/') || category.value === 'venice' && !model.id.startsWith('openai/')) && [model.id, model.name, capabilities(model)].join(' ').toLowerCase().includes(term));
       if (!choices.length) {
@@ -861,8 +875,11 @@
       }
       for (const model of choices) {
         const free = isFree(model), option = modelOption(model);
-        option.onclick = () => { if (locked()) return; if (free) void chooseRouting({ mode: 'fixed_free', model_id: model.id }); else selectPaidModel(model); };
-        option.disabled = busy || !free && (!connected || !providerReady(model.id.startsWith('openai/') ? 'openai' : 'venice'));
+        option.onclick = () => {
+          if (locked() || !modelRunnable(model)) return;
+          if (free) void chooseRouting({ mode: 'fixed_free', model_id: model.id });
+          else selectPaidModel(model);
+        };
         option.setAttribute('aria-pressed', String(['fixed_free', 'fixed_paid'].includes(state.routing.mode) && state.routing.model_id === model.id));
         list.append(option);
       }
@@ -1397,10 +1414,24 @@
     const submission = voiceSendQueue.then(execute, execute); voiceSendQueue = submission.catch(() => {}); return submission;
   }
 
-  async function loadModels() {
+  async function loadModels(refreshAccess = false) {
     const epoch = state.epoch, revision = ++modelsRevision; modelsLoading = true; modelDialogRefresh?.();
     const current = () => alive(epoch) && revision === modelsRevision;
-    try { const data = await api('models'); if (!current()) return; state.models = Array.isArray(data.models) ? data.models.filter(model => model && typeof model.id === 'string') : []; state.modelError = ''; modelsUpdated = data.updated_at || new Date().toISOString(); modelsConfigured = typeof data.configured === 'boolean' ? data.configured : null; }
+    try {
+      const data = await api('models');
+      if (!current()) return;
+      state.models = Array.isArray(data.models) ? data.models.filter(model => model && typeof model.id === 'string') : [];
+      state.modelError = ''; modelsUpdated = data.updated_at || new Date().toISOString();
+      modelsConfigured = typeof data.configured === 'boolean' ? data.configured : null;
+      // The combined catalogue already includes fresh per-provider checks.
+      // The Venice-only endpoint returns models alone, so recheck its status on demand.
+      if (Array.isArray(data.providers) && state.status?.capabilities) {
+        const providers = data.providers, connected = providers.some(p => p.connected === true);
+        const error = connected ? null : providers.find(p => p.configured && p.error)?.error;
+        state.status = { ...state.status, providers, connected, configured: modelsConfigured ?? state.status.configured, error };
+        connection();
+      } else if (refreshAccess) await loadStatus();
+    }
     catch (error) { if (current()) state.modelError = failure(error); }
     finally { if (current()) { modelsLoading = false; controls(); modelDialogRefresh?.(); } }
   }

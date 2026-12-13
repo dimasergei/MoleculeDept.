@@ -67,6 +67,10 @@ function stream({ content = '', calls = [], reasoning, usage = { prompt_tokens: 
 async function fetchImpl(input, options = {}) {
   const url = new URL(input); assert.equal(url.origin, 'https://api.venice.ai');
   assert.equal(options.headers.Authorization, 'Bearer ' + env.VENICE_API_KEY); fetches.push(url.pathname);
+  if (url.pathname === '/api/v1/api_keys/rate_limits') {
+    assert.equal(options.method, 'GET');
+    return Response.json(venice.limits());
+  }
   if (url.pathname === '/api/v1/models') return new Response(JSON.stringify({ data: models.map(venice.model) }), { headers: { 'content-type': 'application/json' } });
   assert.equal(url.pathname, '/api/v1/chat/completions'); const payload = JSON.parse(options.body); posts.push(payload); return generation(payload, options);
 }
