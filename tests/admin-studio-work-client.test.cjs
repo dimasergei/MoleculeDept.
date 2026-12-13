@@ -458,6 +458,25 @@ function filterModels(h, value) {
 }
 const catalogOption = (h, model) => h.doc.querySelector('[data-model="' + model.id + '"]');
 
+test('Free counts selectable routes, separates mirrors and keeps account setup within reach', async t => {
+  const { api, model } = freeCatalogFixture();
+  const entry = id => ({...model, id:'free/'+id+'/test', provider_id:id, provider:id});
+  api.models.push(entry('freeapillm'), entry('apisfreellm'), entry('aihorde'));
+  for (const id of ['first','second','third']) api.models.push({ ...entry(id), available:false, key_required:true });
+  const h = await harness(t, api);
+  h.openModels(); filterModels(h, 'free');
+  const rows = [...h.doc.querySelectorAll('.st-model-option')].map(b=>b.dataset.model);
+  assert.deepEqual(rows.slice(0,4), ['free/apisfreellm/test',model.id,'free/aihorde/test','free/freeapillm/test']);
+  assert.match(h.doc.querySelector('.st-free-summary').textContent, /4 of 7 hosted routes selectable/);
+  const links = h.doc.querySelector('.st-free-providers');
+  assert.equal(links.hidden, true);
+  h.click('API keys');
+  assert.equal(links.hidden, false);
+  h.click('Connect first');
+  assert.ok(h.doc.querySelector('input[type=password]'));
+  assert.equal(calls(api, 'run_start').length, 0);
+});
+
 test('Free catalogue is separate from Venice and OpenAI, searchable by provider, and requires consent before selecting', async t => {
   const { api, model } = freeCatalogFixture(), fetch = api.fetch, queries = [];
   api.fetch = async (input, options) => {

@@ -717,7 +717,16 @@
     const preference = model => { const index = preferred.indexOf(model.id); return index < 0 ? preferred.length : index; };
     const capability = model => Number(has(model, 'reasoning')) * 4 + Number(model.optimized_for_code === true) * 2 + Number(model.architecture?.input_modalities?.includes('image'));
     const venice = state.models.filter(model => modelCategory(model.id) === 'venice').sort((a, b) => group(a) - group(b) || preference(a) - preference(b) || capability(b) - capability(a) || Number(b.context_length || 0) - Number(a.context_length || 0) || (a.name || a.id).localeCompare(b.name || b.id));
-    const free = state.models.filter(model => isFreeCatalogId(model.id)).sort((a, b) => Number(b.available) - Number(a.available));
+    // Show distinct, ready options before alternate endpoints for the same model.
+    const freeRank = model => {
+      if (!modelRunnable(model)) return 5;
+      if (model.provider_id === 'apisfreellm') return 0;
+      if (['aiapifreekey', 'freeapillm', 'freekeyaiapi'].includes(model.provider_id)) return 4;
+      if (model.provider_id === 'aihorde') return 3;
+      if (model.provider_id?.startsWith('hf')) return 2;
+      return 1;
+    };
+    const free = state.models.filter(model => isFreeCatalogId(model.id)).sort((a, b) => freeRank(a) - freeRank(b));
     return [...venice, ...state.models.filter(model => modelCategory(model.id) === 'openai'), ...free];
   }
   const supportsWork = model => model.supported_parameters?.includes('tools') === true;
@@ -970,6 +979,7 @@
     const toolbar = node('div', 'st-model-toolbar'); toolbar.append(filter, refresh);
     const list = node('div', 'st-model-list'); content.append(label, toolbar, list);
     category.value = categoryId; search.value = query;
+    let keysOpen = false;
     const back = () => routingDialog(category.value, search.value);
     function results() {
       list.replaceChildren();
@@ -977,12 +987,39 @@
       list.setAttribute('aria-busy', String(modelsLoading)); category.disabled = busy; search.disabled = busy; refresh.disabled = modelsLoading || busy; refresh.textContent = modelsLoading ? 'Refreshing…' : 'Refresh';
       const choices = orderedModels().filter(model => (category.value === 'all' || category.value === modelCategory(model.id)) && [model.id, model.name, model.provider, model.free_limit, capabilities(model)].join(' ').toLowerCase().includes(term));
       if (category.value === 'free') {
+        // Local requests stay in this device's dialog. No listener is
+        // contacted until the owner chooses Connect Ollama there.
+        const models = window.PureStudioLocalModels;
+        if (models?.length && window.PureStudioLocal && window.PureStudioOllama) {
+          const local = button('On this Mac · ' + models.length + ' models', 'st-button st-local-open', () => {
+            if (locked() || !allowed()) return;
+            const content = openDialog('On this Mac', $('model-open'));
+            dialogCleanup = window.PureStudioLocal.open({ content, models, back });
+          });
+          local.disabled = busy;
+          list.append(local);
+        }
         const providers = new Map();
         for (const model of choices) {
           if (model.provider_id && model.free_catalog && (model.key_required || model.key_saved)) providers.set(model.provider_id, model);
         }
+        const summary = node('div', 'st-free-summary');
+        const ready = choices.filter(modelRunnable).length;
+        const count = node('span', null, modelsLoading ? 'Checking hosted models…' : ready + ' of ' + choices.length + ' hosted routes selectable');
+        count.setAttribute('role', 'status');
+        summary.append(count); list.append(summary);
         if (providers.size) {
           const links = node('div', 'st-free-providers');
+          if (providers.size > 2) {
+            const toggle = button('API keys', 'st-text-button', () => {
+              keysOpen = !keysOpen;
+              links.hidden = !keysOpen;
+              toggle.setAttribute('aria-expanded', String(keysOpen));
+            });
+            links.hidden = !keysOpen;
+            toggle.setAttribute('aria-expanded', String(keysOpen));
+            summary.append(toggle);
+          }
           for (const model of providers.values()) {
             const manage = button((model.key_saved ? 'Disconnect ' : 'Connect ') + model.provider, 'st-text-button', () => freeProviderDialog(model, back));
             manage.disabled = busy || modelsLoading; links.append(manage);
@@ -1006,7 +1043,8 @@
         list.append(option);
       }
     }
-    category.onchange = results; search.oninput = results; modelDialogRefresh = results;
+    category.onchange = search.oninput = () => { list.scrollTop = 0; results(); };
+    modelDialogRefresh = results;
     results(); category.focus();
   }
 
