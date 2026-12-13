@@ -1,0 +1,36 @@
+name: Diagnose generated Studio routing test
+
+on:
+  push:
+    branches:
+      - fix/studio-venice-catalog-visibility
+    paths:
+      - .github/workflows/diagnose-studio-generated-test.yml
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/studio-venice-catalog-visibility
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Search before build
+        run: grep -R -n -F "unavailable Venice account does not hide working OpenAI models" . --exclude-dir=node_modules || true
+      - run: npm run build
+      - name: Inspect generated test and writer clues
+        run: |
+          grep -R -n -F "unavailable Venice account does not hide working OpenAI models" . --exclude-dir=node_modules || true
+          echo '--- generated test excerpt ---'
+          sed -n '330,390p' tests/studio-premium-routing.test.cjs || true
+          echo '--- git status ---'
+          git status --short
+          echo '--- file metadata ---'
+          stat tests/studio-premium-routing.test.cjs || true
