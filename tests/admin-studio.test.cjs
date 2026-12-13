@@ -168,6 +168,108 @@ test('an old provider key does not configure Venice and its catalogue makes no u
   assert.equal(status.res.body.configured, false); assert.equal(status.res.body.provider.id, 'venice');
   assert.deepEqual(catalog.res.body.models, []); assert.equal(catalog.res.body.configured, false); assert.equal(f.state.network.length, 0);
 });
+
+const freeRow = { id: 'free/inferway/fixture-uncensored', name: 'Fixture', provider: 'free', free_catalog: true,
+  provider_id: 'inferway', provider_name: 'Inferway', free: true, dynamic: false,
+  pricing: { prompt: 0, completion: 0 }, supported_parameters: ['tools'], context_length: 8192,
+  available: true, availability_label: 'Ready', free_limit: 'Daily limit', privacy_notice: 'Third-party processing.',
+  key_required: true, key_saved: true, signup_url: 'https://inferway.ai/', key: 'hidden-provider-detail',
+  endpoint: 'https://api.inferway.ai/v1/chat/completions' };
+test('Free is opt-in, safe to display, and independently usable without a paid account', async t => {
+  const f = fixture({ env: { VENICE_API_KEY: '' } });
+  const list = t.mock.method(require('../lib/studio-free-catalog'), 'list', async deps => {
+    assert.equal(deps.actor.owner_hash, auth.ownerHash(env));
+    return [freeRow, { ...freeRow, id: 'free/inferway/charged', pricing: { prompt: 0, completion: 1 } }];
+  });
+  await call(f, 'models'); await call(f, 'status');
+  assert.equal(list.mock.callCount(), 0);
+  const status = await call(f, 'status&include_free=1'), catalog = await call(f, 'models&include_free=1');
+  for (const response of [status, catalog]) {
+    assert.equal(response.res.statusCode, 200);
+    assert.equal(response.res.body.configured, true);
+    assert.deepEqual(response.res.body.providers.filter(p => p.connected).map(p => p.id), ['free']);
+    noSecrets(response);
+  }
+  assert.equal(status.res.body.connected, true); assert.equal(status.res.body.error, null);
+  assert.equal(status.res.body.capabilities.image_generation.state, 'needs_connection');
+  const [row] = catalog.res.body.models;
+  assert.equal(catalog.res.body.models.length, 1);
+  assert.equal(row.id, freeRow.id); assert.equal(row.provider, 'Inferway');
+  assert.equal(row.cost_kind, 'free'); assert.equal(row.free_eligible, true); assert.equal(row.pricing.prompt, '0');
+  for (const field of ['free_catalog', 'available', 'availability_label', 'free_limit', 'privacy_notice', 'provider_id', 'key_required', 'key_saved', 'signup_url']) {
+    assert.equal(row[field], freeRow[field]);
+  }
+  assert.deepEqual(row.architecture.input_modalities, ['text']); assert.equal(row.endpoint, undefined);
+  assert.equal(f.state.network.length, 0);
+});
+
+test('Free discovery preserves denied Venice rows and working OpenAI when a free pool fails', async t => {
+  const f = fixture({ env: { OPENAI_API_KEY: 'synthetic-openai-key' } });
+  f.deps.fetchImpl = async url => {
+    const target = new URL(url);
+    if (target.hostname === 'api.openai.com') return json({ data: [{ id: 'gpt-6.2-astra' }] });
+    if (target.pathname === '/api/v1/models') return json({ data: [venice.model(model)] });
+    return json(venice.limits({ accessPermitted: false }));
+  };
+  const list = t.mock.method(require('../lib/studio-free-catalog'), 'list', async () => [{ ...freeRow, available: false, key_saved: false, availability_label: 'Key required' }]);
+  for (const unavailable of [false, true]) {
+    if (unavailable) list.mock.mockImplementation(async () => { throw new Error('hidden-provider-detail'); });
+    const result = await call(f, 'models&include_free=1'), { providers, models } = result.res.body;
+    noSecrets(result);
+    assert.deepEqual(providers.filter(p => p.connected).map(p => p.id), ['openai']);
+    assert.equal(providers.find(p => p.id === 'venice').error.code, 'PROVIDER_ACCESS');
+    assert.ok(models.some(m => m.id === modelId)); assert.ok(models.some(m => m.id === 'openai/gpt-6.2-astra'));
+    assert.equal(models.find(m => m.id === freeRow.id)?.availability_label, unavailable ? undefined : 'Key required');
+  }
+});
+
+test('legacy Chat blocks Free IDs before opening a turn or sending business context', async () => {
+  const f = fixture();
+  const result = await call(f, 'chat', { ...chatBody, model: freeRow.id });
+  assert.equal(result.res.statusCode, 400); assert.equal(result.res.body.code, 'INVALID_ROUTING');
+  assert.equal(f.state.network.length, 0); assert.equal(f.state.requests.size, 0);
+});
+
+test('Free provider settings require owner session, CSRF, a dedicated unfunded key and a strict JSON body', async () => {
+  const records = new Map();
+  const f = fixture({ env: { VENICE_API_KEY: '', STUDIO_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64url') }, deps: { store: {
+    async recordGet({ key }) { return records.get(key); },
+    async recordPut({ key, value }) { records.set(key, { value, version: 1 }); },
+    async recordDelete({ key }) { records.delete(key); }
+  } } });
+  const body = { provider_id: 'inferway', api_key: 'hidden-provider-detail', unfunded: true };
+  for (const [action, fields] of [['free_provider_save', body], ['free_provider_delete', { provider_id: 'inferway' }]]) {
+    assert.equal((await call(f, action)).res.statusCode, 405);
+    assert.equal((await call(f, action, fields, { headers: { cookie: '' } })).res.statusCode, 401);
+    assert.equal((await call(f, action, fields, { headers: { 'x-pure-admin-csrf': '' } })).res.statusCode, 403);
+    f.state.acting = true;
+    assert.equal((await call(f, action, fields)).res.statusCode, 403); f.state.acting = false;
+    f.state.role = 'TEAM';
+    assert.equal((await call(f, action, fields)).res.statusCode, 403); f.state.role = 'ADMIN';
+    assert.equal((await call(f, action, { ...fields, endpoint: 'https://example.test' })).res.statusCode, 400);
+  }
+  const denied = await call(f, 'free_provider_save', { ...body, unfunded: false });
+  assert.equal(denied.res.body.code, 'UNFUNDED_KEY_REQUIRED'); noSecrets(denied); assert.equal(records.size, 0);
+  const saved = await call(f, 'free_provider_save', body);
+  assert.deepEqual(saved.res.body, { ok: true, provider_id: 'inferway', key_saved: true }); noSecrets(saved);
+  assert.equal(records.size, 1); assert.ok(!JSON.stringify([...records]).includes(body.api_key));
+  const probes = [];
+  f.deps.fetchImpl = async (url, init) => { probes.push({ url, init }); return json({ data: [] }); };
+  async function checkPicker(connected) {
+    const result = await call(f, 'models&include_free=1');
+    noSecrets(result);
+    const rows = result.res.body.models.filter(row => row.provider_id === body.provider_id);
+    assert.ok(rows.length > 0);
+    assert.ok(rows.every(row => row.key_saved === connected && row.available === connected));
+    assert.ok(probes.every(({ init }) => init.method === 'GET' && !new Headers(init.headers).has('Authorization')));
+    assert.ok(!JSON.stringify(probes).includes(body.api_key));
+  }
+  await checkPicker(true);
+  const removed = await call(f, 'free_provider_delete', { provider_id: body.provider_id });
+  assert.deepEqual(removed.res.body, { ok: true, provider_id: 'inferway', key_saved: false }); noSecrets(removed);
+  assert.equal(records.size, 0); assert.equal(f.state.network.length, 0);
+  await checkPicker(false);
+});
 function withStream(payload, width) {
   return fixture({ fetch: async url => {
     if (new URL(url).pathname === '/api/v1/api_keys/rate_limits') return json(venice.limits());

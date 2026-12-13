@@ -1017,7 +1017,10 @@ body.st-body .st-model-dialog .st-field select { min-height:36px; padding:6px 28
 .st-body .st-model-dialog .st-model-option:hover,.st-body .st-model-dialog .st-model-option[aria-pressed=true] { background:var(--st-soft); }
 .st-body .st-model-dialog .st-model-option[aria-pressed=true]::after { top:50%; right:15px; margin-top:-6px; }
 .st-model-dialog .st-model-option strong { font-size:14px; font-weight:600; line-height:1.35; overflow-wrap:break-word; }
-.st-model-dialog .st-model-capabilities { margin-top:3px; font-size:11px; line-height:1.4; }
+.st-model-dialog .st-model-capabilities { margin-top:3px; font-size:11px; line-height:1.4; overflow-wrap:anywhere; }
+.st-body .st-model-dialog .st-model-option[data-model^="free/"]:disabled { opacity:1; color:var(--st-muted); background:transparent; }
+.st-model-dialog .st-free-providers { display:flex; flex-wrap:wrap; gap:4px; margin:0 4px 6px; }
+.st-body .st-model-dialog .st-free-providers .st-text-button { min-height:36px; padding:6px 10px; border:1px solid var(--st-line); border-radius:12px; font-size:12px; }
 @media(prefers-reduced-motion:reduce) { .st-gauge-needle,.st-reasoning-thumb { transition:none!important; } }
 
 /* Dismissing a generated file leaves its saved record in Files. */

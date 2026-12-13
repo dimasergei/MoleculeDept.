@@ -195,19 +195,27 @@
           const repeatChanged = () => { hours.parentElement.hidden = repeat.value !== 'interval'; hours.disabled = repeat.value !== 'interval'; }; repeat.onchange = repeatChanged; repeatChanged();
           const scope = select(form, 'Project', 'project_id', [['', 'Workspace'], ...projects.filter(value => !value.archived).map(value => [value.id, value.name])], item ? item.project_id || '' : ctx.projectId() || '');
           const currentRoute = ctx.routing?.() || { mode: 'auto_free' }, inheritedRoute = item ? item.routing || { mode: 'auto_free' } : currentRoute;
-          const routes = new Map([['selected', { ...inheritedRoute }]]), choices = [['selected', (item ? 'Saved: ' : 'Current: ') + routeLabel(inheritedRoute)]];
+          const interactiveOnly = route => route.model_id?.startsWith('free/');
+          const routes = new Map(), choices = [];
           const addRoute = (key, route, label = routeLabel(route)) => { routes.set(key, route); choices.push([key, label]); };
-          if (item && JSON.stringify(currentRoute) !== JSON.stringify(inheritedRoute)) addRoute('current', { ...currentRoute }, 'Current: ' + routeLabel(currentRoute));
+          if (interactiveOnly(inheritedRoute)) choices.push(['', 'Choose a model for scheduled runs']);
+          else addRoute('selected', { ...inheritedRoute }, (item ? 'Saved: ' : 'Current: ') + routeLabel(inheritedRoute));
+          if (item && !interactiveOnly(currentRoute) && JSON.stringify(currentRoute) !== JSON.stringify(inheritedRoute)) addRoute('current', { ...currentRoute }, 'Current: ' + routeLabel(currentRoute));
           addRoute('auto_free', { mode: 'auto_free' });
           const providerStatus = ctx.status()?.providers, connectedProviders = Array.isArray(providerStatus) ? providerStatus.filter(provider => provider.connected).map(provider => provider.id) : ctx.status()?.connected ? ['venice'] : [];
           for (const provider of connectedProviders) if (['venice', 'openai'].includes(provider)) addRoute('auto_paid:' + provider, { mode: 'auto_paid', provider_scope: provider, allow_paid: true });
           if (connectedProviders.includes('venice') && connectedProviders.includes('openai')) addRoute('auto_paid:both', { mode: 'auto_paid', provider_scope: 'both', allow_paid: true });
           for (const model of ctx.models?.() || []) {
+            if (model.free_catalog || model.id.startsWith('free/')) continue;
             const free = model.free_eligible === true || model.cost_kind === 'free';
             if (!free && model.cost_kind !== 'paid') continue;
             addRoute('model:' + model.id, { mode: free ? 'fixed_free' : 'fixed_paid', model_id: model.id, ...(free ? {} : { allow_paid: true }) });
           }
-          const routing = select(form, 'Model routing', 'routing', choices, 'selected');
+          const routing = select(form, 'Model routing', 'routing', choices, choices[0][0]);
+          if (interactiveOnly(inheritedRoute)) {
+            routing.required = true; routing.options[0].disabled = true;
+            form.append(node('p', 'st-form-help', 'Free catalogue models are for interactive conversations only. Choose a different model for this task.'));
+          }
           form.append(node('p', 'st-form-help', 'Each occurrence uses this saved routing choice. Credit routes use your provider balance; any saved spending limit applies separately to each run.'));
           const selected = new Set(item?.enabled_connection_ids || [...enabled]);
           const connectionFields = node('fieldset', 'st-task-connections'); connectionFields.append(node('legend', null, 'Connections'));
@@ -218,7 +226,7 @@
           const enabledTask = toggle(form, 'Enable this task', item ? item.enabled === true : true), save = button('Save task', 'st-button st-primary'); save.type = 'submit'; formActions(form, save);
           const requestId = crypto.randomUUID();
           form.onsubmit = async event => {
-            event.preventDefault(); if (!form.reportValidity()) return;
+            event.preventDefault(); if (!form.reportValidity() || !routes.has(routing.value)) return;
             const when = new Date(next.value), interval = repeat.value === 'interval' ? Number(hours.value) * 60 : null;
             if (!Number.isFinite(when.valueOf()) || when.valueOf() <= Date.now()) { say('Choose a future run time.', true); return; }
             if (interval !== null && (!Number.isInteger(interval) || interval < 15 || interval > 10080)) { say('Choose an interval from 15 minutes to 168 hours.', true); return; }

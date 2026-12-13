@@ -9,6 +9,10 @@
     work: { id: 'deepseek-v4-1-flash-uncensored', name: 'DeepSeek V4.1 Flash Uncensored' }
   });
   const defaultRouting = mode => ({ mode: 'fixed_paid', model_id: defaultModels[mode === 'work' ? 'work' : 'chat'].id, allow_paid: true });
+  const isFreeCatalogId = id => typeof id === 'string' && id.startsWith('free/');
+  const modelCategory = id => isFreeCatalogId(id) ? 'free' : id?.startsWith('openai/') ? 'openai' : 'venice';
+  // A saved Free choice belongs to this conversation. Mode changes must never turn it into a paid request.
+  const threadRouting = (mode, id) => isFreeCatalogId(id) ? { mode: 'fixed_free', model_id: id } : defaultRouting(mode);
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const blank = () => ({ id: null, version: null, title: 'New conversation', focus: 'general', model: '', context: '', messages: [], active_request: null });
   const state = { mode: 'chat', modeRevision: 0, runRevision: 0, preparing: null, routing: defaultRouting('chat'), projectId: null, epoch: 0, selection: 0, identity: '', thread: blank(), threads: [], models: [], status: null, modelError: '', busy: false, loading: false, streaming: null, search: '', modal: 0, limits: { title: 120, context: 12000, message: 16000, assistant: 64000 } };
@@ -30,21 +34,22 @@
   const alive = (epoch, selection) => epoch === state.epoch && allowed() && state.identity === auth.username && (selection === undefined || selection === state.selection);
   const readyToSend = () => state.status?.configured === true && state.status?.connected === true;
   const modelConnectionReady = () => readyToSend() && modelsConfigured !== false;
-  const dualProvider = () => Array.isArray(state.status?.providers) && state.status.providers.some(p => p.id === 'openai');
-  const providerReady = id => !dualProvider() ? readyToSend() : state.status.providers.some(p=>p.id===id&&p.connected);
+  const hasProviderStatus = () => Array.isArray(state.status?.providers) && state.status.providers.some(p => ['openai', 'free'].includes(p.id));
+  const providerReady = id => hasProviderStatus() ? state.status.providers.some(p => p.id === id && p.connected === true) : id !== 'free' && readyToSend();
   const providerName = id => id === 'openai' ? 'OpenAI' : id === 'both' ? 'OpenAI + Venice' : 'Venice';
-  const creditLabel = () => state.routing.mode==='fixed_paid' ? (state.routing.model_id?.startsWith('openai/')?'OpenAI credits':'Venice credits') : dualProvider() ? providerName(state.routing.provider_scope || 'venice')+' credits' : 'Venice credits';
+  const creditLabel = () => state.routing.mode==='fixed_paid' ? (state.routing.model_id?.startsWith('openai/')?'OpenAI credits':'Venice credits') : hasProviderStatus() ? providerName(state.routing.provider_scope || 'venice')+' credits' : 'Venice credits';
   const reconcilingRun = () => Boolean(runReconciliation && !runReconciliation.done && runReconciliation.epoch === state.epoch && runReconciliation.selection === state.selection && runReconciliation.threadId === state.thread.id);
   const locked = () => Boolean(state.busy || state.loading || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun());
   const currentDraftKey = () => state.thread.id || 'new';
   const modelName = id => state.models.find(model => model.id === id)?.name || Object.values(defaultModels).find(model => model.id === id)?.name || id || 'Choose a model';
   const displayModelName = name => name.replace(/^[^/:]+\/(?=[^/]+$)/, '').replace(/^[^:]{1,32}:\s+/, '').replace(/\s*(?:\(free\)|:free)$/i, '').replace(/\s+/g, ' ').trim();
   function compactModelName(id) {
-    const text = displayModelName(modelName(id));
+    const text = (isFreeCatalogId(id) ? 'Free · ' : '') + displayModelName(modelName(id));
     return text.length > 28 ? text.slice(0, 27).trimEnd() + '…' : text;
   }
   function routingDescription() {
     const id = enhanced() ? state.routing.model_id : state.thread.model, name = modelName(id);
+    if (isFreeCatalogId(id)) return [name, state.models.find(model => model.id === id)?.provider, 'Free', 'Text only'].filter(Boolean).join(' · ');
     return name + (id && id !== name ? ' · ' + id : '') + (enhanced() ? paidRouting() ? ' · ' + creditLabel() : ' · Free' : '');
   }
 
@@ -101,7 +106,7 @@
   }
   function supportedReasoningLevels() {
     const model = state.models.find(item => item.id === state.routing.model_id);
-    return enhanced() && !state.routing.mode.startsWith('auto_') && Array.isArray(model?.reasoning_effort_options)
+    return enhanced() && !isFreeCatalogId(state.routing.model_id) && !state.routing.mode.startsWith('auto_') && Array.isArray(model?.reasoning_effort_options)
       ? reasoningLevels.filter(value => model.reasoning_effort_options.includes(value)) : [];
   }
   const supportsThinkHarder = () => supportedReasoningLevels().some(value => value !== 'none');
@@ -128,8 +133,8 @@
     // SVGElement does not reflect HTMLElement.hidden; update the attribute that CSS reads.
     $('model-gauge').toggleAttribute('hidden', !thinkHarder); $('model-chevron').hidden = thinkHarder;
     const current = enhanced() ? state.routing.model_id : state.thread.model;
-    $('model-picker-label').textContent = displayModelName(modelName(current)); $('model-picker-open').disabled = busy;
-    $('model-open').setAttribute('aria-label', (thinkHarder ? 'Reasoning: ' + reasoningLabels[reasoningEffort] + '. ' : '') + 'Model settings. Current: ' + modelName(current));
+    $('model-picker-label').textContent = isFreeCatalogId(current) ? routingDescription() : displayModelName(modelName(current)); $('model-picker-open').disabled = busy;
+    $('model-open').setAttribute('aria-label', (thinkHarder ? 'Reasoning: ' + reasoningLabels[reasoningEffort] + '. ' : '') + 'Model settings. Current: ' + (isFreeCatalogId(current) ? routingDescription() : modelName(current)));
     const section = $('reasoning-control'), slider = $('reasoning-slider'), stops = $('reasoning-stops');
     section.hidden = !thinkHarder || !available;
     const signature = options.join(',');
@@ -270,8 +275,10 @@
     content.append(button('Conversation tools','st-button',optionsDialog));
     const voiceSettings = button('Voice and dictation', 'st-button', () => voice?.open($('workspace-open'))); voiceSettings.disabled = !voice; content.append(voiceSettings);
   }
+  const freeSelected = () => isFreeCatalogId(enhanced() ? state.routing.model_id : state.thread.model);
   function voiceBlockReason() {
     if (!allowed()) return 'Sign in to Studio to start a voice conversation.';
+    if (freeSelected()) return 'Free models are text only. Voice replies use a paid service.';
     if ($('input').value.trim()) return 'Send or clear the existing message draft before starting a voice conversation.';
     if (files?.selected().length) return 'Send or remove the attached files before starting a voice conversation.';
     if (locked() && !voice?.isOpen()) return 'Finish or stop the current task before starting a voice conversation.';
@@ -298,7 +305,7 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
     const timeout = ['status', 'models'].includes(operation) ? 35000 : 20000;
@@ -358,8 +365,8 @@
   function controls() {
     voice?.activityChanged?.();
     const busy = locked(), model = state.thread.model, modern = enhanced(), running = modern && (runs?.active() || state.thread.active_run_id);
-    const responding = Boolean(state.streaming || running || state.preparing), hasDraft = Boolean($('input').value.trim() || files?.selected().length || files?.busy()), canOpenVoice = Boolean(voice?.openConversation), voiceOpen = voiceState.conversation === true;
-    $('send').disabled = busy || !readyToSend() || Boolean(routingProblem()) || (modern && workspace?.canRun() === false) || (!modern && (!model || !state.models.some(item => item.id === model))) || (!$('input').value.trim() && !files?.selected().length) || files?.busy();
+    const responding = Boolean(state.streaming || running || state.preparing), hasDraft = Boolean($('input').value.trim() || files?.selected().length || files?.busy()), canOpenVoice = !freeSelected() && Boolean(voice?.openConversation), voiceOpen = voiceState.conversation === true;
+    $('send').disabled = busy || !readyToSend() || Boolean(routingProblem()) || (modern && workspace?.canRun() === false) || (!modern && (!model || isFreeCatalogId(model) || !state.models.some(item => item.id === model))) || (!$('input').value.trim() && !files?.selected().length) || files?.busy();
     const steering=(responding && steerable() || unresolvedSteering($('input').value.trim())) && $('input').value.trim();
     if(steering) $('send').disabled=Boolean(state.busy || state.loading || sendingSteering());
     $('composer').classList.toggle('st-steering',Boolean(steering && !voiceOpen));
@@ -389,7 +396,10 @@
     $('send').title = 'Send with ' + routingDescription();
     $('mode').hidden = !modern;
     for (const item of $('mode').querySelectorAll('button')) { item.setAttribute('aria-pressed', String(item.dataset.mode === state.mode)); item.disabled = busy; }
-    for (const id of ['camera-open', 'photos-open', 'attach-open']) { $(id).hidden = !modern; $(id).disabled = busy; }
+    const textOnly = freeSelected();
+    $('add-open').disabled = textOnly;
+    $('add-open').title = textOnly ? 'Free models accept text only' : 'Add attachments';
+    for (const id of ['camera-open', 'photos-open', 'attach-open']) { $(id).hidden = !modern; $(id).disabled = busy || textOnly; }
     renderModelControls();
     $('workspace-open').hidden = !modern; $('workspace-links').hidden = !modern;
     for (const item of $('add-menu').querySelectorAll('[data-st-files],[data-st-workspace]')) item.hidden = !modern;
@@ -497,7 +507,11 @@
   function retryMessage(message) {
     if (locked()) return;
     const index = state.thread.messages.indexOf(message), previous = state.thread.messages.slice(0, index + 1).reverse().find(item => item.role === 'user');
-    if (previous) void send(previous.content);
+    if (!previous) return;
+    if (state.mode !== 'work' && !freeSelected()) { void send(previous.content); return; }
+    if ($('input').value.trim()) { notice('Keep or clear the current draft before retrying.'); return; }
+    $('input').value = previous.content; controls(); $('input').focus();
+    notice(freeSelected() ? 'Review this message before sharing it with the Free provider.' : 'Review the prompt before sending. Earlier tool actions have not been repeated.');
   }
   async function branchReply(index, mode) {
     if (locked() || !state.thread.id) return;
@@ -507,9 +521,12 @@
       const { thread } = await api('thread_branch', { thread_id: state.thread.id, version: state.thread.version, index, mode });
       if (!alive(epoch, selection)) return;
       checkedThread(thread); preserveDraft(); voice?.stop(); runs?.detach(); files?.clearSelection();
-      state.selection++; state.modeRevision++; state.mode = mode; state.routing = defaultRouting(mode); thinkHarder = false;
+      const model = freeSelected() ? state.routing.model_id : thread.model;
+      state.selection++; state.modeRevision++; state.mode = mode; state.routing = threadRouting(mode, model); thinkHarder = false;
       accept(thread); workspace?.useProject(thread.project_id || null,false); files?.load(); $('input').value = ''; notice(); streamStatus();
-    } catch (error) { if (alive(epoch, selection)) notice(failure(error), true); }
+      // Branches can start with a blank model. A failed save leaves sending blocked until the owner chooses again.
+      if (isFreeCatalogId(model) && thread.model !== model) await persist({ model });
+    } catch (error) { if (alive(epoch)) notice(failure(error), true); }
     finally { if (alive(epoch)) { state.busy = false; render(true); } }
   }
   function replyActions(article, message, index) {
@@ -542,7 +559,8 @@
       const menu = node('div','st-reply-menu'); menu.hidden = true;
       const date = message.created_at && new Date(message.created_at);
       menu.append(node('small',null,date && Number.isFinite(date.getTime()) ? date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}) : 'Timestamp unavailable'));
-      const retry = button('Retry','st-message-retry',() => { menu.hidden=true; more.setAttribute('aria-expanded','false'); if (locked()) return; if (state.mode === 'work') { const prompt=state.thread.messages.slice(0,index).reverse().find(m=>m.role==='user'); if(prompt && !$('input').value.trim()) { $('input').value=prompt.content; controls(); $('input').focus(); notice('Review the prompt before sending. Earlier tool actions have not been repeated.'); } else notice('Keep or clear the current draft before retrying.'); } else retryMessage(message); }); retry.disabled=locked() || !readyToSend();
+      const retry = button('Retry', 'st-message-retry', () => { menu.hidden = true; more.setAttribute('aria-expanded', 'false'); retryMessage(message); });
+      retry.disabled = locked() || !readyToSend();
       const group=node('div','st-branch-group'), sub=node('div','st-branch-submenu'), branch=button('Branch conversation ›','st-branch-trigger'); sub.hidden=true;
       const reveal = show => { sub.hidden=!show; branch.setAttribute('aria-expanded',String(show)); }; reveal(false);
       branch.disabled=locked() || !state.thread.id; branch.onclick=()=>reveal(true); group.onpointerenter=e=>{ if(e.pointerType==='mouse' && !branch.disabled) reveal(true); }; group.onpointerleave=e=>{ if(e.pointerType==='mouse' && !group.contains(document.activeElement)) reveal(false); };
@@ -656,8 +674,8 @@
   async function selectThread(id, reload = false) {
     if (!id || state.busy || state.streaming || (!reload && state.thread.id === id)) return;
     voice?.stop(); cloudBrowser?.reset(); preserveDraft(); runs?.detach(); files?.clearSelection(); const epoch = state.epoch, selection = ++state.selection;
-    state.loading = true; state.thread = blank(); state.thread.id = id; state.thread.title = state.threads.find(item => item.id === id)?.title || 'Conversation'; $('input').value = ''; notice(); streamStatus(); render();
-    try { const data = await api('thread&id=' + encodeURIComponent(id)); if (!alive(epoch, selection)) return; accept(data.thread); if(state.thread.branch_info) state.mode=state.thread.branch_info.mode; $('input').value = drafts.get(id) || ''; if (enhanced()) { state.routing = defaultRouting(state.mode); thinkHarder = false; if (workspace) workspace.useProject(state.thread.project_id || null, false); else void files?.load(); void restoreRun(id); } }
+    state.loading = true; state.thread = blank(); state.routing = defaultRouting(state.mode); state.thread.id = id; state.thread.title = state.threads.find(item => item.id === id)?.title || 'Conversation'; $('input').value = ''; notice(); streamStatus(); render();
+    try { const data = await api('thread&id=' + encodeURIComponent(id)); if (!alive(epoch, selection)) return; accept(data.thread); if(state.thread.branch_info) state.mode=state.thread.branch_info.mode; $('input').value = drafts.get(id) || ''; state.routing = threadRouting(state.mode, state.thread.model); thinkHarder = false; if (enhanced()) { if (workspace) workspace.useProject(state.thread.project_id || null, false); else void files?.load(); void restoreRun(id); } }
     catch (error) { if (alive(epoch, selection)) { notice(failure(error), true); state.thread = blank(); } }
     finally { if (alive(epoch, selection)) { state.loading = false; render(true); if (state.thread.active_request) showRemoteRequest(); } }
   }
@@ -694,16 +712,26 @@
     // https://venice.ai/models/deepseek-v4-1-flash-1017-uncensored
     // https://venice.ai/models/abliteration-abliterated-model-large-flash
     const preferred = ['deepseek-v4-1-flash-uncensored', 'deepseek-v4-1-flash-1017-uncensored', 'abliteration-abliterated-model-large-flash'];
-    const isOpenAI = model => model.id.startsWith('openai/');
     const has = (model, capability) => model.supported_parameters?.includes(capability) === true;
     const group = model => /uncensored|abliterat/i.test(model.id + ' ' + model.name) ? has(model, 'tools') ? 0 : 1 : has(model, 'tools') ? 2 : 3;
     const preference = model => { const index = preferred.indexOf(model.id); return index < 0 ? preferred.length : index; };
     const capability = model => Number(has(model, 'reasoning')) * 4 + Number(model.optimized_for_code === true) * 2 + Number(model.architecture?.input_modalities?.includes('image'));
-    const venice = state.models.filter(model => !isOpenAI(model)).sort((a, b) => group(a) - group(b) || preference(a) - preference(b) || capability(b) - capability(a) || Number(b.context_length || 0) - Number(a.context_length || 0) || (a.name || a.id).localeCompare(b.name || b.id));
-    return [...venice, ...state.models.filter(isOpenAI)];
+    const venice = state.models.filter(model => modelCategory(model.id) === 'venice').sort((a, b) => group(a) - group(b) || preference(a) - preference(b) || capability(b) - capability(a) || Number(b.context_length || 0) - Number(a.context_length || 0) || (a.name || a.id).localeCompare(b.name || b.id));
+    const free = state.models.filter(model => isFreeCatalogId(model.id)).sort((a, b) => Number(b.available) - Number(a.available));
+    return [...venice, ...state.models.filter(model => modelCategory(model.id) === 'openai'), ...free];
+  }
+  const supportsWork = model => model.supported_parameters?.includes('tools') === true;
+  function freeModelProblem(model) {
+    if (modelsLoading) return 'Refreshing models…';
+    if (state.modelError || !model || model.free_catalog !== true || model.free_eligible !== true || model.cost_kind !== 'free' || !model.privacy_notice) return 'Free model unavailable. Refresh the catalogue.';
+    if (model.available !== true) return model.availability_label || 'Unavailable';
+    if (!modelConnectionReady() || !providerReady('free')) return 'Free provider unavailable';
+    if (state.mode === 'work' && !supportsWork(model)) return 'Switch to Chat';
+    return '';
   }
   function modelRunnable(model) {
-    return modelConnectionReady() && providerReady(model.id.startsWith('openai/') ? 'openai' : 'venice');
+    if (isFreeCatalogId(model.id)) return enhanced() && !freeModelProblem(model);
+    return modelConnectionReady() && providerReady(modelCategory(model.id));
   }
   function modelOption(model) {
     const item = button('', 'st-model-option'); item.dataset.model = model.id;
@@ -711,9 +739,13 @@
     item.append(node('strong', null, displayModelName(model.name || model.id)), meta);
     const runnable = modelRunnable(model);
     item.disabled = locked() || !runnable;
-    if (!runnable) {
-      const id = model.id.startsWith('openai/') ? 'openai' : 'venice';
-      const error = dualProvider() ? state.status.providers.find(p => p.id === id)?.error : state.status?.error;
+    if (isFreeCatalogId(model.id)) {
+      const status = freeModelProblem(model) || model.availability_label || 'Ready';
+      meta.textContent = ['Free', model.provider, status, supportsWork(model) ? 'Tools' : 'Chat only', model.free_limit].filter(Boolean).join(' · ');
+      item.title = model.privacy_notice || status;
+    } else if (!runnable) {
+      const id = modelCategory(model.id);
+      const error = hasProviderStatus() ? state.status.providers.find(p => p.id === id)?.error : state.status?.error;
       const denied = id === 'venice' && ['PROVIDER_ACCESS', 'PROVIDER_CREDITS'].includes(error?.code);
       const marker = denied ? 'API credits required' : error?.retryable ? 'Temporarily unavailable' : 'Unavailable';
       meta.textContent = marker + ' · ' + meta.textContent;
@@ -731,7 +763,7 @@
     function results() {
       refresh.disabled = modelsLoading || locked(); refresh.textContent = modelsLoading ? 'Refreshing…' : 'Refresh';
       list.replaceChildren(); const term = search.value.trim().toLowerCase();
-      const models = orderedModels().filter(model => [model.id, model.name, capabilities(model)].join(' ').toLowerCase().includes(term));
+      const models = orderedModels().filter(model => !isFreeCatalogId(model.id) && [model.id, model.name, capabilities(model)].join(' ').toLowerCase().includes(term));
       count.textContent = models.length + ' models';
       if (!models.length) list.append(node('p', 'st-history-empty', state.modelError || (term ? 'No models match this search.' : 'The model catalogue is loading.')));
       for (const model of models) {
@@ -790,7 +822,7 @@
     const content = openDialog('Delete conversation?', $('thread-options')), epoch = state.epoch, modal = state.modal, id = state.thread.id;
     content.append(node('p', 'st-dialog-description', '“' + state.thread.title + '” and its messages will be deleted. This cannot be undone.'));
     const actions = node('div', 'st-dialog-actions'), cancel = button('Keep conversation', 'st-button', () => closeDialog()), remove = button('Delete conversation', 'st-button st-primary'); actions.append(cancel, remove); content.append(actions);
-    remove.onclick = async () => { if (locked()) return; state.busy = true; remove.disabled = true; controls(); try { await api('thread_delete', { thread_id: id, version: state.thread.version }); if (!alive(epoch)) return; state.threads = state.threads.filter(thread => thread.id !== id); drafts.delete(id); state.selection++; state.thread = blank(); $('input').value = ''; if (state.modal === modal) closeDialog(); notice('Conversation deleted.'); } catch (error) { formError(epoch, modal, content, error, remove); } finally { if (alive(epoch)) { state.busy = false; render(); } } }; cancel.focus();
+    remove.onclick = async () => { if (locked()) return; state.busy = true; remove.disabled = true; controls(); try { await api('thread_delete', { thread_id: id, version: state.thread.version }); if (!alive(epoch)) return; state.threads = state.threads.filter(thread => thread.id !== id); drafts.delete(id); state.selection++; state.thread = blank(); state.routing = defaultRouting(state.mode); $('input').value = ''; if (state.modal === modal) closeDialog(); notice('Conversation deleted.'); } catch (error) { formError(epoch, modal, content, error, remove); } finally { if (alive(epoch)) { state.busy = false; render(); } } }; cancel.focus();
   }
   let chatMenu=null;
   function hideChatMenu(){chatMenu?.remove();chatMenu=null;$('thread-options').setAttribute('aria-expanded','false');}
@@ -831,44 +863,133 @@
   }
   function paidRouting() { return ['fixed_paid', 'auto_paid'].includes(state.routing.mode); }
   function routingProblem() {
-    if (!enhanced() || !modelConnectionReady()) return '';
+    if (!enhanced()) return isFreeCatalogId(state.thread.model) ? 'Open Studio and choose an available model.' : '';
+    const id = state.routing.model_id;
+    if (isFreeCatalogId(id)) {
+      if (state.routing.mode !== 'fixed_free' || state.routing.allow_paid || state.thread.model !== id) return 'Choose this Free model again.';
+      if (files?.selected().length) return 'Free models accept text only. Remove the attached files or choose another model.';
+      return freeModelProblem(state.models.find(model => model.id === id));
+    }
+    if (!modelConnectionReady()) return '';
     if (state.modelError && !state.models.length) return 'Models could not load. Open the model menu and tap Refresh.';
     if (modelsLoading || !modelsUpdated) return 'Loading models…';
-    const id = state.routing.model_id;
-    if (!providerReady(id?.startsWith('openai/') ? 'openai' : 'venice')) return providerName(id?.startsWith('openai/') ? 'openai' : 'venice') + ' is unavailable. Check Connections or choose a model.';
+    const provider = modelCategory(id);
+    if (!providerReady(provider)) return providerName(provider) + ' is unavailable. Check Connections or choose a model.';
     if (!state.models.some(model => model.id === id)) return modelName(id) + ' is unavailable. Refresh or choose another model.';
     return '';
   }
   async function chooseRouting(routing) {
     if (locked()) return;
     const epoch = state.epoch, selection = state.selection, modal = state.modal, content = $('dialog-content'), previousModel = state.routing.model_id; let selectionClosedDialog = false; state.busy = true; controls(); modelDialogRefresh?.();
-    try { await persist({ model: routing.model_id || '' }); if (!alive(epoch, selection)) return; state.routing = routing; state.modeRevision++; if (previousModel !== routing.model_id) selectionHaptic(); if (state.modal === modal) { closeDialog(false); selectionClosedDialog = true; } }
+    try { await persist({ model: routing.model_id || '' }); if (!alive(epoch, selection)) return; state.routing = routing; if (freeSelected()) voice?.stop(); state.modeRevision++; if (previousModel !== routing.model_id) selectionHaptic(); if (state.modal === modal) { closeDialog(false); selectionClosedDialog = true; } }
     catch (error) { if (alive(epoch, selection)) formError(epoch, modal, content, error); }
     finally { if (alive(epoch, selection)) { state.busy = false; render(); if (state.modal === modal) modelDialogRefresh?.(); if (selectionClosedDialog && state.modal === modal + 1 && !$('dialog').open) $('model-open').focus(); } }
   }
   function selectPaidModel(model) {
-    if (locked() || !modelConnectionReady() || !providerReady(model.id.startsWith('openai/') ? 'openai' : 'venice')) return;
+    if (locked() || isFreeCatalogId(model.id) || !modelRunnable(model)) return;
     void chooseRouting({ mode: 'fixed_paid', model_id: model.id, allow_paid: true });
   }
-  function routingDialog() {
+  function confirmFreeModel(model, back) {
+    const content = openDialog('Use ' + model.provider + '?', $('model-open')), epoch = state.epoch, selection = state.selection, modal = state.modal;
+    const actions = node('div', 'st-dialog-actions'), cancel = button('Cancel', 'st-button', back);
+    const use = button('Use free model', 'st-button st-primary', () => {
+      if (locked() || !alive(epoch, selection) || state.modal !== modal) return;
+      if (!state.models.includes(model) || !modelRunnable(model)) { back(); return; }
+      void chooseRouting({ mode: 'fixed_free', model_id: model.id });
+    });
+    actions.append(cancel, use);
+    content.append(
+      node('strong', null, [model.name, model.free_limit].filter(Boolean).join(' · ')),
+      node('p', 'st-dialog-description', model.privacy_notice),
+      node('p', 'st-dialog-description', 'Chat shares only your current message with ' + model.provider + '.' + (supportsWork(model) ? ' Work also shares results from public web and reference searches, calculations, time and task progress.' : ' This model supports Chat only.') + ' Studio excludes conversation history, saved context, files and connected accounts.'),
+      node('p', 'st-form-help', 'Avoid sensitive information. This conversation will keep using this text-only model until you change it. There is no paid fallback.'),
+      actions
+    );
+    modelDialogRefresh = () => { cancel.disabled = locked(); use.disabled = locked() || !modelRunnable(model); };
+    cancel.focus();
+  }
+
+  function freeProviderDialog(model, back) {
+    const disconnect = model.key_saved === true, provider = model.provider, providerId = model.provider_id;
+    const content = openDialog((disconnect ? 'Disconnect ' : 'Connect ') + provider, $('model-open')), epoch = state.epoch, modal = state.modal;
+    const form = node('form', 'st-form'), actions = node('div', 'st-dialog-actions'), cancel = button('Cancel', 'st-button', back);
+    const submit = button(disconnect ? 'Disconnect' : 'Save key', 'st-button st-primary'); submit.type = 'submit';
+    const key = node('input'), unfunded = node('input');
+    if (disconnect) {
+      form.append(node('p', 'st-dialog-description', 'Remove the saved ' + provider + ' key from Studio? Conversations using this provider will keep their selected model.'));
+    } else {
+      const label = node('label', null, provider + ' API key'), confirmation = node('label', 'st-toggle-row');
+      key.type = 'password'; key.autocomplete = 'off'; key.spellcheck = false; key.required = true; key.maxLength = 4096;
+      label.append(key); unfunded.type = 'checkbox'; unfunded.required = true;
+      confirmation.append(unfunded, node('span', null, 'This key is dedicated to Studio and uses an unfunded account with paid billing disabled.'));
+      form.append(node('p', 'st-dialog-description', 'Use a separate free account with no funds, payment method or automatic top-ups. ' + (model.free_limit || '')));
+      if (model.signup_url?.startsWith('https://')) {
+        const link = node('a', 'st-text-button', 'Get a key from ' + provider);
+        link.href = model.signup_url; link.target = '_blank'; link.rel = 'noopener noreferrer'; form.append(link);
+      }
+      form.append(label, confirmation);
+      dialogCleanup = () => { key.value = ''; };
+    }
+    actions.append(cancel, submit); form.append(actions); content.append(form);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (submit.disabled || locked() || !alive(epoch) || state.modal !== modal || !form.reportValidity()) return;
+      state.busy = true; controls(); submit.disabled = cancel.disabled = true;
+      submit.textContent = disconnect ? 'Disconnecting…' : 'Saving…';
+      try {
+        const request = disconnect ? api('free_provider_delete', { provider_id: providerId }) : api('free_provider_save', { provider_id: providerId, api_key: key.value.trim(), unfunded: true });
+        key.value = '';
+        await request;
+        if (!alive(epoch)) return;
+        await loadModels(true);
+        if (alive(epoch) && state.modal === modal) back();
+      } catch {
+        // A provider error may repeat a supplied credential. Keep its text out of the UI.
+        if (!alive(epoch) || state.modal !== modal) return;
+        dialogError(content, new Error(disconnect ? 'Could not disconnect this provider. Refresh and try again.' : 'Could not save the key. Check the free account and try again.'));
+        submit.textContent = disconnect ? 'Disconnect' : 'Save key';
+        submit.disabled = cancel.disabled = false;
+      } finally {
+        if (alive(epoch)) { state.busy = false; controls(); modelDialogRefresh?.(); }
+      }
+    };
+    if (disconnect) cancel.focus(); else key.focus();
+  }
+
+  function routingDialog(categoryId = 'all', query = '') {
     const content = openDialog('Models', $('model-open'));
     $('dialog').classList.add('st-model-dialog');
     const label = node('label', 'st-search'), search = node('input'); search.type = 'search'; search.placeholder = 'Search models'; search.setAttribute('aria-label', 'Search models'); label.append(search);
     const filter = node('label', 'st-field'), category = node('select');
     category.setAttribute('aria-label', 'Filter models');
-    for (const [value, text] of [['all', 'All'], ['openai', 'OpenAI'], ['venice', 'Venice']]) {
+    for (const [value, text] of [['all', 'All'], ['openai', 'OpenAI'], ['venice', 'Venice'], ['free', 'Free']]) {
       const option = node('option', null, text); option.value = value; category.append(option);
     }
     filter.append(category);
     const refresh = button('Refresh', 'st-text-button', () => void loadModels(true));
     const toolbar = node('div', 'st-model-toolbar'); toolbar.append(filter, refresh);
     const list = node('div', 'st-model-list'); content.append(label, toolbar, list);
-    category.value = 'all';
+    category.value = categoryId; search.value = query;
+    const back = () => routingDialog(category.value, search.value);
     function results() {
       list.replaceChildren();
       const busy = locked(), term = search.value.trim().toLowerCase();
       list.setAttribute('aria-busy', String(modelsLoading)); category.disabled = busy; search.disabled = busy; refresh.disabled = modelsLoading || busy; refresh.textContent = modelsLoading ? 'Refreshing…' : 'Refresh';
-      const choices = orderedModels().filter(model => (category.value === 'all' || category.value === 'openai' && model.id.startsWith('openai/') || category.value === 'venice' && !model.id.startsWith('openai/')) && [model.id, model.name, capabilities(model)].join(' ').toLowerCase().includes(term));
+      const choices = orderedModels().filter(model => (category.value === 'all' || category.value === modelCategory(model.id)) && [model.id, model.name, model.provider, model.free_limit, capabilities(model)].join(' ').toLowerCase().includes(term));
+      if (category.value === 'free') {
+        const providers = new Map();
+        for (const model of choices) {
+          if (model.provider_id && model.free_catalog && (model.key_required || model.key_saved)) providers.set(model.provider_id, model);
+        }
+        if (providers.size) {
+          const links = node('div', 'st-free-providers');
+          for (const model of providers.values()) {
+            const manage = button((model.key_saved ? 'Disconnect ' : 'Connect ') + model.provider, 'st-text-button', () => freeProviderDialog(model, back));
+            manage.disabled = busy || modelsLoading; links.append(manage);
+          }
+          list.append(links);
+        }
+      }
       if (!choices.length) {
         const empty = node('p', 'st-history-empty', modelsLoading ? 'The model catalogue is loading.' : state.modelError ? 'Could not load the model catalogue.' : term ? 'No models match this search.' : 'No models in this category.');
         empty.setAttribute('role', 'status'); list.append(empty);
@@ -877,7 +998,8 @@
         const free = isFree(model), option = modelOption(model);
         option.onclick = () => {
           if (locked() || !modelRunnable(model)) return;
-          if (free) void chooseRouting({ mode: 'fixed_free', model_id: model.id });
+          if (isFreeCatalogId(model.id)) confirmFreeModel(model, back);
+          else if (free) void chooseRouting({ mode: 'fixed_free', model_id: model.id });
           else selectPaidModel(model);
         };
         option.setAttribute('aria-pressed', String(['fixed_free', 'fixed_paid'].includes(state.routing.mode) && state.routing.model_id === model.id));
@@ -1127,7 +1249,7 @@
     if (!enhanced() || !runs) return;
     const epoch = state.epoch, selection = state.selection, modeRevision = state.modeRevision, runRevision = state.runRevision;
     const current = () => alive(epoch, selection) && state.runRevision === runRevision;
-    try { const result = await api('runs&thread_id=' + encodeURIComponent(threadId)); if (!current()) return; const list = result.runs || []; const run = list.find(item => !['completed', 'failed', 'cancelled'].includes(item.status)) || list[0]; if (run) { if (state.modeRevision === modeRevision && ['chat', 'work'].includes(run.mode) && state.mode !== run.mode) { state.mode = run.mode; state.routing = defaultRouting(run.mode); thinkHarder = false; } await runs.load(run.id); } else renderRun(); }
+    try { const result = await api('runs&thread_id=' + encodeURIComponent(threadId)); if (!current()) return; const list = result.runs || []; const run = list.find(item => !['completed', 'failed', 'cancelled'].includes(item.status)) || list[0]; if (run) { if (state.modeRevision === modeRevision && ['chat', 'work'].includes(run.mode) && state.mode !== run.mode) { state.mode = run.mode; state.routing = threadRouting(run.mode, state.thread.model); thinkHarder = false; } await runs.load(run.id); } else renderRun(); }
     catch (error) { if (current()) notice('Saved work activity could not be loaded. ' + failure(error), true); }
   }
   async function sendRun(retryText, options = {}) {
@@ -1138,11 +1260,12 @@
     const message = entered || 'Please review the attached ' + (attachments.length === 1 ? 'file.' : 'files.');
     if ([...message].length > state.limits.message) { notice('Keep this message within ' + state.limits.message.toLocaleString() + ' characters.', true); return false; }
     const epoch = state.epoch, selection = state.selection, mode = state.mode, revision = ++state.runRevision, current = () => alive(epoch, selection) && state.runRevision === revision;
+    const isolated = freeSelected();
     let workContext = null;
     state.preparing = { id: '', status: 'starting', mode, progress: { phase: 'preparing' } };
     state.busy = true; notice(); controls(); renderRun();
     try {
-      if (mode === 'work') {
+      if (mode === 'work' && !isolated) {
         if (!workspace?.prepareRun) throw new Error('Workspace connection settings are unavailable. Reload Studio before starting work.');
         workContext = await workspace.prepareRun();
         if (!current()) return false;
@@ -1153,8 +1276,8 @@
     catch (error) { if (current()) { state.preparing = null; state.busy = false; notice(failure(error) + (error.code === 'REQUEST_TIMEOUT' ? ' Your message was not submitted; your draft is still here.' : ''), true); controls(); renderRun(); } return false; }
     if (!current()) return false;
     if (options.signal?.aborted || options.dispatchSignal?.aborted) { state.preparing = null; state.busy = false; controls(); renderRun(); return false; }
-    const requestId = crypto.randomUUID(), body = { request_id: requestId, thread_id: state.thread.id, thread_version: state.thread.version, mode, message: { text: message, attachment_ids: attachments.map(file => file.id) }, routing: requestRouting(), enabled_connection_ids: mode === 'work' ? workContext.enabled_connection_ids : [] };
-    const project = mode === 'work' ? workContext.project : workspace?.project(); if (project) { body.project_id = project.id; body.project_version = project.version; }
+    const requestId = crypto.randomUUID(), body = { request_id: requestId, thread_id: state.thread.id, thread_version: state.thread.version, mode, message: { text: message, attachment_ids: attachments.map(file => file.id) }, routing: requestRouting(), enabled_connection_ids: workContext?.enabled_connection_ids || [] };
+    const project = isolated ? null : mode === 'work' ? workContext.project : workspace?.project(); if (project) { body.project_id = project.id; body.project_version = project.version; }
     state.preparing = null; state.busy = false; $('input').value = ''; drafts.delete(currentDraftKey()); files?.clearSelection();
     state.thread.messages.push({ role: 'user', content: message || 'Attached: ' + attachments.map(file => file.name).join(', '), request_id: requestId, status: 'completed' }, { role: 'assistant', content: '', status: 'pending', request_id: requestId });
     if (options.turnId) receiveVoiceTranscript('', { turnId: options.turnId }); render(true);
@@ -1274,7 +1397,7 @@
     const message = typeof retryText === 'string' ? retryText : $('input').value.trim();
     if (!message || locked() || !allowed()) return false;
     if (!readyToSend()) { notice('Connect Venice AI on the server before sending. You can still prepare this conversation.'); return false; }
-    if (!state.models.some(model => model.id === state.thread.model)) { modelDialog(); return false; }
+    if (isFreeCatalogId(state.thread.model) || !state.models.some(model => model.id === state.thread.model)) { modelDialog(); return false; }
     if ([...message].length > state.limits.message) { notice('Keep this message within ' + state.limits.message.toLocaleString() + ' characters.', true); return false; }
     const epoch = state.epoch, selection = state.selection; state.busy = true; notice(); controls();
     try {
@@ -1418,7 +1541,7 @@
     const epoch = state.epoch, revision = ++modelsRevision; modelsLoading = true; modelDialogRefresh?.();
     const current = () => alive(epoch) && revision === modelsRevision;
     try {
-      const data = await api('models');
+      const data = await api('models&include_free=1');
       if (!current()) return;
       state.models = Array.isArray(data.models) ? data.models.filter(model => model && typeof model.id === 'string') : [];
       state.modelError = ''; modelsUpdated = data.updated_at || new Date().toISOString();
@@ -1437,7 +1560,7 @@
   }
   async function loadStatus() {
     const epoch = state.epoch; $('connect-retry').disabled = true;
-    try { const status = await api('status'); if (!alive(epoch)) return; state.status = status; for (const key of Object.keys(state.limits)) if (Number.isSafeInteger(status.limits?.[key]) && status.limits[key] > 0) state.limits[key] = status.limits[key]; $('input').maxLength = state.limits.message; }
+    try { const status = await api('status&include_free=1'); if (!alive(epoch)) return; state.status = status; for (const key of Object.keys(state.limits)) if (Number.isSafeInteger(status.limits?.[key]) && status.limits[key] > 0) state.limits[key] = status.limits[key]; $('input').maxLength = state.limits.message; }
     catch (error) { if (alive(epoch)) state.status = { configured: true, connected: false, error: { message: failure(error) } }; }
     finally { if (alive(epoch)) { $('connect-retry').disabled = false; connection(); controls(); modelDialogRefresh?.(); if (enhanced()) { void workspace?.load(); void files?.load(); openPendingWorkspaceRoute(); } } }
   }
@@ -1476,10 +1599,13 @@
     voiceHost: $('voice-session'), composerInput: $('input'),
     voiceIdleTimeoutMs: 300000,
     isVoiceWorkActive: () => Boolean(state.preparing || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun()),
-    fetchVoice: (body, signal) => auth.fetch('/api/customer-config?studio=voice_speech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal }),
+    fetchVoice: (body, signal) => {
+      if (freeSelected()) throw new Error('Free models are text only. Voice replies use a paid service.');
+      return auth.fetch('/api/customer-config?studio=voice_speech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    },
     onTranscript: text => { $('input').value = [$('input').value.trim(), text].filter(Boolean).join('\n'); preserveDraft(); controls(); $('input').focus(); },
     onLiveTranscript: receiveVoiceTranscript,
-    latestReply: () => [...state.thread.messages].reverse().find(message => message.role === 'assistant')?.content || '',
+    latestReply: () => freeSelected() ? '' : [...state.thread.messages].reverse().find(message => message.role === 'assistant')?.content || '',
     canSendVoice: () => !voiceBlockReason(), voiceBlockReason,
     sendVoice: sendVoiceMessage,
     onState: value => { voiceState = value; $('voice-open').setAttribute('aria-pressed', String(value.readReplies)); $('voice-conversation').setAttribute('aria-pressed', String(Boolean(value.conversation))); $('voice-conversation').dataset.phase = value.phase || ''; controls(); }
@@ -1513,7 +1639,7 @@
       if (!currentRun()) return;
       const reconciliation = { epoch, selection, threadId: id, done: false, error: false };
       runReconciliation = reconciliation; controls();
-      try { const result = savedThread ? { thread: savedThread } : await api('thread&id=' + encodeURIComponent(id)); if (!currentRun()) return; accept(result.thread); render(); void files?.load(); if (run.status === 'completed' && !spokenRuns.has(run.id)) { spokenRuns.add(run.id); if (!options.replay && !voiceReplacedRuns.has(run.id)) voice?.completed([...state.thread.messages].reverse().find(message => message.role === 'assistant' && message.request_id === run.request_id)?.content || run.text || '', { requestId: run.request_id }); } }
+      try { const result = savedThread ? { thread: savedThread } : await api('thread&id=' + encodeURIComponent(id)); if (!currentRun()) return; accept(result.thread); render(); void files?.load(); if (run.status === 'completed' && !spokenRuns.has(run.id)) { spokenRuns.add(run.id); if (!freeSelected() && !options.replay && !voiceReplacedRuns.has(run.id)) voice?.completed([...state.thread.messages].reverse().find(message => message.role === 'assistant' && message.request_id === run.request_id)?.content || run.text || '', { requestId: run.request_id }); } }
       catch (error) { reconciliation.error = true; if (currentRun()) { const message = 'Reload this conversation to check the saved response. ' + failure(error); voice?.settle?.({ status: 'failed', message }); notice(message, true); } }
       finally { reconciliation.done = true; if (runReconciliation === reconciliation && alive(epoch, selection)) controls(); }
     }
@@ -1525,7 +1651,7 @@
   $('workspace-open').onclick = settingsDialog;
   for (const item of document.querySelectorAll('[data-st-workspace]')) item.onclick = () => workspacePanel(item.dataset.stWorkspace, item);
   for (const item of document.querySelectorAll('[data-st-files]')) item.onclick = () => filesPanel(item);
-  for (const item of $('mode').querySelectorAll('button')) item.onclick = () => { if (!locked() && state.mode !== item.dataset.mode) { state.modeRevision++; state.mode = item.dataset.mode; state.routing = defaultRouting(state.mode); thinkHarder = false; controls(); } };
+  for (const item of $('mode').querySelectorAll('button')) item.onclick = () => { if (!locked() && state.mode !== item.dataset.mode) { state.modeRevision++; state.mode = item.dataset.mode; state.routing = threadRouting(state.mode, state.routing.model_id); thinkHarder = false; controls(); } };
 
   $('history-search').oninput = () => { state.search = $('history-search').value; renderHistory(); };
   $('history-open').onclick = () => setPanel('history', !historyVisible); $('history-close').onclick = () => setPanel('history', false);

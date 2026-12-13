@@ -65,3 +65,12 @@ const denied=response();await scheduler.worker({method:'POST',headers:{authoriza
 const res=response();await scheduler.worker({method:'POST',headers:{authorization:'Bearer '+env.STUDIO_WORKER_SECRET}},res,{...deps,executeSlice});assert.equal(res.statusCode,200);assert.equal(res.body.processed,1);assert.equal(executed,1);assert.equal((await api('schedules')).body.background_ready,true);
 await f.pg.query('update pure_admin.accounts set active=false where owner_hash=$1',[f.owner]);const disabled=response();await scheduler.worker({method:'POST',headers:{authorization:'Bearer '+env.STUDIO_WORKER_SECRET}},disabled,{...deps,executeSlice});assert.equal(disabled.statusCode,503);assert.equal(disabled.body.error,'ACCESS_DENIED');assert.equal(executed,1);
 });
+test('third-party Free models require interactive selection and cannot run as a schedule',async()=>{
+const routing={mode:'fixed_free',model_id:'free/apisfreellm/free-ai'};
+await assert.rejects(scheduler.save(input({routing}),deps),{code:'INVALID_SCHEDULE'});
+const saved=await scheduler.save(input(),deps),row=await f.store.recordGet({namespace:'schedule',key:saved.id});
+row.value.routing=routing;
+assert.equal(await scheduler.enqueue(row,deps),null);
+assert.match((await f.store.recordGet({namespace:'schedule',key:saved.id})).value.last_error,/interactive selection/);
+assert.deepEqual(await f.store.listRuns(),[]);
+});
