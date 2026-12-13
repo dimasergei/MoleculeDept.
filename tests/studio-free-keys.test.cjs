@@ -72,7 +72,7 @@ test('Free key writes require the owner session, a registered provider, and a st
 });
 
 test('Only dedicated unfunded environment keys can override saved Free keys', async () => {
-  for (const id of ['inferway', 'kitani', 'malibu', 'unlid', 'crowllm', 'abusegpt', 'kyrune', 'electronhub']) {
+  for (const id of ['inferway', 'kitani', 'malibu', 'unlid', 'crowllm', 'abusegpt', 'kyrune', 'electronhub', 'groq']) {
     const name = id.toUpperCase() + '_API_KEY';
     const generic = { [name]: 'synthetic-general-purpose' };
     assert.equal(await keys.get(id, { env: generic }), null);

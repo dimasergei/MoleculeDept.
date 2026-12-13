@@ -169,7 +169,7 @@ test('an old provider key does not configure Venice and its catalogue makes no u
   assert.deepEqual(catalog.res.body.models, []); assert.equal(catalog.res.body.configured, false); assert.equal(f.state.network.length, 0);
 });
 
-const freeRow = { id: 'free/inferway/fixture-uncensored', name: 'Fixture', provider: 'free', free_catalog: true,
+const freeRow = { id: 'free/inferway/fixture-uncensored', name: 'Fixture', provider: 'free', free_catalog: true, standard: true,
   provider_id: 'inferway', provider_name: 'Inferway', free: true, dynamic: false,
   pricing: { prompt: 0, completion: 0 }, supported_parameters: ['tools'], context_length: 8192,
   available: true, availability_label: 'Ready', free_limit: 'Daily limit', privacy_notice: 'Third-party processing.',
@@ -196,7 +196,7 @@ test('Free is opt-in, safe to display, and independently usable without a paid a
   assert.equal(catalog.res.body.models.length, 1);
   assert.equal(row.id, freeRow.id); assert.equal(row.provider, 'Inferway');
   assert.equal(row.cost_kind, 'free'); assert.equal(row.free_eligible, true); assert.equal(row.pricing.prompt, '0');
-  for (const field of ['free_catalog', 'available', 'availability_label', 'free_limit', 'privacy_notice', 'provider_id', 'key_required', 'key_saved', 'signup_url']) {
+  for (const field of ['free_catalog', 'standard', 'available', 'availability_label', 'free_limit', 'privacy_notice', 'provider_id', 'key_required', 'key_saved', 'signup_url']) {
     assert.equal(row[field], freeRow[field]);
   }
   assert.deepEqual(row.architecture.input_modalities, ['text']); assert.equal(row.endpoint, undefined);
