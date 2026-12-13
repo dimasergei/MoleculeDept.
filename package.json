@@ -8,7 +8,7 @@
     "test": "node --test tests/*.test.cjs",
     "test:account-dom": "node tests/account-experience-dom.cjs && node tests/storefront-navigation-dom.cjs && node tests/reference-ui-dom.cjs --metadata-phase=published && node tests/conversion-dom.cjs",
     "verify:shippo": "node scripts/verify-shippo.cjs",
-    "postbuild": "node scripts/studio-provider-diagnostics.cjs && node redesign/build.cjs && node redesign/verify.cjs && cd nextzy-app && ../node_modules/.bin/next build && cd .. && node scripts/ensure-supplies-catalog.cjs --finalize && node scripts/integrate-nextzy-storefront.cjs",
+    "postbuild": "node scripts/studio-provider-diagnostics.cjs && node redesign/build.cjs && node redesign/verify.cjs && cd nextzy-app && ../node_modules/.bin/next build && cd .. && node scripts/ensure-supplies-catalog.cjs --finalize && node scripts/integrate-nextzy-storefront.cjs && node scripts/finalize-search-discovery.cjs",
     "docs:readme": "node scripts/build-project-readme.cjs",
     "build:design": "node redesign/build.cjs && node redesign/verify.cjs"
   },
@@ -23,7 +23,6 @@
     "mammoth": "1.13.0",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "6.5.438",
-    "pptxgenjs": "4.0.1",
     "sharp": "0.34.5",
     "stripe": "18.5.0",
     "ws": "8.22.2"
@@ -44,8 +43,8 @@
     "next": "^15.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "tailwind-merge": "^2.6.0",
-    "tailwindcss-animate": "^1.0.7",
+    "tailwind-merge": "^1.0.7",
+    "tailwindcss-animate": "^1.0.0",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
