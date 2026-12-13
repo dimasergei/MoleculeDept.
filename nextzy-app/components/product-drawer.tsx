@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
 import {ChevronLeft,ChevronRight,X} from "lucide-react";
 import Bag from "./bag";
@@ -88,7 +89,6 @@ export default function ProductDrawer({product,open,onOpenChange}:Props){
  }
 
  return <div role="dialog" aria-modal="true" aria-labelledby={`viewer-title-${productId}`} className="fixed inset-0 z-[45] overflow-y-auto bg-white text-black">
-  <h2 id={`viewer-title-${productId}`} className="sr-only">{product.name}</h2>
   <p className="sr-only">Full-screen product viewer with image navigation, size selection, information and checkout controls.</p>
 
   <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between bg-white/95 px-4 backdrop-blur-sm sm:px-5">
@@ -132,11 +132,13 @@ export default function ProductDrawer({product,open,onOpenChange}:Props){
      </button>)}
     </div>
 
+    <p className="font-mono text-[16px] font-semibold uppercase tracking-[.04em]">{product.code}</p>
+    <h1 id={`viewer-title-${productId}`} className="mt-1 font-mono text-[12px] font-semibold uppercase tracking-[.06em] text-black/60 sm:text-[14px]">{product.name}</h1>
+
     {panel==="closed"?<>
-     <p className="font-mono text-[16px] font-semibold uppercase tracking-[.04em]">{product.code}</p>
      <p className="mt-5 font-mono text-[17px] font-semibold">{formatMoney(variant.priceUSD)}</p>
      <button type="button" onClick={()=>setPanel("sizes")} aria-label={`Choose ${product.name} option`} className="mt-4 grid size-11 place-items-center text-[34px] font-light leading-none">+</button>
-    </>:<div className="w-[min(94vw,660px)] font-mono uppercase">
+    </>:<div className="mt-5 w-[min(94vw,660px)] font-mono uppercase">
      <div className="grid grid-cols-[1fr_auto_1fr] items-center text-[16px] font-semibold tracking-[.03em]">
       <button type="button" onClick={()=>setPanel(panel==="information"?"sizes":"information")} aria-label="Show product information" aria-pressed={panel==="information"} className="justify-self-start px-2 text-[27px] font-normal">?</button>
       <p>{panel==="information"?"Information":"Select size"}</p>
@@ -156,6 +158,10 @@ export default function ProductDrawer({product,open,onOpenChange}:Props){
 
      {panel==="information"&&<div className="mx-auto mt-8 max-w-[620px] px-5 text-[14px] font-medium leading-7 tracking-[.03em]">
       <p>{product.description}</p>
+      <nav aria-label={`${product.name} documentation`} className="mt-7 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 text-[12px] font-semibold uppercase tracking-[.05em]">
+       <Link href="/research-documentation" className="underline underline-offset-4">Research library</Link>
+       <Link href="/coas" className="underline underline-offset-4">Testing</Link>
+      </nav>
      </div>}
     </div>}
    </div>

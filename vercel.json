@@ -3,6 +3,14 @@
   "outputDirectory": "public-build",
   "routes": [
     {
+      "source": "/shop",
+      "statusCode": 410,
+      "headers": {
+        "Cache-Control": "no-store",
+        "X-Robots-Tag": "noindex, nofollow"
+      }
+    },
+    {
       "src": "^/(?!merchant-landing\\.html$|pure-google-tag\\.js$).*$",
       "has": [
         {
@@ -275,8 +283,16 @@
       "destination": "/index.html"
     },
     {
-      "source": "/shop",
-      "destination": "/index.html"
+      "source": "/shop/research-peptides",
+      "destination": "/shop/research-peptides/index.html"
+    },
+    {
+      "source": "/buying-in-the-united-states",
+      "destination": "/buying-in-the-united-states/index.html"
+    },
+    {
+      "source": "/buying-in-canada",
+      "destination": "/buying-in-canada/index.html"
     },
     {
       "source": "/product/retatrutide",
@@ -327,6 +343,38 @@
       "destination": "/product/nad.html"
     },
     {
+      "source": "/product/insulin-syringes",
+      "destination": "/product/insulin-syringes.html"
+    },
+    {
+      "source": "/product/alcohol-prep-pads",
+      "destination": "/product/alcohol-prep-pads.html"
+    },
+    {
+      "source": "/product/bacteriostatic-water",
+      "destination": "/product/bacteriostatic-water.html"
+    },
+    {
+      "source": "/product/vial-organizer",
+      "destination": "/product/vial-organizer.html"
+    },
+    {
+      "source": "/product/insulated-travel-pouch",
+      "destination": "/product/insulated-travel-pouch.html"
+    },
+    {
+      "source": "/product/sharps-container",
+      "destination": "/product/sharps-container.html"
+    },
+    {
+      "source": "/product/silicone-vial-caps",
+      "destination": "/product/silicone-vial-caps.html"
+    },
+    {
+      "source": "/product/portable-peptide-fridge",
+      "destination": "/product/portable-peptide-fridge.html"
+    },
+    {
       "source": "/coas",
       "destination": "/__pure_design/pages/coas/index.html"
     },
@@ -337,418 +385,6 @@
     {
       "source": "/about",
       "destination": "/__pure_design/pages/about/index.html"
-    },
-    {
-      "source": "/product/5-amino-1mq",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "50mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/5-amino-1mq/1.html"
-    },
-    {
-      "source": "/product/5-amino-1mq",
-      "destination": "/__pure_design/pages/product/5-amino-1mq/index.html"
-    },
-    {
-      "source": "/product/aod-9604",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/aod-9604/1.html"
-    },
-    {
-      "source": "/product/aod-9604",
-      "destination": "/__pure_design/pages/product/aod-9604/index.html"
-    },
-    {
-      "source": "/product/ara-290",
-      "destination": "/__pure_design/pages/product/ara-290/index.html"
-    },
-    {
-      "source": "/product/ll-37",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/ll-37/1.html"
-    },
-    {
-      "source": "/product/ll-37",
-      "destination": "/__pure_design/pages/product/ll-37/index.html"
-    },
-    {
-      "source": "/product/thymosin-alpha-1",
-      "destination": "/__pure_design/pages/product/thymosin-alpha-1/index.html"
-    },
-    {
-      "source": "/product/ahk-cu",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "100mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/ahk-cu/1.html"
-    },
-    {
-      "source": "/product/ahk-cu",
-      "destination": "/__pure_design/pages/product/ahk-cu/index.html"
-    },
-    {
-      "source": "/product/klow",
-      "destination": "/__pure_design/pages/product/klow/index.html"
-    },
-    {
-      "source": "/product/snap8",
-      "destination": "/__pure_design/pages/product/snap8/index.html"
-    },
-    {
-      "source": "/product/cjc-1295-no-dac",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/cjc-1295-no-dac/1.html"
-    },
-    {
-      "source": "/product/cjc-1295-no-dac",
-      "destination": "/__pure_design/pages/product/cjc-1295-no-dac/index.html"
-    },
-    {
-      "source": "/product/cjc-1295-dac",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/cjc-1295-dac/1.html"
-    },
-    {
-      "source": "/product/cjc-1295-dac",
-      "destination": "/__pure_design/pages/product/cjc-1295-dac/index.html"
-    },
-    {
-      "source": "/product/ipamorelin",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/ipamorelin/1.html"
-    },
-    {
-      "source": "/product/ipamorelin",
-      "destination": "/__pure_design/pages/product/ipamorelin/index.html"
-    },
-    {
-      "source": "/product/sermorelin",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/sermorelin/1.html"
-    },
-    {
-      "source": "/product/sermorelin",
-      "destination": "/__pure_design/pages/product/sermorelin/index.html"
-    },
-    {
-      "source": "/product/tesamorelin",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "20mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/tesamorelin/1.html"
-    },
-    {
-      "source": "/product/tesamorelin",
-      "destination": "/__pure_design/pages/product/tesamorelin/index.html"
-    },
-    {
-      "source": "/product/tesa-ipa",
-      "destination": "/__pure_design/pages/product/tesa-ipa/index.html"
-    },
-    {
-      "source": "/product/semax",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/semax/1.html"
-    },
-    {
-      "source": "/product/semax",
-      "destination": "/__pure_design/pages/product/semax/index.html"
-    },
-    {
-      "source": "/product/selank",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/selank/1.html"
-    },
-    {
-      "source": "/product/selank",
-      "destination": "/__pure_design/pages/product/selank/index.html"
-    },
-    {
-      "source": "/product/semax-selank",
-      "destination": "/__pure_design/pages/product/semax-selank/index.html"
-    },
-    {
-      "source": "/product/adamax",
-      "destination": "/__pure_design/pages/product/adamax/index.html"
-    },
-    {
-      "source": "/product/pinealon",
-      "destination": "/__pure_design/pages/product/pinealon/index.html"
-    },
-    {
-      "source": "/product/dsip",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/dsip/1.html"
-    },
-    {
-      "source": "/product/dsip",
-      "destination": "/__pure_design/pages/product/dsip/index.html"
-    },
-    {
-      "source": "/product/epithalon",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "50mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/epithalon/1.html"
-    },
-    {
-      "source": "/product/epithalon",
-      "destination": "/__pure_design/pages/product/epithalon/index.html"
-    },
-    {
-      "source": "/product/glutathione",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "1500mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/glutathione/1.html"
-    },
-    {
-      "source": "/product/glutathione",
-      "destination": "/__pure_design/pages/product/glutathione/index.html"
-    },
-    {
-      "source": "/product/ss-31",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "50mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/ss-31/1.html"
-    },
-    {
-      "source": "/product/ss-31",
-      "destination": "/__pure_design/pages/product/ss-31/index.html"
-    },
-    {
-      "source": "/product/mots-c",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "20mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/mots-c/1.html"
-    },
-    {
-      "source": "/product/mots-c",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "40mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/mots-c/2.html"
-    },
-    {
-      "source": "/product/mots-c",
-      "destination": "/__pure_design/pages/product/mots-c/index.html"
-    },
-    {
-      "source": "/product/b-12",
-      "destination": "/__pure_design/pages/product/b-12/index.html"
-    },
-    {
-      "source": "/product/melanotan-ii",
-      "destination": "/__pure_design/pages/product/melanotan-ii/index.html"
-    },
-    {
-      "source": "/product/melanotan-1",
-      "destination": "/__pure_design/pages/product/melanotan-1/index.html"
-    },
-    {
-      "source": "/product/pt-141",
-      "destination": "/__pure_design/pages/product/pt-141/index.html"
-    },
-    {
-      "source": "/product/kisspeptin",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/kisspeptin/1.html"
-    },
-    {
-      "source": "/product/kisspeptin",
-      "destination": "/__pure_design/pages/product/kisspeptin/index.html"
-    },
-    {
-      "source": "/product/oxytocin",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/oxytocin/1.html"
-    },
-    {
-      "source": "/product/oxytocin",
-      "destination": "/__pure_design/pages/product/oxytocin/index.html"
-    },
-    {
-      "source": "/product/vip",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/product/vip/1.html"
-    },
-    {
-      "source": "/product/vip",
-      "destination": "/__pure_design/pages/product/vip/index.html"
-    },
-    {
-      "source": "/product/bac-3",
-      "destination": "/__pure_design/pages/product/bac-3/index.html"
-    },
-    {
-      "source": "/product/bac-10",
-      "destination": "/__pure_design/pages/product/bac-10/index.html"
-    },
-    {
-      "source": "/shop/metabolic-research",
-      "destination": "/__pure_design/pages/shop/metabolic-research/index.html"
-    },
-    {
-      "source": "/shop/tissue-research",
-      "destination": "/__pure_design/pages/shop/tissue-research/index.html"
-    },
-    {
-      "source": "/shop/skin-research",
-      "destination": "/__pure_design/pages/shop/skin-research/index.html"
-    },
-    {
-      "source": "/shop/growth-hormone-research",
-      "destination": "/__pure_design/pages/shop/growth-hormone-research/index.html"
-    },
-    {
-      "source": "/shop/neuroscience-research",
-      "destination": "/__pure_design/pages/shop/neuroscience-research/index.html"
-    },
-    {
-      "source": "/shop/cellular-research",
-      "destination": "/__pure_design/pages/shop/cellular-research/index.html"
-    },
-    {
-      "source": "/shop/endocrine-research",
-      "destination": "/__pure_design/pages/shop/endocrine-research/index.html"
-    },
-    {
-      "source": "/shop/supplies",
-      "destination": "/__pure_design/pages/shop/supplies/index.html"
-    },
-    {
-      "source": "/shop/research-peptides",
-      "destination": "/__pure_design/pages/shop/research-peptides/index.html"
-    },
-    {
-      "source": "/shop/blends",
-      "destination": "/__pure_design/pages/shop/blends/index.html"
-    },
-    {
-      "source": "/local",
-      "destination": "/__pure_design/pages/local/index.html"
-    },
-    {
-      "source": "/skin-research",
-      "destination": "/__pure_design/pages/skin-research/index.html"
-    },
-    {
-      "source": "/collection-directory",
-      "destination": "/__pure_design/pages/collection-directory/index.html"
-    },
-    {
-      "source": "/locations",
-      "destination": "/__pure_design/pages/locations/index.html"
-    },
-    {
-      "source": "/service-directory",
-      "destination": "/__pure_design/pages/service-directory/index.html"
     },
     {
       "source": "/testing-process",
@@ -797,10 +433,6 @@
     {
       "source": "/terms-and-conditions",
       "destination": "/__pure_design/pages/terms-and-conditions/index.html"
-    },
-    {
-      "source": "/buying-in-canada",
-      "destination": "/__pure_design/pages/buying-in-canada/index.html"
     },
     {
       "source": "/fr/guide-achat-canada",
@@ -887,66 +519,6 @@
       "destination": "/__pure_design/pages/research-documentation/semaglutide-tirzepatide-retatrutide-comparison/index.html"
     },
     {
-      "source": "/locations/ontario",
-      "destination": "/__pure_design/pages/locations/ontario/index.html"
-    },
-    {
-      "source": "/locations/ontario/kitchener",
-      "destination": "/__pure_design/pages/locations/ontario/kitchener/index.html"
-    },
-    {
-      "source": "/locations/ontario/cambridge",
-      "destination": "/__pure_design/pages/locations/ontario/cambridge/index.html"
-    },
-    {
-      "source": "/collections/multi-item-research-sets",
-      "destination": "/__pure_design/pages/collections/multi-item-research-sets/index.html"
-    },
-    {
-      "source": "/collections/featured-compounds",
-      "destination": "/__pure_design/pages/collections/featured-compounds/index.html"
-    },
-    {
-      "source": "/collections/cellular-ageing-research",
-      "destination": "/__pure_design/pages/collections/cellular-ageing-research/index.html"
-    },
-    {
-      "source": "/collections/metabolic-signalling",
-      "destination": "/__pure_design/pages/collections/metabolic-signalling/index.html"
-    },
-    {
-      "source": "/collections/metabolic-reference",
-      "destination": "/__pure_design/pages/collections/metabolic-reference/index.html"
-    },
-    {
-      "source": "/collections/laboratory-support",
-      "destination": "/__pure_design/pages/collections/laboratory-support/index.html"
-    },
-    {
-      "source": "/collections/tissue-reference",
-      "destination": "/__pure_design/pages/collections/tissue-reference/index.html"
-    },
-    {
-      "source": "/collections/solution-formats",
-      "destination": "/__pure_design/pages/collections/solution-formats/index.html"
-    },
-    {
-      "source": "/collections/tb500-identity",
-      "destination": "/__pure_design/pages/collections/tb500-identity/index.html"
-    },
-    {
-      "source": "/collections/assortment-requests",
-      "destination": "/__pure_design/pages/collections/assortment-requests/index.html"
-    },
-    {
-      "source": "/collections/launch-enquiries",
-      "destination": "/__pure_design/pages/collections/launch-enquiries/index.html"
-    },
-    {
-      "source": "/collections/digital-gifts",
-      "destination": "/__pure_design/pages/collections/digital-gifts/index.html"
-    },
-    {
       "source": "/programmes/partner-enrolment",
       "destination": "/__pure_design/pages/programmes/partner-enrolment/index.html"
     },
@@ -965,74 +537,6 @@
     {
       "source": "/tools/mass-concentration",
       "destination": "/__pure_design/pages/tools/mass-concentration/index.html"
-    },
-    {
-      "source": "/delivery/ontario/ottawa",
-      "destination": "/__pure_design/pages/delivery/ontario/ottawa/index.html"
-    },
-    {
-      "source": "/delivery/ontario/mississauga",
-      "destination": "/__pure_design/pages/delivery/ontario/mississauga/index.html"
-    },
-    {
-      "source": "/delivery/ontario/hamilton",
-      "destination": "/__pure_design/pages/delivery/ontario/hamilton/index.html"
-    },
-    {
-      "source": "/delivery/ontario/london",
-      "destination": "/__pure_design/pages/delivery/ontario/london/index.html"
-    },
-    {
-      "source": "/delivery/ontario/toronto",
-      "destination": "/__pure_design/pages/delivery/ontario/toronto/index.html"
-    },
-    {
-      "source": "/delivery/ontario/kitchener-waterloo",
-      "destination": "/__pure_design/pages/delivery/ontario/kitchener-waterloo/index.html"
-    },
-    {
-      "source": "/delivery/ontario/kingston",
-      "destination": "/__pure_design/pages/delivery/ontario/kingston/index.html"
-    },
-    {
-      "source": "/delivery/alberta",
-      "destination": "/__pure_design/pages/delivery/alberta/index.html"
-    },
-    {
-      "source": "/delivery/alberta/edmonton",
-      "destination": "/__pure_design/pages/delivery/alberta/edmonton/index.html"
-    },
-    {
-      "source": "/delivery/alberta/calgary",
-      "destination": "/__pure_design/pages/delivery/alberta/calgary/index.html"
-    },
-    {
-      "source": "/delivery/british-columbia",
-      "destination": "/__pure_design/pages/delivery/british-columbia/index.html"
-    },
-    {
-      "source": "/delivery/british-columbia/vancouver",
-      "destination": "/__pure_design/pages/delivery/british-columbia/vancouver/index.html"
-    },
-    {
-      "source": "/delivery/quebec",
-      "destination": "/__pure_design/pages/delivery/quebec/index.html"
-    },
-    {
-      "source": "/delivery/quebec/montreal",
-      "destination": "/__pure_design/pages/delivery/quebec/montreal/index.html"
-    },
-    {
-      "source": "/delivery/quebec/quebec-city",
-      "destination": "/__pure_design/pages/delivery/quebec/quebec-city/index.html"
-    },
-    {
-      "source": "/delivery/manitoba/winnipeg",
-      "destination": "/__pure_design/pages/delivery/manitoba/winnipeg/index.html"
-    },
-    {
-      "source": "/delivery/nova-scotia/halifax",
-      "destination": "/__pure_design/pages/delivery/nova-scotia/halifax/index.html"
     },
     {
       "source": "/fr/livraison/quebec",
@@ -1081,10 +585,6 @@
     {
       "source": "/assortment/dihexa",
       "destination": "/__pure_design/pages/assortment/dihexa/index.html"
-    },
-    {
-      "source": "/collections/peptide-blends",
-      "destination": "/__pure_design/pages/collections/peptide-blends/index.html"
     },
     {
       "source": "/commercial-terms",
@@ -1157,619 +657,6 @@
     {
       "source": "/start",
       "destination": "/__pure_design/pages/start/index.html"
-    },
-    {
-      "source": "/buying-in-the-united-states",
-      "destination": "/__pure_design/pages/buying-in-the-united-states/index.html"
-    },
-    {
-      "source": "/ca/product/retatrutide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "15mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/retatrutide/1.html"
-    },
-    {
-      "source": "/ca/product/retatrutide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "20mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/retatrutide/2.html"
-    },
-    {
-      "source": "/ca/product/retatrutide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "30mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/retatrutide/3.html"
-    },
-    {
-      "source": "/ca/product/retatrutide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "40mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/retatrutide/4.html"
-    },
-    {
-      "source": "/ca/product/retatrutide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "60mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/retatrutide/5.html"
-    },
-    {
-      "source": "/ca/product/retatrutide",
-      "destination": "/__pure_design/pages/ca/product/retatrutide/index.html"
-    },
-    {
-      "source": "/ca/product/tirzepatide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "20mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/tirzepatide/1.html"
-    },
-    {
-      "source": "/ca/product/tirzepatide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "30mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/tirzepatide/2.html"
-    },
-    {
-      "source": "/ca/product/tirzepatide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "40mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/tirzepatide/3.html"
-    },
-    {
-      "source": "/ca/product/tirzepatide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "60mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/tirzepatide/4.html"
-    },
-    {
-      "source": "/ca/product/tirzepatide",
-      "destination": "/__pure_design/pages/ca/product/tirzepatide/index.html"
-    },
-    {
-      "source": "/ca/product/semaglutide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "20mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/semaglutide/1.html"
-    },
-    {
-      "source": "/ca/product/semaglutide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "30mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/semaglutide/2.html"
-    },
-    {
-      "source": "/ca/product/semaglutide",
-      "destination": "/__pure_design/pages/ca/product/semaglutide/index.html"
-    },
-    {
-      "source": "/ca/product/5-amino-1mq",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "50mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/5-amino-1mq/1.html"
-    },
-    {
-      "source": "/ca/product/5-amino-1mq",
-      "destination": "/__pure_design/pages/ca/product/5-amino-1mq/index.html"
-    },
-    {
-      "source": "/ca/product/aod-9604",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/aod-9604/1.html"
-    },
-    {
-      "source": "/ca/product/aod-9604",
-      "destination": "/__pure_design/pages/ca/product/aod-9604/index.html"
-    },
-    {
-      "source": "/ca/product/cagrilintide",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/cagrilintide/1.html"
-    },
-    {
-      "source": "/ca/product/cagrilintide",
-      "destination": "/__pure_design/pages/ca/product/cagrilintide/index.html"
-    },
-    {
-      "source": "/ca/product/bpc-157",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/bpc-157/1.html"
-    },
-    {
-      "source": "/ca/product/bpc-157",
-      "destination": "/__pure_design/pages/ca/product/bpc-157/index.html"
-    },
-    {
-      "source": "/ca/product/tb-500",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/tb-500/1.html"
-    },
-    {
-      "source": "/ca/product/tb-500",
-      "destination": "/__pure_design/pages/ca/product/tb-500/index.html"
-    },
-    {
-      "source": "/ca/product/bpc-tb-500",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg/10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/bpc-tb-500/1.html"
-    },
-    {
-      "source": "/ca/product/bpc-tb-500",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "15mg/15mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/bpc-tb-500/2.html"
-    },
-    {
-      "source": "/ca/product/bpc-tb-500",
-      "destination": "/__pure_design/pages/ca/product/bpc-tb-500/index.html"
-    },
-    {
-      "source": "/ca/product/kpv",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/kpv/1.html"
-    },
-    {
-      "source": "/ca/product/kpv",
-      "destination": "/__pure_design/pages/ca/product/kpv/index.html"
-    },
-    {
-      "source": "/ca/product/ara-290",
-      "destination": "/__pure_design/pages/ca/product/ara-290/index.html"
-    },
-    {
-      "source": "/ca/product/ll-37",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/ll-37/1.html"
-    },
-    {
-      "source": "/ca/product/ll-37",
-      "destination": "/__pure_design/pages/ca/product/ll-37/index.html"
-    },
-    {
-      "source": "/ca/product/thymosin-alpha-1",
-      "destination": "/__pure_design/pages/ca/product/thymosin-alpha-1/index.html"
-    },
-    {
-      "source": "/ca/product/ghk-cu",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "100mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/ghk-cu/1.html"
-    },
-    {
-      "source": "/ca/product/ghk-cu",
-      "destination": "/__pure_design/pages/ca/product/ghk-cu/index.html"
-    },
-    {
-      "source": "/ca/product/ahk-cu",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "100mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/ahk-cu/1.html"
-    },
-    {
-      "source": "/ca/product/ahk-cu",
-      "destination": "/__pure_design/pages/ca/product/ahk-cu/index.html"
-    },
-    {
-      "source": "/ca/product/glow",
-      "destination": "/__pure_design/pages/ca/product/glow/index.html"
-    },
-    {
-      "source": "/ca/product/klow",
-      "destination": "/__pure_design/pages/ca/product/klow/index.html"
-    },
-    {
-      "source": "/ca/product/snap8",
-      "destination": "/__pure_design/pages/ca/product/snap8/index.html"
-    },
-    {
-      "source": "/ca/product/cjc-1295-no-dac",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/cjc-1295-no-dac/1.html"
-    },
-    {
-      "source": "/ca/product/cjc-1295-no-dac",
-      "destination": "/__pure_design/pages/ca/product/cjc-1295-no-dac/index.html"
-    },
-    {
-      "source": "/ca/product/cjc-1295-dac",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/cjc-1295-dac/1.html"
-    },
-    {
-      "source": "/ca/product/cjc-1295-dac",
-      "destination": "/__pure_design/pages/ca/product/cjc-1295-dac/index.html"
-    },
-    {
-      "source": "/ca/product/cjc-ipamorelin",
-      "destination": "/__pure_design/pages/ca/product/cjc-ipamorelin/index.html"
-    },
-    {
-      "source": "/ca/product/ipamorelin",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/ipamorelin/1.html"
-    },
-    {
-      "source": "/ca/product/ipamorelin",
-      "destination": "/__pure_design/pages/ca/product/ipamorelin/index.html"
-    },
-    {
-      "source": "/ca/product/sermorelin",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/sermorelin/1.html"
-    },
-    {
-      "source": "/ca/product/sermorelin",
-      "destination": "/__pure_design/pages/ca/product/sermorelin/index.html"
-    },
-    {
-      "source": "/ca/product/tesamorelin",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "20mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/tesamorelin/1.html"
-    },
-    {
-      "source": "/ca/product/tesamorelin",
-      "destination": "/__pure_design/pages/ca/product/tesamorelin/index.html"
-    },
-    {
-      "source": "/ca/product/tesa-ipa",
-      "destination": "/__pure_design/pages/ca/product/tesa-ipa/index.html"
-    },
-    {
-      "source": "/ca/product/semax",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/semax/1.html"
-    },
-    {
-      "source": "/ca/product/semax",
-      "destination": "/__pure_design/pages/ca/product/semax/index.html"
-    },
-    {
-      "source": "/ca/product/selank",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/selank/1.html"
-    },
-    {
-      "source": "/ca/product/selank",
-      "destination": "/__pure_design/pages/ca/product/selank/index.html"
-    },
-    {
-      "source": "/ca/product/semax-selank",
-      "destination": "/__pure_design/pages/ca/product/semax-selank/index.html"
-    },
-    {
-      "source": "/ca/product/adamax",
-      "destination": "/__pure_design/pages/ca/product/adamax/index.html"
-    },
-    {
-      "source": "/ca/product/pinealon",
-      "destination": "/__pure_design/pages/ca/product/pinealon/index.html"
-    },
-    {
-      "source": "/ca/product/dsip",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/dsip/1.html"
-    },
-    {
-      "source": "/ca/product/dsip",
-      "destination": "/__pure_design/pages/ca/product/dsip/index.html"
-    },
-    {
-      "source": "/ca/product/nad",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "1000mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/nad/1.html"
-    },
-    {
-      "source": "/ca/product/nad",
-      "destination": "/__pure_design/pages/ca/product/nad/index.html"
-    },
-    {
-      "source": "/ca/product/epithalon",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "50mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/epithalon/1.html"
-    },
-    {
-      "source": "/ca/product/epithalon",
-      "destination": "/__pure_design/pages/ca/product/epithalon/index.html"
-    },
-    {
-      "source": "/ca/product/glutathione",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "1500mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/glutathione/1.html"
-    },
-    {
-      "source": "/ca/product/glutathione",
-      "destination": "/__pure_design/pages/ca/product/glutathione/index.html"
-    },
-    {
-      "source": "/ca/product/ss-31",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "50mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/ss-31/1.html"
-    },
-    {
-      "source": "/ca/product/ss-31",
-      "destination": "/__pure_design/pages/ca/product/ss-31/index.html"
-    },
-    {
-      "source": "/ca/product/mots-c",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "20mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/mots-c/1.html"
-    },
-    {
-      "source": "/ca/product/mots-c",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "40mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/mots-c/2.html"
-    },
-    {
-      "source": "/ca/product/mots-c",
-      "destination": "/__pure_design/pages/ca/product/mots-c/index.html"
-    },
-    {
-      "source": "/ca/product/b-12",
-      "destination": "/__pure_design/pages/ca/product/b-12/index.html"
-    },
-    {
-      "source": "/ca/product/melanotan-ii",
-      "destination": "/__pure_design/pages/ca/product/melanotan-ii/index.html"
-    },
-    {
-      "source": "/ca/product/melanotan-1",
-      "destination": "/__pure_design/pages/ca/product/melanotan-1/index.html"
-    },
-    {
-      "source": "/ca/product/pt-141",
-      "destination": "/__pure_design/pages/ca/product/pt-141/index.html"
-    },
-    {
-      "source": "/ca/product/kisspeptin",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/kisspeptin/1.html"
-    },
-    {
-      "source": "/ca/product/kisspeptin",
-      "destination": "/__pure_design/pages/ca/product/kisspeptin/index.html"
-    },
-    {
-      "source": "/ca/product/oxytocin",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/oxytocin/1.html"
-    },
-    {
-      "source": "/ca/product/oxytocin",
-      "destination": "/__pure_design/pages/ca/product/oxytocin/index.html"
-    },
-    {
-      "source": "/ca/product/vip",
-      "has": [
-        {
-          "type": "query",
-          "key": "size",
-          "value": "10mg"
-        }
-      ],
-      "destination": "/__pure_design/variants/ca/product/vip/1.html"
-    },
-    {
-      "source": "/ca/product/vip",
-      "destination": "/__pure_design/pages/ca/product/vip/index.html"
-    },
-    {
-      "source": "/ca/product/bac-3",
-      "destination": "/__pure_design/pages/ca/product/bac-3/index.html"
-    },
-    {
-      "source": "/ca/product/bac-10",
-      "destination": "/__pure_design/pages/ca/product/bac-10/index.html"
     },
     {
       "source": "/research-library/purchasing",
@@ -1864,14 +751,6 @@
       "destination": "/account.html"
     },
     {
-      "source": "/collections/peptide-blends",
-      "destination": "/collections/peptide-blends.html"
-    },
-    {
-      "source": "/product/:slug",
-      "destination": "/product/:slug.html"
-    },
-    {
       "source": "/bulk-orders/checkout",
       "destination": "/account.html"
     },
@@ -1894,10 +773,6 @@
     {
       "source": "/contact",
       "destination": "/contact.html"
-    },
-    {
-      "source": "/local",
-      "destination": "/local.html"
     },
     {
       "source": "/monthly-orders",
@@ -1952,6 +827,296 @@
     "deploymentEnabled": false
   },
   "redirects": [
+    {
+      "source": "/product/5-amino-1mq",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/adamax",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/ahk-cu",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/aod-9604",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/ara-290",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/b-12",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/cjc-1295-dac",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/cjc-1295-no-dac",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/dsip",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/epithalon",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/glutathione",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/ipamorelin",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/kisspeptin",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/klow",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/ll-37",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/melanotan-1",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/melanotan-ii",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/mots-c",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/oxytocin",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/pinealon",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/pt-141",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/selank",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/semax",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/semax-selank",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/sermorelin",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/snap8",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/ss-31",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/tesa-ipa",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/tesamorelin",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/thymosin-alpha-1",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/product/vip",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/contact",
+      "destination": "/customer-care",
+      "permanent": true
+    },
+    {
+      "source": "/terms-and-conditions",
+      "destination": "/store-terms",
+      "permanent": true
+    },
+    {
+      "source": "/privacy-policy",
+      "destination": "/store-privacy",
+      "permanent": true
+    },
+    {
+      "source": "/data-privacy-request",
+      "destination": "/privacy-choices",
+      "permanent": true
+    },
+    {
+      "source": "/product/bac-3",
+      "destination": "/product/bacteriostatic-water",
+      "permanent": true
+    },
+    {
+      "source": "/product/bac-10",
+      "destination": "/product/bacteriostatic-water",
+      "permanent": true
+    },
+    {
+      "source": "/ca/product/:id",
+      "destination": "/product/:id",
+      "permanent": true
+    },
+    {
+      "source": "/fr/guide-achat-canada",
+      "destination": "/buying-in-canada",
+      "permanent": true
+    },
+    {
+      "source": "/us",
+      "destination": "/buying-in-the-united-states",
+      "permanent": true
+    },
+    {
+      "source": "/canada",
+      "destination": "/buying-in-canada",
+      "permanent": true
+    },
+    {
+      "source": "/shop/metabolic-research",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/shop/tissue-research",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/shop/skin-research",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/shop/growth-hormone-research",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/shop/neuroscience-research",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/shop/cellular-research",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/shop/endocrine-research",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/shop/supplies",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/shop/blends",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/collections/:path*",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/collection-directory",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/skin-research",
+      "destination": "/shop/research-peptides",
+      "permanent": true
+    },
+    {
+      "source": "/local",
+      "destination": "/buying-in-canada",
+      "permanent": true
+    },
+    {
+      "source": "/locations",
+      "destination": "/buying-in-canada",
+      "permanent": true
+    },
+    {
+      "source": "/locations/:path*",
+      "destination": "/buying-in-canada",
+      "permanent": true
+    },
+    {
+      "source": "/delivery/:path*",
+      "destination": "/buying-in-canada",
+      "permanent": true
+    },
+    {
+      "source": "/service-directory",
+      "destination": "/buying-in-canada",
+      "permanent": true
+    },
     {
       "source": "/bulk-orders",
       "destination": "/volume-pricing",
@@ -3565,16 +2730,6 @@
     {
       "source": "/research-tools/:page(dilution|mass-concentration|molar-concentration|peptide-molecular-weight|unit-conversion).html",
       "destination": "/research-tools/:page",
-      "statusCode": 301
-    },
-    {
-      "source": "/ca/product/:page(retatrutide|tirzepatide|semaglutide|5-amino-1mq|aod-9604|cagrilintide|bpc-157|tb-500|bpc-tb-500|kpv|ara-290|ll-37|thymosin-alpha-1|ghk-cu|ahk-cu|glow|klow|snap8|cjc-1295-no-dac|cjc-1295-dac|cjc-ipamorelin|ipamorelin|sermorelin|tesamorelin|tesa-ipa|semax|selank|semax-selank|adamax|pinealon|dsip|nad|epithalon|glutathione|ss-31|mots-c|b-12|melanotan-ii|melanotan-1|pt-141|kisspeptin|oxytocin|vip|bac-3|bac-10)/",
-      "destination": "/ca/product/:page",
-      "statusCode": 301
-    },
-    {
-      "source": "/ca/product/:page(retatrutide|tirzepatide|semaglutide|5-amino-1mq|aod-9604|cagrilintide|bpc-157|tb-500|bpc-tb-500|kpv|ara-290|ll-37|thymosin-alpha-1|ghk-cu|ahk-cu|glow|klow|snap8|cjc-1295-no-dac|cjc-1295-dac|cjc-ipamorelin|ipamorelin|sermorelin|tesamorelin|tesa-ipa|semax|selank|semax-selank|adamax|pinealon|dsip|nad|epithalon|glutathione|ss-31|mots-c|b-12|melanotan-ii|melanotan-1|pt-141|kisspeptin|oxytocin|vip|bac-3|bac-10).html",
-      "destination": "/ca/product/:page",
       "statusCode": 301
     },
     {
