@@ -2,6 +2,10 @@
   'use strict';
   const auth = window.PureAdminAuth, $ = id => document.getElementById('st-' + id);
   if (!auth || !$('app')) return;
+  if (typeof window.PureNativeApp?.closeStudio === 'function' && $('close-studio')) {
+    $('close-studio').hidden = false;
+    $('close-studio').onclick = () => { preserveDraft(); window.PureNativeApp.closeStudio(); };
+  }
   const endpoint = '/api/customer-config?studio=';
   const focuses = { general: 'General', suppliers: 'Suppliers', logistics: 'Logistics', fulfillment: 'Fulfillment', strategy: 'Strategy' };
   const defaultModels = Object.freeze({
@@ -55,6 +59,24 @@
     return name + (id && id !== name ? ' · ' + id : '') + (enhanced() ? paidRouting() ? ' · ' + creditLabel() : ' · Free' : '');
   }
 
+  // Follow streaming output only while reading the latest messages. A resize
+  // (including the software keyboard) can also change the remaining distance.
+  const jump = $('jump-latest'), transcriptView = $('timeline');
+  if (jump && transcriptView) {
+    const refreshJump = () => {
+      jump.hidden = transcriptView.scrollHeight - transcriptView.scrollTop - transcriptView.clientHeight < 120 ||
+        !$('empty').hidden || !transcriptView.clientHeight;
+    };
+    transcriptView.addEventListener('scroll', refreshJump, { passive: true });
+    jump.onclick = () => {
+      transcriptView.scrollTo({ top: transcriptView.scrollHeight,
+        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    };
+    if (window.ResizeObserver) {
+      const sizes = new ResizeObserver(refreshJump);
+      for (const part of [transcriptView, $('messages'), $('run'), $('artifacts')]) if (part) sizes.observe(part);
+    }
+  }
   const panelMedia = window.matchMedia?.('(max-width: 1000px)');
   // Only let the visual viewport shorten the layout while a text field owns
   // the keyboard. A retained WKWebView can report its old sheet height until
@@ -218,11 +240,15 @@
     for (const tab of ['projects', 'tasks', 'connections']) $('rail-' + tab).onclick = () => workspacePanel(tab, $('rail-' + tab));
     $('rail-settings').onclick = settingsDialog;
     $('rail-account').onclick = () => { setPanel('history', true, false); const menu = history.querySelector('.st-sidebar-account,.st-sidebar-administration'); if (menu) { menu.open = true; (menu.querySelector('.admin-nav-link') || menu.querySelector('summary'))?.focus(); } };
-    const containsFocus = () => rail.contains(document.activeElement) || history.contains(document.activeElement);
+    const containsFocus = () => history.contains(document.activeElement) || (rail.contains(document.activeElement) && document.activeElement.matches(':focus-visible'));
     const preview = () => { if (panelMobile() || suppressPreviewFocus || !allowed()) return; if (previewTimer) clearTimeout(previewTimer); historyPreview = true; applyPanels(); };
     const dismissPreview = () => { if (previewTimer) clearTimeout(previewTimer); previewTimer = setTimeout(() => { previewTimer = null; if (!panelMobile() && !pointerInSidebar && !containsFocus()) { historyPreview = false; applyPanels(); } }, 140); };
     for (const surface of [rail, history]) {
-      surface.addEventListener('pointerenter', event => { if (event.pointerType === 'touch') return; pointerInSidebar = true; preview(); });
+      surface.addEventListener('pointerenter', event => {
+        // Some engines synthesize an entry at the origin on first paint.
+        if (event.pointerType === 'touch' || (event.pointerType === 'mouse' && event.clientX === 0 && event.clientY === 0)) return;
+        pointerInSidebar = true; preview();
+      });
       surface.addEventListener('pointerleave', event => { if (event.pointerType === 'touch') return; const next = event.relatedTarget; pointerInSidebar = Boolean(next && (rail.contains(next) || history.contains(next))); if (!pointerInSidebar) dismissPreview(); });
       surface.addEventListener('focusin', preview);
       surface.addEventListener('focusout', () => { if (!pointerInSidebar) dismissPreview(); });
@@ -861,7 +887,7 @@
     async function organize(op,project){ if(!current()||locked()||!id)return;hideChatMenu();state.busy=true;controls();try{const r=await api('thread_organize',{thread_id:id,version:state.thread.version,operation:op,project_id:project||null});if(current()){accept(r.thread);if(op==='move')workspace?.useProject(project,false);notice(op==='archive'?'Archived. Search by title to reopen or unarchive.':'Conversation updated.');}}catch(e){if(current())notice(failure(e),true);}finally{if(alive(epoch)){state.busy=false;render();}} }
     const paths={pin:'M8 3h8l-1 6 4 4v2H5v-2l4-4zM12 15v7',rename:'M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4',move:'M2 19V5h7l3 3h9v4M12 17h9m-4-4 4 4-4 4',archive:'M3 4h18v5H3zM5 9v11h14V9M9 13h6',delete:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7'};
     function item(key,label,hint,action){const b=button(label,'st-chat-item',action), svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]);svg.append(path);b.prepend(svg);b.append(node('small',null,hint));b.disabled=!id||locked();menu.append(b);return b;}
-    item('pin',state.thread.pinned?'Unpin':'Pin','P',()=>void organize(state.thread.pinned?'unpin':'pin'));item('rename','Rename','R',()=>{if(!current())return;hideChatMenu();titleControl.click();});
+    item('pin',state.thread.pinned?'Unpin':'Pin','P',()=>void organize(state.thread.pinned?'unpin':'pin'));item('rename','Rename','R',()=>{if(!current())return;hideChatMenu();if(panelMedia?.matches)renameDialog();else titleControl.click();});
     const move=item('move','Move to project','›',show),group=node('div','st-project-group'),sub=node('div','st-project-sub');sub.hidden=true;move.before(group);group.append(move,sub);move.setAttribute('aria-expanded','false');let loaded=false;
     async function show(){if(move.disabled)return;sub.hidden=false;move.setAttribute('aria-expanded','true');if(loaded)return;loaded=true;
       sub.append(button('＋  New project','',()=>{hideChatMenu();const content=openDialog('New project',trigger),form=node('form','st-form'),input=node('input'),save=button('Create and move','st-button');input.required=true;input.maxLength=120;input.setAttribute('aria-label','Project name');save.type='submit';form.append(input,save);content.append(form);input.focus();form.onsubmit=async e=>{e.preventDefault();if(save.disabled||!current()||!input.value.trim())return;save.disabled=true;try{const r=await api('project_save',{id:null,version:null,name:input.value.trim(),instructions:'',archived:false});if(current()){closeDialog();await organize('move',r.project.id);await workspace?.load();}}catch(err){dialogError(content,err,save);}};}));
@@ -906,10 +932,46 @@
     if (!state.models.some(model => model.id === id)) return modelName(id) + ' is unavailable. Refresh or choose another model.';
     return '';
   }
-  async function chooseRouting(routing) {
+  // Keep the preference on this device. No prompt, reply or workspace data
+  // enters storage, and a new conversation or provider needs its own choice.
+  const freeContextFallback = new Map();
+  function freeContext(id, remember) {
+    if (!state.thread.id || !state.identity || !isFreeCatalogId(id)) return;
+    const key = 'pure-studio-free-context-v1:' + JSON.stringify([state.identity, state.thread.id, id]);
+    if (typeof remember === 'boolean') {
+      try { localStorage.setItem(key, String(remember)); freeContextFallback.delete(key); }
+      catch { freeContextFallback.set(key, remember); }
+      return remember;
+    }
+    if (freeContextFallback.has(key)) return freeContextFallback.get(key);
+    try {
+      const value = localStorage.getItem(key);
+      if (value === 'true' || value === 'false') return value === 'true';
+    } catch {}
+  }
+  function freeContextChoice(id) {
+    const row = node('label', 'st-toggle-row st-free-context'), input = node('input');
+    input.type = 'checkbox'; input.checked = freeContext(id) !== false;
+    row.append(input, node('span', '', 'Keep conversation context'));
+    return { row, input };
+  }
+  function freeContextNotice(recipient, work) {
+    return node('p', 'st-dialog-description', recipient + ' can see your current message.' +
+      (work ? ' Work also shares public web results, calculations, time and task progress.' : ' This model supports Chat only.') +
+      ' With context on, recent Free messages and final replies in this conversation can go to the provider, even across Free models. Other conversations, paid chats, saved memory, files and connected accounts stay private.');
+  }
+  async function chooseRouting(routing, context) {
     if (locked()) return;
     const epoch = state.epoch, selection = state.selection, modal = state.modal, content = $('dialog-content'), previousModel = state.routing.model_id; let selectionClosedDialog = false; state.busy = true; controls(); modelDialogRefresh?.();
-    try { await persist({ model: routing.model_id || '' }); if (!alive(epoch, selection)) return; state.routing = routing; if (freeSelected()) voice?.stop(); state.modeRevision++; if (previousModel !== routing.model_id) selectionHaptic(); if (state.modal === modal) { closeDialog(false); selectionClosedDialog = true; } }
+    try {
+      await persist({ model: routing.model_id || '' });
+      if (!alive(epoch, selection)) return;
+      state.routing = routing;
+      if (freeSelected()) { freeContext(routing.model_id, context); voice?.stop(); }
+      state.modeRevision++;
+      if (previousModel !== routing.model_id) selectionHaptic();
+      if (state.modal === modal) { closeDialog(false); selectionClosedDialog = true; }
+    }
     catch (error) { if (alive(epoch, selection)) formError(epoch, modal, content, error); }
     finally { if (alive(epoch, selection)) { state.busy = false; render(); if (state.modal === modal) modelDialogRefresh?.(); if (selectionClosedDialog && state.modal === modal + 1 && !$('dialog').open) $('model-open').focus(); } }
   }
@@ -932,27 +994,30 @@
     if (state.mode === 'work' && members.some(m => m.available === true)) return 'Switch to Chat or choose a model with tools.';
     return 'No Auto models available. Refresh or choose another model.';
   }
-  function confirmFreeAuto(scope, members, back) {
-    const content = openDialog('Use Free Auto?', $('model-open')), epoch = state.epoch, selection = state.selection, modal = state.modal;
+  function freeAutoHosts(members) {
     const hosts = new Map(members.map(m => [m.provider_id, m]));
     const details = node('details', 'st-auto-hosts');
     details.append(node('summary', '', 'Providers and privacy (' + hosts.size + ')'));
     for (const m of hosts.values()) {
       details.append(node('strong', '', m.provider), node('p', '', m.privacy_notice));
     }
+    return details;
+  }
+  function confirmFreeAuto(scope, members, back) {
+    const content = openDialog('Use Free Auto?', $('model-open')), epoch = state.epoch, selection = state.selection, modal = state.modal;
+    const id = 'free/auto/' + scope, context = freeContextChoice(id);
     const pool = scope === 'all' ? 'standard and modified' : scope;
     const actions = node('div', 'st-dialog-actions'), cancel = button('Cancel', 'st-button', back);
     const use = button('Use Free Auto', 'st-button st-primary', () => {
       if (locked() || !alive(epoch, selection) || state.modal !== modal) return;
       if (autoProblem(members) || members.some(m => !state.models.includes(m))) { back(); return; }
-      void chooseRouting({ mode: 'fixed_free', model_id: 'free/auto/' + scope });
+      void chooseRouting({ mode: 'fixed_free', model_id: id }, context.input.checked);
     });
     actions.append(cancel, use);
     content.append(
-      node('p', 'st-dialog-description', 'For each message in this conversation, Auto picks from ' + pool + ' hosted models. If a model is busy or fails, another free provider may receive the same message.'),
-      node('p', 'st-dialog-description', 'Chat shares only your current message. Work can also share public search results, calculations, time and task progress. Studio excludes past chats, saved context, files and connected accounts.'),
-      details,
-      node('p', 'st-form-help', 'Use non-sensitive text only. There is no paid fallback. Choose a model at any time to turn Auto off.'),
+      node('p', 'st-dialog-description', 'Auto picks from ' + pool + ' models per message. If a model is busy, another free provider may receive the same request.'),
+      freeAutoHosts(members), context.row, freeContextNotice('Each selected provider', true),
+      node('p', 'st-form-help', 'Use non-sensitive text only. There is no paid fallback.'),
       actions
     );
     modelDialogRefresh = () => { cancel.disabled = locked(); use.disabled = locked() || Boolean(autoProblem(members)); };
@@ -982,18 +1047,19 @@
   }
   function confirmFreeModel(model, back) {
     const content = openDialog('Use ' + model.provider + '?', $('model-open')), epoch = state.epoch, selection = state.selection, modal = state.modal;
+    const context = freeContextChoice(model.id);
     const actions = node('div', 'st-dialog-actions'), cancel = button('Cancel', 'st-button', back);
     const use = button('Use free model', 'st-button st-primary', () => {
       if (locked() || !alive(epoch, selection) || state.modal !== modal) return;
       if (!state.models.includes(model) || !modelRunnable(model)) { back(); return; }
-      void chooseRouting({ mode: 'fixed_free', model_id: model.id });
+      void chooseRouting({ mode: 'fixed_free', model_id: model.id }, context.input.checked);
     });
     actions.append(cancel, use);
     content.append(
       node('strong', null, [model.name, model.free_limit].filter(Boolean).join(' · ')),
       node('p', 'st-dialog-description', model.privacy_notice),
-      node('p', 'st-dialog-description', 'Chat shares only your current message with ' + model.provider + '.' + (supportsWork(model) ? ' Work also shares results from public web and reference searches, calculations, time and task progress.' : ' This model supports Chat only.') + ' Studio excludes conversation history, saved context, files and connected accounts.'),
-      node('p', 'st-form-help', 'Avoid sensitive information. This conversation will keep using this text-only model until you change it. There is no paid fallback.'),
+      context.row, freeContextNotice(model.provider, supportsWork(model)),
+      node('p', 'st-form-help', 'Use non-sensitive text only. There is no paid fallback.'),
       actions
     );
     modelDialogRefresh = () => { cancel.disabled = locked(); use.disabled = locked() || !modelRunnable(model); };
@@ -1399,6 +1465,30 @@
     try { const result = await api('runs&thread_id=' + encodeURIComponent(threadId)); if (!current()) return; const list = result.runs || []; const run = list.find(item => !['completed', 'failed', 'cancelled'].includes(item.status)) || list[0]; if (run) { if (state.modeRevision === modeRevision && ['chat', 'work'].includes(run.mode) && state.mode !== run.mode) { state.mode = run.mode; state.routing = threadRouting(run.mode, state.thread.model); thinkHarder = false; } await runs.load(run.id); } else renderRun(); }
     catch (error) { if (current()) notice('Saved work activity could not be loaded. ' + failure(error), true); }
   }
+  // A restored selection may predate conversation context. Keep the draft
+  // untouched until the owner chooses what this provider can receive.
+  function confirmRestoredFree(retryText, options) {
+    const id = state.routing.model_id, scope = autoScope(id), model = state.models.find(m => m.id === id);
+    const content = openDialog('Use conversation context?', $('input')), modal = state.modal;
+    const { epoch, selection, modeRevision } = state, draft = $('input').value;
+    const submit = enabled => {
+      if (locked() || !alive(epoch, selection) || state.modal !== modal || state.modeRevision !== modeRevision ||
+          state.routing.model_id !== id || routingProblem() || $('input').value !== draft) return;
+      freeContext(id, enabled);
+      closeDialog(false);
+      void sendRun(retryText, options);
+    };
+    const actions = node('div', 'st-dialog-actions');
+    const single = button('Current only', 'st-button', () => submit(false));
+    const use = button('Use context', 'st-button st-primary', () => submit(true));
+    actions.append(single, use);
+    if (scope) content.append(node('p', 'st-dialog-description', autoName(scope) + ' can switch providers within your Free selection.'), freeAutoHosts(autoMembers(scope)));
+    else content.append(node('p', 'st-dialog-description', model.privacy_notice));
+    content.append(freeContextNotice(scope ? 'Each selected provider' : model.provider, scope || supportsWork(model)),
+      node('p', 'st-form-help', 'Either choice sends your message and applies to this selection in this conversation on this device. Reselect the model to change it.'),
+      actions);
+    modelDialogRefresh = () => { use.disabled = single.disabled = locked() || Boolean(routingProblem()); };
+  }
   async function sendRun(retryText, options = {}) {
     const entered = typeof retryText === 'string' ? retryText : $('input').value.trim(), attachments = files?.selected() || [];
     if ((!entered && !attachments.length) || locked() || !allowed() || !readyToSend() || files?.busy()) return false;
@@ -1406,8 +1496,10 @@
     if (workspace?.canRun() === false) { notice('This project is archived. Start a new chat or choose another project to continue.', true); return false; }
     const message = entered || 'Please review the attached ' + (attachments.length === 1 ? 'file.' : 'files.');
     if ([...message].length > state.limits.message) { notice('Keep this message within ' + state.limits.message.toLocaleString() + ' characters.', true); return false; }
-    const epoch = state.epoch, selection = state.selection, mode = state.mode, revision = ++state.runRevision, current = () => alive(epoch, selection) && state.runRevision === revision;
     const isolated = freeSelected();
+    const context = isolated ? freeContext(state.routing.model_id) : undefined;
+    if (isolated && context === undefined) { confirmRestoredFree(retryText, options); return false; }
+    const epoch = state.epoch, selection = state.selection, mode = state.mode, revision = ++state.runRevision, current = () => alive(epoch, selection) && state.runRevision === revision;
     let workContext = null;
     state.preparing = { id: '', status: 'starting', mode, progress: { phase: 'preparing' } };
     state.busy = true; notice(); controls(); renderRun();
@@ -1424,6 +1516,7 @@
     if (!current()) return false;
     if (options.signal?.aborted || options.dispatchSignal?.aborted) { state.preparing = null; state.busy = false; controls(); renderRun(); return false; }
     const requestId = crypto.randomUUID(), body = { request_id: requestId, thread_id: state.thread.id, thread_version: state.thread.version, mode, message: { text: message, attachment_ids: attachments.map(file => file.id) }, routing: requestRouting(), enabled_connection_ids: workContext?.enabled_connection_ids || [] };
+    if (isolated) body.routing.free_context = context;
     const project = isolated ? null : mode === 'work' ? workContext.project : workspace?.project(); if (project) { body.project_id = project.id; body.project_version = project.version; }
     state.preparing = null; state.busy = false; $('input').value = ''; drafts.delete(currentDraftKey()); files?.clearSelection();
     state.thread.messages.push({ role: 'user', content: message || 'Attached: ' + attachments.map(file => file.name).join(', '), request_id: requestId, status: 'completed' }, { role: 'assistant', content: '', status: 'pending', request_id: requestId });
@@ -1719,7 +1812,7 @@
   function reset() {
     if (runPaint) clearTimeout(runPaint); runPaint = null; spokenRuns.clear(); $('run').replaceChildren(); $('run').hidden = true;
     state.epoch++; state.selection++; voice?.reset(); voiceState = { conversation: false, listening: false, speaking: false }; cloudBrowser?.reset(); runs?.reset(); files?.reset(); workspace?.reset(); state.routing = defaultRouting('chat'); state.mode = 'chat'; thinkHarder = false; state.projectId = null; state.streaming?.controller.abort(); state.streaming = null;
-    for (const controller of controllers) controller.abort(); controllers.clear(); drafts.clear(); steeringReceipts.clear(); closeDialog(false);
+    for (const controller of controllers) controller.abort(); controllers.clear(); drafts.clear(); steeringReceipts.clear(); freeContextFallback.clear(); closeDialog(false);
     state.identity = ''; state.thread = blank(); state.threads = []; state.models = []; state.status = null; state.modelError = ''; state.busy = false; state.preparing = null; state.loading = false; state.search = ''; historyLoaded = false; modelsUpdated = ''; modelsConfigured = null; modelsLoading = false; modelsRevision++;
     closeMobilePanels(); summaryFingerprint = ''; $('summary-content').replaceChildren(); $('input').value = ''; $('history-search').value = ''; $('messages').replaceChildren(); $('thread-list').replaceChildren(); $('notice').textContent = ''; notice(); streamStatus(); $('app').hidden = true; $('login').hidden = false; render();
   }

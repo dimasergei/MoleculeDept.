@@ -483,7 +483,8 @@ test('Free Auto stays in Free, discloses reviewed providers before opt-in, and r
   assert.equal(auto(), null); assert.ok(catalogOption(h, standard));
   search.value = 'auto'; search.dispatchEvent(new h.window.Event('input'));
   auto().click();
-  assert.match(h.$('dialog-content').textContent, /another free provider.*current message.*no paid fallback/i);
+  assert.match(h.$('dialog-content').textContent, /another free provider.*current message.*recent Free messages and final replies.*across Free models.*paid chats.*no paid fallback/i);
+  assert.equal(h.doc.querySelector('.st-free-context input').checked, true);
   const hosts = h.doc.querySelector('.st-auto-hosts');
   assert.match(hosts.textContent, /Second may retain messages/);
   assert.deepEqual([...hosts.querySelectorAll('strong')].map(item => item.textContent), ['Second', 'Offline']);
@@ -496,7 +497,7 @@ test('Free Auto stays in Free, discloses reviewed providers before opt-in, and r
   assert.equal(h.$('model-label').textContent, 'Free · Auto · Standard');
   assert.doesNotMatch(h.$('model-open').title, /free\/auto/);
   await h.send('Pick a standard model.');
-  assert.deepEqual(calls(api, 'run_start')[0].body.routing, { mode: 'fixed_free', model_id: 'free/auto/standard' });
+  assert.deepEqual(calls(api, 'run_start')[0].body.routing, { mode: 'fixed_free', model_id: 'free/auto/standard', free_context: true });
   const restored = await harness(t, api);
   restored.doc.querySelector('[data-thread-id="' + api.threads[0].id + '"]').click(); await settle();
   restored.openModels();
@@ -521,7 +522,7 @@ test('Free Auto blocks incompatible scopes in Work and fails closed on stale cat
   auto().click(); h.click('Use Free Auto'); await settle();
   await h.send('Run with tools.');
   const request = calls(api, 'run_start')[0].body;
-  assert.deepEqual(request.routing, { mode: 'fixed_free', model_id: 'free/auto/modified' });
+  assert.deepEqual(request.routing, { mode: 'fixed_free', model_id: 'free/auto/modified', free_context: true });
   assert.deepEqual(request.enabled_connection_ids, []); assert.equal(request.project_id, undefined);
   model.auto_eligible = false; h.openModels(); h.click('Refresh'); await settle();
   assert.equal(auto().disabled, true); h.$('dialog-close').click();
@@ -535,7 +536,7 @@ test('Free Auto displays the responding model and switches without pausing or ch
   h.doc.querySelector('.st-free-auto').click(); h.click('Use Free Auto'); await settle();
   await h.send('Try a free model.');
   const run = api.runs[0];
-  assert.deepEqual(run.routing, { mode: 'fixed_free', model_id: 'free/auto/all' });
+  assert.deepEqual(run.routing, { mode: 'fixed_free', model_id: 'free/auto/all', free_context: true });
   activityEvent(run, 'route_selected', { model_id: model.id, reason: 'Free Auto selected Sample AI.' }); await paintActivity();
   assert.match(h.$('run').textContent, /Auto · Sample Uncensored · Sample AI/);
   activityEvent(run, 'waiting', { reason: 'trying_another_free_model', retryable: true }); await paintActivity();
@@ -643,7 +644,8 @@ test('Free catalogue is separate from Venice and OpenAI, searchable by provider,
   assert.equal(catalogOption(h, down), null);
   catalogOption(h, model).click();
   assert.ok(h.$('dialog-content').textContent.includes(model.privacy_notice));
-  assert.match(h.$('dialog-content').textContent, /current message.*public web.*excludes conversation history, saved context, files and connected accounts.*no paid fallback/);
+  assert.match(h.$('dialog-content').textContent, /current message.*public web.*recent Free messages and final replies.*this conversation.*paid chats, saved memory, files and connected accounts.*no paid fallback/);
+  assert.equal(h.doc.querySelector('.st-free-context input').checked, true);
   h.click('Cancel'); await settle();
   assert.equal(h.$('dialog-content').querySelector('select').value, 'free');
   assert.equal(h.$('dialog-content').querySelector('input').value, 'sample ai');
@@ -652,17 +654,70 @@ test('Free catalogue is separate from Venice and OpenAI, searchable by provider,
   assert.equal(calls(api, 'thread_save')[0].body.model, model.id);
   assert.equal(calls(api, 'run_start').length, 0);
   assert.equal(h.$('model-label').textContent, 'Free · Sample Uncensored'); assert.match(h.$('model-open').title, /Sample AI.*Free/);
-  const routing = { mode: 'fixed_free', model_id: model.id };
-  await h.send('Current message only.'); assert.deepEqual(calls(api, 'run_start')[0].body.routing, routing);
+  const routing = { mode: 'fixed_free', model_id: model.id, free_context: true };
+  await h.send('Start this conversation.'); assert.deepEqual(calls(api, 'run_start')[0].body.routing, routing);
   h.doc.querySelector('[data-mode=work]').click(); await h.send('Run with the selected provider.');
   assert.deepEqual(calls(api, 'run_start')[1].body.routing, routing);
   const restored = await harness(t, api);
   restored.doc.querySelector('[data-thread-id="' + api.threads[0].id + '"]').click(); await settle();
   assert.equal(restored.$('model-label').textContent, 'Free · Sample Uncensored');
   await restored.send('Continue the saved conversation.');
+  assert.equal(calls(api, 'run_start').length, 2);
+  assert.equal(restored.$('dialog-title').textContent, 'Use conversation context?');
+  assert.match(restored.$('dialog-content').textContent, /Sample AI.*recent Free messages and final replies/);
+  restored.$('dialog-close').click();
+  assert.equal(restored.$('input').value, 'Continue the saved conversation.');
+  await restored.send(restored.$('input').value);
+  restored.click('Use context'); await settle();
   assert.deepEqual(calls(api, 'run_start')[2].body.routing, routing);
+  assert.equal(calls(api, 'run_start')[2].body.message.text, 'Continue the saved conversation.');
+  await restored.send('What did I ask for?');
+  assert.equal(calls(api, 'run_start').length, 4);
+  assert.deepEqual(calls(api, 'run_start')[3].body.routing, routing);
   restored.$('new').click(); await settle();
   assert.doesNotMatch(restored.$('model-label').textContent, /^Free/);
+});
+
+test('Free context opt-out persists after reopening and stays scoped to this thread and selection', async t => {
+  const { api, model } = freeAutoFixture();
+  const h = await harness(t, api);
+  h.openModels(); filterModels(h, 'free'); h.doc.querySelector('.st-free-auto').click();
+  h.doc.querySelector('.st-free-context input').click(); h.click('Use Free Auto'); await settle();
+  await h.send('No history for this prompt.');
+  const noHistory = { mode: 'fixed_free', model_id: 'free/auto/all', free_context: false };
+  assert.deepEqual(calls(api, 'run_start')[0].body.routing, noHistory);
+  const prefs = Object.entries(h.window.localStorage);
+  assert.doesNotMatch(JSON.stringify(prefs), /No history for this prompt/);
+  const reopened = await harness(t, api);
+  for (const [key, value] of prefs) reopened.window.localStorage.setItem(key, value);
+  reopened.doc.querySelector('[data-thread-id="' + api.threads[0].id + '"]').click(); await settle();
+  reopened.doc.querySelector('[data-mode=work]').click(); await reopened.send('Without earlier text.');
+  assert.deepEqual(calls(api, 'run_start')[1].body.routing, noHistory);
+  reopened.openModels(); reopened.doc.querySelector('.st-free-auto').click();
+  assert.equal(reopened.doc.querySelector('.st-free-context input').checked, false);
+  reopened.click('Cancel'); catalogOption(reopened, model).click();
+  assert.equal(reopened.doc.querySelector('.st-free-context input').checked, true);
+  reopened.click('Use free model'); await settle(); await reopened.send('Share this Free turn.');
+  assert.deepEqual(calls(api, 'run_start')[2].body.routing, { mode: 'fixed_free', model_id: model.id, free_context: true });
+  reopened.$('new').click(); await settle(); reopened.openModels(); filterModels(reopened, 'free');
+  reopened.doc.querySelector('.st-free-auto').click();
+  assert.equal(reopened.doc.querySelector('.st-free-context input').checked, true);
+});
+
+test('Free Auto restored without a preference lets the owner send only this turn even with storage blocked', async t => {
+  const { api } = freeAutoFixture(), original = await harness(t, api);
+  original.openModels(); filterModels(original, 'free'); original.doc.querySelector('.st-free-auto').click();
+  original.click('Use Free Auto'); await settle(); await original.send('Original question.');
+  const h = await harness(t, api);
+  Object.defineProperty(h.window, 'localStorage', { get() { throw Error('Storage unavailable'); } });
+  h.doc.querySelector('[data-thread-id="' + api.threads[0].id + '"]').click(); await settle();
+  await h.send('Follow-up.');
+  assert.equal(calls(api, 'run_start').length, 1);
+  assert.match(h.$('dialog-content').textContent, /switch providers.*Providers and privacy.*Sample AI.*Second/);
+  h.click('Current only'); await settle();
+  assert.equal(calls(api, 'run_start')[1].body.routing.free_context, false);
+  await h.send('Keep this isolated.');
+  assert.equal(calls(api, 'run_start')[2].body.routing.free_context, false);
 });
 
 test('Free catalogue keeps a private prompt staged on Retry, branches safely and excludes paid voice, projects and tools', async t => {
@@ -691,10 +746,12 @@ test('Free catalogue keeps a private prompt staged on Retry, branches safely and
   h.doc.querySelector('.st-branch-submenu button').click(); await settle();
   assert.equal(api.threads.at(-1).model, model.id);
   await h.send('Public task.');
+  assert.equal(h.$('dialog-title').textContent, 'Use conversation context?');
+  h.click('Use context'); await settle();
   const freeCalls = calls(api, 'run_start').slice(1).map(call => call.body);
   assert.deepEqual(freeCalls.map(body => body.mode), ['chat', 'work']);
   for (const body of freeCalls) {
-    assert.deepEqual(body.routing, { mode: 'fixed_free', model_id: model.id });
+    assert.deepEqual(body.routing, { mode: 'fixed_free', model_id: model.id, free_context: true });
     assert.deepEqual(body.enabled_connection_ids, []); assert.equal(body.project_id, undefined);
   }
   assert.equal(calls(api, 'voice_speech').length, 0);

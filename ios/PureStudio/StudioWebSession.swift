@@ -46,6 +46,8 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
     @Published var download: SharedDownload?
     @Published var externalLink: ExternalLink?
     @Published var canGoBack = false
+    @Published private(set) var studioHeaderReady = false
+    var onCloseStudio: (() -> Void)?
     var onNavigation: ((URL) -> Bool)?
     var onIdentity: ((Bool, String, String, [String]) -> Void)?
     private var createdWebView: WKWebView?
@@ -99,12 +101,37 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
         configuration.processPool = Self.pool
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
-        configuration.applicationNameForUserAgent = "PURE-iOS/1.0.7"
+        configuration.applicationNameForUserAgent = "PURE-iOS/1.0.8"
         let script = """
         (() => {
           if (location.origin !== 'https://getpurelabs.com' || window.top !== window) return;
           if (location.pathname === '/admin-studio.html' && window.webkit?.messageHandlers?.pureApp) {
             const bridge = window.webkit.messageHandlers.pureApp;
+            Object.defineProperty(window, 'PureNativeApp', {value:Object.freeze({
+              closeStudio: () => bridge.postMessage({type:'close-studio'})
+            })});
+            // Older documents and sign-in screens have no Studio toolbar.
+            // Keep the native escape button until the web control has a target.
+            let observer;
+            const watchHeader = () => {
+              observer?.disconnect();
+              const button = document.getElementById('st-close-studio');
+              if (!button) return;
+              const ready = () => {
+                const box = button.getBoundingClientRect();
+                if (button.hidden || button.disabled || box.width < 1 || box.height < 1) return;
+                observer?.disconnect();
+                bridge.postMessage({type:'studio-header-ready'});
+              };
+              if (window.ResizeObserver) {
+                observer = new ResizeObserver(ready);
+                observer.observe(button);
+              }
+              ready();
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watchHeader, {once:true});
+            else watchHeader();
+            window.addEventListener('pageshow', event => { if (event.persisted) watchHeader(); });
             Object.defineProperty(window, 'PureNative', {value:Object.freeze({
               version:2,
               haptic: kind => { if (kind === 'selection' || kind === 'light') bridge.postMessage({type:'haptic',kind}); },
@@ -481,7 +508,13 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "https", message.frameInfo.securityOrigin.host == "getpurelabs.com", [0, 443].contains(message.frameInfo.securityOrigin.port), let body = message.body as? [String: Any] else { return }
-        if body["type"] as? String == "identity-transition" {
+        if let type = body["type"] as? String, type == "close-studio" || type == "studio-header-ready" {
+            guard let onCloseStudio, let view = createdWebView, message.webView === view,
+                  let url = view.url, Self.trusted(url), url.path == "/admin-studio.html" else { return }
+            if type == "studio-header-ready" { studioHeaderReady = true }
+            else if isForeground { view.endEditing(true); onCloseStudio() }
+            return
+        } else if body["type"] as? String == "identity-transition" {
             nativeFiles?.invalidate(); nativeSpeech?.invalidate(); fileIdentity = ""
             return
         } else if body["type"] as? String == "identity" {
@@ -577,11 +610,15 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
     }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard let navigation, navigation === activeNavigation else { return }
+        if studioHeaderReady { studioHeaderReady = false }
         navigationStage = "committed"; inspectContent(); recordSmoke("commit")
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard let navigation, navigation === activeNavigation else { return }
-        loaded = true; requestedURL = webView.url; canGoBack = webView.canGoBack; navigationStage = "finished"
+        loaded = true; requestedURL = webView.url; navigationStage = "finished"
+        // Studio routes and conversations keep their own history. Only show
+        // the browser Back control on other documents opened from Studio.
+        canGoBack = webView.canGoBack && (onCloseStudio == nil || webView.url?.path != "/admin-studio.html")
         inspectContent(); recordSmoke("finish")
         deliverPendingRoute(); notifyViewport()
         // The page already performs its own first authentication and data load.
@@ -677,17 +714,33 @@ struct StudioWebView: UIViewRepresentable {
 struct StudioPage: View {
     @ObservedObject var session: StudioWebSession
     var active = true
+
+    private var closeStudioButton: some View {
+        Button { session.onCloseStudio?() } label: {
+            Image(systemName: "xmark").font(.system(size: 16, weight: .medium))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }.accessibilityLabel("Close Studio")
+    }
+
     var body: some View {
+        let fallback = session.onCloseStudio != nil && (!session.studioHeaderReady || session.errorMessage != nil)
+        let showBar = session.canGoBack || (fallback && !session.loading && session.errorMessage == nil)
         VStack(spacing: 0) {
-            if session.canGoBack {
-                HStack { Button { session.back() } label: { Label("Back", systemImage: "chevron.left") }; Spacer() }.font(.system(size: 15)).padding(.horizontal, 16).padding(.vertical, 8)
+            if showBar {
+                HStack {
+                    if session.canGoBack {
+                        Button { session.back() } label: { Label("Back", systemImage: "chevron.left").frame(minHeight: 44) }
+                    }
+                    Spacer()
+                    if fallback { closeStudioButton }
+                }.font(.system(size: 15)).padding(.leading, 16).padding(.trailing, 8)
             }
             ZStack(alignment: .top) {
                 // TabView may evaluate every tab body. Only an activated page
                 // mounts a WebView; once opened it remains mounted and retains
                 // its document, navigation history, form input and drafts.
                 if session.hasStarted { StudioWebView(session: session).frame(maxWidth: .infinity, maxHeight: .infinity) }
-                if session.loading {
+                if session.loading && !session.studioHeaderReady {
                     HStack(spacing: 10) { ProgressView().tint(.white); Text("Loading workspace…").font(.system(size: 14)) }
                         .foregroundStyle(.white).padding(12).background(.ultraThinMaterial, in: Capsule()).padding(.top, 8)
                         .accessibilityElement(children: .combine)
@@ -701,6 +754,10 @@ struct StudioPage: View {
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black).tint(.white)
+        // Avoid resizing the conversation when the first paint replaces the loader.
+        .overlay(alignment: .topTrailing) {
+            if fallback && !showBar { closeStudioButton.padding(.trailing, 8).tint(.white) }
+        }
         .onAppear { if active { session.foreground() } }
         .sheet(item: $session.download) { item in ShareFile(url: item.url) }
         .sheet(item: $session.externalLink, onDismiss: { session.foreground(revalidate: true) }) { item in LinkedPage(url: item.url) }
