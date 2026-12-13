@@ -33,7 +33,7 @@ function schemaFor(product:Product){
   image:`${origin}${product.image}`,
   url:canonical,
   brand:{"@type":"Brand",name:"PURE"},
-  audience:{"@type":"Audience",audienceType":"Laboratory researchers"},
+  audience:{"@type":"Audience",audienceType:"Laboratory researchers"},
   additionalProperty:[
    {"@type":"PropertyValue",name:"Intended use",value:"Laboratory research only"},
    {"@type":"PropertyValue",name:"Catalog group",value:product.group}
@@ -60,6 +60,7 @@ function schemaFor(product:Product){
   variesBy:["https://schema.org/size"],
   hasVariant:variants
  };
+ const primaryEntityId=variants.length===1?(variants[0]?.["@id"]??`${canonical}#product`):`${canonical}#product`;
  return {
   "@context":"https://schema.org",
   "@graph":[
@@ -80,7 +81,7 @@ function schemaFor(product:Product){
     url:canonical,
     isPartOf:{"@id":`${origin}/#website`},
     breadcrumb:{"@id":`${canonical}#breadcrumb`},
-    mainEntity:{"@id":variants.length===1?variants[0]["@id"]:`${canonical}#product`},
+    mainEntity:{"@id":primaryEntityId},
     inLanguage:"en"
    },
    productEntity
