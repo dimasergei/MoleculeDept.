@@ -720,6 +720,41 @@ test('Free Auto restored without a preference lets the owner send only this turn
   assert.equal(calls(api, 'run_start')[2].body.routing.free_context, false);
 });
 
+test('Your chats lists and opens unassigned Free conversations across projects despite a saved default project', async t => {
+  const { api, model } = freeCatalogFixture();
+  api.projects.push({ id: id(80), name: 'Operations', version: 1 }, { id: id(81), name: 'Marketing', version: 1 });
+  api.settings = { value: { default_project_id: id(80) }, version: 1 };
+  const saved = { version: 1, focus: 'general', messages: [], model: 'openai/gpt-6.2-astra' };
+  api.threads.push(
+    { ...saved, id: id(90), title: 'Supplier costs', project_id: id(80) },
+    { ...saved, id: id(91), title: 'Launch calendar', project_id: id(81) },
+    { ...saved, id: id(92), title: 'Rainy day plans', project_id: null, model: model.id, messages: [{ role: 'user', content: 'Start at Union Station.' }] },
+    { ...saved, id: id(93), title: 'Old budget', project_id: id(80), archived: true }
+  );
+  const h = await harness(t, api), search = h.$('history-search');
+  const rows = () => [...h.$('thread-list').querySelectorAll('[data-thread-id]')];
+  const filter = query => { search.value = query; search.dispatchEvent(new h.window.Event('input')); };
+  await h.panel('Projects');
+  const project = h.$('project-select');
+  assert.equal(project.value, id(80));
+  h.$('dialog-close').click(); h.$('history-open').click();
+  assert.equal(h.$('history').hidden, false);
+  assert.deepEqual(rows().map(row => row.dataset.threadId).sort(), [id(90), id(91), id(92)]);
+  filter('budget');
+  assert.deepEqual(rows().map(row => row.dataset.threadId), [id(93)]);
+  filter('launch');
+  assert.deepEqual(rows().map(row => row.dataset.threadId), [id(91)]);
+  rows()[0].click(); await settle();
+  assert.equal(project.value, id(81));
+  h.$('history-open').click(); filter('RAINY');
+  assert.deepEqual(rows().map(row => row.dataset.threadId), [id(92)]);
+  rows()[0].click(); await settle();
+  assert.match(h.$('messages').textContent, /Start at Union Station/);
+  assert.equal(project.value, '');
+  assert.equal(api.settings.value.default_project_id, id(80));
+  assert.equal(calls(api, 'run_start').length, 0);
+});
+
 test('Free catalogue keeps a private prompt staged on Retry, branches safely and excludes paid voice, projects and tools', async t => {
   const { api, model } = freeCatalogFixture(), fetch = api.fetch;
   api.providers.push({ id: 'openai', configured: true, connected: true });
