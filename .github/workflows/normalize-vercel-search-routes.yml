@@ -1,0 +1,37 @@
+name: Normalize Vercel search routes
+
+on:
+  push:
+    branches:
+      - seo/search-discovery-2026-12-13
+
+permissions:
+  contents: write
+
+concurrency:
+  group: normalize-vercel-search-routes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  normalize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+
+      - name: Normalize routes
+        run: node scripts/normalize-vercel-search-routes.cjs
+
+      - name: Commit normalized configuration
+        run: |
+          if git diff --quiet -- vercel.json; then
+            echo "vercel.json is already normalized."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vercel.json
+          git commit -m "Normalize Vercel search routes"
+          git push origin HEAD:${GITHUB_REF_NAME}
