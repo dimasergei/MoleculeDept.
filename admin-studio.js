@@ -860,9 +860,15 @@
         empty.setAttribute('role', 'status'); list.append(empty);
       }
       for (const model of choices) {
-        const free = isFree(model), option = modelOption(model);
-        option.onclick = () => { if (locked()) return; if (free) void chooseRouting({ mode: 'fixed_free', model_id: model.id }); else selectPaidModel(model); };
-        option.disabled = busy || !free && (!connected || !providerReady(model.id.startsWith('openai/') ? 'openai' : 'venice'));
+        const free = isFree(model), option = modelOption(model), providerId = model.id.startsWith('openai/') ? 'openai' : 'venice';
+        const runnable = connected && providerReady(providerId);
+        option.onclick = () => { if (locked() || !runnable) return; if (free) void chooseRouting({ mode: 'fixed_free', model_id: model.id }); else selectPaidModel(model); };
+        option.disabled = busy || !runnable;
+        if (!runnable) {
+          const marker = providerId === 'venice' ? 'API credits required' : 'Unavailable', meta = option.querySelector('.st-model-capabilities');
+          if (meta) meta.textContent = [meta.textContent, marker].filter(Boolean).join(' · ');
+          option.title = providerId === 'venice' ? 'Venice API credits or inference access are required to run this model.' : 'OpenAI is unavailable for this model.';
+        }
         option.setAttribute('aria-pressed', String(['fixed_free', 'fixed_paid'].includes(state.routing.mode) && state.routing.model_id === model.id));
         list.append(option);
       }

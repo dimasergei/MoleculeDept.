@@ -53,3 +53,37 @@ test('Venice models stay visible when the account health check is temporarily un
   assert.equal(JSON.stringify(venice).includes('private upstream detail'), false);
   assert.deepEqual(result.models.map(row => row.id), ['abliteration-abliterated-model-large-flash']);
 });
+
+
+test('execution catalog blocks denied Venice inference while visibility catalog remains available', async () => {
+  let limitsCalls = 0, modelCalls = 0;
+  const deps = {
+    env: { VENICE_API_KEY: 'synthetic-venice-key' },
+    fetchImpl: async url => {
+      const pathname = new URL(url).pathname;
+      if (pathname === '/api/v1/models') { modelCalls++; return json({ data: [raw('deepseek-v4-1-flash-1017-uncensored')] }); }
+      if (pathname === '/api/v1/api_keys/rate_limits') { limitsCalls++; return json({ data: {
+        accessPermitted: false, apiTier: { id: 'free', isCharged: false },
+        balances: { USD: 0, DIEM: 0, BUNDLED_CREDITS: 0 }
+      } }); }
+      throw new Error('Unexpected provider path: ' + pathname);
+    }
+  };
+  await assert.rejects(provider.catalog({ ...deps, catalogProvider: 'venice', requireRunnable: true }), error =>
+    error.code === 'PROVIDER_ACCESS' && /API credits or inference access/i.test(error.message));
+  const visible = await provider.catalog({ ...deps, catalogProvider: 'venice' });
+  assert.deepEqual(visible.map(row => row.id), ['deepseek-v4-1-flash-1017-uncensored']);
+  assert.equal(limitsCalls, 1, 'visibility-only catalogue never probes or weakens inference access');
+  assert.equal(modelCalls, 2);
+});
+
+test('Studio picker disables every unavailable provider model and execution requires runnable providers', () => {
+  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
+  const client = fs.readFileSync(path.join(root, 'admin-studio.js'), 'utf8');
+  const agent = fs.readFileSync(path.join(root, 'lib/studio-agent.js'), 'utf8');
+  assert.ok(client.includes("const runnable = connected && providerReady(providerId);"));
+  assert.ok(client.includes("option.disabled = busy || !runnable;"));
+  assert.ok(client.includes("API credits required"));
+  assert.ok(client.includes("if (locked() || !runnable) return;"));
+  assert.ok(agent.includes("catalogProvider: catalogScope, requireRunnable: true"));
+});
