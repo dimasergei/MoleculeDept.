@@ -92,6 +92,7 @@ export default function Storefront({initialProductId=null}:Props){
 
   <footer className="mt-auto px-4 pb-8 pt-16 sm:px-5 sm:pb-10 sm:pt-20">
    <nav aria-label="Research and store navigation" className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-7 gap-y-3 text-center font-mono text-[11px] uppercase tracking-[.08em] sm:gap-x-9 sm:text-[14px]">
+    <Link href="/shop/research-peptides">Research Peptides</Link>
     <Link href="/research-documentation">Research Library</Link>
     <Link href="/coas">Testing</Link>
     <Link href="/buying-in-canada">Canada</Link>
