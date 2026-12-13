@@ -305,7 +305,7 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
     const timeout = ['status', 'models'].includes(operation) ? 35000 : 20000;
@@ -1009,14 +1009,15 @@
       const matchesType = model => kinds.hidden || freeType === 'all' || (model.standard === true) === (freeType === 'standard');
       const choices = orderedModels().filter(model => matchesType(model) && (category.value === 'all' || category.value === modelCategory(model.id)) && [model.id, model.name, model.provider, model.free_limit, capabilities(model)].join(' ').toLowerCase().includes(term));
       if (category.value === 'free') {
-        // Local requests stay in this device's dialog. No listener is
-        // contacted until the owner chooses Connect Ollama there.
+        // Local downloads are passive. A phone can use an explicitly shared Mac.
         const models = window.PureStudioLocalModels?.filter(matchesType);
         if (models?.length && window.PureStudioLocal && window.PureStudioOllama) {
-          const local = button('On this Mac · ' + models.length + ' builds', 'st-button st-local-open', () => {
+          const phone = window.PureStudioLocal.isPhone?.() === true;
+          const title = phone ? 'Mac models' : 'On this Mac';
+          const local = button(title + ' · ' + models.length + ' builds', 'st-button st-local-open', () => {
             if (locked() || !allowed()) return;
-            const content = openDialog('On this Mac', $('model-open'));
-            dialogCleanup = window.PureStudioLocal.open({ content, models, back });
+            const content = openDialog(title, $('model-open'));
+            dialogCleanup = window.PureStudioLocal.open({ content, models, back, api });
           });
           local.disabled = busy;
           list.append(local);

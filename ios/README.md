@@ -22,6 +22,19 @@ TestFlight is not required for direct Xcode installation. No signing key, Apple 
 
 The native app hosts existing authenticated PURE screen implementations. Studio voice uses WebKit speech recognition and system speech synthesis, with explicit microphone and speech-recognition permission descriptions. The hosted voice session keeps listening between conversation turns while Studio stays open; backgrounding or closing Studio stops microphone use. Actual voice permission, recognition, playback and Bluetooth behavior require verification on the owner's device. No new push-notification service is included.
 
+## Free models in Ask Studio
+
+Open **Ask Studio → Model settings → the current model → Free**. Choose **Standard** or **Modified**. The phone uses the same hosted catalog, account quotas, and saved server credentials as the site. A free selection has no paid fallback. Tap **Refresh** to check current availability. A signed-in app holding an older Studio page may need a complete close and reopen. These hosted changes require no new app binary.
+
+For models downloaded to a Mac, sign in to the same PURE owner account on both devices.
+
+1. On the Mac, choose **Free → On this Mac**. Pick a model for the Ollama setup commands. Keep the listener bound to loopback with cloud access disabled.
+2. Choose **Connect Ollama → Share with iPhone**. Keep this tab open and the Mac awake.
+3. On the phone, choose **Free → Mac models → Pair Mac**. Paste the private code, tap **Connect to Mac**, select a ready model and tap **Send to Mac**.
+4. Choose **Stop sharing** on the Mac to revoke the code. Sharing expires after 15 minutes. Pair again for a new session or to share additional downloads.
+
+The phone needs internet access to reach the Mac through PURE. Each request sends just the text entered in that panel. The devices encrypt each message with a fresh nonce using AES-GCM. Pairing secrets stay out of API requests, URLs and browser storage. The relay hands each encrypted packet out once and refuses it after 75 seconds. The Mac verifies the installed model digest and cloud setting on every run. No command access, public Ollama port, file permissions or companion installation is required.
+
 ## Verification and release status
 
 The `Build PURE iOS` workflow compiles unsigned Simulator and iPhone release builds and installs/launches the Simulator app. Its screen review uses synthetic records. The native check uses no credentials and requires an attached, visible WebView with a rendered, usable anonymous login form, a fresh launch token, HTTP 200, and exactly one allocated WebView; an alive process alone cannot pass. It retains later screenshots and fixed readiness/geometry diagnostics for stalled loads. Those diagnostics exist only in Debug builds when the launch explicitly sets `PURE_NATIVE_SMOKE=1`; they contain no form values, page text, identities or credentials. Direct-device signing, actual login, order/product updates, a Studio task that continues while the phone is locked, attachment handling and voice input must be verified on the owner's iPhone before calling the app accepted for operations.

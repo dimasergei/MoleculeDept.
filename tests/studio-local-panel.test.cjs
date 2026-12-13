@@ -10,7 +10,7 @@ const qwen = { id: 'huihui_ai/qwen3.5-abliterated:4B', name: 'Qwen 3.5 4B', byte
 const small = { id: 'model:mini', name: 'Mini', bytes: 440000000, source: 'https://ollama.com/library/model:mini', digest: 'b'.repeat(64) };
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function setup(t, service = {}, models = [small, qwen]) {
+function setup(t, service = {}, models = [small, qwen], paired = null) {
   const dom = new JSDOM('<dialog open><section id="content"></section></dialog>', { runScripts: 'outside-only', url: 'https://getpurelabs.com/admin-studio.html' });
   const { window } = dom;
   window.TextEncoder = TextEncoder;
@@ -21,8 +21,13 @@ function setup(t, service = {}, models = [small, qwen]) {
     installed: async signal => { calls.push('connect'); return service.installed ? service.installed(signal) : [qwen]; },
     chat: async (m, request) => { calls.push(request); return service.chat(m, request); }
   };
+  if (paired) {
+    Object.defineProperty(window.crypto, 'subtle', {value:require('node:crypto').webcrypto.subtle});
+    if (paired.phone) window.document.documentElement.dataset.pureNative = 'ios';
+    window.PureStudioMacLink = paired;
+  }
   window.eval(source);
-  const cleanup = window.PureStudioLocal.open({ content: $('#content'), models, back: () => calls.push('back') });
+  const cleanup = window.PureStudioLocal.open({ content: $('#content'), models, api: paired ? async () => assert.fail('Unexpected relay') : null, back: () => calls.push('back') });
   t.after(() => { cleanup(); window.close(); });
   const fill = (field, text) => { field.value = text; field.dispatchEvent(new window.Event('input')); };
   return { window, calls, copies, $, fill, button, cleanup };
@@ -127,4 +132,63 @@ test('a failed localhost check never starts a request to a remote model', async 
   $('.st-model-option').click();
   assert.equal($('textarea'), null);
   assert.deepEqual(calls, ['connect']);
+});
+
+test('the app pairs explicitly, never contacts phone loopback and ends the link when Studio closes', async t => {
+  const code = '1a'.repeat(16);
+  let joined = 0, ended = 0, prompt;
+  const pair = { phone:true, join(options) {
+    joined++;
+    assert.equal(options.code,code);
+    return {
+      installed:async () => [qwen],
+      chat:async (m, request) => {
+        assert.equal(m.digest,qwen.digest);
+        prompt = request.text;
+        return 'linked reply';
+      }, close() { ended++; }
+    };
+  }};
+  const {window, $, fill, button, calls} = setup(t,{},[qwen],pair);
+  assert.equal(window.PureStudioLocal.isPhone(),true);
+  assert.equal(button('Connect Ollama'),undefined);
+  button('Pair Mac').click();
+  const field = $('input[type=password]');
+  assert.equal(field.autocomplete,'off');
+  fill(field, 'invalid'); button('Connect to Mac').click();
+  assert.equal(joined,0);
+  fill(field,code);button('Connect to Mac').click();await tick();
+  assert.equal(field.value,'');
+  assert.equal(joined,1);
+  assert.equal(window.localStorage.length,0);
+  assert.ok(!$('#content').textContent.includes(code));
+  $('.st-model-option').click();fill($('textarea'),'phone prompt');
+  button('Send to Mac').click();await tick();
+  assert.equal(prompt,'phone prompt');
+  assert.equal($('.st-local-answer').textContent,'linked reply');
+  window.dispatchEvent(new window.Event('pure-studio-background'));
+  assert.equal(ended,1);
+  assert.equal($('textarea'),null);
+  assert.equal(button('Pair Mac').hidden,false);
+  assert.deepEqual(calls,[]);
+});
+
+test('Mac sharing requires an explicit action after connecting and only exposes matching builds', async t => {
+  const code='bb'.repeat(16);
+  let hosted=0, closed=0;
+  const pair={host({models}){
+    hosted++;
+    assert.equal(models.length,1);
+    assert.equal(models[0].digest,qwen.digest);
+    return {code,close(){closed++;}};
+  }};
+  const {window,button,$,cleanup} = setup(t,{},[qwen,small],pair);
+  assert.equal(button('Share with iPhone').hidden,true);
+  button('Connect Ollama').click();await tick();
+  assert.equal(hosted,0);
+  button('Share with iPhone').click();assert.equal(hosted,1);
+  assert.equal($('pre').textContent,code);
+  assert.equal(window.localStorage.length,0);
+  button('Stop sharing').click();assert.equal(closed,1);assert.equal($('pre'),null);
+  button('Share with iPhone').click();cleanup();assert.equal(closed,2);
 });

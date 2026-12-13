@@ -15,14 +15,18 @@
 .st-local .st-local-filters { display: grid; grid-template-columns: minmax(0,1fr) 145px; gap: 8px; }
 .st-body .st-local :is(input,select,textarea) { min-width: 0; width: 100%; min-height: 44px; padding: 10px 12px; font: inherit; font-size: 15px; line-height: 1.45; border: 1px solid var(--st-line); }
 .st-body .st-local select { padding-right: 36px; }
-.st-local .st-model-list { max-height: min(43dvh, 430px); overscroll-behavior: contain; }
-.st-body .st-local .st-model-option { padding: 12px 14px; }
+.st-local .st-model-list { grid-template-columns: minmax(0,1fr); grid-auto-rows: max-content; align-content: start; max-height: min(43dvh, 430px); overscroll-behavior: contain; }
+.st-body .st-local .st-model-option { height: auto; max-height: none; min-height: max-content; white-space: normal; padding: 12px 14px; }
 .st-local .st-model-option strong { flex: 1 1 125px; min-width: 0; }
 .st-local .st-local-size { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .st-local .st-model-option code { display: block; margin-top: 3px; font-size: 12px; white-space: normal; }
 .st-local .st-provider-chip { margin-top: 8px; }
 .st-local .st-setup-code { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; user-select: all; }
 .st-local textarea { resize: vertical; }
+.st-local .st-local-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.st-body .st-local .st-local-line .st-text-button { font-size: 13px; padding: 6px 8px; min-height: 44px; }
+.st-local .st-local-pair input { border-radius: 12px; background: var(--st-soft); color: inherit; }
+.st-local .st-local-pair button { width: 100%; }
 .st-local .st-local-answer { padding: 14px; border-radius: 12px; background: var(--st-soft); white-space: pre-wrap; font-size: 15px; line-height: 1.6; }
 @media (max-width: 460px) {
   .st-local .st-local-filters { grid-template-columns: minmax(0,1fr); }
