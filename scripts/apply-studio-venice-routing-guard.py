@@ -15,18 +15,17 @@ catalog = """async function runnableVeniceCatalog(deps = {}, signal) {
   return available;
 }
 async function catalog(deps = {}, signal) {
-  const env=deps.env||process.env, openai=require('./studio-openai'), scope=deps.catalogProvider;
-  // Visibility is an explicit picker-only contract. The default contract
-  // below always returns models whose provider is currently runnable.
-  if(deps.catalogVisibility===true){
-    if(scope==='openai')return openai.catalog(deps,signal);
-    if(scope==='venice'||!openai.key(env))return veniceCatalog(deps,signal);
-    return (await discoverProviders(deps,signal)).models;
-  }
-  // Provider-specific routes do not wait on an unrelated account.
+  const env=deps.env||process.env, openai=require('./studio-openai'), scope=deps.catalogProvider, requireRunnable=deps.requireRunnable===true;
+  // Catalogue discovery remains visibility-only unless the execution path
+  // explicitly asks for providers that can run a request right now.
   if(scope==='openai')return openai.catalog(deps,signal);
-  if(scope==='venice'||!openai.key(env))return runnableVeniceCatalog(deps,signal);
-  const found=await discoverProviders(deps,signal), wanted=new Set(scope==='both'||!scope?['venice','openai']:[scope]);
+  if(scope==='venice'||!openai.key(env))return requireRunnable?runnableVeniceCatalog(deps,signal):veniceCatalog(deps,signal);
+  const found=await discoverProviders(deps,signal);
+  if(!requireRunnable){
+    if(!found.models.length){const failure=found.providers.find(item=>item.configured&&item.error)?.error;error(503,failure?.code||'MODEL_UNAVAILABLE',failure?.message||'Neither model provider is available.',failure?.retryable);}
+    return found.models;
+  }
+  const wanted=new Set(scope==='both'||!scope?['venice','openai']:[scope]);
   const connected=new Set(found.providers.filter(item=>item.connected&&wanted.has(item.id)).map(item=>item.id));
   const models=found.models.filter(model=>connected.has(model.provider==='openai'?'openai':'venice'));
   if(!models.length){const failure=found.providers.find(item=>wanted.has(item.id)&&item.configured&&item.error)?.error;error(503,failure?.code||'MODEL_UNAVAILABLE',failure?.message||'No configured model provider is available.',failure?.retryable);}
@@ -35,13 +34,13 @@ async function catalog(deps = {}, signal) {
 """
 provider_path.write_text(provider[:start] + catalog + provider[end:])
 
-backend_path = Path('lib/admin-studio.js')
-backend = backend_path.read_text()
-old_backend = "const models = (found ? found.models : configured ? await provider.catalog(deps, signal) : []).map(modelRecord).filter(Boolean);"
-new_backend = "const models = (found ? found.models : configured ? await provider.catalog({ ...deps, catalogVisibility: true }, signal) : []).map(modelRecord).filter(Boolean);"
-if backend.count(old_backend) != 1:
-    raise SystemExit(f'Expected one Studio catalogue call, found {backend.count(old_backend)}.')
-backend_path.write_text(backend.replace(old_backend, new_backend))
+agent_path = Path('lib/studio-agent.js')
+agent = agent_path.read_text()
+old_agent = "(deps.provider || provider).catalog({ ...deps, catalogProvider: catalogScope }, controller.signal)"
+new_agent = "(deps.provider || provider).catalog({ ...deps, catalogProvider: catalogScope, requireRunnable: true }, controller.signal)"
+if agent.count(old_agent) != 1:
+    raise SystemExit(f'Expected one Studio execution catalogue call, found {agent.count(old_agent)}.')
+agent_path.write_text(agent.replace(old_agent, new_agent))
 
 client_path = Path('admin-studio.js')
 client = client_path.read_text()
@@ -85,23 +84,23 @@ test('execution catalog blocks denied Venice inference while visibility catalog 
       throw new Error('Unexpected provider path: ' + pathname);
     }
   };
-  await assert.rejects(provider.catalog({ ...deps, catalogProvider: 'venice' }), error =>
+  await assert.rejects(provider.catalog({ ...deps, catalogProvider: 'venice', requireRunnable: true }), error =>
     error.code === 'PROVIDER_ACCESS' && /API credits or inference access/i.test(error.message));
-  const visible = await provider.catalog({ ...deps, catalogProvider: 'venice', catalogVisibility: true });
+  const visible = await provider.catalog({ ...deps, catalogProvider: 'venice' });
   assert.deepEqual(visible.map(row => row.id), ['deepseek-v4-1-flash-1017-uncensored']);
-  assert.equal(limitsCalls, 1, 'picker-only visibility never probes or weakens inference access');
+  assert.equal(limitsCalls, 1, 'visibility-only catalogue never probes or weakens inference access');
   assert.equal(modelCalls, 2);
 });
 
-test('Studio picker disables every unavailable provider model and labels Venice credit access', () => {
+test('Studio picker disables every unavailable provider model and execution requires runnable providers', () => {
   const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
   const client = fs.readFileSync(path.join(root, 'admin-studio.js'), 'utf8');
-  const backend = fs.readFileSync(path.join(root, 'lib/admin-studio.js'), 'utf8');
+  const agent = fs.readFileSync(path.join(root, 'lib/studio-agent.js'), 'utf8');
   assert.ok(client.includes("const runnable = connected && providerReady(providerId);"));
   assert.ok(client.includes("option.disabled = busy || !runnable;"));
   assert.ok(client.includes("API credits required"));
   assert.ok(client.includes("if (locked() || !runnable) return;"));
-  assert.ok(backend.includes("catalogVisibility: true"));
+  assert.ok(agent.includes("catalogProvider: catalogScope, requireRunnable: true"));
 });
 """
     test_path.write_text(tests)
