@@ -51,13 +51,36 @@ async function browserImages(browser) {
   } finally { await context.close(); }
 }
 
+function hostedModels() {
+  const base = {
+    free_catalog: true, free_eligible: true, cost_kind: 'free', standard: false,
+    available: true, availability_label: 'Ready', supported_parameters: ['max_tokens'],
+    privacy_notice: 'Public service. Use non-sensitive text only. The service can see your message.'
+  };
+  return [
+    { ...base, id: 'free/groq/openai/gpt-oss-120b', name: 'GPT-OSS 120B', provider: 'Groq', provider_id: 'groq',
+      standard: true, supported_parameters: ['max_tokens', 'tools', 'tool_choice'], context_length: 8000,
+      free_limit: '30/min · 1,000/day · 8K tokens/min · 200K tokens/day',
+      privacy_notice: 'Groq processes your requests. Use only a dedicated Free Plan account without billing or a payment method.' },
+    { ...base, id: 'free/kilo/nvidia/nemotron-3.5-lightning:free', name: 'Nemotron 3.5 Lightning',
+      provider: 'Kilo', provider_id: 'kilo', standard: true, free_limit: '200/hour per IP · shared' },
+    { ...base, id: 'free/malibu/qwen3-8b', name: 'Qwen 3 8B', provider: 'Malibu', provider_id: 'malibu',
+      standard: true, available: false, availability_label: 'No active workers', free_limit: '1M tokens/day · Mac pool' },
+    { ...base, id: 'free/apisfreellm/free-ai', name: 'Free-AI 35B Uncensored', provider: 'APIsFreeLLM',
+      provider_id: 'apisfreellm', free_limit: '10k requests or 10M tokens/day per IP' },
+    { ...base, id: 'free/crowllm/gemma-4-31b-uncensored:free', name: 'Gemma 4 31B Uncensored',
+      provider: 'CrowLLM', provider_id: 'crowllm', available: false, availability_label: 'Needs key',
+      key_required: true, free_limit: 'Free group · shared capacity' }
+  ];
+}
+
 async function review(browser, width, frames) {
   const host = await serve(), errors = [];
   const cloud = browserFixture(host.api, frames);
   host.api.mode = 'complete';
   host.api.providers = ['venice', 'openai', 'free'].map(id => ({ id, configured: true, connected: true }));
-  const free = { id: 'free/sample/ready', name: 'Open Chat', provider: 'Sample', provider_id: 'sample', cost_kind: 'free', free_eligible: true, free_catalog: true, available: true, availability_label: 'Ready', free_limit: '20 per day', privacy_notice: 'A public provider may log your messages.', supported_parameters: [] };
-  host.api.models.push(free, { ...free, id: 'free/demo/locked', name: 'Demo Chat', provider: 'Demo', provider_id: 'demo', available: false, availability_label: 'Key required', key_required: true });
+  const hosted = hostedModels();
+  host.api.models.push(...hosted);
   host.api.models[1].supported_parameters = ['tools', 'reasoning'];
   host.api.models[1].reasoning_effort_options = ['low', 'medium', 'high', 'xhigh', 'max'];
   host.api.threads.push({ id: id(1), title: 'Mobile design review', focus: 'general', model: 'test/paid', context: '', version: 1, messages: [{ role: 'user', content: 'Show me the launch overview.', status: 'completed', request_id: id(2) }, { role: 'assistant', content, status: 'completed', request_id: id(2), model: 'test/paid' }], active_run_id: null, active_request: null, created_at: '2026-12-01T00:00:00Z' });
@@ -68,6 +91,17 @@ async function review(browser, width, frames) {
   context.on('request', request => { if (new URL(request.url()).origin !== host.origin) { errors.push('Unexpected external request'); void context.close(); } });
   await context.addInitScript(() => {
     localStorage.setItem('pure-admin-theme', 'dark');
+    // Record attempts before CSP can block them without a browser request event.
+    window.__ollamaAttempts = 0;
+    const browserFetch = window.fetch.bind(window);
+    window.fetch = (input, options) => {
+      const url = new URL(input instanceof Request ? input.url : input, location.href);
+      if (url.port === '11434' || url.port === '11435') {
+        window.__ollamaAttempts++;
+        return Promise.reject(new Error('Phone must not contact Ollama'));
+      }
+      return browserFetch(input, options);
+    };
     document.addEventListener('DOMContentLoaded', () => {
       document.documentElement.dataset.pureNative = 'ios';
       const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/admin-mobile-app.css'; document.head.append(style);
@@ -140,35 +174,12 @@ async function review(browser, width, frames) {
     await page.locator('#st-dialog-close').click(); assert.equal(await page.locator('.st-artifact').count(), 3);
     await page.locator('#st-model-open').click(); await page.locator('#st-model-picker-open').click();
     assert.deepEqual(await page.getByLabel('Filter models').locator('option').allTextContents(), ['All', 'OpenAI', 'Venice', 'Free']);
-    const modelRows = await page.locator('.st-model-option').evaluateAll(elements => elements.map(element => ({ height: element.getBoundingClientRect().height, columns: element.children.length, rawIdVisible: element.textContent.includes(element.dataset.model) })));
-    assert.ok(modelRows.every(row => row.height <= 84 && row.columns === 2 && !row.rawIdVisible), 'Model rows show a compact name and capability line.');
+    const modelRows = await page.locator('.st-model-option').evaluateAll(elements => elements.map(element => ({ height: element.getBoundingClientRect().height, hosted: element.dataset.model.startsWith('free/'), columns: element.children.length, rawIdVisible: element.textContent.includes(element.dataset.model) })));
+    // Hosted entries include a rate limit and can wrap onto one extra line.
+    assert.ok(modelRows.every(row => row.height <= (row.hosted ? 104 : 84) && row.columns === 2 && !row.rawIdVisible), 'Model rows show a compact name and capability line.');
     assert.equal(await page.locator('.st-model-id,.st-model-meta').count(), 0);
     await shot('models');
-    await page.getByLabel('Filter models').selectOption('free');
-    assert.equal(await page.locator('.st-model-option').count(), 2);
-    assert.equal(await page.locator('[data-model="free/demo/locked"]').isDisabled(), true);
-    assert.equal(await page.getByRole('button', { name: 'Connect Demo' }).isVisible(), true);
-    await shot('free-models');
-    // Browsing installation options must never contact the local server.
-    await page.getByRole('button', { name: /^On this Mac/ }).click();
-    await page.getByLabel('Search local models').fill('qwen3.5-abliterated:4B');
-    const localQwen = page.locator('.st-local .st-model-option').filter({has:page.getByText('huihui_ai/qwen3.5-abliterated:4B', {exact:true})});
-    assert.equal(await localQwen.count(), 1);
-    await shot('local-models');
-    await localQwen.click();
-    assert.ok((await page.locator('.st-local').textContent()).includes('OLLAMA_NO_CLOUD=1'));
-    await shot('local-setup');
-    await page.getByRole('button', {name:'‹ Models'}).click();
-    await page.getByRole('button', {name:'‹ Free'}).click();
-    await page.getByRole('button', { name: 'Connect Demo' }).click();
-    assert.equal(await page.locator('#st-dialog input[type=password]').isVisible(), true);
-    await shot('free-connect');
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await page.locator('[data-model="free/sample/ready"]').click();
-    assert.ok((await page.locator('#st-dialog-content').textContent()).includes(free.privacy_notice));
-    await shot('free-privacy');
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await page.getByLabel('Filter models').selectOption('all'); await page.locator('[data-model="test/paid"]').click();
+    const freeCatalog = await reviewFreeCatalog(page, host.api, hosted, shot);
     await page.locator('#st-add-open').click(); await page.locator('#st-think-harder').waitFor();
     await page.locator('#st-add-menu').evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
     const menu = await page.locator('#st-add-menu').evaluate(element => ({ labels: [...element.querySelectorAll('button:not([hidden])')].map(button => button.textContent.trim()), weights: [...element.querySelectorAll('button:not([hidden])')].map(button => getComputedStyle(button).fontWeight), rect: { left: element.getBoundingClientRect().left, right: element.getBoundingClientRect().right }, blur: getComputedStyle(element).backdropFilter, screen: innerWidth }));
@@ -227,7 +238,7 @@ async function review(browser, width, frames) {
     for (const voice of [false, true]) browserChecks.push(await browserScenario(page, host, cloud, shot, voice));
     const browserApproval = await browserApprovalScenario(page, host, cloud, shot);
     assert.deepEqual(errors, []); assert.deepEqual(host.failures, []);
-    return { width, status: 'passed', tables, cardHeights, modelRows, reasoning, menu, inlineVoice, liveTranscriptGeometry, browser: browserChecks, browserApproval, limitations: 'Synthetic speech, picker, model, and browser adapters. Local page images only; no real accounts, provider session, hardware keyboard, microphone, or model calls.' };
+    return { width, status: 'passed', tables, cardHeights, modelRows, freeCatalog, reasoning, menu, inlineVoice, liveTranscriptGeometry, browser: browserChecks, browserApproval, limitations: 'Synthetic speech, picker, model, and browser adapters. Local page images only; no real accounts, provider session, hardware keyboard, microphone, or model calls.' };
   } catch (error) {
     // Preserve a readable failure even if screenshots or long CI logs fail.
     const pageState = await page.evaluate(() => ({ url: location.href, viewport: { width: innerWidth, height: innerHeight }, bodyWidth: document.body.scrollWidth, thinkHarder: document.getElementById('st-think-harder')?.getAttribute('aria-checked'), gaugeHidden: document.getElementById('st-model-gauge')?.hasAttribute('hidden'), voicePhase: document.querySelector('.st-voice-orb')?.dataset.state, browserState: document.querySelector('.st-browser-activity')?.dataset.state })).catch(() => null);
@@ -236,6 +247,139 @@ async function review(browser, width, frames) {
   }
   finally { await context.close(); await host.close(); }
 }
+async function reviewFreeCatalog(page, api, hosted, shot) {
+  const filter = page.getByLabel('Filter models'), search = page.getByLabel('Search models', { exact: true });
+  const types = page.getByRole('group', { name: 'Free model type' });
+  const button = name => page.getByRole('button', { name, exact: true });
+  const option = model => page.locator('[data-model="' + model.id + '"]');
+  const groq = hosted.find(model => model.provider_id === 'groq');
+  const start = api.calls.length, counts = {};
+  const changes = () => api.calls.slice(start).filter(call => call.action === 'thread_save').map(call => call.body.model);
+
+  async function checkPanel() {
+    // Vertical scrolling is intentional. Each control and its text must fit horizontally.
+    const clipped = await page.locator('#st-dialog').evaluate(async dialog => {
+      await Promise.allSettled(dialog.getAnimations().map(animation => animation.finished));
+      const nodes = [dialog, ...dialog.querySelectorAll('#st-dialog-content,.st-free-kinds,.st-free-summary,.st-model-list,button,strong,.st-model-capabilities,.st-setup-code')];
+      return nodes.filter(element => {
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height) return false;
+        return rect.left < -1 || rect.right > innerWidth + 1 ||
+          (element.clientWidth && element.scrollWidth > element.clientWidth + 1) ||
+          (element.matches('button') && element.scrollHeight > element.clientHeight + 1);
+      }).map(element => element.className + ' ' + element.textContent.slice(0, 48));
+    });
+    assert.deepEqual(clipped, [], 'Model panel content must fit the phone viewport.');
+  }
+
+  async function checkHosted(type, expected, builds) {
+    assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), [type]);
+    assert.equal(await page.locator('.st-local-open').textContent(), 'Mac models · ' + builds + ' builds');
+    const ready = expected.filter(model => model.available).length;
+    counts[type] = await page.locator('.st-free-summary [role=status]').textContent();
+    assert.equal(counts[type], ready + ' of ' + expected.length + ' hosted routes selectable');
+    assert.equal(await page.locator('.st-model-option').count(), expected.length);
+    for (const model of expected) {
+      const row = option(model);
+      assert.equal(await row.isEnabled(), model.available, model.name);
+      assert.equal(await row.locator('strong').innerText(), model.name);
+      const text = await row.innerText();
+      assert.ok(text.includes(model.provider));
+      assert.ok(!text.includes(model.id) && !text.includes(model.id.split('/').slice(2).join('/')), 'No raw hosted model IDs');
+      if (!model.available) assert.ok(text.includes(model.availability_label));
+    }
+    await checkPanel();
+  }
+
+  async function openMac(builds) {
+    await button('Mac models · ' + builds + ' builds').click();
+    assert.equal(await page.locator('#st-dialog-title').textContent(), 'Mac models');
+    assert.ok(await button('Pair Mac').isVisible());
+    assert.equal(await button('Connect Ollama').count(), 0);
+    await checkPanel();
+  }
+
+  await filter.selectOption('free');
+  assert.deepEqual(await types.locator('button').allTextContents(), ['All free', 'Standard', 'Modified']);
+  await checkHosted('All free', hosted, 845);
+  await shot('free-models');
+  await button('Modified').click();
+  await checkHosted('Modified', hosted.filter(model => !model.standard), 815);
+  await shot('free-modified');
+  await button('Connect CrowLLM').click();
+  assert.equal(await page.locator('#st-dialog input[type=password]').isVisible(), true);
+  await shot('free-connect');
+  await button('Cancel').click();
+  assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), ['Modified']);
+
+  await button('All free').click();
+  await openMac(845);
+  const localSearch = page.getByLabel('Search local models');
+  const qwenId = 'huihui_ai/qwen3.5-abliterated:4B';
+  await localSearch.fill('qwen3.5-abliterated:4B');
+  const localQwen = page.locator('.st-local .st-model-option').filter({ has: page.getByText(qwenId, { exact: true }) });
+  assert.equal(await localQwen.count(), 1);
+  await shot('local-models');
+  await localQwen.click();
+  const setup = await page.locator('.st-local').textContent();
+  assert.ok(setup.includes('OLLAMA_NO_CLOUD=1') && setup.includes('ollama pull ' + qwenId));
+  assert.equal(await button('Connect Ollama').count(), 0);
+  await checkPanel();
+  await shot('local-setup');
+  await button('‹ Models').click();
+  await button('‹ Free').click();
+  await checkHosted('All free', hosted, 845);
+
+  await button('Standard').click();
+  const standard = hosted.filter(model => model.standard);
+  await checkHosted('Standard', standard, 30);
+  await shot('free-standard');
+  await openMac(30);
+  await localSearch.fill('abliterated');
+  assert.equal(await page.locator('.st-local .st-model-option').count(), 0);
+  await localSearch.fill('qwen3:4b-instruct');
+  assert.ok(await page.getByText('qwen3:4b-instruct', { exact: true }).isVisible());
+  await button('‹ Free').click();
+  await checkHosted('Standard', standard, 30);
+  assert.equal(await page.evaluate(() => window.__ollamaAttempts), 0);
+
+  await search.fill('gRoQ');
+  assert.equal(await page.locator('.st-model-option').count(), 1);
+  assert.ok(await option(groq).isEnabled());
+  await search.fill('GPT-OSS 120B');
+  assert.equal(await page.locator('.st-free-summary [role=status]').textContent(), '1 of 1 hosted routes selectable');
+  await shot('free-search');
+  await option(groq).click();
+  assert.equal(await page.locator('#st-dialog-title').textContent(), 'Use Groq?');
+  const privacy = await page.locator('#st-dialog-content').textContent();
+  assert.ok(privacy.includes(groq.name) && privacy.includes(groq.privacy_notice));
+  assert.match(privacy, /only your current message.*excludes conversation history.*no paid fallback/);
+  await checkPanel();
+  await shot('free-privacy');
+  await button('Cancel').click();
+  assert.equal(await filter.inputValue(), 'free');
+  assert.equal(await search.inputValue(), 'GPT-OSS 120B');
+  assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), ['Standard']);
+  assert.deepEqual(changes(), [], 'Opening or cancelling consent must not save a new selection.');
+  await option(groq).click();
+  await button('Use free model').click();
+  await page.locator('#st-dialog').waitFor({ state: 'hidden' });
+  assert.deepEqual(changes(), [groq.id]);
+  assert.equal(await page.locator('#st-model-label').textContent(), 'Free · GPT-OSS 120B');
+
+  await page.locator('#st-model-open').click();
+  await page.locator('#st-model-picker-open').click();
+  assert.equal(await option(groq).getAttribute('aria-pressed'), 'true');
+  await filter.selectOption('all');
+  assert.equal(await types.isVisible(), false);
+  await page.locator('[data-model="test/paid"]').click();
+  await page.locator('#st-dialog').waitFor({ state: 'hidden' });
+  assert.deepEqual(changes(), [groq.id, 'test/paid']);
+  assert.equal(await page.locator('#st-model-label').textContent(), 'Paid model');
+  assert.equal(api.calls.slice(start).some(call => /^(run_|free_provider_)/.test(call.action)), false);
+  return { counts, privacyConfirmed: groq.name, restoredOriginalModel: true, ollamaRequests: 0 };
+}
+
 async function browserScenario(page, host, cloud, shot, voice) {
   const prefix = voice ? 'voice-browser-' : 'browser-', calls = action => host.api.calls.filter(call => call.action === action);
   await page.locator('#st-new-top').click(); await page.locator('[data-mode="work"]').click();
