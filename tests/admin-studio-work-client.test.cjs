@@ -458,6 +458,23 @@ function filterModels(h, value) {
 }
 const catalogOption = (h, model) => h.doc.querySelector('[data-model="' + model.id + '"]');
 
+test('Standard filters the Free picker and preserves that selection through the consent dialog', async t => {
+  const { api,model } = freeCatalogFixture();
+  const standard = { ...model, id:'free/kilo/chat:free', name:'Sample standard', provider_id:'kilo', provider:'Kilo', standard:true };
+  api.models.push(standard);
+  const h = await harness(t, api);
+  h.openModels(); filterModels(h,'free');
+  h.click('Standard');
+  assert.ok(catalogOption(h,standard)); assert.equal(catalogOption(h,model),null);
+  catalogOption(h,standard).click(); h.click('Cancel'); await settle();
+  assert.equal(h.doc.querySelector('[data-kind="standard"]').getAttribute('aria-pressed'),'true');
+  h.click('Modified');
+  assert.equal(catalogOption(h,standard),null); assert.ok(catalogOption(h,model));
+  filterModels(h,'openai');
+  assert.ok(h.doc.querySelector('.st-free-kinds').hidden);
+  assert.equal(calls(api,'run_start').length,0);
+});
+
 test('Free counts selectable routes, separates mirrors and keeps account setup within reach', async t => {
   const { api, model } = freeCatalogFixture();
   const entry = id => ({...model, id:'free/'+id+'/test', provider_id:id, provider:id});

@@ -23,6 +23,7 @@ const electron = ['gemma-4-26b-a4b-uncensored:free', 'venice-uncensored-1.2:free
   });
 function fixture(env = {}) {
   const inventories = {
+    ...Object.fromEntries(Object.values(require('../lib/studio-standard-public')).map(p => [p.origin + p.discovery, []])),
     'https://oai.aihorde.net/v1/models':[horde],
     'https://api.malibu.tech/v1/models':[mac],
     'https://crowllm.com/api/pricing':[crow],
@@ -42,7 +43,7 @@ test('Free catalog separates keyless endpoints, zero prices and ephemeral worker
   assert.equal(new Set(rows.map(r=>r.id)).size, rows.length);
   const publicIds = ['apisfreellm', 'aiapifreekey', 'freeapillm', 'freekeyaiapi', ...Object.keys(require('../lib/studio-free-spaces')), 'hfspace', 'aihorde'];
   assert.deepEqual([...new Set(rows.filter(r=>r.available).map(r=>r.provider_id))],publicIds);
-  assert.equal(new Set(rows.filter(r=>r.key_required).map(r=>r.provider_id)).size,8);
+  assert.equal(new Set(rows.filter(r=>r.key_required).map(r=>r.provider_id)).size,9);
   for(const row of rows) {
     assert.ok(row.id.startsWith('free/'+row.provider_id+'/'));
     assert.equal(row.free,true);
@@ -51,7 +52,7 @@ test('Free catalog separates keyless endpoints, zero prices and ephemeral worker
     assert.deepEqual(row.architecture.input_modalities,['text']);
   }
   assert.doesNotMatch(JSON.stringify(rows),/private-|paid-possible|chat\/completions|0000000000/);
-  assert.equal(deps.calls.length,6);
+  assert.equal(deps.calls.length,Object.keys(deps.inventories).length);
   for(const [,opts] of deps.calls) {
     assert.equal(opts.method,'GET'); assert.equal(opts.redirect,'error'); assert.deepEqual(opts.headers,{Accept:'application/json'});
   }
@@ -166,7 +167,7 @@ test('Kyrune and Electron Hub probe publicly and send only their own key to the 
   const rows = await list(deps);
   assert.doesNotMatch(JSON.stringify(rows), /secret-/);
   for (const [host, url, inventory] of [['kyrune', kyruneUrl, kyrune], ['electronhub', electronUrl, electron]]) {
-    const models = rows.filter(r => r.provider_id === host);
+    const models = rows.filter(r => r.provider_id === host && !r.standard);
     assert.deepEqual(models.map(r => r.id), inventory.map(r => 'free/' + host + '/' + r.id));
     for (const model of models) {
       assert.deepEqual(model.supported_parameters, ['max_tokens']);
@@ -226,4 +227,25 @@ test('Horde picks up active obliterated models with the same worker checks', asy
   assert.equal(spec.upstream, id);
   deps.inventories['https://oai.aihorde.net/v1/models'] = [{ ...horde, id, x_horde:{workers:0} }];
   await assert.rejects(resolveForRun(spec.id, deps), {code:'MODEL_UNAVAILABLE'});
+});
+
+test('CrowLLM chat accepts final text but drops foreign reasoning metadata and rejects unexpected tools', async () => {
+  const id = 'free/crowllm/' + crow.model_name;
+  let tools = false;
+  const deps = {env:{STUDIO_FREE_CROWLLM_API_KEY:'test-key'}, catalogModelId:id, catalogProvider:'free', fetchImpl:async(url,options)=>{
+    if (options.method === 'GET') return Response.json({data:[crow]});
+    assert.equal(url, 'https://crowllm.com/v1/chat/completions');
+    assert.equal(JSON.parse(options.body).stream,false);
+    const message = {role:'assistant', content:'BLUE', reasoning_details:[{internal:'not-for-chat'}]};
+    if (tools) message.tool_calls = [{id:'x',type:'function',function:{name:'clock',arguments:'{}'}}];
+    return Response.json({choices:[{message,finish_reason:tools?'tool_calls':'stop'}]});
+  }};
+  const models = await provider.catalog(deps);
+  const route = provider.selectRoute({models,routing:{mode:'fixed_free',model_id:id}});
+  const run = () => provider.streamTurn({route,messages:[{role:'user',content:'Reply BLUE'}]},deps);
+  const result = await run();
+  assert.equal(result.assistant.content,'BLUE');
+  assert.doesNotMatch(JSON.stringify(result),/not-for-chat/);
+  tools=true;
+  await assert.rejects(run(), {code:'INVALID_TOOL_CALL'});
 });

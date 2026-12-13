@@ -720,8 +720,8 @@
     // Show distinct, ready options before alternate endpoints for the same model.
     const freeRank = model => {
       if (!modelRunnable(model)) return 5;
-      if (model.provider_id === 'apisfreellm') return 0;
       if (model.free_limit?.startsWith('Alternate endpoint')) return 4;
+      if (model.provider_id === 'apisfreellm' || (model.standard && /groq|kilo/.test(model.provider_id))) return 0;
       if (model.provider_id === 'aihorde') return 3;
       if (model.provider_id?.startsWith('hf')) return 2;
       return 1;
@@ -750,7 +750,7 @@
     item.disabled = locked() || !runnable;
     if (isFreeCatalogId(model.id)) {
       const status = freeModelProblem(model) || model.availability_label || 'Ready';
-      meta.textContent = ['Free', model.provider, status, supportsWork(model) ? 'Tools' : 'Chat only', model.free_limit].filter(Boolean).join(' · ');
+      meta.textContent = ['Free', model.provider, status, supportsWork(model) ? 'Tools' : 'Chat only', model.standard ? 'Standard' : '', model.free_limit].filter(Boolean).join(' · ');
       item.title = model.privacy_notice || status;
     } else if (!runnable) {
       const id = modelCategory(model.id);
@@ -965,7 +965,7 @@
     if (disconnect) cancel.focus(); else key.focus();
   }
 
-  function routingDialog(categoryId = 'all', query = '') {
+  function routingDialog(categoryId = 'all', query = '', freeType = 'all') {
     const content = openDialog('Models', $('model-open'));
     $('dialog').classList.add('st-model-dialog');
     const label = node('label', 'st-search'), search = node('input'); search.type = 'search'; search.placeholder = 'Search models'; search.setAttribute('aria-label', 'Search models'); label.append(search);
@@ -977,19 +977,29 @@
     filter.append(category);
     const refresh = button('Refresh', 'st-text-button', () => void loadModels(true));
     const toolbar = node('div', 'st-model-toolbar'); toolbar.append(filter, refresh);
-    const list = node('div', 'st-model-list'); content.append(label, toolbar, list);
+    const kinds = node('div', 'st-free-kinds');
+    kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', 'Free model type');
+    for (const [value, label] of [['all','All free'],['standard','Standard'],['modified','Modified']]) {
+      const choice = button(label, 'st-text-button', () => { freeType = value; list.scrollTop = 0; results(); });
+      choice.dataset.kind = value;
+      kinds.append(choice);
+    }
+    const list = node('div', 'st-model-list'); content.append(label, toolbar, kinds, list);
     category.value = categoryId; search.value = query;
     let keysOpen = false;
-    const back = () => routingDialog(category.value, search.value);
+    const back = () => routingDialog(category.value, search.value, freeType);
     function results() {
       list.replaceChildren();
       const busy = locked(), term = search.value.trim().toLowerCase();
       list.setAttribute('aria-busy', String(modelsLoading)); category.disabled = busy; search.disabled = busy; refresh.disabled = modelsLoading || busy; refresh.textContent = modelsLoading ? 'Refreshing…' : 'Refresh';
-      const choices = orderedModels().filter(model => (category.value === 'all' || category.value === modelCategory(model.id)) && [model.id, model.name, model.provider, model.free_limit, capabilities(model)].join(' ').toLowerCase().includes(term));
+      kinds.hidden = category.value !== 'free';
+      for (const item of kinds.children) item.setAttribute('aria-pressed', String(item.dataset.kind === freeType));
+      const matchesType = model => kinds.hidden || freeType === 'all' || (model.standard === true) === (freeType === 'standard');
+      const choices = orderedModels().filter(model => matchesType(model) && (category.value === 'all' || category.value === modelCategory(model.id)) && [model.id, model.name, model.provider, model.free_limit, capabilities(model)].join(' ').toLowerCase().includes(term));
       if (category.value === 'free') {
         // Local requests stay in this device's dialog. No listener is
         // contacted until the owner chooses Connect Ollama there.
-        const models = window.PureStudioLocalModels;
+        const models = window.PureStudioLocalModels?.filter(matchesType);
         if (models?.length && window.PureStudioLocal && window.PureStudioOllama) {
           const local = button('On this Mac · ' + models.length + ' builds', 'st-button st-local-open', () => {
             if (locked() || !allowed()) return;

@@ -1,3 +1,7 @@
+.st-body .st-model-dialog .st-free-kinds { display:flex; gap:3px; margin:0 4px; padding:3px; background:var(--st-soft); border-radius:12px; }
+.st-body .st-model-dialog .st-free-kinds[hidden] { display:none; }
+.st-body .st-model-dialog .st-free-kinds .st-text-button { flex:1; padding:5px 3px; font-size:12px; min-height:34px; color:var(--st-muted); border-radius:10px; }
+.st-body .st-model-dialog .st-free-kinds [aria-pressed=true] { color:var(--st-text); background:var(--st-line); font-weight:600; }
 .st-model-dialog .st-free-summary { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px; padding:6px 8px; color:var(--st-muted); font-size:12px; }
 .st-body .st-model-dialog .st-free-summary .st-text-button { min-height:36px; padding:6px 10px; color:var(--st-text); font-size:12px; }
 .st-body .st-model-dialog .st-free-providers[hidden] { display:none; }

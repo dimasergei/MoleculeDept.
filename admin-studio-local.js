@@ -6,7 +6,7 @@
   const host = 'OLLAMA_HOST=127.0.0.1:11435';
   const serve = 'OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS=https://getpurelabs.com ' + host + ' ollama serve';
   const size = bytes => bytes < 1e9 ? Math.ceil(bytes / 1e6) + ' MB' : (bytes / 1e9).toFixed(2) + ' GB';
-  const suggested = m => /qwen3\.5-abliterated:4b$/i.test(m.id);
+  const suggested = m => /qwen3\.5-abliterated:4b$/i.test(m.id) || m.id === 'qwen3:4b-instruct';
   function valid(m) {
     // A model ID is also copied into a Terminal command. Allow only literal,
     // explicitly tagged local names and the corresponding registry page.
@@ -110,12 +110,12 @@
       sort.value = order; tools.append(search, sort);
       const count = node('p', 'st-local-hint'), list = node('div', 'st-model-list');
       count.setAttribute('role', 'status');
-      page.append(node('p', 'st-local-hint', 'Use Ollama to chat on this Mac. Pick a model for setup, or connect to check installed versions.'), tools, count, list);
+      page.append(node('p', 'st-local-hint', 'After setup, chat runs offline while Ollama is running. Pick a build to see the steps or connect to check installed versions.'), tools, count, list);
       const results = () => {
         query = search.value; order = sort.value;
         const terms = query.trim().toLowerCase().split(/\s+/);
         const matches = rows.filter(m => terms.every(t => (m.name + ' ' + m.id).toLowerCase().includes(t)));
-        const score = m => ready(m) ? 2 : suggested(m) ? 1 : 0;
+        const score = m => ready(m) ? 3 : suggested(m) ? (m.standard ? 1 : 2) : 0;
         matches.sort((a,b) => (order === 'suggested' ? score(b) - score(a) : 0) ||
           (order === 'name' ? 0 : a.bytes - b.bytes) || a.name.localeCompare(b.name));
         count.textContent = matches.length ? matches.length + (matches.length === 1 ? ' build' : ' builds') + ' · Download sizes' : 'No matching local models.';
@@ -128,7 +128,7 @@
           }, 'st-model-option');
           const heading = node('span', 'st-local-line');
           heading.append(node('strong', '', m.name), node('span', 'st-local-size', size(m.bytes)));
-          const label = ready(m) ? 'Ready' : installed?.has(m.id.toLowerCase()) ? 'Version differs' : suggested(m) ? 'Suggested' : '';
+          const label = [m.standard ? 'Standard' : '', ready(m) ? 'Ready' : installed?.has(m.id.toLowerCase()) ? 'Version differs' : suggested(m) ? 'Suggested' : ''].filter(Boolean).join(' · ');
           option.append(heading, node('code', 'st-model-id', m.id));
           if (label) option.append(node('span', 'st-provider-chip', label));
           return option;
