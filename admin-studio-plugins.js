@@ -1,8 +1,8 @@
 (() => {
   'use strict';
   const modules = window.PureStudioModules = window.PureStudioModules || {};
-  // Public metadata only. Each row is [name, purpose, provider guide, suggested MCP URL].
-  // A blank address requires the user's own compatible bridge or instance.
+  // Public metadata only. Optional setup details describe the connection path,
+  // never credentials or a live account state.
   const groups = [
     ["Coding, DevOps & Web Infrastructure", [
       ["GitHub", "Review code, issues and pull requests", "https://github.com/github/github-mcp-server", "https://api.githubcopilot.com/mcp/"],
@@ -25,6 +25,9 @@
       ["Docker Hub", "Find container images, tags and repository details", "https://docs.docker.com/docker-hub/mcp-server/", ""],
       ["npm / PyPI Search", "Find JavaScript and Python packages and compare versions", "https://docs.npmjs.com/cli/v12/commands/npm-search/", ""],
       ["TinyFish", "Search websites, extract data and automate browser tasks", "https://github.com/tinyfish-io/tinyfish-mcp-server", "https://agent.tinyfish.ai/mcp"],
+      ["OpenHands", "Review and manage software agent sessions", "https://docs.openhands.dev/api-reference/list-agents", "", {setup_kind:'provider_support', setup_note:'OpenHands needs a Studio API adapter or a compatible HTTPS MCP bridge.'}],
+      ["Stagehand", "Test browser flows through the Browserbase MCP server", "https://github.com/browserbase/stagehand/blob/main/packages/docs/v3/integrations/mcp/setup.mdx", "https://mcp.browserbase.com/mcp", {auth_type:'bearer', required_credentials:['Browserbase API key'], shares_connection_with:'browserbase-playwright-mcp', setup_note:'Use the same Browserbase connection for Stagehand. Browser sessions may consume provider credits.'}],
+      ["Daytona", "Inspect development sandbox setup and usage", "https://www.daytona.io/docs/mcp/", "", {setup_kind:'custom_mcp', required_credentials:['Daytona authorization'], setup_note:'The provider offers a CLI-based MCP server. Studio needs a compatible HTTPS bridge.'}],
     ]],
     ["SEO, GEO/AEO & Growth Marketing", [
       ["Ahrefs", "Research backlinks, keyword difficulty and competitor rankings", "https://docs.ahrefs.com/en/mcp/docs/introduction", "https://api.ahrefs.com/mcp/mcp"],
@@ -45,6 +48,8 @@
       ["HubSpot", "Find contacts, track deals and review CRM activity", "https://developers.hubspot.com/ai-tools/mcp", "https://mcp.hubspot.com"],
       ["Mailchimp", "Review email campaigns, audience segments and engagement", "https://mailchimp.com/developer/mcp/guides/connect/", "https://mcp.mailchimp.com/mcp"],
       ["ActiveCampaign", "Review contacts, email campaigns and automations", "https://help.activecampaign.com/hc/en-us/articles/32469446973468-Connect-the-ActiveCampaign-MCP-Server-to-any-AI-tool", "https://mcp.app-us1.com/http"],
+      ["BabyLoveGrowth", "Retrieve published articles for a blog or CMS", "https://www.babylovegrowth.ai/docs/integrations/api", "https://api.babylovegrowth.ai/api/integrations/v1/articles", {native_provider:'babylovegrowth', auth_type:'bearer', cost_kind:'free', required_credentials:['BabyLoveGrowth publishing API key'], setup_note:'Generate a publishing key in Settings → Connect your website → API.'}],
+      ["Holo AI", "Prepare branded ads, email and social content", "https://tryholo.ai/", "", {setup_kind:'provider_support', setup_note:'No documented compatible provider connection is configured in Studio.'}],
     ]],
     ["E-Commerce, Inventory & Payments", [
       ["Shopify", "Search products and variants in a single Shopify store", "https://shopify.dev/docs/agents/catalog/storefront-catalog", ""],
@@ -53,7 +58,7 @@
       ["Klaviyo", "Review email campaigns, customer segments and flows", "https://developers.klaviyo.com/en/docs/connect_to_the_klaviyo_mcp_server", "https://mcp.klaviyo.com/mcp"],
       ["Shippo", "Compare carrier rates, create labels and track shipments", "https://github.com/goshippo/ai", "https://mcp.shippo.com"],
       ["EasyPost", "Check shipping rates, verify addresses and track parcels", "https://docs.easypost.com/guides/mcp-guide", "https://app-api.easypost.com/mcp"],
-      ["Printful", "Check print-on-demand products and fulfillment status", "https://developers.printful.com/docs/", ""],
+      ["Printful", "List stores available to a Printful private token", "https://developers.printful.com/docs/", "https://api.printful.com/stores", {native_provider:'printful', auth_type:'bearer', cost_kind:'free', required_credentials:['Printful private token'], setup_note:'Create a private token with read access to your Printful stores.'}],
       ["Printify", "Check print orders, update prices and publish products", "https://help.printify.com/hc/en-us/articles/51429937093777-What-is-Printify-MCP-and-how-do-I-use-it-with-my-AI-assistant", "https://mcp.printify.com/mcp"],
       ["Gorgias", "Review customer support tickets and order questions", "https://docs.gorgias.com/en-US/connect-your-ai-assistant-to-the-gorgias-mcp-6310546", "https://mcp.gorgias.com/mcp"],
       ["Zendesk", "Search support tickets and help center articles", "https://support.zendesk.com/hc/en-us/articles/11400026079130-Connecting-external-AI-agents-to-the-Zendesk-MCP-server-or-Zendesk-AI-agents-EAP", ""],
@@ -105,7 +110,8 @@
       ["Reddit Search / Insights", "Find public discussions and track community trends", "https://support.reddithelp.com/hc/en-us/articles/16160319875092-Reddit-Data-API-Wiki", ""],
       ["Discord", "Follow channel discussions and share team updates", "https://docs.discord.com/developers/quick-start/getting-started", ""],
       ["Telegram", "Send bot updates and manage chat notifications", "https://core.telegram.org/bots/api", ""],
-      ["ManyChat", "Manage contacts and automate messaging workflows", "https://help.manychat.com/en/articles/17742089-how-to-generate-a-token-for-the-manychat-api-and-where-to-get-parameters", ""],
+      ["ManyChat", "Read connected account metadata", "https://api.manychat.com/swagger", "https://api.manychat.com/fb/page/getInfo", {native_provider:'manychat', auth_type:'bearer', cost_kind:'free', required_credentials:['ManyChat account API token'], setup_note:'Generate an API token from your account settings. API access may require a Pro plan.'}],
+      ["RipDrip DM", "Review AI-assisted direct-message workflows", "https://dm.ripdrip.ai/", "", {setup_kind:'provider_support', setup_note:'No documented compatible provider connection is configured in Studio.'}],
     ]],
     ["Deep Research, Data & Competitive Intel", [
       ["Consensus", "Search academic studies and compare research findings", "https://docs.consensus.app/docs/mcp", "https://mcp.consensus.app/mcp"],
@@ -154,12 +160,29 @@
       ["Browserbase / Playwright MCP", "Automate website interactions in a cloud browser", "https://github.com/browserbase/stagehand/blob/main/packages/docs/v3/integrations/mcp/setup.mdx", "https://mcp.browserbase.com/mcp"],
       ["Pinecone / Qdrant", "Index embeddings and search for similar records", "https://github.com/pinecone-io/pinecone-mcp", ""],
       ["Memory / Knowledge Graph MCP", "Store and retrieve facts and relationships across chats", "https://github.com/modelcontextprotocol/servers/blob/main/src/memory/README.md", ""],
+      ["Trigger.dev", "Inspect background tasks, deployments and run history", "https://trigger.dev/changelog/remote-mcp", "https://mcp.trigger.dev/mcp", {auth_type:'oauth', required_credentials:['Trigger.dev workspace authorization'], setup_note:'Select the project and limit the grant to the required task permissions.'}],
+      ["Inngest", "Inspect event-driven functions, run history and traces", "https://www.inngest.com/docs/ai-dev-tools/mcp", "https://api.inngest.com/mcp", {auth_type:'oauth', required_credentials:['Inngest Cloud authorization'], setup_note:'Inngest Cloud also supports a bearer API key. Start with read-only permissions.'}],
+      ["E2B", "Connect to MCP tools exposed by a configured E2B sandbox", "https://e2b.dev/integrations/mcp", "", {setup_kind:'custom_mcp', required_credentials:['Sandbox gateway URL and credential'], setup_note:'Set up an authenticated HTTPS gateway in your sandbox before connecting. Studio does not provision the sandbox.'}],
+      ["Letta", "Inspect persistent agents and their saved memory", "https://docs.letta.com/platform/hosted-mcp", "https://api.letta.com/mcp", {auth_type:'bearer', required_credentials:['Letta project API key'], setup_note:'Start with read-only access. Running a Letta agent can consume provider credits.'}],
+      ["Mem0", "Search persistent memory through a configured OpenMemory server", "https://mem0.ai/library/coding-agents/how-to-make-your-clients-more-context-aware-with-openmemory-mcp", "", {setup_kind:'custom_mcp', required_credentials:['OpenMemory HTTPS MCP endpoint'], setup_note:'Use your authenticated, HTTPS-accessible OpenMemory server.'}],
+      ["Cognee", "Search an existing knowledge graph and retrieve context", "https://github.com/topoteretes/cognee/blob/main/cognee-mcp/README.md", "", {setup_kind:'custom_mcp', required_credentials:['Cognee HTTPS MCP endpoint'], setup_note:'Deploy the Cognee MCP server in your chosen mode with authenticated HTTPS access.'}],
+      ["Mastra", "Discover tools on a deployed Mastra workspace", "https://mastra.ai/docs/server/mcp", "", {setup_kind:'custom_mcp', auth_type:'bearer', required_credentials:['Mastra HTTPS MCP endpoint', 'Deployment access token'], setup_note:'Use your deployed Mastra application’s built-in MCP endpoint with server-side access controls.'}],
     ]],
     ["Meta-Prompting, Eval & AI Ops", [
       ["@plugin-creator (OpenAI)", "Build plugin packages with skills and tools", "https://developers.openai.com/plugins/build/plugins", ""],
       ["Prompt Optimizer / DSPy", "Improve prompts against examples and evaluation metrics", "https://dspy.ai/current/api/optimizers/", ""],
       ["LangSmith / Helicone", "Review model traces, usage, costs and response times", "https://docs.helicone.ai/integrations/tools/mcp", ""],
       ["OpenRouter / Model Compare", "Compare model pricing, capabilities and performance", "https://openrouter.ai/mcp", "https://mcp.openrouter.ai/mcp"],
+      ["OpenRouter API Key", "Read the current API key’s usage and limits", "https://openrouter.ai/docs/api/api-reference/api-keys/get-current-key", "https://openrouter.ai/api/v1/key", {native_provider:'openrouter-usage', auth_type:'bearer', cost_kind:'free', required_credentials:['OpenRouter API key'], setup_note:'This read-only connection checks key usage and limits.'}],
+      ["Braintrust", "List evaluation and observability projects", "https://docs.braintrust.dev/api-reference/projects/list-projects", "https://api.braintrust.dev/v1/project", {native_provider:'braintrust', auth_type:'bearer', cost_kind:'free', required_credentials:['Braintrust API key'], setup_note:'Use a key with read access to the projects you want to inspect.'}],
+      ["Langfuse", "Inspect project prompts, evaluations and model traces", "https://langfuse.com/docs/api-and-data-platform/features/mcp-server", "https://us.cloud.langfuse.com/api/public/mcp", {auth_type:'bearer', required_credentials:['Langfuse project secret key'], setup_note:'Use the MCP URL for your Langfuse project’s region or self-hosted deployment.'}],
+      ["Arize Phoenix", "Query traces and evaluate AI application performance", "https://arize.com/blog/phoenix-mcp-sql-code-mode/", "", {setup_kind:'custom_mcp', auth_type:'bearer', required_credentials:['Phoenix HTTPS MCP endpoint', 'Phoenix API key'], setup_note:'Copy the MCP URL from your Phoenix deployment and use a scoped key.'}],
+      ["LiteLLM", "Discover tools published by a LiteLLM gateway", "https://docs.litellm.ai/docs/proxy/client_setup/overview", "", {setup_kind:'custom_mcp', auth_type:'bearer', required_credentials:['LiteLLM HTTPS MCP endpoint', 'LiteLLM virtual key'], setup_note:'Connect to your gateway’s MCP endpoint using a key restricted to the intended tools.'}],
+      ["Portkey", "Access tools exposed by your Portkey MCP gateway", "https://portkey.ai/blog/introducing-the-mcp-gateway/", "", {setup_kind:'custom_mcp', required_credentials:['Portkey HTTPS MCP gateway endpoint', 'Gateway authorization'], setup_note:'Use the endpoint and credentials for your organization’s configured MCP gateway.'}],
+      ["Modal", "Inspect workspace environments and find compute documentation", "https://modal.com/docs/guide/mcp", "https://mcp.modal.com/mcp", {auth_type:'oauth', cost_kind:'paid', required_credentials:['Modal workspace authorization'], setup_note:'Choose the relevant Modal environment. Launching compute can incur usage charges.'}],
+      ["Fireworks AI", "List Fireworks accounts and model metadata", "https://docs.fireworks.ai/api-reference/list-accounts", "https://api.fireworks.ai/v1/accounts", {native_provider:'fireworks-ai', auth_type:'bearer', cost_kind:'free', required_credentials:['Fireworks AI API key'], setup_note:'The Studio adapter reads account and model metadata.'}],
+      ["Groq", "List available models and their metadata", "https://console.groq.com/docs/models", "https://api.groq.com/openai/v1/models", {native_provider:'groq', auth_type:'bearer', cost_kind:'free', required_credentials:['Groq API key'], setup_note:'The Studio adapter reads model metadata.'}],
+      ["Cerebras", "List available inference models", "https://inference-docs.cerebras.ai/api-reference/models/list-models", "https://api.cerebras.ai/v1/models", {native_provider:'cerebras', auth_type:'bearer', cost_kind:'free', required_credentials:['Cerebras API key'], setup_note:'The Studio adapter reads model metadata.'}],
     ]],
     ["Legal, Compliance & Security", [
       ["DocuSign", "Review agreements and track signature requests", "https://developers.docusign.com/platform/mcp-server/authentication-scopes", "https://mcp.docusign.com/mcp"],
@@ -171,6 +194,8 @@
     ["Local/Canadian Business, Tax & Logistics", [
       ["CRA My Business / GST-HST Lookup", "Confirm GST/HST registration in the CRA registry", "https://www.canada.ca/en/revenue-agency/services/e-services/digital-services-businesses/confirming-a-gst-hst-account-number.html", ""],
       ["Canada Post", "Track parcels and manage Canadian shipments", "https://developer-developpeur.canadapost-postescanada.ca/devportal-portaildesdeveloppeurs/ship-parcels", ""],
+      ["Chit Chats", "Look up Canadian and cross-border shipment details", "https://chitchats.com/docs/api/v1", "", {native_provider:'chit-chats', auth_type:'bearer', cost_kind:'free', required_credentials:['Chit Chats client ID', 'Chit Chats API access token'], setup_note:'Find your client ID and API access token in Settings → Developer → API Access Tokens.'}],
+      ["Stallion Express", "Look up shipments and existing shipment rates", "https://docs.stallion.ca/", "https://ship.stallion.ca/api/v5/", {native_provider:'stallion-express', auth_type:'bearer', cost_kind:'free', required_credentials:['Stallion Express API token'], scopes:['shipments:read', 'rates:read (optional)'], setup_note:'Create a token under Settings → Integrations → API with shipments:read. Add rates:read for quotes on existing shipments.'}],
       ["Wise", "Review balances and transfer activity with read-only access", "https://docs.wise.com/mcp/wise-mcp", "https://mcp.wise.com/mcp"],
       ["Wave", "Review invoices and connect bookkeeping workflows", "https://developer.waveapps.com/hc/en-us", ""],
     ]],
@@ -183,28 +208,55 @@
       ["Calendly", "Check availability and review scheduled meetings", "https://developer.calendly.com/docs/mcp/calendly-mcp-server", "https://mcp.calendly.com"],
     ]],
   ];
-  const catalog = groups.flatMap(([category, entries]) => entries.map(([name, purpose, guide, endpoint]) => ({
+  const catalog = groups.flatMap(([category, entries]) => entries.map(([name, purpose, guide, endpoint, setup = {}]) => ({
     id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-    category, name, purpose, guide, endpoint
+    category, name, purpose, guide, endpoint,
+    setup_kind: setup.native_provider ? 'native' : endpoint ? 'remote_mcp' : 'custom_mcp',
+    ...setup
   })));
   const preset = plugin => ({
-    name: plugin.name, endpoint: plugin.endpoint, guide: plugin.guide,
-    auth_type: ['github','browserbase-playwright-mcp'].includes(plugin.id) ? 'bearer' : 'oauth',
-    cost_kind: ['gmail','stripe'].includes(plugin.id) ? 'free' : 'unknown',
-    allow_writes: ['gmail','stripe','github','vercel'].includes(plugin.id)
+    name: plugin.name, endpoint: plugin.endpoint, guide: plugin.guide, native_provider: plugin.native_provider, setup_note: plugin.setup_note,
+    auth_type: plugin.auth_type || (plugin.native_provider || ['github','browserbase-playwright-mcp'].includes(plugin.id) ? 'bearer' : 'oauth'),
+    cost_kind: plugin.cost_kind || (plugin.native_provider || ['gmail','stripe'].includes(plugin.id) ? 'free' : 'unknown'),
+    allow_writes: false
   });
+
+  const endpointKey = value => {
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password ? url.origin + url.pathname.replace(/\/+$/, '') + url.search : '';
+    } catch { return ''; }
+  };
+  const normalizeName = value => String(value || '').trim().toLowerCase();
+  const byEndpoint = new Map();
+  for (const plugin of catalog) {
+    if (plugin.shares_connection_with) continue;
+    const key = endpointKey(plugin.endpoint);
+    if (key) byEndpoint.set(key, byEndpoint.has(key) ? null : plugin.id);
+  }
+  function matchConnection(account) {
+    if (account.provider_id) return catalog.find(plugin => plugin.native_provider === account.provider_id || plugin.id === account.provider_id)?.id;
+    const key = endpointKey(account.endpoint);
+    const named = catalog.find(plugin => normalizeName(plugin.name) === normalizeName(account.name));
+    if (named && (!named.endpoint || endpointKey(named.endpoint) === key)) return named.shares_connection_with || named.id;
+    return byEndpoint.get(key);
+  }
 
   // Adding is a private workspace preference. Only explicit form submission in
   // the separate setup step can create a connection or start authorization.
-  function mount({root, node, button, edit, selected, change, resetScroll}) {
+  function mount({root, node, button, edit, selected, change, resetScroll, connectedAccounts, renderAccount, focusAccount, guideLink}) {
     const actions = node('div','st-resource-actions st-plugin-actions');
     const browse = button('Browse plugins','st-button st-primary', () => show(true));
     const custom = button('Add MCP connection','st-text-button', () => edit());
     actions.append(browse, custom);
     const saved = node('div','st-plugin-saved'), directory = node('div','st-plugin-directory');
-    const filters = node('div','st-plugin-filters'), search = node('input'), category = node('select');
+    const filters = node('div','st-plugin-filters'), search = node('input'), category = node('select'), status = node('select');
     search.type = 'search'; search.placeholder = 'Search ' + catalog.length + ' plugins'; search.setAttribute('aria-label','Search plugins');
     category.setAttribute('aria-label','Plugin category');
+    status.setAttribute('aria-label','Plugin status');
+    for (const [value, label] of [['all','All statuses'], ['installed','Installed'], ['connected','Connected'], ['disconnected','Not connected'], ['attention','Needs attention']]) {
+      const option = node('option',null,label); option.value = value; status.append(option);
+    }
     for (const text of ['All categories', ...groups.map(([title]) => title)]) {
       const option = node('option',null,text); option.value = text === 'All categories' ? '' : text; category.append(option);
     }
@@ -214,65 +266,119 @@
       const offset = limit; limit += 20; render(); list.children[offset]?.querySelector('button')?.focus();
     });
     const back = button('My plugins','st-text-button', () => show(false));
-    filters.append(search, category);
-    directory.append(back, filters, node('p','st-form-help','Add a plugin to save it. Set up access separately when you’re ready.'), count, list, more);
+    const summary = node('div','st-plugin-summary'), bulk = button('Add matching plugins','st-text-button', async () => {
+      if (pending || !matchingUninstalled.length) return;
+      pending = true; bulk.disabled = true;
+      try { if (await change(matchingUninstalled, true) && root.isConnected) render(); }
+      finally { pending = false; bulk.disabled = false; if (bulk.hidden && root.isConnected) search.focus({preventScroll:true}); }
+    });
+    summary.append(count, bulk);
+    filters.append(search, category, status);
+    directory.append(back, filters, node('p','st-form-help','Add plugins to save them. Connect each account separately.'), summary, list, more);
     root.prepend(actions, saved, directory);
     const other = [...root.children].filter(child => child !== directory);
-    let limit = 20, pending = false;
+    let limit = 20, savedLimit = 20, pending = false, matchingUninstalled = [];
+    const moreSaved = button('Show more saved plugins','st-text-button', () => {
+      const offset = savedLimit; savedLimit += 20; render(); saved.children[offset]?.querySelector('button')?.focus();
+    });
     function show(open) {
       for (const child of other) child.hidden = open;
       directory.hidden = !open;
       render(); resetScroll();
       (open ? search : browse).focus({preventScroll:true});
     }
-    function row(plugin, added) {
+    function row(plugin, added, accounts, accountsKnown) {
       const item = node('div','st-plugin-item');
       item.dataset.plugin = plugin.id; item.setAttribute('role','group'); item.setAttribute('aria-label',plugin.name);
-      const text = node('div','st-plugin-copy'), name = node('strong',null,plugin.name);
-      const badge = node('span','st-plugin-kind',plugin.endpoint ? 'Preset' : 'Custom MCP');
-      text.append(name, badge, node('p',null,plugin.purpose));
-      const actions = node('div','st-plugin-controls');
-      if (added) {
-        const setup = button('Set up','st-button', () => edit(preset(plugin)));
-        setup.setAttribute('aria-label','Set up ' + plugin.name); actions.append(setup);
+      const text = node('div','st-plugin-copy'), heading = node('div','st-service-identity');
+      const icon = modules.apps?.icon(plugin.id) || node('span','st-plugin-monogram',plugin.name.split(/\s+/).slice(0,2).map(word => word.at(0)).join('').toUpperCase());
+      icon.setAttribute('aria-hidden','true'); heading.append(icon, node('strong',null,plugin.name));
+      const meta = node('div','st-plugin-meta');
+      const connectedCount = accounts.filter(account => account.state === 'connected').length;
+      const setup = plugin.native_provider ? 'Built-in adapter' : plugin.endpoint ? 'MCP preset' : accounts.length ? 'Custom MCP' : plugin.setup_kind === 'provider_support' ? 'Provider setup required' : 'Custom MCP setup required';
+      meta.append(node('span',null,plugin.category), node('span',null,added || accounts.length ? 'Installed' : 'Available'), node('span',null,setup));
+      if (accountsKnown) {
+        meta.append(node('span',null,connectedCount ? connectedCount === 1 ? 'Connected' : `${connectedCount} connected` : 'Not connected'));
+        if (accounts.some(needsAttention)) meta.append(node('span',null,'Needs attention'));
       }
-      const label = added ? 'Remove' : 'Add';
-      const toggle = button(label,added ? 'st-text-button' : 'st-button', async () => {
-        if (pending) return;
-        pending = true; toggle.disabled = true;
-        try {
-          const success = await change(plugin.id, !added);
-          if (!root.isConnected) return;
-          if (!success) { toggle.disabled = false; toggle.focus(); return; }
-          const next = item.nextElementSibling || item.previousElementSibling;
-          if (added && directory.hidden) {
-            item.remove(); saved.hidden = !saved.children.length;
-            (next?.querySelector('button') || browse).focus();
-          } else {
-            const updated = row(plugin,!added);
-            item.replaceWith(updated); updated.querySelector('button').focus({preventScroll:true});
-          }
-        } finally { pending = false; }
-      });
-      toggle.setAttribute('aria-label', label + ' ' + plugin.name);
-      actions.append(toggle); item.append(text, actions); return item;
+      text.append(heading, node('p',null,plugin.purpose), meta);
+      const actions = node('div','st-plugin-controls');
+      const configure = !accounts.length && accountsKnown && button('Set up','st-button', () => edit(preset(catalog.find(entry => entry.id === plugin.shares_connection_with) || plugin)));
+      if (configure) configure.setAttribute('aria-label','Set up ' + plugin.name);
+      if (accounts.length && directory.hidden) {
+        actions.append(button('Manage connection','st-button', () => focusAccount(accounts[0].id)));
+      } else if (added && configure) actions.append(configure);
+      if (directory.hidden || !accounts.length || added) {
+        const label = added ? 'Remove' : 'Add';
+        const toggle = button(label,added ? 'st-text-button' : 'st-button', async () => {
+          if (pending) return;
+          pending = true; toggle.disabled = true;
+          try {
+            const success = await change([plugin.id], !added);
+            if (!root.isConnected) return;
+            if (!success) { toggle.disabled = false; toggle.focus(); return; }
+            const order = [plugin.id, item.nextElementSibling?.dataset.plugin, item.previousElementSibling?.dataset.plugin];
+            render();
+            const panel = directory.hidden ? saved : list;
+            const next = order.map(id => [...panel.children].find(child => child.dataset.plugin === id)).find(Boolean);
+            (next?.querySelector('button') || (directory.hidden ? browse : search)).focus({preventScroll:true});
+          } finally { pending = false; }
+        });
+        toggle.setAttribute('aria-label', label + ' ' + plugin.name);
+        if (added && accounts.length) toggle.title = 'Remove the saved shortcut. The account remains connected.';
+        actions.append(toggle);
+      }
+      if (!added && configure) actions.append(configure);
+      if (plugin.setup_kind === 'provider_support' && !accounts.length) actions.append(guideLink('Provider guide', plugin.guide));
+      item.append(text, actions);
+      if (!directory.hidden && accounts.length) {
+        const connections = node('div','st-plugin-accounts');
+        connections.append(...accounts.map(renderAccount)); item.append(connections);
+      }
+      return item;
     }
+    const needsAttention = account => account.state !== 'connected' || account.authorization_pending || account.cost_kind !== 'free';
     function render() {
       const ids = new Set(selected());
+      const accounts = connectedAccounts(), accountsByPlugin = new Map();
+      for (const account of accounts || []) {
+        const id = matchConnection(account);
+        if (!id) continue;
+        if (!accountsByPlugin.has(id)) accountsByPlugin.set(id,[]);
+        accountsByPlugin.get(id).push(account);
+      }
+      for (const plugin of catalog) {
+        if (accountsByPlugin.has(plugin.shares_connection_with)) accountsByPlugin.set(plugin.id,accountsByPlugin.get(plugin.shares_connection_with));
+      }
       if (directory.hidden) {
         const plugins = catalog.filter(plugin => ids.has(plugin.id));
         saved.hidden = !plugins.length;
-        saved.replaceChildren(...plugins.map(plugin => row(plugin,true)));
+        saved.replaceChildren(...plugins.slice(0,savedLimit).map(plugin => row(plugin,true,accountsByPlugin.get(plugin.id) || [],!!accounts)));
+        if (plugins.length > savedLimit) saved.append(moreSaved);
         return;
       }
       const terms = search.value.toLowerCase().trim().split(/\s+/);
-      const results = catalog.filter(p => (!category.value || category.value === p.category) &&
-        terms.every(word => (p.name + ' ' + p.purpose + ' ' + p.category).toLowerCase().includes(word)));
+      const results = catalog.filter(plugin => {
+        if (category.value && category.value !== plugin.category) return false;
+        if (!terms.every(word => `${plugin.name} ${plugin.purpose} ${plugin.category}`.toLowerCase().includes(word))) return false;
+        const linked = accountsByPlugin.get(plugin.id) || [];
+        const hasConnection = linked.some(account => account.state === 'connected');
+        switch (status.value) {
+          case 'installed': return ids.has(plugin.id) || linked.length > 0;
+          case 'connected': return hasConnection;
+          case 'disconnected': return Boolean(accounts) && !hasConnection;
+          case 'attention': return linked.some(needsAttention) || (!linked.length && plugin.setup_kind === 'provider_support');
+          default: return true;
+        }
+      });
       count.textContent = results.length === 1 ? '1 plugin' : results.length + ' plugins';
       more.hidden = results.length <= limit;
-      list.replaceChildren(...results.slice(0,limit).map(p => row(p,ids.has(p.id))));
+      const shown = results.slice(0,limit);
+      matchingUninstalled = results.filter(plugin => !ids.has(plugin.id) && !accountsByPlugin.has(plugin.id)).map(plugin => plugin.id);
+      bulk.hidden = !matchingUninstalled.length;
+      list.replaceChildren(...shown.map(plugin => row(plugin,ids.has(plugin.id),accountsByPlugin.get(plugin.id) || [],!!accounts)));
     }
-    search.oninput = category.onchange = () => { limit = 20; render(); };
+    search.oninput = category.onchange = status.onchange = () => { limit = 20; render(); };
     directory.hidden = true; render();
     return render;
   }

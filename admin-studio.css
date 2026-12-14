@@ -1161,22 +1161,28 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
   .st-body .st-workspace-tabs button { padding-inline:4px; font-size:12px; }
 }
 /* Plugin catalogue uses the same workspace dialog and keyboard order. */
-.st-body #st-workspace-panel > [hidden], .st-body .st-plugin-directory [hidden] { display:none!important; }
+.st-body #st-workspace-panel > [hidden], .st-body .st-plugin-directory [hidden], .st-body .st-connection-oauth [hidden] { display:none!important; }
 .st-body #st-workspace-panel .st-plugin-actions { justify-content:flex-start; flex-wrap:wrap; gap:8px; margin:0 0 12px; }
 .st-body .st-plugin-directory { display:grid; gap:9px; min-width:0; }
 .st-body .st-plugin-directory > button { justify-self:start; }
-.st-body .st-plugin-filters { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,42%); gap:8px; }
+.st-body .st-plugin-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.st-body .st-plugin-filters input { grid-column:1/-1; }
 .st-body #st-workspace-panel .st-plugin-filters :is(input,select) { width:100%; padding-inline:10px; text-overflow:ellipsis; color:var(--st-text); border-radius:10px; background:var(--st-soft); }
 .st-body .st-plugin-filters select { padding-inline-end:24px!important; }
 .st-body .st-plugin-directory .st-form-help, .st-body .st-plugin-copy p { margin:0; font-size:13px; color:var(--st-muted); line-height:1.45; }
-.st-body .st-plugin-item { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 0; border-bottom:1px solid var(--st-line); }
+.st-body .st-plugin-summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px; }
+.st-body .st-plugin-item { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px 12px; padding:12px 0; border-bottom:1px solid var(--st-line); }
 .st-body .st-plugin-copy { min-width:0; overflow-wrap:anywhere; font-size:14px; line-height:1.5; }
+.st-body .st-plugin-copy .st-service-identity { display:flex; align-items:center; }
+.st-body .st-plugin-monogram { display:grid; place-items:center; flex:none; width:22px; height:22px; border-radius:7px; background:var(--st-soft); color:var(--st-muted); font-size:10px; font-weight:650; }
 .st-body .st-plugin-copy strong { font-weight:550; }
 .st-body .st-plugin-copy p { margin-top:3px; }
-.st-body .st-plugin-kind { color:var(--st-muted); margin-left:8px; font-size:12px; white-space:nowrap; }
-.st-body .st-plugin-controls { display:flex; gap:4px; flex:none; }
+.st-body .st-plugin-meta { display:flex; flex-wrap:wrap; gap:2px 8px; margin-top:4px; color:var(--st-muted); font-size:12px; }
+.st-body .st-plugin-controls { display:flex; flex-wrap:wrap; gap:4px; }
+.st-body .st-plugin-accounts { grid-column:1/-1; display:grid; gap:4px; padding-left:10px; border-left:1px solid var(--st-line); }
+.st-body #st-workspace-panel .st-plugin-accounts .st-connection-card { padding:8px 0; }
+.st-body .st-plugin-tool-ids { max-height:180px; overflow:auto; padding-inline-start:24px; font-size:13px; overflow-wrap:anywhere; }
 .st-body .st-plugin-saved { margin-bottom:16px; }
 @media(max-width:540px) {
-  .st-body .st-plugin-filters { grid-template-columns:minmax(0,1fr); }
-  .st-body .st-plugin-item:has(.st-plugin-controls button + button) { align-items:flex-start; flex-direction:column; gap:6px; }
+  .st-body .st-plugin-item:has(.st-plugin-controls :is(button,a) + :is(button,a)) { grid-template-columns:minmax(0,1fr); }
 }

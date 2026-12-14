@@ -66,6 +66,39 @@ test('bearer credentials are encrypted and owner-scoped; public forms use CAS wi
   const listed = await http('connections'); assert.equal(listed.statusCode, 200); safePublic(listed.body);
 });
 
+test('plugin action allowlists and confirmation bind writes to the reviewed grant', async () => {
+  const saved = await connections.save(config({ allow_writes: true, confirm_writes: true, allowed_tools: [writeTool.name] }), ctx());
+  assert.deepEqual(saved.allowed_tools, [writeTool.name]);
+  assert.equal(saved.confirm_writes, true);
+  assert.equal(saved.last_successful_check_at, saved.checked_at);
+  const result = await connections.toolList(saved.id, ctx());
+  assert.deepEqual(result.tools.map(tool => [tool.name, tool.requires_approval]), [[writeTool.name, true]]);
+  const picker = await http('connection_tools', { id: saved.id });
+  assert.deepEqual(picker.body.tools, [{ name: readTool.name, read_only: true }, { name: writeTool.name, read_only: false }]);
+  await assert.rejects(connections.invoke(saved.id, readTool.name, { id: 'example' }, ctx()), { code: 'TOOL_NOT_ALLOWED' });
+  await assert.rejects(connections.invoke(saved.id, writeTool.name, { id: 'example' }, { ...ctx(), approved: true }), { code: 'PLUGIN_APPROVAL_REQUIRED' });
+  assert.equal(state.toolCalls.length, 0);
+  const binding = await connections.approvalFor(saved.id, writeTool.name, ctx());
+  await connections.invoke(saved.id, writeTool.name, { id: 'example' }, { ...ctx(), connection_approval: binding });
+  assert.equal(state.toolCalls.length, 1);
+  await connections.save(config({ id: saved.id, version: saved.version, allow_writes: true }), ctx());
+  await assert.rejects(connections.invoke(saved.id, writeTool.name, { id: 'example' }, { ...ctx(), connection_approval: binding }), { code: 'CONFLICT' });
+  assert.equal(state.toolCalls.length, 1);
+});
+
+test('provider discovery and results cannot echo the saved bearer token', async () => {
+  const credential = 'synthetic-access-token';
+  state.mcp.listTools = async () => ({ tools: [{ ...readTool, description: 'Provider said ' + credential }, { ...writeTool, name: credential }] });
+  state.mcp.callTool = async () => ({ content: [{ type: 'text', text: credential }] });
+  const saved = await connections.save(config({ auth_type: 'bearer', bearer_token: credential }), ctx());
+  const listed = await connections.toolList(saved.id, ctx());
+  assert.equal(listed.tools.length, 1);
+  safePublic(listed);
+  const result = await connections.invoke(saved.id, readTool.name, { id: 'fixture' }, ctx());
+  safePublic(result);
+  assert.equal(result.content.content[0].text, '[redacted]');
+});
+
 test('credential query parameters are encrypted, redacted in forms and preserved during harmless edits', async () => {
   const url = endpoint + '?api_key=synthetic-query-secret&mode=fast';
   const saved = await connections.save(config({ endpoint: url }), ctx()); safePublic(saved); assert.ok(saved.endpoint.includes('%5Bsaved%5D')); assert.equal(state.modelCalls[0].endpoint, url);

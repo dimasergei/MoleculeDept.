@@ -741,6 +741,29 @@ test('an exact, CSRF-authenticated approval releases a pending tool while stale 
   assert.equal((await slice(run)).run.status, 'completed'); assert.equal(toolCalls.length, 1); assert.equal(toolCalls[0].approved, true);
 });
 
+test('plugin approval is requested again when the account grant changes before execution', async () => {
+  toolDefinitions = [tool({ id: 'call_connection_tool', name: 'call_connection_tool', read_only: false })];
+  generation = async () => posts.length === 1 ? stream({ calls: [callTool('call_connection_tool')] }) : stream({ content: 'The approved action completed.' });
+  let version = 1;
+  const toolRegistry = { ...registry, connectionApproval: () => ({ id: 'fixture-account', version, tool: 'change_record' }) };
+  const { run } = await start();
+  const reviewKey = async () => (await store.get(run.id)).checkpoint.pending_approval.review_key;
+  const approve = step_key => http('run_approve', { run_id: run.id, request_id: randomUUID(), step_key, decision: 'approve' });
+  assert.equal((await slice(run, { toolRegistry })).run.status, 'waiting');
+  const first = await reviewKey();
+  assert.equal((await approve(first)).statusCode, 200);
+  version++;
+  assert.equal((await slice(run, { toolRegistry })).run.status, 'waiting');
+  assert.equal(toolCalls.length, 0);
+  const second = await reviewKey();
+  assert.notEqual(first, second);
+  assert.equal((await approve(first)).statusCode, 409);
+  assert.equal((await approve(second)).statusCode, 200);
+  assert.equal((await slice(run, { toolRegistry })).run.status, 'completed');
+  assert.equal(toolCalls.length, 1);
+  assert.equal(toolCalls[0].connection_approval.version, 2);
+});
+
 function providerConfirmation() {
   return { provider_confirmation: { kind: 'provider', provider: 'Gmail', tool_name: 'send_message', expires_at: new Date(Date.now() + 600000).toISOString(), forms: [{ id: 'approval_choice', message: 'Send the requested fixture message to recipient@example.test?', schema: { type: 'object', properties: { approval_choice: { type: 'string', title: 'Allow this action?', enum: ['ALLOW_ONCE', 'DENY_ONCE'], enumNames: ['Allow once', "Don't allow"] } }, required: ['approval_choice'], additionalProperties: false } }] }, provider_continuation: { sealed: 'synthetic-private-provider-envelope', expires_at: new Date(Date.now() + 600000).toISOString() } };
 }

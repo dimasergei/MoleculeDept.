@@ -31,7 +31,7 @@
     async function load({ throwOnError = false } = {}) {
       const epoch = ctx.epoch(), ticket = ++loadSequence, revision = preferenceRevision;
       const current = () => ctx.alive(epoch) && ticket === loadSequence && revision === preferenceRevision;
-      try { const [result, preferences, linked] = await Promise.all([api('projects'), api('settings'), api('connections')]); if (!current()) return false; projects = result.projects || []; projectsLoaded = true; acceptSettings(preferences.settings || { value: {}, version: 0 }); refreshPlugins?.(); connections = linked.connections || []; const values = preferenceValues(); enabled = new Set(Array.isArray(values.enabled_connection_ids) ? values.enabled_connection_ids : []); if (!chosen && ctx.projectId() !== values.default_project_id && projects.some(item => item.id === values.default_project_id)) ctx.onProject(values.default_project_id); options(); return true; }
+      try { const [result, preferences, linked] = await Promise.all([api('projects'), api('settings'), api('connections')]); if (!current()) return false; projects = result.projects || []; projectsLoaded = true; acceptSettings(preferences.settings || { value: {}, version: 0 }); connections = linked.connections || []; const values = preferenceValues(); enabled = new Set(Array.isArray(values.enabled_connection_ids) ? values.enabled_connection_ids : []); refreshPlugins?.(); if (!chosen && ctx.projectId() !== values.default_project_id && projects.some(item => item.id === values.default_project_id)) ctx.onProject(values.default_project_id); options(); return true; }
       catch (error) { if (current()) { ctx.notice('Workspace settings could not be loaded. ' + error.message, true); if (throwOnError) throw error; } return false; }
     }
     function preferences(changes) {
@@ -60,13 +60,15 @@
         }
       }).catch(error => { if (ctx.alive(epoch)) { preferenceError = error; ctx.notice('Workspace preferences could not be saved. ' + error.message, true); } });
     }
-    const enabledConnections = () => [...enabled].filter(id => connections.some(item => item.id === id && item.state === 'connected' && item.cost_kind === 'free'));
+    // Keep the selected Stripe grant in the run even when consent expires.
+    // The server will suppress the native Stripe fallback for that account.
+    const enabledConnections = () => [...enabled].filter(id => connections.some(item =>
+      item.id === id && (officialStripeOAuth(item) || (item.state === 'connected' && item.cost_kind === 'free'))));
     function officialStripeOAuth(item) {
       if (item.auth_type !== 'oauth') return false;
       try { const url = new URL(item.endpoint); return url.origin === 'https://mcp.stripe.com' && url.pathname === '/' && !url.username && !url.password && !url.search && !url.hash; } catch { return false; }
     }
     const stripeOAuthEnabled = () => connections.some(item => enabled.has(item.id) && officialStripeOAuth(item));
-    const stripeOAuthUnavailable = () => connections.some(item => enabled.has(item.id) && officialStripeOAuth(item) && (item.state !== 'connected' || item.cost_kind !== 'free' || !Number.isSafeInteger(item.tool_count) || item.tool_count < 1));
     function syncStripeControls() {
       for (const row of document.querySelectorAll('[data-native-service="stripe"]')) row.hidden = stripeOAuthEnabled();
       for (const control of document.querySelectorAll('[data-stripe-work-selection]')) {
@@ -85,7 +87,6 @@
       } finally { clearTimeout(timer); }
       if (!await load({ throwOnError: true })) throw new Error('Workspace settings changed while this task was preparing. Try sending again.');
       if (preferenceError || Object.keys(desiredPreferences).length || unconfirmedVersion !== null) throw new Error('Workspace preferences could not be saved. Review your enabled connections and try again.');
-      if (stripeOAuthUnavailable()) throw new Error('Your selected Stripe connection needs attention. Reconnect it or turn off Enable for Work in Plugins before continuing.');
       if (!canRun()) throw new Error('This project is archived. Start a new chat or choose another project to continue.');
       return { enabled_connection_ids: enabledConnections(), project: project() };
     }
@@ -159,7 +160,7 @@
         pendingAction = true; body.setAttribute('aria-busy', 'true');
         const controls = [...body.querySelectorAll('button, input, select, textarea')].map(input => [input, input.disabled]);
         for (const [input] of controls) input.disabled = true;
-        say(action.endsWith('_test') ? 'Checking connection…' : action.endsWith('_authorize') ? 'Preparing authorization…' : action.endsWith('_delete') ? 'Removing…' : 'Saving…');
+        say(action.endsWith('_test') ? 'Checking connection…' : action === 'connection_tools' ? 'Looking up tools…' : action.endsWith('_authorize') ? 'Preparing authorization…' : action.endsWith('_delete') ? 'Removing…' : 'Saving…');
         try { const result = await request(action, payload); if (!result) return null; say(success || 'Saved.'); return result; }
         catch (error) { say(error.message, true); return null; }
         finally { pendingAction = false; if (alive()) { body.removeAttribute('aria-busy'); for (const [input, disabled] of controls) if (input.isConnected) input.disabled = disabled; } }
@@ -280,13 +281,79 @@
       } else if (tab === 'connections') {
         body.append(node('p', 'st-dialog-description', 'Choose which accounts Work can use.'));
         const list = node('div', 'st-resource-list'); body.append(list); loading(list);
+        let accountsLoaded = false;
+        function editNative(item, plugin) {
+          const form = node('form','st-form'), heading = node('h3','st-service-identity');
+          heading.append(connectionIcon(plugin.id), node('span',null,`${item.id ? 'Manage' : 'Connect'} ${plugin.name}`));
+          body.replaceChildren(heading, form);
+          form.append(node('p','st-form-help',plugin.setup_note || 'Create an API token in the provider account you want Studio to use.'), external('Provider guide',plugin.guide));
+          const name = field(form,'Connection name','name',item.name || plugin.name); name.maxLength = 100; name.required = true;
+          const existingClientId = item.endpoint?.match(/^https:\/\/chitchats\.com\/api\/v1\/clients\/(\d{6})\/$/)?.[1];
+          const clientId = plugin.id === 'chit-chats' ? field(form,'Chit Chats client ID','client_id',existingClientId || '') : null;
+          if (clientId) { clientId.inputMode = 'numeric'; clientId.pattern = '[0-9]{6}'; clientId.maxLength = 6; clientId.required = true; clientId.readOnly = !!item.id; }
+          const token = field(form,'API token','bearer_token',''); token.type = 'password'; token.maxLength = 16000;
+          token.autocomplete = 'new-password'; token.required = !item.id; token.placeholder = item.id ? 'Leave blank to keep the existing token' : 'Stored securely on the server';
+          form.append(node('p','st-form-help','This integration uses read-only actions.'));
+          const permissions = permissionFields(form, item);
+          const save = button('Save and test connection','st-button st-primary'); save.type = 'submit'; formActions(form, save);
+          form.onsubmit = async event => {
+            event.preventDefault(); if (!form.reportValidity()) return;
+            const policy = permissions(); if (!policy) return;
+            const endpoint = clientId ? `https://chitchats.com/api/v1/clients/${clientId.value}/` : plugin.endpoint;
+            const payload = { id:item.id || null, version:item.version || null, name:name.value.trim(), endpoint, auth_type:'bearer', cost_kind:'free', allow_writes:false, ...policy };
+            if (token.value) payload.bearer_token = token.value;
+            token.value = '';
+            const result = await perform('connection_save',payload);
+            if (result?.connection) open('connections',trigger);
+          };
+        }
+        function permissionFields(form, item, writes) {
+          const permissions = node('details','st-connection-oauth');
+          permissions.append(node('summary',null,'Action permissions')); form.append(permissions);
+          const restrict = toggle(permissions,'Allow only specific tool IDs',Array.isArray(item?.allowed_tools));
+          const toolIds = field(permissions,'Allowed tool IDs, one per line','allowed_tools',(item?.allowed_tools || []).join('\n'),'textarea');
+          toolIds.maxLength = 60000; toolIds.rows = 3;
+          permissions.append(node('p','st-form-help','Use tool IDs from the provider. An empty restricted list blocks every tool.'));
+          if (item?.id && item.state === 'connected') {
+            const tools = node('ul','st-plugin-tool-ids'); tools.hidden = true;
+            const lookup = button('Look up tool IDs','st-text-button',async () => {
+              const result = await perform('connection_tools',{ id:item.id },'Tool lookup complete.');
+              if (!result || !tools.isConnected) return;
+              const entries = Array.isArray(result.tools) ? result.tools.filter(tool => typeof tool?.name === 'string') : [];
+              tools.replaceChildren(...entries.map(tool => node('li',null,`${tool.name} · ${tool.read_only ? 'Read only' : 'Can change data'}`)));
+              if (!entries.length) tools.append(node('li',null,'The provider returned no tools for this account.'));
+              tools.hidden = false;
+            });
+            permissions.append(lookup,tools);
+          }
+          const ask = writes ? toggle(permissions,'Require approval before changes',item?.confirm_writes ?? !item?.id) : null;
+          const approvalHelp = ask ? node('p','st-form-help','Protected actions require your approval in hosted Work. Local Work can use eligible reads but cannot run protected writes.') : null;
+          if (approvalHelp) permissions.append(approvalHelp);
+          function sync() {
+            toolIds.disabled = !restrict.checked; toolIds.parentElement.hidden = !restrict.checked; toolIds.setCustomValidity('');
+            if (ask) { ask.disabled = !writes.checked; ask.parentElement.hidden = !writes.checked; approvalHelp.hidden = !writes.checked; }
+          }
+          restrict.addEventListener('change',sync); writes?.addEventListener('change',sync);
+          toolIds.addEventListener('input',() => toolIds.setCustomValidity(''));
+          sync();
+          return () => {
+            const ids = restrict.checked ? [...new Set(toolIds.value.trim().split(/\s+/).filter(Boolean))] : null;
+            if (ids?.some(id => !/^[A-Za-z0-9_.:/-]{1,160}$/.test(id)) || ids?.length > 500) {
+              permissions.open = true; toolIds.setCustomValidity('Enter up to 500 valid tool IDs.'); toolIds.reportValidity(); return null;
+            }
+            return { allowed_tools:ids, ...(ask ? { confirm_writes:ask.checked } : {}) };
+          };
+        }
         function edit(item = null) {
+          const plugin = modules.plugins.catalog.find(plugin => plugin.native_provider && plugin.native_provider === (item?.provider_id || item?.native_provider));
+          if (plugin) return editNative(item,plugin);
           const form = node('form', 'st-form'), heading = node('h3', 'st-service-identity'), title = node('span', null, item?.id ? 'Edit connection' : 'Connect an MCP server'); body.replaceChildren(heading, form);
           if (item?.guide) {
             const intro = node('p','st-form-help',item.endpoint
               ? 'Review the server address, region, permissions and costs before connecting.'
               : 'This plugin needs your own HTTPS MCP server or compatible adapter. Use the provider’s setup instructions. An ordinary website or API URL will not work.');
             form.append(intro, external('Provider guide', item.guide));
+            if (item.setup_note) form.append(node('p','st-form-help',item.setup_note));
           }
           const name = field(form, 'Name', 'name', item?.name || ''); name.required = true; name.maxLength = 100;
           const endpoint = field(form, 'HTTPS MCP endpoint', 'endpoint', item?.requested_endpoint || item?.endpoint || ''); endpoint.type = 'url'; endpoint.required = true; endpoint.placeholder = 'https://service.example/mcp';
@@ -303,27 +370,47 @@
           const showService = () => heading.replaceChildren(connectionIcon(modules.apps?.identify(endpoint.value.trim())), title);
           auth.onchange = showSecret; endpoint.addEventListener('input', () => { showSecret(); showService(); }); showSecret(); showService();
           const cost = select(form, 'Service charges', 'cost_kind', [['unknown', 'Unknown — excluded from free runs'], ['free', 'This server’s tools are free'], ['paid', 'This server may charge']], item?.cost_kind || 'unknown');
-          const writes = toggle(form, 'Allow this connection to change external data', item?.requested_allow_writes ?? item?.allow_writes ?? true);
+          const writes = toggle(form, 'Allow this connection to change external data', item?.requested_allow_writes ?? item?.allow_writes ?? false);
           const accessHelp = node('p', 'st-form-help'); form.append(accessHelp);
           const explainAccess = () => { const app = modules.apps?.identify(endpoint.value.trim()); accessHelp.textContent = app === 'stripe' ? 'Choose Read and write for the intended Stripe account when you authorize. Existing access stays available until the new authorization succeeds.' : app === 'gmail' ? 'Authorize Gmail to use its available mailbox and messaging tools. Google may ask you to confirm an action before it runs.' : 'The connected account’s own permissions determine which actions Studio can perform.'; };
           endpoint.addEventListener('input', explainAccess); explainAccess();
+          const permissions = permissionFields(form,item,writes);
           const save = button('Save and test connection', 'st-button st-primary'); save.type = 'submit'; formActions(form, save);
-          form.onsubmit = async event => { event.preventDefault(); if (!form.reportValidity()) return; const payload = { id: item?.id || null, version: item?.version || null, name: name.value.trim(), endpoint: endpoint.value.trim(), auth_type: auth.value, allow_writes: writes.checked, cost_kind: cost.value }; if (secret.value && auth.value === 'bearer') payload.bearer_token = secret.value; if (auth.value === 'oauth') { if (clientId.value.trim()) payload.oauth_client_id = clientId.value.trim(); if (clientSecret.value) payload.oauth_client_secret = clientSecret.value; } secret.value = ''; clientSecret.value = ''; save.disabled = true; const result = await perform('connection_save', payload); if (alive()) { save.disabled = false; if (result) open('connections', trigger, result.connection?.authorization_pending ? result.connection.id : null); } };
+          form.onsubmit = async event => {
+            event.preventDefault(); if (!form.reportValidity()) return;
+            const policy = permissions(); if (!policy) return;
+            const payload = { id:item?.id || null, version:item?.version || null, name:name.value.trim(), endpoint:endpoint.value.trim(), auth_type:auth.value, allow_writes:writes.checked, cost_kind:cost.value, ...policy };
+            if (secret.value && auth.value === 'bearer') payload.bearer_token = secret.value;
+            if (auth.value === 'oauth') {
+              if (clientId.value.trim()) payload.oauth_client_id = clientId.value.trim();
+              if (clientSecret.value) payload.oauth_client_secret = clientSecret.value;
+            }
+            secret.value = ''; clientSecret.value = '';
+            const result = await perform('connection_save',payload);
+            if (result?.connection) {
+              const saved = result.connection;
+              const authorize = saved.auth_type === 'oauth' && (saved.authorization_pending || saved.state === 'needs_authorization');
+              open('connections',trigger,authorize ? saved.id : null);
+            }
+          };
         }
         const selected = () => Array.isArray(settings.value?.plugin_ids) ? settings.value.plugin_ids : [];
         refreshPlugins = modules.plugins.mount({
-          root: body, node, button, edit, selected, resetScroll,
-          async change(id, add) {
+          root: body, node, button, edit, selected, resetScroll, guideLink:external,
+          connectedAccounts: () => accountsLoaded ? connections : null,
+          renderAccount: item => connectionCard(item).row,
+          focusAccount(id) { [...list.children].find(child => child.dataset.connectionId === id)?.querySelector('button')?.focus(); },
+          async change(pluginIds, add) {
             if (!settingsReady && !await load()) {
               say('Load your workspace settings before editing plugins.', true); return false;
             }
             if (!alive()) return false;
             const ids = new Set(selected());
-            if (add) ids.add(id); else ids.delete(id);
+            for (const id of pluginIds) { if (add) ids.add(id); else ids.delete(id); }
             preferences({ plugin_ids: [...ids] });
             await saving;
             if (!alive()) return false;
-            if (preferenceError || selected().includes(id) !== add) {
+            if (preferenceError || pluginIds.some(id => selected().includes(id) !== add)) {
               // Discard the unconfirmed catalogue change. A later Work selection
               // must never reapply a failed add or remove.
               delete desiredPreferences.plugin_ids;
@@ -346,37 +433,77 @@
           }
           syncNativeServices();
         }
+        async function authorizeConnection(item, row) {
+          const result = await perform('connection_authorize', { id:item.id, version:item.version }, item.authorization_pending ? 'Finish authorization with the service to enable changes. Your existing access remains available.' : 'Continue authorization in the connected service.');
+          if (result?.authorization_url) {
+            row.actions.querySelector('[data-authorization-link]')?.remove();
+            const link = external('Continue authorization',result.authorization_url);
+            link.setAttribute('data-authorization-link',''); row.actions.append(link); link.focus();
+          }
+        }
+        function connectionCard(item) {
+          const row = connectionResource(item.name,item.error || item.endpoint,item.provider_id || modules.apps?.identify(item.endpoint));
+          row.row.dataset.connectionId = item.id;
+          const count = Number.isSafeInteger(item.tool_count) ? ` · ${item.tool_count} ${item.tool_count === 1 ? 'tool' : 'tools'}` : '';
+          const status = item.state === 'connected' ? `Connected${count}` : item.state === 'needs_authorization' ? 'Needs authorization' : 'Connection error';
+          const access = item.authorization_pending ? 'Changes awaiting authorization' : item.allow_writes ? item.confirm_writes ? 'Changes require approval' : 'Changes enabled' : 'Read access';
+          row.copy.append(node('span','st-state-tag',status),node('span','st-state-tag',access));
+          const checked = item.last_successful_check_at || item.checked_at;
+          if (checked && Number.isFinite(Date.parse(checked))) row.copy.append(node('p','st-form-help',`${item.last_successful_check_at ? 'Last verified' : 'Last checked'} ${new Date(checked).toLocaleString()}`));
+          if (item.authorization_pending) row.copy.append(node('p','st-form-help','Your existing access stays available while you finish authorization.'));
+          const eligible = item.state === 'connected' && item.cost_kind === 'free', selectedStripe = officialStripeOAuth(item) && enabled.has(item.id);
+          if (item.state === 'connected' || officialStripeOAuth(item)) {
+            if (item.cost_kind !== 'free') row.copy.append(node('p',null,'Tool execution is paused until service fees are verified.'));
+            const use = toggle(row.copy,'Enable for Work', selectedStripe || eligible && enabled.has(item.id));
+            use.disabled = !eligible && !selectedStripe;
+            if (officialStripeOAuth(item)) use.dataset.stripeWorkSelection = item.id;
+            use.onchange = () => {
+              if (use.checked) enabled.add(item.id); else enabled.delete(item.id);
+              for (const twin of body.querySelectorAll('.st-connection-card')) {
+                if (twin.dataset.connectionId !== item.id) continue;
+                const toggle = twin.querySelector('.st-toggle-row input');
+                if (toggle) { toggle.checked = use.checked; if (!eligible) toggle.disabled = true; }
+              }
+              syncNativeServices(); preferences({ enabled_connection_ids:[...enabled] });
+            };
+          }
+          const rest = item.transport === 'rest' || modules.plugins.catalog.some(plugin => plugin.native_provider && plugin.native_provider === item.provider_id);
+          const gmailUpgrade = /^https:\/\/gmailmcp\.googleapis\.com\/mcp\/v1self\/?$/.test(item.endpoint || '');
+          if (!rest && (!item.allow_writes || gmailUpgrade) && !item.authorization_pending) {
+            row.actions.append(button(gmailUpgrade && item.allow_writes ? 'Upgrade Gmail tools' : 'Enable changes','st-button',async () => {
+              const result = await perform('connection_save', {
+                id:item.id, version:item.version, name:item.name, endpoint:gmailUpgrade ? 'https://gmailmcp.googleapis.com/mcp/v1' : item.endpoint,
+                auth_type:item.auth_type, allow_writes:true, cost_kind:item.cost_kind, confirm_writes:!item.allow_writes || item.confirm_writes === true
+              });
+              if (result?.connection) open('connections',trigger,result.connection.authorization_pending || result.connection.state === 'needs_authorization' ? item.id : null);
+            }));
+          }
+          if (item.auth_type === 'oauth') row.actions.append(button(item.authorization_pending ? 'Finish authorization' : item.state === 'needs_authorization' ? 'Authorize' : 'Reconnect','st-button',() => authorizeConnection(item,row)));
+          if (item.auth_type === 'bearer') row.actions.append(button('Reconnect','st-text-button',() => edit(item)));
+          row.actions.append(
+            button('Test','st-text-button',async () => { if (await perform('connection_test',{ id:item.id },'Connection checked.')) open('connections',trigger); }),
+            button('Edit','st-text-button',() => edit(item)),
+            button('Disconnect','st-text-button',() => confirm(`Disconnect “${item.name}”?`,() => perform('connection_delete',{ id:item.id, version:item.version },'Disconnected.'),'Disconnect'))
+          );
+          row.actions.querySelector('button:last-of-type')?.setAttribute('aria-label',`Disconnect ${item.name}`);
+          row.actions.querySelectorAll('button').forEach(control => {
+            if (control.textContent === 'Edit') control.setAttribute('aria-label',`Manage permissions for ${item.name}`);
+            if (control.textContent === 'Test') control.setAttribute('aria-label',`Test ${item.name} connection`);
+          });
+          return row;
+        }
         void request('connections').then(result => {
           if (!result) return;
-          loaded(list); connections = result.connections || []; nativeServices(result.native_services);
-          if (!connections.length && !list.children.length) list.append(node('p', 'st-muted', 'No connected accounts yet.'));
+          loaded(list); connections = result.connections || []; accountsLoaded = true; nativeServices(result.native_services);
+          if (!connections.length && !list.children.length) list.append(node('p','st-muted','No connected accounts yet.'));
           let authorizeAfterRender = null;
-          async function authorizeConnection(item, row) {
-            const result = await perform('connection_authorize', { id: item.id, version: item.version }, item.authorization_pending ? 'Finish authorization with the service to enable changes. Your existing access remains available.' : 'Continue authorization in the connected service.');
-            if (result?.authorization_url) { row.actions.querySelector('[data-authorization-link]')?.remove(); const link = external('Continue authorization', result.authorization_url); link.setAttribute('data-authorization-link', ''); row.actions.append(link); link.focus(); }
-          }
           for (const item of connections) {
-            const row = connectionResource(item.name, item.error || item.endpoint, modules.apps?.identify(item.endpoint)), state = node('span', 'st-state-tag', item.state === 'connected' ? 'Connected' + (Number.isSafeInteger(item.tool_count) ? ' · ' + item.tool_count + (item.tool_count === 1 ? ' tool' : ' tools') : '') : item.state === 'needs_authorization' ? 'Needs authorization' : 'Connection error'); row.copy.append(state);
-            row.copy.append(node('span', 'st-state-tag', item.authorization_pending ? 'Changes awaiting authorization' : item.allow_writes ? 'Changes enabled' : 'Read access'));
-            if (item.authorization_pending) row.copy.append(node('p', 'st-form-help', 'Your existing access stays available while you finish authorization.'));
-            const eligible = item.state === 'connected' && item.cost_kind === 'free', selectedStripe = officialStripeOAuth(item) && enabled.has(item.id);
-            if (item.state === 'connected' || officialStripeOAuth(item)) {
-              if (item.cost_kind !== 'free') row.copy.append(node('p', null, 'Tool execution is paused until service fees are verified.'));
-              const use = toggle(row.copy, 'Enable for Work', selectedStripe || eligible && enabled.has(item.id)); use.disabled = !eligible && !selectedStripe;
-              if (officialStripeOAuth(item)) use.dataset.stripeWorkSelection = item.id;
-              use.onchange = () => { if (use.checked) enabled.add(item.id); else enabled.delete(item.id); if (!eligible) use.disabled = true; syncNativeServices(); preferences({ enabled_connection_ids: [...enabled] }); };
-            }
-            const gmailUpgrade = /^https:\/\/gmailmcp\.googleapis\.com\/mcp\/v1self\/?$/.test(item.endpoint || '');
-            if ((!item.allow_writes || gmailUpgrade) && !item.authorization_pending) row.actions.append(button(gmailUpgrade && item.allow_writes ? 'Upgrade Gmail tools' : 'Enable changes', 'st-button', async () => {
-              const result = await perform('connection_save', { id: item.id, version: item.version, name: item.name, endpoint: gmailUpgrade ? 'https://gmailmcp.googleapis.com/mcp/v1' : item.endpoint, auth_type: item.auth_type, allow_writes: true, cost_kind: item.cost_kind });
-              if (result?.connection) open('connections', trigger, result.connection.authorization_pending || result.connection.state === 'needs_authorization' ? item.id : null);
-            }));
-            if (item.auth_type === 'oauth') row.actions.append(button(item.authorization_pending ? 'Finish authorization' : item.state === 'needs_authorization' ? 'Authorize' : 'Reconnect', 'st-button', () => authorizeConnection(item, row)));
-            row.actions.append(button('Test', 'st-text-button', async () => { if (await perform('connection_test', { id: item.id }, 'Connection checked.')) open('connections', trigger); }), button('Edit', 'st-text-button', () => edit(item)), button('Delete', 'st-text-button', () => confirm('Disconnect “' + item.name + '”?', () => perform('connection_delete', { id: item.id, version: item.version }, 'Disconnected.')))); list.append(row.row);
-            if (item.id === authorizeId && item.auth_type === 'oauth') authorizeAfterRender = () => authorizeConnection(item, row);
+            const row = connectionCard(item); list.append(row.row);
+            if (item.id === authorizeId && item.auth_type === 'oauth') authorizeAfterRender = () => authorizeConnection(item,row);
           }
+          refreshPlugins();
           if (authorizeAfterRender) void authorizeAfterRender();
-        }).catch(error => loadFailed(list, error));
+        }).catch(error => loadFailed(list,error));
       } else {
         body.append(node('p', 'st-dialog-description', 'Pair Chrome for browser tabs or Companion for files, shell access and a separate browser profile.'));
         const setup = node('div', 'st-resource-actions'), list = node('div', 'st-resource-list'); body.append(setup, list); loading(list);

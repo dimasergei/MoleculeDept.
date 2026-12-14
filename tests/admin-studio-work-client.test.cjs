@@ -1206,7 +1206,7 @@ test('Gmail setup requires explicit OAuth client credentials and keeps them out 
   assert.equal(form.elements.endpoint.value, 'https://gmailmcp.googleapis.com/mcp/v1'); assert.equal(form.elements.auth_type.value, 'oauth'); assert.equal(form.elements.oauth_client_id.required, true); assert.equal(form.elements.oauth_client_secret.required, true); assert.equal(form.querySelector('details').open, true);
   submit(h, form); await settle(); assert.equal(calls(h.api, 'connection_save').length, 0);
   form.elements.oauth_client_id.value = 'synthetic-google-client'; form.elements.oauth_client_secret.value = 'synthetic-google-secret'; submit(h, form); assert.equal(form.elements.oauth_client_secret.value, ''); await settle();
-  const body = calls(h.api, 'connection_save')[0].body; assert.equal(body.oauth_client_id, 'synthetic-google-client'); assert.equal(body.oauth_client_secret, 'synthetic-google-secret'); assert.equal(body.allow_writes, true); assert.doesNotMatch(h.$('dialog-content').textContent, /synthetic-google-secret/); assert.match(h.$('dialog-content').textContent, /Needs authorization/);
+  const body = calls(h.api, 'connection_save')[0].body; assert.equal(body.oauth_client_id, 'synthetic-google-client'); assert.equal(body.oauth_client_secret, 'synthetic-google-secret'); assert.equal(body.allow_writes, false); assert.doesNotMatch(h.$('dialog-content').textContent, /synthetic-google-secret/); assert.match(h.$('dialog-content').textContent, /Needs authorization/);
 });
 test('enabling Stripe changes opens provider consent while its existing Work grant stays read-only', async t => {
   const api = fixture(); api.connections = [{ id: id(81), name: 'Stripe', endpoint: 'https://mcp.stripe.com/', auth_type: 'oauth', state: 'connected', cost_kind: 'free', allow_writes: false, tool_count: 11, version: 4 }];
@@ -1222,11 +1222,22 @@ test('enabling Stripe changes opens provider consent while its existing Work gra
   h.click('Edit'); const form = h.$('dialog-content').querySelector('form'); assert.equal(form.querySelector('.st-toggle-row input').checked, true); assert.match(form.textContent, /Read and write/);
   assert.equal(calls(api, 'run_start').length, 0);
 });
-test('new connection presets enable changes and connected OAuth accounts can renew their provider grant', async t => {
+test('existing OAuth accounts renew in place and new presets default to read-only', async t => {
   const api = fixture(); api.connections = [{ id: id(81), name: 'Stripe', endpoint: 'https://mcp.stripe.com/', auth_type: 'oauth', state: 'connected', cost_kind: 'free', allow_writes: true, tool_count: 11, version: 4 }];
   const h = await harness(t, api); await h.panel('Plugins'); h.click('Reconnect'); await settle(); assert.equal(calls(api, 'connection_authorize').length, 1); assert.equal(calls(api, 'connection_save').length, 0);
-  await h.setupPlugin('stripe'); assert.equal(h.$('dialog-content').querySelector('.st-toggle-row input').checked, true);
-  h.click('Cancel'); await settle(); await h.setupPlugin('github'); assert.equal(h.$('dialog-content').querySelector('.st-toggle-row input').checked, true);
+  h.click('Browse plugins');
+  const search = h.doc.querySelector('[aria-label="Search plugins"]');
+  search.value = 'Stripe'; search.dispatchEvent(new h.window.Event('input'));
+  const stripe = h.doc.querySelector('.st-plugin-directory [data-plugin="stripe"]');
+  assert.match(stripe.textContent,/Connected/);
+  assert.equal(stripe.querySelector('[aria-label="Set up Stripe"]'),null);
+  assert.ok(stripe.querySelector('[aria-label="Manage permissions for Stripe"]'));
+  h.click('My plugins'); await h.setupPlugin('github');
+  const form = h.$('dialog-content').querySelector('form'), writes = form.querySelector('.st-toggle-row input');
+  assert.equal(writes.checked,false);
+  writes.checked = true; writes.dispatchEvent(new h.window.Event('change'));
+  const approval = [...form.querySelectorAll('.st-toggle-row')].find(row => /Require approval/.test(row.textContent));
+  assert.equal(approval.hidden,false); assert.equal(approval.querySelector('input').checked,true);
 });
 test('configured Stripe read access is tested before the UI claims it is connected', async t => {
   const api = fixture(), fetch = api.fetch;
@@ -1254,8 +1265,9 @@ test('an expired selected Stripe OAuth account blocks silent fallback but can be
   const api = fixture(), fetch = api.fetch, connection = { id: id(81), name: 'Stripe', endpoint: 'https://mcp.stripe.com', auth_type: 'oauth', state: 'needs_authorization', cost_kind: 'free', tool_count: 0, version: 1 };
   api.connections = [connection]; api.settings = { value: { enabled_connection_ids: [connection.id] }, version: 1 };
   api.fetch = async (input, options) => { if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'connections') return new Response(JSON.stringify({ connections: api.connections, native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } }); return fetch(input, options); };
-  const h = await harness(t, api); h.doc.querySelector('[data-mode=work]').click(); await h.send('Read Stripe account status.');
-  assert.equal(calls(api, 'run_start').length, 0); assert.equal(h.$('input').value, 'Read Stripe account status.'); assert.match(h.$('notice').textContent, /Stripe connection needs attention/);
+  const h = await harness(t, api); h.doc.querySelector('[data-mode=work]').click(); await h.send('Compare 10 and 20.');
+  assert.equal(calls(api, 'run_start').length, 1);
+  assert.deepEqual(calls(api, 'run_start')[0].body.enabled_connection_ids, [connection.id]);
   await h.panel('Plugins');
   const fallback = h.$('dialog-content').querySelector('[data-native-service="stripe"]'), use = h.$('dialog-content').querySelector('.st-connection-card:not([data-native-service]) input[type=checkbox]');
   assert.equal(fallback.hidden, true); assert.equal(use.checked, true); assert.equal(use.disabled, false);
@@ -1976,14 +1988,14 @@ test('pause during voice Work preparation prevents both a late thread save and t
   assert.equal(h.$('voice-session').querySelector('.st-voice-orb').dataset.state,'listening');
 });
 
-test('all 150 plugins can be saved separately from authorization, access and tool execution', async t => {
+test('the entire catalogue can be saved separately from authorization, access and tool execution', async t => {
   const api = fixture();
   api.initialHash = '#plugins';
   api.settings = {version:3,value:{enabled_connection_ids:[id(99)],other:'keep'}};
   const h = await harness(t,api);
   const catalog = h.window.PureStudioModules.plugins.catalog;
-  assert.equal(catalog.length,150);
-  assert.equal(new Set(catalog.map(plugin=>plugin.id)).size,150);
+  assert.ok(catalog.length >= 175);
+  assert.equal(new Set(catalog.map(plugin=>plugin.id)).size,catalog.length);
   assert.equal(new Set(catalog.map(plugin=>plugin.category)).size,14);
   h.click('Browse plugins');
   const body = h.$('dialog-content'), el = selector => body.querySelector(selector);
@@ -1991,6 +2003,8 @@ test('all 150 plugins can be saved separately from authorization, access and too
   assert.equal(category.options.length,15);
   for (const title of new Set(catalog.map(plugin=>plugin.category))) {
     category.value = title; category.dispatchEvent(new h.window.Event('change'));
+    const more = [...body.querySelectorAll('.st-plugin-directory button')].find(button => button.textContent === 'Show more');
+    while (!more.hidden) more.click();
     for (const p of catalog.filter(plugin=>plugin.category===title)) {
       assert.equal(new URL(p.guide).protocol,'https:');
       if (p.endpoint) {
@@ -2003,16 +2017,76 @@ test('all 150 plugins can be saved separately from authorization, access and too
       assert.equal(row().querySelector('button').textContent,'Set up');
     }
   }
-  assert.equal(api.settings.value.plugin_ids.length,150);
+  assert.equal(api.settings.value.plugin_ids.length,catalog.length);
   assert.deepEqual(api.settings.value.enabled_connection_ids,[id(99)]);
   assert.equal(api.settings.value.other,'keep');
   h.$('dialog-close').click(); await h.panel('Plugins');
-  assert.equal(body.querySelectorAll('.st-plugin-saved [data-plugin]').length,150);
+  assert.equal(body.querySelectorAll('.st-plugin-saved [data-plugin]').length,catalog.length);
   el('.st-plugin-saved [aria-label="Remove n8n"]').click(); await settle();
-  assert.equal(api.settings.value.plugin_ids.length,149);
+  assert.equal(api.settings.value.plugin_ids.length,catalog.length-1);
   el('.st-plugin-saved [aria-label="Set up Canada Post"]').click();
   assert.equal(el('form').elements.endpoint.value,'');
   assert.equal(el('form').elements.name.value,'Canada Post');
   assert.equal(el('form').elements.endpoint.required,true);
   assert.equal(api.calls.filter(c => c.action?.startsWith('connection_') || c.action==='run_start').length,0);
+});
+
+test('plugin filters use real account states and adding visible plugins does not authorize an account', async t => {
+  const api = fixture();
+  api.settings = { version:1, value:{ plugin_ids:['canada-post'] } };
+  api.connections = [
+    { id:id(91), name:'Business repos', endpoint:'https://api.githubcopilot.com/mcp/', auth_type:'bearer', state:'connected', cost_kind:'free', version:1 },
+    { id:id(92), name:'Gmail', endpoint:'https://gmailmcp.googleapis.com/mcp/v1', auth_type:'oauth', state:'needs_authorization', cost_kind:'free', version:1 },
+    { id:id(93), name:'Warehouse', endpoint:'https://ship.stallion.ca/api/v5/', auth_type:'bearer', provider_id:'stallion-express', transport:'rest', state:'connected', cost_kind:'free', version:1 }
+  ];
+  const h = await harness(t,api); await h.panel('Plugins'); h.click('Browse plugins');
+  const dir = h.doc.querySelector('.st-plugin-directory'), filter = dir.querySelector('[aria-label="Plugin status"]');
+  const status = value => { filter.value = value; filter.dispatchEvent(new h.window.Event('change')); };
+  const get = slug => dir.querySelector(`[data-plugin="${slug}"]`);
+  status('connected');
+  assert.ok(get('github')); assert.equal(get('gmail'),null); assert.ok(get('stallion-express'));
+  assert.ok(get('stallion-express').querySelector('[aria-label="Test Warehouse connection"]'));
+  assert.ok(get('stallion-express').querySelector('[aria-label="Disconnect Warehouse"]'));
+  assert.doesNotMatch(get('stallion-express').textContent,/Enable changes/);
+  status('attention'); assert.ok(get('gmail')); assert.equal(get('github'),null);
+  status('installed'); assert.ok(get('canada-post')); assert.ok(get('gmail')); assert.ok(get('github'));
+  status('disconnected');
+  const search = dir.querySelector('[aria-label="Search plugins"]');
+  search.value = 'Chit Chats'; search.dispatchEvent(new h.window.Event('input'));
+  assert.match(get('chit-chats').textContent,/Available.*Not connected/);
+  h.click('Add matching plugins'); await settle();
+  assert.deepEqual(api.settings.value.plugin_ids,['canada-post','chit-chats']);
+  get('chit-chats').querySelector('[aria-label="Set up Chit Chats"]').click();
+  const form = h.$('dialog-content').querySelector('form');
+  form.elements.client_id.value = '123456'; form.elements.bearer_token.value = 'fixture-carrier-token';
+  assert.equal(form.elements.endpoint,undefined);
+  submit(h,form); assert.equal(form.elements.bearer_token.value,''); await settle();
+  const payload = calls(api,'connection_save').at(-1).body;
+  assert.equal(payload.endpoint,'https://chitchats.com/api/v1/clients/123456/');
+  assert.equal(payload.allow_writes,false); assert.equal(payload.cost_kind,'free');
+  assert.equal(calls(api,'connection_authorize').length,0);
+});
+
+test('an existing account can restrict tools and retain its credential while requiring approvals', async t => {
+  const api = fixture(), fetch = api.fetch;
+  api.connections = [{ id:id(96), name:'Engineering', endpoint:'https://api.githubcopilot.com/mcp/', auth_type:'bearer', state:'connected', cost_kind:'free', allow_writes:true, version:7 }];
+  api.fetch = async (input,options) => {
+    const response = await fetch(input,options);
+    if (new URL(input,'https://getpurelabs.com').searchParams.get('studio') !== 'connection_tools') return response;
+    return Response.json({ tools:[{ name:'list_issues', read_only:true },{ name:'create_issue', read_only:false }] });
+  };
+  const h = await harness(t,api); await h.panel('Plugins'); h.click('Edit');
+  const form = h.$('dialog-content').querySelector('form'), actionSettings = [...form.querySelectorAll('details')].at(-1);
+  actionSettings.open = true; h.click('Look up tool IDs'); await settle();
+  assert.match(actionSettings.textContent,/list_issues · Read only/);
+  assert.match(actionSettings.textContent,/create_issue · Can change data/);
+  const [restrict, approval] = actionSettings.querySelectorAll('input[type=checkbox]');
+  restrict.checked = true; restrict.dispatchEvent(new h.window.Event('change'));
+  approval.checked = true;
+  form.elements.allowed_tools.value = 'list_issues\ncreate_issue\nlist_issues';
+  submit(h,form); await settle();
+  const payload = calls(api,'connection_save').at(-1).body;
+  assert.equal(payload.id,id(96)); assert.equal(payload.version,7);
+  assert.deepEqual(payload.allowed_tools,['list_issues','create_issue']);
+  assert.equal(payload.confirm_writes,true); assert.equal(payload.bearer_token,undefined);
 });
