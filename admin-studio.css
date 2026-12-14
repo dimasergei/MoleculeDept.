@@ -665,7 +665,7 @@ body.st-body #st-composer.is-expanded>.st-composer-actions { grid-column:2 / -1;
 }
 @media (max-width:360px) {
   body.st-body #st-composer .st-model-button { max-width:82px; }
-  body.st-body #st-composer #st-voice-open { display:none; }
+  body.st-body #st-composer #st-voice-open { width:28px; min-width:28px; padding-inline:4px; }
 }
 
 /* Service marks are local vetted assets; unknown connections use a neutral link. */
