@@ -248,3 +248,15 @@ test('untrusted files, general free tools and hypothetical requests cannot selec
     assert.deepEqual(sent,['read_file']);
   }
 });
+test('an unavailable local Work tool is replanned instead of surfacing an internal authorization error',async()=>{
+  const f=fixture([action('browser_action',{operation:'browser_snapshot',args:{}}),action('calculate',{operation:'sum',values:[1,2]})]);
+  const calls=[];
+  await f.run('Find current news in the browser, then calculate 1 plus 2',{api:async(_op,body)=>{
+    calls.push(body.tool);
+    if (body.tool==='browser_action') { const error=Error('unavailable'); error.code='LOCAL_TOOL_UNAVAILABLE'; throw error; }
+    return {content:{value:3}};
+  }});
+  assert.deepEqual(calls,['browser_action','calculate']);
+  assert.ok(f.plans.at(-1).includes('browser_action'));
+  assert.equal(f.final.length,1);
+});
