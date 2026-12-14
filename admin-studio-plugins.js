@@ -111,7 +111,7 @@
       ["Discord", "Follow channel discussions and share team updates", "https://docs.discord.com/developers/quick-start/getting-started", ""],
       ["Telegram", "Send bot updates and manage chat notifications", "https://core.telegram.org/bots/api", ""],
       ["ManyChat", "Read connected account metadata", "https://api.manychat.com/swagger", "https://api.manychat.com/fb/page/getInfo", {native_provider:'manychat', auth_type:'bearer', cost_kind:'free', required_credentials:['ManyChat account API token'], setup_note:'Generate an API token from your account settings. API access may require a Pro plan.'}],
-      ["RipDrip DM", "Review AI-assisted direct-message workflows", "https://dm.ripdrip.ai/", "", {setup_kind:'provider_support', setup_note:'RipDrip’s terms describe user-authorized API keys, OAuth and webhooks, but no public endpoint or schema was found. Request official API documentation and supported scopes from RipDrip before connecting; do not guess endpoints or automate its UI.'}],
+      ["RipDrip DM", "Review AI-assisted direct-message workflows", "https://dm.ripdrip.ai/", "", {setup_kind:'provider_support', setup_note:'RipDrip’s terms describe users authorizing their own messaging-platform credentials into RipDrip; that does not document an outbound RipDrip API for Studio. No public external endpoint or schema was found. Request official API documentation and supported scopes from RipDrip before connecting; do not guess endpoints or automate its UI.'}],
     ]],
     ["Deep Research, Data & Competitive Intel", [
       ["Consensus", "Search academic studies and compare research findings", "https://docs.consensus.app/docs/mcp", "https://mcp.consensus.app/mcp"],
