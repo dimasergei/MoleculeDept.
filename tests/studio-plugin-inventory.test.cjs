@@ -34,7 +34,7 @@ test('the complete plugin catalogue distinguishes native adapters, remote endpoi
   assert.equal(byId['holo-ai'].setup_kind, 'provider_support');
   assert.match(byId['holo-ai'].setup_notes, /No public API or MCP specification was found/i);
   assert.equal(byId['ripdrip-dm'].setup_kind, 'provider_support');
-  assert.match(byId['ripdrip-dm'].setup_notes, /no public endpoint or schema was found/i);
+  assert.match(byId['ripdrip-dm'].setup_notes, /does not document an outbound RipDrip API for Studio/i);
   for (const id of ['chit-chats', 'stallion-express', 'openhands', 'stagehand', 'trigger-dev', 'langfuse', 'letta', 'e2b', 'litellm', 'braintrust', 'modal', 'cognee', 'inngest', 'arize-phoenix', 'mem0', 'portkey', 'daytona', 'fireworks-ai', 'groq', 'cerebras', 'mastra', 'babylovegrowth', 'holo-ai', 'ripdrip-dm']) {
     assert.ok(byId[id], id);
   }
