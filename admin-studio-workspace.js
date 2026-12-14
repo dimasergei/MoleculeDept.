@@ -326,7 +326,7 @@
             });
             permissions.append(lookup,tools);
           }
-          const ask = writes ? toggle(permissions,'Require approval before changes',item?.confirm_writes ?? !item?.id) : null;
+          const ask = writes ? toggle(permissions,'Require approval before changes',item?.confirm_writes !== false) : null;
           const approvalHelp = ask ? node('p','st-form-help','Protected actions require your approval in hosted Work. Local Work can use eligible reads but cannot run protected writes.') : null;
           if (approvalHelp) permissions.append(approvalHelp);
           function sync() {
@@ -473,7 +473,7 @@
             row.actions.append(button(gmailUpgrade && item.allow_writes ? 'Upgrade Gmail tools' : 'Enable changes','st-button',async () => {
               const result = await perform('connection_save', {
                 id:item.id, version:item.version, name:item.name, endpoint:gmailUpgrade ? 'https://gmailmcp.googleapis.com/mcp/v1' : item.endpoint,
-                auth_type:item.auth_type, allow_writes:true, cost_kind:item.cost_kind, confirm_writes:!item.allow_writes || item.confirm_writes === true
+                auth_type:item.auth_type, allow_writes:true, cost_kind:item.cost_kind, confirm_writes:!item.allow_writes || item.confirm_writes !== false
               });
               if (result?.connection) open('connections',trigger,result.connection.authorization_pending || result.connection.state === 'needs_authorization' ? item.id : null);
             }));
