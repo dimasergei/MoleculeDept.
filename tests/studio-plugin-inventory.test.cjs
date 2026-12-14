@@ -31,6 +31,10 @@ test('the complete plugin catalogue distinguishes native adapters, remote endpoi
   assert.equal(byId.openhands.endpoint, 'https://app.all-hands.dev/api/v1');
   assert.deepEqual(byId.openhands.available_actions.map(action => action.name), ['list_conversations', 'get_conversation', 'get_start_task_status']);
   assert.equal(byId.openhands.documented_cost, 'unknown');
+  assert.equal(byId['holo-ai'].setup_kind, 'provider_support');
+  assert.match(byId['holo-ai'].setup_notes, /No public API or MCP specification was found/i);
+  assert.equal(byId['ripdrip-dm'].setup_kind, 'provider_support');
+  assert.match(byId['ripdrip-dm'].setup_notes, /no public endpoint or schema was found/i);
   for (const id of ['chit-chats', 'stallion-express', 'openhands', 'stagehand', 'trigger-dev', 'langfuse', 'letta', 'e2b', 'litellm', 'braintrust', 'modal', 'cognee', 'inngest', 'arize-phoenix', 'mem0', 'portkey', 'daytona', 'fireworks-ai', 'groq', 'cerebras', 'mastra', 'babylovegrowth', 'holo-ai', 'ripdrip-dm']) {
     assert.ok(byId[id], id);
   }
