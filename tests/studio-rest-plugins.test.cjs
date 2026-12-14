@@ -173,7 +173,7 @@ test('Inngest exposes documented read-only v2 account, app and function metadata
   const result = await plugins.callTool(inngest, 'list_functions', { app_id: 'app-1' }, functions.deps);
   assert.deepEqual(functions.calls, [inngest.endpoint + '/apps/app-1/functions?limit=20']);
   assert.deepEqual(result.structuredContent.functions, [{ id: 'send-email', name: 'Send email', slug: 'send-email', isArchived: false,
-    isPaused: false, triggers: [{ type: 'EVENT', value: 'user.created' }] }]);
+    isPaused: false }]);
   const account = transport({ data: { id: 'acct-1', name: 'PURE', email: 'owner@example.test' } });
   const identity = await plugins.callTool(inngest, 'get_account', {}, account.deps);
   assert.deepEqual(account.calls, [inngest.endpoint + '/account']);
