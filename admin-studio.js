@@ -1053,7 +1053,7 @@
   }
   function selectLocalModel(model, options = {}) {
     if (!allowed() || locked() || !window.PureStudioLocalChat) return;
-    const record = window.PureStudioLocalModels?.find(row => row.id === model?.id && row.digest === model?.digest);
+    const record = window.PureStudioLocal?.asInstalledModel?.(model);
     if (!record) { notice('This local model is unavailable. Choose an installed model.', true); return; }
     const oldLocal = localSelection, threadId = options.threadId || (oldLocal && state.thread.id) || undefined;
     const service = options.service || (options.phone ? oldLocal?.service : window.PureStudioOllama);
@@ -1113,7 +1113,8 @@
   }
   function openSavedLocal(thread) {
     const model = window.PureStudioLocalModels?.find(row => 'local/' + row.id === thread.model);
-    if (!model) { notice('The saved chat is still available, but its local model is missing from the catalogue. Refresh models.', true); return; }
+    if (!model) { localDialog(window.PureStudioLocalModels, () => routingDialog('local'),
+      { threadId: thread.id, modelId: thread.model.slice(6) }); return; }
     const phone = window.PureStudioLocal?.isPhone?.() === true;
     if (phone && !localSelection?.phone) localDialog(window.PureStudioLocalModels, () => routingDialog('local'), { threadId: thread.id, modelId: model.id });
     else selectLocalModel(model, { threadId: thread.id, phone, service: phone ? localSelection?.service : window.PureStudioOllama,
@@ -1124,8 +1125,18 @@
     let saved;
     try { saved = JSON.parse(localStorage.getItem(localPreferenceKey()) || 'null'); } catch { return; }
     const model = window.PureStudioLocalModels?.find(row => row.id === saved?.model);
-    if (!model || saved.phone || window.PureStudioLocal?.isPhone?.()) return;
-    selectLocalModel(model, { mode: saved.mode === 'work' ? 'work' : 'chat', threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined });
+    if (saved?.phone || window.PureStudioLocal?.isPhone?.()) return;
+    if (model) { selectLocalModel(model, { mode: saved.mode === 'work' ? 'work' : 'chat',
+      threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined }); return; }
+    // A custom installed model can restore without an entry in the pinned download catalog.
+    void window.PureStudioLocal?.installed?.().then(installed => {
+      const found = installed.find(row => row.id === saved?.model);
+      if (!found || localSelection || locked() || $('dialog').open) return;
+      selectLocalModel(window.PureStudioLocal.asInstalledModel(found), {
+        mode: saved.mode === 'work' ? 'work' : 'chat',
+        threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined
+      });
+    }).catch(() => {});
   }
   function localDialog(models, back, saved = {}) {
     if (locked() || !allowed() || !models?.length || !window.PureStudioLocal || !window.PureStudioOllama) return;
@@ -1612,7 +1623,7 @@
       try {
         const installed = await (!phone && window.PureStudioLocal?.installed ? window.PureStudioLocal.installed() : localService.installed());
         if (!alive(pickerEpoch) || state.modal !== pickerModal) return;
-        localRows = (window.PureStudioLocalModels || []).filter(model => installed.some(row => row.digest === model.digest && row.id.toLowerCase() === model.id.toLowerCase()));
+        localRows = installed.map(row => window.PureStudioLocal?.asInstalledModel?.(row)).filter(Boolean);
       } catch { localError = 'Connect Ollama to show installed models.'; }
       finally { localChecking = false; if (alive(pickerEpoch) && state.modal === pickerModal) results(); }
     }
@@ -1663,7 +1674,7 @@
           const setup = button(phone ? 'Pair or manage Mac models' : 'Set up or download local models', 'st-text-button',
             () => localDialog(window.PureStudioLocalModels, back));
           setup.disabled = busy; list.append(setup);
-          const status = node('p', 'st-history-empty', localChecking ? 'Checking installed models…' : localError || (!localRows.length ? phone ? 'Pair your Mac to select an installed model.' : 'No verified local models found.' : ''));
+          const status = node('p', 'st-history-empty', localChecking ? 'Checking installed models…' : localError || (!localRows.length ? phone ? 'Pair your Mac to select an installed model.' : 'No local models found.' : ''));
           if (status.textContent) { status.setAttribute('role', 'status'); list.append(status); }
         }
       }
