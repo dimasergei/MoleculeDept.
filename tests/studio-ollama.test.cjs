@@ -45,7 +45,9 @@ test('local lookup returns only unambiguous installed manifests, with no backgro
     { ...local, name: 'g:h', model: 'g:h', size: -1 }
   ] });
   assert.equal(requests.length, 0);
-  assert.deepEqual(JSON.parse(JSON.stringify(await api.installed())), [model]);
+  assert.deepEqual(JSON.parse(JSON.stringify(await api.installed())), [
+    model, ...['test-cloud:latest', 'untrusted.test/author/repo:Q4_K_M', 'hf.co/author/repo:latest'].map(id => ({...model,id}))
+  ]);
   assert.deepEqual(requests.map(r => r.url), [base + 'status', base + 'tags']);
 });
 
@@ -219,7 +221,7 @@ test('removal verifies the approved tag before DELETE and its absence afterwards
   vm.runInNewContext(source, {window,AbortController,DOMException,TextDecoder,TextEncoder,setTimeout,clearTimeout});
   const remove = window.PureStudioOllama.remove;
   const opts = {previousDigest:model.digest};
-  await assert.rejects(remove({...model,id:'other:tag'},opts),/catalog/);
+  await assert.rejects(remove({...model,id:'other:tag'},opts),/changed/);
   await assert.rejects(remove(model),/changed/);
   await assert.rejects(remove(model,{previousDigest:'d'.repeat(64)}),/changed/);
   rows = [local, local];

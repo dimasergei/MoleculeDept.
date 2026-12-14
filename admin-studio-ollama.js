@@ -4,9 +4,9 @@
   // This is a separate, local-only listener. Never use an address from a model,
   // follow redirects, or retry through the Studio API or Ollama's cloud service.
   const origin = 'http://127.0.0.1:11435';
-  const digestOK = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+  const digestOK = value => typeof value === 'string' && value.length === 64 && /^[a-f0-9]{64}$/.test(value);
   const idOK = id => typeof id === 'string' && id.length <= 200 &&
-    /^[a-z0-9][a-z0-9_.\/-]*:[a-z0-9][a-z0-9_.-]*$/i.test(id) && !/\.\.|\/\//.test(id);
+    /^[a-z0-9][a-z0-9_.\/-]*:[a-z0-9][a-z0-9_.-]*$/i.test(id) && !/\s|\.\.|\/\//.test(id) && !/:(?:cloud|remote)$/i.test(id);
   const remote = row => Boolean(row?.remote_host || row?.remote_model || row?.cloud || row?.remote || row?.signin_url);
   const fail = message => { throw new Error(message); };
   const stopped = () => new DOMException('Local request stopped.', 'AbortError');

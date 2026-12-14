@@ -87,17 +87,19 @@ test('local catalogue is passive, searchable and sortable, with dashboard setup 
   assert.equal($('#content').textContent, '');
 });
 
-test('only matching versions can enter the main chat and no secondary composer is created', async t => {
+test('installed versions can enter main chat, while absent catalog versions remain unavailable', async t => {
   const { calls, $, button, window, selections } = setup(t, {
     installed: async () => [{...small,digest:qwen.digest}, {...qwen,id:qwen.id.toLowerCase()}],
     describe: async () => ({ native: 32768, practical: 8192 })
   });
   button('Connect Ollama').click(); await tick();
-  assert.match($('.st-model-list').textContent, /Version differs/);
-  const options = window.document.querySelectorAll('.st-model-option');
-  options[1].click();
+  assert.match($('.st-model-list').textContent, /Another installed version is available/);
+  $(`[data-build="${small.id}"][data-digest="${small.digest}"]`).click();
   assert.equal(button('Select model'),undefined);
-  button('‹ Models').click(); $('.st-model-option').click();
+  button('‹ Models').click();
+  $(`[data-build="${small.id}"][data-digest="${qwen.digest}"]`).click();
+  assert.ok(button('Select model'));
+  button('‹ Models').click(); $(`[data-build="${qwen.id}"][data-digest="${qwen.digest}"]`).click();
   await tick();
   assert.match($('.st-local-page').textContent, /32,768 tokens.*8,192 tokens/);
   button('Select model').click();
@@ -313,7 +315,7 @@ test('low space blocks downloads and an owner-confirmed remove or update pins th
     remove:async(m,opts)=>{actions.push(['remove',m.id,opts.previousDigest]);return [];}});
   f.window.confirm = () => accepted;
   await f.window.PureStudioLocal.start();
-  f.$('[data-build="'+qwen.id+'"]').click();
+  f.$(`[data-build="${qwen.id}"][data-digest="${qwen.digest}"]`).click();
   assert.equal(f.button('Update'),undefined);
   assert.match(f.$('.st-local-page').textContent,/less than 20 GB/);
   bytes=70e9; await f.window.PureStudioLocal.start();
