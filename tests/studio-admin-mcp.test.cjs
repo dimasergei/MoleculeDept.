@@ -30,15 +30,23 @@ test('authorization code is single use; refresh rotates and revocation invalidat
   await assert.rejects(m.exchange({client_id:client,resource:e.resource,grant_type:'refresh_token',refresh_token:old},d));
   await m.authenticate({headers:{authorization:'Bearer '+fresh.access_token}},d);
   assert.ok(!JSON.stringify([...store.rows.values()]).includes(fresh.access_token));
-  store.rows.delete('mcp_grant:chatgpt');await assert.rejects(m.authenticate({headers:{authorization:'Bearer '+fresh.access_token}},d));
+  const pending=new URL(await m.issueCode(m.validateAuthorization(request,e),d));
+  const pendingParams={...p,code:pending.searchParams.get('code')};
+  const row=await store.recordGet({namespace:'mcp_grant',key:'chatgpt'});
+  await store.recordPut({namespace:'mcp_grant',key:'chatgpt',version:row.version,value:{revoked_at:d.now()}});
+  await assert.rejects(m.authenticate({headers:{authorization:'Bearer '+fresh.access_token}},d));
+  await assert.rejects(m.exchange(pendingParams,d));
 });
 test('Work selection preserves preferences and rejects untested or paid providers',async()=>{
   const store=fake(),id='11111111-1111-4111-8111-111111111111';
   store.rows.set('connection:'+id,{key:id,version:1,value:{state:'needs_authorization',cost_kind:'free'}});
   await assert.rejects(m.setWork(store,{id,enabled:true}));
-  store.rows.get('connection:'+id).value={state:'connected',cost_kind:'paid',checked_at:'2026-12-14'};
+  store.rows.get('connection:'+id).value={state:'connected',cost_kind:'paid',checked_at:'2026-12-14',tool_count:2};
   await assert.rejects(m.setWork(store,{id,enabled:true}));
   store.rows.get('connection:'+id).value.cost_kind='free';
+  store.rows.get('connection:'+id).value.tool_count=0;
+  await assert.rejects(m.setWork(store,{id,enabled:true}));
+  store.rows.get('connection:'+id).value.tool_count=2;
   await m.setWork(store,{id,enabled:true});assert.deepEqual((await store.getSettings()).value,{enabled_connection_ids:['other',id],unrelated:true});
   await m.setWork(store,{id,enabled:false});assert.deepEqual((await store.getSettings()).value.enabled_connection_ids,['other']);
 });
