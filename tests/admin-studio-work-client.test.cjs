@@ -1038,6 +1038,30 @@ test('MCP setup probes real endpoints, hides tokens, and pairing never invents a
   const h = await harness(t); await h.panel('Plugins'); h.click('Add MCP connection'); let form = h.$('dialog-content').querySelector('form'); form.elements.name.value = 'Research'; form.elements.endpoint.value = 'https://tools.example.test/mcp'; form.elements.auth_type.value = 'bearer'; form.elements.auth_type.dispatchEvent(new h.window.Event('change')); form.elements.bearer_token.value = 'fixture-secret-token'; form.elements.cost_kind.value = 'free'; submit(h, form); assert.equal(form.elements.bearer_token.value, ''); await settle(); assert.equal(calls(h.api, 'connection_save')[0].body.bearer_token, 'fixture-secret-token'); assert.doesNotMatch(h.$('dialog-content').textContent, /fixture-secret-token/);
   h.click('Computer'); await settle(); assert.match(h.$('dialog-content').textContent, /No paired computer/); assert.equal(h.$('dialog-content').querySelector('a').href,'https://getpurelabs.com/studio-chrome-setup.html'); assert.equal(h.$('dialog-content').querySelector('a[href$="/downloads/pure-studio-companion.zip"]').href,'https://getpurelabs.com/downloads/pure-studio-companion.zip'); form = h.$('dialog-content').querySelector('form'); submit(h, form); await settle(); assert.match(h.$('dialog-content').textContent, /FIXTURE-CODE/); assert.equal(h.api.devices.length, 0); assert.equal(calls(h.api, 'device_pair_start')[0].body.allow_shell, false);
 });
+test('pending Inngest OAuth record is reused for the native API-key connection instead of creating a duplicate', async t => {
+  const api = fixture();
+  api.connections.push({ id: id(91), version: 1, name: 'Inngest', endpoint: 'https://api.inngest.com/mcp',
+    auth_type: 'oauth', state: 'needs_authorization', cost_kind: 'unknown', allow_writes: true, tool_count: 0,
+    authorization_pending: false, confirm_writes: true });
+  const h = await harness(t, api); await h.panel('Plugins');
+  const manage = h.doc.querySelector('[aria-label="Manage permissions for Inngest"]');
+  assert.ok(manage, 'existing Inngest connection is shown');
+  manage.click(); await settle();
+  const form = h.$('dialog-content').querySelector('form');
+  assert.ok(form.elements.bearer_token);
+  assert.equal(form.elements.endpoint, undefined);
+  form.elements.bearer_token.value = 'fixture-inngest-api-key';
+  submit(h, form); assert.equal(form.elements.bearer_token.value, ''); await settle();
+  const payload = calls(api, 'connection_save').at(-1).body;
+  assert.equal(payload.id, id(91));
+  assert.equal(payload.endpoint, 'https://api.inngest.com/v2');
+  assert.equal(payload.auth_type, 'bearer');
+  assert.equal(payload.cost_kind, 'free');
+  assert.equal(payload.allow_writes, false);
+  assert.equal(payload.bearer_token, 'fixture-inngest-api-key');
+  assert.equal(calls(api, 'connection_save').length, 1);
+});
+
 test('OAuth return opens the real connection panel and unverified service costs stay disabled', async t => {
   const api = fixture(); api.initialHash = '#connections'; api.connections.push({ id: id(89), version: 1, name: 'Account service', endpoint: 'https://tools.example.test/mcp', auth_type: 'oauth', state: 'needs_authorization', cost_kind: 'unknown' });
   const h = await harness(t, api); assert.equal(h.$('dialog').open, true); assert.equal(h.window.location.hash, ''); h.click('Authorize'); await settle();
