@@ -6,10 +6,22 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { gzipSync } = require('node:zlib');
-const groups = Object.freeze({
+
+// These modules are represented by adjacent tags in admin-studio.html.
+const taggedGroups = Object.freeze({
   css: ['admin-dashboard.css', 'admin-experience.css', 'admin-violet.css', 'admin-workspace-shell.css', 'admin-studio.css', 'admin-studio-local.css', 'admin-studio-voice.css', 'admin-studio-browser.css', 'admin-theme.css', 'admin-studio-sidebar.css', 'admin-studio-conversation.css'],
   js: ['admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio-browser.js', 'admin-studio-ollama.js', 'admin-studio-local-models.js', 'admin-studio-mac-link.js', 'admin-studio-local-chat.js', 'admin-studio-local.js', 'admin-studio.js']
 });
+
+// Final additive modules load after the reviewed base modules. They are bundled
+// without adding another request or changing the source tag order in the page.
+const supplements = Object.freeze({
+  css: ['admin-studio-chatgpt-polish.css'],
+  js: ['admin-studio-chatgpt-polish.js']
+});
+const groups = Object.freeze(Object.fromEntries(Object.keys(taggedGroups).map(extension => [
+  extension, [...taggedGroups[extension], ...(supplements[extension] || [])]
+])));
 
 async function buildStudioAssets({ root = process.cwd(), out = path.join(root, 'public-build') } = {}) {
   await fs.mkdir(out, { recursive: true });
@@ -21,18 +33,19 @@ async function buildStudioAssets({ root = process.cwd(), out = path.join(root, '
   if (/<(?:link|script)\b[^>]*(?:href|src)="\/admin-studio-core\./.test(html)) {
     const previous = JSON.parse(await fs.readFile(path.join(out, 'studio-assets-manifest.json'), 'utf8'));
     for (const [extension, asset] of Object.entries(previous.assets || {})) {
-      if (!Array.isArray(asset.original_tags) || asset.original_tags.length !== groups[extension]?.length) throw new Error('Rebuild the published Studio page before bundling changed assets.');
+      if (!Array.isArray(asset.original_tags) || asset.original_tags.length !== taggedGroups[extension]?.length) throw new Error('Rebuild the published Studio page before bundling changed assets.');
       const tag = extension === 'css' ? '<link rel="stylesheet" href="/' + asset.file + '">' : '<script src="/' + asset.file + '" defer></script>';
       html = html.replace(tag, asset.original_tags.join('\n'));
     }
   }
   const manifest = { version: 1, assets: {} };
   for (const [extension, names] of Object.entries(groups)) {
+    const taggedNames = taggedGroups[extension];
     const expression = extension === 'css'
       ? /<link\b[^>]*\brel="stylesheet"[^>]*\bhref="\/([^"?]+)(?:\?[^\"]*)?"[^>]*>/g
       : /<script\b[^>]*\bsrc="\/([^"?]+)(?:\?[^\"]*)?"[^>]*>\s*<\/script>/g;
-    const tags = [...html.matchAll(expression)].filter(match => names.includes(match[1]));
-    if (JSON.stringify(tags.map(match => match[1])) !== JSON.stringify(names)) {
+    const tags = [...html.matchAll(expression)].filter(match => taggedNames.includes(match[1]));
+    if (JSON.stringify(tags.map(match => match[1])) !== JSON.stringify(taggedNames)) {
       throw new Error('Studio ' + extension + ' module order changed; review the asset group before publishing.');
     }
     if (tags.some((match, index) => index && html.slice(tags[index - 1].index + tags[index - 1][0].length, match.index).trim())) {
@@ -69,4 +82,4 @@ async function buildStudioAssets({ root = process.cwd(), out = path.join(root, '
   return manifest;
 }
 
-module.exports = { buildStudioAssets, groups };
+module.exports = { buildStudioAssets, groups, taggedGroups, supplements };
