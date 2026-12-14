@@ -13,6 +13,7 @@ const openRouter = { endpoint: 'https://openrouter.ai/api/v1/key', access_token 
 const babyLoveGrowth = { endpoint: 'https://api.babylovegrowth.ai/api/integrations/v1/articles', access_token };
 const manyChat = { endpoint: 'https://api.manychat.com/fb/page/getInfo', access_token };
 const printful = { endpoint: 'https://api.printful.com/stores', access_token };
+const openHands = { endpoint: 'https://app.all-hands.dev/api/v1', access_token };
 
 function transport(data, { status = 200, text = JSON.stringify(data) } = {}) {
   const calls = [];
@@ -27,10 +28,10 @@ function transport(data, { status = 200, text = JSON.stringify(data) } = {}) {
 }
 
 test('fixed API plugins expose only static read-only tools and bind bearer keys to exact endpoints', async () => {
-  for (const config of [groq, cerebras, braintrust, fireworks, openRouter, babyLoveGrowth, manyChat, printful]) {
+  for (const config of [groq, cerebras, braintrust, fireworks, openRouter, babyLoveGrowth, manyChat, printful, openHands]) {
     const descriptor = plugins.byEndpoint(config.endpoint);
     assert.equal(descriptor.auth_type, 'bearer');
-    assert.equal(descriptor.cost_kind, 'free');
+    assert.equal(descriptor.cost_kind, config === openHands ? 'unknown' : 'free');
     assert.equal(descriptor.allow_writes, false);
     for (const suffix of ['/', '?api_key=secret', '#fragment']) {
       assert.equal(plugins.byEndpoint(config.endpoint + suffix), undefined);
@@ -133,6 +134,66 @@ test('ManyChat reads page metadata and lists automations through documented GET 
   assert.deepEqual(flows.calls, ['https://api.manychat.com/fb/page/getFlows']);
   assert.equal(result.structuredContent.total_automations_returned_by_provider, 1);
   await assert.rejects(plugins.callTool(manyChat, 'send_flow', {}, { request: assert.fail }), { code: 'TOOL_NOT_ALLOWED' });
+});
+
+test('OpenHands exposes documented read-only Cloud conversation and startup-status operations', async () => {
+  const conversationId = '660e8400-e29b-41d4-a716-446655440001';
+  const taskId = '550e8400-e29b-41d4-a716-446655440000';
+  const listed = transport({
+    items: [{ id: conversationId, title: 'Review repository', sandbox_status: 'RUNNING', execution_status: 'running',
+      selected_repository: 'owner/repo', session_api_key: access_token, private_notes: 'do not expose' }],
+    next_page_id: 'page-2'
+  });
+  const descriptor = plugins.byEndpoint(openHands.endpoint);
+  assert.equal(descriptor.id, 'openhands');
+  assert.equal(descriptor.cost_kind, 'unknown');
+  assert.equal(descriptor.allow_writes, false);
+  const discovered = await plugins.test(openHands, listed.deps);
+  assert.deepEqual(discovered.tools.map(tool => tool.name), ['list_conversations', 'get_conversation', 'get_start_task_status']);
+  assert.ok(discovered.tools.every(tool => tool.read_only && !tool.destructive && tool.idempotent));
+  const result = await plugins.callTool(openHands, 'list_conversations', { limit: 1, page_id: 'page-2' }, listed.deps);
+  assert.deepEqual(listed.calls, [
+    openHands.endpoint + '/app-conversations/search?limit=1',
+    openHands.endpoint + '/app-conversations/search?limit=1&page_id=page-2'
+  ]);
+  assert.deepEqual(result.structuredContent, {
+    conversations: [{ id: conversationId, title: 'Review repository', sandbox_status: 'RUNNING',
+      execution_status: 'running', selected_repository: 'owner/repo' }],
+    next_page_id: 'page-2'
+  });
+  assert.doesNotMatch(JSON.stringify(result), /session_api_key|private_notes|sample-provider-key/);
+
+  const conversation = transport([{ id: conversationId, title: 'Review repository', sandbox_status: 'RUNNING',
+    execution_status: 'finished', selected_repository: 'owner/repo', session_api_key: access_token }]);
+  const detail = await plugins.callTool(openHands, 'get_conversation', { conversation_id: conversationId }, conversation.deps);
+  assert.deepEqual(conversation.calls, [openHands.endpoint + '/app-conversations?ids=' + conversationId]);
+  assert.deepEqual(detail.structuredContent.conversation, { id: conversationId, title: 'Review repository',
+    sandbox_status: 'RUNNING', execution_status: 'finished', selected_repository: 'owner/repo' });
+
+  const startup = transport([{ id: taskId, status: 'READY', app_conversation_id: conversationId, created_at: '2026-12-14T00:00:00Z',
+    session_api_key: access_token }]);
+  const status = await plugins.callTool(openHands, 'get_start_task_status', { task_id: taskId }, startup.deps);
+  assert.deepEqual(startup.calls, [openHands.endpoint + '/app-conversations/start-tasks?ids=' + taskId]);
+  assert.deepEqual(status.structuredContent.task, { id: taskId, status: 'READY',
+    app_conversation_id: conversationId, created_at: '2026-12-14T00:00:00Z' });
+
+  await assert.rejects(plugins.callTool(openHands, 'start_conversation', {}, { request: assert.fail }), { code: 'TOOL_NOT_ALLOWED' });
+  await assert.rejects(plugins.callTool(openHands, 'get_conversation', { conversation_id: '../private' }, { request: assert.fail }),
+    { code: 'INVALID_TOOL_ARGUMENTS' });
+  await assert.rejects(plugins.callTool(openHands, 'get_start_task_status', { task_id: 'not-a-uuid' }, { request: assert.fail }),
+    { code: 'INVALID_TOOL_ARGUMENTS' });
+});
+
+test('OpenHands sanitizes missing records and provider authorization failures', async () => {
+  const conversationId = '660e8400-e29b-41d4-a716-446655440001';
+  await assert.rejects(plugins.callTool(openHands, 'get_conversation', { conversation_id: conversationId },
+    transport([]).deps), { code: 'PLUGIN_RECORD_NOT_FOUND' });
+  for (const [status, code] of [[401, 'CONNECTION_AUTH_REQUIRED'], [403, 'CONNECTION_AUTH_REQUIRED'], [429, 'PLUGIN_RATE_LIMITED']]) {
+    const blocked = transport(null, { status, text: access_token });
+    await assert.rejects(plugins.test(openHands, blocked.deps), error => error.code === code && !error.message.includes(access_token));
+    assert.equal(blocked.calls.length, 1);
+  }
+  await assert.rejects(plugins.test(openHands, transport({ items: 'invalid' }).deps), { code: 'PLUGIN_INVALID_RESPONSE' });
 });
 
 test('Printful tests the token with store metadata and uses the validated store ID request header', async () => {
