@@ -33,7 +33,7 @@ test('the complete plugin catalogue distinguishes native adapters, remote endpoi
   assert.equal(byId.openhands.documented_cost, 'free');
   assert.equal(byId.inngest.setup_kind, 'native');
   assert.equal(byId.inngest.endpoint, 'https://api.inngest.com/v2');
-  assert.deepEqual(byId.inngest.available_actions.map(action => action.name), ['get_account', 'list_apps', 'list_functions']);
+  assert.deepEqual(byId.inngest.available_actions.map(action => action.name), ['get_account', 'list_apps', 'list_runs', 'list_functions']);
   assert.equal(byId['holo-ai'].setup_kind, 'provider_support');
   assert.match(byId['holo-ai'].setup_notes, /No public API or MCP specification was found/i);
   assert.equal(byId['ripdrip-dm'].setup_kind, 'provider_support');
