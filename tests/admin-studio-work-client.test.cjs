@@ -2021,6 +2021,10 @@ test('the entire catalogue can be saved separately from authorization, access an
   assert.deepEqual(api.settings.value.enabled_connection_ids,[id(99)]);
   assert.equal(api.settings.value.other,'keep');
   h.$('dialog-close').click(); await h.panel('Plugins');
+  assert.equal(body.querySelectorAll('.st-plugin-saved [data-plugin]').length,20);
+  while ([...body.querySelectorAll('.st-plugin-saved button')].some(button => button.textContent === 'Show more saved plugins')) {
+    h.click('Show more saved plugins');
+  }
   assert.equal(body.querySelectorAll('.st-plugin-saved [data-plugin]').length,catalog.length);
   el('.st-plugin-saved [aria-label="Remove n8n"]').click(); await settle();
   assert.equal(api.settings.value.plugin_ids.length,catalog.length-1);
