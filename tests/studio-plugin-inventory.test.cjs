@@ -30,7 +30,7 @@ test('the complete plugin catalogue distinguishes native adapters, remote endpoi
   assert.equal(byId.openhands.setup_kind, 'native');
   assert.equal(byId.openhands.endpoint, 'https://app.all-hands.dev/api/v1');
   assert.deepEqual(byId.openhands.available_actions.map(action => action.name), ['list_conversations', 'get_conversation', 'get_start_task_status']);
-  assert.equal(byId.openhands.documented_cost, 'unknown');
+  assert.equal(byId.openhands.documented_cost, 'free');
   assert.equal(byId['holo-ai'].setup_kind, 'provider_support');
   assert.match(byId['holo-ai'].setup_notes, /No public API or MCP specification was found/i);
   assert.equal(byId['ripdrip-dm'].setup_kind, 'provider_support');
