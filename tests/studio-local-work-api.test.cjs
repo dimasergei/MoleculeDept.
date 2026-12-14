@@ -217,6 +217,9 @@ test('plugin calls reject approval payloads, oversized requests, confirmations a
 });
 test('owner-granted plugin writes dispatch once, never after revocation or with a forged confirmation', async () => {
   const f = fixture(), send = { ...invocation, tool_name: 'send', arguments: { message: 'Fixture note' } };
+  // This fixture explicitly exercises the owner's documented no-confirmation opt-out.
+  // Connections without this explicit false must require approval before writes.
+  f.row.value.confirm_writes = false;
   assert.equal((await f.send('list_connections')).data.content[0].allow_writes, true);
   const discovery = (await f.send('find_connection_tools', { connection_id: id })).data.content;
   assert.equal(discovery.connection.allow_writes, true);
