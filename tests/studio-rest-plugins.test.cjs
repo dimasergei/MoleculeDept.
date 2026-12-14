@@ -101,6 +101,7 @@ test('BabyLoveGrowth uses the documented key header and reads sanitized article 
   const deps = { request: async (url, options) => {
     requests.push(url);
     assert.equal(options.headers['X-API-Key'], access_token);
+    assert.equal(options.headers['User-Agent'], 'PURE-Studio/1.0');
     assert.equal(options.headers.Authorization, undefined);
     assert.equal(options.method, 'GET');
     const article = { id: 123, title: 'Site update', published: false };
