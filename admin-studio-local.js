@@ -9,7 +9,7 @@
   const size = bytes => bytes < 1e9 ? Math.ceil(bytes / 1e6) + ' MB' : (bytes / 1e9).toFixed(2) + ' GB';
   const preferred = 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b';
   const mIsPick = m => m?.id === preferred;
-  const picks = [preferred, 'qwen3:0.6b', 'qwen2.5-coder:7b', 'deepseek-r1:8b', 'gemma3:4b', 'qwen3:8b'];
+  const picks = ['huihui_ai/qwen3.5-abliterated:35b-a3b-q4_K', 'huihui_ai/gpt-oss-abliterated:20b', preferred, 'qwen3:0.6b', 'qwen2.5-coder:7b', 'deepseek-r1:8b', 'gemma3:4b', 'qwen3:8b'];
   function purpose(m) {
     if (mIsPick(m)) return 'Main model';
     if (/coder|code|coding/i.test(m.name)) return 'Coding';
@@ -21,13 +21,31 @@
     return m.bytes < 5700000000 ? 'Likely a good fit' : 'Tighter fit · close other large apps';
   }
   function valid(m) {
-    // Require a tagged local name and its exact registry page.
+    if (m?.installedOnly === true) {
+      return typeof m.id === 'string' && m.id.length <= 200 &&
+        /^[a-z0-9][a-z0-9_.\/-]*:[a-z0-9][a-z0-9_.-]*$/i.test(m.id) &&
+        !/\.\.|\/\//.test(m.id) && typeof m.name === 'string' && !!m.name.trim() &&
+        typeof m.digest === 'string' && /^[a-f0-9]{64}$/.test(m.digest) &&
+        Number.isSafeInteger(m.bytes) && m.bytes > 0;
+    }
+    // Catalog rows retain their pinned registry source. Installed Ollama models
+    // are selectable independently of this catalog and of published digests.
     return typeof m?.id === 'string' && m.id.length <= 200 &&
       /^(?:(?:[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9_.-]*:[a-z0-9][a-z0-9_.-]*|hf\.co\/[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_.-]*:Q4_K_M)$/i.test(m.id) &&
       !/\.\.|cloud|remote/i.test(m.id) && typeof m.name === 'string' && m.name.trim() &&
       m.source === (m.id.startsWith('hf.co/') ? 'https://huggingface.co/' + m.id.slice(6).split(':')[0]
         : 'https://ollama.com/' + (m.id.includes('/') ? '' : 'library/') + m.id) &&
       typeof m.digest === 'string' && /^[a-f0-9]{64}$/.test(m.digest) && Number.isSafeInteger(m.bytes) && m.bytes > 0;
+  }
+  function asInstalledModel(model) {
+    if (!model || typeof model.id !== 'string') return null;
+    const known = (window.PureStudioLocalModels || []).find(row =>
+      row.id.toLowerCase() === model.id.toLowerCase() &&
+      row.digest === model.digest && row.bytes === model.bytes);
+    if (known && valid(known)) return { ...known };
+    const local = { id: model.id, name: model.id, bytes: model.bytes,
+      digest: model.digest, standard: false, installedOnly: true };
+    return valid(local) ? local : null;
   }
   function node(tag, cls, text) {
     const el = document.createElement(tag);
@@ -204,7 +222,8 @@
     const phone = isPhone(), bridge = window.PureStudioMacLink;
     const service = phone ? null : window.PureStudioOllama;
     const canPair = Boolean(bridge && api && window.crypto?.subtle);
-    const rows = models.filter(valid).map(m => ({ ...m }));
+    const catalogRows = models.filter(valid).map(m => ({ ...m }));
+    let rows = catalogRows.slice();
     const webEnabled = !phone && typeof api === 'function' && typeof service?.answer === 'function';
     const root = node('section', 'st-local');
     const top = node('div', 'st-local-line'), page = node('div', 'st-local-page');
@@ -223,6 +242,14 @@
     let query = '', order = 'suggested', pairing = false, linkSession = null, metadata = null, limit = 48;
     const entry = m => installed?.get(m.id.toLowerCase());
     const ready = m => entry(m)?.digest === m.digest;
+    function refreshRows() {
+      const present = installed ? [...installed.values()].map(asInstalledModel).filter(Boolean) : [];
+      const presentVersions = new Set(present.map(m => m.id.toLowerCase() + ':' + m.digest));
+      rows = [...present, ...catalogRows.filter(m => !presentVersions.has(m.id.toLowerCase() + ':' + m.digest))];
+      const activeId = selected?.id || initialModelId;
+      if (activeId) selected = rows.find(m => m.id.toLowerCase() === activeId.toLowerCase() && ready(m)) ||
+        rows.find(m => m.id.toLowerCase() === activeId.toLowerCase()) || null;
+    }
     const cancel = () => { const current = pending; pending = null; current?.abort(); };
     function disconnect() {
       cancel();
@@ -276,6 +303,7 @@
         const local = await linkSession.installed(controller.signal);
         if (controller !== pending) return;
         installed = new Map(local.map(m => [m.id.toLowerCase(), m]));
+        refreshRows();
         pairing = false; notice.textContent = 'Paired with your Mac.';
       } catch (err) {
         if (controller !== pending) return;
@@ -291,9 +319,9 @@
     const share = button('Share with iPhone', () => {
       if (!canPair || disposed || phone || pending || linkSession || !installed) return;
       try {
-        // Share only verified catalog builds, irrespective of the picker's filter.
-        const catalog = (window.PureStudioLocalModels || rows).filter(m => valid(m) && ready(m));
-        if (!catalog.length) { notice.textContent = 'Download a matching build and check again first.'; return; }
+        // Share installed models, rather than only pinned catalog builds.
+        const catalog = rows.filter(m => valid(m) && ready(m));
+        if (!catalog.length) { notice.textContent = 'Install a model and check again first.'; return; }
         notice.textContent = '';
         // The phone sends an encrypted request. The local Mac extracts the
         // same short public search terms as it does for a desktop request.
@@ -325,6 +353,7 @@
         return;
       }
       installed = state.models && new Map(state.models.map(m => [m.id.toLowerCase(), m]));
+      refreshRows();
       display();
     }
     function progressText(job) {
@@ -391,7 +420,7 @@
       connect.disabled = false;
       const hosting = !phone && !!linkSession;
       connect.hidden = pairing || hosting || (!phone && (state.status === 'starting' || (state.status === 'ready' && state.free !== null)));
-      share.hidden = phone || !canPair || !installed || hosting || !(window.PureStudioLocalModels || rows).some(ready);
+      share.hidden = phone || !canPair || !installed || hosting || !rows.some(ready);
       share.disabled = false;
       unlink.hidden = !phone || !linkSession;
       setupInfo();
@@ -399,7 +428,7 @@
         page.append(node('strong', '', 'Share with iPhone'),
           node('p', 'st-local-hint', 'In the PURE app, choose Free → Mac models → Pair Mac. Paste this private code there. Keep this tab open and your Mac awake.'),
           command('Pairing code', linkSession.code),
-          node('p', 'st-local-hint', 'A signed-in device with this code can use verified models for 15 minutes. Messages are encrypted. Public search terms can go to Tavily. Closing this panel ends sharing.'),
+          node('p', 'st-local-hint', 'A signed-in device with this code can use installed models for 15 minutes. Messages are encrypted. Public search terms can go to Tavily. Closing this panel ends sharing.'),
           button('Stop sharing', () => endLink('Sharing stopped.')));
       } else if (pairing) pairForm();
       else if (selected) detail(selected);
@@ -449,17 +478,6 @@
       sort.value = order; tools.append(search, sort);
       const count = node('p', 'st-local-hint'), list = node('div', 'st-model-list');
       count.setAttribute('role', 'status');
-      const all = window.PureStudioLocalModels || rows;
-      if (!phone && installed) {
-        const unknown = state.models.filter(model => !all.some(m => m.id.toLowerCase() === model.id.toLowerCase()));
-        if (unknown.length) {
-          const details = node('details', 'st-local-hint');
-          details.append(node('summary', '', 'Other installed models · ' + unknown.length),
-            node('p', '', 'These tags are outside Studio’s verified catalog.'));
-          for (const m of unknown) details.append(node('p', '', m.id + ' · ' + size(m.bytes)));
-          page.append(details);
-        }
-      }
       if (phone && !installed) page.append(node('p', 'st-local-hint', 'Pair this phone with your Mac to use its installed models.'));
       page.append(tools, count, list);
       const results = () => {
@@ -475,7 +493,7 @@
         };
         matches.sort((a,b) => (order === 'suggested' ? score(b) - score(a) : 0) ||
           (order === 'name' ? 0 : a.bytes - b.bytes) || a.name.localeCompare(b.name));
-        count.textContent = matches.length ? matches.filter(ready).length + ' ready · ' + matches.length + ' verified builds' : 'No matching local models.';
+        count.textContent = matches.length ? matches.filter(ready).length + ' installed · ' + matches.length + ' models' : 'No matching local models.';
         list.replaceChildren(); list.scrollTop = 0;
         function modelRow(m) {
           const option = button('', () => {
@@ -486,8 +504,8 @@
           option.dataset.build = m.id;
           const heading = node('span', 'st-local-line');
           heading.append(node('strong', '', m.name), node('span', 'st-local-size', size(entry(m)?.bytes || m.bytes)));
-          const label = [purpose(m), m.standard ? 'Standard' : 'Modified', ready(m) ? 'Model ready' :
-            entry(m) ? 'Version differs' : picks.includes(m.id) ? 'Suggested' : ''].filter(Boolean).join(' · ');
+          const label = [purpose(m), m.installedOnly ? 'Your installed model' : m.standard ? 'Standard' : 'Modified', ready(m) ? 'Model ready' :
+            entry(m) ? 'Another installed version is available' : picks.includes(m.id) ? 'Suggested' : ''].filter(Boolean).join(' · ');
           option.append(heading, node('span', 'st-model-id', m.id), node('small', 'st-local-hint', label));
           return option;
         }
@@ -499,7 +517,7 @@
           let first;
           for (; index < Math.min(limit, matches.length); index++) {
             const m = matches[index];
-            const group = order === 'suggested' && entry(m) ? 'Installed models' : 'Available verified models';
+            const group = order === 'suggested' && ready(m) ? 'Installed models' : 'Available catalog models';
             if (group !== lastGroup && order === 'suggested') list.append(node('h3', '', group));
             lastGroup = group;
             const next = modelRow(m);
@@ -519,8 +537,10 @@
       const publisher = m.id.startsWith('hf.co/') ? m.id.split('/')[1] + ' · Hugging Face' :
         (m.id.includes('/') ? m.id.split('/')[0] + ' · ' : '') + 'Ollama';
       const meta = node('div', 'st-local-line');
-      meta.append(node('span', '', [purpose(m), m.standard ? 'Standard' : 'Modified', size(m.bytes) + ' download',
-        entry(m) ? size(entry(m).bytes) + ' installed' : ''].filter(Boolean).join(' · ')), link(publisher + ' ↗', m.source));
+      meta.append(node('span', '', [purpose(m), m.installedOnly ? 'Installed on this Mac' : m.standard ? 'Standard' : 'Modified',
+        size(m.bytes) + (m.installedOnly ? ' installed' : ' download'),
+        !m.installedOnly && entry(m) ? size(entry(m).bytes) + ' installed' : ''].filter(Boolean).join(' · ')));
+      if (m.source) meta.append(link(publisher + ' ↗', m.source));
       const context = node('p', 'st-local-hint', 'Native context checked after installation · Start at 4K until verified.');
       page.append(info, meta, node('p', 'st-local-hint', '16 GB Mac estimate · ' + suitability(m)), context);
       if (phone) {
@@ -538,7 +558,7 @@
             ' · Recommended adaptive limit · ' + (result?.practical || 4096).toLocaleString() + ' tokens';
         });
         page.append(node('p', 'st-local-status', 'Model ready'));
-      } else if (local) page.append(node('p', 'st-local-hint', 'This tag has a different digest. Only a matching catalog version can run.'));
+      } else if (local) page.append(node('p', 'st-local-hint', 'This catalog version differs from the installed model. Select your installed version from the model list.'));
       if (!installed || state.queue.some(job => job.model.id === m.id)) return;
       if (ready(m)) actions.append(button('Select model', () => select(m), 'st-button st-primary'));
       else if (state.status === 'ready' && typeof service.download === 'function') {
@@ -578,5 +598,5 @@
     returnButton.focus();
     return close;
   }
-  window.PureStudioLocal = Object.freeze({ open, isPhone, start, installed, stop });
+  window.PureStudioLocal = Object.freeze({ open, isPhone, start, installed, stop, asInstalledModel });
 })();
