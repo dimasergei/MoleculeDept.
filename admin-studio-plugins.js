@@ -291,7 +291,7 @@
       const item = node('div','st-plugin-item');
       item.dataset.plugin = plugin.id; item.setAttribute('role','group'); item.setAttribute('aria-label',plugin.name);
       const text = node('div','st-plugin-copy'), heading = node('div','st-service-identity');
-      const icon = modules.apps?.icon(plugin.id) || node('span','st-plugin-monogram',plugin.name.split(/["Inngest", "Inspect durable workflows, apps and function runs", "https://api-docs.inngest.com/", "https://api.inngest.com/v2", {native_provider:'inngest', auth_type:'bearer', cost_kind:'free', required_credentials:['Inngest REST API key (v2) or environment signing key'], setup_note:'Create a read-only API key in Inngest Settings → API Keys, or use the environment signing key. This adapter only reads account, app and function metadata; it never sends events, invokes functions, pauses runs, or changes keys.'}]+/).slice(0,2).map(word => word.at(0)).join('').toUpperCase());
+      const icon = modules.apps?.icon(plugin.id) || node('span','st-plugin-monogram',plugin.name.split(/\s+/).slice(0,2).map(word => word.at(0)).join('').toUpperCase());
       icon.setAttribute('aria-hidden','true'); heading.append(icon, node('strong',null,plugin.name));
       const meta = node('div','st-plugin-meta');
       const connectedCount = accounts.filter(account => account.state === 'connected').length;
