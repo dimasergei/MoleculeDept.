@@ -14,6 +14,7 @@ const babyLoveGrowth = { endpoint: 'https://api.babylovegrowth.ai/api/integratio
 const manyChat = { endpoint: 'https://api.manychat.com/fb/page/getInfo', access_token };
 const printful = { endpoint: 'https://api.printful.com/stores', access_token };
 const openHands = { endpoint: 'https://app.all-hands.dev/api/v1', access_token };
+const inngest = { endpoint: 'https://api.inngest.com/v2', access_token };
 
 function transport(data, { status = 200, text = JSON.stringify(data) } = {}) {
   const calls = [];
@@ -28,7 +29,7 @@ function transport(data, { status = 200, text = JSON.stringify(data) } = {}) {
 }
 
 test('fixed API plugins expose only static read-only tools and bind bearer keys to exact endpoints', async () => {
-  for (const config of [groq, cerebras, braintrust, fireworks, openRouter, babyLoveGrowth, manyChat, printful, openHands]) {
+  for (const config of [groq, cerebras, braintrust, fireworks, openRouter, babyLoveGrowth, manyChat, printful, openHands, inngest]) {
     const descriptor = plugins.byEndpoint(config.endpoint);
     assert.equal(descriptor.auth_type, 'bearer');
     assert.equal(descriptor.cost_kind, 'free');
@@ -134,6 +135,33 @@ test('ManyChat reads page metadata and lists automations through documented GET 
   assert.deepEqual(flows.calls, ['https://api.manychat.com/fb/page/getFlows']);
   assert.equal(result.structuredContent.total_automations_returned_by_provider, 1);
   await assert.rejects(plugins.callTool(manyChat, 'send_flow', {}, { request: assert.fail }), { code: 'TOOL_NOT_ALLOWED' });
+});
+
+test('Inngest exposes documented read-only v2 account, app and function metadata', async () => {
+  const listed = transport({ data: [{ id: 'app-1', name: 'PURE production', isArchived: false, method: 'SERVE', functionCount: 2 }],
+    page: { cursor: null, hasMore: false, limit: 20 } });
+  const descriptor = plugins.byEndpoint(inngest.endpoint);
+  assert.equal(descriptor.id, 'inngest');
+  assert.equal(descriptor.cost_kind, 'free');
+  assert.equal(descriptor.allow_writes, false);
+  const discovered = await plugins.test(inngest, listed.deps);
+  assert.deepEqual(discovered.tools.map(tool => tool.name), ['get_account', 'list_apps', 'list_functions']);
+  assert.ok(discovered.tools.every(tool => tool.read_only && !tool.destructive && tool.idempotent));
+  const apps = await plugins.callTool(inngest, 'list_apps', { limit: 20 }, listed.deps);
+  assert.deepEqual(listed.calls, [inngest.endpoint + '/apps?limit=20']);
+  assert.deepEqual(apps.structuredContent.apps, [{ id: 'app-1', name: 'PURE production', isArchived: false, method: 'SERVE', functionCount: 2 }]);
+  const functions = transport({ data: [{ id: 'send-email', name: 'Send email', slug: 'send-email', isArchived: false, isPaused: false,
+    triggers: [{ type: 'EVENT', value: 'user.created' }] }], page: { cursor: null, hasMore: false, limit: 20 } });
+  const result = await plugins.callTool(inngest, 'list_functions', { app_id: 'app-1' }, functions.deps);
+  assert.deepEqual(functions.calls, [inngest.endpoint + '/apps/app-1/functions?limit=20']);
+  assert.deepEqual(result.structuredContent.functions, [{ id: 'send-email', name: 'Send email', slug: 'send-email', isArchived: false,
+    isPaused: false, triggers: [{ type: 'EVENT', value: 'user.created' }] }]);
+  const account = transport({ data: { id: 'acct-1', name: 'PURE', email: 'owner@example.test' } });
+  const identity = await plugins.callTool(inngest, 'get_account', {}, account.deps);
+  assert.deepEqual(account.calls, [inngest.endpoint + '/account']);
+  assert.deepEqual(identity.structuredContent.account, { id: 'acct-1', name: 'PURE', email: 'owner@example.test' });
+  await assert.rejects(plugins.callTool(inngest, 'send_event', {}, { request: assert.fail }), { code: 'TOOL_NOT_ALLOWED' });
+  await assert.rejects(plugins.callTool(inngest, 'list_functions', { app_id: '../bad' }, { request: assert.fail }), { code: 'INVALID_TOOL_ARGUMENTS' });
 });
 
 test('OpenHands exposes documented read-only Cloud conversation and startup-status operations', async () => {
