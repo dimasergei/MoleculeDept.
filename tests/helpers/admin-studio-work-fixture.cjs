@@ -34,6 +34,15 @@ function fixture() {
     if (action === 'threads') return json({ threads: api.threads });
     if (action === 'thread') return json({ thread: api.threads.find(item => item.id === url.searchParams.get('id')) });
     if (action === 'thread_save') { let saved = api.threads.find(item => item.id === body.thread_id); if (!saved) { saved = { id: id(++api.counter), version: 0, messages: [], active_run_id: null }; api.threads.push(saved); } Object.assign(saved, body, { id: saved.id, version: saved.version + 1 }); return json({ thread: saved }); }
+    if (action === 'local_context') return json({ memory: '', sources: [], limited: false });
+    if (action === 'local_save') {
+      const thread = api.threads.find(item => item.id === body.thread_id); assert.ok(thread); assert.equal(body.version, thread.version);
+      thread.messages.push({ role:'user',content:body.user,status:'completed',request_id:body.request_id }, { role:'assistant',content:body.assistant,status:'completed',request_id:body.request_id,sources:body.sources });
+      thread.model = 'local/' + body.model; thread.version += 2;
+      return json({ thread });
+    }
+    if (action === 'local_clock') return json({ now:'2026-12-14T01:00:00.000Z',time_zone:body.time_zone,formatted:'Sunday, December 13, 2026 at 8:00:00 p.m. EST',date:'Sunday, December 13, 2026',time:'8:00:00 p.m. EST' });
+    if (action === 'thread_delete') { api.threads = api.threads.filter(item => item.id !== body.thread_id); return json({ deleted:true }); }
     for (const [key, plural] of [['project', 'projects'], ['memory', 'memories'], ['connection', 'connections']]) {
       if (action === plural) return json({ [plural]: api[plural], configured: true });
       if (action === key + '_save') { const previous = api[plural].find(value => value.id === body.id), item = { ...body, id: body.id || id(++api.counter), version: (body.version || 0) + 1 }; if (key === 'connection') { item.state = body.auth_type === 'oauth' ? 'needs_authorization' : 'connected'; item.tool_count = 2; if (previous?.state === 'connected' && body.auth_type === 'oauth' && /(?:gmailmcp\.googleapis\.com|mcp\.stripe\.com)/.test(body.endpoint) && previous.allow_writes !== body.allow_writes) Object.assign(item, { state: previous.state, allow_writes: previous.allow_writes === true && body.allow_writes, requested_allow_writes: body.allow_writes, authorization_pending: true, tool_count: previous.tool_count }); if (body.oauth_client_id || previous?.oauth_client_configured) item.oauth_client_configured = true; delete item.bearer_token; delete item.oauth_client_id; delete item.oauth_client_secret; } api[plural] = api[plural].filter(value => value.id !== item.id).concat(item); return json({ [key]: item }); }

@@ -21,6 +21,10 @@ function setup({ status = { cloud: { disabled: true } }, rows = [local], reply, 
     if (override) return override(url, options);
     if (url === base + 'status') return Response.json(status);
     if (url === base + 'tags') return Response.json({ models: rows });
+    if (url === base + 'show') {
+      assert.deepEqual(JSON.parse(options.body), {model: local.name, verbose: false});
+      return Response.json({model_info:{'general.architecture':'qwen35','qwen35.context_length':262144}});
+    }
     assert.equal(url, base + 'chat');
     return reply();
   } };
@@ -55,7 +59,7 @@ test('local chat revalidates cloud settings and digest, shares one message and d
     text: 'Hello', onText: part => deltas.push(part), messages: [{role:'system',content:'Private context'}], tools: ['read_files']
   }), 'OK🫐');
   assert.deepEqual(deltas, ['OK','🫐']);
-  assert.deepEqual(requests.map(r => r.url), ['status','tags','status','tags','chat'].map(p=>base+p));
+  assert.deepEqual(requests.map(r => r.url), ['status','tags','status','tags','show','chat'].map(p=>base+p));
   for (const { options } of requests) {
     assert.equal(options.redirect,'error');
     assert.equal(options.credentials,'omit');
@@ -65,7 +69,7 @@ test('local chat revalidates cloud settings and digest, shares one message and d
   }
   assert.deepEqual(JSON.parse(requests.at(-1).options.body), {
     model:model.id, messages:[{role:'user',content:'Hello'}], stream:true, think:false,
-    options:{num_ctx:4096,num_predict:768}
+    options:{num_ctx:32768,num_predict:2048}
   });
 });
 
@@ -75,7 +79,9 @@ test('tag case normalization still pins the digest and requests the exact instal
   assert.equal(await api.chat(selected,{text:'Hello'}),'OK');
   assert.equal(JSON.parse(requests.at(-1).options.body).model,model.id);
   await assert.rejects(api.chat({...selected,digest:'1'.repeat(64)},{text:'Hello'}), /matching model/);
-  assert.equal(requests.filter(r=>r.options.method==='POST').length,1);
+  assert.equal(requests.filter(r=>r.url===base+'chat').length,1);
+  assert.equal(requests.filter(r=>r.url===base+'show').length,1);
+  assert.deepEqual(JSON.parse(requests.find(r=>r.url===base+'show').options.body), {model:model.id,verbose:false});
 });
 
 test('no prompt leaves the browser if the runner or selected tag is unsafe', async () => {
@@ -91,7 +97,7 @@ test('no prompt leaves the browser if the runner or selected tag is unsafe', asy
   const {api,requests} = setup();
   for (const id of ['x:cloud','x/../../x:foo','host:443/abc:latest','ftp://host','x:latest\n'])
     await assert.rejects(api.chat({...model,id},{text:'Hello'}));
-  await assert.rejects(api.chat(model,{text:'🫐'.repeat(769)}),/UTF-8/);
+  await assert.rejects(api.chat(model,{text:'🫐'.repeat(4097)}),/UTF-8/);
   assert.equal(requests.length,0);
 });
 
@@ -104,7 +110,7 @@ test('bad frames, tool calls, upstream errors, incomplete streams and oversized 
   ]) {
     const {api,requests}=setup({reply:()=>new Response(body,{headers})});
     await assert.rejects(api.chat(model,{text:'Hello'}),error=>!error.message.includes('sensitive provider text'));
-    assert.equal(requests.length,3);
+    assert.equal(requests.length,4);
   }
 });
 
@@ -121,7 +127,7 @@ test('abort handles pending streams, late deltas and pre-aborted requests', asyn
   assert.deepEqual(deltas,['first']);
   assert.ok(cancelled);
   await assert.rejects(api.installed(controller.signal),{name:'AbortError'});
-  assert.equal(requests.length,3);
+  assert.equal(requests.length,4);
 });
 
 function downloads({ before = [], after = [local], status = {cloud:{disabled:true}}, pull } = {}) {

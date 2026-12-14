@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  // Separate single-message chats. Desktop calls Ollama directly. An opted-in
+  // Desktop calls Ollama directly. Saved conversations stay in the owner account. An opted-in
   // phone can exchange encrypted messages with the owner's open desktop tab.
   const isPhone = () => document.documentElement.dataset.pureNative === 'ios' ||
     !!window.PureNativeLifecycle || /PURE-iOS|iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
@@ -50,7 +50,7 @@
     return block;
   }
 
-  function open({ content, models, back, api, autoConnect = false }) {
+  function open({ content, models, back, api, autoConnect = false, identity, initialThreadId, initialModelId, onSaved, onManageMemory, renderMarkdown }) {
     const phone = isPhone(), bridge = window.PureStudioMacLink;
     const service = phone ? null : window.PureStudioOllama;
     const canPair = Boolean(bridge && api && window.crypto?.subtle);
@@ -63,7 +63,8 @@
     notice.setAttribute('role', 'status');
     let disposed = false, selected = null, installed = null, pending = null, query = '', order = 'suggested';
     let pairing = false, linkSession = null;
-    let setupTimer, waitingUntil = 0;
+    let setupTimer, waitingUntil = 0, chatCleanup = null, chatBusy = false;
+    function clearChat() { const cleanup = chatCleanup; chatCleanup = null; cleanup?.(); chatBusy = false; }
     function stopWaiting() { clearTimeout(setupTimer); waitingUntil = 0; }
     function resumeSetup() {
       if (disposed || installed || Date.now() >= waitingUntil) return;
@@ -88,7 +89,7 @@
     }
     const hide = () => { if (pairing || linkSession) endLink('Mac connection closed.'); };
     const close = () => {
-      disposed = true; stopWaiting(); disconnect(); root.remove();
+      disposed = true; stopWaiting(); clearChat(); disconnect(); root.remove();
       window.removeEventListener('focus', resumeSetup);
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('pure-studio-background', hide);
@@ -97,6 +98,7 @@
     window.addEventListener('focus', resumeSetup);
     window.addEventListener('pure-studio-background', hide);
     const returnButton = button('‹ Free', () => {
+      if (chatBusy) return;
       if (pairing) { disconnect(); notice.textContent = ''; display(); }
       else if (selected && !phone && linkSession) endLink('Sharing stopped.');
       else if (selected) { stopWaiting(); cancel(); selected = null; notice.textContent = ''; display(); }
@@ -146,7 +148,7 @@
       }
     }
     const share = button('Share with iPhone', () => {
-      if (!canPair || disposed || phone || pending || linkSession || !installed) return;
+      if (!canPair || disposed || phone || pending || chatBusy || linkSession || !installed) return;
       try {
         // Share only verified catalog builds, irrespective of the picker's filter.
         const catalog = (window.PureStudioLocalModels || rows).filter(m => valid(m) && ready(m));
@@ -157,8 +159,8 @@
         const sharedService = webEnabled ? { installed: service.installed, async chat(model, request) {
           let references = [];
           try {
-            const text = await service.answer(model, { ...request, search: searchWeb, onSources: list => { references = list; } });
-            return text + (references.length ? '\n\n' + references.map((r, i) => '[' + (i + 1) + '] ' + r.url).join('\n') : '');
+            const text = await service.answer(model, { ...request, search: searchWeb, clock: liveClock, onSources: list => { references = list; request.onSources?.(list); } });
+            return text + (references.length && typeof request.onSources !== 'function' ? '\n\n' + references.map((r, i) => '[' + (i + 1) + '] ' + r.url).join('\n') : '');
           } catch (error) {
             if (error.webUnavailable) return 'Web search is unavailable. Check Tavily in Studio’s connected accounts on your Mac.';
             throw error;
@@ -173,6 +175,7 @@
     content.append(root);
 
     function display() {
+      clearChat();
       page.replaceChildren();
       returnButton.textContent = pairing ? '‹ Back' : selected ? '‹ Models' : '‹ Free';
       connect.textContent = installed ? 'Check again' : phone ? 'Pair Mac' : 'Connect Ollama';
@@ -195,7 +198,7 @@
         const meta = node('div', 'st-local-line');
         meta.append(node('span', '', size(selected.bytes) + (ready(selected) ? ' · Verified' : ' download')), link('Model page ↗', selected.source));
         page.append(info, meta);
-        if (mIsPick(selected)) page.append(node('p', 'st-local-hint', 'Recommended for a 16 GB Mac · Modified Q4_K_M · 4K context'));
+        if (mIsPick(selected)) page.append(node('p', 'st-local-hint', 'Selected for your 16 GB Mac · Modified Q4_K_M · Adjustable context'));
         if (ready(selected)) chat(selected); else setup(selected);
       } else catalog();
       const dialog = content.closest('dialog');
@@ -348,7 +351,19 @@
       if (disposed || signal.aborted) throw new DOMException('Stopped', 'AbortError');
       return (await api('local_search', { query }, { signal })).sources;
     }
+    async function liveClock(timeZone, signal) {
+      if (disposed || signal?.aborted) throw new DOMException('Stopped', 'AbortError');
+      return api('local_clock', { time_zone: timeZone }, { signal });
+    }
     function chat(m) {
+      if (window.PureStudioLocalChat && typeof api === 'function' && identity) {
+        chatCleanup = window.PureStudioLocalChat.open({ container: page, model: m, api,
+          service: phone ? linkSession : service, phone, search: searchWeb, clock: liveClock, identity,
+          threadId: initialThreadId, onSaved, onManageMemory, renderMarkdown,
+          onBusy(value) { chatBusy = value; returnButton.disabled = value; share.disabled = value; connect.disabled = value; }
+        });
+        return;
+      }
       const message = node('textarea'), reply = node('div', 'st-local-answer'), controls = node('div', 'st-local-line');
       const bytes = node('span', 'st-local-hint'), result = node('p', 'st-local-status');
       const send = button(phone ? 'Send to Mac' : 'Send locally', submit, 'st-button st-primary');
@@ -360,9 +375,26 @@
       controls.append(bytes, send, stop);
       const sources = node('ol', 'st-local-sources');
       sources.setAttribute('aria-label', 'Web sources');
+      const sourcePanel = node('details', 'st-local-source-details'), sourceSummary = node('summary', '', 'Sources');
+      sourcePanel.hidden = true; sourcePanel.append(sourceSummary, sources);
+      let responseSources = [];
+      function showSources(rows) {
+        responseSources = []; sources.replaceChildren();
+        for (const row of (Array.isArray(rows) ? rows : []).slice(0, 4)) {
+          try {
+            const url = new URL(row.url);
+            if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 512) continue;
+            const ref = { title: String(row.title || url.hostname).slice(0, 130), url: url.href };
+            responseSources.push(ref);
+            const item = node('li'); item.append(link(ref.title, ref.url)); sources.append(item);
+          } catch {}
+        }
+        sourcePanel.hidden = !responseSources.length;
+        sourceSummary.textContent = responseSources.length + (responseSources.length === 1 ? ' source' : ' sources');
+      }
       page.append(node('p', 'st-local-hint', phone ? 'Your paired Mac runs the model. It can send search terms to Tavily. Each request starts fresh.' :
         webEnabled ? 'Web search · Automatic. Ollama runs on your Mac. Studio sends search terms to Tavily when needed. Each request starts fresh.' :
-          'Only this message goes to Ollama. Studio clears the reply when you leave. Each request starts fresh.'), message, controls, result, reply, sources);
+          'Only this message goes to Ollama. Studio clears the reply when you leave. Each request starts fresh.'), message, controls, result, reply, sourcePanel);
       function refresh() {
         const n = new TextEncoder().encode(message.value).length;
         bytes.textContent = n + ' / 3072 bytes';
@@ -373,25 +405,23 @@
       async function submit() {
         if (disposed || pending || selected !== m || send.disabled) return;
         const controller = pending = new AbortController();
-        reply.textContent = ''; sources.replaceChildren();
+        reply.textContent = ''; showSources([]); sourcePanel.open = false;
         result.textContent = phone ? 'Running on your Mac…' : 'Running locally…'; refresh(); stop.focus();
         try {
           const request = { text: message.value, signal: controller.signal,
             onText(delta) { if (controller === pending) reply.append(delta); }
           };
-          const answer = webEnabled ? await service.answer(m, { ...request, search: searchWeb,
+          if (phone) request.onSources = rows => { if (controller === pending) showSources(rows); };
+          const answer = webEnabled ? await service.answer(m, { ...request, search: searchWeb, clock: liveClock,
             onStatus(text) { if (controller === pending) result.textContent = text; },
             onSources(rows) {
               if (controller !== pending) return;
-              for (const row of rows) {
-                const item = node('li');
-                item.append(link(row.title, row.url)); sources.append(item);
-              }
+              showSources(rows);
             }
           }) : await (phone ? linkSession : service).chat(m, request);
           if (controller === pending) {
-            reply.textContent = answer;
-            result.textContent = phone ? 'Reply from Mac' : sources.childElementCount ? 'Local reply · Web sources below' : 'Local reply · No web search';
+            reply.textContent = window.PureStudioLocalChat?.withoutSourceFooter?.(answer, responseSources) ?? answer;
+            result.textContent = phone ? 'Reply from Mac' : sources.childElementCount ? 'Local reply · Sources available' : 'Local reply · No web search';
           }
         } catch (err) {
           if (controller === pending) {
@@ -411,7 +441,11 @@
       };
       refresh(); message.focus();
     }
-    if (autoConnect && !phone) selected = pick || null;
+    if (!initialModelId && identity && autoConnect) {
+      try { initialModelId = JSON.parse(localStorage.getItem('pure-studio-local-preferences-v1:' + identity) || '{}').lastModel; } catch {}
+    }
+    if (initialModelId) selected = rows.find(row => row.id === initialModelId) || pick || null;
+    else if (autoConnect && !phone) selected = pick || null;
     display(); returnButton.focus();
     if (autoConnect && !phone) void check();
     return close;

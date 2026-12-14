@@ -1,0 +1,298 @@
+(() => {
+  'use strict';
+
+  const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+  const windows = ['maximum', 4096, 8192, 16384, 32768, 65536, 131072, 262144];
+  const draftCache = new Map();
+  const bytes = value => new TextEncoder().encode(value).length;
+  const node = (tag, cls, value) => { const el = document.createElement(tag); if (cls) el.className = cls; if (value) el.textContent = value; return el; };
+  const button = (label, action, cls = 'st-text-button') => { const el = node('button', cls, label); el.type = 'button'; el.onclick = action; return el; };
+  function references(value) {
+    return (Array.isArray(value) ? value : []).slice(0, 4).flatMap(row => {
+      try {
+        const url = new URL(row.url);
+        if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 512) return [];
+        return [{ title: String(row.title || url.hostname).slice(0, 130), url: url.href }];
+      } catch { return []; }
+    });
+  }
+  function historyFor(thread) {
+    const messages = thread?.messages || [], history = [];
+    for (let i = 1; i < messages.length; i++) {
+      const user = messages[i - 1], answer = messages[i];
+      if (user.role === 'user' && answer.role === 'assistant' &&
+          (!user.status || user.status === 'completed') && (!answer.status || answer.status === 'completed') &&
+          typeof user.content === 'string' && typeof answer.content === 'string' && user.content.trim() && answer.content.trim()) {
+        history.push({ role: 'user', content: user.content }, { role: 'assistant', content: answer.content });
+      }
+    }
+    return history;
+  }
+  function withoutSourceFooter(text, sources) {
+    const refs = references(sources);
+    if (!refs.length || typeof text !== 'string') return text;
+    const lines = text.replace(/\r\n/g, '\n').trimEnd().split('\n'), start = lines.length - refs.length;
+    if (start < 1) return text;
+    for (let index = 0; index < refs.length; index++) {
+      const line = lines[start + index].match(/^\s*(?:\[(\d+)\]\s*:?\s*|(\d+)[.)]\s+)(.+?)\s*$/);
+      if (!line || Number(line[1] || line[2]) !== index + 1) return text;
+      const content = line[3], markdown = content.match(/^\[[^\]\r\n]*\]\((https:\/\/[^\s)]+)\)$/);
+      const url = markdown ? markdown[1] : content.replace(/^<(https:\/\/[^>]+)>$/, '$1');
+      try { if (new URL(url).href !== refs[index].url) return text; } catch { return text; }
+    }
+    const before = lines.slice(0, start);
+    if (before.at(-1)?.trim() && !/^(?:#{1,6}\s*)?(?:\*\*)?(?:sources|references)(?:\*\*)?:?$/i.test(before.at(-1).trim())) return text;
+    while (before.length && !before.at(-1).trim()) before.pop();
+    if (/^(?:#{1,6}\s*)?(?:\*\*)?(?:sources|references)(?:\*\*)?:?$/i.test(before.at(-1)?.trim() || '')) before.pop();
+    const answer = before.join('\n').trimEnd();
+    return answer ? answer : text;
+  }
+  function sourceDetails(row, sources) {
+    row.querySelector('.st-local-source-details')?.remove();
+    const refs = references(sources);
+    if (!refs.length) return;
+    const details = node('details', 'st-local-source-details'), summary = node('summary', '', refs.length + (refs.length === 1 ? ' source' : ' sources'));
+    const list = node('ol', 'st-local-sources');
+    for (const ref of refs) { const li = node('li'), a = node('a', '', ref.title); a.href = ref.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.referrerPolicy = 'no-referrer'; li.append(a); list.append(li); }
+    details.append(summary, list); row.append(details);
+  }
+  function checked(thread) {
+    if (!thread || !uuid.test(thread.id || '') || !Number.isSafeInteger(thread.version) ||
+        !thread.model?.startsWith('local/') || !Array.isArray(thread.messages)) throw Error('This saved conversation is unavailable.');
+    return thread;
+  }
+  function open({ container, model, api, service, phone = false, search, clock, identity, threadId, onSaved, onManageMemory, renderMarkdown, onBusy }) {
+    if (typeof api !== 'function' || typeof identity !== 'string' || !identity) throw Error('Sign in to save your local conversations.');
+    const storageKey = 'pure-studio-local-preferences-v1:' + identity;
+    let preferences = { memory: true, context: 'maximum', lastThread: null, lastModel: model.id };
+    try { const saved = JSON.parse(localStorage.getItem(storageKey) || '{}'); preferences = {
+      memory: saved.memory !== false, context: windows.includes(saved.context) ? saved.context : 'maximum',
+      lastThread: uuid.test(saved.lastThread || '') ? saved.lastThread : null, lastModel: model.id
+    }; } catch {}
+    const remember = () => { try { localStorage.setItem(storageKey, JSON.stringify(preferences)); } catch {} };
+    const oldDraft = draftCache.get(identity);
+    let thread = oldDraft?.unsaved && (!threadId || threadId === oldDraft.thread?.id) ? oldDraft.thread : null;
+    let unsaved = thread ? oldDraft.unsaved : null, recoveryAllowed = !!(thread && oldDraft.recoveryAllowed), disposed = false, active = null, version = 0, loading = false;
+    let temporary = false, temporaryMessages = [], responseSources = [], selectedSources = [], contextDetail = null;
+    const root = node('section', 'st-local-chat'), toolbar = node('div', 'st-local-line');
+    const title = node('strong', 'st-local-chat-title', 'New local chat');
+    const state = node('span', 'st-local-save-state', 'Saved in your private Studio account');
+    const chats = node('select'); chats.setAttribute('aria-label', 'Saved local conversations');
+    const start = button('New chat', () => void fresh());
+    const remove = button('Delete chat', () => { deletion.hidden = false; });
+    toolbar.append(title, state, start, remove);
+    const settings = node('details', 'st-local-settings'), summary = node('summary', '', 'Memory and context');
+    const memoryLabel = node('label', 'st-local-toggle'), memory = node('input'); memory.type = 'checkbox'; memory.checked = preferences.memory;
+    memoryLabel.append(memory, node('span', '', 'Recall my other Studio chats and saved memory'));
+    const temporaryLabel = node('label', 'st-local-toggle'), temporaryInput = node('input'); temporaryInput.type = 'checkbox';
+    temporaryLabel.append(temporaryInput, node('span', '', 'Temporary chat'));
+    const contextLabel = node('label', 'st-local-context-setting', 'Context window'), context = node('select');
+    context.setAttribute('aria-label', 'Context window');
+    for (const value of windows) { const option = node('option', '', value === 'maximum' ? 'Maximum · Estimated for your 16 GB Mac' : value / 1024 + 'K tokens' + (value >= 131072 ? ' · High memory' : '')); option.value = String(value); context.append(option); }
+    context.value = String(preferences.context); contextLabel.append(context);
+    const memoryHelp = node('p', 'st-local-hint', 'Saved conversations and selected excerpts are sent to your Mac. Only short public search terms go to Tavily. Delete a chat or saved memory to remove it from future recall. Temporary chats are kept only while this panel stays open.');
+    settings.append(summary, memoryLabel, temporaryLabel, contextLabel, memoryHelp);
+    if (typeof onManageMemory === 'function') settings.append(button('Manage saved memory', () => { if (!active && !unsaved) onManageMemory(); }));
+    const deletion = node('div', 'st-local-delete'); deletion.hidden = true;
+    deletion.append(node('p', '', 'Delete this saved conversation and exclude it from future recall?'), button('Cancel', () => { deletion.hidden = true; }), button('Delete conversation', () => void deleteCurrent(), 'st-button st-danger'));
+    const transcript = node('div', 'st-local-transcript'); transcript.setAttribute('aria-label', 'Local conversation messages');
+    const recall = node('details', 'st-local-recall'); recall.hidden = true;
+    const recallSummary = node('summary', '', 'Context used from other chats'), recallList = node('div'); recall.append(recallSummary, recallList);
+    const contextStatus = node('p', 'st-local-hint'); contextStatus.setAttribute('role', 'status');
+    const message = node('textarea'); message.rows = 3; message.placeholder = 'Message your local model'; message.setAttribute('aria-label', 'Local message');
+    message.autocomplete = 'off'; message.spellcheck = false;
+    const controls = node('div', 'st-local-line'), counter = node('span', 'st-local-hint');
+    const send = button(phone ? 'Send to Mac' : 'Send locally', () => void submit(), 'st-button st-primary');
+    const stop = button('Stop', () => { active?.abort(); status.textContent = 'Stopped. The incomplete reply was not added to conversation history.'; });
+    const retry = button('Retry saving reply', () => void retrySave(), 'st-button st-primary');
+    const recover = button('Save reply in a new chat', () => void recoverSave(), 'st-button');
+    const status = node('p', 'st-local-status'); status.setAttribute('role', 'status');
+    const warning = node('p', 'st-local-hint', 'Context size is limited by the model and available memory. Older turns stay saved when they are left out of a reply.');
+    controls.append(counter, send, stop, retry, recover);
+    root.append(toolbar, chats, settings, deletion, transcript, recall, contextStatus, message, controls, status, warning); container.append(root);
+    function setBusy() {
+      const busy = loading || !!active;
+      message.readOnly = busy || !!unsaved;
+      const length = bytes(message.value);
+      counter.textContent = length.toLocaleString() + ' / 16,000 bytes';
+      send.hidden = !!active || !!unsaved; stop.hidden = !active || !!unsaved; retry.hidden = !unsaved;
+      recover.hidden = !unsaved || !recoveryAllowed; recover.disabled = busy;
+      send.disabled = busy || !!unsaved || !message.value.trim() || length > 16000;
+      retry.disabled = busy;
+      for (const el of [start, remove, chats, memory, temporaryInput, context]) el.disabled = busy || !!unsaved;
+      remove.hidden = temporary || !thread?.id;
+      memory.disabled = busy || !!unsaved || temporary;
+      onBusy?.(busy || !!unsaved);
+    }
+    function paintText(el, text) { if (typeof renderMarkdown === 'function') renderMarkdown(el, text); else el.textContent = text; }
+    function addMessage(role, text, sources = []) {
+      const row = node('article', 'st-local-turn st-local-' + role);
+      row.append(node('strong', '', role === 'user' ? 'You' : 'Studio'));
+      const body = node('div', role === 'assistant' ? 'st-local-answer' : 'st-local-question'); paintText(body, role === 'assistant' ? withoutSourceFooter(text, sources) : text); row.append(body);
+      if (role === 'assistant') sourceDetails(row, sources);
+      transcript.append(row); return body;
+    }
+    function draw() {
+      title.textContent = temporary ? 'Temporary local chat' : thread?.title || 'New local chat';
+      transcript.replaceChildren();
+      for (const item of temporary ? temporaryMessages : thread?.messages || []) if (typeof item.content === 'string' && ['user', 'assistant'].includes(item.role)) {
+        addMessage(item.role, item.content, item.sources || item.usage?.local_sources);
+      }
+      if (unsaved) { addMessage('user', unsaved.user); addMessage('assistant', unsaved.assistant, unsaved.sources); }
+      state.textContent = temporary ? 'Not saved' : unsaved ? 'Reply not saved · Retry below' : thread?.id ? 'Saved' : 'Saved in your private Studio account';
+      setBusy();
+    }
+    function clearRecall() { selectedSources = []; recallList.replaceChildren(); recall.hidden = true; contextDetail = null; contextStatus.textContent = ''; }
+    function showRecall(result) {
+      selectedSources = Array.isArray(result?.sources) ? result.sources : [];
+      recallList.replaceChildren(); recall.hidden = !selectedSources.length;
+      for (const source of selectedSources) { const item = node('div', 'st-local-recalled'); item.append(node('strong', '', source.title || 'Saved context'), node('p', '', source.excerpt || '')); recallList.append(item); }
+      if (result?.limited) recallList.append(node('p', 'st-local-hint', 'Only relevant excerpts fit in this reply. Your complete saved conversations remain in history.'));
+    }
+    function showContext(detail) {
+      if (disposed) return;
+      contextDetail = detail;
+      const parts = [];
+      if (Number.isFinite(detail.contextLength)) parts.push(detail.contextLength.toLocaleString() + ' token window');
+      if (Number.isFinite(detail.includedTurns)) parts.push(detail.includedTurns + ' earlier turns included');
+      if (detail.omittedTurns) parts.push(detail.omittedTurns + ' earlier turns left out of this reply, still saved');
+      if (detail.trimmedMemory) parts.push('Some recalled excerpts shortened');
+      if (detail.fallbackReason) parts.push(detail.fallbackReason);
+      if (detail.nativeLimitVerified === false) parts.push('Model limit could not be verified');
+      contextStatus.textContent = parts.join(' · ');
+    }
+    async function list() {
+      const data = await api('threads'); if (disposed) return;
+      const rows = (data.threads || []).filter(row => row.model?.startsWith('local/'));
+      chats.replaceChildren(); const placeholder = node('option', '', 'Open a saved local chat'); placeholder.value = ''; chats.append(placeholder);
+      for (const row of rows) { const option = node('option', '', row.title || 'Local chat'); option.value = row.id; chats.append(option); }
+      chats.value = thread?.id || ''; chats.hidden = !rows.length;
+    }
+    async function load(id) {
+      if (active || unsaved || disposed) return;
+      const ticket = ++version; loading = true; status.textContent = 'Opening saved conversation…'; setBusy();
+      try {
+        const data = await api('thread&id=' + encodeURIComponent(id)); if (disposed || ticket !== version) return;
+        thread = checked(data.thread); temporary = false; temporaryInput.checked = false; temporaryMessages = [];
+        preferences.lastThread = thread.id; remember(); clearRecall(); draw(); chats.value = thread.id; status.textContent = '';
+      } catch (error) {
+        if (disposed || ticket !== version) return;
+        if (error.status === 404) { preferences.lastThread = null; remember(); thread = null; draw(); }
+        status.textContent = error.message || 'Could not open this chat.';
+      } finally { if (!disposed && ticket === version) { loading = false; setBusy(); } }
+    }
+    async function fresh() {
+      if (active || unsaved || disposed) return;
+      version++; thread = null; preferences.lastThread = null; remember(); temporaryMessages = []; message.value = ''; deletion.hidden = true; clearRecall(); status.textContent = ''; chats.value = ''; draw(); message.focus();
+    }
+    async function deleteCurrent() {
+      if (!thread?.id || active || unsaved || disposed) return;
+      loading = true; setBusy();
+      try {
+        await api('thread_delete', { thread_id: thread.id, version: thread.version }); if (disposed) return;
+        loading = false; await fresh(); await list(); onSaved?.(null);
+        status.textContent = 'Conversation deleted. Future recall will exclude it.';
+      } catch (error) { if (!disposed) status.textContent = error.message || 'The conversation could not be deleted.'; }
+      finally { if (!disposed) { loading = false; setBusy(); } }
+    }
+    async function saveReply() {
+      const payload = unsaved; if (!payload) return;
+      const data = await api('local_save', payload);
+      const saved = checked(data.thread);
+      if (unsaved !== payload) return;
+      thread = saved; unsaved = null; recoveryAllowed = false; draftCache.delete(identity);
+      preferences.lastThread = saved.id; remember(); onSaved?.(saved);
+      if (!disposed) { message.value = ''; draw(); status.textContent = 'Saved · Reply from your Mac'; void list().catch(() => {}); }
+    }
+    function saveFailure(error) {
+      recoveryAllowed = error.status === 409 || ['LOCAL_HISTORY_FULL', 'VERSION_CONFLICT', 'LOCAL_HISTORY_EXPIRED'].includes(error.code);
+      if (unsaved) draftCache.set(identity, { thread, unsaved, recoveryAllowed });
+      if (!disposed) status.textContent = 'Reply not saved. ' + (error.message || 'Retry saving to keep it.') + (recoveryAllowed ? ' You can save this reply in a new chat below.' : '');
+    }
+    async function recoverSave() {
+      if (active || loading || !unsaved || !recoveryAllowed || disposed) return;
+      const payload = unsaved, controller = active = new AbortController();
+      status.textContent = 'Saving this reply in a new chat…'; setBusy();
+      try {
+        const created = await api('thread_save', { thread_id: null, version: null, title: (thread.title || 'Local chat').slice(0, 65) + ' · Continued', focus: 'general', context: '', model: 'local/' + payload.model }, { signal: controller.signal });
+        if (disposed || controller.signal.aborted || unsaved !== payload) return;
+        thread = checked(created.thread);
+        unsaved = { ...payload, thread_id: thread.id, version: thread.version, request_id: window.crypto.randomUUID() };
+        recoveryAllowed = false; draftCache.set(identity, { thread, unsaved });
+        preferences.lastThread = thread.id; remember();
+        await saveReply();
+        if (!disposed) status.textContent = 'Reply saved in a new chat. Your previous conversation remains saved.';
+      } catch (error) { saveFailure(error); }
+      finally { if (active === controller) active = null; if (!disposed) { draw(); setBusy(); } }
+    }
+    async function retrySave() {
+      if (active || loading || !unsaved) return;
+      loading = true; status.textContent = 'Saving reply…'; setBusy();
+      try { await saveReply(); }
+      catch (error) { saveFailure(error); }
+      finally { if (!disposed) { loading = false; setBusy(); } }
+    }
+    async function submit() {
+      if (disposed || send.disabled || active || loading || unsaved) return;
+      const text = message.value.trim(), controller = active = new AbortController();
+      const current = () => !disposed && active === controller && !controller.signal.aborted;
+      let reply, generated = false; responseSources = []; clearRecall(); setBusy();
+      try {
+        if (!temporary && !thread) {
+          status.textContent = 'Creating saved conversation…';
+          const created = await api('thread_save', { thread_id: null, version: null, title: text.slice(0, 80), focus: 'general', context: '', model: 'local/' + model.id }, { signal: controller.signal });
+          if (!current()) return;
+          thread = checked(created.thread); preferences.lastThread = thread.id; remember(); onSaved?.(thread);
+        }
+        const history = temporary ? historyFor({ messages: temporaryMessages }) : historyFor(thread);
+        let memoryText = '';
+        if (!temporary && memory.checked) {
+          status.textContent = 'Finding relevant saved context…';
+          const recalled = await api('local_context', { thread_id: thread.id, query: text }, { signal: controller.signal });
+          if (!current()) return;
+          memoryText = typeof recalled.memory === 'string' ? recalled.memory : ''; showRecall(recalled);
+        }
+        addMessage('user', text); reply = addMessage('assistant', '');
+        status.textContent = phone ? 'Running on your Mac…' : 'Running locally…';
+        const request = { text, history, memory: memoryText, contextLength: preferences.context, signal: controller.signal,
+          onText(part) { if (current()) reply.textContent += part; },
+          onStatus(value) { if (current()) status.textContent = value; },
+          onContext(value) { if (current()) showContext(value); },
+          onSources(value) { if (current()) responseSources = references(value); }
+        };
+        const answer = !phone && typeof service.answer === 'function' ? await service.answer(model, { ...request, search, clock }) : await service.chat(model, request);
+        if (!current()) return;
+        generated = true; paintText(reply, withoutSourceFooter(answer, responseSources)); sourceDetails(reply.parentElement, responseSources);
+        if (temporary) {
+          temporaryMessages.push({ role: 'user', content: text }, { role: 'assistant', content: answer, sources: responseSources });
+          message.value = ''; draw(); status.textContent = 'Temporary reply · Kept only in this panel';
+        } else {
+          unsaved = { thread_id: thread.id, version: thread.version, request_id: window.crypto.randomUUID(), model: model.id, user: text, assistant: answer, sources: responseSources };
+          draftCache.set(identity, { thread, unsaved }); state.textContent = 'Saving reply…'; setBusy();
+          await saveReply();
+        }
+      } catch (error) {
+        if (disposed || active !== controller) return;
+        if (unsaved) { draw(); saveFailure(error); }
+        else if (controller.signal.aborted) status.textContent = 'Stopped. The incomplete reply was not added to conversation history.';
+        else status.textContent = error.message || 'The local reply could not complete.';
+        if (reply && !generated) reply.parentElement.dataset.status = 'incomplete';
+      } finally {
+        if (active === controller) active = null;
+        if (!disposed) { setBusy(); message.focus({ preventScroll: true }); }
+      }
+    }
+    chats.onchange = () => { if (chats.value) void load(chats.value); };
+    memory.onchange = () => { preferences.memory = memory.checked; remember(); clearRecall(); };
+    context.onchange = () => { preferences.context = context.value === 'maximum' ? 'maximum' : Number(context.value); remember(); clearRecall(); };
+    temporaryInput.onchange = () => { temporary = temporaryInput.checked; void fresh(); };
+    message.oninput = setBusy;
+    message.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); void submit(); } };
+    draw();
+    const initial = uuid.test(threadId || '') ? threadId : preferences.lastThread;
+    if (!unsaved && initial) void load(initial);
+    void list().catch(error => { if (!disposed) status.textContent = error.message || 'Saved chats could not load.'; });
+    return () => { disposed = true; version++; active?.abort(); onBusy?.(false); root.remove(); };
+  }
+  window.PureStudioLocalChat = Object.freeze({ open, reset: () => draftCache.clear(), historyFor, withoutSourceFooter });
+})();
