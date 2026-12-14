@@ -313,15 +313,19 @@
       inputBudget, inputUpperBound: messages.reduce((sum, row) => sum + cost(row), 0) };
     return { messages, detail };
   }
-  async function generate(record, { text, signal, onText, history = [], memory = '', contextLength = 'maximum', onContext } = {}, { planning = false, context = '' } = {}) {
+  async function generate(record, { text, signal, onText, history = [], memory = '', contextLength = 'maximum', onContext } = {}, { planning = false, context = '', format } = {}) {
     const { id, digest } = record || {};
     if (!idOK(id) || !digestOK(digest) || remote(record)) fail('Choose a verified local model.');
     checkText(text);
     const pairs = conversation(history), recalled = checkMemory(memory), requested = requestedWindow(contextLength);
     // Recheck the exact manifest at send time. A registry tag is mutable.
-    const models = await installed(signal);
-    const installedModel = models.find(m => m.id.toLowerCase() === id.toLowerCase() && m.digest === digest);
-    if (!installedModel) fail('Install the matching model version, then refresh local models.');
+    async function verifyModel() {
+      const models = await installed(signal);
+      const match = models.find(m => m.id.toLowerCase() === id.toLowerCase() && m.digest === digest);
+      if (!match) fail('Install the matching model version, then refresh local models.');
+      return match;
+    }
+    let installedModel = await verifyModel();
     const metadata = await nativeContext(installedModel, signal), native = metadata?.limit || null;
     let windowSize = chooseWindow(requested, metadata, installedModel), fallbackReason = '';
     for (;;) {
@@ -332,8 +336,8 @@
     const request = { model: installedModel.id, messages: fitted.messages, stream: true, think: false,
       options: { num_ctx: windowSize, num_predict: outputTokens } };
     onContext?.({ ...fitted.detail, memoryEstimated: requested === 'maximum', ...(fallbackReason ? {fallbackReason} : {}) });
-    if (planning) {
-      request.format = { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false };
+    if (planning || format) {
+      request.format = format || { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false };
       request.options.temperature = 0;
     }
     let pending = '', answer = '', done = false;
@@ -358,7 +362,8 @@
           started = true;
           answer += msg.content;
           if (answer.length > 64000) invalid();
-          onText?.(msg.content);
+          // A partial Work decision must never reach the transcript or a tool.
+          if (!format) onText?.(msg.content);
         }
         if (done && row.done_reason === 'length') fail('Local reply reached the output limit. Try a shorter request.');
         if (done && row.done_reason && row.done_reason !== 'stop') invalid();
@@ -366,28 +371,71 @@
     });
     if (signal?.aborted) throw stopped();
     if (!done || !answer.trim() || pending || bytes(answer) > 64000) invalid();
+    if (format) {
+      // The Work caller separately validates action names, arguments and permissions.
+      const decision = parse(answer);
+      if (!decision || typeof decision !== 'object' || Array.isArray(decision) ||
+          format.required?.some(key => !Object.hasOwn(decision, key)) ||
+          (format.additionalProperties === false && Object.keys(decision).some(key => !Object.hasOwn(format.properties, key))))
+        invalid();
+    }
     if (fallbackReason) runtimeWindows.set(installedModel.id + ':' + installedModel.digest, windowSize);
     return answer;
     } catch (error) {
       if (signal?.aborted || started || !error.memoryUnavailable || windowSize <= 4096) throw error;
       windowSize = Math.max(...contextOptions.filter(n => typeof n === 'number' && n < windowSize));
+      installedModel = await verifyModel();
       fallbackReason = 'Reduced after Ollama reported insufficient memory.';
     }
     }
   }
 
-  const chat = (record, options) => generate(record, options);
+  async function chat(record, options = {}) {
+    const { system = '' } = options;
+    if (typeof system !== 'string' || bytes(system) > maxTextBytes)
+      fail('Work instructions must fit within 16,384 UTF-8 bytes.');
+    if (options.format === undefined) return generate(record, options, { context: system });
+    // Snapshot the local Work schema before discovery or a retry. External
+    // references are unnecessary and must never trigger network resolution.
+    let format;
+    try {
+      const encoded = JSON.stringify(options.format);
+      if (encoded && bytes(encoded) <= 32768) {
+        format = JSON.parse(encoded, (key, value) => {
+          if (['$ref', '$dynamicRef', '$recursiveRef'].includes(key) &&
+              (typeof value !== 'string' || !value.startsWith('#'))) invalid();
+          return value;
+        });
+      }
+    } catch { /* Reject malformed, cyclic or externally referenced schemas below. */ }
+    if (format?.type !== 'object' || !format.properties || typeof format.properties !== 'object' ||
+        Array.isArray(format.properties) || (format.required !== undefined &&
+          (!Array.isArray(format.required) || !format.required.every(key => typeof key === 'string' && Object.hasOwn(format.properties, key)))))
+      fail('Choose a valid local Work response schema.');
+    return generate(record, options, { format, context: system });
+  }
   // Search planning gets only the current public question. Neither prior
   // turns nor saved notes can supply a term, even for a follow-up request.
   const sensitive = /(?:@|https?:|www\.|\b[\w-]+\.[a-z]{2,}\b|[\w-]{28,}|(?:\d[\s().-]*){7,}|\b[a-z]\d[a-z][ -]?\d[a-z]\d\b|\b(?:password|passcode|private key|bearer|secret|token|api[-_ ]?key|confidential|customer|invoice|order number|employee|patient|access code|verification code|passport|license plate|postal code|zip code|date of birth|ssn|credit card|phone number|home address|username|sk[-_]|ghp_|tvly-)|\b\d{1,6}\s+(?:[\p{L}\d.'-]+\s+){1,5}(?:street|st|ave|avenue|rd|road|dr|drive|lane|ln|boulevard|blvd|way|court|ct)\b)/iu;
   const personal = /\b(?:i|my|mine|we|our|ours|myself|yours|remember|recall|saved notes?|private|client|coworker|friend|family|lives? at|named|contact|phonebook|email|inbox|dms?|chat history|saved messages?|medical record|calendar|appointments?|documents?)\b/i;
-  const offline = /\b(?:offline|no (?:web|internet|search)|do(?:n['’]t| not) (?:search|browse|use the (?:internet|web)))\b/i;
+  // Workspace requests often mention "latest" or "today" without saying
+  // "my". Keep those requests out of the public search planner as well.
+  const workspaceData = /\b(?:orders|order (?:details?|status)|inventory|customer requests?|credentials?|internal records?|chats?|conversations?|messages?|workspace files?|attached files?|attachments?|scheduled tasks?|account balances?|payouts?|transactions?)\b/i;
+  const offline = /\b(?:offline|no (?:web|internet|search)|(?:never|do(?:n['’]t| not)) (?:search|browse|use (?:the )?(?:internet|web|tavily))|without (?:searching|browsing|(?:using )?(?:the )?(?:internet|web|tavily)))\b/i;
   const live = /\b(?:search (?:for|the web|online)|look up|browse|latest|today|tonight|yesterday|right now|current(?:ly)?|news|weather|forecast|this (?:week|month|year)|live (?:prices?|scores?)|check online|verify online|cite (?:your )?sources?|with (?:citations?|sources?)|official documentation)\b/i;
   const sourceDependent = /\b(?:statistics|guidelines|release notes|pricing|prices?|exchange rates?|opening hours|who (?:is|was)|when (?:is|was)|studies|research papers?|scientific evidence|fact[- ]check|references|sources|documentation|verify)\b/i;
   const creative = /^(?:please\s+)?(?:write|rewrite|summari[sz]e|translate|proofread|draft|refactor|reword|compose|brainstorm|imagine|create|correct|edit)\b/i;
+  const searchIntent = text => (live.test(text) || sourceDependent.test(text)) &&
+    (!creative.test(text.trim()) || /\b(?:search|sources|research|news|statistics)\b/i.test(text));
+  function canSearch(text) {
+    return typeof text === 'string' && bytes(text) <= maxTextBytes && !dialogueRecall(text) &&
+      !offline.test(text) && !personal.test(text) && !workspaceData.test(text) && !sensitive.test(text) &&
+      clockZone(text) === undefined && searchIntent(text);
+  }
   const additions = new Set('news public official weather forecast temperature latest current today tonight yesterday live data statistics documentation report source sources results price prices'.split(' '));
   function safeQuery(value, prompt) {
-    if (typeof value !== 'string' || value.length < 2 || value.length > 120 ||
+    if (!canSearch(prompt) || typeof value !== 'string' || value.length < 2 || value.length > 120 ||
+        (value.toLowerCase() === prompt.trim().toLowerCase() && prompt.trim().split(/\s+/).length > 6) ||
         value.split(/\s+/).length > 10 || sensitive.test(value) || personal.test(value) ||
         !/^[\p{L}\p{M}\p{N} ,.()+#%&'’\-]+$/u.test(value)) return false;
     const tokens = text => text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
@@ -469,13 +517,13 @@
     const date = new Date().toDateString();
     const plain = () => generate(record, generation, { context:
       'Today is ' + date + '. No web search was performed for this request. Do not imply that you checked live information.' });
-    if (isRecall || offline.test(text) || personal.test(text)) return plain();
+    if (isRecall || offline.test(text) || personal.test(text) || workspaceData.test(text)) return plain();
     if (sensitive.test(text)) {
       if (live.test(text)) fail('This looks private. Ask for the public information separately without contact details, links or credentials.');
       return plain();
     }
     const required = live.test(text);
-    if ((!required && !sourceDependent.test(text)) || (creative.test(text.trim()) && !/\b(?:search|sources|research|news|statistics)\b/i.test(text))) return plain();
+    if (!searchIntent(text)) return plain();
     let query = '', rows;
     try {
       onStatus?.('Checking locally whether to search…');
@@ -488,7 +536,7 @@
       if (typeof plan?.query !== 'string') invalid();
       query = plan.query.trim();
       if (!query && !required) return plain();
-      if (!safeQuery(query, text) || (query.toLowerCase() === text.trim().toLowerCase() && text.trim().split(/\s+/).length > 6))
+      if (!safeQuery(query, text))
         throw new Error('Could not isolate public search terms. Try a shorter public question.');
       onStatus?.('Searching the web for “' + query + '”…');
       rows = evidence(await search(query, signal));
@@ -516,5 +564,6 @@
     const metadata = await nativeContext(current, signal);
     return { native: metadata?.limit || null, practical: chooseWindow('maximum', metadata, current) };
   }
-  window.PureStudioOllama = Object.freeze({ installed, download, remove, describe, chat, answer, clockRequest, contextOptions, maxTextBytes });
+  window.PureStudioOllama = Object.freeze({ installed, download, remove, describe, chat, answer, clockRequest,
+    dialogueRecall, offlineRequest: text => offline.test(text), canSearch, safeQuery, evidence, contextOptions, maxTextBytes });
 })();

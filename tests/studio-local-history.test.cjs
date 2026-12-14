@@ -201,3 +201,68 @@ test('long multilingual source labels stay within the database usage budget', ()
   assert.ok(Buffer.byteLength(JSON.stringify({local_sources:sources})) < 3600);
   for (const source of sources) assert.ok(source.title.isWellFormed());
 });
+
+test('local Work stores only approved receipt names and preserves the original tools and sources on replay', async () => {
+  const f = fixture();
+  const tools = ['current_time', 'web_search', 'web_fetch', 'calculate', 'read_file', 'read_file', 'call_connection_tool'];
+  const saved = await f.send('local_save', { ...f.save, tools: [
+    'delete_file', { name:'read_file', args:{ file_id:'private' } }, ['customer_requests'], 'web_fetch https://private.test', ...tools
+  ] });
+  assert.equal(saved.statusCode, 200, JSON.stringify(saved.data));
+  const usage = f.calls.find(call => call.name.endsWith('finish_turn')).params.p_usage;
+  assert.deepEqual(usage, {local_sources:f.save.sources, local_tools:tools});
+  assert.deepEqual(saved.data.thread.messages[1].tools, tools);
+  assert.equal(Object.hasOwn(saved.data.thread.messages[0], 'tools'), false);
+  assert.deepEqual(saved.data.thread.messages[1].usage, {});
+  const replay = await f.send('local_save', { ...f.save, tools:['list_orders'] });
+  assert.equal(replay.data.replayed, true);
+  assert.deepEqual(replay.data.thread.messages[1].tools, tools);
+  const reopened = await f.send('thread', {id:id(1)}, 'GET');
+  assert.deepEqual(reopened.data.thread.messages[1].tools, tools);
+  assert.deepEqual(reopened.data.thread.messages[1].sources, f.save.sources);
+  assert.doesNotMatch(JSON.stringify(reopened.data), /private|delete_file|customer_requests/);
+});
+
+test('tool receipts fit the usage budget and are filtered again on read without exposing failed or hosted claims', async () => {
+  const f = fixture();
+  const sources = Array.from({length:4}, (_, i) => ({
+    title:'🌊'.repeat(130), url:'https://example.org/' + i + '/' + 'x'.repeat(489)
+  }));
+  const tools = Array(34).fill('find_connection_tools');
+  const saved = await f.send('local_save', {...f.save, sources, tools});
+  assert.equal(saved.statusCode,200);
+  const usage = f.calls.find(call => call.name.endsWith('finish_turn')).params.p_usage;
+  assert.equal(usage.local_sources.length,4);
+  assert.deepEqual(usage.local_tools, tools.slice(0,32));
+  assert.ok(Buffer.byteLength(JSON.stringify(usage)) < 3800);
+  const t = f.rows.get(id(1)).thread;
+  t.messages[1].usage.local_tools = [null, 'constructor', {name:'calculate'}, 'workspace_files', 'list_inventory'];
+  t.messages.push({...t.messages[1], model:'openai/example'}, {...t.messages[1], status:'stopped'});
+  const reopened = await f.send('thread', {id:id(1)}, 'GET');
+  assert.deepEqual(reopened.data.thread.messages[1].tools, ['workspace_files', 'list_inventory']);
+  for (const row of reopened.data.thread.messages.slice(2)) assert.equal(Object.hasOwn(row,'tools'),false);
+});
+
+test('ordinary chat and empty or unsupported receipt metadata keep the original response and usage shape', async () => {
+  for (const tools of [undefined, [], ['unexpected'], {name:'read_file', args:{}}]) {
+    const f = fixture();
+    const saved = await f.send('local_save', {...f.save, tools});
+    assert.equal(saved.statusCode,200);
+    assert.deepEqual(f.calls.find(call => call.name.endsWith('finish_turn')).params.p_usage, {local_sources:f.save.sources});
+    assert.equal(Object.hasOwn(saved.data.thread.messages[1],'tools'),false);
+  }
+});
+
+test('elapsed time is bounded, stays with completed local responses and cannot change on replay', async () => {
+  const f = fixture();
+  const saved = await f.send('local_save', {...f.save,elapsed_ms:72000,tools:['calculate','create_artifact']});
+  assert.equal(saved.statusCode,200);
+  assert.equal(saved.data.thread.messages[1].elapsed_ms,72000);
+  const replay = await f.send('local_save',{...f.save,elapsed_ms:3});
+  assert.equal(replay.data.thread.messages[1].elapsed_ms,72000);
+  const response = f.rows.get(id(1)).thread.messages[1];
+  for (const value of [-1, Number.MAX_SAFE_INTEGER, '60000', {duration:12}, false]) {
+    response.usage.local_elapsed_ms=value;
+    assert.equal((await f.send('thread',{id:id(1)},'GET')).data.thread.messages[1].elapsed_ms,undefined);
+  }
+});

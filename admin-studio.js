@@ -57,7 +57,7 @@
   }
   function routingDescription() {
     const id = enhanced() ? state.routing.model_id : state.thread.model, name = modelName(id);
-    if (isLocalModelId(id)) return name + ' · Local on your Mac';
+    if (isLocalModelId(id)) return name + ' · Local on your Mac' + (state.mode === 'work' ? ' · Work tools' : '');
     if (isFreeCatalogId(id)) return [name, state.models.find(model => model.id === id)?.provider, 'Free', 'Text only'].filter(Boolean).join(' · ');
     return name + (id && id !== name ? ' · ' + id : '') + (enhanced() ? paidRouting() ? ' · ' + creditLabel() : ' · Free' : '');
   }
@@ -385,10 +385,10 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
-    const timeout = ['status', 'models'].includes(operation) ? 35000 : 20000;
+    const timeout = operation === 'local_work' ? 125000 : ['status', 'models'].includes(operation) ? 35000 : 20000;
     const expired = Object.assign(new Error('Studio did not respond in time. Check the connection and try again.'), { code: 'REQUEST_TIMEOUT', retryable: true });
     let timer = null, timedOut = false;
     const abort = () => controller.abort();
@@ -457,7 +457,7 @@
   function controls() {
     if (localSelection) {
       voice?.activityChanged?.();
-      const busy = localBusy || state.busy || state.loading;
+      const busy = localBusy || state.busy || state.loading, work = state.mode === 'work';
       $('connection').hidden = true; $('conversation').setAttribute('aria-busy', String(busy));
       $('model-open').disabled = busy; $('model-picker-open').disabled = busy;
       $('new').disabled = busy; $('new-top').disabled = busy;
@@ -468,19 +468,26 @@
       $('send').title = 'Send to ' + modelName('local/' + localSelection.model.id);
       $('mode').hidden = false;
       for (const item of $('mode').querySelectorAll('button')) {
-        item.setAttribute('aria-pressed', String(item.dataset.mode === 'chat'));
+        item.setAttribute('aria-pressed', String(item.dataset.mode === state.mode));
         item.disabled = busy;
       }
       $('think-harder').hidden = true; $('reasoning-control').hidden = true;
       $('model-label').hidden = false; $('model-gauge').toggleAttribute('hidden', true); $('model-chevron').hidden = false;
       $('composer').classList.remove('st-thinking-enabled', 'st-steering');
 
-      $('add-open').disabled = true; $('add-open').title = 'Local chat currently supports text';
-      for (const id of ['camera-open', 'photos-open', 'attach-open']) $(id).disabled = true;
+      const attach = work && enhanced() && !!files && !localSession?.snapshot().temporary;
+      $('add-open').disabled = busy || !attach;
+      $('add-open').title = attach ? 'Attach files' : work ? 'Files require a saved conversation' : 'Switch to Work to attach documents';
+      for (const id of ['camera-open', 'photos-open', 'attach-open']) {
+        $(id).hidden = !attach; $(id).disabled = busy || !attach;
+      }
+      for (const item of $('add-menu').querySelectorAll('[data-st-files],[data-st-workspace]')) item.hidden = !attach;
+      $('stop').disabled = false;
       $('workspace-open').hidden = false; $('workspace-links').hidden = !enhanced();
       $('input-help').textContent = '';
       historyControls(busy);
       localSession?.refresh();
+      if (files?.busy()) $('send').disabled = true;
       if (!localSession || state.busy || state.loading) { $('input').readOnly = true; $('send').disabled = true; }
       const talking = voiceState.conversation === true, responding = !$('stop').hidden;
       const showVoice = talking || (!busy && !$('input').value.trim() && !!voice?.openConversation);
@@ -937,7 +944,7 @@
   }
   async function newThread() {
     if (!state.busy && !state.streaming && !localBusy) { projectFilter = null; archiveView = false; $('search-field').hidden = true; $('search-toggle').setAttribute('aria-expanded', 'false'); }
-    if (localSelection) { if (!locked()) { voice?.stop(); notice(); state.search = ''; $('history-search').value = ''; closeDialog(false); closeMobilePanels(); localSession?.fresh(); renderHistory(); } return; }
+    if (localSelection) { if (!locked()) { voice?.stop(); notice(); state.search = ''; $('history-search').value = ''; closeDialog(false); closeMobilePanels(); files?.clearSelection(); localSession?.fresh(); renderHistory(); } return; }
     if (state.busy || state.streaming) return;
     state.search = ''; $('history-search').value = '';
     $('thread-list').parentElement.scrollTop = 0;
@@ -1033,7 +1040,7 @@
   function saveLocalPreference() {
     if (!state.identity || !localSelection) return;
     try { localStorage.setItem(localPreferenceKey(), JSON.stringify({ model: localSelection.model.id,
-      phone: localSelection.phone, threadId: state.thread.id || null })); } catch {}
+      phone: localSelection.phone, mode: state.mode, threadId: state.thread.id || null })); } catch {}
   }
   function releaseLocal(forget = false) {
     localRevision++;
@@ -1055,7 +1062,7 @@
     const retainedClose = options.close || (oldLocal?.service === service ? oldLocal?.close : null);
     if (oldLocal?.service === service) oldLocal.close = null;
     releaseLocal(); closeDialog(false); closeMobilePanels(); clearReplyPaint();
-    state.selection++; state.modeRevision++; state.mode = 'chat'; state.loading = false; thinkHarder = false;
+    state.selection++; state.modeRevision++; state.mode = options.mode || state.mode; state.loading = false; thinkHarder = false;
     state.thread = { ...blank(), model: 'local/' + record.id };
     state.routing = { mode: 'local', model_id: 'local/' + record.id, allow_paid: false };
     localSelection = { model: record, service, phone: options.phone === true, close: retainedClose };
@@ -1068,6 +1075,13 @@
     try {
       localSession = window.PureStudioLocalChat.open({ container: localPanel, model: record, api, service,
         phone: options.phone === true, identity: state.identity, threadId,
+        workOptions: () => state.mode === 'work' ? {
+          files: files?.selected() || [], plugins: !!workspace?.enabledConnections?.().length,
+          onHandoff: () => { if (current()) return cloudBrowser?.open(); },
+          onSessionClosed: () => { if (current()) cloudBrowser?.reset(); },
+          onArtifacts: () => { if (current()) void files?.load(); },
+          complete: () => { if (current() && files?.selected().length) { files.clearSelection(); void files.load(); } }
+        } : null,
         search: async (query, signal) => (await api('local_search', { query }, { signal })).sources,
         clock: (timeZone, signal) => api('local_clock', { time_zone: timeZone }, { signal }),
         renderMarkdown: markdown,
@@ -1076,9 +1090,14 @@
         onState(value) {
           if (!current()) return;
           localBusy = value.busy || !!value.unsaved;
+          const lastId = state.thread.id;
           state.thread = value.thread ? checkedThread(value.thread) : { ...blank(), title: value.temporary ? 'Temporary local chat' : 'New conversation', model: 'local/' + record.id };
           state.routing = { mode: 'local', model_id: 'local/' + record.id, allow_paid: false };
           if (state.thread.id) upsert(state.thread);
+          if (lastId !== state.thread.id) {
+            if (state.thread.id) void files?.load();
+            else { $('artifacts').replaceChildren(); $('artifacts').hidden = true; }
+          }
           saveLocalPreference(); controls(); renderHistory();
         },
         onSaved(saved) { if (current()) { if (saved) upsert(saved); saveLocalPreference(); void loadThreads(); } },
@@ -1106,7 +1125,7 @@
     try { saved = JSON.parse(localStorage.getItem(localPreferenceKey()) || 'null'); } catch { return; }
     const model = window.PureStudioLocalModels?.find(row => row.id === saved?.model);
     if (!model || saved.phone || window.PureStudioLocal?.isPhone?.()) return;
-    selectLocalModel(model, { threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined });
+    selectLocalModel(model, { mode: saved.mode === 'work' ? 'work' : 'chat', threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined });
   }
   function localDialog(models, back, saved = {}) {
     if (locked() || !allowed() || !models?.length || !window.PureStudioLocal || !window.PureStudioOllama) return;
@@ -1637,7 +1656,7 @@
             close: phone ? localSelection?.close : null }));
           option.dataset.localModel = model.id; option.disabled = busy;
           option.setAttribute('aria-pressed', String(localSelection?.model.id === model.id));
-          option.append(node('strong', '', model.name), node('small', '', 'Local · Installed on your Mac'));
+          option.append(node('strong', '', model.name), node('small', '', 'Local · Chat and Work · Installed on your Mac'));
           list.append(option);
         }
         if (category.value === 'local') {
@@ -1771,10 +1790,10 @@
     return { state: 'running', meta: 'Running' };
   }
   let runViewKey = '';
-  function workedLabel(run) {
-    const elapsed=Date.parse(run.finished_at)-Date.parse(run.created_at);
-    if(!Number.isFinite(elapsed)||elapsed<0) return 'Worked';
-    const n=Math.max(1,Math.round(elapsed/1000)); return 'Worked for '+(n<60?n+'s':Math.floor(n/60)+'m'+(n%60?' '+n%60+'s':''));
+  function activityDuration(ms) {
+    const seconds = Math.max(1, Math.round(ms / 1000));
+    if (seconds < 60) return seconds + 's';
+    return Math.floor(seconds / 60) + 'm' + (seconds % 60 ? ' ' + seconds % 60 + 's' : '');
   }
   function progressRows(run) {
     const entries = [], steps = new Map((run.steps || []).map(step => [step.id, step]));
@@ -1852,7 +1871,7 @@
     const auto = autoScope(run.routing?.model_id);
     const switching = auto && run.wait_reason === 'trying_another_free_model' && run.status === 'running';
     const liveStep = [...(run.steps || [])].reverse().find(step => activityStepState(step, run).state === 'running');
-    const viewKey = JSON.stringify([run.id, run.status, run.finished_at, run.mode, run.activity_revision || 0, Boolean(run.response_started && !liveStep), run.connection_state, run.progress, run.cancelling, run.cancel_requested, run.approving, run.retryable, run.wait_reason, run.reason, run.error, run.approval, route && [modelName(route.model), route.cost_kind, route.reason]]);
+    const viewKey = JSON.stringify([run.id, run.status, run.created_at, run.finished_at, run.mode, run.activity_revision || 0, Boolean(run.response_started && !liveStep), run.connection_state, run.progress, run.cancelling, run.cancel_requested, run.approving, run.retryable, run.wait_reason, run.reason, run.error, run.approval, route && [modelName(route.model), route.cost_kind, route.reason]]);
     // Keep focus, open results, and animation nodes stable during token streaming and identical polls.
     if (viewKey === runViewKey && target.firstChild) return;
     runViewKey = viewKey;
@@ -1866,57 +1885,73 @@
     target.hidden = false; target.dataset.runId = run.id || ''; target.replaceChildren();
     const activity = node('div', 'st-activity'); activity.style.setProperty('--st-activity-phase', '-' + (Date.now() % 1600) + 'ms');
     const heading = node('div', 'st-run-heading'), status = node('div', 'st-activity-status');
-    const labels = { starting: 'Preparing', queued: 'Queued', running: 'Thinking', waiting: run.approval ? 'Waiting for your approval' : 'Paused', completed: workedLabel(run), failed: 'Could not finish', cancelled: 'Stopped', stopped: 'Stopped' };
-    let statusState = ['starting', 'queued', 'waiting'].includes(run.status) ? 'waiting' : run.status === 'stopped' ? 'cancelled' : run.status || 'running', label = labels[run.status] || 'Working', icon = statusState;
+    const terminal = ['completed', 'failed', 'cancelled', 'stopped'].includes(run.status);
+    const start = Date.parse(run.created_at), finish = Date.parse(run.finished_at);
+    const timed = Number.isFinite(start) && Number.isFinite(finish) && finish >= start;
+    const labels = { starting: 'Preparing', queued: 'Queued', running: 'Thinking', waiting: run.approval ? 'Waiting for your approval' : 'Paused', completed: timed ? 'Worked for ' + activityDuration(finish - start) : 'Worked', failed: 'Could not finish', cancelled: 'Stopped', stopped: 'Stopped' };
+    let statusState = ['starting', 'queued', 'waiting'].includes(run.status) ? 'waiting' : run.status === 'stopped' ? 'cancelled' : run.status || 'running', label = labels[run.status] || 'Working';
     if (run.status === 'running' || run.status === 'waiting' && ['awaiting_tool','execution_window','SLICE_LIMIT'].includes(run.wait_reason)) {
-      statusState = 'running'; icon = 'tool';
-      label = liveStep ? (window.PureStudioModules.activity?.present(liveStep,activityStepState(liveStep,run))?.label || 'Working') : run.response_started ? 'Writing' : run.progress?.phase === 'preparing' ? 'Preparing' : run.status === 'waiting' ? 'Resuming' : 'Thinking';
+      statusState = 'running';
+      // Only show public activity derived from an actual step, never raw
+      // model heartbeats or the name of the last tool after it finishes.
+      if (liveStep) label = window.PureStudioModules.activity?.summary(liveStep, activityStepState(liveStep, run))?.replace(/\.$/, '') || 'Working';
+      else if (run.response_started) label = 'Writing';
+      else if (run.status === 'waiting' || run.progress?.phase === 'resuming') label = 'Resuming';
+      else if (run.progress?.phase === 'preparing' && !route) label = 'Preparing';
       if (run.wait_reason === 'awaiting_tool') label = 'Waiting for ' + (window.PureStudioModules.apps?.get(liveStep?.app || run.device_wait?.app)?.name || 'the computer');
     }
     if (run.status === 'waiting' && run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) label = 'Waiting for the provider';
     if (switching) label = 'Switching free models…';
-    else if (auto && !route && run.status === 'running') label = 'Choosing a free model…';
+    else if (auto && !route && !liveStep && !run.response_started && run.status === 'running') label = 'Choosing a free model…';
     if (run.status === 'waiting' && run.wait_reason === 'browser_handoff') label = 'Browser needs your input';
     if (run.status === 'waiting' && run.wait_reason === 'awaiting_tool' && run.device_wait?.connection_state === 'offline') { statusState = 'waiting'; label = 'Waiting for ' + (run.device_wait.name || window.PureStudioModules.apps?.get(run.device_wait.app)?.name || 'the computer') + ' to reconnect'; }
-    if (run.connection_state === 'reconnecting' && !['completed', 'failed', 'cancelled', 'stopped'].includes(run.status)) { statusState = 'waiting'; label = 'Reconnecting'; }
-    if ((run.cancelling || run.cancel_requested) && !['completed', 'failed', 'cancelled', 'stopped'].includes(run.status)) { statusState = 'waiting'; label = 'Stopping…'; icon = 'waiting'; }
+    const reconnecting = run.connection_state === 'reconnecting' && !terminal;
+    if (reconnecting) { statusState = 'waiting'; label = 'Reconnecting'; }
+    if ((run.cancelling || run.cancel_requested) && !terminal) { statusState = 'waiting'; label = 'Stopping…'; }
     status.dataset.state = statusState; status.dataset.hasActiveStep = String(Boolean(liveStep)); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.setAttribute('aria-atomic', 'true');
-    const activeLogo = window.PureStudioModules.apps?.icon(liveStep?.app || run.device_wait?.app || run.progress?.app); if (activeLogo) status.append(activeLogo);
-    status.append(node('span', 'st-activity-label', label)); heading.append(status);
-    const disclosure = run.steps?.length ? node('details', 'st-activity-disclosure') : null;
+    const activeLogo = !terminal && window.PureStudioModules.apps?.icon(liveStep?.app || run.device_wait?.app); if (activeLogo) status.append(activeLogo);
+    status.append(node('span', 'st-activity-label', label));
+    const entries = terminal ? [] : progressRows(run);
+    const model = auto && !switching && route && isFreeCatalogId(route.model) && !autoScope(route.model) && state.models.find(m => m.id === route.model);
+    const showRoute = model?.name && model.provider;
+    const autoRetry = run.status === 'waiting' && run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at;
+    const disclosure = run.steps?.length || entries.length || reconnecting || showRoute || autoRetry || (timed && terminal) ? node('details', 'st-activity-disclosure') : null;
     if (disclosure) {
       disclosure.open = expandedActivity;
       const toggle = node('summary', 'st-activity-toggle');
       toggle.dataset.runAction = 'activity';
       toggle.append(status);
+      if (terminal && run.steps?.length) toggle.append(node('span', 'st-activity-count', '· ' + run.steps.length + (run.steps.length === 1 ? ' step' : ' steps')));
       animateDisclosure(disclosure, toggle);
       disclosure.append(toggle); activity.append(disclosure);
-    }
+    } else heading.append(status);
     if (run.status === 'waiting' && run.retryable !== false && !run.approval && !(run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff'].includes(run.wait_reason)) { const resume = button('Continue', 'st-text-button', () => void runs.resume()); resume.dataset.runAction = 'continue'; resume.style.marginInlineStart='auto'; resume.disabled = Boolean(run.cancelling || run.cancel_requested); heading.append(resume); }
     if (heading.childElementCount) activity.append(heading);
-    if (auto && !switching && route && isFreeCatalogId(route.model) && !autoScope(route.model)) {
-      const model = state.models.find(m => m.id === route.model);
-      if (model?.name && model.provider) {
-        const prefix = route.reason?.startsWith('Free Auto switched to ') ? 'Switched to ' : 'Auto · ';
-        const receipt = node('p', 'st-run-route', prefix + displayModelName(model.name) + ' · ' + model.provider);
-        receipt.setAttribute('aria-live', 'polite');
-        activity.append(receipt);
-      }
+    // The summary is the only live line. Keep receipts and progress available
+    // on demand while actionable failures and approval controls stay visible.
+    if (timed && terminal) {
+      const format = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+      disclosure.append(node('p', 'st-run-status', 'Started ' + format.format(start) + ' · Finished ' + format.format(finish)));
     }
-    if (!['completed', 'failed', 'cancelled', 'stopped'].includes(run.status)) {
-      const updates = node('div', 'st-progress-updates'); updates.setAttribute('role', 'log'); updates.setAttribute('aria-label', 'Live progress'); updates.setAttribute('aria-live', 'polite'); updates.setAttribute('aria-relevant', 'additions text');
-      const entries = progressRows(run);
+    if (showRoute) {
+      const prefix = route.reason?.startsWith('Free Auto switched to ') ? 'Switched to ' : 'Auto · ';
+      disclosure.append(node('p', 'st-run-route', prefix + displayModelName(model.name) + ' · ' + model.provider));
+    }
+    if (entries.length || reconnecting) {
+      const updates = node('div', 'st-progress-updates'); updates.setAttribute('role', 'group'); updates.setAttribute('aria-label', 'Recent progress');
       for (const [index, entry] of entries.entries()) {
         const item = node('p', 'st-progress-update' + (index === entries.length - 1 ? ' is-current' : '')); item.dataset.progressKey = entry.key; item.dataset.state = entry.state;
         const logo = window.PureStudioModules.apps?.icon(entry.app); if (logo) item.append(logo);
         item.append(node('span', null, entry.message));
-        if (index === entries.length - 1 && entry.elapsed_ms >= 15000) { const seconds = Math.floor(entry.elapsed_ms / 1000), elapsed = node('small', 'st-progress-elapsed', seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's'); elapsed.setAttribute('aria-label', 'Time in this step'); item.append(elapsed); }
+        if (index === entries.length - 1 && entry.elapsed_ms >= 15000) { const elapsed = node('small', 'st-progress-elapsed', activityDuration(entry.elapsed_ms)); elapsed.setAttribute('aria-label', 'Time in this step'); item.append(elapsed); }
         updates.append(item);
       }
-      if (run.connection_state === 'reconnecting') updates.append(node('p', 'st-progress-update is-current', 'The live connection was interrupted. Checking the saved task automatically.'));
-      if (updates.childElementCount) activity.append(updates);
+      if (reconnecting) updates.append(node('p', 'st-progress-update is-current', 'The live connection was interrupted. Checking the saved task automatically.'));
+      disclosure.append(updates);
     }
-    if ((run.reason || run.error) && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff'].includes(run.wait_reason)) activity.append(node('p', 'st-run-status', run.reason || run.error));
+    if ((run.reason || run.error) && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff'].includes(run.wait_reason)) {
+      (autoRetry ? disclosure : activity).append(node('p', 'st-run-status', run.reason || run.error));
+    }
     positionBrowserActivity(cloudBrowser?.render(run), activity);
     if (run.approval?.kind === 'provider') {
       const confirmation = window.PureStudioModules?.confirmation;
@@ -2114,7 +2149,10 @@
   }
   async function send(retryText, options = {}) {
     if (localSelection) {
-      if (!allowed() || !localSession || state.busy || state.loading || localBusy) return false;
+      if (!allowed() || !localSession || state.busy || state.loading || localBusy || files?.busy()) return false;
+      if (files?.selected().length && (state.mode !== 'work' || localSession.snapshot().temporary)) {
+        notice('Use a saved local Work chat for attachments, or remove the files.', true); return false;
+      }
       const session = localSession;
       if (typeof retryText === 'string') $('input').value = retryText;
       notice(); session.refresh();
@@ -2429,11 +2467,13 @@
   for (const item of document.querySelectorAll('[data-st-workspace]')) item.onclick = () => workspacePanel(item.dataset.stWorkspace, item);
   for (const item of document.querySelectorAll('[data-st-files]')) item.onclick = () => filesPanel(item);
   for (const item of $('mode').querySelectorAll('button')) item.onclick = () => { if (!locked() && state.mode !== item.dataset.mode) {
-    if (localSelection) {
-      notice('Local models support Chat. Choose a model with tools before switching to Work.');
-      return;
+    if (localSelection && (files?.busy() || (item.dataset.mode === 'chat' && files?.selected().length))) {
+      notice('Send or remove the attached documents before changing modes.', true); return;
     }
-    state.modeRevision++; state.mode = item.dataset.mode; state.routing = threadRouting(state.mode, state.routing.model_id); thinkHarder = false; controls(); } };
+    closeAddMenu(); state.modeRevision++; state.mode = item.dataset.mode; thinkHarder = false;
+    if (localSelection) { notice(); saveLocalPreference(); }
+    else state.routing = threadRouting(state.mode, state.routing.model_id);
+    controls(); } };
 
   $('search-toggle').onclick = () => toggleHistorySearch($('search-field').hidden);
   $('history-search').oninput = () => {

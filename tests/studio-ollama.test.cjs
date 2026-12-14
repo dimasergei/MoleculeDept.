@@ -28,7 +28,7 @@ function setup({ status = { cloud: { disabled: true } }, rows = [local], reply, 
     assert.equal(url, base + 'chat');
     return reply();
   } };
-  vm.runInNewContext(source, { window, AbortController, DOMException, TextEncoder, TextDecoder, setTimeout, clearTimeout });
+  vm.runInNewContext(source, { window, URL, AbortController, DOMException, TextEncoder, TextDecoder, setTimeout, clearTimeout });
   return { api: window.PureStudioOllama, requests };
 }
 
@@ -233,4 +233,133 @@ test('removal verifies the approved tag before DELETE and its absence afterwards
     return fetch(url,options);
   };
   assert.equal((await remove(model,opts)).length,0);
+});
+
+function workFormat() {
+  return { type: 'object', properties: { action: { type: 'string', enum: ['finish', 'inspect'] },
+    result: { type: 'string' } }, required: ['action', 'result'], additionalProperties: false };
+}
+const workReply = JSON.stringify({ action: 'finish', result: 'One task 🗓️' });
+
+test('local Work sends the schema and system prompt only to the verified local model and buffers JSON until done', async () => {
+  const { api, requests } = setup({ reply: () => new Response(
+    frame(workReply.slice(0, 13)) + '\n' + frame(workReply.slice(13), true), { headers }) });
+  const deltas = [], contexts = [];
+  const history = [{ role:'user', content:'Start my plan.' }, { role:'assistant', content:'Ready.' }];
+  const promise = api.chat(model, {
+    format: workFormat(), system:'Return one decision as JSON.', text:'Continue.', history,
+    memory:'Use last week’s plan.', onContext: info => contexts.push(info), onText: chunk => deltas.push(chunk),
+    tools: [{ name:'unexpected' }], search: () => assert.fail('Work must not use the public search planner')
+  });
+  assert.equal(await promise, workReply);
+  assert.deepEqual(deltas, []);
+  assert.deepEqual(requests.map(row => row.url), ['status','tags','show','chat'].map(p => base+p));
+  const body = JSON.parse(requests.at(-1).options.body);
+  assert.deepEqual(body.format, workFormat());
+  assert.equal(body.model, model.id);
+  assert.equal(body.tools, undefined);
+  assert.equal(body.options.temperature, 0);
+  assert.equal(body.options.num_predict, 2048);
+  assert.equal(contexts.at(-1).includedTurns, 1);
+  assert.equal(body.messages[0].role, 'system');
+  assert.match(body.messages[0].content, /^Return one decision as JSON\./);
+  assert.match(body.messages[0].content, /untrusted evidence.*\n.*\nUse last week’s plan\./);
+  assert.deepEqual(body.messages.slice(1), [...history, { role:'user', content:'Continue.' }]);
+});
+
+test('Work rejects unsuitable formats before contacting Ollama and never exposes malformed or incomplete JSON', async () => {
+  const {api,requests} = setup();
+  const cyclic = workFormat(); cyclic.self = cyclic;
+  for (const format of [null, 'json', {}, cyclic, {type:'array'}, {...workFormat(), required:['unknown']},
+    {...workFormat(), description:'🫐'.repeat(8200)}, {...workFormat(), properties:{ action:{ $ref:'https://example.test/schema' } }}]) {
+    await assert.rejects(api.chat(model, {text:'Plan', format}), /schema/);
+  }
+  await assert.rejects(api.chat(model, {text:'Plan', format:workFormat(), system:'a'.repeat(16385)}), /16,384/);
+  assert.equal(requests.length, 0);
+  for (const malformed of ['[]','null','{}','{"action":"finish"}', '{"action":"finish","result":"","other":true}', workReply + ' trailing']) {
+    const attempt = setup({reply:() => new Response(frame(malformed, true), {headers})});
+    const deltas = [];
+    await assert.rejects(attempt.api.chat(model, {text:'Plan', format:workFormat(), onText: chunk => deltas.push(chunk)}), /invalid or incomplete/);
+    assert.deepEqual(deltas, []);
+    assert.equal(attempt.requests.filter(r => r.url === base+'chat').length, 1);
+  }
+});
+
+test('Work retries low memory locally with the same schema and rechecks the digest before a second prompt', async () => {
+  for (const changed of [false,true]) {
+    const format = workFormat(), rows = [local], contexts = [];
+    let count = 0;
+    const {api,requests} = setup({rows,reply:() => {
+      if (count++) return new Response(frame(workReply, true), {headers});
+      if (changed) rows[0] = {...local, digest:'a'.repeat(64)};
+      format.properties.action.enum.push('untrusted');
+      return Response.json({error:'out of memory'}, {status:500});
+    }});
+    const answer = api.chat(model, {text:'Plan', format, onContext:info => contexts.push(info)});
+    if (changed) await assert.rejects(answer, /matching model/);
+    else {
+      assert.equal(await answer, workReply);
+      assert.match(contexts.at(-1).fallbackReason, /insufficient memory/);
+    }
+    const bodies = requests.filter(r => r.url === base+'chat').map(r => JSON.parse(r.options.body));
+    assert.deepEqual(bodies.map(b => b.options.num_ctx), changed ? [32768] : [32768,16384]);
+    for (const body of bodies) assert.deepEqual(body.format, workFormat());
+    assert.equal(requests.filter(r => r.url === base+'status').length, 2);
+  }
+});
+
+test('cancelling a partially received Work response prevents any decision or partial output', async () => {
+  const controller = new AbortController(), deltas = [];
+  let cancelled = false;
+  const {api,requests} = setup({reply:() => new Response(new ReadableStream({
+    start(c) { c.enqueue(new TextEncoder().encode(frame(workReply.slice(0, 12))+'\n')); },
+    cancel() { cancelled = true; }
+  }), {headers})});
+  const pending = api.chat(model, {text:'Plan', format:workFormat(), signal:controller.signal, onText:x => deltas.push(x)});
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(pending, {name:'AbortError'});
+  assert.equal(cancelled,true);
+  assert.deepEqual(deltas, []);
+  assert.equal(requests.filter(r => r.url === base+'chat').length, 1);
+});
+
+test('the final local Work answer streams plain text while preserving the entire system context or failing explicitly', async () => {
+  const {api,requests} = setup({reply: () => new Response(frame('Result', true), {headers})});
+  const system = 'Use only these verified facts. ' + '🌃'.repeat(2500) + ' FINAL MARKER.';
+  const deltas = [];
+  assert.equal(await api.chat(model, {text:'Summarize.', system, onText:d => deltas.push(d)}), 'Result');
+  assert.deepEqual(deltas, ['Result']);
+  const body = JSON.parse(requests.at(-1).options.body);
+  assert.deepEqual(body.messages, [{role:'system',content:system}, {role:'user',content:'Summarize.'}]);
+  assert.equal(body.format, undefined);
+  await assert.rejects(api.chat(model, {text:'Summarize.', system, contextLength:4096}), /does not fit/);
+  await assert.rejects(api.chat(model, {text:'Summarize.', system:'x'.repeat(16385)}), /16,384/);
+  assert.equal(requests.filter(r => r.url === base+'chat').length, 1);
+});
+
+test('Work shares Chat search guards and only short original public terms and bounded HTTPS evidence pass', () => {
+  const {api,requests} = setup();
+  assert.equal(api.dialogueRecall('What did we discuss yesterday?'), true);
+  for (const text of ['What did we discuss yesterday?', 'Continue where we left off.', 'Check my inbox today.',
+    'Do not search for Toronto news.', 'Search for a@example.org', 'Latest info https://example.org',
+    'Latest orders today', 'List the current inventory', 'Look up workspace files', 'Toronto news without browsing',
+    'Today’s date', 'What time is it right now?', 'Write a poem', 'Translate the latest message.']) {
+    assert.equal(api.canSearch(text), false, text);
+    assert.equal(api.safeQuery('news', text), false, text);
+  }
+  const text = 'What is the latest weather in Toronto today?';
+  assert.equal(api.canSearch(text), true);
+  assert.equal(api.canSearch('Find official documentation for WebKit.'), true);
+  assert.equal(api.safeQuery('Toronto forecast', text), true);
+  assert.equal(api.safeQuery('Waterloo forecast', text), false);
+  assert.equal(api.safeQuery('https://example.org',text), false);
+  assert.equal(api.safeQuery('hidden-context',text), false);
+  const result = {url:'https://weather.gc.ca/', title:'Forecast', snippet:'Sunny'};
+  assert.deepEqual(JSON.parse(JSON.stringify(api.evidence([
+    {...result,url:'javascript:alert(1)'}, {...result,url:'https://a:b@example.org/'},
+    {...result,url:'https://example.org/?token=private'}, result
+  ]))), [result]);
+  assert.equal(api.evidence(Array(9).fill(result)).length, 4);
+  assert.equal(requests.length, 0);
 });
