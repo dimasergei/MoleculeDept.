@@ -305,7 +305,11 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
         return rect.left < -1 || rect.right > innerWidth + 1 ||
           (element.clientWidth && element.scrollWidth > element.clientWidth + 1) ||
           (element.matches('button') && element.scrollHeight > element.clientHeight + 1);
-      }).map(element => element.className + ' ' + element.textContent.slice(0, 48));
+      }).map(element => ({
+        label: element.className + ' ' + element.textContent.slice(0, 48),
+        viewport: innerWidth, width: [element.clientWidth, element.scrollWidth],
+        height: [element.clientHeight, element.scrollHeight]
+      }));
     });
     assert.deepEqual(clipped, [], 'Model panel content must fit the phone viewport.');
   }

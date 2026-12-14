@@ -1012,12 +1012,21 @@ body.st-body .st-model-dialog .st-search input { min-height:36px; padding:7px 10
 .st-body .st-model-dialog .st-model-toolbar .st-field { flex:0 1 126px; margin:0; }
 body.st-body .st-model-dialog .st-field select { min-height:36px; padding:6px 28px 6px 10px; border-color:transparent; font-size:13px; line-height:1.4; }
 .st-body .st-model-dialog .st-model-toolbar>.st-text-button { min-height:36px; margin-inline-start:auto; padding:6px 10px; border:0; font-size:12px; }
-.st-model-dialog .st-model-list { gap:2px; max-height:min(54dvh,460px); min-height:0; padding:2px; overflow:auto; }
+/* Keep rows at their intrinsic height when WebKit recalculates the list
+   after returning from Mac setup. Only the list should scroll. */
+.st-model-dialog .st-model-list {
+  display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content; align-content:start;
+  gap:2px; min-width:0; max-height:min(54dvh,460px); min-height:0; padding:2px; overflow:auto;
+}
+.st-body #st-dialog.st-model-dialog .st-model-option {
+  display:block; box-sizing:border-box; min-width:0; max-width:100%; height:auto; min-height:58px; max-height:none;
+  white-space:normal; overflow-wrap:anywhere; text-align:left;
+}
 .st-body .st-model-dialog .st-model-option { margin:0; min-height:58px; padding:10px 35px 10px 12px; border:0; border-radius:13px; background:transparent; }
 .st-body .st-model-dialog .st-model-option:hover,.st-body .st-model-dialog .st-model-option[aria-pressed=true] { background:var(--st-soft); }
 .st-body .st-model-dialog .st-model-option[aria-pressed=true]::after { top:50%; right:15px; margin-top:-6px; }
-.st-model-dialog .st-model-option strong { font-size:14px; font-weight:600; line-height:1.35; overflow-wrap:break-word; }
-.st-model-dialog .st-model-capabilities { margin-top:3px; font-size:11px; line-height:1.4; overflow-wrap:anywhere; }
+.st-model-dialog .st-model-option strong { font-size:14px; font-weight:600; line-height:20px; overflow-wrap:anywhere; }
+.st-model-dialog .st-model-capabilities { margin-top:3px; font-size:11px; line-height:16px; overflow-wrap:anywhere; }
 .st-body .st-model-dialog .st-model-option[data-model^="free/"]:disabled { opacity:1; color:var(--st-muted); background:transparent; }
 .st-model-dialog .st-free-providers { display:flex; flex-wrap:wrap; gap:4px; margin:0 4px 6px; }
 .st-body .st-model-dialog .st-free-providers .st-text-button { min-height:36px; padding:6px 10px; border:1px solid var(--st-line); border-radius:12px; font-size:12px; }
