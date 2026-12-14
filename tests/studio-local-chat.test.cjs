@@ -184,3 +184,92 @@ test('main chat surface uses the existing composer and transcript without a seco
   f.respond=async()=>{throw Error('Unreachable service');}; await f.cleanup.submit();
   assert.equal(surface.transcript.children.length,0); assert.match(f.$('.st-local-status').textContent,/Unreachable service/);
 });
+
+test('settings work before model selection, remain owner-scoped and clear notes only after confirmation', async t => {
+  const f = fixture(t); await settle(); f.cleanup();
+  const deleted = [];
+  const preferences = f.w.PureStudioLocalChat.preferences;
+  const panel = preferences({ identity: 'owner', api: async (name, body) => {
+    if (name === 'memories') return { memories: [
+      {id:'workspace-note',version:4,project_id:null}, {id:'project-note',version:2,project_id:'project'}
+    ] };
+    assert.equal(name, 'memory_delete');
+    deleted.push(clone(body));
+    return { deleted:true };
+  } });
+  f.$('main').append(panel); panel.open = true;
+  const context = panel.querySelector('select'), [recall, temporary] = panel.querySelectorAll('input');
+  assert.equal(context.selectedOptions[0].textContent,'Maximum, adaptive');
+  context.value = '8192'; context.dispatchEvent(new f.w.Event('change'));
+  recall.click(); temporary.click();
+  assert.equal(recall.disabled, true);
+  assert.equal(preferences({identity:'other'}).querySelector('select').value,'maximum');
+  f.button('Clear saved memory').click(); await settle();
+  assert.deepEqual(deleted, []);
+  f.button('Cancel').click(); await settle();
+  assert.deepEqual(deleted, []);
+  f.button('Clear saved memory').click(); await settle();
+  f.button('Delete notes').click(); await settle();
+  assert.deepEqual(deleted, [{id:'workspace-note',version:4}]);
+  panel.remove(); f.open(); await settle(); await f.send('Do not save this question');
+  assert.equal(f.requests.at(-1).contextLength,8192);
+  assert.ok(f.cleanup.snapshot().temporary);
+  assert.equal(f.threads.length,0);
+  assert.equal(f.calls.some(call => ['local_save','local_context','thread_save'].includes(call.name)),false);
+  assert.doesNotMatch(f.w.localStorage.getItem('pure-studio-local-preferences-v1:owner'), /Do not save/);
+});
+
+test('local metadata changes preserve the transcript, draft and current optimistic version', async t => {
+  const f = fixture(t); await settle(); await f.send('Toronto');
+  const old = f.cleanup.snapshot().thread;
+  const content = f.$('.st-local-transcript').textContent;
+  f.fill('Half-written follow-up');
+  assert.equal(f.cleanup.updateMetadata({...old,id:'unrelated'}),false);
+  assert.equal(f.cleanup.updateMetadata({...old,version:old.version - 1}),false);
+  f.threads[0].version++;
+  assert.equal(f.cleanup.updateMetadata({...old,version:f.threads[0].version,title:'Travel',pinned:true,messages:[]}),true);
+  assert.equal(f.$('.st-local-transcript').textContent,content);
+  assert.equal(f.$('textarea').value,'Half-written follow-up');
+  assert.equal(f.cleanup.snapshot().thread.messages.length,2);
+  assert.equal(f.cleanup.snapshot().thread.title,'Travel');
+  const version = f.threads[0].version;
+  const promise = f.cleanup.submit();
+  assert.equal(f.$('textarea').value,'');
+  assert.equal(f.cleanup.updateMetadata({...old,title:'Busy'}),false);
+  assert.equal(await promise,'We are discussing Toronto.');
+  assert.equal(f.calls.filter(call => call.name === 'local_save').at(-1).body.version,version);
+});
+
+test('shared chat has no inline settings or idle notices and restores a failed prompt', async t => {
+  const f = fixture(t); await settle(); await f.send('A previous saved thread');
+  f.cleanup();
+  f.$('main').innerHTML = '<section><h1></h1><span></span><div id="messages"></div><div id="controls"></div><textarea></textarea><button id="send">Send</button><button id="stop">Stop</button></section>';
+  const errors = [], surface = { transcript:f.$('#messages'), input:f.$('textarea'), send:f.$('#send'), stop:f.$('#stop'), title:f.$('h1'), saveState:f.$('span'), onError:error=>errors.push(error) };
+  f.cleanup = f.w.PureStudioLocalChat.open({container:f.$('#controls'), model, api:f.api, service:f.service, identity:'owner', surface});
+  await settle();
+  assert.equal(f.$('.st-local-settings'),null);
+  assert.ok(f.cleanup.settings.querySelector('select'));
+  assert.equal(f.cleanup.snapshot().thread,null);
+  assert.equal(f.$('#messages').childElementCount,0);
+  surface.input.value = 'Try this local question';
+  f.cleanup.refresh(); f.respond=async()=>{throw Error('Runner unavailable.');};
+  assert.equal(await f.cleanup.submit(),undefined);
+  assert.equal(surface.input.value,'Try this local question');
+  assert.deepEqual(errors,['Runner unavailable.']);
+  assert.equal(f.$('.st-local-status').textContent,'');
+  f.respond=async()=> 'Spoken reply';
+  assert.equal(await f.cleanup.submit(),'Spoken reply');
+  assert.equal(surface.input.value,'');
+  assert.equal(f.$('.st-local-status').textContent,'');
+  assert.equal(f.threads.length,2);
+});
+
+test('live time does not depend on availability of cross-chat recall', async t => {
+  const f = fixture(t); await settle();
+  f.failRecall = true;
+  f.service.clockRequest = text => text === 'Current time in Toronto?';
+  f.respond = async request => { assert.equal(request.memory, ''); return 'Server time'; };
+  await f.send('Current time in Toronto?');
+  assert.equal(f.calls.some(call => call.name === 'local_context'), false);
+  assert.equal(f.threads[0].messages.at(-1).content,'Server time');
+});

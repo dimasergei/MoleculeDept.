@@ -30,7 +30,7 @@
   let voiceState = { conversation: false, listening: false, speaking: false };
   let voiceLiveTranscript = null, voiceSendQueue = Promise.resolve(), runReconciliation = null;
   const voiceReplacedRuns = new Set();
-  let pendingWorkspaceRoute = location.hash === '#connections' ? 'connections' : null;
+  let pendingWorkspaceRoute = ['#plugins', '#connections'].includes(location.hash) ? 'connections' : null;
   let composerValue = null, composerLayout = '', replyPaint = null, replyFrame = null, thinkHarder = false, addMenuAnimation = null;
   let reasoningEffort = 'high', modelPopoverAnimation = null;
   const reasoningLevels = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
@@ -186,13 +186,14 @@
   }
   function applyPanels() {
     const mobile = panelMobile(), historyOpen = historyVisible || (!mobile && historyPreview), overlay = mobile && (historyOpen || summaryVisible);
+    if (!historyOpen) hideChatMenu();
     $('history').hidden = !historyOpen; $('history').inert = !historyOpen;
     $('summary').hidden = !summaryVisible; $('summary').inert = !summaryVisible;
     $('app').classList.toggle('st-history-hidden', !historyOpen); $('app').classList.toggle('st-history-pinned', !mobile && historyVisible); $('app').classList.toggle('st-history-preview', !mobile && historyPreview && !historyVisible); $('app').classList.toggle('st-summary-visible', summaryVisible);
     $('app').classList.toggle('st-panel-open', overlay);
     $('history-open').setAttribute('aria-expanded', String(historyOpen));
     $('history-open').setAttribute('aria-label', (historyOpen ? 'Close' : 'Open') + ' sidebar');
-    if ($('rail-toggle')) { const label = historyVisible ? 'Unpin sidebar' : 'Pin sidebar'; $('rail-toggle').setAttribute('aria-expanded', String(historyOpen)); $('rail-toggle').setAttribute('aria-label', label); $('rail-toggle').title = label; }
+    if ($('rail-toggle')) { const label = historyVisible ? 'Collapse sidebar' : 'Expand sidebar'; $('rail-toggle').setAttribute('aria-expanded', String(historyOpen)); $('rail-toggle').setAttribute('aria-label', label); $('rail-toggle').title = label; }
     $('summary-open').setAttribute('aria-expanded', String(summaryVisible));
     $('panel-backdrop').hidden = !overlay;
     $('conversation').inert = overlay; $('app').querySelector('.st-app-header').inert = overlay;
@@ -238,7 +239,7 @@
     if (legacyBackdrop) legacyBackdrop.hidden = true;
     $('rail-toggle').onclick = () => setPanel('history', !historyVisible, false);
     $('rail-new').onclick = () => void newThread();
-    $('rail-search').onclick = () => { setPanel('history', true, false); $('history-search').focus(); };
+    $('rail-search').onclick = () => { setPanel('history', true, false); toggleHistorySearch(true); };
     $('rail-files').onclick = () => filesPanel($('rail-files'));
     for (const tab of ['projects', 'tasks', 'connections']) $('rail-' + tab).onclick = () => workspacePanel(tab, $('rail-' + tab));
     $('rail-settings').onclick = settingsDialog;
@@ -285,34 +286,61 @@
       pendingWorkspaceRoute = null;
       history.replaceState(null, '', location.pathname + location.search);
       closeMobilePanels();
-      localDialog(window.PureStudioLocalModels, () => routingDialog('free', '', 'all'));
+      localDialog(window.PureStudioLocalModels, settingsDialog);
       scheduleViewportFit();
       return;
     }
     if (!pendingWorkspaceRoute || !allowed() || !enhanced() || !workspace) return;
     const tab = pendingWorkspaceRoute; pendingWorkspaceRoute = null;
-    if (location.hash === '#connections') history.replaceState(null, '', location.pathname + location.search);
+    if (['#plugins', '#connections'].includes(location.hash)) history.replaceState(null, '', location.pathname + location.search);
     workspacePanel(tab, $('workspace-open'));
     scheduleViewportFit();
   }
   function receiveWorkspaceRoute() {
-    if (location.hash === '#connections') pendingWorkspaceRoute = 'connections';
+    if (['#plugins', '#connections'].includes(location.hash)) pendingWorkspaceRoute = 'connections';
     openPendingWorkspaceRoute();
   }
   function filesPanel(trigger) { if (!enhanced() || !files) return; closeMobilePanels(); files.open(trigger); }
-  function settingsDialog() {
+  function memoryDialog() {
+    const content = openDialog('Memory and context', document.activeElement);
+    const manage = () => workspacePanel('memory', $('workspace-open'));
+    const panel = localSession?.settings || window.PureStudioLocalChat?.preferences?.({
+      identity: state.identity, api, onManageMemory: manage, onError: text => notice(text, true)
+    });
+    if (panel) {
+      panel.open = true;
+      panel.querySelector('summary').hidden = true;
+      content.append(panel);
+    } else content.append(button('Manage saved memory', 'st-button', manage));
+    if (!localSelection) {
+      const instructions = button('Conversation instructions', 'st-button', contextDialog);
+      instructions.disabled = locked(); content.append(instructions);
+    }
+    content.append(button('Back to settings', 'st-text-button', settingsDialog));
+  }
+  function settingsDialog(event) {
     closeMobilePanels();
-    const content = openDialog('Studio settings', panelMobile() ? $('workspace-open') : $('rail-settings'));
-    const appearance = node('section', 'st-settings-section'); appearance.append(node('h3', null, 'Appearance'), node('p', 'st-dialog-description', 'Choose the appearance for every PURE dashboard tab.'));
+    const content = openDialog('Studio settings', event?.currentTarget || (panelMobile() ? $('workspace-open') : $('rail-settings')));
+    $('dialog').classList.add('st-settings-dialog');
+    const appearance = node('section', 'st-settings-section'); appearance.append(node('h3', null, 'Appearance'));
     const themes = node('div', 'st-theme-choices');
     for (const [value, title] of [['light', 'Light'], ['dark', 'Dark']]) { const choice = button(title, 'st-button', () => { window.PureAdminTheme?.set(value); for (const item of themes.children) item.setAttribute('aria-pressed', String(item.dataset.theme === value)); }); choice.dataset.theme = value; choice.setAttribute('aria-pressed', String((window.PureAdminTheme?.get() || document.documentElement.dataset.adminTheme || 'dark') === value)); themes.append(choice); }
     appearance.append(themes); content.append(appearance);
+    const personal = node('section', 'st-settings-section st-options');
+    personal.append(button('Memory and context', 'st-button', memoryDialog));
+    if (window.PureStudioLocalModels?.length && window.PureStudioLocal) {
+      const models = button('Local models', 'st-button', () => localDialog(window.PureStudioLocalModels, settingsDialog));
+      models.disabled = locked(); personal.append(models);
+    }
+    const voiceSettings = button('Voice and dictation', 'st-button', () => voice?.open(dialogTrigger));
+    voiceSettings.disabled = !voice; personal.append(voiceSettings);
+    content.append(personal);
     const workspaceOptions = node('section', 'st-settings-section'); workspaceOptions.append(node('h3', null, 'Workspace'));
     const options = node('div', 'st-options');
-    for (const [tab, label] of [['projects', 'Projects and instructions'], ['memory', 'Saved memory'], ['tasks', 'Scheduled tasks'], ['connections', 'Connected accounts'], ['computer', 'Computer access']]) { const item = button(label, 'st-button', () => workspacePanel(tab, $('workspace-open'))); item.disabled = !enhanced(); options.append(item); }
+    for (const [tab, label] of [['projects', 'Projects and instructions'], ['tasks', 'Scheduled tasks'], ['connections', 'Plugins'], ['computer', 'Computer access']]) { const item = button(label, 'st-button', () => workspacePanel(tab, $('workspace-open'))); item.disabled = !enhanced(); options.append(item); }
     workspaceOptions.append(options); content.append(workspaceOptions);
     content.append(button('Conversation tools','st-button',optionsDialog));
-    const voiceSettings = button('Voice and dictation', 'st-button', () => voice?.open($('workspace-open'))); voiceSettings.disabled = !voice; content.append(voiceSettings);
+
   }
   const freeSelected = () => isFreeCatalogId(enhanced() ? state.routing.model_id : state.thread.model);
   function voiceBlockReason() {
@@ -321,6 +349,7 @@
     if ($('input').value.trim()) return 'Send or clear the existing message draft before starting a voice conversation.';
     if (files?.selected().length) return 'Send or remove the attached files before starting a voice conversation.';
     if (locked() && !voice?.isOpen()) return 'Finish or stop the current task before starting a voice conversation.';
+    if (localSelection) return localSession ? '' : 'Reconnect the local model to start voice.';
     if (!readyToSend()) return 'Connect a model provider before starting a voice conversation.';
     if (routingProblem()) return routingProblem();
     if (files?.busy()) return 'Wait for the file upload to finish.';
@@ -328,7 +357,19 @@
     return '';
   }
 
-  function notice(message = '', error = false) { $('notice').textContent = message; $('notice').hidden = !message; $('notice').classList.toggle('is-error', error); }
+  function notification(target, message, error) {
+    target.replaceChildren(); target.hidden = !message;
+    target.classList.toggle('is-error', error);
+    target.setAttribute('role', error ? 'alert' : 'status');
+    if (!message) return;
+    const dismiss = button('', 'st-dismiss', () => {
+      target.hidden = true; target.replaceChildren();
+      ($('dialog').open ? $('dialog-close') : $('input')).focus({ preventScroll: true });
+    });
+    dismiss.setAttribute('aria-label', 'Dismiss notification');
+    target.append(node('span', '', message), dismiss);
+  }
+  function notice(message = '', error = false) { notification($('notice'), message, error); }
   function streamStatus(message = '') { $('stream-status').textContent = message; $('stream-status').hidden = !message; }
   function failure(error) { return error?.message || 'This action could not be completed. Try again.'; }
   function checkedThread(thread) {
@@ -379,7 +420,10 @@
     state.threads.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
   }
   function accept(thread) { state.thread = checkedThread(thread); restoreSteering(state.thread); upsert(state.thread); }
-  function preserveDraft() { drafts.set(currentDraftKey(), $('input').value); }
+  function preserveDraft() {
+    if (localSelection || isLocalModelId(state.thread.model)) return;
+    drafts.set(currentDraftKey(), $('input').value);
+  }
   function connection() {
     if (localSelection) { $('connection').hidden = true; return; }
     const status = state.status;
@@ -396,34 +440,59 @@
     composer.classList.remove('is-expanded'); input.style.height = 'auto';
     const minimum = Number.parseFloat(getComputedStyle(input).minHeight) || 36;
     input.style.height = minimum + 'px';
-    const expanded = hasText && (input.value.includes('\n') || input.scrollHeight > 48);
+    const expanded = hasText && (input.value.includes('\n') || input.scrollHeight > minimum + 2);
     composer.classList.toggle('is-expanded', expanded); input.style.height = 'auto';
     input.style.height = (hasText ? Math.max(minimum, Math.min(180, input.scrollHeight)) : minimum) + 'px';
     input.style.overflowY = hasText && input.scrollHeight > input.clientHeight + 1 ? 'auto' : 'hidden';
   }
   const steerable=()=>{const r=runs?.snapshot();return r?.mode==='work'&&r.id&&!r.cancelling&&!r.cancel_requested&&['running','waiting','queued'].includes(r.status)?r:null;};
+  function paintVoiceButton(voiceOpen) {
+    $('voice-conversation').setAttribute('aria-label', voiceOpen ? 'End voice conversation' : 'Start voice conversation');
+    $('voice-conversation').title = voiceOpen ? 'End voice conversation' : 'Voice conversation';
+    if ($('voice-conversation').dataset.action !== (voiceOpen ? 'end' : 'start')) {
+      $('voice-conversation').dataset.action = voiceOpen ? 'end' : 'start';
+      $('voice-conversation').querySelector('path')?.setAttribute('d', voiceOpen ? 'M6 6l12 12M18 6 6 18' : 'M4 10v4M8 6v12M12 3v18M16 6v12M20 10v4');
+    }
+  }
   function controls() {
     if (localSelection) {
+      voice?.activityChanged?.();
       const busy = localBusy || state.busy || state.loading;
       $('connection').hidden = true; $('conversation').setAttribute('aria-busy', String(busy));
       $('model-open').disabled = busy; $('model-picker-open').disabled = busy;
-      $('new').disabled = busy; $('new-top').disabled = busy; $('thread-options').disabled = busy;
+      $('new').disabled = busy; $('new-top').disabled = busy;
       $('model-label').textContent = compactModelName('local/' + localSelection.model.id);
       $('model-picker-label').textContent = modelName('local/' + localSelection.model.id) + ' · Local';
-      $('model-open').title = routingDescription(); $('model-open').setAttribute('aria-label', 'Models and routing. Current: ' + routingDescription());
+      $('model-open').title = routingDescription() + (localSession?.snapshot()?.temporary ? ' · Temporary chat' : '');
+      $('model-open').setAttribute('aria-label', 'Models and routing. Current: ' + $('model-open').title);
       $('send').title = 'Send to ' + modelName('local/' + localSelection.model.id);
-      $('mode').hidden = true; $('think-harder').hidden = true; $('reasoning-control').hidden = true;
+      $('mode').hidden = false;
+      for (const item of $('mode').querySelectorAll('button')) {
+        item.setAttribute('aria-pressed', String(item.dataset.mode === 'chat'));
+        item.disabled = busy;
+      }
+      $('think-harder').hidden = true; $('reasoning-control').hidden = true;
       $('model-label').hidden = false; $('model-gauge').toggleAttribute('hidden', true); $('model-chevron').hidden = false;
       $('composer').classList.remove('st-thinking-enabled', 'st-steering');
-      for (const id of ['voice-open', 'voice-stop', 'voice-conversation']) $(id).hidden = true;
+
       $('add-open').disabled = true; $('add-open').title = 'Local chat currently supports text';
       for (const id of ['camera-open', 'photos-open', 'attach-open']) $(id).disabled = true;
       $('workspace-open').hidden = false; $('workspace-links').hidden = !enhanced();
-      $('input-help').textContent = 'Local on your Mac · Saved conversation and memory';
-      for (const row of document.querySelectorAll('.st-thread-row')) row.disabled = busy;
+      $('input-help').textContent = '';
+      historyControls(busy);
       localSession?.refresh();
-      if (state.busy || state.loading) { $('input').readOnly = true; $('send').disabled = true; }
-      $('composer').dataset.primaryAction = !$('stop').hidden ? 'stop' : 'send';
+      if (!localSession || state.busy || state.loading) { $('input').readOnly = true; $('send').disabled = true; }
+      const talking = voiceState.conversation === true, responding = !$('stop').hidden;
+      const showVoice = talking || (!busy && !$('input').value.trim() && !!voice?.openConversation);
+      $('voice-open').hidden = !voice || talking;
+      $('voice-open').disabled = busy;
+      $('voice-stop').hidden = talking || !(voiceState.listening || voiceState.speaking);
+      $('voice-conversation').hidden = !showVoice;
+      $('voice-conversation').disabled = false;
+      paintVoiceButton(talking);
+      if (showVoice) $('send').hidden = true;
+      if (talking) $('stop').hidden = true;
+      $('composer').dataset.primaryAction = talking ? 'voice-end' : responding ? 'stop' : showVoice ? 'voice' : 'send';
       resizeComposer(); renderSummary(); return;
     }
     voice?.activityChanged?.();
@@ -436,12 +505,8 @@
     $('send').hidden = voiceOpen || (responding && !steering) || (!hasDraft && canOpenVoice); $('stop').hidden = voiceOpen || !responding;
     $('voice-conversation').hidden = !voiceOpen && (responding || hasDraft || !canOpenVoice);
     $('voice-conversation').disabled = !allowed() || (!voiceOpen && Boolean(state.busy || state.loading));
-    $('voice-conversation').setAttribute('aria-label', voiceOpen ? 'End voice conversation' : 'Start voice conversation');
-    $('voice-conversation').title = voiceOpen ? 'End voice conversation' : 'Voice conversation';
-    if ($('voice-conversation').dataset.action !== (voiceOpen ? 'end' : 'start')) {
-      $('voice-conversation').dataset.action = voiceOpen ? 'end' : 'start';
-      $('voice-conversation').querySelector('path')?.setAttribute('d', voiceOpen ? 'M6 6l12 12M18 6 6 18' : 'M4 10v4M8 6v12M12 3v18M16 6v12M20 10v4');
-    }
+    paintVoiceButton(voiceOpen);
+    $('voice-open').disabled = false;
     $('voice-open').hidden = !voice || voiceOpen;
     $('voice-stop').hidden = voiceOpen || !(voiceState.listening || voiceState.speaking);
     $('composer').dataset.primaryAction = voiceOpen ? 'voice-end' : responding ? 'stop' : hasDraft || !canOpenVoice ? 'send' : 'voice';
@@ -451,7 +516,6 @@
     $('conversation').setAttribute('aria-busy', String(Boolean(state.loading)));
     $('new').disabled = Boolean(state.busy || state.streaming); $('new-top').disabled = $('new').disabled;
     $('model-open').disabled = busy;
-    $('thread-options').disabled = !allowed();
     $('thread-title').textContent = state.thread.title;
     $('thread-title').title = state.thread.title;
     $('model-label').textContent = modern ? compactModelName(state.routing.model_id) : compactModelName(model);
@@ -469,28 +533,139 @@
     $('save-status').textContent = state.loading ? 'Loading…' : state.busy ? 'Saving…' : state.streaming ? 'Writing…' : state.thread.active_request ? 'Reply running' : state.thread.id ? 'Saved' : 'Draft';
     $('save-status').dataset.state = state.loading || state.busy || state.streaming || state.thread.active_request ? 'busy' : state.thread.id ? 'saved' : 'new';
     $('input-help').textContent = modern && workspace?.canRun() === false ? 'This project is archived. Choose an active project.' : !readyToSend() ? 'Connect a model provider to send.' : routingProblem() || (!modern && !model ? 'Choose a model to send.' : !modern && !state.models.some(item => item.id === model) ? 'Refresh models or choose another model.' : '');
-    for (const row of document.querySelectorAll('.st-thread-row')) row.disabled = Boolean(state.busy || state.streaming);
+    if ($('input-help').textContent) $('send').title = $('input-help').textContent;
+    historyControls(Boolean(state.busy || state.streaming));
     resizeComposer(); renderSummary();
   }
+  const projectSelect = node('select');
+  const groupStorageKey = () => 'pure-studio-history-groups-v1:' + state.identity;
+  let historyGroups = {}, projectFilter = null, archiveView = false, historyFingerprint = '', historyRequest = 0;
+  function resetHistoryView() {
+    hideChatMenu();
+    projectFilter = null; archiveView = false; historyFingerprint = '';
+    $('search-field').hidden = true; $('search-toggle').setAttribute('aria-expanded', 'false');
+    historyGroups = {};
+    try {
+      const prefs = JSON.parse(localStorage.getItem(groupStorageKey()) || '{}');
+      for (const id of ['pinned', 'recents', 'projects']) if (typeof prefs?.[id] === 'boolean') historyGroups[id] = prefs[id];
+    } catch {}
+  }
+  function toggleHistorySearch(open) {
+    $('search-field').hidden = !open;
+    $('search-toggle').setAttribute('aria-expanded', String(open));
+    projectFilter = null; archiveView = false;
+    if (open) $('history-search').focus();
+    else { state.search = ''; $('history-search').value = ''; $('search-toggle').focus(); }
+    renderHistory();
+  }
+  function historyGroup(container, id, label, expanded = false) {
+    const section = node('section', 'st-chat-group'), content = node('div', 'st-group-rows');
+    const toggle = button(label, 'st-group-toggle', () => {
+      historyGroups[id] = content.hidden; reflect();
+      try { localStorage.setItem(groupStorageKey(), JSON.stringify(historyGroups)); } catch {}
+    });
+    function reflect() {
+      content.hidden = !(historyGroups[id] ?? expanded);
+      toggle.setAttribute('aria-expanded', String(!content.hidden));
+    }
+    content.id = 'st-group-' + id;
+    toggle.dataset.group = id; toggle.setAttribute('aria-controls', content.id);
+    reflect(); section.append(toggle, content); container.append(section);
+    return content;
+  }
+  function chatIcon(path) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const shape = document.createElementNS(svg.namespaceURI, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    shape.setAttribute('d', path); svg.append(shape); return svg;
+  }
+  const pinPath = 'M8 3h8l-1 6 4 4v2H5v-2l4-4zM12 15v7';
+  function threadRow(thread) {
+    const entry = node('div', 'st-chat-entry'), title = thread.title || 'New conversation';
+    const row = button('', 'st-thread-row', () => {
+      closeDialog(false); closeMobilePanels(); void selectThread(thread.id);
+    });
+    row.dataset.threadId = thread.id;
+    row.setAttribute('aria-current', String(thread.id === state.thread.id));
+    row.title = title + (thread.active_run_id ? ' · Active task' : '');
+    row.append(node('strong', null, (thread.archived ? 'Archived · ' : '') + title));
+    row.disabled = Boolean(localBusy || state.busy || state.streaming);
+    const action = thread.pinned ? 'Unpin' : 'Pin';
+    const pin = button('', 'st-chat-pin', () => void changeThread(thread, action.toLowerCase(), pin));
+    pin.setAttribute('aria-label', action + ' “' + title + '”');
+    pin.title = action; pin.setAttribute('aria-pressed', String(!!thread.pinned)); pin.append(chatIcon(pinPath));
+    const more = button('', 'st-chat-more', () => threadMenu(thread, more));
+    more.title = 'Conversation options'; more.setAttribute('aria-label', 'Options for “' + title + '”');
+    more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-expanded', 'false');
+    more.append(chatIcon('M5 12h.1M12 12h.1M19 12h.1'));
+    entry.toggleAttribute('data-running', !!(thread.active_run_id || thread.active_request));
+    pin.disabled = more.disabled = !!(thread.active_run_id || thread.active_request || locked());
+    entry.append(row, pin, more); return entry;
+  }
   function historyList(container, query = state.search) {
-    container.replaceChildren();
     const term = query.trim().toLowerCase();
-    // "Your chats" is owner-wide. A default project scopes tools and files,
-    // but Free conversations deliberately run without any project data.
-    const list = state.threads.filter(thread => (!thread.archived || term) &&
-      [thread.title, thread.focus, thread.model].join(' ').toLowerCase().includes(term))
-      .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
-    if (!list.length) container.append(node('p', 'st-history-empty', !historyLoaded ? 'Loading conversations…' : term ? 'No conversations match this search.' : 'Your conversations will appear here. Start a new chat when you’re ready.'));
-    for (const thread of list) {
-      const row = button('', 'st-thread-row', () => { closeDialog(); closeMobilePanels(); void selectThread(thread.id); });
-      row.dataset.threadId = thread.id; row.setAttribute('aria-current', String(thread.id === state.thread.id));
-      row.append(node('strong', null, (thread.archived ? 'Archived · ' : '') + (thread.title || 'New conversation')));
-      const date = new Date(thread.updated_at);
-      row.append(node('span', null, (focuses[thread.focus] || 'General') + (thread.active_run_id ? ' · Active task' : '') + (Number.isNaN(date.valueOf()) ? '' : ' · ' + date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))));
-      row.disabled = Boolean(state.busy || state.streaming); container.append(row);
+    const projects = [...projectSelect.options].filter(p => uuidPattern.test(p.value));
+    const filter = projects.find(p => p.value === projectFilter);
+    if (!filter) projectFilter = null;
+    container.replaceChildren();
+    if (term || filter || archiveView) {
+      // Search spans all projects, including archived and unassigned chats.
+      const matches = state.threads.filter(thread => term
+        ? [thread.title, thread.focus, thread.model].join(' ').toLowerCase().includes(term)
+        : archiveView ? thread.archived : !thread.archived && thread.project_id === filter.value);
+      if (!term) {
+        const back = button(archiveView ? 'Archived chats' : filter.textContent, 'st-sidebar-action st-history-back', () => {
+          const target = archiveView ? 'recents' : 'projects';
+          projectFilter = null; archiveView = false; renderHistory();
+          container.querySelector('[data-group="' + target + '"]')?.focus();
+        });
+        back.prepend(chatIcon('m14 6-6 6 6 6')); back.title = 'Back to all chats'; container.append(back);
+      }
+      container.append(...matches.map(threadRow));
+      if (!matches.length) container.append(node('p', 'st-history-empty', term ? 'No conversations match this search.' : 'No chats here yet.'));
+      return;
+    }
+    const active = state.threads.filter(t => !t.archived);
+    for (const [key, name] of [['pinned', 'Pinned'], ['recents', 'Recents']]) {
+      const chats = active.filter(t => !!t.pinned === (key === 'pinned'));
+      const group = historyGroup(container, key, name, chats.length > 0);
+      group.append(...chats.map(threadRow));
+      if (!chats.length) group.append(node('p', 'st-history-empty', !historyLoaded ? 'Loading conversations…' : key === 'pinned' ? 'No pinned chats.' : 'No recent chats.'));
+      if (key === 'recents' && state.threads.some(t => t.archived)) {
+        group.append(button('Archived chats', 'st-sidebar-action', () => {
+          archiveView = true; renderHistory(); container.querySelector('.st-history-back')?.focus();
+        }));
+      }
+    }
+    const group = historyGroup(container, 'projects', 'Projects');
+    for (const project of projects) {
+      const open = button('', 'st-sidebar-action st-history-project', () => {
+        projectFilter = project.value; renderHistory(); container.querySelector('.st-history-back')?.focus();
+      });
+      open.append(chatIcon('M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'), node('span', null, project.textContent));
+      group.append(open);
+    }
+    if (!projects.length) group.append(node('p', 'st-history-empty', 'No active projects.'));
+  }
+  function renderHistory() {
+    // A stream or workspace refresh must not tear down keyboard focus or an open menu.
+    const fingerprint = JSON.stringify([historyLoaded, state.thread.id, state.search, projectFilter, archiveView,
+      state.threads.map(t => [t.id, t.version, t.title, t.focus, t.model, t.pinned, t.archived, t.project_id, t.active_run_id, t.active_request]),
+      [...projectSelect.options].map(p => [p.value, p.textContent])]);
+    if (historyFingerprint !== fingerprint) {
+      historyFingerprint = fingerprint; hideChatMenu(); historyList($('thread-list'));
     }
   }
-  function renderHistory() { historyList($('thread-list')); const list = $('dialog-content').querySelector('[data-history-list]'); if (list) historyList(list); }
+
+  function historyControls(busy) {
+    const blocked = locked();
+    for (const row of $('thread-list').querySelectorAll('.st-thread-row')) {
+      if (row.disabled !== busy) row.disabled = busy;
+      const entry = row.parentElement, disabled = blocked || entry.hasAttribute('data-running');
+      const [, pin, more] = entry.children;
+      if (pin.disabled !== disabled) pin.disabled = more.disabled = disabled;
+    }
+  }
 
   // Build Markdown with text nodes only. Raw HTML and remote images remain inert text.
   function inline(parent, text, depth = 0) {
@@ -722,7 +897,7 @@
   }
   function dialogError(container, error, action) {
     let message = container.querySelector('[data-dialog-error]'); if (!message) { message = node('p', 'st-notice is-error'); message.dataset.dialogError = ''; message.setAttribute('role', 'alert'); container.prepend(message); }
-    message.hidden = false; message.textContent = failure(error);
+    notification(message, failure(error), true);
     if (error.status === 409 && !container.querySelector('[data-reload]')) { const reload = button('Reload latest conversation', 'st-text-button', () => { closeDialog(); void selectThread(state.thread.id, true); }); reload.dataset.reload = ''; container.append(reload); }
     if (action) action.disabled = false;
   }
@@ -761,7 +936,8 @@
     finally { if (alive(epoch, selection)) { state.loading = false; render(true); if (state.thread.active_request) showRemoteRequest(); } }
   }
   async function newThread() {
-    if (localSelection) { if (!locked()) { state.search = ''; $('history-search').value = ''; closeDialog(false); closeMobilePanels(); localSession?.fresh(); renderHistory(); } return; }
+    if (!state.busy && !state.streaming && !localBusy) { projectFilter = null; archiveView = false; $('search-field').hidden = true; $('search-toggle').setAttribute('aria-expanded', 'false'); }
+    if (localSelection) { if (!locked()) { voice?.stop(); notice(); state.search = ''; $('history-search').value = ''; closeDialog(false); closeMobilePanels(); localSession?.fresh(); renderHistory(); } return; }
     if (state.busy || state.streaming) return;
     state.search = ''; $('history-search').value = '';
     $('thread-list').parentElement.scrollTop = 0;
@@ -774,12 +950,6 @@
   function showRemoteRequest() {
     $('stream-status').replaceChildren(document.createTextNode('A response is still running for this conversation. ')); $('stream-status').hidden = false;
     $('stream-status').append(button('Reload conversation', 'st-text-button', () => void selectThread(state.thread.id, true)));
-  }
-  function historyDialog() {
-    const content = openDialog('Conversations', $('history-open')); $('dialog').classList.add('st-history-dialog');
-    const label = node('label', 'st-search'), input = node('input'); input.type = 'search'; input.placeholder = 'Search conversations'; input.setAttribute('aria-label', 'Search saved conversations'); input.value = state.search; label.append(input);
-    const list = node('div', 'st-thread-list'); list.dataset.historyList = ''; content.append(label, list, button('+ New conversation', 'st-button', () => void newThread()));
-    input.oninput = () => { state.search = input.value; $('history-search').value = input.value; renderHistory(); }; historyList(list); input.focus();
   }
   function capabilities(model) {
     const features = [], params = model.supported_parameters || [], modalities = model.architecture?.input_modalities || [];
@@ -868,6 +1038,7 @@
   function releaseLocal(forget = false) {
     localRevision++;
     const previous = localSelection, cleanup = localSession;
+    if (previous) voice?.stop();
     localSelection = null; localSession = null; localBusy = false;
     cleanup?.(); previous?.close?.(); localPanel?.remove(); localPanel = null;
     $('app').classList.remove('st-local-active'); $('input').readOnly = false; $('input').disabled = false;
@@ -890,7 +1061,7 @@
     localSelection = { model: record, service, phone: options.phone === true, close: retainedClose };
     const epoch = state.epoch, revision = ++localRevision;
     const current = () => alive(epoch) && revision === localRevision && !!localSelection;
-    localPanel = node('section', 'st-local-main-mount'); localPanel.setAttribute('aria-label', 'Local chat settings');
+    localPanel = node('div', 'st-local-main-mount');
     $('timeline').after(localPanel); $('app').classList.add('st-local-active');
     $('input').value = ''; $('messages').replaceChildren(); $('run').hidden = true; $('run').replaceChildren();
     $('artifacts').hidden = true; notice(); streamStatus();
@@ -900,7 +1071,7 @@
         search: async (query, signal) => (await api('local_search', { query }, { signal })).sources,
         clock: (timeZone, signal) => api('local_clock', { time_zone: timeZone }, { signal }),
         renderMarkdown: markdown,
-        surface: { transcript: $('messages'), input: $('input'), send: $('send'), stop: $('stop'), title: $('thread-title'),
+        surface: { onError: text => notice(text, true), transcript: $('messages'), input: $('input'), send: $('send'), stop: $('stop'), title: $('thread-title'),
           saveState: $('save-status'), empty: $('empty'), timeline: $('timeline') },
         onState(value) {
           if (!current()) return;
@@ -913,9 +1084,13 @@
         onSaved(saved) { if (current()) { if (saved) upsert(saved); saveLocalPreference(); void loadThreads(); } },
         onManageMemory() { if (current()) workspacePanel('memory', $('workspace-open')); }
       });
-      if (!options.phone && window.PureStudioLocal?.startupSettings && localSession.settings) localSession.settings.append(window.PureStudioLocal.startupSettings());
+
       saveLocalPreference(); controls(); renderHistory(); $('input').focus();
-    } catch (error) { releaseLocal(); state.thread = blank(); notice(failure(error), true); render(); }
+    } catch (error) {
+      // Stay in the local route even if the session failed before initialization.
+      // The user can retry via the picker without exposing a draft to a provider.
+      saveLocalPreference(); controls(); notice(failure(error), true);
+    }
   }
   function openSavedLocal(thread) {
     const model = window.PureStudioLocalModels?.find(row => 'local/' + row.id === thread.model);
@@ -940,14 +1115,12 @@
     $('dialog').classList.add('st-local-dialog');
     const epoch = state.epoch;
     dialogCleanup = window.PureStudioLocal.open({ content, models, back, api, autoConnect: !phone,
-      identity: state.identity, initialThreadId: saved.threadId, initialModelId: saved.modelId,
-      renderMarkdown: markdown, onSaved: () => { if (alive(epoch)) void loadThreads(); },
-      onSelect(model, selection) { if (alive(epoch)) selectLocalModel(model, { ...selection, threadId: saved.threadId }); },
-      onManageMemory: () => { if (alive(epoch)) { closeDialog(); workspacePanel('memory', $('workspace-open')); } }
+      initialModelId: saved.modelId,
+      onSelect(model, selection) { if (alive(epoch)) selectLocalModel(model, { ...selection, threadId: saved.threadId }); }
     });
   }
   function modelDialog() {
-    if (enhanced()) {
+    if (enhanced() || localSelection) {
       const scope = autoScope(state.routing.model_id);
       routingDialog(scope ? 'free' : 'all', '', scope || 'all'); return;
     }
@@ -977,7 +1150,7 @@
     results(); refresh.focus();
   }
   function contextDialog() {
-    if (localSelection) { closeDialog(false); if (localSession?.settings) { localSession.settings.open = true; localSession.settings.querySelector('summary')?.focus(); } return; }
+    if (localSelection) { memoryDialog(); return; }
     const content = openDialog('Work context', document.activeElement), modal = state.modal, epoch = state.epoch;
     content.append(node('p', 'st-dialog-description', 'Give this conversation a focus, useful background, and instructions. Saved context is included with each message in this thread.'));
     const form = node('form', 'st-form'), focusLabel = node('label', null, 'Work focus'), focus = node('select'); focus.name = 'focus';
@@ -1009,43 +1182,174 @@
     state.busy=true; controls(); try { await persist({title}); } catch(error){ if(alive(editing.epoch,editing.selection)) notice(failure(error),true); } finally { if(alive(editing.epoch)){ state.busy=false; render(); } }
   }
   titleInput.onblur=()=>void finishTitle(true); titleInput.onkeydown=e=>{ if(!e.isComposing && ['Enter','Escape'].includes(e.key)){e.preventDefault(); void finishTitle(e.key==='Enter'); titleControl.focus();} };
-  function renameDialog() {
-    const content = openDialog('Rename conversation', $('thread-options')), epoch = state.epoch, modal = state.modal, form = node('form', 'st-form'), label = node('label', null, 'Conversation title'), input = node('input');
-    input.name = 'title'; input.maxLength = state.limits.title; input.required = true; input.value = state.thread.title; label.append(input);
+  let chatMenu = null;
+  function hideChatMenu(restore = false) {
+    if (!chatMenu) return;
+    const { menu, trigger } = chatMenu;
+    chatMenu = null; menu.remove(); trigger.setAttribute('aria-expanded', 'false');
+    if (restore) trigger.focus();
+  }
+  function returnToRow(id, trigger) {
+    if ($('history').hidden || !trigger?.matches('.st-chat-pin,.st-chat-more') || $('dialog').open) return;
+    const row = $('thread-list').querySelector('[data-thread-id="' + id + '"]');
+    const target = row?.parentElement.querySelector(trigger.matches('.st-chat-pin') ? '.st-chat-pin' : '.st-chat-more');
+    if (target && !target.closest('[hidden]')) target.focus();
+    else (row?.closest('.st-chat-group')?.querySelector('button') || $('thread-list').querySelector('.st-history-back,[data-group="recents"]') || $('history-search')).focus();
+  }
+  // Always mutate the selected row by ID and optimistic version. Organizing a
+  // different chat must never switch models, replace the transcript or lose a draft.
+  async function changeThread(thread, operation, trigger, value = null, submit = null) {
+    const { id, version } = thread, epoch = state.epoch, modal = state.modal;
+    if (!id || !allowed() || locked()) return;
+    hideChatMenu(); state.busy = true; if (submit) submit.disabled = true; controls();
+    const identity = { thread_id: id, version };
+    try {
+      if (operation === 'delete') {
+        const result = await api('thread_delete', identity);
+        if (!alive(epoch)) return;
+        if (!result.deleted) throw Error('Could not delete this chat. Try again.');
+        state.threads = state.threads.filter(t => t.id !== id); drafts.delete(id);
+        if (state.thread.id === id) {
+          if (localSelection) { await localSession.fresh(); saveLocalPreference(); }
+          else { state.selection++; state.thread = blank(); state.routing = defaultRouting(state.mode); $('input').value = ''; }
+        }
+      } else {
+        const result = operation === 'rename'
+          ? await api('thread_save', { ...identity, title: value })
+          : await api('thread_organize', { ...identity, operation, project_id: value });
+        if (!alive(epoch)) return;
+        const updated = checkedThread(result.thread);
+        if (updated.id !== id) throw Error('Studio returned the wrong chat. Refresh the list and try again.');
+        if (state.thread.id === id) {
+          if (localSelection) {
+            if (!localSession?.updateMetadata(updated)) throw Error('Reopen this local chat to refresh it.');
+          } else accept(updated);
+          if (operation === 'move' || operation === 'unassign') workspace?.useProject(updated.project_id, false);
+        } else upsert(updated);
+      }
+      // A background list read begun before this update may still contain
+      // the previous version of this chat or a now-deleted row.
+      historyRequest++;
+      if (!historyLoaded) void loadThreads();
+      if (submit && state.modal === modal) closeDialog();
+    } catch (error) {
+      if (!alive(epoch)) return;
+      if (submit && state.modal === modal) {
+        // Do not offer to reload the active chat for a conflict on another row.
+        dialogError($('dialog-content'), id === state.thread.id ? error : Error(failure(error)), submit);
+      } else { closeMobilePanels(); notice(failure(error), true); }
+      if (error.status === 409) void loadThreads();
+    } finally {
+      if (alive(epoch)) {
+        state.busy = false; controls(); renderHistory();
+        if (operation === 'delete' && !state.thread.id) { renderMessages(); renderRun(); }
+        if (!$('dialog').open && (!document.activeElement || document.activeElement === document.body || trigger === document.activeElement || submit)) returnToRow(id, trigger);
+      }
+    }
+  }
+  function renameDialog(thread = state.thread, trigger = document.activeElement) {
+    const content = openDialog('Rename conversation', trigger), form = node('form', 'st-form');
+    const label = node('label', null, 'Conversation title'), input = node('input');
+    input.name = 'title'; input.maxLength = state.limits.title; input.required = true; input.value = thread.title; label.append(input);
     const save = button('Save title', 'st-button st-primary'); save.type = 'submit'; form.append(label, save); content.append(form);
-    form.onsubmit = async event => { event.preventDefault(); if (locked() || !input.value.trim() || !form.reportValidity()) return; state.busy = true; save.disabled = true; controls(); try { await persist({ title: input.value.trim() }); if (alive(epoch) && state.modal === modal) closeDialog(); } catch (error) { formError(epoch, modal, content, error, save); } finally { if (alive(epoch)) { state.busy = false; render(); } } }; input.focus(); input.select();
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (input.value.trim() && form.reportValidity()) void changeThread(thread, 'rename', trigger, input.value.trim(), save);
+    };
+    input.focus(); input.select();
   }
-  function deleteDialog() {
-    const content = openDialog('Delete conversation?', $('thread-options')), epoch = state.epoch, modal = state.modal, id = state.thread.id;
-    content.append(node('p', 'st-dialog-description', '“' + state.thread.title + '” and its messages will be deleted. This cannot be undone.'));
-    const actions = node('div', 'st-dialog-actions'), cancel = button('Keep conversation', 'st-button', () => closeDialog()), remove = button('Delete conversation', 'st-button st-primary'); actions.append(cancel, remove); content.append(actions);
-    remove.onclick = async () => { if (locked()) return; state.busy = true; remove.disabled = true; controls(); try { await api('thread_delete', { thread_id: id, version: state.thread.version }); if (!alive(epoch)) return; state.threads = state.threads.filter(thread => thread.id !== id); drafts.delete(id); if (localSelection) { await localSession?.fresh(); saveLocalPreference(); } else { state.selection++; state.thread = blank(); state.routing = defaultRouting(state.mode); $('input').value = ''; } if (state.modal === modal) closeDialog(); notice('Conversation deleted.'); } catch (error) { formError(epoch, modal, content, error, remove); } finally { if (alive(epoch)) { state.busy = false; render(); } } }; cancel.focus();
+  function deleteDialog(thread = state.thread, trigger = document.activeElement) {
+    const content = openDialog('Delete conversation?', trigger);
+    content.append(node('p', 'st-dialog-description', '“' + thread.title + '” and its messages will be deleted. This cannot be undone.'));
+    const actions = node('div', 'st-dialog-actions'), cancel = button('Keep conversation', 'st-button', () => closeDialog());
+    const remove = button('Delete conversation', 'st-button st-danger', () => void changeThread(thread, 'delete', trigger, null, remove));
+    actions.append(cancel, remove); content.append(actions); cancel.focus();
   }
-  let chatMenu=null;
-  function hideChatMenu(){chatMenu?.remove();chatMenu=null;$('thread-options').setAttribute('aria-expanded','false');}
-  function threadMenu(){
-    if(chatMenu){hideChatMenu();return;} if(!allowed())return;
-    const trigger=$('thread-options'),menu=chatMenu=node('div','st-chat-menu'), epoch=state.epoch,selection=state.selection,id=state.thread.id;
-    const current=()=>alive(epoch,selection)&&state.thread.id===id;
-    trigger.after(menu);trigger.setAttribute('aria-expanded','true');
-    async function organize(op,project){ if(!current()||locked()||!id)return;hideChatMenu();state.busy=true;controls();try{const r=await api('thread_organize',{thread_id:id,version:state.thread.version,operation:op,project_id:project||null});if(current()){accept(r.thread);if(localSelection)await localSession?.load(r.thread.id);if(op==='move')workspace?.useProject(project,false);notice(op==='archive'?'Archived. Search by title to reopen or unarchive.':'Conversation updated.');}}catch(e){if(current())notice(failure(e),true);}finally{if(alive(epoch)){state.busy=false;render();}} }
-    const paths={pin:'M8 3h8l-1 6 4 4v2H5v-2l4-4zM12 15v7',rename:'M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4',move:'M2 19V5h7l3 3h9v4M12 17h9m-4-4 4 4-4 4',archive:'M3 4h18v5H3zM5 9v11h14V9M9 13h6',delete:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7'};
-    function item(key,label,hint,action){const b=button(label,'st-chat-item',action), svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');path.setAttribute('d',paths[key]);svg.append(path);b.prepend(svg);b.append(node('small',null,hint));b.disabled=!id||locked();menu.append(b);return b;}
-    item('pin',state.thread.pinned?'Unpin':'Pin','P',()=>void organize(state.thread.pinned?'unpin':'pin'));item('rename','Rename','R',()=>{if(!current())return;hideChatMenu();if(panelMedia?.matches)renameDialog();else titleControl.click();});
-    const move=item('move','Move to project','›',show),group=node('div','st-project-group'),sub=node('div','st-project-sub');sub.hidden=true;move.before(group);group.append(move,sub);move.setAttribute('aria-expanded','false');let loaded=false;
-    async function show(){if(move.disabled)return;sub.hidden=false;move.setAttribute('aria-expanded','true');if(loaded)return;loaded=true;
-      sub.append(button('＋  New project','',()=>{hideChatMenu();const content=openDialog('New project',trigger),form=node('form','st-form'),input=node('input'),save=button('Create and move','st-button');input.required=true;input.maxLength=120;input.setAttribute('aria-label','Project name');save.type='submit';form.append(input,save);content.append(form);input.focus();form.onsubmit=async e=>{e.preventDefault();if(save.disabled||!current()||!input.value.trim())return;save.disabled=true;try{const r=await api('project_save',{id:null,version:null,name:input.value.trim(),instructions:'',archived:false});if(current()){closeDialog();await organize('move',r.project.id);await workspace?.load();}}catch(err){dialogError(content,err,save);}};}));
-      try{const r=await api('projects');if(chatMenu===menu&&current())for(const p of r.projects||[])if(!p.archived)sub.append(button(p.name,'',()=>void organize('move',p.id)));}catch(e){if(chatMenu===menu)sub.append(node('small',null,'Projects could not be loaded. Reopen to retry.'));}}
-    group.onpointerenter=e=>{if(e.pointerType==='mouse')void show();};group.onpointerleave=()=>{if(!group.contains(document.activeElement)){sub.hidden=true;move.setAttribute('aria-expanded','false');}};
-    item('archive',state.thread.archived?'Unarchive':'Archive','A',()=>void organize(state.thread.archived?'unarchive':'archive'));item('delete','Delete','',()=>{if(!current())return;hideChatMenu();deleteDialog();}).classList.add('is-danger');menu.querySelector('button:not(:disabled)')?.focus();
-    menu.onkeydown=e=>{const key=e.key.toLowerCase();if(['p','r','a'].includes(key)&&!e.metaKey&&!e.ctrlKey){e.preventDefault();menu.querySelectorAll('.st-chat-item')[{p:0,r:1,a:3}[key]].click();}};
+  function moveDialog(thread, trigger) {
+    const content = openDialog('Move to project', trigger), epoch = state.epoch, modal = state.modal;
+    const list = node('div', 'st-options'), form = node('form', 'st-form'), input = node('input');
+    const create = button('New project', 'st-button', () => { create.hidden = true; form.hidden = false; input.focus(); });
+    input.required = true; input.maxLength = 120; input.placeholder = 'Project name'; input.setAttribute('aria-label', 'Project name');
+    const save = button('Create and move', 'st-button st-primary');
+    save.type = 'submit'; form.hidden = true; form.append(input, save); content.append(list, create, form);
+    const current = () => alive(epoch) && modal === state.modal;
+    function destination(id, name) {
+      const option = button(name, 'st-button', () => void changeThread(thread, 'move', trigger, id, option));
+      option.disabled = id === thread.project_id; list.append(option);
+    }
+    list.setAttribute('aria-busy', 'true');
+    void api('projects').then(data => {
+      if (current()) for (const item of data.projects || []) if (!item.archived) destination(item.id, item.name);
+    }).catch(error => { if (current()) dialogError(content, error); }).finally(() => list.removeAttribute('aria-busy'));
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const name = input.value.trim();
+      if (save.disabled || !current() || !name || locked()) return;
+      save.disabled = true;
+      try {
+        const { project } = await api('project_save', { id: null, version: null, name, instructions: '', archived: false });
+        if (!alive(epoch)) return;
+        if (current()) {
+          form.hidden = true; create.hidden = false; destination(project.id, name);
+          await changeThread(thread, 'move', trigger, project.id, list.lastElementChild);
+        }
+        if (alive(epoch)) await workspace?.load();
+      } catch (error) { if (current()) dialogError(content, error, save); }
+    };
   }
-  document.addEventListener('pointerdown',e=>{if(chatMenu&&!chatMenu.contains(e.target)&&!$('thread-options').contains(e.target))hideChatMenu();});document.addEventListener('keydown',e=>{if(chatMenu&&e.key==='Escape'){hideChatMenu();$('thread-options').focus();}});
-  function optionsDialog() {
+  function threadMenu(thread, trigger) {
+    const same = chatMenu?.trigger === trigger;
+    hideChatMenu();
+    if (same || !allowed() || locked()) return;
+    const menu = node('div', 'st-chat-menu');
+    chatMenu = { menu, trigger };
+    menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Conversation options');
+    trigger.setAttribute('aria-expanded', 'true');
+    const shortcuts = {};
+    function item(label, icon, action, shortcut) {
+      const option = button(label, 'st-chat-item', () => { hideChatMenu(); action(); });
+      option.setAttribute('role', 'menuitem'); option.tabIndex = -1;
+      option.prepend(chatIcon(icon));
+      if (shortcut) shortcuts[shortcut] = option;
+      menu.append(option); return option;
+    }
+    const organize = op => () => void changeThread(thread, op, trigger);
+    item(thread.pinned ? 'Unpin' : 'Pin', pinPath, organize(thread.pinned ? 'unpin' : 'pin'), 'p');
+    item('Rename', 'M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4', () => renameDialog(thread, trigger), 'r');
+    item('Move to project', 'M2 19V5h7l3 3h9v4M12 17h9m-4-4 4 4-4 4', () => moveDialog(thread, trigger));
+    if (thread.project_id) item('Remove from project', 'M2 19V5h7l3 3h9v4M12 17h9', organize('unassign'));
+    item(thread.archived ? 'Unarchive' : 'Archive', 'M3 4h18v5H3zM5 9v11h14V9M9 13h6', organize(thread.archived ? 'unarchive' : 'archive'), 'a');
+    item('Delete', 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7', () => deleteDialog(thread, trigger)).classList.add('is-danger');
+    // Position outside the scrolling list, still inside the mobile focus trap.
+    const history = $('history'); history.append(menu);
+    const anchor = trigger.getBoundingClientRect(), frame = history.getBoundingClientRect();
+    const top = anchor.bottom + menu.offsetHeight + 10 < frame.bottom ? anchor.bottom + 3 : anchor.top - menu.offsetHeight - 3;
+    menu.style.top = Math.max(8, top - frame.top) + 'px';
+    menu.onkeydown = event => {
+      const items = [...menu.children], index = items.indexOf(document.activeElement);
+      const key = event.key;
+      if (key === 'Escape' || key === 'Tab') {
+        event.stopPropagation(); if (key === 'Escape') event.preventDefault(); hideChatMenu(true);
+      } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(key)) {
+        event.preventDefault();
+        items[key === 'Home' ? 0 : key === 'End' ? items.length - 1 : (index + (key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+      } else if (!event.metaKey && !event.ctrlKey && Object.hasOwn(shortcuts, key.toLowerCase())) {
+        event.preventDefault(); shortcuts[key.toLowerCase()].click();
+      }
+    };
+    menu.firstElementChild.focus();
+  }
+  for (const eventName of ['pointerdown', 'focusin']) document.addEventListener(eventName, event => {
+    if (chatMenu && !chatMenu.menu.contains(event.target) && !chatMenu.trigger.contains(event.target)) hideChatMenu();
+  });
+  $('history').querySelector('.st-history-scroll').addEventListener('scroll', () => hideChatMenu(), { passive: true });
+  window.addEventListener('resize', () => hideChatMenu());
+
+  function optionsDialog(event) {
     if (!allowed()) return;
-    const content = openDialog('Conversation options', $('thread-options')), options = node('div', 'st-options'); $('dialog').classList.add('st-options-dialog');
+    const content = openDialog('Conversation options', event?.currentTarget), options = node('div', 'st-options'); $('dialog').classList.add('st-options-dialog');
     const copy = button('Copy conversation', 'st-button'); copy.onclick = () => void copyText(transcript(), copy);
-    const rename = button('Rename conversation', 'st-button', renameDialog), reload = button('Reload conversation', 'st-button', () => { closeDialog(); void selectThread(state.thread.id, true); }), remove = button('Delete conversation', 'st-button st-danger', deleteDialog), exportButton = button('Export Markdown', 'st-button', exportThread);
+    const rename = button('Rename conversation', 'st-button', () => renameDialog()), reload = button('Reload conversation', 'st-button', () => { closeDialog(); void selectThread(state.thread.id, true); }), remove = button('Delete conversation', 'st-button st-danger', () => deleteDialog()), exportButton = button('Export Markdown', 'st-button', exportThread);
     for (const item of [rename, reload, remove]) item.disabled = !state.thread.id || locked();
     copy.disabled = exportButton.disabled = !state.thread.id && !state.thread.messages.length;
     const customize = button('Customize conversation', 'st-button', contextDialog); customize.disabled = locked();
@@ -1072,7 +1376,7 @@
     if (state.modelError && !state.models.length) return 'Models could not load. Open the model menu and tap Refresh.';
     if (modelsLoading || !modelsUpdated) return 'Loading models…';
     const provider = modelCategory(id);
-    if (!providerReady(provider)) return providerName(provider) + ' is unavailable. Check Connections or choose a model.';
+    if (!providerReady(provider)) return providerName(provider) + ' is unavailable. Check Plugins or choose a model.';
     if (!state.models.some(model => model.id === id)) return modelName(id) + ' is unavailable. Refresh or choose another model.';
     return '';
   }
@@ -1106,7 +1410,26 @@
   }
   async function chooseRouting(routing, context) {
     if (locked()) return;
-    if (localSelection) { releaseLocal(true); state.selection++; state.thread = blank(); $('input').value = ''; }
+    const previousLocal = localSelection;
+    // Commit a new hosted thread only after the save succeeds. A disconnected
+    // provider must leave the current local routing and transcript intact.
+    if (previousLocal) {
+      const epoch = state.epoch, selection = state.selection, modal = state.modal;
+      const content = $('dialog-content'); state.busy = true; controls(); modelDialogRefresh?.();
+      try {
+        const result = await api('thread_save', { thread_id: null, version: null, title: 'New conversation',
+          focus: 'general', context: '', model: routing.model_id });
+        if (!alive(epoch, selection) || state.modal !== modal || previousLocal !== localSelection) return;
+        const thread = checkedThread(result.thread);
+        if (thread.model !== routing.model_id) throw Error('The selected model could not be saved.');
+        releaseLocal(true); state.selection++; state.modeRevision++; state.routing = routing;
+        accept(thread); $('input').value = ''; notice();
+        if (freeSelected()) freeContext(routing.model_id, context);
+        closeDialog(false); selectionHaptic();
+      } catch (error) { formError(epoch, modal, content, error); }
+      finally { if (alive(epoch)) { state.busy = false; render(); modelDialogRefresh?.(); if (!$('dialog').open) $('model-open').focus(); } }
+      return;
+    }
     const epoch = state.epoch, selection = state.selection, modal = state.modal, content = $('dialog-content'), previousModel = state.routing.model_id; let selectionClosedDialog = false; state.busy = true; controls(); modelDialogRefresh?.();
     try {
       await persist({ model: routing.model_id || '' });
@@ -1268,7 +1591,7 @@
       if (!localService?.installed || localChecking) return;
       localChecking = true; localError = ''; results();
       try {
-        const installed = await localService.installed();
+        const installed = await (!phone && window.PureStudioLocal?.installed ? window.PureStudioLocal.installed() : localService.installed());
         if (!alive(pickerEpoch) || state.modal !== pickerModal) return;
         localRows = (window.PureStudioLocalModels || []).filter(model => installed.some(row => row.digest === model.digest && row.id.toLowerCase() === model.id.toLowerCase()));
       } catch { localError = 'Connect Ollama to show installed models.'; }
@@ -1307,7 +1630,7 @@
         ('free ' + autoName(freeType).toLowerCase()).includes(term);
       let localCount = 0;
       if (['all', 'free', 'local'].includes(category.value) && window.PureStudioLocalModels?.length) {
-        const visible = localRows.filter(model => [model.id, model.name, 'local mac'].join(' ').toLowerCase().includes(term));
+        const visible = localRows.filter(model => matchesType(model) && [model.id, model.name, 'local mac'].join(' ').toLowerCase().includes(term));
         localCount = visible.length;
         for (const model of visible) {
           const option = button('', 'st-model-option', () => selectLocalModel(model, { service: localService, phone,
@@ -1790,7 +2113,15 @@
     clearReplyPaint();
   }
   async function send(retryText, options = {}) {
-    if (localSelection) { if (!allowed() || !localSession || state.busy || state.loading || localBusy) return false; if (typeof retryText === 'string') $('input').value = retryText; localSession.refresh(); await localSession.submit(); return true; }
+    if (localSelection) {
+      if (!allowed() || !localSession || state.busy || state.loading || localBusy) return false;
+      const session = localSession;
+      if (typeof retryText === 'string') $('input').value = retryText;
+      notice(); session.refresh();
+      const answer = await session.submit();
+      if (answer && localSession === session && !voice?.isOpen()) voice?.completed(answer);
+      return Boolean(answer);
+    }
     const liveRun=steerable(), text=$('input').value.trim(), retry = unresolvedSteering(text);
     if((liveRun||retry)&&text&&typeof retryText!=='string'){
       if (!allowed() || state.loading || state.busy || sendingSteering()) return false;
@@ -1898,6 +2229,15 @@
     const execute = async () => {
       if (!current() || typeof text !== 'string' || !text.trim()) return false;
       const blocked = voiceBlockReason(); if (blocked) throw new Error(blocked);
+      if (localSelection) {
+        if (locked() || !localSession) return false;
+        receiveVoiceTranscript('', { turnId: options.turnId });
+        $('input').value = text.trim(); localSession.refresh();
+        const answer = await localSession.submit();
+        if (!current() || !answer) return false;
+        voice.completed(answer);
+        return true;
+      }
       const waitFor = async predicate => {
         const deadline = Date.now() + 12000;
         while (current() && !predicate() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 100));
@@ -1982,28 +2322,41 @@
     finally { if (alive(epoch)) { $('connect-retry').disabled = false; connection(); controls(); modelDialogRefresh?.(); if (enhanced()) { void workspace?.load(); void files?.load(); openPendingWorkspaceRoute(); } } }
   }
   async function loadThreads() {
-    const epoch = state.epoch;
-    try { const result = await api('threads'); if (!alive(epoch)) return; state.threads = Array.isArray(result.threads) ? result.threads.filter(thread => thread && uuidPattern.test(thread.id)) : []; historyLoaded = true; renderHistory(); }
-    catch (error) { if (alive(epoch)) { historyLoaded = true; notice(failure(error), true); $('notice').append(document.createTextNode(' '), button('Retry loading conversations', 'st-text-button', () => { notice(); void loadThreads(); })); renderHistory(); } }
+    const epoch = state.epoch, request = ++historyRequest;
+    const current = () => alive(epoch) && request === historyRequest;
+    try {
+      const result = await api('threads');
+      if (!current()) return;
+      state.threads = Array.isArray(result.threads) ? result.threads.filter(thread => thread && uuidPattern.test(thread.id)) : [];
+      historyLoaded = true; renderHistory();
+    } catch (error) {
+      if (!current()) return;
+      historyLoaded = true; notice(failure(error), true);
+      $('notice').append(document.createTextNode(' '), button('Retry loading conversations', 'st-text-button', () => { notice(); void loadThreads(); }));
+      renderHistory();
+    }
   }
   function reset() {
     releaseLocal();
+    window.PureStudioLocal?.stop?.();
     window.PureStudioLocalChat?.reset();
     if (runPaint) clearTimeout(runPaint); runPaint = null; spokenRuns.clear(); $('run').replaceChildren(); $('run').hidden = true;
     state.epoch++; state.selection++; voice?.reset(); voiceState = { conversation: false, listening: false, speaking: false }; cloudBrowser?.reset(); runs?.reset(); files?.reset(); workspace?.reset(); state.routing = defaultRouting('chat'); state.mode = 'chat'; thinkHarder = false; state.projectId = null; state.streaming?.controller.abort(); state.streaming = null;
     for (const controller of controllers) controller.abort(); controllers.clear(); drafts.clear(); steeringReceipts.clear(); freeContextFallback.clear(); closeDialog(false);
     state.identity = ''; state.thread = blank(); state.threads = []; state.models = []; state.status = null; state.modelError = ''; state.busy = false; state.preparing = null; state.loading = false; state.search = ''; historyLoaded = false; modelsUpdated = ''; modelsConfigured = null; modelsLoading = false; modelsRevision++;
-    closeMobilePanels(); summaryFingerprint = ''; $('summary-content').replaceChildren(); $('input').value = ''; $('history-search').value = ''; $('messages').replaceChildren(); $('thread-list').replaceChildren(); $('notice').textContent = ''; notice(); streamStatus(); $('app').hidden = true; $('login').hidden = false; render();
+    resetHistoryView(); closeMobilePanels(); summaryFingerprint = ''; $('summary-content').replaceChildren(); $('input').value = ''; $('history-search').value = ''; $('messages').replaceChildren(); $('thread-list').replaceChildren(); $('notice').textContent = ''; notice(); streamStatus(); $('app').hidden = true; $('login').hidden = false; render();
   }
   async function unlock() {
     if (!allowed()) { if (state.identity) reset(); return; }
     $('app').hidden = false; $('login').hidden = true;
     if (state.identity === auth.username) { openPendingWorkspaceRoute(); scheduleViewportFit(); return; }
-    reset(); state.identity = auth.username; $('app').hidden = false; $('login').hidden = true; render();
+    reset(); state.identity = auth.username; resetHistoryView(); $('app').hidden = false; $('login').hidden = true; render();
+    if (/Mac/i.test(navigator.platform || navigator.userAgent)) window.PureStudioLocal?.start?.();
+    restoreLocalSelection();
     if (location.hash === '#local') openPendingWorkspaceRoute();
     const epoch = state.epoch;
     await Promise.allSettled([loadStatus(), loadModels(), loadThreads()]);
-    if (alive(epoch)) { openPendingWorkspaceRoute(); restoreLocalSelection(); scheduleViewportFit(); }
+    if (alive(epoch)) { openPendingWorkspaceRoute(); scheduleViewportFit(); }
   }
   const moduleContext = {
     node, button, api, allowed, alive, epoch: () => state.epoch, openDialog, closeDialog,
@@ -2018,8 +2371,12 @@
   if (window.PureStudioModules?.voice) voice = window.PureStudioModules.voice({ ...moduleContext,
     voiceHost: $('voice-session'), composerInput: $('input'),
     voiceIdleTimeoutMs: 300000,
-    isVoiceWorkActive: () => Boolean(state.preparing || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun()),
+    isVoiceWorkMode: () => state.mode === 'work' && runs?.snapshot()?.wait_reason !== 'browser_handoff',
+    localVoiceOnly: () => Boolean(localSelection),
+    allowReadback: () => !localSelection && !freeSelected(),
+    isVoiceWorkActive: () => Boolean(localBusy || state.preparing || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun()),
     fetchVoice: (body, signal) => {
+      if (localSelection) throw new Error('Local chat uses on-device voices only.');
       if (freeSelected()) throw new Error('Free models are text only. Voice replies use a paid service.');
       return auth.fetch('/api/customer-config?studio=voice_speech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     },
@@ -2031,7 +2388,7 @@
     onState: value => { voiceState = value; $('voice-open').setAttribute('aria-pressed', String(value.readReplies)); $('voice-conversation').setAttribute('aria-pressed', String(Boolean(value.conversation))); $('voice-conversation').dataset.phase = value.phase || ''; controls(); }
   });
   if (window.PureStudioModules?.files) files = window.PureStudioModules.files({ ...moduleContext, attachments: $('attachments'), artifacts: $('artifacts') });
-  if (window.PureStudioModules?.workspace) workspace = window.PureStudioModules.workspace({ ...moduleContext, projectSelect: node('select'), openFiles: trigger => files?.open(trigger) });
+  if (window.PureStudioModules?.workspace) workspace = window.PureStudioModules.workspace({ ...moduleContext, projectSelect, onProjects: renderHistory, openFiles: trigger => files?.open(trigger) });
   if (window.PureStudioModules?.browser) cloudBrowser = window.PureStudioModules.browser({ ...moduleContext, run: () => runs?.snapshot(), resumeRun: () => runs?.resume() });
   let runPaint = null; const spokenRuns = new Set();
   if (window.PureStudioModules?.runs) runs = window.PureStudioModules.runs({ ...moduleContext,
@@ -2071,9 +2428,16 @@
   $('workspace-open').onclick = settingsDialog;
   for (const item of document.querySelectorAll('[data-st-workspace]')) item.onclick = () => workspacePanel(item.dataset.stWorkspace, item);
   for (const item of document.querySelectorAll('[data-st-files]')) item.onclick = () => filesPanel(item);
-  for (const item of $('mode').querySelectorAll('button')) item.onclick = () => { if (!locked() && state.mode !== item.dataset.mode) { state.modeRevision++; state.mode = item.dataset.mode; state.routing = threadRouting(state.mode, state.routing.model_id); thinkHarder = false; controls(); } };
+  for (const item of $('mode').querySelectorAll('button')) item.onclick = () => { if (!locked() && state.mode !== item.dataset.mode) {
+    if (localSelection) {
+      notice('Local models support Chat. Choose a model with tools before switching to Work.');
+      return;
+    }
+    state.modeRevision++; state.mode = item.dataset.mode; state.routing = threadRouting(state.mode, state.routing.model_id); thinkHarder = false; controls(); } };
 
+  $('search-toggle').onclick = () => toggleHistorySearch($('search-field').hidden);
   $('history-search').oninput = () => {
+    archiveView = false; projectFilter = null;
     state.search = $('history-search').value;
     $('thread-list').parentElement.scrollTop = 0;
     renderHistory();
@@ -2087,7 +2451,7 @@
   $('model-picker-open').onclick = modelDialog;
   if (window.PureStudioLocalModels?.length && window.PureStudioLocal && window.PureStudioOllama) {
     const local = button(window.PureStudioLocal.isPhone() ? 'Mac models' : 'On this Mac', 'st-model-picker-open',
-      () => localDialog(window.PureStudioLocalModels, () => routingDialog('free', '', 'all')));
+      () => localDialog(window.PureStudioLocalModels, () => routingDialog('local')));
     local.setAttribute('aria-haspopup', 'dialog');
     $('model-picker-open').after(local);
   }
@@ -2101,7 +2465,6 @@
   $('model-popover').addEventListener('focusout', event => { if (event.relatedTarget && !$('model-popover').contains(event.relatedTarget) && event.relatedTarget !== $('model-open')) closeModelPopover(); });
   document.addEventListener('pointerdown', event => { if (!$('model-popover').contains(event.target) && !$('model-open').contains(event.target)) closeModelPopover(); });
   document.addEventListener('click', event => { if (!$('model-popover').contains(event.target) && !$('model-open').contains(event.target)) closeModelPopover(); });
-  $('thread-options').onclick = threadMenu;
   $('connect-retry').onclick = () => void Promise.allSettled([loadStatus(), loadModels(), loadThreads()]);
   $('dialog-close').onclick = () => closeDialog(); $('dialog').addEventListener('cancel', event => { event.preventDefault(); closeDialog(); });
   let backdropPress = false;
@@ -2111,7 +2474,7 @@
   $('dialog').addEventListener('close', () => { $('app').inert = false; });
   $('dialog').addEventListener('keydown', event => {
     if (event.key !== 'Tab') return;
-    const controls = [...$('dialog').querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href]')].filter(item => !item.closest('[hidden]') && item.getClientRects().length), first = controls[0], last = controls.at(-1);
+    const controls = [...$('dialog').querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary')].filter(item => !item.closest('[hidden]') && item.getClientRects().length), first = controls[0], last = controls.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   });
   $('input').oninput = () => { preserveDraft(); controls(); };
@@ -2146,7 +2509,7 @@
     if (!allowed() || $('dialog').open) return;
     if (event.key === 'Escape' && $('model-open').getAttribute('aria-expanded') === 'true') { event.preventDefault(); closeModelPopover(true); return; }
     if (event.key === 'Escape' && !$('add-menu').hidden) { event.preventDefault(); closeAddMenu(true); return; }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPanel('history', true, false); $('history-search').focus(); return; }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPanel('history', true, false); toggleHistorySearch(true); return; }
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'o') { event.preventDefault(); void newThread(); return; }
     if (!panelMobile() && event.key === 'Escape' && (historyVisible || historyPreview) && ($('history').contains(document.activeElement) || $('rail')?.contains(document.activeElement))) { event.preventDefault(); setPanel('history', false); return; }
     const panel = panelMobile() ? historyVisible ? 'history' : summaryVisible ? 'summary' : null : null;

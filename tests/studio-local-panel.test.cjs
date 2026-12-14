@@ -14,12 +14,12 @@ function setup(t, service = {}, models = [small, qwen], paired = null) {
   const dom = new JSDOM('<dialog open><section id="content"></section></dialog>', { runScripts: 'outside-only', url: 'https://getpurelabs.com/admin-studio.html' });
   const { window } = dom;
   window.TextEncoder = TextEncoder;
-  const copies = [], calls = [], $ = selector => window.document.querySelector(selector);
+  const copies = [], calls = [], selections = [], $ = selector => window.document.querySelector(selector);
   const button = name => Array.from(window.document.querySelectorAll('button')).find(b => b.textContent === name);
   window.navigator.clipboard = { writeText: async value => copies.push(value) };
   window.PureStudioOllama = {
     answer: service.answer,
-    download: service.download,
+    download: service.download, describe:service.describe, remove:service.remove,
     installed: async signal => { calls.push('connect'); return service.installed ? service.installed(signal) : [qwen]; },
     chat: async (m, request) => { calls.push(request); return service.chat(m, request); }
   };
@@ -28,11 +28,12 @@ function setup(t, service = {}, models = [small, qwen], paired = null) {
     if (paired.phone) window.document.documentElement.dataset.pureNative = 'ios';
     window.PureStudioMacLink = paired;
   }
+  window.PureStudioMacStatus = { probe: service.probe || (async () => ({status:'ready', freeBytes:117610000000})) };
   window.eval(source);
-  const cleanup = window.PureStudioLocal.open({ content: $('#content'), models, api: paired ? async () => assert.fail('Unexpected relay') : null, back: () => calls.push('back') });
-  t.after(() => { cleanup(); window.close(); });
+  const cleanup = window.PureStudioLocal.open({ content: $('#content'), models, onSelect: (model, selection) => selections.push({model,selection}), api: paired ? async () => assert.fail('Unexpected relay') : null, back: () => calls.push('back') });
+  t.after(() => { cleanup(); window.PureStudioLocal.stop(); window.close(); });
   const fill = (field, text) => { field.value = text; field.dispatchEvent(new window.Event('input')); };
-  return { window, calls, copies, $, fill, button, cleanup };
+  return { window, calls, copies, $, fill, button, cleanup, selections };
 }
 
 test('every published local build has a unique pinned manifest and a usable model row', t => {
@@ -52,16 +53,17 @@ test('every published local build has a unique pinned manifest and a usable mode
   for (let shown = 48; shown < rows.length; shown += 48) $('.st-local-more').click();
   assert.equal(window.document.querySelectorAll('.st-model-option').length, rows.length);
   assert.equal($('.st-model-id').textContent, 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b');
-  assert.match($('.st-model-option').textContent, /16 GB Mac pick/);
+  assert.match($('.st-model-option').textContent, /Main model/);
   const hf = rows.find(r => r.id.startsWith('hf.co/'));
   fill($('input'), hf.id);
   $('.st-model-option').click();
-  assert.equal($('a').href, hf.source);
-  assert.ok($('.st-local').textContent.includes('ollama pull ' + hf.id));
+  assert.equal($('a[target]').href, hf.source);
+  assert.ok($('.st-local').textContent.includes(hf.id));
+  assert.equal($('a[download]').download, 'pure-studio-mac.zip');
   assert.equal(calls.length, 0);
 });
 
-test('local catalogue is passive, searchable and sortable, with safe per-model setup commands', async t => {
+test('local catalogue is passive, searchable and sortable, with dashboard setup and no shell workaround', async t => {
   const { calls, copies, $, button, fill, window } = setup(t, {}, [small, qwen,
     {...qwen,id:'a/b:latest;exit'}, {...qwen,id:'a/b:$(test)'}, {...qwen,id:'remote:cloud'},
     {...qwen,source:'https://ollama.com.evil.test/tag'}, {...qwen,source:'javascript:bad()'}, {...qwen,digest:'invalid'}]);
@@ -71,85 +73,87 @@ test('local catalogue is passive, searchable and sortable, with safe per-model s
   assert.equal($('.st-model-id').textContent, small.id);
   fill($('input'), 'Qwen 4B');
   $('.st-model-option').click();
-  assert.equal($('a').href, qwen.source);
-  assert.equal($('a').rel, 'noopener noreferrer');
-  window.document.querySelector('[aria-label="Copy start ollama"]').click();
-  window.document.querySelector('[aria-label="Copy download"]').click();
-  assert.deepEqual(copies, ['OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS=https://getpurelabs.com OLLAMA_HOST=127.0.0.1:11435 ollama serve',
-    'OLLAMA_HOST=127.0.0.1:11435 ollama pull ' + qwen.id]);
+  assert.equal($('a[target]').href, qwen.source);
+  assert.equal($('a[target]').rel, 'noopener noreferrer');
+  assert.deepEqual(copies, []);
   assert.deepEqual(calls, []);
-  assert.match(window.PureStudioLocal.startupCommand, /shasum -a 256/);
-  assert.match(window.PureStudioLocal.startupCommand, /cf69fc5707cb5f43bf5ea3f2de692985a745b9f61147584b2d1733df48949674/);
+  assert.doesNotMatch($('.st-local').textContent, /ollama pull|ollama serve|Terminal/);
+  assert.equal($('a[download]').textContent, 'Set up Ollama on this Mac');
+  assert.equal(window.PureStudioLocal.startupCommand, undefined);
   button('‹ Models').click();
   assert.equal($('input').value, 'Qwen 4B');
-  button('‹ Free').click();
+  button('‹ Back').click();
   assert.deepEqual(calls, ['back']);
   assert.equal($('#content').textContent, '');
 });
 
-test('only matching versions can chat and only the entered message is forwarded', async t => {
-  const { calls, $, button, fill, window } = setup(t, {
+test('only matching versions can enter the main chat and no secondary composer is created', async t => {
+  const { calls, $, button, window, selections } = setup(t, {
     installed: async () => [{...small,digest:qwen.digest}, {...qwen,id:qwen.id.toLowerCase()}],
-    chat: async (m, request) => { assert.equal(m.digest,qwen.digest); request.onText('<img>'); return '<img src=bogus>'; }
+    describe: async () => ({ native: 32768, practical: 8192 })
   });
   button('Connect Ollama').click(); await tick();
   assert.match($('.st-model-list').textContent, /Version differs/);
   const options = window.document.querySelectorAll('.st-model-option');
   options[1].click();
-  assert.equal($('textarea'), null);
+  assert.equal(button('Select model'),undefined);
   button('‹ Models').click(); $('.st-model-option').click();
-  fill($('textarea'), '😀'.repeat(769));
-  assert.ok(button('Send locally').disabled);
-  fill($('textarea'), 'Hi'); button('Send locally').click(); await tick();
-  assert.equal(calls.length,2);
-  assert.equal(calls[1].text,'Hi');
-  assert.deepEqual(Object.keys(calls[1]).sort(), ['onText','signal','text']);
-  assert.equal($('.st-local-answer').textContent, '<img src=bogus>');
-  assert.equal($('img'), null);
-  button('‹ Models').click();
-  assert.equal($('.st-local-answer'), null);
+  await tick();
+  assert.match($('.st-local-page').textContent, /32,768 tokens.*8,192 tokens/);
+  button('Select model').click();
+  assert.equal(selections.length,1);
+  assert.equal(selections[0].model.id,qwen.id);
+  assert.equal(selections[0].selection.service,window.PureStudioOllama);
+  assert.equal($('textarea'),null);
+  assert.deepEqual(calls,['connect']);
   assert.equal(window.localStorage.length,0);
 });
 
-test('Stop and closing the local dialog abort in-flight replies and discard late deltas', async t => {
-  const pending = [];
-  const { calls, $, button, fill, cleanup } = setup(t,{chat:(_,request) => {
-    request.onText('Partial');
-    return new Promise(resolve => pending.push(resolve));
-  }});
-  button('Connect Ollama').click(); await tick(); $('.st-model-option').click();
-  fill($('textarea'), 'Hello'); button('Send locally').click();
-  assert.equal($('.st-local-answer').textContent, 'Partial');
-  button('Stop').click();
-  assert.ok(calls[1].signal.aborted);
-  calls[1].onText('late'); pending[0]('Late response'); await tick();
-  assert.equal($('.st-local-answer').textContent, 'Partial');
-  button('Send locally').click(); cleanup();
-  assert.ok(calls[2].signal.aborted);
-  pending[1]('Late response'); await tick();
-  assert.equal($('#content').textContent, '');
+test('discovery retries automatically, separates a temporary process from setup and stops on sign-out', async t => {
+  let checks=0, proof='unavailable';
+  const { window, $, calls } = setup(t, {
+    installed: async () => { if (!checks++) throw new Error('unreachable'); return [qwen]; },
+    probe: async () => ({ status: proof, freeBytes: 117610000000 })
+  });
+  let retry;
+  window.setTimeout = callback => { retry = callback; return 1000; };
+  const local = window.PureStudioLocal;
+  await Promise.all([local.start(),local.start()]);
+  assert.equal(calls.length,1);
+  assert.equal(typeof retry,'function');
+  await retry();
+  assert.match($('.st-local').textContent,/Setup required.*Ollama is running/s);
+  assert.doesNotMatch($('.st-local').textContent,/Connected/);
+  assert.equal(calls.length,2);
+  proof='ready';
+  await retry();
+  assert.match($('.st-local').textContent,/Connected/);
+  assert.equal($('a[download]').download,'pure-studio-mac-remove.zip');
+  assert.equal($('.st-local-setup'), null);
+  assert.equal(calls.length,3);
+  local.stop(); await retry();
+  assert.equal(calls.length,3);
 });
 
-test('fallback chat keeps web references collapsed and resets expansion for the next reply', async t => {
-  const f = setup(t, { answer: async (_model, request) => {
-    request.onSources([{ title: 'Reference', url: 'https://example.org/reference' }]);
-    return 'Answer [1].\n\n[1] https://example.org/reference';
-  } }, [qwen], { host() {} });
-  f.window.eval(fs.readFileSync(path.join(__dirname, '../admin-studio-local-chat.js'), 'utf8'));
-  f.button('Connect Ollama').click(); await tick(); f.$('.st-model-option').click();
-  f.fill(f.$('textarea'), 'Question'); f.button('Send locally').click(); await tick();
-  const details = f.$('.st-local-source-details');
-  assert.equal(details.hidden, false); assert.equal(details.open, false);
-  assert.equal(details.querySelector('summary').textContent, '1 source');
-  assert.equal(f.$('.st-local-answer').textContent, 'Answer [1].');
-  details.querySelector('summary').click(); assert.equal(details.open, true);
-  f.button('Send locally').click(); await tick(); assert.equal(details.open, false);
+test('startup states and local network failures are distinct and never report unverified connections',async t=>{
+  let proof='ready';
+  const { window, $, button } = setup(t, {
+    installed:async()=>{throw Error('Ollama unavailable');},
+    probe:async()=>({status:proof})
+  });
+  for (const [status,text] of [['ready','Connection failed'],['starting','Starting'],['stopped','Ollama installed but stopped'],
+      ['incorrect','Incorrect port/configuration'],['permission','Local network permission required'],['unavailable','Setup required']]) {
+    proof=status;
+    await window.PureStudioLocal.start();
+    assert.equal($('.st-local-line [role=status]').textContent,text);
+    assert.equal(button('Retry').hidden,status==='starting');
+  }
 });
 
 test('a failed localhost check never starts a request to a remote model', async t => {
   const { $, button, calls } = setup(t, { installed: async () => { throw Error('Check Ollama'); } });
   button('Connect Ollama').click(); await tick();
-  assert.equal($('.st-local-status').textContent, 'Check Ollama');
+  assert.match($('.st-local').textContent, /Connection failed/);
   $('.st-model-option').click();
   assert.equal($('textarea'), null);
   assert.deepEqual(calls, ['connect']);
@@ -170,7 +174,7 @@ test('the app pairs explicitly, never contacts phone loopback and ends the link 
       }, close() { ended++; }
     };
   }};
-  const {window, $, fill, button, calls} = setup(t,{},[qwen],pair);
+  const {window, $, fill, button, calls, selections} = setup(t,{},[qwen],pair);
   assert.equal(window.PureStudioLocal.isPhone(),true);
   assert.equal(button('Connect Ollama'),undefined);
   button('Pair Mac').click();
@@ -183,14 +187,15 @@ test('the app pairs explicitly, never contacts phone loopback and ends the link 
   assert.equal(joined,1);
   assert.equal(window.localStorage.length,0);
   assert.ok(!$('#content').textContent.includes(code));
-  $('.st-model-option').click();fill($('textarea'),'phone prompt');
-  button('Send to Mac').click();await tick();
+  $('.st-model-option').click();
+  assert.equal(selections.length,1);
+  const {model, selection} = selections[0];
+  assert.equal(selection.phone, true);
+  assert.equal(await selection.service.chat(model,{text:'phone prompt'}),'linked reply');
   assert.equal(prompt,'phone prompt');
-  assert.equal($('.st-local-answer').textContent,'linked reply');
-  window.dispatchEvent(new window.Event('pure-studio-background'));
+  selection.close();
   assert.equal(ended,1);
   assert.equal($('textarea'),null);
-  assert.equal(button('Pair Mac').hidden,false);
   assert.deepEqual(calls,[]);
 });
 
@@ -245,10 +250,10 @@ test('only the Mac offers explicit downloads, then enables chat and sharing afte
   assert.equal(started,0);
   assert.ok(mac.button('Share with iPhone').hidden);
   mac.button('Download 3.10 GB').click();
-  assert.match(mac.$('.st-local-status').textContent,/440 MB/);
+  assert.match(mac.$('.st-local-queue').textContent,/Model downloading/);
   await tick();
   assert.equal(started,1);
-  assert.ok(mac.$('textarea'));
+  assert.equal(mac.$('textarea'),null); assert.ok(mac.button('Select model'));
   assert.equal(mac.button('Share with iPhone').hidden,false);
   const phone=setup(t,service,[qwen],{phone:true});
   phone.$('.st-model-option').click();
@@ -256,19 +261,81 @@ test('only the Mac offers explicit downloads, then enables chat and sharing afte
   assert.equal(phone.calls.length,0);
 });
 
-test('stopping or leaving a Mac download cancels and ignores stale progress and late completion', async t => {
-  const calls=[];
-  const mac=setup(t,{installed:async()=>[],download:(_,options)=>new Promise(resolve=>calls.push({resolve,...options}))},[small]);
-  mac.button('Connect Ollama').click(); await tick();
-  mac.$('.st-model-option').click();
-  for (const back of ['Stop download','‹ Models']) {
-    mac.button('Download 440 MB').click();
-    const call=calls.at(-1);
-    mac.button(back).click();
-    assert.ok(call.signal.aborted);
-    call.onProgress(100000000);
-    call.resolve([small]); await tick();
-    assert.equal(mac.$('textarea'),null);
-    assert.doesNotMatch(mac.$('.st-local-status').textContent,/100 MB|verified/);
-  }
+test('downloads proceed sequentially, keep their queue across navigation and verify both choices', async t => {
+  const jobs=[], models=[];
+  const f = setup(t, { installed:async()=>models, download: (m,o)=>new Promise(resolve=>jobs.push({
+    m, o, complete(){ models.push(m); resolve([...models]); }
+  }))});
+  await f.window.PureStudioLocal.start();
+  f.$('[data-build="'+qwen.id+'"]').click();
+  f.button('Download 3.10 GB').click(); await tick();
+  f.button('‹ Models').click(); f.$('[data-build="'+small.id+'"]').click();
+  f.button('Download 440 MB').click(); await tick();
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].m.id, qwen.id);
+  assert.match(f.$('.st-local').textContent,/114.07 GB estimated after queue/);
+  assert.match(f.$('.st-local-queue').textContent,/Queued/);
+  jobs[0].o.onProgress(1024000000);
+  assert.match(f.$('.st-local-queue').textContent,/1.02 GB/);
+  jobs[0].complete(); await tick();
+  assert.equal(jobs.length,2);
+  assert.equal(jobs[1].m.id, small.id);
+  jobs[1].complete(); await tick();
+  assert.equal(f.$('.st-local-queue').childElementCount,0);
+  f.button('Select model').click();
+  f.button('‹ Models').click();
+  assert.match(f.$('.st-local').textContent,/3.54 GB installed/);
+  f.$('[data-build="'+qwen.id+'"]').click(); f.button('Select model').click();
+  assert.deepEqual(f.selections.map(s=>s.model.id),[small.id,qwen.id]);
+});
+
+test('cancellation ignores stale completion while keeping the previous verified inventory', async t => {
+  const jobs=[];
+  const f=setup(t,{installed:async()=>[qwen],download:(_,options)=>new Promise(resolve=>jobs.push({resolve,...options}))});
+  await f.window.PureStudioLocal.start();
+  f.$('[data-build="'+small.id+'"]').click(); f.button('Download 440 MB').click(); await tick();
+  f.button('Cancel download').click();
+  assert.ok(jobs[0].signal.aborted);
+  jobs[0].onProgress(100000000);
+  jobs[0].resolve([small]); await tick();
+  assert.equal(f.button('Select model'),undefined);
+  f.button('‹ Models').click();
+  assert.doesNotMatch(f.$('.st-local-queue').textContent,/100 MB/);
+  assert.match(f.$('[data-build="'+qwen.id+'"]').textContent,/Model ready/);
+  assert.doesNotMatch(f.$('[data-build="'+small.id+'"]').textContent,/Model ready/);
+});
+
+test('low space blocks downloads and an owner-confirmed remove or update pins the displayed digest', async t => {
+  let bytes=21e9, current={...qwen,digest:small.digest}, accepted=false;
+  const actions=[];
+  const f = setup(t,{probe:async()=>({status:'ready',freeBytes:bytes}),installed:async()=>[current],
+    download:async(m,opts)=>{actions.push(['update',m.id,opts.previousDigest]);current=m;return [m];},
+    remove:async(m,opts)=>{actions.push(['remove',m.id,opts.previousDigest]);return [];}});
+  f.window.confirm = () => accepted;
+  await f.window.PureStudioLocal.start();
+  f.$('[data-build="'+qwen.id+'"]').click();
+  assert.equal(f.button('Update'),undefined);
+  assert.match(f.$('.st-local-page').textContent,/less than 20 GB/);
+  bytes=70e9; await f.window.PureStudioLocal.start();
+  f.button('Update').click(); f.button('Remove model').click(); await tick();
+  assert.deepEqual(actions,[]);
+  accepted=true; f.button('Update').click(); await tick();
+  assert.equal(f.button('Update'),undefined);
+  assert.ok(f.button('Select model'));
+  f.button('Remove model').click(); await tick();
+  assert.deepEqual(actions,[['update',qwen.id,small.digest],['remove',qwen.id,qwen.digest]]);
+  assert.equal(f.button('Select model'),undefined);
+  assert.ok(f.button('Download 3.10 GB'));
+});
+
+test('free space is measured again immediately before each pull', async t => {
+  let bytes=80e9;
+  const f=setup(t,{probe:async()=>({status:'ready',freeBytes:bytes}),installed:async()=>[],
+    download:()=>assert.fail('Unreserved pull')},[qwen]);
+  await f.window.PureStudioLocal.start();
+  f.$('.st-model-option').click(); bytes=22e9;
+  f.button('Download 3.10 GB').click(); await tick();
+  assert.match(f.$('[role=alert]').textContent,/keep 20 GB free/);
+  f.$('[aria-label="Dismiss model warning"]').click();
+  assert.equal(f.$('.st-local-warning').hidden,true);
 });

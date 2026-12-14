@@ -13,6 +13,19 @@ const selectedId = 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b';
 async function setup(t, options = {}) {
   const dom = new JSDOM(read('admin-studio.html'), { url: 'https://getpurelabs.com/admin-studio.html', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window, d = w.document, api = options.api || fixture(), requests = [];
+  if (options.offlineSpeech) {
+    w.SpeechRecognition = class {
+      start() { api.microphone = this; this.onstart(); }
+      abort() { api.microphone = null; }
+    };
+    w.SpeechRecognition.prototype.processLocally = false;
+    w.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    w.speechSynthesis = {
+      getVoices: () => [{ lang: 'en-US', localService: true }],
+      speak(utterance) { api.playing = utterance; },
+      cancel() { api.playing = null; }
+    };
+  }
   Object.assign(w, { TextEncoder, TextDecoder, Headers, AbortController, matchMedia: () => ({matches:false,addEventListener(){}}) });
   Object.defineProperty(w, 'crypto', { value: webcrypto });
   w.HTMLDialogElement.prototype.showModal = function() { this.open = true; };
@@ -116,4 +129,169 @@ test('the main Stop button cancels local generation and no late reply is saved',
   assert.equal(f.el('stop').hidden,true);
   assert.equal(f.el('model-open').disabled,false);
   assert.doesNotMatch(f.el('messages').textContent,/Late answer/);
+});
+
+test('the voice bubble routes an offline spoken turn through the main local transcript without paid voice', async t => {
+  const f = await setup(t, { offlineSpeech: true });
+  await f.chooseLocal(); f.el('voice-conversation').click(); await settle();
+  const mic = f.api.microphone;
+  assert.equal(mic?.processLocally, true);
+  mic.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'Which city?' }, isFinal: true }] });
+  assert.match(f.el('messages').textContent, /Which city/);
+  assert.equal(f.requests.length, 0);
+  f.d.querySelector('.st-voice-orb[data-send-now]').click(); await settle();
+  assert.deepEqual(f.requests.map(r => r.request.text), ['Which city?']);
+  assert.equal(f.el('messages').querySelectorAll('.is-user').length, 1);
+  assert.match(f.el('messages').textContent, /Toronto is the destination/);
+  assert.equal(f.api.microphone, null);
+  assert.equal(f.api.playing?.voice.localService, true);
+  assert.equal(f.api.playing.text, 'Toronto is the destination.');
+  assert.ok(!f.api.calls.some(c => ['voice_speech', 'chat', 'run_start'].includes(c.action)));
+  f.el('voice-conversation').click();
+  assert.equal(f.api.playing, null);
+});
+
+test('sidebar updates preserve an active local draft and the next turn uses its new version', async t => {
+  const api = fixture(), fetchFixture = api.fetch;
+  let holdRefresh = false, releaseRefresh;
+  api.fetch = async (input, options) => {
+    const response = await fetchFixture(input, options);
+    if (holdRefresh && new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'threads') {
+      holdRefresh = false;
+      await new Promise(resolve => { releaseRefresh = resolve; });
+    }
+    return response;
+  };
+  const f = await setup(t, { api }); await f.chooseLocal();
+  holdRefresh = true;
+  await f.send('Local question');
+  f.el('rail-toggle').click();
+  const oldMessages = f.el('messages').firstElementChild;
+  f.el('input').value = 'Pending local draft';
+  f.el('group-recents').querySelector('.st-chat-pin').click(); await settle();
+  assert.equal(f.api.threads[0].pinned, true);
+  releaseRefresh(); await settle();
+  assert.equal(f.el('group-pinned').querySelectorAll('.st-chat-entry').length, 1, 'A delayed post-save refresh must not undo the pin.');
+  f.el('group-pinned').querySelector('.st-chat-more').click();
+  [...f.d.querySelectorAll('.st-chat-item')].find(b => b.textContent === 'Rename').click();
+  const form = f.el('dialog-content').querySelector('form');
+  form.elements.title.value = 'Updated local title';
+  form.dispatchEvent(new f.w.Event('submit', { cancelable: true })); await settle();
+  assert.equal(f.el('thread-title').textContent, 'Updated local title');
+  assert.equal(f.el('messages').firstElementChild, oldMessages);
+  assert.equal(f.el('input').value, 'Pending local draft');
+  assert.equal(f.el('notice').hidden, true);
+  const version = f.api.threads[0].version;
+  await f.send('Pending local draft');
+  assert.equal(f.api.calls.filter(c => c.action === 'local_save').at(-1).body.version, version);
+  assert.equal(f.api.threads.length, 1);
+  assert.equal(f.api.calls.filter(c => c.action === 'chat' || c.action === 'run_start').length, 0);
+});
+
+test('a local inference error has a dismissible alert, restores focus and preserves the draft', async t => {
+  const f = await setup(t, { respond() { throw Error('The local model stopped.'); } });
+  await f.chooseLocal();
+  await f.send('Keep this local draft.');
+  const notice = f.el('notice');
+  assert.equal(notice.hidden, false);
+  assert.equal(notice.getAttribute('role'), 'alert');
+  assert.match(notice.textContent, /The local model stopped/);
+  const close = notice.querySelector('button[aria-label="Dismiss notification"]');
+  assert.ok(close && !close.hidden && !close.disabled);
+  close.focus(); close.click();
+  assert.equal(notice.hidden, true);
+  assert.equal(f.d.activeElement, f.el('input'));
+  assert.equal(f.el('input').value, 'Keep this local draft.');
+  assert.equal(f.el('send').disabled, false);
+  assert.equal(f.requests.length, 1);
+  assert.ok(!f.api.calls.some(c => ['chat', 'run_start', 'local_save'].includes(c.action)));
+});
+
+test('Work never changes local Chat into a hosted task or sends a local draft to hosted inference', async t => {
+  const f = await setup(t); await f.chooseLocal();
+  const draft = 'Compare these local records.';
+  f.el('input').value = draft; f.el('input').dispatchEvent(new f.w.Event('input'));
+  const work = f.el('mode').querySelector('[data-mode=work]');
+  work.click(); await settle();
+  assert.equal(work.getAttribute('aria-pressed'), 'false');
+  assert.equal(f.el('mode').querySelector('[data-mode=chat]').getAttribute('aria-pressed'), 'true');
+  assert.equal(f.el('input').value, draft);
+  assert.match(f.el('notice').textContent, /Local models support Chat/);
+  f.el('notice').querySelector('button[aria-label="Dismiss notification"]').click();
+  f.el('composer').dispatchEvent(new f.w.Event('submit', { bubbles: true, cancelable: true })); await settle();
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0].request.text, draft);
+  assert.equal(f.requests[0].model.id, selectedId);
+  assert.equal(f.api.threads[0].model, 'local/' + selectedId);
+  assert.ok(!f.api.calls.some(c => ['chat', 'run_start', 'run_steer', 'voice_speech'].includes(c.action)));
+});
+
+test('Temporary chat set before local selection skips recall and saving and forgets the temporary transcript on New chat', async t => {
+  const f = await setup(t);
+  f.el('rail-settings').click();
+  const settings = f.el('dialog-content');
+  [...settings.querySelectorAll('button')].find(b => b.textContent === 'Memory and context').click();
+  const toggle = name => [...settings.querySelectorAll('label')].find(label => label.textContent === name).querySelector('input');
+  const temporary = toggle('Temporary chat'), memory = toggle('Recall other chats and saved memory');
+  assert.equal(memory.checked, true);
+  temporary.click();
+  assert.equal(temporary.checked, true); assert.equal(memory.disabled, true);
+  f.el('dialog-close').click(); await settle();
+  await f.chooseLocal();
+  assert.match(f.el('model-open').title, /Temporary chat/);
+  await f.send('Temporary Toronto plan'); await f.send('Which city did I mention?');
+  assert.equal(f.requests[0].request.memory, '');
+  assert.equal(f.requests[0].request.history.length, 0);
+  assert.equal(f.requests[1].request.history.length, 2);
+  assert.match(f.el('messages').textContent, /Toronto is the city/);
+  f.el('new-top').click(); await settle();
+  assert.equal(f.el('messages').childElementCount, 0);
+  await f.send('New temporary conversation');
+  assert.equal(f.requests[2].request.history.length, 0);
+  assert.equal(f.requests[2].request.memory, '');
+  assert.equal(f.api.threads.length, 0);
+  assert.equal(f.d.querySelectorAll('.st-chat-entry').length, 0);
+  assert.ok(!f.api.calls.some(c => ['local_context', 'local_save', 'thread_save', 'chat', 'run_start', 'memory_save'].includes(c.action)));
+  assert.doesNotMatch(JSON.stringify(f.w.localStorage), /Temporary Toronto plan|Which city did I mention|New temporary conversation/);
+});
+
+test('a rejected hosted thread save keeps the original local transcript, draft and model selected', async t => {
+  const api = fixture(), fetchFixture = api.fetch, attempts = [];
+  api.fetch = async (input, options) => {
+    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'thread_save') {
+      const body = JSON.parse(options.body);
+      if (body.model === 'openai/gpt-6.2-astra') {
+        attempts.push(body);
+        return Response.json({ error: 'Cannot save the hosted conversation.' }, { status: 503 });
+      }
+    }
+    return fetchFixture(input, options);
+  };
+  const f = await setup(t, { api }); await f.chooseLocal(); await f.send('Private Toronto question');
+  const saved = JSON.stringify(api.threads), transcript = f.el('messages').textContent;
+  const key = 'pure-studio-main-local-v1:ownerfixture', preference = f.w.localStorage.getItem(key);
+  const draft = 'Private follow-up';
+  f.el('input').value = draft; f.el('input').dispatchEvent(new f.w.Event('input'));
+  f.el('model-open').click(); f.el('model-picker-open').click(); await settle();
+  f.d.querySelector('[data-model="openai/gpt-6.2-astra"]').click(); await settle();
+  assert.equal(attempts.length, 1); assert.equal(attempts[0].thread_id, null);
+  assert.doesNotMatch(JSON.stringify(attempts), /Private|Toronto/);
+  assert.equal(f.el('dialog').open, true);
+  const error = f.el('dialog-content').querySelector('[role=alert]');
+  assert.match(error.textContent, /Cannot save the hosted conversation/);
+  error.querySelector('button[aria-label="Dismiss notification"]').click();
+  assert.equal(error.hidden, true);
+  f.el('dialog-close').click(); await settle();
+  assert.equal(JSON.stringify(api.threads), saved);
+  assert.equal(f.el('messages').textContent, transcript);
+  assert.equal(f.el('input').value, draft);
+  assert.equal(f.w.localStorage.getItem(key), preference);
+  assert.equal(f.el('app').classList.contains('st-local-active'), true);
+  assert.equal(f.el('send').disabled, false);
+  f.el('composer').dispatchEvent(new f.w.Event('submit', { bubbles: true, cancelable: true })); await settle();
+  assert.equal(f.requests.length, 2);
+  assert.equal(f.requests[1].request.text, draft);
+  assert.equal(f.requests[1].request.history.length, 2);
+  assert.equal(api.threads.length, 1); assert.equal(api.threads[0].model, 'local/' + selectedId);
+  assert.ok(!api.calls.some(c => ['chat', 'run_start'].includes(c.action)));
 });

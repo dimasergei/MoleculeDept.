@@ -24,7 +24,7 @@ test('connection activity explains the saved six-app result without any tool pay
   rows.forEach(row => { row.allow_writes = true; });
   assert.equal(activity.describe(completed('list_connections', rows)), 'Checked the six connected apps.');
   rows[4].state = 'needs_authorization'; rows[5].state = 'error';
-  assert.equal(activity.describe(completed('list_connections', rows)), 'Checked six apps. Two need attention in Connections.');
+  assert.equal(activity.describe(completed('list_connections', rows)), 'Checked six apps. Two need attention in Plugins.');
   assert.equal(activity.describe(completed('list_connections', [])), 'No apps are enabled for this task.');
 });
 

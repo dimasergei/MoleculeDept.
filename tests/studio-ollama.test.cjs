@@ -189,3 +189,48 @@ test('downloads fail closed on incomplete responses, mutable tags and abort, wit
   await assert.rejects(task,{name:'AbortError'});
   assert.ok(cancelled);
 });
+
+test('updates require the approved prior digest, reject larger builds and verify the replacement', async () => {
+  const previousDigest = 'd'.repeat(64), before = [{...local,digest:previousDigest}];
+  const update = downloads({before});
+  assert.equal((await update.api.download(model,{previousDigest}))[0].digest, model.digest);
+  assert.equal(update.requests.filter(request => request.options.method === 'POST').length, 1);
+  const stale = downloads({before});
+  await assert.rejects(stale.api.download(model,{previousDigest:'e'.repeat(64)}),/changed/);
+  assert.ok(stale.requests.every(request => request.options.method === 'GET'));
+  await assert.rejects(downloads({before,after:before}).api.download(model,{previousDigest}), /differs/);
+  const larger = downloads({pull:()=>new Response(JSON.stringify({status:'pulling',total:model.bytes+1}),{headers})});
+  await assert.rejects(larger.api.download(model),/larger/);
+});
+
+test('removal verifies the approved tag before DELETE and its absence afterwards', async () => {
+  let rows = [local], didDelete = false;
+  const window = { PureStudioLocalModels:[model], fetch:async (url, options) => {
+    if (url === base + 'status') return Response.json({cloud:{disabled:true}});
+    if (url === base + 'tags') return Response.json({models:rows});
+    assert.equal(url,base + 'delete');
+    assert.equal(options.method,'DELETE');
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    assert.deepEqual(JSON.parse(options.body),{model:model.id});
+    didDelete = true;
+    return new Response(null,{status:200});
+  } };
+  vm.runInNewContext(source, {window,AbortController,DOMException,TextDecoder,TextEncoder,setTimeout,clearTimeout});
+  const remove = window.PureStudioOllama.remove;
+  const opts = {previousDigest:model.digest};
+  await assert.rejects(remove({...model,id:'other:tag'},opts),/catalog/);
+  await assert.rejects(remove(model),/changed/);
+  await assert.rejects(remove(model,{previousDigest:'d'.repeat(64)}),/changed/);
+  rows = [local, local];
+  await assert.rejects(remove(model,opts),/changed/);
+  rows = [local]; assert.equal(didDelete,false);
+  await assert.rejects(remove(model,opts),/did not confirm/);
+  assert.equal(didDelete,true);
+  const fetch = window.fetch;
+  window.fetch = async (url, options) => {
+    if (options.method === 'DELETE') rows = [];
+    return fetch(url,options);
+  };
+  assert.equal((await remove(model,opts)).length,0);
+});

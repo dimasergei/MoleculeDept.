@@ -159,3 +159,45 @@ test('reference URLs are sanitized and the authenticated clock uses the server i
   assert.equal(f.calls.length, 0);
   assert.throws(() => clock({ time_zone: 'UTC' }, { now: () => NaN }), /unavailable/);
 });
+
+test('local recall uses the device calendar and actual turn times, not later title or pin edits', async () => {
+  const f = fixture();
+  const previous = thread(2), edited = thread(3);
+  previous.updated_at = '2026-12-13T04:05:00Z';
+  previous.messages = [
+    { role:'user', content:'Met Sam in Ottawa.', created_at:'2026-12-13T04:05:00Z' }, { role:'assistant', content:'Noted.' },
+    ...Array.from({ length: 5 }, (_, i) => [{ role:'user', content:'Later subject '+i, created_at:'2026-12-13T11:05:00Z' }, {role:'assistant', content:'Other details.'}]).flat()
+  ];
+  edited.updated_at = '2026-12-14T00:00:00Z';
+  edited.messages = [{ role:'user', content:'Moved to Montreal.', created_at:'2026-12-11T04:00:00Z' }, {role:'assistant', content:'Great.'}];
+  f.rows.set(previous.id, {owner, thread:previous}); f.rows.set(edited.id, {owner,thread:edited});
+  const query = { thread_id: id(1), query:'What did we discuss yesterday?', time_zone:'America/Toronto' };
+  const result = await f.send('local_context', query);
+  assert.equal(result.statusCode, 200);
+  assert.match(result.data.sources[0].excerpt, /Ottawa/);
+  assert.equal(result.data.sources[0].date, '2026-12-12');
+  assert.match(result.data.memory, /requested date is 2026-12-12/);
+  assert.equal((await f.send('local_context', {...query,time_zone:'Invalid/Zone'})).statusCode, 400);
+});
+test('continuation and city recall restore complete recent pairs without matching conversation keywords', async () => {
+  const f = fixture(), previous = thread(2);
+  previous.messages = [
+    {role:'user', content:'Toronto'}, {role:'assistant',content:'I can help.'},
+    {role:'user', content:'PRIVATE FAILED TURN',status:'failed'}, {role:'assistant',content:'ignore this'}
+  ];
+  f.rows.set(previous.id, {owner,thread:previous});
+  for (const query of ['Continue where we left off.', 'What city did I just mention?', 'What was I working on yesterday?']) {
+    const result = await f.send('local_context', { thread_id:id(1), query });
+    assert.match(result.data.memory, /Toronto/, query);
+    assert.doesNotMatch(result.data.memory, /PRIVATE FAILED TURN/);
+  }
+});
+
+test('long multilingual source labels stay within the database usage budget', () => {
+  const sources = sourceList(Array.from({length:4}, (_,i) => ({
+    title: '🙂'.repeat(130), url: 'https://example.org/' + i + '/'+ 'a'.repeat(480)
+  })));
+  assert.equal(sources.length,4);
+  assert.ok(Buffer.byteLength(JSON.stringify({local_sources:sources})) < 3600);
+  for (const source of sources) assert.ok(source.title.isWellFormed());
+});

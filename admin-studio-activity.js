@@ -130,7 +130,7 @@
     const attention = rows.filter(row => own(row, 'state') !== 'connected').length;
     const viewing = rows.filter(row => own(row, 'state') === 'connected' && own(row, 'allow_writes') === false).length;
     const base = attention ? 'Checked ' + noun(rows.length, 'app') + '.' : 'Checked the ' + noun(rows.length, 'connected app') + '.';
-    if (attention) return base + ' ' + capital(count(attention)) + (attention === 1 ? ' needs' : ' need') + ' attention in Connections.';
+    if (attention) return base + ' ' + capital(count(attention)) + (attention === 1 ? ' needs' : ' need') + ' attention in Plugins.';
     if (viewing) return base + ' ' + capital(count(viewing)) + (viewing === 1 ? ' currently allows' : ' currently allow') + ' viewing only.';
     return base;
   }

@@ -342,3 +342,16 @@ test('untrusted owner, history and provider fields cannot reach SQL writes or mo
   assert.deepEqual(await reload(thread), thread); assert.equal(providerCalls.length, 0);
   assert.deepEqual(await counts(), { threads: 1, requests: 0 });
 });
+
+test('a sidebar title-only edit preserves hidden context, focus and local model without inference', async () => {
+  const saved = await create({ model: 'local/qwen3:0.6b' });
+  const edit = { thread_id: saved.id, version: saved.version, title: 'Renamed in sidebar' };
+  const result = await call('thread_save', edit); status(result, 200);
+  const changed = await reload(saved);
+  for (const key of ['context', 'focus', 'model', 'messages']) assert.deepEqual(changed[key], saved[key]);
+  assert.equal(changed.title, edit.title); assert.equal(changed.version, saved.version + 1);
+  status(await call('thread_save', edit), 409);
+  status(await call('thread_save', { ...edit, version: changed.version }, { token: otherToken, env: otherEnv }), 404);
+  status(await call('thread_save', { ...edit, version: changed.version, model: '' }), 400);
+  assert.equal(providerCalls.length, 0);
+});

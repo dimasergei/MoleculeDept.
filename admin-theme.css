@@ -30,7 +30,7 @@ html[data-admin-theme="light"] {
   --ap-panel: #ffffff;
   --ap-panel-muted: #f3f4f5;
   --ap-text: #18191b;
-  --ap-muted: #60656e;
+  --ap-muted: #575c64;
   --ap-border: #dedfe2;
   --ap-input: #ffffff;
   --ap-accent: #18191b;
@@ -70,22 +70,30 @@ html[data-admin-theme], html[data-admin-theme] body,
 html[data-admin-theme] body .admin-page {
   background: var(--ap-bg) !important; color: var(--ap-text) !important;
 }
-/* Body copy and controls share the system sans; established dashboard headings retain Archivo. */
-html[data-admin-theme] body,
-html[data-admin-theme] body :is(button,input,select,textarea,.primary,.ghost,.mk-button,.mk-quiet,.mk-danger,.mk-text-link,.uc-portal,.ap-workspace-store-link,.mk-dialog,.uc-dialog,.iv-dialog,.ap-team-dialog) {
+/* The shared brand stylesheet loads last in production and sets a font on
+   individual elements. Scope this override to the dashboard, including menus
+   and dialogs mounted outside the workspace. Keep code samples monospaced. */
+html:root[data-admin-theme] body,
+html:root[data-admin-theme] body :not(:where(.pure-wordmark,pre,code,kbd,samp,pre *,code *)) {
   font-family: var(--ap-font-body) !important;
 }
+html:root[data-admin-theme] body :is(pre,code,kbd,samp,pre *,code *) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+}
 html[data-admin-theme] body { color-scheme: inherit !important; }
-html[data-admin-theme] body:not(.st-body) :is(h1,h2,h3,h4,h5,h6,.admin-brand-name,.admin-login-brand strong) {
-  font-family: "Archivo", Arial, sans-serif !important;
+html[data-admin-theme] body :is(#home-app,#orders-view,#iv-app,#mk-app) :is(.home-title,.ap-page-intro,.iv-title,.mk-title) h1 {
+  color: var(--ap-text) !important; font-size: clamp(26px, 2.5vw, 32px) !important;
+  line-height: 1.2; font-weight: 650 !important; letter-spacing: -.03em !important; text-transform: none;
 }
-html[data-admin-theme] body.iv-body :is(h1,h2,h3,h4,h5,h6,.admin-brand-name,.admin-login-brand strong) {
-  font-family: "Plus Jakarta Sans", Arial, sans-serif !important;
+html[data-admin-theme] body :is(#home-app,#orders-view,#iv-app,#mk-app,.uc-dialog,.iv-dialog,.mk-dialog,.ap-team-dialog) :is(button,.admin-nav-link,.ap-workspace-store-link) {
+  text-transform: none !important; letter-spacing: normal !important; font-weight: 550 !important;
 }
-html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#st-app) { color: var(--ap-text) !important; }
+html[data-admin-theme] body #home-app .home-custom-dates label,
+html[data-admin-theme] body #orders-view :is(#applied-filter-summary,.select-all,#result-summary) { color: var(--ap-muted) !important; }
+html[data-admin-theme] body :is(#home-app,#orders-view,#iv-app,#mk-app,#st-app) { color: var(--ap-text) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#st-app) :is(h1,h2,h3,h4,strong,.admin-brand-name,.ap-top-admin-label,.uc-order-identity,.uc-order-total,.uc-product-title,.uc-product-name,.iv-product-name,.mk-name,.mk-alert,#mk-sync-status) { color: var(--ap-text) !important; }
 html[data-admin-theme] body a:not(.admin-nav-link):not(.admin-brand) { color: var(--ap-text) !important; }
-html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#st-app) :is(.subtitle,.ap-page-helper,.ap-breadcrumb,.ap-section-eyebrow,.ap-content-kicker,.uc-hint,.uc-message,.uc-pager,.uc-order-identity small,.uc-order-identity span,.uc-order-total small,.uc-order-meta,.uc-customer-meta,.uc-queue-count,.iv-muted,.iv-eyebrow,.iv-save-status,.iv-secondary,.iv-sku,.iv-footnote,.iv-field-help,.iv-optional,.iv-change-details,.iv-activity-intro p,.iv-import-summary,.mk-secondary,.mk-muted,.mk-info,#orders-message,.ap-content-heading p,.ap-metric span,.ap-metric small) { color: var(--ap-muted) !important; }
+html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#st-app) :is(.subtitle,.ap-page-helper,.ap-breadcrumb,.ap-section-eyebrow,.ap-content-kicker,.uc-hint,.uc-message,.uc-pager,.uc-order-identity small,.uc-order-identity span,.uc-order-total small,.uc-order-meta,.uc-customer-meta,.uc-queue-count,.iv-muted,.iv-eyebrow,.iv-search-symbol,.iv-save-status,.iv-secondary,.iv-sku,.iv-footnote,.iv-field-help,.iv-optional,.iv-change-details,.iv-activity-intro p,.iv-import-summary,.mk-secondary,.mk-muted,.mk-info,#orders-message,.ap-content-heading p,.ap-metric span,.ap-metric small) { color: var(--ap-muted) !important; }
 
 /* Sidebar, appearance setting and account disclosure use the same surfaces for both roles. */
 html[data-admin-theme] body .ap-workspace .ap-workspace-sidebar {
@@ -147,9 +155,10 @@ html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app) :is(.ap-disclosure
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app) :is(.ap-disclosure > summary,.iv-tab.is-active,.mk-tab.is-active,.mk-subtab.is-active) { color: var(--ap-text) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app) :is(.iv-tab.is-active,.mk-tab.is-active) { border-bottom-color: var(--ap-text) !important; }
 /* Compact Inventory tabs need a coordinated foreground and selected surface. */
-html[data-admin-theme] body #iv-app .iv-tab { background: transparent !important; }
+html[data-admin-theme] body #iv-app .iv-tab { background: transparent !important; color: var(--ap-muted) !important; }
 html[data-admin-theme] body #iv-app .iv-tab:is(.is-active,[aria-selected="true"]) {
   background: var(--ap-selected) !important; color: var(--ap-text) !important;
+  box-shadow: inset 0 0 0 1px var(--ap-muted); font-weight: 650 !important;
 }
 html[data-admin-theme] body #iv-app .iv-tab:not(.is-active):not([aria-selected="true"]):hover {
   background: var(--ap-hover) !important; color: var(--ap-text) !important;
@@ -165,7 +174,14 @@ html[data-admin-theme] body :is(#iv-items,#iv-events,#mk-leads) > tr { border-co
 html[data-admin-theme] body #mk-panel-pipeline :is(.mk-prospect-meta,.mk-prospect-meta span,.mk-prospect-followup,.mk-followup-label,.mk-prospect-platform,.mk-prospect-followers,.workspace-filters label) { color: var(--ap-muted) !important; }
 html[data-admin-theme] body #mk-panel-pipeline .mk-prospect-followup.is-due time { color: var(--ap-text) !important; }
 /* Legacy Marketing rules also color labels, badges and action links directly. */
-html[data-admin-theme] body #mk-app :is(.mk-card label,.mk-toolbar label,.mk-entry p) { color: var(--ap-text) !important; }
+html[data-admin-theme] body #mk-app :is(.mk-card label,.mk-toolbar label,.mk-card p:not(.mk-muted),.mk-entry p,.mk-mobile-table,.mk-email-thread,.mk-stage-row,.mk-discovery-result,.mk-draft-evidence,.mk-ig-settings-controls summary) { color: var(--ap-text) !important; }
+html[data-admin-theme] body #mk-app :is(.mk-mobile-table th,.mk-email-thread span,.mk-email-thread small,.mk-discovery-meta,.mk-prospect-source) { color: var(--ap-muted) !important; }
+html[data-admin-theme] body #mk-app .mk-email-thread[aria-pressed="true"] {
+  background: var(--ap-selected); box-shadow: inset 3px 0 0 var(--ap-muted);
+}
+html[data-admin-theme] body #mk-app .mk-email-thread:focus-visible { outline-offset: -3px !important; }
+html[data-admin-theme] body #mk-app :is(.mk-mobile-table-wrap,.mk-table-wrap,.mk-two-col > *) { min-width: 0; max-width: 100%; }
+html[data-admin-theme] body #mk-app .mk-ig-heading > div { min-width: 0; overflow-wrap: anywhere; }
 html[data-admin-theme] body #mk-app :is(.mk-metrics article small,.mk-metrics article span,.mk-entry small,.mk-title p,.mk-eyebrow) { color: var(--ap-muted) !important; }
 html[data-admin-theme] body #mk-app .mk-status {
   color: var(--ap-text) !important; background: var(--ap-panel-muted) !important;
@@ -180,12 +196,12 @@ html[data-admin-theme] body #mk-app .mk-table .mk-actions :is(button,a):is(:hove
 }
 
 /* Inputs and actions keep native selects, date pickers and focus rings readable. */
-html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#login-view,#mk-login,#iv-login,.uc-dialog,.fh-dialog,.mk-dialog,.iv-dialog,.ap-team-dialog) :is(input:not(:where([type="checkbox"],[type="radio"],[type="file"])),select,textarea) {
+html[data-admin-theme] body :is(#home-app,#orders-view,#iv-app,#mk-app,#login-view,#mk-login,#iv-login,.uc-dialog,.fh-dialog,.mk-dialog,.iv-dialog,.ap-team-dialog) :is(input:not(:where([type="checkbox"],[type="radio"],[type="file"])),select,textarea) {
   color: var(--ap-text) !important; background-color: var(--ap-input) !important; border-color: var(--ap-border) !important;
   -webkit-text-fill-color: currentColor !important;
   caret-color: var(--ap-text); color-scheme: inherit;
 }
-html[data-admin-theme] body :is(input,textarea)::placeholder { color: var(--ap-muted) !important; opacity: .8; }
+html[data-admin-theme] body :is(input,textarea)::placeholder { color: var(--ap-muted) !important; opacity: 1 !important; }
 /* Legacy text-field rules must not stretch native choice controls. Their
    component styles retain the intended 17px or 18px width and height. */
 html[data-admin-theme] body :is(input[type="checkbox"],input[type="radio"]) {
@@ -201,11 +217,20 @@ html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#login-view,#mk-log
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,dialog) :is(.ghost,.mk-button.mk-outline,.mk-quiet,.iv-button,.iv-page-button,.iv-close,.iv-row-actions > button,.uc-order-row button,.uc-refresh-orders,.uc-search button,.ap-filter-control,.mk-table .mk-actions button,.mk-chip,.mk-stage-chip) {
   color: var(--ap-text) !important; background: var(--ap-panel) !important; border-color: var(--ap-border) !important;
 }
-html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,dialog) :is(.ghost,.mk-button.mk-outline,.mk-quiet,.iv-button,.iv-page-button,.iv-close,.iv-row-actions > button,.uc-order-row button,.uc-refresh-orders,.uc-search button,.ap-filter-control,.mk-table .mk-actions button):hover:not(:disabled) { background: var(--ap-hover) !important; }
+html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,dialog) :is(.ghost,.mk-button.mk-outline,.mk-quiet,.iv-button,.iv-page-button,.iv-close,.iv-row-actions > button,.uc-order-row button,.uc-refresh-orders,.uc-search button,.ap-filter-control,.mk-table .mk-actions button):hover:not(:disabled):where(:not(.iv-primary,.primary,.ap-filter-active,[aria-expanded="true"])) { background: var(--ap-hover) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#login-view,#mk-login,#iv-login,dialog) :is(button.primary,.primary,.mk-button:not(.mk-outline),.iv-primary,.ap-team-primary,.ap-filter-control[aria-expanded="true"],.ap-filter-active,.ap-auth-content button[type="submit"]) {
   color: var(--ap-accent-text) !important; background: var(--ap-accent) !important; border-color: var(--ap-accent) !important;
 }
+/* Pair both colors for disabled controls. Reduced opacity alone makes small
+   labels illegible and can leave white text on a light hover surface. */
+html:root[data-admin-theme] body :is(#home-app,#orders-view,#iv-app,#mk-app,.uc-dialog,.iv-dialog,.mk-dialog,.ap-team-dialog) button:disabled {
+  opacity: 1 !important; color: var(--ap-muted) !important; background: var(--ap-panel-muted) !important;
+  border-color: var(--ap-border) !important; box-shadow: none !important; cursor: not-allowed !important;
+}
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,dialog) :is(.iv-text-button,.mk-text-link,.mk-bottom-tools button) { color: var(--ap-text) !important; }
+/* WebKit may keep a tapped button focused when hardware keyboard navigation
+   resumes, without matching :focus-visible until focus changes again. */
+html[data-admin-theme]:where([data-admin-input-mode="keyboard"]) body :focus,
 html[data-admin-theme] body :focus-visible { outline: 2px solid var(--ap-focus) !important; outline-offset: 3px !important; }
 html[data-admin-theme] body :is(input,select,textarea):focus { border-color: var(--ap-focus) !important; outline-color: var(--ap-focus) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#login-view,#mk-login,#iv-login,.uc-dialog,.fh-dialog,.mk-dialog,.iv-dialog,.ap-team-dialog) :is(input,select,textarea):focus {
@@ -215,7 +240,7 @@ html[data-admin-theme] body #orders-view .uc-open-order:focus-visible::after { o
 /* The whole order is the touch target. The chevron must never acquire a second
    button background or focus frame inside that same highlighted card. */
 html[data-admin-theme] body #orders-view #fulfillment-hub .uc-order-row button.uc-open-order {
-  background:transparent!important;border-color:transparent!important;box-shadow:none!important;outline:none!important;
+  background:transparent!important;color:var(--ap-text)!important;border-color:transparent!important;box-shadow:none!important;outline:none!important;
 }
 html[data-admin-theme][data-admin-input-mode="pointer"] body :focus,
 html[data-admin-theme][data-admin-input-mode="pointer"] body :focus::before,
@@ -304,7 +329,7 @@ html[data-admin-theme] body .uc-dialog .pica-status.pica-error {
   background: var(--ap-danger-bg) !important; color: var(--ap-danger) !important; border-color: var(--ap-danger) !important;
 }
 html[data-admin-theme] body .iv-dialog :is(.iv-details > summary,.iv-table td) { color: var(--ap-text) !important; border-color: var(--ap-border) !important; }
-html[data-admin-theme] body .iv-dialog :is(.iv-secondary,.iv-sku,.iv-import-summary) { color: var(--ap-muted) !important; }
+html[data-admin-theme] body .iv-dialog :is(.iv-secondary,.iv-sku,.iv-import-summary,.iv-optional,.iv-adjust-current) { color: var(--ap-muted) !important; }
 html[data-admin-theme] body .iv-dialog .iv-table th {
   background: var(--ap-panel-muted) !important; color: var(--ap-muted) !important; border-color: var(--ap-border) !important;
 }
@@ -350,7 +375,18 @@ html[data-admin-theme] body #orders-view #fulfillment-hub {
 html[data-admin-theme] body #orders-view #fulfillment-hub :is(.uc-select-page, .uc-row-meta span, .uc-row-meta time, .uc-queue-search svg) {
   color: var(--ap-muted) !important;
 }
+html[data-admin-theme] body #orders-view #fulfillment-hub .uc-queue-filters label { color: var(--ap-text) !important; }
+html[data-admin-theme] body #orders-view #fulfillment-hub .uc-row-status { color: var(--ap-text) !important; }
+html[data-admin-theme] body #orders-view #fulfillment-hub .uc-row-customer { color: var(--ap-text) !important; }
+html[data-admin-theme] body #orders-view #fulfillment-hub .uc-priority-badge { background: var(--ap-accent) !important; color: var(--ap-accent-text) !important; }
 html[data-admin-theme] body #orders-view #fulfillment-hub input[type="checkbox"] {
   color-scheme: inherit;
   accent-color: var(--ap-accent);
+}
+
+@media (max-width: 760px), (any-pointer: coarse) {
+  html[data-admin-theme] body :is(#home-app,#mk-app,#iv-app,.ap-workspace-sidebar,.mk-dialog,.iv-dialog) :is(button,select,.ap-filter-control) {
+    min-height: 44px !important; min-width: 44px;
+  }
+  html[data-admin-theme] body #home-app .home-filter-field select { min-width: 0; }
 }

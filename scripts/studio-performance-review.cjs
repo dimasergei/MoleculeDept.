@@ -24,7 +24,7 @@ const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 't
 const isolationPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; worker-src 'none'";
 const sseHeaders = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'private, no-store, no-transform', 'x-accel-buffering': 'no' };
 const reads = new Set(['status', 'settings', 'models', 'threads', 'thread', 'projects', 'connections', 'files', 'runs', 'run', 'run_events', 'browser_status', 'browser_frame']);
-const writes = new Set(['thread_save', 'run_start', 'run_cancel', 'run_steer', 'run_continue', 'run_approve', 'voice_speech', 'browser_takeover', 'browser_input', 'browser_resume', 'browser_close']);
+const writes = new Set(['local_save', 'local_context', 'thread_save', 'run_start', 'run_cancel', 'run_steer', 'run_continue', 'run_approve', 'voice_speech', 'browser_takeover', 'browser_input', 'browser_resume', 'browser_close']);
 const clock = () => performance.timeOrigin + performance.now();
 const round = value => Math.round(value * 10) / 10;
 const counts = calls => calls.reduce((out, call) => { const key = call.action || 'session'; out[key] = (out[key] || 0) + 1; return out; }, {});
@@ -201,8 +201,44 @@ function observeStreamReads() {
     }; return response;
   };
 }
+async function checkChatActions(page, spec, screenshots) {
+  const active = page.locator('.st-chat-entry:has([aria-current="true"])');
+  const other = page.locator('.st-chat-entry:has([data-thread-id="' + id(900) + '"])');
+  const row = other.locator('.st-thread-row'), more = other.locator('.st-chat-more');
+  const visibleActions = entry => entry.locator('.st-chat-pin,.st-chat-more').evaluateAll(buttons => Promise.all(buttons.map(async button => {
+    await Promise.allSettled(button.getAnimations().map(animation => animation.finished));
+    const style = getComputedStyle(button);
+    return style.opacity === '1' && style.pointerEvents !== 'none' && button.getClientRects().length > 0;
+  })));
+  await page.locator('#st-history').evaluate(drawer => Promise.allSettled(drawer.getAnimations().map(animation => animation.finished)));
+  const search = await page.locator('#st-search-toggle').boundingBox();
+  const close = await page.locator(spec.mobile ? '#st-history-close' : '#st-rail-toggle').boundingBox();
+  assert.ok(search.x + search.width <= close.x, 'Search and collapse must not overlap.');
+  assert.deepEqual(await visibleActions(active), [true, true], 'Active chat actions must be visible.');
+  if (!spec.mobile) {
+    assert.deepEqual(await visibleActions(other), [false, false], 'Hide inactive controls until hover or focus.');
+    await row.hover();
+    assert.deepEqual(await visibleActions(other), [true, true], 'Hover must reveal both actions.');
+    await page.locator('#st-input').hover();
+    await row.focus();
+    assert.deepEqual(await visibleActions(other), [true, true], 'Keyboard focus must reveal both actions.');
+  } else assert.deepEqual(await visibleActions(other), [true, true], 'Touch controls must be accessible without hover.');
+  const pin = await other.locator('.st-chat-pin').boundingBox(), options = await more.boundingBox();
+  assert.ok(pin.width >= (spec.mobile ? 44 : 32) && options.width >= (spec.mobile ? 44 : 32));
+  assert.ok(Math.abs(pin.x + pin.width - options.x) < 1 && Math.abs(pin.y - options.y) < 1, 'Place Pin immediately beside Options.');
+  if (spec.mobile) await more.tap();
+  else await more.press('Enter');
+  const menu = page.locator('.st-chat-menu[role="menu"]');
+  await menu.waitFor();
+  assert.deepEqual(await menu.getByRole('menuitem').allTextContents(), ['Pin', 'Rename', 'Move to project', 'Archive', 'Delete']);
+  screenshots.push(await capture(page, spec.name + '-chat-options'));
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  assert.ok(await more.evaluate(button => button === document.activeElement), 'Escape must restore the menu trigger.');
+}
 async function scenario(browser, spec, manifest, baselineBundle = null) {
   const host = await serve(baselineBundle), errors = [], blocked = [], failedRequests = [], terminalAborts = [], diagnosticAborts = [], screenshots = [];
+  if (!spec.baseline) host.api.threads.push({ id: id(900), title: 'Earlier conversation', model: 'test/free', version: 1, messages: [] });
   const context = await browser.newContext({ viewport: spec.viewport, colorScheme: spec.theme, deviceScaleFactor: 1, hasTouch: spec.mobile, isMobile: spec.mobile, serviceWorkers: 'block', ignoreHTTPSErrors: useHTTP2 });
   const result = { name: spec.name, viewport: spec.viewport, theme: spec.theme, screenshots }; let page;
   try {
@@ -211,7 +247,17 @@ async function scenario(browser, spec, manifest, baselineBundle = null) {
     // when a route predicate excludes loopback. The fixture's CSP blocks
     // external resources/connections; an unexpected request also fails closed.
     context.on('request', request => { if (new URL(request.url()).origin !== host.origin) { blocked.push(request.url()); void context.close().catch(() => {}); } });
-    await context.addInitScript(theme => { localStorage.setItem('pure-admin-theme', theme); }, spec.theme);
+    await context.addInitScript(theme => {
+      localStorage.setItem('pure-admin-theme', theme);
+      // Simulate an offline Mac without letting auto-discovery contact a real server.
+      const fetchFixture = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input, location.href);
+        if (url.hostname === '127.0.0.1' && ['11435','11436'].includes(url.port))
+          return Promise.reject(new TypeError('Synthetic offline Mac'));
+        return fetchFixture(input, init);
+      };
+    }, spec.theme);
     await context.addInitScript(observeStreamReads);
     // The held HTTP/1 stream includes the live service's 10-second heartbeat.
     // Leave time for that real transport boundary; first text retains its
@@ -289,7 +335,7 @@ async function scenario(browser, spec, manifest, baselineBundle = null) {
     const reply = page.locator('#st-messages .is-assistant .st-message-content').filter({ hasText: prefix });
     assert.deepEqual(await reply.locator('p').allTextContents(), [prefix, ...paragraphs, 'All synthetic details are present.', 'Completed fixture response.'], 'All streamed paragraphs must remain in order.');
     assert.equal(await reply.locator('h3').textContent(), 'Synthetic review'); assert.equal(await reply.locator('strong').textContent(), 'All synthetic details are present.');
-    assert.equal(host.api.threads[0].messages.filter(item => item.role === 'assistant').length, 2);
+    assert.equal(thread.messages.filter(item => item.role === 'assistant').length, 2);
     assert.equal(await page.locator('#st-messages .is-assistant .st-message-content').filter({ hasText: commentary }).count(), 1, 'Reconciliation must preserve commentary once.');
     assert.equal(await steeringBubble.count(), 1, 'Reconciliation must preserve the follow-up once.');
     const probe = await page.evaluate(() => { const probe = window.__studioSmoke; probe.disconnect(); return { batches: probe.batches, longTasks: probe.longTasks }; });
@@ -300,7 +346,14 @@ async function scenario(browser, spec, manifest, baselineBundle = null) {
       await page.locator('#st-rail-toggle').click(); await page.waitForFunction(() => document.getElementById('st-app').classList.contains('st-history-pinned'));
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       result.sidebar_geometry = await geometry(page, spec.theme, 'sidebar resize'); screenshots.push(await capture(page, spec.name + '-sidebar'));
-      await page.locator('#st-rail-toggle').click(); await page.waitForFunction(() => !document.getElementById('st-app').classList.contains('st-history-pinned')); }
+      await checkChatActions(page, spec, screenshots);
+      await page.locator('#st-rail-toggle').click(); await page.waitForFunction(() => !document.getElementById('st-app').classList.contains('st-history-pinned'));
+    } else {
+      await page.locator('#st-history-open').tap();
+      await checkChatActions(page, spec, screenshots);
+      await page.locator('#st-history-close').tap();
+    }
+    result.sidebar_actions_verified = true;
     await page.locator('#st-input').fill('Start another isolated review so Stop can be checked.'); await page.locator('#st-send').click(); await until(() => host.api.runs.length === 2, 'cancellable run');
     const cancelled = host.api.runs[1], partial = 'Keep this partial synthetic response after stopping.';
     await page.waitForFunction(runId => document.getElementById('st-run').dataset.runId === runId && !document.getElementById('st-stop').disabled, cancelled.id);

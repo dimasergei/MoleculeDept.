@@ -11,7 +11,8 @@
     return (Array.isArray(value) ? value : []).slice(0, 4).flatMap(row => {
       try {
         const url = new URL(row.url);
-        if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 512) return [];
+        if (url.protocol !== 'https:' || url.username || url.password || url.port || url.href.length > 512 ||
+            [...url.searchParams.keys()].some(key => /token|secret|password|signature|auth|api.?key|^sig$/i.test(key))) return [];
         return [{ title: String(row.title || url.hostname).slice(0, 130), url: url.href }];
       } catch { return []; }
     });
@@ -21,6 +22,7 @@
     for (let i = 1; i < messages.length; i++) {
       const user = messages[i - 1], answer = messages[i];
       if (user.role === 'user' && answer.role === 'assistant' &&
+          (!user.request_id || !answer.request_id || user.request_id === answer.request_id) &&
           (!user.status || user.status === 'completed') && (!answer.status || answer.status === 'completed') &&
           typeof user.content === 'string' && typeof answer.content === 'string' && user.content.trim() && answer.content.trim()) {
         history.push({ role: 'user', content: user.content }, { role: 'assistant', content: answer.content });
@@ -61,19 +63,88 @@
         !thread.model?.startsWith('local/') || !Array.isArray(thread.messages)) throw Error('This saved conversation is unavailable.');
     return thread;
   }
+  // The same controls are available in Settings before and after choosing a
+  // local model. Only preferences and the last saved ID belong in localStorage.
+  function preferenceControls({ identity, api, onManageMemory, onError, onChange, onClear }) {
+    if (!identity) throw Error('Sign in to change memory settings.');
+    const storageKey = 'pure-studio-local-preferences-v1:' + identity;
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}'); } catch {}
+    const preferences = {
+      memory: saved?.memory !== false, context: windows.includes(saved?.context) ? saved.context : 'maximum',
+      temporary: saved?.temporary === true, lastThread: uuid.test(saved?.lastThread || '') ? saved.lastThread : null
+    };
+    const remember = () => { try { localStorage.setItem(storageKey, JSON.stringify(preferences)); } catch {} };
+    const settings = node('details', 'st-local-settings'), summary = node('summary', '', 'Memory and context');
+    const memoryLabel = node('label', 'st-local-toggle'), memory = node('input');
+    memory.type = 'checkbox'; memory.checked = preferences.memory; memory.disabled = preferences.temporary;
+    memoryLabel.append(memory, node('span', '', 'Recall other chats and saved memory'));
+    const temporaryLabel = node('label', 'st-local-toggle'), temporaryInput = node('input');
+    temporaryInput.type = 'checkbox'; temporaryInput.checked = preferences.temporary;
+    temporaryLabel.append(temporaryInput, node('span', '', 'Temporary chat'));
+    const contextLabel = node('label', 'st-local-context-setting', 'Context window'), context = node('select');
+    context.setAttribute('aria-label', 'Context window');
+    for (const value of windows) {
+      const option = node('option', '', value === 'maximum' ? 'Maximum, adaptive' : value / 1024 + 'K tokens' + (value >= 131072 ? ' · High memory' : ''));
+      option.value = String(value); context.append(option);
+    }
+    context.value = String(preferences.context); contextLabel.append(context);
+    const memoryHelp = node('p', 'st-local-hint', 'These settings apply to local models on this device. Studio saves chats in your private account. Recall gives your Mac selected excerpts from your chats and notes. Temporary chats start fresh and skip saving and recall. Public searches share short keywords with Tavily.');
+    settings.append(summary, memoryLabel, temporaryLabel, contextLabel, memoryHelp);
+    memory.onchange = () => { preferences.memory = memory.checked; remember(); onChange?.('memory'); };
+    context.onchange = () => { preferences.context = context.value === 'maximum' ? 'maximum' : Number(context.value); remember(); onChange?.('context'); };
+    temporaryInput.onchange = () => {
+      preferences.temporary = temporaryInput.checked; preferences.lastThread = null;
+      memory.disabled = preferences.temporary; remember(); onChange?.('temporary');
+    };
+    const manage = button('Manage saved memory', () => { onClear?.(); onManageMemory?.(); });
+    if (typeof onManageMemory === 'function') settings.append(manage);
+    const confirmation = node('div', 'st-local-delete'), result = node('p', 'st-local-hint');
+    result.setAttribute('role', 'status');
+    const clear = button('Clear saved memory', async () => {
+      clear.disabled = true; confirmation.replaceChildren(); result.textContent = '';
+      try {
+        const data = await api('memories');
+        if (!settings.isConnected) return;
+        const notes = data.memories.filter(item => item.project_id == null).map(({id, version}) => ({id, version}));
+        if (!notes.length) { result.textContent = 'No workspace notes to clear.'; return; }
+        const cancel = button('Cancel', () => { confirmation.replaceChildren(); clear.focus(); });
+        const confirm = button('Delete notes', async () => {
+          clear.disabled = confirm.disabled = cancel.disabled = true;
+          let removed = 0;
+          try {
+            onClear?.();
+            for (const note of notes) {
+              if (!settings.isConnected) break;
+              await api('memory_delete', note); removed++;
+            }
+            result.textContent = 'Deleted ' + removed + ' of ' + notes.length + ' workspace notes.';
+          } catch {
+            result.textContent = 'Deleted ' + removed + ' of ' + notes.length + ' notes. Review the remaining notes before trying again.';
+          } finally { confirmation.replaceChildren(); clear.disabled = false; clear.focus(); }
+        }, 'st-button st-danger');
+        confirmation.append(node('p', '', 'Permanently delete ' + notes.length + ' saved workspace ' + (notes.length === 1 ? 'note' : 'notes') + '? Chats and project notes will stay saved.'), cancel, confirm);
+        cancel.focus();
+      } catch (error) { result.textContent = error.message || 'Unable to read saved notes.'; onError?.(result.textContent); }
+      finally { clear.disabled = false; }
+    });
+    if (typeof api === 'function') settings.append(clear, confirmation, result);
+    return { settings, preferences, remember, memory, temporaryInput, context, manage };
+  }
   function open({ container, model, api, service, phone = false, search, clock, identity, threadId, onSaved, onManageMemory, renderMarkdown, onBusy, onState, surface }) {
     if (typeof api !== 'function' || typeof identity !== 'string' || !identity) throw Error('Sign in to save your local conversations.');
-    const storageKey = 'pure-studio-local-preferences-v1:' + identity;
-    let preferences = { memory: true, context: 'maximum', lastThread: null, lastModel: model.id };
-    try { const saved = JSON.parse(localStorage.getItem(storageKey) || '{}'); preferences = {
-      memory: saved.memory !== false, context: windows.includes(saved.context) ? saved.context : 'maximum',
-      lastThread: uuid.test(saved.lastThread || '') ? saved.lastThread : null, lastModel: model.id
-    }; } catch {}
-    const remember = () => { try { localStorage.setItem(storageKey, JSON.stringify(preferences)); } catch {} };
+    const { settings, preferences, remember, memory, temporaryInput, context, manage } = preferenceControls({
+      identity, api, onManageMemory, onError: surface?.onError, onClear: clearRecall,
+      onChange(key) {
+        clearRecall();
+        if (key === 'temporary') { temporary = preferences.temporary; void fresh(); }
+      }
+    });
     const oldDraft = draftCache.get(identity);
     let thread = oldDraft?.unsaved && (!threadId || threadId === oldDraft.thread?.id) ? oldDraft.thread : null;
     let unsaved = thread ? oldDraft.unsaved : null, recoveryAllowed = !!(thread && oldDraft.recoveryAllowed), disposed = false, active = null, version = 0, loading = false;
-    let temporary = false, temporaryMessages = [], responseSources = [], selectedSources = [], contextDetail = null;
+    let temporary = preferences.temporary && !thread, temporaryMessages = [], responseSources = [];
+    temporaryInput.checked = temporary;
     const root = node('section', 'st-local-chat' + (surface ? ' st-local-main-controls' : '')), toolbar = node('div', 'st-local-line');
     const title = surface?.title || node('strong', 'st-local-chat-title', 'New local chat');
     const state = surface?.saveState || node('span', 'st-local-save-state', 'Saved in your private Studio account');
@@ -81,18 +152,6 @@
     const start = button('New chat', () => void fresh());
     const remove = button('Delete chat', () => { deletion.hidden = false; });
     if (!surface) toolbar.append(title, state, start, remove);
-    const settings = node('details', 'st-local-settings'), summary = node('summary', '', 'Memory and context');
-    const memoryLabel = node('label', 'st-local-toggle'), memory = node('input'); memory.type = 'checkbox'; memory.checked = preferences.memory;
-    memoryLabel.append(memory, node('span', '', 'Recall my other Studio chats and saved memory'));
-    const temporaryLabel = node('label', 'st-local-toggle'), temporaryInput = node('input'); temporaryInput.type = 'checkbox';
-    temporaryLabel.append(temporaryInput, node('span', '', 'Temporary chat'));
-    const contextLabel = node('label', 'st-local-context-setting', 'Context window'), context = node('select');
-    context.setAttribute('aria-label', 'Context window');
-    for (const value of windows) { const option = node('option', '', value === 'maximum' ? 'Maximum · Estimated for your 16 GB Mac' : value / 1024 + 'K tokens' + (value >= 131072 ? ' · High memory' : '')); option.value = String(value); context.append(option); }
-    context.value = String(preferences.context); contextLabel.append(context);
-    const memoryHelp = node('p', 'st-local-hint', 'Saved conversations and selected excerpts are sent to your Mac. Only short public search terms go to Tavily. Delete a chat or saved memory to remove it from future recall. Temporary chats are kept only while this panel stays open.');
-    settings.append(summary, memoryLabel, temporaryLabel, contextLabel, memoryHelp);
-    if (typeof onManageMemory === 'function') settings.append(button('Manage saved memory', () => { if (!active && !unsaved) onManageMemory(); }));
     const deletion = node('div', 'st-local-delete'); deletion.hidden = true;
     deletion.append(node('p', '', 'Delete this saved conversation and exclude it from future recall?'), button('Cancel', () => { deletion.hidden = true; }), button('Delete conversation', () => void deleteCurrent(), 'st-button st-danger'));
     const transcript = surface?.transcript || node('div', 'st-local-transcript');
@@ -109,23 +168,46 @@
     const retry = button('Retry saving reply', () => void retrySave(), 'st-button st-primary');
     const recover = button('Save reply in a new chat', () => void recoverSave(), 'st-button');
     const status = node('p', 'st-local-status'); status.setAttribute('role', 'status');
-    const warning = node('p', 'st-local-hint', 'Context size is limited by the model and available memory. Older turns stay saved when they are left out of a reply.');
-    if (surface) { controls.append(retry, recover); settings.append(recall, contextStatus, warning, counter); root.append(settings, deletion, controls, status); }
+    const warning = node('p', 'st-local-hint', 'Adaptive context estimates what fits on a 16 GB Mac, capped by the model limit. Older messages in saved chats stay in history.');
+    if (surface) { controls.append(retry, recover); settings.append(recall, contextStatus, warning, counter); root.append(controls, status); }
     else { controls.append(counter, send, stop, retry, recover); root.append(toolbar, chats, settings, deletion, transcript, recall, contextStatus, message, controls, status, warning); }
     container.append(root);
+    function showError(text) {
+      if (surface?.onError) { status.textContent = ''; surface.onError(text); }
+      else status.textContent = text;
+    }
+    function updateMetadata(updated) {
+      if (disposed || active || loading || unsaved || !thread || updated?.id !== thread.id ||
+          !Number.isSafeInteger(updated.version) || updated.version < thread.version) return false;
+      for (const key of ['title', 'version', 'project_id', 'pinned', 'archived', 'updated_at']) {
+        if (Object.hasOwn(updated, key)) thread[key] = updated[key];
+      }
+      title.textContent = thread.title || 'New local chat';
+      onState?.(snapshot());
+      return true;
+    }
     function snapshot() { return { thread, busy: loading || !!active, unsaved: !!unsaved, temporary, model }; }
-    function stopReply() { active?.abort(); status.textContent = 'Stopped. The incomplete reply was not added to conversation history.'; }
+    function stopReply() {
+      if (!active || unsaved) return;
+      active.abort();
+      status.textContent = surface ? '' : 'Stopped. The incomplete reply was not added to conversation history.';
+    }
     function setBusy(emit = true) {
       const busy = loading || !!active;
       message.readOnly = busy || !!unsaved; if (surface) message.disabled = false;
       const length = bytes(message.value);
       counter.textContent = length.toLocaleString() + ' / 16,000 bytes';
+      if (surface && !busy && !unsaved) {
+        const tooLong = 'Shorten your message to 16,000 bytes to send it.';
+        if (length > 16000) status.textContent = tooLong;
+        else if (status.textContent === tooLong) status.textContent = '';
+      }
       send.hidden = !!active || !!unsaved; stop.hidden = !active || !!unsaved; retry.hidden = !unsaved;
       recover.hidden = !unsaved || !recoveryAllowed; recover.disabled = busy;
       if (surface) controls.hidden = !unsaved;
       send.disabled = busy || !!unsaved || !message.value.trim() || length > 16000;
       retry.disabled = busy;
-      for (const el of [start, remove, chats, memory, temporaryInput, context]) el.disabled = busy || !!unsaved;
+      for (const el of [start, remove, chats, memory, temporaryInput, context, manage]) el.disabled = busy || !!unsaved;
       remove.hidden = temporary || !thread?.id;
       memory.disabled = busy || !!unsaved || temporary;
       if (surface?.empty) surface.empty.hidden = transcript.childElementCount > 0;
@@ -152,19 +234,20 @@
       state.textContent = temporary ? 'Not saved' : unsaved ? 'Reply not saved · Retry below' : thread?.id ? 'Saved' : 'Saved in your private Studio account';
       setBusy();
     }
-    function clearRecall() { selectedSources = []; recallList.replaceChildren(); recall.hidden = true; contextDetail = null; contextStatus.textContent = ''; }
+    function clearRecall() { recallList.replaceChildren(); recall.hidden = true; recall.open = false; contextStatus.textContent = ''; }
     function showRecall(result) {
-      selectedSources = Array.isArray(result?.sources) ? result.sources : [];
+      const selectedSources = Array.isArray(result?.sources) ? result.sources : [];
       recallList.replaceChildren(); recall.hidden = !selectedSources.length;
       for (const source of selectedSources) { const item = node('div', 'st-local-recalled'); item.append(node('strong', '', source.title || 'Saved context'), node('p', '', source.excerpt || '')); recallList.append(item); }
       if (result?.limited) recallList.append(node('p', 'st-local-hint', 'Only relevant excerpts fit in this reply. Your complete saved conversations remain in history.'));
     }
     function showContext(detail) {
       if (disposed) return;
-      contextDetail = detail;
       const parts = [];
       if (Number.isFinite(detail.contextLength)) parts.push(detail.contextLength.toLocaleString() + ' token window');
+      if (Number.isFinite(detail.nativeContextLength)) parts.push(detail.nativeContextLength.toLocaleString() + ' native limit');
       if (Number.isFinite(detail.includedTurns)) parts.push(detail.includedTurns + ' earlier turns included');
+      if (detail.shortenedTurns) parts.push(detail.shortenedTurns + ' shown as excerpts');
       if (detail.omittedTurns) parts.push(detail.omittedTurns + ' earlier turns left out of this reply, still saved');
       if (detail.trimmedMemory) parts.push('Some recalled excerpts shortened');
       if (detail.fallbackReason) parts.push(detail.fallbackReason);
@@ -172,6 +255,7 @@
       contextStatus.textContent = parts.join(' · ');
     }
     async function list() {
+      if (surface) return; // The main sidebar already owns the list.
       const data = await api('threads'); if (disposed) return;
       const rows = (data.threads || []).filter(row => row.model?.startsWith('local/'));
       chats.replaceChildren(); const placeholder = node('option', '', 'Open a saved local chat'); placeholder.value = ''; chats.append(placeholder);
@@ -183,17 +267,18 @@
       const ticket = ++version; loading = true; status.textContent = 'Opening saved conversation…'; setBusy();
       try {
         const data = await api('thread&id=' + encodeURIComponent(id)); if (disposed || ticket !== version) return;
-        thread = checked(data.thread); temporary = false; temporaryInput.checked = false; temporaryMessages = [];
+        if (data.thread?.id !== id) throw Error('Could not verify the requested conversation.');
+        thread = checked(data.thread); preferences.temporary = temporary = false; temporaryInput.checked = false; temporaryMessages = [];
         preferences.lastThread = thread.id; remember(); clearRecall(); draw(); chats.value = thread.id; status.textContent = '';
       } catch (error) {
         if (disposed || ticket !== version) return;
         if (error.status === 404) { preferences.lastThread = null; remember(); thread = null; draw(); }
-        status.textContent = error.message || 'Could not open this chat.';
+        showError(error.message || 'Could not open this chat.');
       } finally { if (!disposed && ticket === version) { loading = false; setBusy(); } }
     }
     async function fresh() {
       if (active || unsaved || disposed) return;
-      version++; thread = null; preferences.lastThread = null; remember(); temporaryMessages = []; message.value = ''; deletion.hidden = true; clearRecall(); status.textContent = ''; chats.value = ''; draw(); message.focus();
+      version++; thread = null; preferences.lastThread = null; remember(); temporaryMessages = []; message.value = ''; deletion.hidden = true; clearRecall(); status.textContent = ''; chats.value = ''; draw(); if (!settings.closest('dialog[open]')) message.focus();
     }
     async function deleteCurrent() {
       if (!thread?.id || active || unsaved || disposed) return;
@@ -206,18 +291,19 @@
       finally { if (!disposed) { loading = false; setBusy(); } }
     }
     async function saveReply() {
-      const payload = unsaved; if (!payload) return;
+      const payload = unsaved; if (!payload || disposed) return;
       const data = await api('local_save', payload);
       const saved = checked(data.thread);
-      if (unsaved !== payload) return;
+      if (saved.id !== payload.thread_id) throw Error('Could not verify this saved reply.');
+      if (disposed || unsaved !== payload) return;
       thread = saved; unsaved = null; recoveryAllowed = false; draftCache.delete(identity);
       preferences.lastThread = saved.id; remember(); onSaved?.(saved);
-      if (!disposed) { message.value = ''; draw(); status.textContent = 'Saved · Reply from your Mac'; void list().catch(() => {}); }
+      if (!disposed) { message.value = ''; draw(); status.textContent = surface ? '' : 'Saved · Reply from your Mac'; void list().catch(() => {}); }
     }
     function saveFailure(error) {
       recoveryAllowed = error.status === 409 || ['LOCAL_HISTORY_FULL', 'VERSION_CONFLICT', 'LOCAL_HISTORY_EXPIRED'].includes(error.code);
-      if (unsaved) draftCache.set(identity, { thread, unsaved, recoveryAllowed });
-      if (!disposed) status.textContent = 'Reply not saved. ' + (error.message || 'Retry saving to keep it.') + (recoveryAllowed ? ' You can save this reply in a new chat below.' : '');
+      if (unsaved && !disposed) draftCache.set(identity, { thread, unsaved, recoveryAllowed });
+      if (!disposed) showError('Reply not saved. ' + (error.message || 'Retry saving to keep it.') + (recoveryAllowed ? ' You can save this reply in a new chat below.' : ''));
     }
     async function recoverSave() {
       if (active || loading || !unsaved || !recoveryAllowed || disposed) return;
@@ -231,7 +317,7 @@
         recoveryAllowed = false; draftCache.set(identity, { thread, unsaved });
         preferences.lastThread = thread.id; remember();
         await saveReply();
-        if (!disposed) status.textContent = 'Reply saved in a new chat. Your previous conversation remains saved.';
+        if (!disposed) status.textContent = surface ? '' : 'Reply saved in a new chat. Your previous conversation remains saved.';
       } catch (error) { saveFailure(error); }
       finally { if (active === controller) active = null; if (!disposed) { draw(); setBusy(); } }
     }
@@ -244,7 +330,8 @@
     }
     async function submit() {
       if (disposed || send.disabled || active || loading || unsaved) return;
-      const text = message.value.trim(), controller = active = new AbortController();
+      const draft = message.value, text = draft.trim(), controller = active = new AbortController();
+      message.value = '';
       const current = () => !disposed && active === controller && !controller.signal.aborted;
       let reply, generated = false; responseSources = []; clearRecall(); setBusy();
       try {
@@ -256,9 +343,10 @@
         }
         const history = temporary ? historyFor({ messages: temporaryMessages }) : historyFor(thread);
         let memoryText = '';
-        if (!temporary && memory.checked) {
+        const clockOnly = (service.clockRequest || window.PureStudioOllama?.clockRequest)?.(text);
+        if (!temporary && memory.checked && !clockOnly) {
           status.textContent = 'Finding relevant saved context…';
-          const recalled = await api('local_context', { thread_id: thread.id, query: text }, { signal: controller.signal });
+          const recalled = await api('local_context', { thread_id: thread.id, query: text, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }, { signal: controller.signal });
           if (!current()) return;
           memoryText = typeof recalled.memory === 'string' ? recalled.memory : ''; showRecall(recalled);
         }
@@ -275,41 +363,43 @@
         generated = true; paintText(reply, withoutSourceFooter(answer, responseSources)); sourceDetails(reply.parentElement, responseSources);
         if (temporary) {
           temporaryMessages.push({ role: 'user', content: text }, { role: 'assistant', content: answer, sources: responseSources });
-          message.value = ''; draw(); status.textContent = 'Temporary reply · Kept only in this panel';
+          message.value = ''; draw(); status.textContent = surface ? '' : 'Temporary reply · Kept only in this panel';
         } else {
           unsaved = { thread_id: thread.id, version: thread.version, request_id: window.crypto.randomUUID(), model: model.id, user: text, assistant: answer, sources: responseSources };
           draftCache.set(identity, { thread, unsaved }); state.textContent = 'Saving reply…'; setBusy();
           await saveReply();
         }
+        if (current()) return withoutSourceFooter(answer, responseSources);
       } catch (error) {
         if (disposed || active !== controller) return;
         if (unsaved) { draw(); saveFailure(error); }
-        else if (controller.signal.aborted) status.textContent = 'Stopped. The incomplete reply was not added to conversation history.';
-        else status.textContent = error.message || 'The local reply could not complete.';
+        else if (controller.signal.aborted) status.textContent = surface ? '' : 'Stopped. The incomplete reply was not added to conversation history.';
+        else showError(error.message || 'The local reply could not complete.');
         if (reply && !generated) {
           if (!reply.textContent.trim()) { reply.parentElement.previousElementSibling?.remove(); reply.parentElement.remove(); }
           else reply.parentElement.dataset.status = 'incomplete';
         }
       } finally {
         if (active === controller) active = null;
-        if (!disposed) { setBusy(); message.focus({ preventScroll: true }); }
+        if (!disposed) {
+          if (!generated && !message.value) message.value = draft;
+          if (controller.signal.aborted && surface && !unsaved) status.textContent = '';
+          setBusy(); message.focus({ preventScroll: true });
+        }
       }
     }
     chats.onchange = () => { if (chats.value) void load(chats.value); };
-    memory.onchange = () => { preferences.memory = memory.checked; remember(); clearRecall(); };
-    context.onchange = () => { preferences.context = context.value === 'maximum' ? 'maximum' : Number(context.value); remember(); clearRecall(); };
-    temporaryInput.onchange = () => { temporary = temporaryInput.checked; void fresh(); };
     if (!surface) {
       message.oninput = () => setBusy();
       message.onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); void submit(); } };
     }
     draw();
-    const initial = uuid.test(threadId || '') ? threadId : preferences.lastThread;
+    const initial = uuid.test(threadId || '') ? threadId : !temporary && !surface && preferences.lastThread;
     if (!unsaved && initial) void load(initial);
     void list().catch(error => { if (!disposed) status.textContent = error.message || 'Saved chats could not load.'; });
-    const cleanup = () => { disposed = true; version++; active?.abort(); onBusy?.(false); root.remove(); if (surface) message.readOnly = false; };
-    Object.assign(cleanup, { submit, stop: stopReply, fresh, load, refresh: () => setBusy(false), settings, snapshot });
+    const cleanup = () => { disposed = true; version++; active?.abort(); onBusy?.(false); settings.remove(); root.remove(); if (surface) message.readOnly = false; };
+    Object.assign(cleanup, { submit, stop: stopReply, fresh, load, updateMetadata, refresh: () => setBusy(false), settings, snapshot });
     return cleanup;
   }
-  window.PureStudioLocalChat = Object.freeze({ open, reset: () => draftCache.clear(), historyFor, withoutSourceFooter });
+  window.PureStudioLocalChat = Object.freeze({ open, preferences: options => preferenceControls(options).settings, reset: () => draftCache.clear(), historyFor, withoutSourceFooter });
 })();

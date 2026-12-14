@@ -61,7 +61,7 @@ test('Automatic, private and explicitly offline prompts can stay local', async (
     const f = fixture(); f.query = '';
     await f.run(text);
     assert.deepEqual(f.queries, []);
-    assert.equal(f.posts.length, text === 'Write a poem' ? 2 : 1);
+    assert.equal(f.posts.length, 1, 'no planner call for creative, sensitive or offline prompts');
     assert.match(f.posts.at(-1).messages[0].content, /No web search/);
   }
   const f = fixture();

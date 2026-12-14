@@ -139,4 +139,4 @@ if(!config.rewrites.some(entry=>entry.source==='/cart'&&entry.destination==='/in
 
 console.log(`Yeezy storefront integration verified: ${ids.length} product pages, scaled catalog, scaled text pages without a centered PURE label, icon-only bag, provider-hosted wallets and unified checkout.`);
 
-require('./plain-pages.cjs').build();
+require('./plain-pages.cjs').build().catch(error => { console.error(error); process.exitCode = 1; });

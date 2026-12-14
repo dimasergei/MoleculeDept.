@@ -3,7 +3,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const { JSDOM, VirtualConsole } = require('jsdom');
 const { fixture, id } = require('./helpers/admin-studio-work-fixture.cjs');
 const root = path.join(__dirname, '..');
-const sourceNames = ['admin-theme.js', 'admin-auth.js', 'admin-experience.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'];
+const sourceNames = ['admin-theme.js', 'admin-auth.js', 'admin-experience.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'];
 const sources = sourceNames.map(name => fs.readFileSync(path.join(root, name), 'utf8'));
 const html = fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8');
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
@@ -124,10 +124,10 @@ test('workspace dialogs reached from mobile history restore focus outside the co
   assert.equal(modelCalls(h.api).length, 0);
 });
 
-test('More exposes usable settings on a new conversation and appearance changes stay local', async t => {
-  const h = await harness(t); h.$('thread-options').click();
+test('the empty chat has no global options menu and appearance changes stay local', async t => {
+  const h = await harness(t); assert.equal(h.$('thread-options'), null);
   const find = text => [...h.$('dialog-content').querySelectorAll('button')].find(button => button.textContent === text);
-  const rows=[...h.doc.querySelectorAll('.st-chat-item')]; assert.deepEqual(rows.map(b=>b.childNodes[1].textContent),['Pin','Rename','Move to project','Archive','Delete']); assert.ok(rows.every(b=>b.disabled));
+  assert.equal(h.doc.querySelector('.st-chat-menu'), null);
   h.$('rail-settings').click(); assert.equal(h.$('dialog-title').textContent, 'Studio settings');
   find('Light').click(); assert.equal(h.doc.documentElement.dataset.adminTheme, 'light'); assert.equal(h.window.localStorage.getItem('pure-admin-theme'), 'light');
   find('Projects and instructions').click(); await settle(); assert.match(h.$('dialog-content').textContent, /New project/);
@@ -175,7 +175,7 @@ test('voice pauses when Work connection preparation fails before any task is sub
   const h = await harness(t, { api, speech: true }); h.doc.querySelector('[data-mode=work]').click(); failSettings = true;
   h.$('voice-conversation').click();
   const capture = api.recognitions[0]; assert.ok(capture?.started);
-  capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'Review the latest order status.' }, isFinal: true }] }); capture.onend(); await settle();
+  capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'Review the latest order status.' }, isFinal: true }] }); capture.onend(); h.doc.querySelector('.st-voice-orb[aria-label="Send voice message now"]').click(); await settle();
   assert.equal(modelCalls(api).length, 0); assert.equal(h.$('voice-session').querySelector('.st-voice-orb').dataset.state, 'paused');
   assert.equal(h.$('voice-session').querySelector('.st-voice-caption'), null);
   assert.match(h.$('notice').textContent, /could not be sent|unavailable|failed/i);
@@ -215,7 +215,7 @@ test('voice pauses when a completed task cannot reload its saved conversation', 
   const h = await harness(t, { api, speech: true });
   h.$('voice-conversation').click();
   const capture = api.recognitions[0];
-  capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'Draft a handoff checklist.' }, isFinal: true }] }); capture.onend(); await settle();
+  capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'Draft a handoff checklist.' }, isFinal: true }] }); capture.onend(); h.doc.querySelector('.st-voice-orb[aria-label="Send voice message now"]').click(); await settle();
   assert.equal(modelCalls(api).length, 1); assert.equal(api.runs[0].status, 'completed');
   assert.equal(h.$('voice-session').querySelector('.st-voice-orb').dataset.state, 'paused');
   assert.equal(api.recognitions.length, 1); assert.equal(api.spoken.length, 0);
@@ -248,13 +248,13 @@ test('mode keyboard selection changes the next run without starting work on navi
   assert.equal(h.api.calls.find(call => call.action === 'run_start').body.mode, 'work');
 });
 
-test('nested conversation customization restores focus to More and new chat focuses its enabled composer', async t => {
-  const h = await harness(t), more = h.$('thread-options');
+test('nested conversation customization restores focus to Settings and new chat focuses its enabled composer', async t => {
+  const h = await harness(t, { width: 1440 }), settings = h.$('rail-settings');
   h.$('rail-settings').click(); [...h.$('dialog-content').querySelectorAll('button')].find(b=>b.textContent==='Conversation tools').click();
   const customize = [...h.$('dialog-content').querySelectorAll('button')].find(button => button.textContent === 'Customize conversation');
   customize.focus(); customize.click();
   assert.equal(h.$('dialog-title').textContent, 'Work context');
-  h.$('dialog-close').click(); assert.equal(h.doc.activeElement, more); assert.equal(h.$('app').inert, false);
+  h.$('dialog-close').click(); assert.equal(h.doc.activeElement, settings); assert.equal(h.$('app').inert, false);
   h.$('new-top').click(); await settle();
   assert.equal(h.$('input').disabled, false); assert.equal(h.doc.activeElement, h.$('input')); assert.equal(modelCalls(h.api).length, 0);
 });
@@ -288,4 +288,93 @@ test('expanded tool results and keyboard focus survive streaming activity update
   assert.equal(h.$('run').querySelector('details').open, true); assert.equal(h.$('run').querySelector('details[data-step-id]').open, true);
   assert.equal(h.doc.activeElement.dataset.runAction, focusedAction);
   api.finish(run); await settle();
+});
+
+function sidebarFixture() {
+  const api = fixture();
+  const base = { version: 1, focus: 'general', model: 'test/free', context: 'Retain private instructions.', messages: [{ role: 'user', content: 'Active transcript.' }] };
+  api.threads.push({ ...base, id: id(10), title: 'Current', pinned: true }, { ...base, id: id(11), title: 'Another', model: 'local/qwen3:0.6b' });
+  api.projects.push({ id: id(90), name: 'Workspace one', version: 1 });
+  return api;
+}
+
+test('sidebar groups persist independently, project filtering never selects a different chat', async t => {
+  const api = sidebarFixture(), h = await harness(t, { width: 1440, api });
+  h.$('rail-toggle').click();
+  const group = (h, name) => h.$('thread-list').querySelector('[data-group="' + name + '"]');
+  const expanded = (h, name) => group(h, name).getAttribute('aria-expanded');
+  assert.match(h.$('group-pinned').textContent, /Current/);
+  assert.match(h.$('group-recents').textContent, /Another/);
+  group(h, 'pinned').click();
+  assert.equal(expanded(h, 'recents'), 'true'); assert.equal(h.$('group-pinned').hidden, true);
+  group(h, 'projects').click(); group(h, 'recents').click();
+  assert.equal(expanded(h, 'pinned'), 'false'); assert.equal(expanded(h, 'projects'), 'true');
+  const second = await harness(t, { width: 1440, api, storage: { ...h.window.localStorage } });
+  assert.deepEqual(['pinned','recents','projects'].map(name => expanded(second, name)), ['false', 'false', 'true']);
+  second.$('group-projects').querySelector('button').click();
+  assert.match(second.$('thread-list').textContent, /Workspace one/);
+  assert.equal(second.$('thread-list').querySelector('.st-thread-row'), null);
+  second.$('thread-list').querySelector('.st-history-back').click();
+  assert.equal(second.doc.activeElement, group(second, 'projects'));
+  assert.equal(api.calls.filter(c => c.action === 'thread' || c.action === 'settings_save').length, 0);
+});
+
+test('row actions preserve the active thread and draft, use optimistic versions and stay silent', async t => {
+  const api = sidebarFixture(), h = await harness(t, { width: 1440, api });
+  h.$('rail-toggle').click(); h.$('group-pinned').querySelector('.st-thread-row').click(); await settle();
+  h.$('input').value = 'Do not lose this draft.';
+  const entry = () => h.doc.querySelector('[data-thread-id="' + id(11) + '"]').parentElement;
+  const menu = () => entry().querySelector('.st-chat-more');
+  const choose = async label => {
+    menu().click();
+    const action = [...h.doc.querySelectorAll('.st-chat-menu button')].find(item => item.textContent === label);
+    assert.ok(action, label); action.click(); await settle();
+  };
+  const quiet = () => {
+    assert.equal(h.$('notice').hidden, true);
+    assert.equal(h.$('input').value, 'Do not lose this draft.');
+    assert.equal(h.$('thread-title').textContent, 'Current');
+    assert.match(h.$('messages').textContent, /Active transcript/);
+  };
+  const pin = entry().querySelector('.st-chat-pin'); pin.focus();
+  assert.equal(pin.nextElementSibling, menu());
+  pin.click(); await settle(); quiet();
+  assert.equal(entry().parentNode, h.$('group-pinned'));
+  assert.equal(h.doc.activeElement, entry().querySelector('.st-chat-pin'));
+  await choose('Unpin'); quiet(); assert.equal(entry().parentNode, h.$('group-recents'));
+  await choose('Rename');
+  const form = h.$('dialog-content').querySelector('form');
+  form.elements.title.value = 'Renamed'; form.dispatchEvent(new h.window.Event('submit', { cancelable: true }));
+  await settle(); quiet(); assert.match(entry().textContent, /Renamed/);
+  const renamed = api.calls.find(c => c.action === 'thread_save').body;
+  assert.deepEqual(renamed, { thread_id: id(11), version: 3, title: 'Renamed' });
+  assert.equal(api.threads[1].context, 'Retain private instructions.');
+  await choose('Move to project');
+  [...h.$('dialog-content').querySelectorAll('button')].find(b => b.textContent === 'Workspace one').click();
+  await settle(); quiet(); assert.equal(api.threads[1].project_id, id(90));
+  await choose('Remove from project'); quiet(); assert.equal(api.threads[1].project_id, null);
+  await choose('Archive'); quiet(); assert.doesNotMatch(h.$('group-recents').textContent, /Renamed/);
+  h.$('search-toggle').click(); h.$('history-search').value = 'renamed';
+  h.$('history-search').dispatchEvent(new h.window.Event('input'));
+  await choose('Unarchive'); quiet(); assert.equal(api.threads[1].archived, false);
+  await choose('Delete'); h.$('dialog-content').querySelector('.st-danger').click(); await settle(); quiet();
+  assert.equal(api.threads.length, 1); assert.equal(api.threads[0].id, id(10));
+  assert.equal(modelCalls(api).length, 0);
+});
+
+test('mobile row menu supports touch, arrows, Escape and dismissible conflict feedback', async t => {
+  const api = sidebarFixture(), h = await harness(t, { api, width: 390 });
+  h.$('history-open').click();
+  const row = h.$('group-recents').querySelector('.st-chat-entry'), trigger = row.querySelector('.st-chat-more');
+  trigger.click(); assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+  assert.equal(h.doc.activeElement.textContent, 'Pin');
+  h.key(h.doc.activeElement, 'ArrowDown'); assert.equal(h.doc.activeElement.textContent, 'Rename');
+  h.key(h.doc.activeElement, 'End'); assert.equal(h.doc.activeElement.textContent, 'Delete');
+  h.key(h.doc.activeElement, 'Escape');
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false'); assert.equal(h.doc.activeElement, trigger);
+  assert.equal(h.$('history').hidden, false);
+  api.threads[1].version++; row.querySelector('.st-chat-pin').click(); await settle();
+  assert.equal(h.$('history').hidden, true); assert.equal(h.$('notice').getAttribute('role'), 'alert');
+  h.$('notice').querySelector('[aria-label="Dismiss notification"]').click(); assert.equal(h.$('notice').hidden, true);
+  assert.equal(modelCalls(api).length, 0);
 });
