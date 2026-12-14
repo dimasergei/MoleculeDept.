@@ -13,7 +13,7 @@ test('native capture meters one stream and rejects stale volume or transcripts',
   assert.ok(Number(orb.style.getPropertyValue('--st-voice-scale')) > 1);
   h.nativeEvent('level', { level: NaN }); assert.equal(orb.style.getPropertyValue('--st-voice-level'), '0.000');
   h.nativeEvent('level', { level: 90 }); assert.ok(Number(orb.style.getPropertyValue('--st-voice-level')) <= 1);
-  h.nativeEvent('result', { text: 'Use the real Work tools.', final: true }); h.nativeEvent('end'); await settle();
+  h.nativeEvent('result', { text: 'Use the real Work tools.', final: true }); h.advance(3000); await settle();
   assert.deepEqual(h.state.sent, ['Use the real Work tools.']); assert.equal(orb.style.getPropertyValue('--st-voice-level'), '0.000');
   h.nativeEvent('level', { level: 1 }, id); assert.equal(orb.style.getPropertyValue('--st-voice-level'), '0.000');
   h.voice.stop(); h.start(); const current = h.state.nativeID; assert.notEqual(current, id);
@@ -64,7 +64,7 @@ test('active speech suspends idle closure and interim words renew its deadline',
 });
 
 test('synthesis wait is excluded from idle time and its error remains recoverable', async t => {
-  const h = harness(t, { idleTimeout: 10000 }), capture = h.start(); h.result(capture, 'Speak after working.'); capture.onend(); await settle();
+  const h = harness(t, { idleTimeout: 10000 }), capture = h.start(); h.result(capture, 'Speak after working.'); h.advance(3000); await settle();
   h.state.pendingSpeech = true; h.voice.completed('A result.'); await settle(); h.advance(11000);
   assert.equal(h.voice.isOpen(), true); assert.equal(h.state.current.phase, 'preparing');
   h.advance(34000); await settle(); assert.equal(h.state.current.phase, 'paused'); assert.equal(h.voice.isOpen(), true);
@@ -84,7 +84,7 @@ test('idle closes healthy silence retries without an empty command', async t => 
 
 test('long Work execution and playback do not consume the listening idle allowance', async t => {
   const h = harness(t, { idleTimeout: 10000 }), capture = h.start(); h.advance(9000);
-  h.result(capture, 'Run this task with the existing tools.'); capture.onend(); await settle(); h.advance(20 * 60 * 1000);
+  h.result(capture, 'Run this task with the existing tools.'); h.advance(3000); await settle(); h.advance(20 * 60 * 1000);
   assert.equal(h.voice.isOpen(), true); assert.equal(h.state.current.phase, 'thinking'); assert.deepEqual(h.state.sent, ['Run this task with the existing tools.']);
   h.voice.completed('The task is complete.'); await settle(); h.advance(11000);
   assert.equal(h.voice.isOpen(), true); assert.equal(h.state.current.phase, 'speaking'); assert.equal(h.state.recognitions.length, 1);
@@ -153,7 +153,7 @@ function harness(t, options = {}) {
     closeDialog() { const cleanup = state.cleanup; state.cleanup = null; cleanup?.(); state.open = false; dialog.replaceChildren(); trigger.focus(); },
     setDialogCleanup(cleanup) { state.cleanup = cleanup; }, onTranscript(text) { state.transcripts.push(text); }, onLiveTranscript(text, details) { (state.liveTranscripts ||= []).push({ text, ...details }); }, latestReply: () => state.latest,
     canSendVoice: () => state.canSend, voiceBlockReason: () => state.blockReason, isVoiceWorkActive: () => state.externalWork === true,
-    voiceHost: host, status: () => state.serverStatus, voiceIdleTimeoutMs: options.idleTimeout,
+    voiceHost: host, status: () => state.serverStatus, voiceIdleTimeoutMs: options.idleTimeout, voicePauseTimeoutMs: options.pauseTimeout,
     async fetchVoice(body, signal) {
       state.requests.push({ body, signal });
       if (state.pendingSpeech) return await new Promise(resolve => { state.resolveSpeech = resolve; });
@@ -196,14 +196,14 @@ test('turning readback off during dictation preserves microphone results and com
 test('one voice tap starts capture, sends a final turn once, then resumes after playback', async t => {
   const h = harness(t); h.voice.openConversation(h.trigger); assert.equal(h.state.recognitions.length, 1); assert.equal(h.state.sent.length, 0);
   const capture = h.state.recognitions[0]; assert.equal(capture.started, true); assert.equal(h.state.current.phase, 'listening');
-  h.result(capture, 'Review the orders', false); h.result(capture, 'Review the orders.'); h.result(capture, 'Review the orders.'); const ended = capture.onend; ended(); ended(); await settle();
+  h.result(capture, 'Review the orders', false); h.result(capture, 'Review the orders.'); h.result(capture, 'Review the orders.'); const ended = capture.onend; h.advance(3000); ended(); ended(); await settle();
   assert.deepEqual(h.state.sent, ['Review the orders.']); assert.equal(h.state.current.phase, 'thinking'); assert.equal(h.state.recognitions.length, 1);
   h.voice.completed('## Review\n\nThe **orders** are ready. [Open orders](https://example.test/orders)'); await settle(); assert.equal(h.state.utterances.length, 1); assert.equal(h.state.current.phase, 'speaking');
   assert.doesNotMatch(h.state.utterances[0].text, /\*\*|https:\/\/|##/); assert.equal(h.state.recognitions.length, 1, 'recognition is off during playback');
   h.state.utterances[0].onend(); await settle(); assert.equal(h.state.recognitions.length, 1); h.advance(180); assert.equal(h.state.recognitions.length, 2); assert.equal(h.state.current.phase, 'listening'); assert.equal(h.state.sent.length, 1);
 });
 test('a provider wait retains the voice session without another execution request', async t => {
-  const h = harness(t), capture = h.start(); h.result(capture, 'Review this task.'); capture.onend(); await settle(); h.state.canSend = false; h.state.blockReason = 'Venice API rate limit was reached.';
+  const h = harness(t), capture = h.start(); h.result(capture, 'Review this task.'); h.advance(3000); await settle(); h.state.canSend = false; h.state.blockReason = 'Venice API rate limit was reached.';
   h.voice.settle({ status: 'waiting', message: 'Venice API rate limit was reached. Retry after 7:00 PM EST.' }); await settle();
   assert.equal(h.state.current.conversation, true); assert.equal(h.state.current.phase, 'thinking');
   assert.equal(h.state.sent.length, 1); assert.equal(h.state.recognitions.length, 1); assert.equal(h.state.utterances.length, 0);
@@ -224,13 +224,13 @@ test('closing voice after the final recognition event but before its microtask p
   assert.equal(h.state.sent.length, 0); assert.equal(h.state.open, false); assert.equal(h.state.current.conversation, false);
 });
 test('logout stops playback and late completion cannot speak or reopen the microphone', async t => {
-  const h = harness(t, { preference: 'true' }), capture = h.start(); h.result(capture, 'A private request.'); capture.onend(); await settle(); h.voice.completed('A private answer.'); await settle(); const lateEnd = h.state.utterances[0].onend;
+  const h = harness(t, { preference: 'true' }), capture = h.start(); h.result(capture, 'A private request.'); h.advance(3000); await settle(); h.voice.completed('A private answer.'); await settle(); const lateEnd = h.state.utterances[0].onend;
   h.state.allowed = false; h.state.epoch++; h.voice.reset(); lateEnd(); h.voice.completed('A late saved reply.'); await settle();
   assert.equal(h.state.current.conversation, false); assert.equal(h.state.current.listening, false); assert.equal(h.state.current.speaking, false); assert.equal(h.state.recognitions.length, 1); assert.equal(h.state.utterances.length, 1); assert.equal(h.state.sent.length, 1);
   assert.equal(h.window.localStorage.getItem('pure-studio-read-aloud'), 'true', 'only a nonprivate display preference remains');
 });
 test('playback failure pauses voice instead of recording over an inaudible reply', async t => {
-  const h = harness(t), capture = h.start(); h.result(capture, 'Please answer.'); capture.onend(); await settle(); h.voice.completed('An answer.'); await settle(); h.state.utterances[0].onerror(); await settle();
+  const h = harness(t), capture = h.start(); h.result(capture, 'Please answer.'); h.advance(3000); await settle(); h.voice.completed('An answer.'); await settle(); h.state.utterances[0].onerror(); await settle();
   assert.equal(h.state.current.phase, 'paused'); assert.match(h.content.textContent, /Audio could not play/); assert.equal(h.state.recognitions.length, 1); assert.equal(h.state.sent.length, 1);
 });
 test('unsupported browser capabilities disable voice conversation without starting work', t => {
@@ -263,25 +263,25 @@ test('mute cancels an unsent final turn and resume starts cleanly', async t => {
   const h = harness(t), capture = h.start(); h.result(capture, 'Do not send this after I mute.'); capture.onend();
   h.voice.pause(); await settle(); assert.equal(h.state.sent.length, 0); assert.equal(h.state.current.phase, 'paused');
   h.button('Resume voice').click(); assert.equal(h.state.recognitions.length, 2); assert.equal(h.state.current.phase, 'listening');
-  const next = h.state.recognitions[1]; h.result(next, 'Send only this message.'); next.onend(); await settle(); assert.deepEqual(h.state.sent, ['Send only this message.']);
+  const next = h.state.recognitions[1]; h.result(next, 'Send only this message.'); h.advance(3000); await settle(); assert.deepEqual(h.state.sent, ['Send only this message.']);
 });
 
 test('mute and resume during a running turn wait for that same reply', async t => {
-  const h = harness(t), capture = h.start(); h.result(capture, 'Keep working while muted.'); capture.onend(); await settle();
+  const h = harness(t), capture = h.start(); h.result(capture, 'Keep working while muted.'); h.advance(3000); await settle();
   h.voice.pause(); h.button('Resume voice').click(); assert.equal(h.state.current.phase, 'thinking'); assert.equal(h.state.recognitions.length, 1); assert.equal(h.state.sent.length, 1);
   h.voice.completed('Ready.'); h.voice.completed('Duplicate completed event.'); await settle(); assert.equal(h.state.utterances.length, 1);
   h.state.utterances[0].onend(); await settle(); h.advance(180); assert.equal(h.state.current.phase, 'listening'); assert.equal(h.state.recognitions.length, 2);
 });
 
 test('tapping the bubble interrupts playback and stale audio events cannot restart it', async t => {
-  const h = harness(t), capture = h.start(); h.result(capture, 'Read me the result.'); capture.onend(); await settle(); h.voice.completed('A longer response I want to interrupt.'); await settle();
+  const h = harness(t), capture = h.start(); h.result(capture, 'Read me the result.'); h.advance(3000); await settle(); h.voice.completed('A longer response I want to interrupt.'); await settle();
   const utterance = h.state.utterances[0]; h.button('Interrupt reply and listen').click();
   assert.equal(h.state.current.speaking, false); assert.equal(h.state.current.phase, 'connecting'); assert.equal(h.state.recognitions.length, 1);
   utterance.onend(); utterance.onerror(); h.advance(180); assert.equal(h.state.recognitions.length, 2); assert.equal(h.state.current.phase, 'listening'); assert.equal(h.state.sent.length, 1);
 });
 
 test('long replies are spoken in bounded chunks and the microphone stays off until every chunk ends', async t => {
-  const h = harness(t), capture = h.start(); h.result(capture, 'Read the full result.'); capture.onend(); await settle();
+  const h = harness(t), capture = h.start(); h.result(capture, 'Read the full result.'); h.advance(3000); await settle();
   const reply = 'This is a complete sentence in a longer reply. '.repeat(50).trim(); h.voice.completed(reply); await settle();
   let index = 0;
   while (h.state.current.speaking) {
@@ -309,7 +309,7 @@ test('a silent microphone startup eventually gives a recoverable state without d
 });
 
 test('playback which never starts pauses safely instead of reopening the microphone', async t => {
-  const h = harness(t), capture = h.start(); h.result(capture, 'Wait for the answer.'); capture.onend(); await settle(); h.state.playbackStart = false;
+  const h = harness(t), capture = h.start(); h.result(capture, 'Wait for the answer.'); h.advance(3000); await settle(); h.state.playbackStart = false;
   h.voice.completed('This playback never starts.'); await settle(); const stale = h.state.utterances[0]; h.advance(12000);
   assert.equal(h.state.current.phase, 'paused'); assert.equal(h.state.current.speaking, false); assert.equal(h.state.recognitions.length, 1);
   stale.onstart(); stale.onend(); h.advance(20000); assert.equal(h.state.recognitions.length, 1); assert.match(h.content.textContent, /Audio could not start/);
@@ -342,7 +342,7 @@ test('Safari gesture priming unlocks later natural audio without browser speech 
   assert.equal(h.state.players.length, 1); assert.equal(h.state.playbackUnlocked, true);
   assert.ok(h.state.mediaEvents.indexOf('warm') < h.state.mediaEvents.indexOf('listen'));
   assert.equal(h.state.current.phase, 'listening'); assert.equal(h.state.current.speaking, false);
-  h.result(capture, 'Read this answer aloud.'); capture.onend(); await settle();
+  h.result(capture, 'Read this answer aloud.'); h.advance(3000); await settle();
   h.voice.completed('The reply arrives after the original gesture expired.'); await settle();
   assert.equal(h.state.utterances.length, 1); assert.equal(h.state.current.phase, 'speaking');
   h.state.utterances[0].onend(); await settle(); h.advance(180); assert.equal(h.state.recognitions.length, 2);
@@ -369,7 +369,7 @@ test('active speech can last longer than the watchdog without being cut off', as
   const h = harness(t), capture = h.start();
   h.advance(10000); capture.onspeechstart(); h.advance(180000);
   assert.equal(capture.aborted, undefined); assert.equal(h.state.recognitions.length, 1); assert.equal(h.state.current.phase, 'listening');
-  capture.onspeechend(); h.advance(5000); h.result(capture, 'The complete long spoken request.'); capture.onend(); await settle();
+  capture.onspeechend(); h.advance(5000); h.result(capture, 'The complete long spoken request.'); h.advance(3000); await settle();
   assert.deepEqual(h.state.sent, ['The complete long spoken request.']); assert.equal(h.state.current.phase, 'thinking');
 });
 
@@ -383,7 +383,7 @@ test('normal silence events keep a healthy persistent session running beyond the
 
 test('a complete final result is delivered once if the browser omits its end event', async t => {
   const h = harness(t), capture = h.start(); h.result(capture, 'A complete final request.'); const lateEnd = capture.onend;
-  h.advance(30000); await settle(); lateEnd(); await settle();
+  h.advance(2999); await settle(); assert.equal(h.state.sent.length, 0); h.advance(1); await settle(); lateEnd(); await settle();
   assert.equal(capture.aborted, true); assert.deepEqual(h.state.sent, ['A complete final request.']);
   assert.equal(h.state.current.phase, 'thinking'); assert.equal(h.state.recognitions.length, 1);
 });
@@ -411,7 +411,7 @@ test('voice lives inline with the conversation and end removes it without openin
 });
 test('natural audio failure is retryable without another model turn or robotic speech fallback', async t => {
   const h = harness(t); h.window.speechSynthesis = { speak() { assert.fail('browser speech must not be a fallback'); } };
-  const capture = h.start(); h.result(capture, 'Give me a spoken reply.'); capture.onend(); await settle();
+  const capture = h.start(); h.result(capture, 'Give me a spoken reply.'); h.advance(3000); await settle();
   h.state.fetchError = 'Natural voice credits are unavailable. Your written reply is still available.';
   h.voice.completed('Your written reply is safe.'); await settle();
   assert.equal(h.state.current.phase, 'paused'); assert.equal(h.state.utterances.length, 0); assert.equal(h.state.recognitions.length, 1);
@@ -426,21 +426,21 @@ test('a known missing natural voice connection leaves the microphone off', t => 
   assert.equal(h.state.recognitions.length, 0); assert.equal(h.state.requests.length, 0); assert.equal(h.state.current.phase, 'paused'); assert.match(h.host.textContent, /not connected/);
 });
 test('ending during synthesis aborts the request and late audio cannot reopen or play', async t => {
-  const h = harness(t), capture = h.start(); h.result(capture, 'Speak.'); capture.onend(); await settle(); h.state.pendingSpeech = true;
+  const h = harness(t), capture = h.start(); h.result(capture, 'Speak.'); h.advance(3000); await settle(); h.state.pendingSpeech = true;
   h.voice.completed('A delayed private reply.'); await settle(); assert.equal(h.state.current.phase, 'preparing');
   const request = h.state.requests[0]; h.voice.toggleConversation(h.trigger); assert.equal(request.signal.aborted, true);
   h.state.resolveSpeech({ ok: true, headers: { get: () => 'audio/wav' }, blob: async () => ({ size: 10, text: 'late' }) }); await settle(); h.advance(60000);
   assert.equal(h.host.hidden, true); assert.equal(h.state.utterances.length, 0); assert.equal(h.state.recognitions.length, 1); assert.equal(h.timers.size, 0);
 });
 test('the bubble can interrupt pending synthesis and keep the next microphone turn independent', async t => {
-  const h = harness(t), capture = h.start(); h.result(capture, 'Read the answer.'); capture.onend(); await settle(); h.state.pendingSpeech = true;
+  const h = harness(t), capture = h.start(); h.result(capture, 'Read the answer.'); h.advance(3000); await settle(); h.state.pendingSpeech = true;
   h.voice.completed('Pending audio.'); await settle(); h.button('Interrupt reply and listen').click();
   assert.equal(h.state.requests[0].signal.aborted, true); h.advance(180); assert.equal(h.state.recognitions.length, 2);
   h.state.resolveSpeech({ ok: true, headers: { get: () => 'audio/wav' }, blob: async () => ({ size: 10, text: 'late' }) }); await settle();
   assert.equal(h.state.current.phase, 'listening'); assert.equal(h.state.utterances.length, 0); assert.equal(h.state.sent.length, 1);
 });
 test('playback prefetch is bounded to one extra chunk and all resources are cleared on mute', async t => {
-  const h = harness(t), capture = h.start(); h.result(capture, 'Read the full response.'); capture.onend(); await settle();
+  const h = harness(t), capture = h.start(); h.result(capture, 'Read the full response.'); h.advance(3000); await settle();
   h.voice.completed('A long sentence with useful information about this task. '.repeat(90)); await settle();
   assert.equal(h.state.requests.length, 2); assert.equal(h.state.utterances.length, 1); assert.equal(h.state.blobs.size, 1);
   h.voice.pause(); await settle();
@@ -448,7 +448,7 @@ test('playback prefetch is bounded to one extra chunk and all resources are clea
   assert.equal(h.state.players[0].src, ''); assert.equal(h.state.current.speaking, false); assert.equal(h.state.current.phase, 'paused');
 });
 test('a stalled synthesis request times out and exposes retry without a microphone loop', async t => {
-  const h = harness(t), capture = h.start(); h.result(capture, 'Please reply.'); capture.onend(); await settle(); h.state.pendingSpeech = true;
+  const h = harness(t), capture = h.start(); h.result(capture, 'Please reply.'); h.advance(3000); await settle(); h.state.pendingSpeech = true;
   h.voice.completed('A reply awaiting audio.'); h.advance(45000); await settle();
   assert.equal(h.state.current.phase, 'paused'); assert.equal(h.state.requests[0].signal.aborted, true); assert.equal(h.state.recognitions.length, 1); assert.match(h.host.textContent, /took too long/);
   assert.ok(h.button('Retry audio')); h.voice.toggleConversation(h.trigger);
@@ -456,13 +456,13 @@ test('a stalled synthesis request times out and exposes retry without a micropho
 test('invalid audio content is rejected rather than treated as a playable reply', async t => {
   const h = harness(t); h.ctx.fetchVoice = async () => ({ ok: true, headers: { get: () => 'text/html' }, blob: async () => ({ size: 100 }) });
   h.voice.stop(); const voice = h.window.PureStudioModules.voice(h.ctx); voice.openConversation(h.trigger);
-  const capture = h.state.recognitions.at(-1); h.result(capture, 'Reply.'); capture.onend(); await settle(); voice.completed('An answer.'); await settle();
+  const capture = h.state.recognitions.at(-1); h.result(capture, 'Reply.'); h.advance(3000); await settle(); voice.completed('An answer.'); await settle();
   assert.equal(h.state.utterances.length, 0); assert.equal(h.state.current.phase, 'paused'); assert.match(h.host.textContent, /no playable audio/); voice.stop();
 });
 test('the audio download body is covered by the synthesis deadline too', async t => {
   const h = harness(t); h.ctx.fetchVoice = async () => ({ ok: true, headers: { get: () => 'audio/wav' }, blob: async () => new Promise(() => {}) });
   const voice = h.window.PureStudioModules.voice(h.ctx); voice.openConversation(h.trigger);
-  const capture = h.state.recognitions.at(-1); h.result(capture, 'Reply.'); capture.onend(); await settle(); voice.completed('An answer.'); await settle(); h.advance(45000); await settle();
+  const capture = h.state.recognitions.at(-1); h.result(capture, 'Reply.'); h.advance(3000); await settle(); voice.completed('An answer.'); await settle(); h.advance(45000); await settle();
   assert.equal(h.state.current.phase, 'paused'); assert.equal(h.state.utterances.length, 0); assert.match(h.host.textContent, /took too long/); voice.stop();
 });
 
@@ -470,12 +470,12 @@ test('native v2 keeps one live microphone through multiple final turns and Work 
   const h = harness(t, { nativeV2: true, idleTimeout: 10000 }); h.start(); const id = h.state.nativeID;
   h.nativeEvent('speechstart'); h.nativeEvent('result', { utterance: 1, text: 'Review the orders', final: false });
   assert.equal(h.state.liveTranscripts.at(-1).text, 'Review the orders'); assert.equal(h.state.sent.length, 0);
-  h.nativeEvent('result', { utterance: 1, text: 'Review the orders.', final: true }); await settle();
+  h.nativeEvent('result', { utterance: 1, text: 'Review the orders.', final: true }); h.advance(3000); await settle();
   h.nativeEvent('result', { utterance: 1, text: 'Duplicate callback', final: true });
   h.state.externalWork = true; h.voice.settle({ status: 'waiting', message: 'Waiting for browser approval' });
   for (let index = 0; index < 4; index++) { h.advance(9000); h.nativeEvent('level', { level: 0 }); }
   assert.equal(h.state.current.listening, true); assert.equal(h.state.current.phase, 'thinking');
-  h.nativeEvent('speechstart'); h.nativeEvent('result', { utterance: 2, text: 'Only compare the paid orders.', final: true }); await settle();
+  h.nativeEvent('speechstart'); h.nativeEvent('result', { utterance: 2, text: 'Only compare the paid orders.', final: true }); h.advance(3000); await settle();
   assert.deepEqual(h.state.sent, ['Review the orders.', 'Only compare the paid orders.']);
   assert.equal(h.state.nativeID, id); assert.equal(h.state.nativeCommands.filter(item => item.type === 'start').length, 1);
   assert.equal(h.state.current.listening, true); assert.equal(h.state.recognitions.length, 0); assert.equal(h.state.liveTranscripts.at(-1).committed, true);
@@ -484,7 +484,7 @@ test('native v2 keeps one live microphone through multiple final turns and Work 
 
 test('native echo-cancelled playback permits spoken interruption without reopening capture', async t => {
   const h = harness(t, { nativeV2: true }); h.start(); const captureID = h.state.nativeID;
-  h.nativeEvent('result', { utterance: 1, text: 'Read the result.', final: true }); await settle();
+  h.nativeEvent('result', { utterance: 1, text: 'Read the result.', final: true }); h.advance(3000); await settle();
   h.voice.completed('Your written and spoken answer.'); await settle();
   const playing = h.state.nativePlaybackID;
   assert.ok(playing); assert.equal(h.state.current.phase, 'speaking'); assert.equal(h.state.current.listening, true);
@@ -494,14 +494,14 @@ test('native echo-cancelled playback permits spoken interruption without reopeni
   assert.ok(h.state.nativeCommands.some(item => item.type === 'cancelPlayback' && item.id === playing));
   h.playbackEvent('ended', playing); h.playbackEvent('error', playing); await settle();
   assert.equal(h.state.current.phase, 'listening'); assert.equal(h.state.nativeID, captureID);
-  h.nativeEvent('result', { utterance: 2, text: 'Actually, change the destination.', final: true }); await settle();
+  h.nativeEvent('result', { utterance: 2, text: 'Actually, change the destination.', final: true }); h.advance(3000); await settle();
   assert.deepEqual(h.state.sent, ['Read the result.', 'Actually, change the destination.']);
   assert.equal(h.state.nativeCommands.filter(item => item.type === 'start').length, 1);
 });
 
 test('native audio requires the explicit echo cancellation confirmation', async t => {
   const h = harness(t, { nativeV2: true, echoCancellation: false }); h.start(); const captureID = h.state.nativeID;
-  h.nativeEvent('result', { utterance: 1, text: 'Reply safely.', final: true }); await settle(); h.voice.completed('Safe fallback.'); await settle();
+  h.nativeEvent('result', { utterance: 1, text: 'Reply safely.', final: true }); h.advance(3000); await settle(); h.voice.completed('Safe fallback.'); await settle();
   assert.equal(h.state.nativeCommands.some(item => item.type === 'play'), false); assert.equal(h.state.utterances.length, 1);
   assert.ok(h.state.nativeCommands.some(item => item.type === 'abort' && item.id === captureID));
   assert.equal(h.state.current.listening, false, 'unconfirmed audio never feeds speaker output into recognition');
@@ -509,7 +509,7 @@ test('native audio requires the explicit echo cancellation confirmation', async 
 
 test('native restart cancels old playback and discards unfinished preview callbacks', async t => {
   const h = harness(t, { nativeV2: true }); h.start(); const oldCapture = h.state.nativeID;
-  h.nativeEvent('result', { utterance: 1, text: 'Read the result.', final: true }); await settle(); h.voice.completed('The complete saved reply.'); await settle();
+  h.nativeEvent('result', { utterance: 1, text: 'Read the result.', final: true }); h.advance(3000); await settle(); h.voice.completed('The complete saved reply.'); await settle();
   const oldPlayback = h.state.nativePlaybackID;
   h.nativeEvent('error', { error: 'network' });
   assert.ok(h.state.nativeCommands.some(item => item.type === 'cancelPlayback' && item.id === oldPlayback));
@@ -523,18 +523,18 @@ test('native restart cancels old playback and discards unfinished preview callba
 
 test('a final response waits for acknowledgement and cannot speak over a new live utterance', async t => {
   const h = harness(t, { nativeV2: true }); h.start(); h.state.holdSend = true;
-  h.nativeEvent('result', { utterance: 1, text: 'A quick question.', final: true }); await settle();
+  h.nativeEvent('result', { utterance: 1, text: 'A quick question.', final: true }); h.advance(3000); await settle();
   h.voice.completed('A quick answer.', { requestId: 'request-1' }); await settle(); assert.equal(h.state.requests.length, 0);
   h.state.resolveSend({ accepted: true, requestId: 'request-1' }); await settle(); assert.equal(h.state.requests.length, 1);
   h.nativeEvent('speechstart'); h.nativeEvent('result', { utterance: 2, text: 'Add another detail', final: false });
   h.voice.completed('An obsolete response.', { requestId: 'obsolete' }); await settle(); assert.equal(h.state.requests.length, 1);
-  h.state.holdSend = false; h.nativeEvent('result', { utterance: 2, text: 'Add another detail.', final: true }); await settle();
+  h.state.holdSend = false; h.nativeEvent('result', { utterance: 2, text: 'Add another detail.', final: true }); h.advance(3000); await settle();
   assert.equal(h.state.requests.length, 1); assert.equal(h.state.sent.length, 2);
 });
 
 test('native oversized speech is rejected without truncating or executing it', async t => {
   const h = harness(t, { nativeV2: true }); h.start();
-  h.nativeEvent('result', { utterance: 1, text: 'x'.repeat(16001), final: true }); await settle();
+  h.nativeEvent('result', { utterance: 1, text: 'x'.repeat(16001), final: true }); h.advance(3000); await settle();
   assert.equal(h.state.sent.length, 0); assert.equal(h.state.current.phase, 'paused'); assert.match(h.state.notice, /too long/);
   h.voice.resume(); h.nativeEvent('result', { utterance: 1, text: 'A partial instruction', final: false }); h.nativeEvent('error', { error: 'too-long' });
   assert.match(h.state.notice, /was not sent/); assert.equal(h.state.liveTranscripts.at(-1).cancelled, true); assert.equal(h.state.sent.length, 0);
@@ -547,3 +547,72 @@ test('continuous microphone heartbeat prevents false restart while real idle sti
   h.state.externalWork = false; h.voice.activityChanged(); h.advance(9999); assert.equal(h.voice.isOpen(), true);
   h.advance(1); assert.equal(h.voice.isOpen(), false); assert.equal(h.timers.size, 0);
 });
+
+test('native phrase finals wait three seconds and resumed speech extends the same turn', async t => {
+  const h = harness(t, { nativeV2: true }); h.start();
+  h.nativeEvent('speechstart'); h.nativeEvent('result', { utterance: 1, text: 'Check tomorrow', final: true });
+  const turnId = h.state.liveTranscripts.at(-1).turnId;
+  h.advance(2400); await settle(); assert.deepEqual(h.state.sent, []);
+  h.nativeEvent('speechstart'); h.advance(5000); await settle(); assert.deepEqual(h.state.sent, [], 'speaking cancels the first silence deadline');
+  h.nativeEvent('result', { utterance: 2, text: 'and compare Friday.', final: false });
+  assert.equal(h.state.liveTranscripts.at(-1).text, 'Check tomorrow and compare Friday.');
+  assert.equal(h.state.liveTranscripts.at(-1).turnId, turnId);
+  h.nativeEvent('result', { utterance: 2, text: 'and compare Friday.', final: true });
+  h.advance(2999); await settle(); assert.deepEqual(h.state.sent, []);
+  h.advance(1); await settle(); assert.deepEqual(h.state.sent, ['Check tomorrow and compare Friday.']);
+  h.nativeEvent('result', { utterance: 2, text: 'duplicate', final: true }); h.advance(3000); await settle();
+  assert.equal(h.state.sent.length, 1); assert.equal(h.state.nativeCommands.filter(command => command.type === 'start').length, 1);
+});
+
+test('a browser phrase ending reopens listening and combines resumed speech before sending', async t => {
+  const h = harness(t), first = h.start();
+  assert.equal(first.continuous, true);
+  h.result(first, 'I want to compare'); const lateEnd = first.onend; first.onend();
+  const turnId = h.state.liveTranscripts.at(-1).turnId;
+  h.advance(180); const next = h.state.recognitions.at(-1); assert.notEqual(next, first);
+  h.advance(2000); next.onspeechstart(); h.result(next, 'the paid orders', false);
+  h.advance(3000); await settle(); assert.deepEqual(h.state.sent, []);
+  assert.equal(h.state.liveTranscripts.at(-1).text, 'I want to compare the paid orders');
+  assert.equal(h.state.liveTranscripts.at(-1).turnId, turnId);
+  h.result(next, 'the paid orders.'); next.onspeechend();
+  h.advance(2999); await settle(); assert.deepEqual(h.state.sent, []);
+  h.advance(1); await settle(); lateEnd(); await settle();
+  assert.deepEqual(h.state.sent, ['I want to compare the paid orders.']); assert.equal(next.aborted, true);
+});
+
+test('browser silence after a phrase restart preserves the finished words and original deadline', async t => {
+  const h = harness(t), first = h.start(); h.result(first, 'A complete question.'); first.onend();
+  h.advance(180); h.state.recognitions.at(-1).onerror({ error: 'no-speech' });
+  h.advance(2819); await settle(); assert.deepEqual(h.state.sent, []);
+  h.advance(1); await settle(); assert.deepEqual(h.state.sent, ['A complete question.']);
+});
+
+test('an unfinished resumed browser phrase cannot send the earlier fragment on its own', async t => {
+  const h = harness(t), first = h.start(); h.result(first, 'Please send the'); first.onend(); h.advance(180);
+  const next = h.state.recognitions.at(-1); next.onspeechstart(); h.result(next, 'unfinished instructions', false); next.onend();
+  h.advance(5000); await settle(); assert.deepEqual(h.state.sent, []);
+  assert.ok(h.state.liveTranscripts.some(item => item.cancelled));
+});
+
+test('tapping the waiting bubble sends immediately once and cancels the silence timer', async t => {
+  const h = harness(t, { nativeV2: true }); h.start();
+  h.nativeEvent('result', { utterance: 1, text: 'Send this now.', final: true }); h.advance(200);
+  h.button('Send voice message now').click(); await settle(); assert.deepEqual(h.state.sent, ['Send this now.']);
+  h.advance(4000); await settle(); assert.equal(h.state.sent.length, 1);
+});
+
+test('mute and close discard held native phrases without a late automatic submission', async t => {
+  const h = harness(t, { nativeV2: true }); h.start();
+  h.nativeEvent('result', { utterance: 1, text: 'Do not send after mute.', final: true }); h.advance(2800); h.voice.pause();
+  h.advance(4000); await settle(); assert.deepEqual(h.state.sent, []); assert.equal(h.state.current.phase, 'paused');
+  h.voice.resume(); h.nativeEvent('result', { utterance: 1, text: 'Do not send after close.', final: true }); h.advance(2800); h.voice.stop();
+  h.advance(4000); await settle(); assert.deepEqual(h.state.sent, []); assert.equal(h.timers.size, 0);
+});
+
+test('a configured listening pause is independent of the longer session idle timeout', async t => {
+  const h = harness(t, { pauseTimeout: 5000, idleTimeout: 10000 }), capture = h.start();
+  h.result(capture, 'Give me more time to think.'); h.advance(4999); await settle();
+  assert.deepEqual(h.state.sent, []); assert.equal(h.voice.isOpen(), true);
+  h.advance(1); await settle(); assert.deepEqual(h.state.sent, ['Give me more time to think.']);
+});
+

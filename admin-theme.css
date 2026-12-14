@@ -23,7 +23,7 @@ html[data-admin-theme="dark"] {
   --ap-refund: #ffb77c;
   --ap-refund-bg: #402a1a;
   --ap-shadow: 0 16px 54px #0005;
-  color-scheme: dark;
+  color-scheme: dark !important;
 }
 html[data-admin-theme="light"] {
   --ap-bg: #fafafa;
@@ -49,9 +49,10 @@ html[data-admin-theme="light"] {
   --ap-refund: #9a4a10;
   --ap-refund-bg: #fff1e6;
   --ap-shadow: 0 16px 54px #1617191a;
-  color-scheme: light;
+  color-scheme: light !important;
 }
 html[data-admin-theme] {
+  --ap-font-body: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --ap-admin-navy: var(--ap-sidebar); --ap-admin-navy2: var(--ap-panel-muted);
   --ap-admin-cobalt: var(--ap-accent); --ap-admin-cyan: var(--ap-text);
   --ap-admin-text: var(--ap-text); --ap-admin-muted: var(--ap-muted);
@@ -68,6 +69,18 @@ html[data-admin-theme] {
 html[data-admin-theme], html[data-admin-theme] body,
 html[data-admin-theme] body .admin-page {
   background: var(--ap-bg) !important; color: var(--ap-text) !important;
+}
+/* Body copy and controls share the system sans; established dashboard headings retain Archivo. */
+html[data-admin-theme] body,
+html[data-admin-theme] body :is(button,input,select,textarea,.primary,.ghost,.mk-button,.mk-quiet,.mk-danger,.mk-text-link,.uc-portal,.ap-workspace-store-link,.mk-dialog,.uc-dialog,.iv-dialog,.ap-team-dialog) {
+  font-family: var(--ap-font-body) !important;
+}
+html[data-admin-theme] body { color-scheme: inherit !important; }
+html[data-admin-theme] body:not(.st-body) :is(h1,h2,h3,h4,h5,h6,.admin-brand-name,.admin-login-brand strong) {
+  font-family: "Archivo", Arial, sans-serif !important;
+}
+html[data-admin-theme] body.iv-body :is(h1,h2,h3,h4,h5,h6,.admin-brand-name,.admin-login-brand strong) {
+  font-family: "Plus Jakarta Sans", Arial, sans-serif !important;
 }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#st-app) { color: var(--ap-text) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#st-app) :is(h1,h2,h3,h4,strong,.admin-brand-name,.ap-top-admin-label,.uc-order-identity,.uc-order-total,.uc-product-title,.uc-product-name,.iv-product-name,.mk-name,.mk-alert,#mk-sync-status) { color: var(--ap-text) !important; }
@@ -133,13 +146,38 @@ html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app) :is(.iv-stats smal
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app) :is(.ap-disclosure > summary,.iv-tab,.mk-tab,.mk-subtab,.mk-section-picker-label) { color: var(--ap-muted) !important; border-color: var(--ap-border) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app) :is(.ap-disclosure > summary,.iv-tab.is-active,.mk-tab.is-active,.mk-subtab.is-active) { color: var(--ap-text) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app) :is(.iv-tab.is-active,.mk-tab.is-active) { border-bottom-color: var(--ap-text) !important; }
+/* Compact Inventory tabs need a coordinated foreground and selected surface. */
+html[data-admin-theme] body #iv-app .iv-tab { background: transparent !important; }
+html[data-admin-theme] body #iv-app .iv-tab:is(.is-active,[aria-selected="true"]) {
+  background: var(--ap-selected) !important; color: var(--ap-text) !important;
+}
+html[data-admin-theme] body #iv-app .iv-tab:not(.is-active):not([aria-selected="true"]):hover {
+  background: var(--ap-hover) !important; color: var(--ap-text) !important;
+}
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app) :is(.ap-marketing-sections .mk-subtab.is-active) { background: var(--ap-selected) !important; color: var(--ap-text) !important; }
+html[data-admin-theme] body #mk-app .mk-subtab { background: transparent !important; }
+html[data-admin-theme] body #mk-app .mk-subtab.is-active { background: var(--ap-selected) !important; color: var(--ap-text) !important; }
+html[data-admin-theme] body #mk-app .mk-subtab:is(:hover,:focus-visible) { background: var(--ap-hover) !important; color: var(--ap-text) !important; }
 html[data-admin-theme] body :is(#iv-app,#mk-app) .workspace-filters > summary { color: var(--ap-text) !important; }
 html[data-admin-theme] body :is(#iv-app,#mk-app) .workspace-filters > summary::marker { color: var(--ap-text); }
 html[data-admin-theme] body :is(#iv-items,#iv-events,#mk-leads) td[data-caption]::before { color: var(--ap-muted) !important; }
 html[data-admin-theme] body :is(#iv-items,#iv-events,#mk-leads) > tr { border-color: var(--ap-border) !important; }
 html[data-admin-theme] body #mk-panel-pipeline :is(.mk-prospect-meta,.mk-prospect-meta span,.mk-prospect-followup,.mk-followup-label,.mk-prospect-platform,.mk-prospect-followers,.workspace-filters label) { color: var(--ap-muted) !important; }
 html[data-admin-theme] body #mk-panel-pipeline .mk-prospect-followup.is-due time { color: var(--ap-text) !important; }
+/* Legacy Marketing rules also color labels, badges and action links directly. */
+html[data-admin-theme] body #mk-app :is(.mk-card label,.mk-toolbar label,.mk-entry p) { color: var(--ap-text) !important; }
+html[data-admin-theme] body #mk-app :is(.mk-metrics article small,.mk-metrics article span,.mk-entry small,.mk-title p,.mk-eyebrow) { color: var(--ap-muted) !important; }
+html[data-admin-theme] body #mk-app .mk-status {
+  color: var(--ap-text) !important; background: var(--ap-panel-muted) !important;
+}
+html[data-admin-theme] body #mk-app .mk-stage-fill { background: var(--ap-accent) !important; }
+html[data-admin-theme] body #mk-app :is(.mk-timeline,.mk-entry) { border-color: var(--ap-border) !important; }
+html[data-admin-theme] body #mk-app .mk-table .mk-actions :is(button,a) {
+  color: var(--ap-text) !important; background: transparent !important;
+}
+html[data-admin-theme] body #mk-app .mk-table .mk-actions :is(button,a):is(:hover,:focus-visible) {
+  color: var(--ap-text) !important; background: var(--ap-hover) !important;
+}
 
 /* Inputs and actions keep native selects, date pickers and focus rings readable. */
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,#login-view,#mk-login,#iv-login,.uc-dialog,.fh-dialog,.mk-dialog,.iv-dialog,.ap-team-dialog) :is(input:not(:where([type="checkbox"],[type="radio"],[type="file"])),select,textarea) {
@@ -295,6 +333,7 @@ html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,dialog) :is(.iv-sta
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,dialog) :is(.iv-status-low,.uc-status-pending,.uc-status-processing,.uc-warning,.mk-warning) { color: var(--ap-warning) !important; background: var(--ap-warning-bg) !important; border-color: var(--ap-warning) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,dialog) :is(.iv-status-out,.iv-error,.iv-notice.is-error,.iv-form-error,.uc-status-cancelled,.uc-error,.mk-error,.psl-error,.ap-team-error,.ap-team-status.is-error) { color: var(--ap-danger) !important; background: var(--ap-danger-bg) !important; border-color: var(--ap-danger) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,dialog) :is(.uc-danger,.danger,.mk-danger) { color: var(--ap-danger) !important; border-color: var(--ap-danger) !important; }
+html[data-admin-theme] body :is(#mk-app,dialog) .mk-danger { background: var(--ap-danger-bg) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,dialog) :is(.uc-danger,.danger,.mk-danger):hover { background: var(--ap-danger-bg) !important; }
 html[data-admin-theme] body :is(#orders-view,#iv-app,#mk-app,dialog) :is(.iv-status-unknown,.iv-status-archived,.iv-form-error.is-info) { color: var(--ap-muted) !important; background: var(--ap-panel-muted) !important; border-color: var(--ap-border) !important; }
 html[data-admin-theme] body .ap-team-view { color: var(--ap-text); background: var(--ap-panel-muted); border-color: var(--ap-border); }

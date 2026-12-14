@@ -1,6 +1,6 @@
 /* The site and the iPhone web view share one conversation surface. */
 html:root[data-admin-theme=dark] body.st-body {
-  --st-bg:#212121; --st-surface:#303030; --st-soft:#303030; --st-text:#ececec;
+  --st-bg:#000; --st-surface:#303030; --st-soft:#303030; --st-text:#ececec;
   --st-muted:#b4b4b4; --st-line:#ffffff20; --st-accent:#fff; --st-on-accent:#171717;
   --st-selected:#ffffff18; --st-field:#303030; --st-hover:#ffffff10;
   --st-shadow:0 2px 12px #0001; --st-mode-bg:#181818;

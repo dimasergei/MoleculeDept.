@@ -132,3 +132,39 @@ test('automatic maximum accounts for the pinned hybrid Qwen3.5 attention blocks'
   assert.equal(f.contexts[0].requestedContextLength,'maximum');
   assert.equal(f.contexts[0].memoryEstimated,true);
 });
+test('natural cross-chat recall keeps Toronto memory local when web search is unavailable',async()=>{
+  const prompts = [
+    'what was i talking about earlier today',
+    'What were we talking about yesterday?',
+    'What did we talk about last time?',
+    'What did we discuss last time?',
+    'What have we been discussing today?',
+    'What was I working on earlier today?',
+    'Summarize my previous chats',
+    'Recap our conversations from yesterday',
+    'Do you remember our conversation from yesterday?',
+    'What about our last chat?',
+    'Search my earlier conversations for the city',
+    'Continue where we left off',
+    'What did I say about the current time in Toronto?'
+  ];
+  for (const text of prompts) {
+    const f=fixture();f.query='unrelated web search';
+    const result=await f.answer({text,memory:'Earlier chat — Toronto. The user asked for the current time in Toronto.',search:async()=>{throw Error('Tavily unavailable');},clock:async()=>{assert.fail('recall must not fetch a live clock');}});
+    assert.equal(result,'Test reply',text);
+    assert.equal(f.posts.length,1,text);
+    assert.equal(f.posts[0].format,undefined,text);
+    assert.match(JSON.stringify(f.posts[0].messages),/Earlier chat — Toronto/);
+    assert.equal(f.posts[0].messages.at(-1).content,text);
+    assert.deepEqual(f.queries,[],text);
+  }
+});
+test('public current information remains eligible for live search after recall routing',async()=>{
+  for (const text of ['What is the weather today in Toronto?','What were people talking about in the news yesterday?']) {
+    const f=fixture();f.query='Toronto public news';
+    await f.answer({text});
+    assert.equal(f.posts.length,2,text);
+    assert.ok(f.posts[0].format,text);
+    assert.deepEqual(f.queries,['Toronto public news'],text);
+  }
+});
