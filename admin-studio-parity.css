@@ -113,7 +113,7 @@ body.st-body #st-composer:has(.st-attachments:not([hidden])) {
 body.st-body #st-composer.is-expanded > textarea#st-input,
 body.st-body #st-composer:has(.st-attachments:not([hidden])) > textarea#st-input {
   grid-column:1 / -1; grid-row:2;
-  min-height:48px !important; height:auto !important; max-height:180px !important;
+  min-height:48px !important; max-height:180px !important;
   padding:8px 8px 12px !important; overflow-y:auto !important;
 }
 body.st-body #st-composer.is-expanded > .st-add-container,
