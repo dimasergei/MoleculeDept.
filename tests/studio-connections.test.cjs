@@ -86,6 +86,20 @@ test('plugin action allowlists and confirmation bind writes to the reviewed gran
   assert.equal(state.toolCalls.length, 1);
 });
 
+test('write-enabled connections require approval by default unless the owner explicitly opts out', async () => {
+  const saved = await connections.save(config({ allow_writes: true, allowed_tools: [writeTool.name] }), ctx());
+  assert.equal(saved.confirm_writes, true);
+  const listed = await connections.toolList(saved.id, ctx());
+  assert.deepEqual(listed.tools.map(tool => [tool.name, tool.requires_approval]), [[writeTool.name, true]]);
+  await assert.rejects(connections.invoke(saved.id, writeTool.name, { id: 'example' }, ctx()), { code: 'PLUGIN_APPROVAL_REQUIRED' });
+  assert.equal(state.toolCalls.length, 0);
+
+  const optedOut = await connections.save(config({ allow_writes: true, confirm_writes: false }), ctx());
+  assert.equal(optedOut.confirm_writes, false);
+  const optedOutTools = await connections.toolList(optedOut.id, ctx());
+  assert.ok(optedOutTools.tools.some(tool => tool.name === writeTool.name && !tool.requires_approval));
+});
+
 test('provider discovery and results cannot echo the saved bearer token', async () => {
   const credential = 'synthetic-access-token';
   state.mcp.listTools = async () => ({ tools: [{ ...readTool, description: 'Provider said ' + credential }, { ...writeTool, name: credential }] });
