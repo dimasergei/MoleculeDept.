@@ -119,3 +119,22 @@ body.st-body dialog.st-local-dialog { width:min(680px,calc(100vw - 24px)); max-w
   .st-body .st-local :is(button,.st-button,a,summary,.st-local-line .st-text-button) { min-height:44px; min-width:44px; }
   .st-local a { display:inline-flex; align-items:center; }
 }
+
+/* One compact status line above the answer in either theme. */
+.st-body #st-app .st-activity-status { min-width:0; max-width:100%; }
+.st-body #st-app .st-activity-label { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:14px; line-height:1.55; font-weight:500; }
+.st-body #st-app .st-activity-disclosure>.st-activity-toggle { max-width:100%; flex-wrap:nowrap; gap:7px; color:var(--st-muted); }
+.st-body #st-app .st-activity-disclosure>.st-activity-toggle:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.st-body #st-app .st-activity-count { white-space:nowrap; font-variant-numeric:tabular-nums; color:inherit; font-size:13px; }
+.st-body #st-app .st-activity-count:empty { display:none; }
+.st-body #st-app .st-local-activity { margin:-5px 0 6px; max-width:100%; color:var(--st-muted); }
+.st-body #st-app .st-local-activity>.st-activity-toggle { min-height:32px; }
+body.st-body #st-app .st-activity-disclosure>.st-activity-toggle::after { margin-inline-start:2px; border-color:currentColor; opacity:.8; }
+.st-body #st-app .st-local-activity .st-activity-steps { list-style:none; padding-block:2px; margin-block:4px 14px; max-height:min(36dvh,330px); overflow:auto; }
+.st-body #st-app .st-local-activity li { color:var(--st-muted); font-size:14px; line-height:1.6; padding:4px 0; }
+.st-body #st-app .st-local-activity .st-local-current { color:var(--st-text); }
+.st-body #st-app .st-local-activity>.st-activity-toggle:hover .st-activity-status:not([data-state=running]) { color:var(--st-text); }
+@media (max-width:620px) {
+  .st-body #st-app .st-local-activity>.st-activity-toggle { min-height:44px; }
+  .st-body #st-app .st-local-activity { margin:-9px 0 3px; }
+}

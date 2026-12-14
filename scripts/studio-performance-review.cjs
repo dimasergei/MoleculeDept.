@@ -24,7 +24,7 @@ const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 't
 const isolationPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; worker-src 'none'";
 const sseHeaders = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'private, no-store, no-transform', 'x-accel-buffering': 'no' };
 const reads = new Set(['status', 'settings', 'models', 'threads', 'thread', 'projects', 'connections', 'files', 'runs', 'run', 'run_events', 'browser_status', 'browser_frame']);
-const writes = new Set(['local_save', 'local_context', 'thread_save', 'run_start', 'run_cancel', 'run_steer', 'run_continue', 'run_approve', 'voice_speech', 'browser_takeover', 'browser_input', 'browser_resume', 'browser_close']);
+const writes = new Set(['local_work', 'local_work_close', 'local_save', 'local_context', 'thread_save', 'run_start', 'run_cancel', 'run_steer', 'run_continue', 'run_approve', 'voice_speech', 'browser_takeover', 'browser_input', 'browser_resume', 'browser_close']);
 const clock = () => performance.timeOrigin + performance.now();
 const round = value => Math.round(value * 10) / 10;
 const counts = calls => calls.reduce((out, call) => { const key = call.action || 'session'; out[key] = (out[key] || 0) + 1; return out; }, {});
@@ -288,8 +288,15 @@ async function scenario(browser, spec, manifest, baselineBundle = null) {
       result.status = 'passed'; result.progress_delivered = true; return result;
     }
     emit(run, 'tool_started', { step_id: id(98), name: 'list_orders', activity: 'read_records', app: 'supabase' });
-    await page.locator('#st-run .st-progress-updates img[src*="supabase.svg"]').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#st-run .st-progress-updates').evaluate(element => Boolean(element.closest('details'))), false, 'Actual tool activity must not require expanding the full log.');
+    const activity = page.locator('#st-run .st-activity-toggle');
+    await activity.locator('img[src*="supabase.svg"]').waitFor({ state: 'visible' });
+    assert.equal(await activity.textContent(), 'Checking orders in Supabase');
+    screenshots.push(await capture(page, spec.name + '-active-tool'));
+    const progressLog = page.locator('#st-run .st-progress-updates');
+    assert.equal(await progressLog.isVisible(), false, 'Only the current action is visible by default.');
+    await activity.click(); await progressLog.waitFor({ state: 'visible' });
+    assert.match(await progressLog.textContent(), /Checking orders in Supabase/);
+    await activity.click(); await progressLog.waitFor({ state: 'hidden' });
     emit(run, 'tool_result', { step_id: id(98), name: 'list_orders', activity: 'read_records', app: 'supabase', content: JSON.stringify({ orders: [{ id: 'synthetic-order' }], pagination: { total: 1 } }) });
     emit(run, 'progress', { phase: 'model', message: progress, elapsed_ms: 0 });
     const commentary = 'The synthetic order was retrieved. I can now check its quantities and total.';
@@ -297,6 +304,7 @@ async function scenario(browser, spec, manifest, baselineBundle = null) {
     thread.messages.push({ role: 'assistant', content: commentary, request_id: run.request_id, status: 'completed' }); thread.version++;
     emit(run, 'assistant_commentary', { key: 'model:0', text: commentary });
     await page.locator('#st-messages .is-assistant .st-message-content').filter({ hasText: commentary }).waitFor({ state: 'visible' });
+    await activity.filter({ hasText: /^Thinking$/ }).waitFor({ state: 'visible' });
     assert.equal(await page.locator('#st-run').textContent().then(text => text.includes(progress)), false, 'Generic model-phase prose is not a public progress update.');
     assert.equal(await page.locator('#st-run').textContent().then(text => text.includes(commentary)), false, 'Public commentary belongs in the conversation.');
     result.verified_activity_and_conversation_commentary = true; screenshots.push(await capture(page, spec.name + '-progress'));
@@ -314,6 +322,7 @@ async function scenario(browser, spec, manifest, baselineBundle = null) {
     const first = await page.evaluate(() => ({ dom: window.__studioSmoke.firstDOM, frame: window.__studioSmoke.firstFrame }));
     assert.equal(run.status, 'running'); assert.ok(run.emit, 'First text must appear while SSE remains open.');
     result.first_text_from_server_emit_ms = round(first.dom - firstEmitted); result.first_frame_from_server_emit_ms = round(first.frame - firstEmitted); result.first_text_before_completion = true;
+    await activity.filter({ hasText: /^Writing$/ }).waitFor({ state: 'visible' });
     screenshots.push(await capture(page, spec.name + '-first-text'));
     const instruction = 'Keep all quantities unchanged in this synthetic review.';
     await page.locator('#st-input').fill(instruction); assert.equal(await page.locator('#st-send').isEnabled(), true, 'Ordinary composer must accept steering.');
@@ -329,9 +338,11 @@ async function scenario(browser, spec, manifest, baselineBundle = null) {
     const tail = '\n\n## Synthetic review\n\n' + paragraphs.join('\n\n') + '\n\n**All synthetic details are present.**\n\nCompleted fixture response.';
     const fragments = tail.match(/[\s\S]{1,31}/g), burst = clock(); for (const fragment of fragments) host.api.delta(run, fragment);
     // Finish immediately after the burst, exercising the final pending paint.
+    run.created_at = new Date(submitted).toISOString(); run.finished_at = new Date(clock()).toISOString();
     host.api.finish(run); await page.locator('#st-stop').waitFor({ state: 'hidden' });
     await page.waitForFunction(() => [...document.querySelectorAll('#st-messages .is-assistant .st-message-content')].some(element => element.textContent.endsWith('Completed fixture response.')));
     result.burst_to_complete_ms = round(clock() - burst);
+    await activity.filter({ hasText: /^Worked for \d+[ms]/ }).waitFor({ state: 'visible' });
     const reply = page.locator('#st-messages .is-assistant .st-message-content').filter({ hasText: prefix });
     assert.deepEqual(await reply.locator('p').allTextContents(), [prefix, ...paragraphs, 'All synthetic details are present.', 'Completed fixture response.'], 'All streamed paragraphs must remain in order.');
     assert.equal(await reply.locator('h3').textContent(), 'Synthetic review'); assert.equal(await reply.locator('strong').textContent(), 'All synthetic details are present.');

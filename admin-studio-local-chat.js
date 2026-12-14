@@ -131,7 +131,7 @@
     if (typeof api === 'function') settings.append(clear, confirmation, result);
     return { settings, preferences, remember, memory, temporaryInput, context, manage };
   }
-  function open({ container, model, api, service, phone = false, search, clock, identity, threadId, onSaved, onManageMemory, renderMarkdown, onBusy, onState, surface }) {
+  function open({ container, model, api, service, phone = false, search, clock, identity, threadId, onSaved, onManageMemory, renderMarkdown, onBusy, onState, surface, workOptions }) {
     if (typeof api !== 'function' || typeof identity !== 'string' || !identity) throw Error('Sign in to save your local conversations.');
     const { settings, preferences, remember, memory, temporaryInput, context, manage } = preferenceControls({
       identity, api, onManageMemory, onError: surface?.onError, onClear: clearRecall,
@@ -214,12 +214,70 @@
       if (emit) { onBusy?.(busy || !!unsaved); onState?.(snapshot()); }
     }
     function paintText(el, text) { if (typeof renderMarkdown === 'function') renderMarkdown(el, text); else el.textContent = text; }
-    function addMessage(role, text, sources = []) {
+    // Only known lifecycle events and tool names appear in the activity row.
+    // Planner output, private reasoning, arguments and results never enter it.
+    function activityFor(body, work) {
+      const started = performance.now(), labels = window.PureStudioLocalWork?.labels || {};
+      const details = node('details', 'st-local-activity st-activity-disclosure');
+      const summary = node('summary', 'st-activity-toggle');
+      const indicator = node('span', 'st-activity-status'), label = node('span', 'st-activity-label');
+      const count = node('span', 'st-activity-count'), list = node('ol', 'st-activity-steps');
+      const current = node('li', 'st-local-current');
+      label.setAttribute('role', 'status'); label.setAttribute('aria-atomic', 'true');
+      indicator.append(label); summary.append(indicator, count);
+      list.setAttribute('aria-label', 'Activity'); list.append(current);
+      details.append(summary, list); body.before(details);
+      const toolTitles = {
+        'Calculator':'Calculating', 'Create file':'Creating a file', 'File contents':'Reading a file',
+        'Inventory':'Checking inventory', 'Update inventory':'Updating inventory', 'Orders':'Checking orders',
+        'Save memory':'Saving memory', 'Plugin tools':'Checking available actions',
+        'Enabled plugins':'Checking plugins', 'Public page':'Reading a page', 'Browser':'Using the browser',
+        'Computer':'Using the computer', 'File search':'Searching files', 'Current time':'Checking the time'
+      };
+      function update(value) {
+        if (details.dataset.state && details.dataset.state !== 'running') return;
+        const name = value.match(/^Using (.+)…$/)?.[1];
+        const text = name && Object.values(labels).includes(name) ? toolTitles[name] || 'Using ' + name :
+          /^Searching the web/.test(value) ? 'Searching the web' :
+          /^Checking the live clock/.test(value) ? 'Checking the time' :
+          /^Reviewing/.test(value) ? 'Reviewing results' :
+          /^Reading saved/.test(value) ? 'Checking memory' :
+          /^Waiting/.test(value) ? 'Waiting for you' :
+          /^Writing/.test(value) ? 'Writing' : 'Thinking';
+        if (text === label.textContent) return;
+        details.dataset.state = indicator.dataset.state = 'running';
+        label.textContent = current.textContent = text;
+      }
+      function steps(tools) {
+        const names = tools.filter(name => Object.hasOwn(labels,name)).map(name => labels[name]);
+        details.classList.toggle('st-local-tool-details', names.length > 0);
+        list.replaceChildren(...names.map(name => node('li','',name)), current);
+        count.textContent = names.length ? '· ' + names.length + (names.length === 1 ? ' step' : ' steps') : '';
+      }
+      function finish(tools, state = 'completed', duration) {
+        const elapsed = duration ?? Math.max(0, Math.round(performance.now() - started));
+        if (!work) { details.remove(); return; }
+        steps(tools);
+        current.remove();
+        details.dataset.state = indicator.dataset.state = state;
+        const seconds = Math.max(1,Math.round(elapsed / 1000));
+        const time = seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'm' + (seconds % 60 ? ' ' + seconds % 60 + 's' : '');
+        label.textContent = state === 'cancelled' ? 'Stopped' : state === 'failed' ? 'Couldn’t finish' :
+          Number.isFinite(elapsed) ? 'Worked for ' + time : 'Activity';
+        if (!list.childElementCount) list.append(node('li','', state === 'completed' ? 'Answered on your Mac' : 'No tool results'));
+        return elapsed;
+      }
+      return { update, steps, finish };
+    }
+    function addMessage(role, text, sources = [], tools = [], elapsed) {
       const row = node('article', surface ? 'st-message is-' + role : 'st-local-turn st-local-' + role);
       if (!surface) row.append(node('strong', '', role === 'user' ? 'You' : 'Studio'));
       const body = node('div', surface ? 'st-message-content' : role === 'assistant' ? 'st-local-answer' : 'st-local-question');
       if (role === 'user') body.textContent = text; else paintText(body, withoutSourceFooter(text, sources)); row.append(body);
-      if (role === 'assistant') sourceDetails(row, sources);
+      if (role === 'assistant') {
+        sourceDetails(row, sources);
+        if (Number.isFinite(elapsed) || tools?.length) activityFor(body, true).finish(tools, 'completed', elapsed ?? NaN);
+      }
       transcript.append(row); if (surface?.empty) surface.empty.hidden = true;
       if (surface?.timeline) surface.timeline.scrollTop = surface.timeline.scrollHeight;
       return body;
@@ -228,9 +286,9 @@
       title.textContent = temporary ? 'Temporary local chat' : thread?.title || 'New local chat';
       transcript.replaceChildren();
       for (const item of temporary ? temporaryMessages : thread?.messages || []) if (typeof item.content === 'string' && ['user', 'assistant'].includes(item.role)) {
-        addMessage(item.role, item.content, item.sources || item.usage?.local_sources);
+        addMessage(item.role, item.content, item.sources || item.usage?.local_sources, item.tools || item.usage?.local_tools, item.elapsed_ms);
       }
-      if (unsaved) { addMessage('user', unsaved.user); addMessage('assistant', unsaved.assistant, unsaved.sources); }
+      if (unsaved) { addMessage('user', unsaved.user); addMessage('assistant', unsaved.assistant, unsaved.sources, unsaved.tools, unsaved.elapsed_ms); }
       state.textContent = temporary ? 'Not saved' : unsaved ? 'Reply not saved · Retry below' : thread?.id ? 'Saved' : 'Saved in your private Studio account';
       setBusy();
     }
@@ -330,42 +388,52 @@
     }
     async function submit() {
       if (disposed || send.disabled || active || loading || unsaved) return;
+      const work = workOptions?.(), tools = [];
+      let session;
       const draft = message.value, text = draft.trim(), controller = active = new AbortController();
       message.value = '';
       const current = () => !disposed && active === controller && !controller.signal.aborted;
-      let reply, generated = false; responseSources = []; clearRecall(); setBusy();
+      let reply, activity, generated = false; responseSources = []; clearRecall(); setBusy();
+      status.textContent = '';
       try {
+        addMessage('user', text); reply = addMessage('assistant', '');
+        activity = activityFor(reply, Boolean(work));
+        activity.update('Thinking');
+        if (surface?.timeline) surface.timeline.scrollTop = surface.timeline.scrollHeight;
         if (!temporary && !thread) {
-          status.textContent = 'Creating saved conversation…';
           const created = await api('thread_save', { thread_id: null, version: null, title: text.slice(0, 80), focus: 'general', context: '', model: 'local/' + model.id }, { signal: controller.signal });
           if (!current()) return;
-          thread = checked(created.thread); preferences.lastThread = thread.id; remember(); onSaved?.(thread);
+          thread = checked(created.thread); preferences.lastThread = thread.id; remember(); onSaved?.(thread); onState?.(snapshot());
         }
         const history = temporary ? historyFor({ messages: temporaryMessages }) : historyFor(thread);
         let memoryText = '';
         const clockOnly = (service.clockRequest || window.PureStudioOllama?.clockRequest)?.(text);
         if (!temporary && memory.checked && !clockOnly) {
-          status.textContent = 'Finding relevant saved context…';
+          activity.update('Reading saved context');
           const recalled = await api('local_context', { thread_id: thread.id, query: text, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }, { signal: controller.signal });
           if (!current()) return;
           memoryText = typeof recalled.memory === 'string' ? recalled.memory : ''; showRecall(recalled);
         }
-        addMessage('user', text); reply = addMessage('assistant', '');
-        status.textContent = phone ? 'Running on your Mac…' : 'Running locally…';
+        activity.update('Thinking');
         const request = { text, history, memory: memoryText, contextLength: preferences.context, signal: controller.signal,
-          onText(part) { if (current()) { const follow = surface?.timeline && surface.timeline.scrollHeight - surface.timeline.scrollTop - surface.timeline.clientHeight < 160; reply.textContent += part; if (follow) surface.timeline.scrollTop = surface.timeline.scrollHeight; } },
-          onStatus(value) { if (current()) status.textContent = value; },
+          onText(part) { if (current()) { if (!reply.textContent) activity.update('Writing'); const follow = surface?.timeline && surface.timeline.scrollHeight - surface.timeline.scrollTop - surface.timeline.clientHeight < 160; reply.textContent += part; if (follow) surface.timeline.scrollTop = surface.timeline.scrollHeight; } },
+          onStatus(value) { if (current()) activity.update(value); },
           onContext(value) { if (current()) showContext(value); },
           onSources(value) { if (current()) responseSources = references(value); }
         };
-        const answer = !phone && typeof service.answer === 'function' ? await service.answer(model, { ...request, search, clock }) : await service.chat(model, request);
+        const answer = work ? await window.PureStudioLocalWork.run(model, request, {
+          ...work, api, service, search, clock, taskId:window.crypto.randomUUID(), threadId:thread?.id,
+          onSession(task_id, thread_id) { session = { task_id, thread_id }; },
+          onTools(steps) { if (current()) { tools.splice(0, tools.length, ...steps); activity.steps(tools); } }
+        }) : !phone && typeof service.answer === 'function' ? await service.answer(model, { ...request, search, clock }) : await service.chat(model, request);
         if (!current()) return;
         generated = true; paintText(reply, withoutSourceFooter(answer, responseSources)); sourceDetails(reply.parentElement, responseSources);
+        const elapsed = activity.finish(tools); work?.complete();
         if (temporary) {
-          temporaryMessages.push({ role: 'user', content: text }, { role: 'assistant', content: answer, sources: responseSources });
+          temporaryMessages.push({ role: 'user', content: text }, { role: 'assistant', content: answer, sources: responseSources, tools, elapsed_ms:elapsed });
           message.value = ''; draw(); status.textContent = surface ? '' : 'Temporary reply · Kept only in this panel';
         } else {
-          unsaved = { thread_id: thread.id, version: thread.version, request_id: window.crypto.randomUUID(), model: model.id, user: text, assistant: answer, sources: responseSources };
+          unsaved = { thread_id: thread.id, version: thread.version, request_id: window.crypto.randomUUID(), model: model.id, user: text, assistant: answer, sources: responseSources, ...(work ? {elapsed_ms:elapsed} : {}), ...(tools.length ? {tools} : {}) };
           draftCache.set(identity, { thread, unsaved }); state.textContent = 'Saving reply…'; setBusy();
           await saveReply();
         }
@@ -376,13 +444,24 @@
         else if (controller.signal.aborted) status.textContent = surface ? '' : 'Stopped. The incomplete reply was not added to conversation history.';
         else showError(error.message || 'The local reply could not complete.');
         if (reply && !generated) {
-          if (!reply.textContent.trim()) { reply.parentElement.previousElementSibling?.remove(); reply.parentElement.remove(); }
+          activity?.finish(tools,controller.signal.aborted ? 'cancelled' : 'failed');
+          if (!reply.textContent.trim() && !tools.length) { reply.parentElement.previousElementSibling?.remove(); reply.parentElement.remove(); }
           else reply.parentElement.dataset.status = 'incomplete';
         }
       } finally {
+        if (session) {
+          work.onSessionClosed?.();
+          // Stop must close the task even after its original signal was aborted.
+          void api('local_work_close', session).catch(() => {
+            if (!disposed && !active) showError('Could not confirm the session closed. Check the browser or paired device.');
+          });
+        }
         if (active === controller) active = null;
         if (!disposed) {
-          if (!generated && !message.value) message.value = draft;
+          if (!generated && !message.value) {
+            if (tools.length) showError('This task ended after running tools. Check the activity before repeating any changes.');
+            else message.value = draft;
+          }
           if (controller.signal.aborted && surface && !unsaved) status.textContent = '';
           setBusy(); message.focus({ preventScroll: true });
         }

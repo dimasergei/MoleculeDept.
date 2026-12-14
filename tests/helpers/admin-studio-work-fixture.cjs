@@ -43,9 +43,30 @@ function fixture() {
     }
     if (action === 'thread_save') { let saved = api.threads.find(item => item.id === body.thread_id); if (!saved) { saved = { id: id(++api.counter), version: 0, messages: [], active_run_id: null }; api.threads.push(saved); } Object.assign(saved, body, { id: saved.id, version: saved.version + 1 }); return json({ thread: saved }); }
     if (action === 'local_context') return json({ memory: '', sources: [], limited: false });
+    if (action === 'local_work_close') return json({closed:true});
+    if (action === 'local_work') {
+      if (body?.tool === 'create_artifact' && body.args?.format === 'txt' &&
+          body.args.name === 'product.txt' && typeof body.args.content === 'string') {
+        const thread = api.threads.find(item => item.id === body.thread_id);
+        assert.ok(thread?.model?.startsWith('local/'));
+        const file = { id:id(++api.counter), thread_id:thread.id, run_id:null, version:1,
+          name:body.args.name, kind:'artifact', mime:'text/plain', size:Buffer.byteLength(body.args.content),
+          status:'ready', extraction:{status:'ready',characters:body.args.content.length} };
+        api.files.push(file);
+        return json({content:{file,created:true},artifact_ids:[file.id]});
+      }
+      if (body?.tool !== 'calculate' || body.args?.operation !== 'product' ||
+          !Array.isArray(body.args.values) || !body.args.values.length ||
+          !body.args.values.every(Number.isFinite))
+        return Response.json({ error: 'Unsupported local Work fixture action.' }, { status: 400 });
+      return json({content:{result:body.args.values.reduce((a,b)=>a*b,1)}});
+    }
     if (action === 'local_save') {
       const thread = api.threads.find(item => item.id === body.thread_id); assert.ok(thread); assert.equal(body.version, thread.version);
-      thread.messages.push({ role:'user',content:body.user,status:'completed',request_id:body.request_id }, { role:'assistant',content:body.assistant,status:'completed',request_id:body.request_id,sources:body.sources });
+      thread.messages.push({ role:'user',content:body.user,status:'completed',request_id:body.request_id }, {
+        role:'assistant',content:body.assistant,status:'completed',request_id:body.request_id,sources:body.sources,
+        ...(body.tools ? {tools:body.tools} : {}), ...(body.elapsed_ms !== undefined ? {elapsed_ms:body.elapsed_ms} : {})
+      });
       thread.model = 'local/' + body.model; thread.version += 2;
       return json({ thread });
     }

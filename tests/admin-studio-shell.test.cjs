@@ -57,6 +57,8 @@ test('mobile history and Summary panels trap focus, dismiss, and make no model r
 test('desktop starts with an icon rail and pinning the sidebar restores across viewports', async t => {
   const h = await harness(t, { width: 1440 }); assert.equal(h.$('history').hidden, true); assert.equal(h.$('summary').hidden, true);
   h.$('rail-toggle').click(); assert.equal(h.$('history').hidden, false); assert.equal(h.$('app').classList.contains('st-history-pinned'), true);
+  assert.equal(h.$('history').querySelector('.st-sidebar-title').textContent, 'Studio');
+  assert.ok(h.$('rail').querySelector('.st-rail-brand img'));
   h.$('summary-open').click(); assert.equal(h.$('history').hidden, false); assert.equal(h.$('summary').hidden, false); assert.equal(h.$('conversation').inert, false);
   assert.deepEqual(JSON.parse(h.window.localStorage.getItem('pure-studio-panels-v2')), { history: true, summary: true });
   h.resize(390); assert.equal(h.$('history').hidden, true); assert.equal(h.$('summary').hidden, true); assert.equal(h.$('conversation').inert, false);

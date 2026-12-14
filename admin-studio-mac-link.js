@@ -13,6 +13,15 @@
   const stopped = () => new DOMException('Mac request stopped.', 'AbortError');
   const check = signal => { if (signal?.aborted) throw stopped(); };
   const validText = text => typeof text === 'string' && text.trim() && encode(text).length <= 16384;
+  const planner = 'work-plan-v1', synthesis = 'work-answer-v1';
+  const validSystem = system => typeof system === 'string' && encode(system).length <= 16384;
+  const workSchema = () => {
+    const format = window.PureStudioLocalWork?.format;
+    return format?.type === 'object' && format.properties && typeof format.properties === 'object' &&
+      !Array.isArray(format.properties) ? format : null;
+  };
+  const workFingerprint = async format => format && new Uint8Array(await window.crypto.subtle.digest('SHA-256',
+    encode('PURE-Mac-Work-v1/' + JSON.stringify(format))));
   const contextLengths = new Set(['maximum', 4096, 8192, 16384, 32768, 65536, 131072, 262144]);
   const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
@@ -31,23 +40,29 @@
     return true;
   }
   function extendedRequest(body) {
-    return exact(body, ['digest', 'text', 'history', 'memory', 'contextLength']) && validHistory(body.history) &&
+    const keys = ['digest', 'text', 'history', 'memory', 'contextLength'];
+    if (body && Object.hasOwn(body, 'format')) {
+      if (![planner, synthesis].includes(body.format) || !validSystem(body.system)) return false;
+      keys.push('format', 'system');
+    }
+    return exact(body, keys) && validHistory(body.history) &&
       typeof body.memory === 'string' && encode(body.memory).length <= 8192 && contextLengths.has(body.contextLength);
   }
   // Keep recent complete exchanges. Storage is unaffected by the smaller
   // encrypted transport envelope, and the phone reports every omitted turn.
-  function requestBody(digest, text, history = [], memory = '', contextLength = 'maximum') {
-    const body = { digest, text, history, memory, contextLength };
+  function requestBody(digest, text, history = [], memory = '', contextLength = 'maximum', work = null) {
+    const kind = work ? 'work' : 'chat';
+    const body = { digest, text, history, memory, contextLength, ...work };
     if (!extendedRequest(body)) throw Error('The saved conversation or context setting is invalid.');
     body.history = history.map(({ role, content }) => ({ role, content }));
     let omittedTurns = 0, trimmedMemory = false;
-    while (body.history.length && !fits('chat', body)) { body.history.splice(0, 2); omittedTurns++; }
-    while (body.memory && !fits('chat', body)) {
+    while (body.history.length && !fits(kind, body)) { body.history.splice(0, 2); omittedTurns++; }
+    while (body.memory && !fits(kind, body)) {
       const characters = Array.from(body.memory);
       body.memory = characters.slice(0, Math.floor(characters.length * 0.8)).join('');
       trimmedMemory = true;
     }
-    if (!fits('chat', body)) throw Error('This message is too large for the encrypted Mac link. Shorten it and try again.');
+    if (!fits(kind, body)) throw Error('This message is too large for the encrypted Mac link. Shorten it and try again.');
     return { body, omittedTurns, trimmedMemory };
   }
   function contextInfo(value, request) {
@@ -98,26 +113,33 @@
     return bytes;
   }
   // Pack the intersection as 32-byte digests. Even 1,024 installed builds
-  // fit in one packet. No other information about the computer is shared.
-  function inventory(known, installed) {
-    const bytes = new Uint8Array(known.size * 32);
+  // fit in one packet. A trailing Work schema fingerprint, when there is
+  // room, is ignored by older clients as an unknown digest. A missing or
+  // mismatched fingerprint disables Work without changing ordinary Chat.
+  function inventory(known, installed, fingerprint) {
+    const bytes = new Uint8Array((known.size + 1) * 32);
     let length = 0;
     for (const row of installed) {
       const local = known.get(row.digest);
       if (!local || local.id.toLowerCase() !== row.id.toLowerCase()) continue;
       for (let i = 0; i < 64; i += 2) bytes[length++] = parseInt(row.digest.slice(i, i + 2), 16);
     }
-    if (length > bytes.length || length > 32768) invalid();
+    if (length > known.size * 32 || length > 32768) invalid();
+    if (fingerprint && length < 32768 && !known.has(hex(fingerprint))) {
+      bytes.set(fingerprint, length); length += 32;
+    }
     return base64(bytes.subarray(0, length));
   }
-  function unpack(known, value) {
+  function unpack(known, value, fingerprint) {
     const bytes = decode(value), matched = new Map();
     if (bytes.length % 32 || bytes.length > 32768) invalid();
     for (let i = 0; i < bytes.length; i += 32) {
       const digest = hex(bytes.subarray(i, i + 32));
       if (known.has(digest)) matched.set(digest, known.get(digest));
     }
-    return matched;
+    const work = Boolean(fingerprint && bytes.length && !known.has(hex(fingerprint)) &&
+      hex(bytes.subarray(-32)) === hex(fingerprint));
+    return { matched, work };
   }
   function pause(signal) {
     check(signal);
@@ -222,6 +244,10 @@
 
   function host({ service, ...options }) {
     const code = hex(random(16)), link = channel(code, options), seen = new Set();
+    // Ordinary Chat may be wrapped with a web search helper. Work must call
+    // the local generator directly for both decisions and final summaries.
+    const ollama = window.PureStudioOllama;
+    const format = typeof ollama?.chat === 'function' ? workSchema() : null;
     const { signal, known, take, slot, send, active } = link;
     const lost = () => link.close('Mac link interrupted. Check Studio and pair again.');
     async function handle([id, , kind, body]) {
@@ -229,8 +255,10 @@
       seen.add(id);
       const listing = kind === 'list' && body === null;
       const extended = !listing && extendedRequest(body);
-      if (!listing && (kind !== 'chat' || (!extended && !exact(body, ['digest', 'text'])) ||
-          !known.has(body.digest) || !validText(body.text))) invalid();
+      const work = extended && Object.hasOwn(body, 'format');
+      const accepted = work ? kind === 'work' && format :
+        kind === 'chat' && (extended || exact(body, ['digest', 'text']));
+      if (!listing && (!accepted || !known.has(body.digest) || !validText(body.text))) invalid();
       const job = scope(signal, listing ? 24000 : extended ? 600000 : 200000);
       const stopSlot = slot('stop/' + id);
       async function cancelled() {
@@ -254,17 +282,27 @@
         link.status(listing ? 'Checking installed models…' : 'Running a linked request on this Mac…');
         let result = null;
         try {
-          if (listing) result = inventory(known, await service.installed(job.signal));
+          if (listing) result = inventory(known, await service.installed(job.signal), await workFingerprint(format));
           else {
             let context = null, sources = [];
             const options = { text: body.text, signal: job.signal };
             if (extended) Object.assign(options, { history: body.history, memory: body.memory, contextLength: body.contextLength,
-              onContext: value => { context = contextInfo(value, body); }, onSources: value => { sources = sourceInfo(value); } });
-            const answer = await service.chat(known.get(body.digest), options);
-            const candidate = extended ? { content: answer, context, sources } : answer;
+              onContext: value => { context = contextInfo(value, body); } });
+            if (work) {
+              options.system = body.system;
+              if (body.format === planner) options.format = format;
+            } else if (extended) options.onSources = value => { sources = sourceInfo(value); };
+            const answer = await (work ? ollama : service).chat(known.get(body.digest), options);
+            const candidate = work ? { content: answer, context, format: body.format } : extended ? { content: answer, context, sources } : answer;
             if (typeof answer === 'string' && answer.trim() && fits('reply', [link.expires(), candidate])) result = candidate;
           }
-        } catch { /* Never forward local service errors or machine details. */ }
+        } catch (error) {
+          // Let Work reduce the evidence and retry a pre-generation rejection.
+          // Never forward service error text, paths or machine details.
+          if (work && /does not fit the selected context window/i.test(error?.message)) {
+            result = { format: body.format, error: 'context-fit' };
+          }
+        }
         if (job.signal.aborted) return;
         active(job.signal);
         await send(slot('reply/' + id), id, 'reply', [link.expires(), result], job.signal);
@@ -286,7 +324,8 @@
 
   function join({ code, ...options }) {
     const link = channel(String(code || '').replace(/[\s-]/g, '').toLowerCase(), options);
-    let busy = false, installed = new Map();
+    const schema = workSchema();
+    let busy = false, installed = new Map(), supportsWork = false;
     async function exchange(kind, body, signal) {
       link.active(signal);
       if (busy) throw Error('Wait for the current Mac request to finish.');
@@ -314,7 +353,7 @@
         link.close(message);
         throw Error(message);
       } finally {
-        if (!received && kind === 'chat') {
+        if (!received && (kind === 'chat' || kind === 'work')) {
           const stop = scope(null, 5000);
           void link.send(link.slot('stop/' + id), id, 'stop', null, stop.signal).catch(() => {}).finally(stop.close);
         }
@@ -324,30 +363,48 @@
     }
     return Object.freeze({
       close: () => link.close(),
+      get supportsWork() { return supportsWork && !link.signal.aborted; },
       async installed(signal) {
         const result = await exchange('list', null, signal);
         link.active(signal);
         if (result === null) throw Error('Check that Ollama is running with cloud access off on your Mac.');
-        installed = unpack(link.known, result);
+        const inventory = unpack(link.known, result, await workFingerprint(schema));
+        link.active(signal);
+        installed = inventory.matched; supportsWork = inventory.work;
         return [...installed.values()];
       },
-      async chat(model, { text, signal, onText, history, memory, contextLength, onContext, onSources } = {}) {
+      async chat(model, { text, signal, onText, history, memory, contextLength, onContext, onSources, system, format } = {}) {
         link.active(signal);
         if (!model || !installed.has(model.digest) || installed.get(model.digest).id !== model.id) throw Error('Choose a verified model installed on the linked Mac.');
         if (!validText(text)) throw Error('Enter a message of up to 16,384 UTF-8 bytes.');
-        const extended = history !== undefined || memory !== undefined || contextLength !== undefined || typeof onContext === 'function' || typeof onSources === 'function';
-        const request = extended ? requestBody(model.digest, text, history, memory, contextLength) :
+        let work = null;
+        if (format !== undefined || system !== undefined) {
+          if (format !== undefined && (!schema || format !== schema)) throw Error('Choose the built-in local Work response schema.');
+          if (system !== undefined && !validSystem(system)) throw Error('Work instructions must fit within 16,384 UTF-8 bytes.');
+          if (!supportsWork) throw Error('Refresh Studio on both devices and pair again to use local Work.');
+          work = { format: format === undefined ? synthesis : planner, system: system ?? '' };
+        }
+        const kind = work ? 'work' : 'chat';
+        const extended = Boolean(work) || history !== undefined || memory !== undefined || contextLength !== undefined || typeof onContext === 'function' || typeof onSources === 'function';
+        const request = extended ? requestBody(model.digest, text, history, memory, contextLength, work) :
           { body: { digest: model.digest, text }, omittedTurns: 0, trimmedMemory: false };
-        if (!fits('chat', request.body)) throw Error('This message is too large for the encrypted Mac link. Shorten it and try again.');
-        const result = await exchange('chat', request.body, signal);
+        if (!fits(kind, request.body)) throw Error('This message is too large for the encrypted Mac link. Shorten it and try again.');
+        const result = await exchange(kind, request.body, signal);
         link.active(signal);
         let answer = result;
         if (extended && result !== null) {
-          if (!exact(result, ['content', 'context', 'sources']) && !exact(result, ['content', 'context'])) invalid();
+          if (work) {
+            if (exact(result, ['format', 'error']) && result.format === work.format && result.error === 'context-fit') {
+              throw Error('This message does not fit the selected context window. Choose a larger context or shorten it.');
+            }
+            if (!exact(result, ['content', 'context', 'format']) || result.format !== work.format) invalid();
+          } else {
+            if (!exact(result, ['content', 'context', 'sources']) && !exact(result, ['content', 'context'])) invalid();
+            const sources = sourceInfo(result.sources);
+            if (Object.hasOwn(result, 'sources') && JSON.stringify(sources) !== JSON.stringify(result.sources)) invalid();
+            onSources?.(sources);
+          }
           answer = result.content;
-          const sources = sourceInfo(result.sources);
-          if (Object.hasOwn(result, 'sources') && JSON.stringify(sources) !== JSON.stringify(result.sources)) invalid();
-          onSources?.(sources);
           const context = contextInfo(result.context, request.body);
           if (result.context !== null && !context) invalid();
           if (context) onContext?.({ ...context, omittedTurns: context.omittedTurns + request.omittedTurns,
@@ -357,7 +414,7 @@
             nativeLimitVerified: false, budgetMethod: 'relay-byte-limit' });
         }
         if (typeof answer !== 'string' || !answer.trim()) throw Error('The linked Mac could not finish the reply. Check Ollama and the installed build.');
-        onText?.(answer);
+        if (work?.format !== planner) onText?.(answer);
         return answer;
       }
     });

@@ -1692,22 +1692,47 @@ test('preflight is visible immediately and Stop prevents a delayed preparation f
   release(); await settle(); assert.equal(calls(api, 'run_start').length, 0); assert.equal(h.$('stop').hidden, true);
 });
 
-test('live progress remains visible outside collapsed activity with real results and integration icons', async t => {
+test('one live line names the active tool and keeps receipts in expandable activity', async t => {
   const api = fixture(); api.mode = 'hold'; const h = await harness(t, api);
   h.doc.querySelector('[data-mode=work]').click(); await h.send('Read current orders.'); const run = api.runs[0];
   activityEvent(run, 'progress', { phase: 'model', message: 'Reviewing the results and planning the next step.', elapsed_ms: 15000 });
   activityEvent(run, 'tool_started', { step_id: id(97), name: 'list_orders', activity: 'read_records', app: 'supabase' });
   await paintActivity();
   const disclosure = h.$('run').querySelector('.st-activity-disclosure'), progress = () => h.$('run').querySelector('.st-progress-updates');
-  assert.equal(disclosure.open, false); assert.ok(progress()); assert.equal(progress().closest('details'), null);
+  assert.equal(disclosure.open, false); assert.ok(progress()); assert.equal(progress().closest('details'), disclosure);
+  const label = () => h.$('run').querySelector('.st-activity-toggle .st-activity-label').textContent;
+  assert.equal(label(), 'Checking orders in Supabase');
+  assert.equal(h.$('run').querySelectorAll('[aria-live]').length, 1);
+  assert.equal(h.$('run').querySelector('.st-activity').childElementCount, 1);
   assert.match(progress().textContent, /Checking orders in Supabase/); assert.match(progress().querySelector('img').src, /supabase\.svg$/);
   assert.match(h.$('run').querySelector('.st-activity-status img').src, /supabase\.svg$/);
   activityEvent(run, 'tool_result', { step_id: id(97), name: 'list_orders', content: JSON.stringify({ orders: [{ id: 'private-1' }, { id: 'private-2' }], pagination: { total: 7 } }) });
   activityEvent(run, 'progress', { phase: 'model', message: 'Reviewing the results and planning the next step.', elapsed_ms: 0 });
   await paintActivity();
+  assert.equal(label(), 'Thinking');
+  assert.equal(h.$('run').querySelector('.st-activity-status img'), null);
   assert.match(progress().textContent, /Retrieved two orders from seven matching orders/);
   assert.doesNotMatch(progress().textContent, /Reviewing the results|private-1|pagination|list_orders/);
   assert.equal(h.$('messages').querySelector('.is-assistant').hidden, true, 'The active task has one thinking indicator, not a duplicate blank reply.');
+});
+
+test('hosted chat switches from Thinking to Writing and shows saved duration with a disclosure', async t => {
+  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api);
+  await h.send('Review this plan.'); const run = api.runs[0]; await paintActivity();
+  const label = () => h.$('run').querySelector('.st-activity-label').textContent;
+  assert.equal(label(), 'Thinking');
+  api.delta(run, 'Here is the review.'); await paintActivity();
+  assert.equal(label(), 'Writing');
+  run.created_at = '2026-12-13T10:00:00Z'; run.finished_at = '2026-12-13T10:01:12Z';
+  api.finish(run); await paintActivity();
+  assert.equal(label(), 'Worked for 1m 12s');
+  const disclosure = h.$('run').querySelector('.st-activity-disclosure');
+  assert.equal(disclosure.open, false);
+  disclosure.querySelector('summary').click(); assert.equal(disclosure.open, true);
+  assert.match(disclosure.querySelector('.st-run-status').textContent, /Started .+ · Finished .+/);
+  h.$('new').click(); await settle(); h.doc.querySelector('[data-thread-id="' + run.thread_id + '"]').click(); await paintActivity();
+  assert.equal(label(), 'Worked for 1m 12s');
+  assert.equal(h.$('run').querySelector('.st-activity-disclosure').open, false);
 });
 
 test('quiet and legacy heartbeats keep the compact status without synthetic progress paragraphs', async t => {

@@ -37,6 +37,14 @@ async function setup(t, options = {}) {
   for (const file of groups.js) {
     w.eval(read(file));
     if (file === 'admin-studio-ollama.js') w.PureStudioOllama = {
+      ...w.PureStudioOllama,
+      chat: async (model,request) => {
+        requests.push({ model, request });
+        if (options.work) return options.work(request);
+        if (request.format) return JSON.stringify(request.system.includes('"result":91')
+          ? {action:'finish',arguments:'{}'} : {action:'calculate',arguments:'{"operation":"product","values":[7,13]}'});
+        const answer='Local Work result is 91.'; request.onText(answer); return answer;
+      },
       installed: async () => options.disconnected ? [] : [w.PureStudioLocalModels.find(row => row.id === selectedId)],
       answer: async (model, request) => {
         requests.push({ model, request });
@@ -207,23 +215,70 @@ test('a local inference error has a dismissible alert, restores focus and preser
   assert.ok(!f.api.calls.some(c => ['chat', 'run_start', 'local_save'].includes(c.action)));
 });
 
-test('Work never changes local Chat into a hosted task or sends a local draft to hosted inference', async t => {
+test('Work keeps the local model, draft, thread, tools and saved preference through mode changes', async t => {
   const f = await setup(t); await f.chooseLocal();
-  const draft = 'Compare these local records.';
+  const draft = 'Calculate the product of 7 and 13.';
   f.el('input').value = draft; f.el('input').dispatchEvent(new f.w.Event('input'));
-  const work = f.el('mode').querySelector('[data-mode=work]');
+  const work = f.el('mode').querySelector('[data-mode=work]'), chat = f.el('mode').querySelector('[data-mode=chat]');
   work.click(); await settle();
-  assert.equal(work.getAttribute('aria-pressed'), 'false');
-  assert.equal(f.el('mode').querySelector('[data-mode=chat]').getAttribute('aria-pressed'), 'true');
+  assert.equal(work.getAttribute('aria-pressed'), 'true');
+  assert.equal(chat.getAttribute('aria-pressed'), 'false');
   assert.equal(f.el('input').value, draft);
-  assert.match(f.el('notice').textContent, /Local models support Chat/);
-  f.el('notice').querySelector('button[aria-label="Dismiss notification"]').click();
+  assert.equal(f.el('add-open').disabled,false);
+  assert.doesNotMatch(f.el('notice').textContent, /Local models support Chat/);
   f.el('composer').dispatchEvent(new f.w.Event('submit', { bubbles: true, cancelable: true })); await settle();
-  assert.equal(f.requests.length, 1);
-  assert.equal(f.requests[0].request.text, draft);
-  assert.equal(f.requests[0].model.id, selectedId);
+  assert.equal(f.requests.length, 3);
+  assert.ok(f.requests.every(r => r.model.id === selectedId && r.request.text === draft));
+  assert.match(f.requests[2].request.system, /"result":91/);
+  assert.match(f.el('messages').textContent, /Local Work result is 91/);
+  assert.doesNotMatch(f.el('messages').textContent, /"action"/);
+  assert.equal(f.api.calls.filter(c=>c.action==='local_work').length,1);
+  assert.deepEqual(f.api.calls.find(c=>c.action==='local_save').body.tools,['calculate']);
   assert.equal(f.api.threads[0].model, 'local/' + selectedId);
+  const key = 'pure-studio-main-local-v1:ownerfixture', preference = f.w.localStorage.getItem(key);
+  assert.equal(JSON.parse(preference).mode,'work');
+  const reopened = await setup(t,{api:f.api,preferences:{[key]:preference}});
+  assert.equal(reopened.el('mode').querySelector('[data-mode=work]').getAttribute('aria-pressed'),'true');
+  assert.match(reopened.el('messages').textContent, /Local Work result is 91/);
+  const activity = reopened.el('messages').querySelector('.st-local-activity[data-state=completed]');
+  assert.match(activity.querySelector('.st-activity-label').textContent,/^Worked for [0-9]+s$/);
+  assert.equal(activity.open,false);
+  activity.querySelector('summary').click();
+  assert.equal(activity.open,true);
+  assert.equal(activity.querySelector('li').textContent,'Calculator');
+  chat.click(); await settle();
+  assert.equal(f.el('add-open').disabled,true);
+  await f.send('Follow up');
+  assert.equal(f.requests[3].request.history[1].content,'Local Work result is 91.');
+  assert.equal(f.api.threads.length,1);
   assert.ok(!f.api.calls.some(c => ['chat', 'run_start', 'run_steer', 'voice_speech'].includes(c.action)));
+});
+
+test('local selection while already in Work preserves Work, Stop aborts planning and restores the draft', async t => {
+  const f = await setup(t, { work: r => new Promise((_,reject) => {
+    r.signal.addEventListener('abort',()=>reject(new Error('aborted')),{once:true});
+  }) });
+  const work = f.el('mode').querySelector('[data-mode=work]');
+  work.click(); await f.chooseLocal();
+  assert.equal(work.getAttribute('aria-pressed'),'true');
+  await f.send('List the inventory.');
+  assert.equal(f.el('stop').hidden,false);
+  assert.equal(work.disabled,true);
+  f.el('stop').click(); await settle();
+  assert.equal(f.requests[0].request.signal.aborted,true);
+  assert.equal(f.el('input').value,'List the inventory.');
+  assert.equal(work.disabled,false);
+  assert.equal(f.el('stop').hidden,true);
+  assert.ok(!f.api.calls.some(c=>['local_work','run_start','chat','local_save'].includes(c.action)));
+});
+
+test('local Work handles an unavailable model without any hosted request or losing draft', async t => {
+  const f = await setup(t, { work: async () => {throw Error('Cannot reach this Mac.');} });
+  await f.chooseLocal(); f.el('mode').querySelector('[data-mode=work]').click();
+  await f.send('Check open orders');
+  assert.match(f.el('notice').textContent,/Cannot reach this Mac/);
+  assert.equal(f.el('input').value,'Check open orders');
+  assert.ok(!f.api.calls.some(c=>['local_work','run_start','chat','local_save'].includes(c.action)));
 });
 
 test('Temporary chat set before local selection skips recall and saving and forgets the temporary transcript on New chat', async t => {
@@ -294,4 +349,29 @@ test('a rejected hosted thread save keeps the original local transcript, draft a
   assert.equal(f.requests[1].request.history.length, 2);
   assert.equal(api.threads.length, 1); assert.equal(api.threads[0].model, 'local/' + selectedId);
   assert.ok(!api.calls.some(c => ['chat', 'run_start'].includes(c.action)));
+});
+
+test('one inline local Work status measures elapsed time, reports real events and persists without exposing planner output', async t => {
+  let release, now = 5000;
+  const f = await setup(t, {work: async r => {
+    if (r.format) {
+      await new Promise(done => {release=done;});
+      return JSON.stringify({action:'finish',arguments:'{}'});
+    }
+    now += 72000; r.onText('Complete');
+    return 'Complete';
+  }});
+  Object.defineProperty(f.w.performance,'now',{value:()=>now});
+  await f.chooseLocal(); f.el('mode').querySelector('[data-mode=work]').click();
+  await f.send('Make a plan');
+  const find = () => f.el('messages').querySelector('.st-local-activity');
+  assert.equal(find().dataset.state,'running');
+  assert.equal(find().querySelector('.st-activity-label').textContent,'Thinking');
+  assert.equal(f.d.querySelector('.st-local-main-mount .st-local-status').textContent,'');
+  release(); await settle();
+  assert.equal(find().dataset.state,'completed');
+  assert.equal(find().querySelector('.st-activity-label').textContent,'Worked for 1m 12s');
+  assert.equal(f.api.calls.find(c=>c.action==='local_save').body.elapsed_ms,72000);
+  assert.doesNotMatch(f.el('messages').textContent, /arguments|finish"/);
+  assert.equal(f.d.querySelectorAll('.st-local-activity').length,1);
 });
