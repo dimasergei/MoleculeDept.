@@ -9,7 +9,7 @@ test('the complete plugin catalogue distinguishes native adapters, remote endpoi
   assert.equal(entries.length, 175);
   assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
   assert.equal(new Set(entries.map(entry => entry.category)).size, 14);
-  assert.equal(counts.native, 10);
+  assert.equal(counts.native, 12);
   assert.equal(counts.total, counts.native + counts.remote_mcp + counts.custom_mcp + counts.provider_support);
   for (const entry of entries) {
     assert.equal(new URL(entry.guide).protocol, 'https:');
@@ -27,6 +27,17 @@ test('the complete plugin catalogue distinguishes native adapters, remote endpoi
     if (entry.setup_kind === 'provider_support' || entry.setup_kind === 'custom_mcp') assert.equal(entry.endpoint, null);
   }
   const byId = Object.fromEntries(entries.map(entry => [entry.id, entry]));
+  assert.equal(byId.openhands.setup_kind, 'native');
+  assert.equal(byId.openhands.endpoint, 'https://app.all-hands.dev/api/v1');
+  assert.deepEqual(byId.openhands.available_actions.map(action => action.name), ['list_conversations', 'get_conversation', 'get_start_task_status']);
+  assert.equal(byId.openhands.documented_cost, 'free');
+  assert.equal(byId.inngest.setup_kind, 'native');
+  assert.equal(byId.inngest.endpoint, 'https://api.inngest.com/v2');
+  assert.deepEqual(byId.inngest.available_actions.map(action => action.name), ['get_account', 'list_apps', 'list_runs', 'list_functions']);
+  assert.equal(byId['holo-ai'].setup_kind, 'provider_support');
+  assert.match(byId['holo-ai'].setup_notes, /No public API or MCP specification was found/i);
+  assert.equal(byId['ripdrip-dm'].setup_kind, 'provider_support');
+  assert.match(byId['ripdrip-dm'].setup_notes, /does not document an outbound RipDrip API for Studio/i);
   for (const id of ['chit-chats', 'stallion-express', 'openhands', 'stagehand', 'trigger-dev', 'langfuse', 'letta', 'e2b', 'litellm', 'braintrust', 'modal', 'cognee', 'inngest', 'arize-phoenix', 'mem0', 'portkey', 'daytona', 'fireworks-ai', 'groq', 'cerebras', 'mastra', 'babylovegrowth', 'holo-ai', 'ripdrip-dm']) {
     assert.ok(byId[id], id);
   }

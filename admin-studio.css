@@ -664,8 +664,10 @@ body.st-body #st-composer.is-expanded>.st-composer-actions { grid-column:2 / -1;
   .st-composer-meta { min-height:26px; }
 }
 @media (max-width:360px) {
-  body.st-body #st-composer .st-model-button { max-width:82px; }
-  body.st-body #st-composer #st-voice-open { display:none; }
+  body.st-body #st-composer .st-model-button { max-width:64px; min-width:0; padding-inline:4px; gap:3px; }
+  body.st-body #st-composer #st-model-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  body.st-body #st-composer>.st-composer-actions { gap:1px; }
+  body.st-body #st-composer #st-voice-open { width:28px; min-width:28px; padding-inline:4px; }
 }
 
 /* Service marks are local vetted assets; unknown connections use a neutral link. */

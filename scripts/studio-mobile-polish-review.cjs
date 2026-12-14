@@ -155,6 +155,14 @@ async function review(browser, width, frames) {
         modelNamed: !!document.getElementById('st-model-open').getAttribute('aria-label'),
         noGlobalMenu: !document.getElementById('st-thread-options') };
     });
+    if (!layout.ordered) {
+      const coords = await page.evaluate(() => Object.fromEntries(['add-open','input','model-open','voice-open','voice-conversation'].map(id => {
+        const element = document.getElementById('st-' + id), r = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return [id, { left:r.left, right:r.right, top:r.top, bottom:r.bottom, width:r.width, height:r.height, display:style.display, order:style.order, gridRow:style.gridRowStart, parent:element.parentElement?.className || null }];
+      })));
+      console.error('STUDIO_COMPOSER_ORDER_DIAGNOSTIC:' + JSON.stringify({width, layout, coords}));
+    }
     assert.deepEqual(layout, { singleRow:true, compact:true, ordered:true, modelNamed:true, noGlobalMenu:true });
     const height = async () => page.locator('#st-composer').evaluate(el => el.getBoundingClientRect().height);
     const empty = await height();

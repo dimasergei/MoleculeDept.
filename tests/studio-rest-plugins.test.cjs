@@ -13,6 +13,8 @@ const openRouter = { endpoint: 'https://openrouter.ai/api/v1/key', access_token 
 const babyLoveGrowth = { endpoint: 'https://api.babylovegrowth.ai/api/integrations/v1/articles', access_token };
 const manyChat = { endpoint: 'https://api.manychat.com/fb/page/getInfo', access_token };
 const printful = { endpoint: 'https://api.printful.com/stores', access_token };
+const openHands = { endpoint: 'https://app.all-hands.dev/api/v1', access_token };
+const inngest = { endpoint: 'https://api.inngest.com/v2', access_token };
 
 function transport(data, { status = 200, text = JSON.stringify(data) } = {}) {
   const calls = [];
@@ -27,7 +29,7 @@ function transport(data, { status = 200, text = JSON.stringify(data) } = {}) {
 }
 
 test('fixed API plugins expose only static read-only tools and bind bearer keys to exact endpoints', async () => {
-  for (const config of [groq, cerebras, braintrust, fireworks, openRouter, babyLoveGrowth, manyChat, printful]) {
+  for (const config of [groq, cerebras, braintrust, fireworks, openRouter, babyLoveGrowth, manyChat, printful, openHands, inngest]) {
     const descriptor = plugins.byEndpoint(config.endpoint);
     assert.equal(descriptor.auth_type, 'bearer');
     assert.equal(descriptor.cost_kind, 'free');
@@ -133,6 +135,111 @@ test('ManyChat reads page metadata and lists automations through documented GET 
   assert.deepEqual(flows.calls, ['https://api.manychat.com/fb/page/getFlows']);
   assert.equal(result.structuredContent.total_automations_returned_by_provider, 1);
   await assert.rejects(plugins.callTool(manyChat, 'send_flow', {}, { request: assert.fail }), { code: 'TOOL_NOT_ALLOWED' });
+});
+
+test('Inngest lists recent function runs without invoking, cancelling or replaying workflows', async () => {
+  const runs = transport({ data: [{ id: '01KTCTWT8XDEGWDMVX3Q9M69ND', status: 'COMPLETED', queuedAt: '2026-12-14T00:00:00Z',
+    durationMs: '124', isDeferred: false, app: { id: 'pure-app', name: 'PURE' },
+    function: { id: 'send-email', name: 'Send email', slug: 'send-email' }, output: { secret: access_token } }],
+    page: { cursor: 'next-run', hasMore: true, limit: 1 } });
+  const discovered = await plugins.test(inngest, transport({ data: { id: 'acct-1', name: 'PURE' } }).deps);
+  assert.ok(discovered.tools.some(tool => tool.name === 'list_runs' && tool.read_only && !tool.destructive));
+  const result = await plugins.callTool(inngest, 'list_runs', { limit: 1, order: 'DESC', time_field: 'queuedAt' }, runs.deps);
+  assert.deepEqual(runs.calls, [inngest.endpoint + '/runs?limit=1&timeField=queuedAt&order=DESC']);
+  assert.deepEqual(result.structuredContent.runs, [{ id: '01KTCTWT8XDEGWDMVX3Q9M69ND', status: 'COMPLETED',
+    queuedAt: '2026-12-14T00:00:00Z', durationMs: '124', isDeferred: false,
+    app: { id: 'pure-app', name: 'PURE' }, function: { id: 'send-email', name: 'Send email', slug: 'send-email' } }]);
+  assert.deepEqual(result.structuredContent.page, { cursor: 'next-run', hasMore: true, limit: 1 });
+  await assert.rejects(plugins.callTool(inngest, 'cancel_run', {}, { request: assert.fail }), { code: 'TOOL_NOT_ALLOWED' });
+  assert.doesNotMatch(JSON.stringify(result), /secret|sample-provider-key/);
+});
+
+test('Inngest exposes documented read-only v2 account, app and function metadata', async () => {
+  const listed = transport({ data: { id: 'acct-1', name: 'PURE', email: 'owner@example.test' } });
+  const descriptor = plugins.byEndpoint(inngest.endpoint);
+  assert.equal(descriptor.id, 'inngest');
+  assert.equal(descriptor.cost_kind, 'free');
+  assert.equal(descriptor.allow_writes, false);
+  const discovered = await plugins.test(inngest, listed.deps);
+  assert.deepEqual(discovered.tools.map(tool => tool.name), ['get_account', 'list_apps', 'list_runs', 'list_functions']);
+  assert.ok(discovered.tools.every(tool => tool.read_only && !tool.destructive && tool.idempotent));
+  const appList = transport({ data: [{ id: 'app-1', name: 'PURE production', isArchived: false, method: 'SERVE', functionCount: 2 }],
+    page: { cursor: null, hasMore: false, limit: 20 } });
+  const apps = await plugins.callTool(inngest, 'list_apps', { limit: 20 }, appList.deps);
+  assert.deepEqual(appList.calls, [inngest.endpoint + '/apps?limit=20']);
+  assert.deepEqual(apps.structuredContent.apps, [{ id: 'app-1', name: 'PURE production', isArchived: false, method: 'SERVE', functionCount: 2 }]);
+  const functions = transport({ data: [{ id: 'send-email', name: 'Send email', slug: 'send-email', isArchived: false, isPaused: false,
+    triggers: [{ type: 'EVENT', value: 'user.created' }] }], page: { cursor: null, hasMore: false, limit: 20 } });
+  const result = await plugins.callTool(inngest, 'list_functions', { app_id: 'app-1' }, functions.deps);
+  assert.deepEqual(functions.calls, [inngest.endpoint + '/apps/app-1/functions?limit=20']);
+  assert.deepEqual(result.structuredContent.functions, [{ id: 'send-email', name: 'Send email', slug: 'send-email', isArchived: false,
+    isPaused: false }]);
+  const account = transport({ data: { id: 'acct-1', name: 'PURE', email: 'owner@example.test' } });
+  const identity = await plugins.callTool(inngest, 'get_account', {}, account.deps);
+  assert.deepEqual(account.calls, [inngest.endpoint + '/account']);
+  assert.deepEqual(identity.structuredContent.account, { id: 'acct-1', name: 'PURE', email: 'owner@example.test' });
+  await assert.rejects(plugins.callTool(inngest, 'send_event', {}, { request: assert.fail }), { code: 'TOOL_NOT_ALLOWED' });
+  await assert.rejects(plugins.callTool(inngest, 'list_functions', { app_id: '../bad' }, { request: assert.fail }), { code: 'INVALID_TOOL_ARGUMENTS' });
+});
+
+test('OpenHands exposes documented read-only Cloud conversation and startup-status operations', async () => {
+  const conversationId = '660e8400-e29b-41d4-a716-446655440001';
+  const taskId = '550e8400-e29b-41d4-a716-446655440000';
+  const listed = transport({
+    items: [{ id: conversationId, title: 'Review repository', sandbox_status: 'RUNNING', execution_status: 'running',
+      selected_repository: 'owner/repo', session_api_key: access_token, private_notes: 'do not expose' }],
+    next_page_id: 'page-2'
+  });
+  const descriptor = plugins.byEndpoint(openHands.endpoint);
+  assert.equal(descriptor.id, 'openhands');
+  assert.equal(descriptor.cost_kind, 'free');
+  assert.equal(descriptor.allow_writes, false);
+  const discovered = await plugins.test(openHands, listed.deps);
+  assert.deepEqual(discovered.tools.map(tool => tool.name), ['list_conversations', 'get_conversation', 'get_start_task_status']);
+  assert.ok(discovered.tools.every(tool => tool.read_only && !tool.destructive && tool.idempotent));
+  const result = await plugins.callTool(openHands, 'list_conversations', { limit: 1, page_id: 'page-2' }, listed.deps);
+  assert.deepEqual(listed.calls, [
+    openHands.endpoint + '/app-conversations/search?limit=1',
+    openHands.endpoint + '/app-conversations/search?limit=1&page_id=page-2'
+  ]);
+  assert.deepEqual(result.structuredContent, {
+    conversations: [{ id: conversationId, title: 'Review repository', sandbox_status: 'RUNNING',
+      execution_status: 'running', selected_repository: 'owner/repo' }],
+    next_page_id: 'page-2'
+  });
+  assert.doesNotMatch(JSON.stringify(result), /session_api_key|private_notes|sample-provider-key/);
+
+  const conversation = transport([{ id: conversationId, title: 'Review repository', sandbox_status: 'RUNNING',
+    execution_status: 'finished', selected_repository: 'owner/repo', session_api_key: access_token }]);
+  const detail = await plugins.callTool(openHands, 'get_conversation', { conversation_id: conversationId }, conversation.deps);
+  assert.deepEqual(conversation.calls, [openHands.endpoint + '/app-conversations?ids=' + conversationId]);
+  assert.deepEqual(detail.structuredContent.conversation, { id: conversationId, title: 'Review repository',
+    sandbox_status: 'RUNNING', execution_status: 'finished', selected_repository: 'owner/repo' });
+
+  const startup = transport([{ id: taskId, status: 'READY', app_conversation_id: conversationId, created_at: '2026-12-14T00:00:00Z',
+    session_api_key: access_token }]);
+  const status = await plugins.callTool(openHands, 'get_start_task_status', { task_id: taskId }, startup.deps);
+  assert.deepEqual(startup.calls, [openHands.endpoint + '/app-conversations/start-tasks?ids=' + taskId]);
+  assert.deepEqual(status.structuredContent.task, { id: taskId, status: 'READY',
+    app_conversation_id: conversationId, created_at: '2026-12-14T00:00:00Z' });
+
+  await assert.rejects(plugins.callTool(openHands, 'start_conversation', {}, { request: assert.fail }), { code: 'TOOL_NOT_ALLOWED' });
+  await assert.rejects(plugins.callTool(openHands, 'get_conversation', { conversation_id: '../private' }, { request: assert.fail }),
+    { code: 'INVALID_TOOL_ARGUMENTS' });
+  await assert.rejects(plugins.callTool(openHands, 'get_start_task_status', { task_id: 'not-a-uuid' }, { request: assert.fail }),
+    { code: 'INVALID_TOOL_ARGUMENTS' });
+});
+
+test('OpenHands sanitizes missing records and provider authorization failures', async () => {
+  const conversationId = '660e8400-e29b-41d4-a716-446655440001';
+  await assert.rejects(plugins.callTool(openHands, 'get_conversation', { conversation_id: conversationId },
+    transport([]).deps), { code: 'PLUGIN_RECORD_NOT_FOUND' });
+  for (const [status, code] of [[401, 'CONNECTION_AUTH_REQUIRED'], [403, 'CONNECTION_AUTH_REQUIRED'], [429, 'PLUGIN_RATE_LIMITED']]) {
+    const blocked = transport(null, { status, text: access_token });
+    await assert.rejects(plugins.test(openHands, blocked.deps), error => error.code === code && !error.message.includes(access_token));
+    assert.equal(blocked.calls.length, 1);
+  }
+  await assert.rejects(plugins.test(openHands, transport({ items: 'invalid' }).deps), { code: 'PLUGIN_INVALID_RESPONSE' });
 });
 
 test('Printful tests the token with store metadata and uses the validated store ID request header', async () => {

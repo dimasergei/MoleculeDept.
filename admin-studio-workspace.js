@@ -300,7 +300,7 @@
             event.preventDefault(); if (!form.reportValidity()) return;
             const policy = permissions(); if (!policy) return;
             const endpoint = clientId ? `https://chitchats.com/api/v1/clients/${clientId.value}/` : plugin.endpoint;
-            const payload = { id:item.id || null, version:item.version || null, name:name.value.trim(), endpoint, auth_type:'bearer', cost_kind:'free', allow_writes:false, ...policy };
+            const payload = { id:item.id || null, version:item.version || null, name:name.value.trim(), endpoint, auth_type:'bearer', cost_kind:plugin.cost_kind || 'free', allow_writes:false, ...policy };
             if (token.value) payload.bearer_token = token.value;
             token.value = '';
             const result = await perform('connection_save',payload);
@@ -345,7 +345,9 @@
           };
         }
         function edit(item = null) {
-          const plugin = modules.plugins.catalog.find(plugin => plugin.native_provider && plugin.native_provider === (item?.provider_id || item?.native_provider));
+          const plugin = modules.plugins.catalog.find(plugin => plugin.native_provider && plugin.native_provider === (item?.provider_id || item?.native_provider)) ||
+            (item?.name === 'Inngest' && item?.state === 'needs_authorization'
+              ? modules.plugins.catalog.find(plugin => plugin.id === 'inngest' && plugin.native_provider === 'inngest') : null);
           if (plugin) return editNative(item,plugin);
           const form = node('form', 'st-form'), heading = node('h3', 'st-service-identity'), title = node('span', null, item?.id ? 'Edit connection' : 'Connect an MCP server'); body.replaceChildren(heading, form);
           if (item?.guide) {
