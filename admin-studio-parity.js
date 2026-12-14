@@ -9,7 +9,7 @@
   const THREAD_URL = id => '/api/customer-config?studio=thread&id=' + encodeURIComponent(id);
   const API_URL = action => '/api/customer-config?studio=' + action;
   const groupStateKey = 'pure-studio-chat-groups-v1';
-  const routineNotice = /^(?:Conversation updated\.?|Conversation renamed\.?|Conversation moved\.?|Pinned\.?|Unpinned\.?|Archived\.?|Unarchived\.?|Conversation deleted\.?|Local model selected\.?)$/i;
+  const routineNotice = /^(?:Conversation updated|Conversation renamed|Conversation moved|Pinned|Unpinned|Archived(?:\. Search by title to reopen or unarchive)?|Unarchived|Conversation deleted|Local model selected)\.?$/i;
 
   let groupState = { pinned: true, recent: true };
   let syncing = false;
@@ -220,8 +220,7 @@
         (summary.pinned ? pinned : recent).push(shell);
       }
       container.replaceChildren();
-      if (pinned.length) container.append(group('pinned', 'Pinned', pinned));
-      container.append(group('recent', 'Recents', recent));
+      container.append(group('pinned', 'Pinned', pinned), group('recent', 'Recents', recent));
     } catch {
       // Keep the native flat list if the summaries endpoint is unavailable.
     } finally { syncing = false; }
