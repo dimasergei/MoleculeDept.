@@ -225,7 +225,7 @@ body.st-body #st-workspace-panel :is(.st-button,.st-text-button) { font-size:13p
   body.st-body .st-row-controls { opacity:1; pointer-events:auto; }
 }
 @media (max-width:600px) {
-  body.st-body #st-composer { grid-template-columns:38px minmax(0,1fr) auto !important; padding:5px 6px !important; }
+  body.st-body #st-composer { grid-template-columns:44px minmax(0,1fr) auto !important; padding:5px 6px !important; }
   body.st-body #st-composer:not(.is-expanded):not(:has(.st-attachments:not([hidden]))) > textarea#st-input {
     min-height:40px !important; height:40px !important; max-height:40px !important; padding-inline:3px !important;
   }

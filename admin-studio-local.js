@@ -24,7 +24,7 @@
     if (m?.installedOnly === true) {
       return typeof m.id === 'string' && m.id.length <= 200 &&
         /^[a-z0-9][a-z0-9_.\/-]*:[a-z0-9][a-z0-9_.-]*$/i.test(m.id) &&
-        !/\.\.|\/\//.test(m.id) && typeof m.name === 'string' && !!m.name.trim() &&
+        !/\s|\.\.|\/\//.test(m.id) && !/:(?:cloud|remote)$/i.test(m.id) && typeof m.name === 'string' && !!m.name.trim() &&
         typeof m.digest === 'string' && /^[a-f0-9]{64}$/.test(m.digest) &&
         Number.isSafeInteger(m.bytes) && m.bytes > 0;
     }
@@ -37,9 +37,9 @@
         : 'https://ollama.com/' + (m.id.includes('/') ? '' : 'library/') + m.id) &&
       typeof m.digest === 'string' && /^[a-f0-9]{64}$/.test(m.digest) && Number.isSafeInteger(m.bytes) && m.bytes > 0;
   }
-  function asInstalledModel(model) {
+  function asInstalledModel(model, catalog = window.PureStudioLocalModels || []) {
     if (!model || typeof model.id !== 'string') return null;
-    const known = (window.PureStudioLocalModels || []).find(row =>
+    const known = catalog.find(row =>
       row.id.toLowerCase() === model.id.toLowerCase() &&
       row.digest === model.digest && row.bytes === model.bytes);
     if (known && valid(known)) return { ...known };
@@ -243,11 +243,12 @@
     const entry = m => installed?.get(m.id.toLowerCase());
     const ready = m => entry(m)?.digest === m.digest;
     function refreshRows() {
-      const present = installed ? [...installed.values()].map(asInstalledModel).filter(Boolean) : [];
+      const present = installed ? [...installed.values()].map(model => asInstalledModel(model, catalogRows)).filter(Boolean) : [];
       const presentVersions = new Set(present.map(m => m.id.toLowerCase() + ':' + m.digest));
       rows = [...present, ...catalogRows.filter(m => !presentVersions.has(m.id.toLowerCase() + ':' + m.digest))];
       const activeId = selected?.id || initialModelId;
-      if (activeId) selected = rows.find(m => m.id.toLowerCase() === activeId.toLowerCase() && ready(m)) ||
+      if (activeId) selected = rows.find(m => m.id.toLowerCase() === activeId.toLowerCase() && m.digest === selected?.digest) ||
+        rows.find(m => m.id.toLowerCase() === activeId.toLowerCase() && ready(m)) ||
         rows.find(m => m.id.toLowerCase() === activeId.toLowerCase()) || null;
     }
     const cancel = () => { const current = pending; pending = null; current?.abort(); };
@@ -502,6 +503,7 @@
             selected = m; notice.textContent = ''; display(); returnButton.focus();
           }, 'st-model-option');
           option.dataset.build = m.id;
+          option.dataset.digest = m.digest;
           const heading = node('span', 'st-local-line');
           heading.append(node('strong', '', m.name), node('span', 'st-local-size', size(entry(m)?.bytes || m.bytes)));
           const label = [purpose(m), m.installedOnly ? 'Your installed model' : m.standard ? 'Standard' : 'Modified', ready(m) ? 'Model ready' :

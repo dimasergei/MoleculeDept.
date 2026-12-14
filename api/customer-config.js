@@ -13,6 +13,7 @@ module.exports=async(req,res)=>{
  if(url.searchParams.has('places'))return require('../lib/checkout-places').handle(req,res,url.searchParams.get('places'));
  if(url.searchParams.has('display_locale'))return require('../lib/display-locale').handle(req,res,url.searchParams);
  if(url.searchParams.has('admin_auth'))return require('../lib/admin-auth').handle(req,res);
+ if(url.searchParams.has('studio_admin_mcp'))return require('../lib/studio-admin-mcp').handle(req,res,url.searchParams);
  if(url.searchParams.has('studio'))return require('../lib/admin-studio').handle(req,res,url.searchParams);
  if(url.searchParams.has('inventory'))return require('../lib/standalone-inventory').handle(req,res);
  if(url.searchParams.has('research_builder'))return require('../lib/research-builder-handler')(req,res);
