@@ -2071,7 +2071,7 @@ test('plugin filters use real account states and adding visible plugins does not
   assert.equal(calls(api,'connection_authorize').length,0);
 });
 
-test('OpenHands native setup preserves its unknown cost classification and remains read-only', async t => {
+test('OpenHands native setup marks metadata-only API calls free and remains read-only', async t => {
   const h = await harness(t); await h.panel('Plugins'); h.click('Browse plugins');
   const dir = h.doc.querySelector('.st-plugin-directory'), search = dir.querySelector('[aria-label="Search plugins"]');
   search.value = 'OpenHands'; search.dispatchEvent(new h.window.Event('input'));
@@ -2086,7 +2086,7 @@ test('OpenHands native setup preserves its unknown cost classification and remai
   const payload = calls(h.api, 'connection_save').at(-1).body;
   assert.equal(payload.endpoint, 'https://app.all-hands.dev/api/v1');
   assert.equal(payload.auth_type, 'bearer');
-  assert.equal(payload.cost_kind, 'unknown');
+  assert.equal(payload.cost_kind, 'free');
   assert.equal(payload.allow_writes, false);
   assert.equal(payload.bearer_token, 'fixture-openhands-token');
   assert.equal(calls(h.api, 'connection_authorize').length, 0);
