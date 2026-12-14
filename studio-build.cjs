@@ -14,6 +14,7 @@ async function build({root=process.cwd(),out=path.join(root,'public-build')}={})
   }
   const bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE',compressionOptions:{level:9},platform:'UNIX'});
   await fs.mkdir(path.join(out,'downloads'),{recursive:true});
+  await packageMacSetup(root, out);
   await fs.writeFile(path.join(out,'downloads','pure-studio-companion.zip'),bytes);
   await fs.writeFile(path.join(out,'downloads','pure-studio-companion-manifest.json'),JSON.stringify({...manifest,archive_sha256:createHash('sha256').update(bytes).digest('hex')},null,2)+'\n');
   const ext=new JSZip(); for(const name of ['manifest.json','controls.html','controls.js','worker.js'])ext.file(name,await fs.readFile(path.join(root,'chrome-extension',name)),{date,createFolders:false});
@@ -41,4 +42,13 @@ async function build({root=process.cwd(),out=path.join(root,'public-build')}={})
   return {bytes:bytes.length,files:files.length,ios:{bytes:iosBytes.length,files:Object.keys(iosManifest.files).length,sha256:iosHash}};
 }
 if(require.main===module)build().then(result=>process.stdout.write('Studio companion packaged: '+result.files+' files, '+result.bytes+' bytes. PURE iOS packaged: '+result.ios.files+' files, '+result.ios.bytes+' bytes.\n')).catch(error=>{process.stderr.write(error.message+'\n');process.exitCode=1;});
-module.exports={build};
+async function packageMacSetup(root, out) {
+  const zip = new JSZip();
+  for (const name of ['PURE-Studio-Setup.command', 'PURE-Studio-Remove.command']) {
+    const content = await fs.readFile(path.join(root, 'downloads', name));
+    zip.file(name, content, { date: new Date('2026-12-13T00:00:00Z'), unixPermissions: 0o100755 });
+  }
+  const bytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', platform: 'UNIX' });
+  await fs.writeFile(path.join(out, 'downloads', 'pure-studio-mac.zip'), bytes);
+}
+module.exports={build,packageMacSetup};

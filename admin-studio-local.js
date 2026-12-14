@@ -9,7 +9,9 @@
   const host = 'OLLAMA_HOST=127.0.0.1:11435';
   const serve = 'OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS=https://getpurelabs.com ' + host + ' ollama serve';
   const size = bytes => bytes < 1e9 ? Math.ceil(bytes / 1e6) + ' MB' : (bytes / 1e9).toFixed(2) + ' GB';
-  const suggested = m => /qwen3\.5-abliterated:4b$/i.test(m.id) || m.id === 'qwen3:4b-instruct';
+  const preferred = 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b';
+  const mIsPick = m => m?.id === preferred;
+  const suggested = m => m.id === preferred || /qwen3\.5-abliterated:4b$/i.test(m.id) || m.id === 'qwen3:4b-instruct';
   function valid(m) {
     // A model ID is also copied into a Terminal command. Allow only literal,
     // explicitly tagged local names and the corresponding registry page.
@@ -48,17 +50,27 @@
     return block;
   }
 
-  function open({ content, models, back, api }) {
+  function open({ content, models, back, api, autoConnect = false }) {
     const phone = isPhone(), bridge = window.PureStudioMacLink;
     const service = phone ? null : window.PureStudioOllama;
     const canPair = Boolean(bridge && api && window.crypto?.subtle);
     const rows = models.filter(valid).map(m => ({ ...m }));
+    const pick = rows.find(m => m.id === preferred);
+    const webEnabled = !phone && typeof api === 'function' && typeof service?.answer === 'function';
     const root = node('section', 'st-local');
     const top = node('div', 'st-local-line'), page = node('div', 'st-local-page');
     const notice = node('p', 'st-local-status');
     notice.setAttribute('role', 'status');
     let disposed = false, selected = null, installed = null, pending = null, query = '', order = 'suggested';
     let pairing = false, linkSession = null;
+    let setupTimer, waitingUntil = 0;
+    function stopWaiting() { clearTimeout(setupTimer); waitingUntil = 0; }
+    function resumeSetup() {
+      if (disposed || installed || Date.now() >= waitingUntil) return;
+      clearTimeout(setupTimer);
+      if (!pending && document.visibilityState !== 'hidden') void check();
+      else setupTimer = setTimeout(resumeSetup, 4000);
+    }
     const ready = m => installed?.get(m.id.toLowerCase()) === m.digest;
     const cancel = () => { const current = pending; pending = null; current?.abort(); };
     function disconnect() {
@@ -76,16 +88,18 @@
     }
     const hide = () => { if (pairing || linkSession) endLink('Mac connection closed.'); };
     const close = () => {
-      disposed = true; disconnect(); root.remove();
+      disposed = true; stopWaiting(); disconnect(); root.remove();
+      window.removeEventListener('focus', resumeSetup);
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('pure-studio-background', hide);
     };
     window.addEventListener('pagehide', hide);
+    window.addEventListener('focus', resumeSetup);
     window.addEventListener('pure-studio-background', hide);
     const returnButton = button('‹ Free', () => {
       if (pairing) { disconnect(); notice.textContent = ''; display(); }
       else if (selected && !phone && linkSession) endLink('Sharing stopped.');
-      else if (selected) { cancel(); selected = null; notice.textContent = ''; display(); }
+      else if (selected) { stopWaiting(); cancel(); selected = null; notice.textContent = ''; display(); }
       else { close(); back(); }
     }, 'st-text-button');
     const connect = button('', () => {
@@ -105,21 +119,30 @@
       if (disposed || pending || (phone && !linkSession)) return;
       const controller = pending = new AbortController();
       connect.disabled = true; share.disabled = true;
-      notice.textContent = phone ? 'Checking your Mac…' : 'Checking Ollama on this Mac…';
+      notice.textContent = phone ? 'Checking your Mac…' : waitingUntil ? 'Waiting for Mac setup…' : 'Checking Ollama on this Mac…';
       try {
         const local = await (phone ? linkSession : service).installed(controller.signal);
         if (controller !== pending) return;
         installed = new Map(local.map(m => [m.id.toLowerCase(), m.digest]));
+        stopWaiting();
         const count = rows.filter(ready).length;
         pairing = false;
-        notice.textContent = count ? count + ' installed and verified' : 'Connected. Download a matching build on your Mac.';
+        notice.textContent = selected && ready(selected) ? 'Connected to your Mac' : count ? count + ' installed and verified' : 'Connected. Choose a model to download.';
       } catch (err) {
         if (controller !== pending) return;
         installed = null;
         if (phone) { linkSession?.close(); linkSession = null; }
         notice.textContent = err.message || 'Could not reach Ollama. Follow the setup steps for your model.';
+        if (waitingUntil > Date.now()) {
+          notice.textContent = 'Waiting for Mac setup…';
+          setupTimer = setTimeout(resumeSetup, 4000);
+        } else stopWaiting();
       } finally {
-        if (controller === pending) { pending = null; display(); }
+        if (controller === pending) {
+          pending = null;
+          if (waitingUntil) connect.disabled = false;
+          else display();
+        }
       }
     }
     const share = button('Share with iPhone', () => {
@@ -129,7 +152,19 @@
         const catalog = (window.PureStudioLocalModels || rows).filter(m => valid(m) && ready(m));
         if (!catalog.length) { notice.textContent = 'Download a matching build and check again first.'; return; }
         notice.textContent = '';
-        linkSession = bridge.host({ api, service, models: catalog, onStatus: status });
+        // The phone sends an encrypted request. The local Mac extracts the
+        // same short public search terms as it does for a desktop request.
+        const sharedService = webEnabled ? { installed: service.installed, async chat(model, request) {
+          let references = [];
+          try {
+            const text = await service.answer(model, { ...request, search: searchWeb, onSources: list => { references = list; } });
+            return text + (references.length ? '\n\n' + references.map((r, i) => '[' + (i + 1) + '] ' + r.url).join('\n') : '');
+          } catch (error) {
+            if (error.webUnavailable) return 'Web search is unavailable. Check Tavily in Studio’s connected accounts on your Mac.';
+            throw error;
+          }
+        } } : service;
+        linkSession = bridge.host({ api, service: sharedService, models: catalog, onStatus: status });
         display();
       } catch { endLink('Unable to start sharing. Reopen Studio and try again.'); }
     }, 'st-text-button');
@@ -151,7 +186,7 @@
         page.append(node('strong', '', 'Share with iPhone'),
           node('p', 'st-local-hint', 'In the PURE app, choose Free → Mac models → Pair Mac. Paste this private code there. Keep this tab open and your Mac awake.'),
           command('Pairing code', linkSession.code),
-          node('p', 'st-local-hint', 'A signed-in device with this code can use verified installed models for 15 minutes. PURE relays encrypted messages. Closing this panel ends sharing.'),
+          node('p', 'st-local-hint', 'A signed-in device with this code can use verified models for 15 minutes. Messages are encrypted. Public search terms can go to Tavily. Closing this panel ends sharing.'),
           button('Stop sharing', () => endLink('Sharing stopped.')));
       } else if (pairing) pairForm();
       else if (selected) {
@@ -160,6 +195,7 @@
         const meta = node('div', 'st-local-line');
         meta.append(node('span', '', size(selected.bytes) + (ready(selected) ? ' · Verified' : ' download')), link('Model page ↗', selected.source));
         page.append(info, meta);
+        if (mIsPick(selected)) page.append(node('p', 'st-local-hint', 'Recommended for a 16 GB Mac · Modified Q4_K_M · 4K context'));
         if (ready(selected)) chat(selected); else setup(selected);
       } else catalog();
       const dialog = content.closest('dialog');
@@ -174,7 +210,7 @@
       const submit = node('button', 'st-button st-primary', 'Connect to Mac');
       submit.type = 'submit';
       form.append(node('strong', '', 'Pair your Mac'),
-        node('p', 'st-local-hint', 'On your Mac, open Studio → Free → On this Mac. Choose Connect Ollama, then Share with iPhone. Leave that tab open.'),
+        node('p', 'st-local-hint', 'On your Mac, open the model menu in Studio and select On this Mac, then Share with iPhone. Leave that tab open.'),
         input, submit,
         node('p', 'st-local-hint', 'Messages are encrypted between your devices. Your Mac runs the model. Both devices need internet and the same PURE owner account.'));
       form.onsubmit = event => {
@@ -204,13 +240,13 @@
       const hint = phone ? (installed ? 'Paired with your Mac. Keep its Studio tab open and select a ready build.' :
         'These models run on your Mac. Pair it to chat from this phone, or pick a build for setup instructions.') :
         (installed ? 'Pick a build to download or chat. Share verified builds with your iPhone while this tab stays open.' :
-          'Pick a build for setup instructions. If Ollama is already running on port 11435, choose Connect Ollama.');
+          'Choose a model to set up this Mac or reconnect to Ollama.');
       page.append(node('p', 'st-local-hint', hint), tools, count, list);
       const results = () => {
         query = search.value; order = sort.value;
         const terms = query.trim().toLowerCase().split(/\s+/);
         const matches = rows.filter(m => terms.every(t => (m.name + ' ' + m.id).toLowerCase().includes(t)));
-        const score = m => ready(m) ? 3 : suggested(m) ? (m.standard ? 1 : 2) : 0;
+        const score = m => mIsPick(m) && !phone ? 4 : ready(m) ? 3 : suggested(m) ? (m.standard ? 1 : 2) : 0;
         matches.sort((a,b) => (order === 'suggested' ? score(b) - score(a) : 0) ||
           (order === 'name' ? 0 : a.bytes - b.bytes) || a.name.localeCompare(b.name));
         count.textContent = matches.length ? matches.length + (matches.length === 1 ? ' build' : ' builds') + ' · Download sizes' : 'No matching local models.';
@@ -223,7 +259,7 @@
           }, 'st-model-option');
           const heading = node('span', 'st-local-line');
           heading.append(node('strong', '', m.name), node('span', 'st-local-size', size(m.bytes)));
-          const label = [m.standard ? 'Standard' : '', ready(m) ? 'Ready' : installed?.has(m.id.toLowerCase()) ? 'Version differs' : suggested(m) ? 'Suggested' : ''].filter(Boolean).join(' · ');
+          const label = [mIsPick(m) ? '16 GB Mac pick' : m.standard ? 'Standard' : '', ready(m) ? 'Ready' : installed?.has(m.id.toLowerCase()) ? 'Version differs' : suggested(m) && !mIsPick(m) ? 'Suggested' : ''].filter(Boolean).join(' · ');
           option.append(heading, node('code', 'st-model-id', m.id));
           if (label) option.append(node('span', 'st-provider-chip', label));
           return option;
@@ -278,23 +314,41 @@
         stop.hidden = true;
         const registry = m.id.startsWith('hf.co/') ? 'Hugging Face' : 'the Ollama registry';
         page.append(node('p', 'st-local-hint', 'Ollama will download this build from ' + registry +
-          ' to your Mac. Keep Terminal and this panel open. Studio checks the version before enabling chat.'), start, stop);
+          ' to your Mac. Keep this panel open. Studio checks the version before enabling chat.'), start, stop);
         return;
       }
-      const intro = node('p', 'st-local-hint');
-      intro.append(link('Install Ollama for Mac', 'https://ollama.com/download/mac'), ' if needed. Run this command in Terminal on your Mac and leave it open with cloud access off.');
       if (differs) {
         page.append(node('p', 'st-local-hint', 'The installed version differs from the verified download. Updating this tag can replace your existing version. A changed registry version will stay disabled.'));
       }
-      if (!installed || phone) page.append(intro, command('Start Ollama', serve));
-      page.append(node('p', 'st-local-hint', phone ?
-        'In Studio on your Mac, choose Free → On this Mac → Connect Ollama. Select this build, download it and choose Share with iPhone. Pair here with the code.' :
-        differs ? 'Use Check again after changing the installed version.' :
-          'Choose Connect Ollama above, allow local network access if asked, then choose Download. Press Control+C in Terminal to stop Ollama when finished.'));
+      if (phone) {
+        page.append(node('p', 'st-local-hint', 'In Studio on your Mac, open On this Mac, download this build and choose Share with iPhone. Pair here with the code.'));
+        return;
+      }
+      if (!installed) {
+        const download = node('a', 'st-button st-primary st-local-setup', 'Download Mac setup');
+        download.href = '/downloads/pure-studio-mac.zip';
+        download.download = 'pure-studio-mac.zip';
+        download.onclick = () => {
+          if (disposed || selected !== m) return;
+          stopWaiting(); waitingUntil = Date.now() + 30 * 60 * 1000;
+          notice.textContent = 'Waiting for Mac setup…';
+          setupTimer = setTimeout(resumeSetup, 4000);
+        };
+        page.append(node('strong', '', 'One-time Mac setup'), node('p', 'st-local-hint',
+          'Open the ZIP, run PURE-Studio-Setup.command once and approve the Mac prompt. It installs Ollama if needed and starts it at login. Allow local network access when prompted. Studio reconnects here automatically.'),
+          download, node('p', 'st-local-hint', 'Requires macOS 14 or newer. The included Remove script stops automatic startup and keeps your models.'));
+      }
       const manual = node('details', 'st-local-hint');
-      manual.append(node('summary', '', 'Manual download in a second Terminal tab'),
+      manual.append(node('summary', '', 'Manual setup and troubleshooting'),
+        node('p', '', 'If macOS blocks the helper, use the official Ollama app and keep the first command running. Open a second tab for the download.'),
+        link('Ollama for Mac', 'https://ollama.com/download/mac'),
+        command('Start Ollama', serve),
         command('Download', host + ' ollama pull ' + m.id));
       page.append(manual);
+    }
+    async function searchWeb(query, signal) {
+      if (disposed || signal.aborted) throw new DOMException('Stopped', 'AbortError');
+      return (await api('local_search', { query }, { signal })).sources;
     }
     function chat(m) {
       const message = node('textarea'), reply = node('div', 'st-local-answer'), controls = node('div', 'st-local-line');
@@ -306,8 +360,11 @@
       reply.setAttribute('aria-label', 'Local reply'); reply.setAttribute('role', 'region');
       result.setAttribute('role', 'status');
       controls.append(bytes, send, stop);
-      page.append(node('p', 'st-local-hint', phone ? 'Only this message goes to your paired Mac via the encrypted connection. Each request starts fresh.' :
-        'Only this message goes to Ollama. Studio clears the reply when you leave. Each request starts fresh.'), message, controls, result, reply);
+      const sources = node('ol', 'st-local-sources');
+      sources.setAttribute('aria-label', 'Web sources');
+      page.append(node('p', 'st-local-hint', phone ? 'Your paired Mac runs the model. It can send search terms to Tavily. Each request starts fresh.' :
+        webEnabled ? 'Web search · Automatic. Ollama runs on your Mac. Studio sends search terms to Tavily when needed. Each request starts fresh.' :
+          'Only this message goes to Ollama. Studio clears the reply when you leave. Each request starts fresh.'), message, controls, result, reply, sources);
       function refresh() {
         const n = new TextEncoder().encode(message.value).length;
         bytes.textContent = n + ' / 3072 bytes';
@@ -318,14 +375,34 @@
       async function submit() {
         if (disposed || pending || selected !== m || send.disabled) return;
         const controller = pending = new AbortController();
-        reply.textContent = ''; result.textContent = phone ? 'Running on your Mac…' : 'Running locally…'; refresh(); stop.focus();
+        reply.textContent = ''; sources.replaceChildren();
+        result.textContent = phone ? 'Running on your Mac…' : 'Running locally…'; refresh(); stop.focus();
         try {
-          const answer = await (phone ? linkSession : service).chat(m, { text: message.value, signal: controller.signal,
+          const request = { text: message.value, signal: controller.signal,
             onText(delta) { if (controller === pending) reply.append(delta); }
-          });
-          if (controller === pending) { reply.textContent = answer; result.textContent = phone ? 'Reply from Mac' : 'Local reply'; }
+          };
+          const answer = webEnabled ? await service.answer(m, { ...request, search: searchWeb,
+            onStatus(text) { if (controller === pending) result.textContent = text; },
+            onSources(rows) {
+              if (controller !== pending) return;
+              for (const row of rows) {
+                const item = node('li');
+                item.append(link(row.title, row.url)); sources.append(item);
+              }
+            }
+          }) : await (phone ? linkSession : service).chat(m, request);
+          if (controller === pending) {
+            reply.textContent = answer;
+            result.textContent = phone ? 'Reply from Mac' : sources.childElementCount ? 'Local reply · Web sources below' : 'Local reply · No web search';
+          }
         } catch (err) {
-          if (controller === pending) result.textContent = err.message || 'Local request failed.';
+          if (controller === pending) {
+            result.textContent = err.message || 'Local request failed.';
+            if (!phone && !err.webUnavailable) {
+              connect.hidden = false;
+              connect.textContent = 'Connect Ollama';
+            }
+          }
         } finally {
           if (controller === pending) { pending = null; refresh(); message.focus({ preventScroll: true }); }
         }
@@ -336,7 +413,9 @@
       };
       refresh(); message.focus();
     }
+    if (autoConnect && !phone) selected = pick || null;
     display(); returnButton.focus();
+    if (autoConnect && !phone) void check();
     return close;
   }
 

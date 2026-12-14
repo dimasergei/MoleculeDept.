@@ -1,0 +1,95 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+const { fixture } = require('./helpers/admin-studio-work-fixture.cjs');
+const { packageMacSetup } = require('../studio-build.cjs');
+const { groups } = require('../scripts/build-studio-assets.cjs');
+const root = path.join(__dirname, '..');
+const read = name => fs.readFileSync(path.join(root, name), 'utf8');
+const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
+const model = 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b';
+
+test('Mac ZIP contains only the executable setup and removal scripts', async t => {
+  const out = await fsp.mkdtemp(path.join(require('node:os').tmpdir(), 'studio-mac-'));
+  t.after(() => fsp.rm(out, {recursive:true,force:true}));
+  await fsp.mkdir(path.join(out, 'downloads'));
+  await packageMacSetup(root, out);
+  const zip = await require('jszip').loadAsync(await fsp.readFile(path.join(out,'downloads','pure-studio-mac.zip')));
+  const files = ['PURE-Studio-Setup.command','PURE-Studio-Remove.command'];
+  assert.deepEqual(Object.keys(zip.files), files);
+  for (const name of files) {
+    assert.equal(zip.files[name].unixPermissions, 0o100755);
+    assert.equal(await zip.files[name].async('string'), read('downloads/'+name));
+  }
+  const setup = read('downloads/'+files[0]);
+  for (const term of ['127.0.0.1:11435','https://getpurelabs.com','OLLAMA_NO_CLOUD -string 1','KeepAlive -bool true','/usr/bin/codesign','/usr/sbin/spctl']) assert.ok(setup.includes(term));
+  assert.doesNotMatch(setup,/\bsudo\b|0\.0\.0\.0|\bxattr\b/);
+});
+
+test('owner deep link, one-time setup, verified download, private query routing and reconnect with no extra download',async t => {
+  const dom = new JSDOM(read('admin-studio.html'),{url:'https://getpurelabs.com/admin-studio.html#local',runScripts:'outside-only',pretendToBeVisual:true});
+  const { window:w } = dom, d=w.document, api=fixture(), seen=[], searches=[];
+  t.after(()=>{ w.dispatchEvent(new w.Event('pagehide')); w.close(); });
+  Object.assign(w,{TextDecoder,TextEncoder,Headers,AbortController,matchMedia:()=>({matches:true,addEventListener(){}})});
+  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+  w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
+  let connected=false, downloaded=false;
+  w.fetch=async (input, options={})=>{
+    const url=new URL(input,w.location.href);
+    const body=options.body ? JSON.parse(options.body):null;
+    if(url.hostname==='127.0.0.1') {
+      assert.equal(url.origin,'http://127.0.0.1:11435');
+      seen.push(url.pathname);
+      if(!connected) throw new w.TypeError('unavailable');
+      const record=w.PureStudioLocalModels.find(x=>x.id===model);
+      if(url.pathname==='/api/status')return Response.json({cloud:{disabled:true}});
+      if(url.pathname==='/api/tags')return Response.json({models:downloaded ? [{name:model,size:record.bytes,digest:record.digest}] : []});
+      if(url.pathname==='/api/pull'){assert.equal(body.model,model);downloaded=true;return Response.json({status:'success'});}
+      if(url.pathname==='/api/chat'){
+        assert.equal(body.model,model);
+        const content=body.format ? JSON.stringify({query:'Toronto forecast'}) : 'Sunshine [1]';
+        return Response.json({model,done:true,message:{role:'assistant',content}});
+      }
+      assert.fail('unexpected local action');
+    }
+    if(url.searchParams.get('studio')==='local_search'){
+      assert.equal(new Headers(options.headers).get('x-pure-admin-csrf'),'fixture');
+      searches.push(body);
+      return Response.json({sources:[{title:'Forecast',url:'https://weather.gc.ca/',snippet:'Sunny'}]});
+    }
+    return api.fetch(input,options);
+  };
+  w.eval(read('admin-auth.js'));await w.PureAdminAuth.ready();
+  w.eval(read('admin-experience.js'));d.dispatchEvent(new w.Event('DOMContentLoaded'));
+  for(const file of groups.js)w.eval(read(file));
+  await settle();
+  const btn = name => [...d.querySelectorAll('button')].find(el=>el.textContent===name);
+  const local=()=>d.querySelector('.st-local');
+  assert.equal(d.querySelector('#st-dialog-title').textContent,'On this Mac');
+  assert.ok(local().textContent.includes(model));
+  assert.equal(local().querySelector('a[download]').download,'pure-studio-mac.zip');
+  assert.equal(seen.length,1);
+  assert.equal(downloaded,false);
+  connected=true;
+  btn('Connect Ollama').click();await settle();
+  assert.equal(downloaded,false);
+  btn('Download 6.54 GB').click();await settle();
+  assert.ok(downloaded);
+  const box = local().querySelector('textarea');
+  box.value='What is the weather today in Toronto?';box.dispatchEvent(new w.Event('input'));
+  btn('Send locally').click();await settle();
+  assert.deepEqual(searches,[{query:'Toronto forecast'}]);
+  assert.equal(local().querySelector('.st-local-answer').textContent,'Sunshine [1]');
+  assert.equal(local().querySelector('.st-local-sources a').href,'https://weather.gc.ca/');
+  d.getElementById('st-dialog-close').click();
+  assert.equal(local(),null);
+  d.getElementById('st-model-open').click();
+  btn('On this Mac').click();await settle();
+  assert.ok(local().querySelector('textarea'));
+  assert.equal(seen.filter(p=>p==='/api/pull').length,1);
+  assert.equal(searches.length,1);
+});
