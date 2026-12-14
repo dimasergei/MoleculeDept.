@@ -104,3 +104,14 @@ test('structured web results are bounded, unique, public HTTPS only and never in
   f.result = {content: []};
   assert.equal((await f.run()).statusCode, 502);
 });
+
+test('direct search API rejects personal recall, links, identifiers and long queries before Tavily', async () => {
+  const f = fixture();
+  for (const query of ['What did we discuss yesterday', 'summarize my previous chats', 'https://example.org',
+    'private.example.com', 'Toronto (416) 555 1234', '12 King Street', 'auth token abcdef', 'M1A 2C3',
+    'issuer 1234567890', 'home address', 'one two three four five six seven eight nine ten eleven']) {
+    const res = await f.run({query});
+    assert.equal(res.statusCode, 400, query);
+  }
+  assert.deepEqual(f.calls, []);
+});

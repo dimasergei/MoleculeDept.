@@ -616,3 +616,121 @@ test('a configured listening pause is independent of the longer session idle tim
   h.advance(1); await settle(); assert.deepEqual(h.state.sent, ['Give me more time to think.']);
 });
 
+
+test('a browser final starts the pause without speechend, then duplicate callbacks preserve the deadline', async t => {
+  const h = harness(t), capture = h.start();
+  capture.onspeechstart(); h.result(capture, 'Compare tomorrow.');
+  assert.ok(h.button('Send voice message now').hasAttribute('data-send-now'));
+  h.advance(2100); h.result(capture, 'Compare tomorrow.'); capture.onspeechend(); capture.onend();
+  h.advance(899); await settle(); assert.deepEqual(h.state.sent, []);
+  h.advance(1); await settle(); assert.deepEqual(h.state.sent, ['Compare tomorrow.']);
+  h.advance(4000); await settle(); assert.equal(h.state.sent.length, 1);
+});
+
+test('resumed speech in a continuous browser recorder combines phrases without waiting for recorder end', async t => {
+  const h = harness(t), capture = h.start();
+  capture.onspeechstart(); h.result(capture, 'Compare tomorrow');
+  const turn = h.state.liveTranscripts.at(-1).turnId;
+  h.advance(2700); capture.onspeechstart();
+  h.result(capture, ' and', false, 1); h.advance(3500); await settle(); assert.deepEqual(h.state.sent, []);
+  h.result(capture, ' and Friday.', true, 1);
+  assert.equal(h.state.liveTranscripts.at(-1).turnId, turn);
+  h.advance(2999); await settle(); assert.deepEqual(h.state.sent, []);
+  h.advance(1); await settle(); assert.deepEqual(h.state.sent, ['Compare tomorrow and Friday.']);
+});
+
+test('a retracted interim suffix cannot make a browser submit the stale prefix', async t => {
+  const h = harness(t), capture = h.start();
+  h.result(capture, 'Send the order'); h.advance(2000);
+  capture.onspeechstart(); h.result(capture, ' except', false, 1);
+  capture.onresult({ resultIndex: 1, results: [{ 0: { transcript: 'Send the order' }, isFinal: true }] });
+  capture.onspeechend(); capture.onend(); h.advance(6000); await settle();
+  assert.deepEqual(h.state.sent, []);
+});
+
+test('one continuous browser microphone steers Work, skips committed finals and closes before playback', async t => {
+  const h = harness(t);
+  h.window.SpeechRecognition.prototype.continuous = false;
+  h.ctx.isVoiceWorkMode = () => true;
+  const capture = h.start();
+  h.result(capture, 'Check the orders.'); h.advance(3000); await settle();
+  h.state.externalWork = true; h.voice.activityChanged();
+  const firstId = h.state.sendOptions[0].turnId;
+  h.advance(180000);
+  assert.equal(h.state.current.listening, true); assert.equal(capture.aborted, undefined);
+  h.result(capture, 'Check the orders.'); h.advance(4000); await settle();
+  assert.deepEqual(h.state.sent, ['Check the orders.']);
+  capture.onspeechstart(); h.result(capture, ' Only the paid ones.', true, 1);
+  h.advance(3000); await settle();
+  assert.equal(h.state.recognitions.length, 1); assert.deepEqual(h.state.sent, ['Check the orders.', 'Only the paid ones.']);
+  assert.notEqual(h.state.sendOptions[1].turnId, firstId);
+  assert.equal(h.state.sendOptions[1].interrupt, true);
+  const late = capture.onresult;
+  h.state.externalWork = false; h.voice.completed('Here are the paid orders.'); await settle();
+  assert.equal(capture.aborted, true); assert.equal(h.state.current.listening, false); assert.equal(h.state.utterances.length, 1);
+  late({ resultIndex: 2, results: [null, null, { 0: { transcript: 'Echo.' }, isFinal: true }] });
+  h.advance(3500); await settle(); assert.equal(h.state.sent.length, 2);
+  h.state.utterances[0].onend(); await settle(); h.advance(180);
+  assert.equal(h.state.recognitions.length, 2); assert.equal(h.state.current.listening, true);
+});
+
+test('private Work handoff stops browser capture and discards speech awaiting the pause', async t => {
+  const h = harness(t);
+  h.window.SpeechRecognition.prototype.continuous = false;
+  let handoff = false; h.ctx.isVoiceWorkMode = () => !handoff;
+  const capture = h.start(); h.result(capture, 'Check status.'); h.advance(3000); await settle();
+  h.state.externalWork = true; h.result(capture, 'Private speech.', true, 1);
+  handoff = true; h.voice.activityChanged(); h.advance(5000); await settle();
+  assert.equal(capture.aborted, true); assert.equal(h.state.recognitions.length, 1);
+  assert.deepEqual(h.state.sent, ['Check status.']); assert.equal(h.state.current.listening, false);
+});
+
+function offlineSpeech(h) {
+  h.ctx.localVoiceOnly = () => true; h.ctx.allowReadback = () => false;
+  h.window.SpeechRecognition.prototype.processLocally = false;
+  h.window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  const remote = { lang: 'en-US', localService: false }, local = { lang: 'en-US', localService: true };
+  h.window.speechSynthesis = {
+    getVoices: () => [remote, local],
+    speak(utterance) { assert.equal(utterance.voice, local); h.state.utterances.push(utterance); },
+    cancel() { h.state.cancelCount++; }
+  };
+  h.state.serverStatus = { capabilities: { voice: { state: 'needs_connection' } } };
+}
+
+test('local voice uses offline capture and an explicit on-device voice without calling hosted speech', async t => {
+  const h = harness(t); offlineSpeech(h);
+  const capture = h.start(); assert.equal(capture.processLocally, true);
+  h.result(capture, 'Private question.'); h.advance(3000); await settle();
+  assert.deepEqual(h.state.sent, ['Private question.']);
+  h.voice.completed('Private answer.'); await settle();
+  assert.equal(capture.aborted, true); assert.equal(h.state.current.speaking, true);
+  assert.equal(h.state.utterances.length, 1); assert.equal(h.state.utterances[0].text, 'Private answer.');
+  assert.equal(h.state.utterances[0].voice.localService, true); assert.equal(h.state.requests.length, 0);
+  h.state.utterances[0].onend(); h.advance(180);
+  assert.equal(h.state.recognitions[1].processLocally, true); assert.equal(h.state.current.listening, true);
+});
+
+test('local dictation never starts unsupported capture and cannot enable paid automatic readback', async t => {
+  const h = harness(t); h.ctx.localVoiceOnly = () => true;
+  h.start(); assert.equal(h.state.recognitions.length, 0); assert.match(h.state.notice, /On-device/);
+  offlineSpeech(h); h.voice.open(h.trigger); h.button('Start listening').click();
+  const current = h.state.recognitions.at(-1); assert.equal(current.processLocally, true);
+  h.result(current, 'Review privately.'); current.onend();
+  const read = h.content.querySelector('input[type=checkbox]'); read.checked = true; read.dispatchEvent(new h.window.Event('change'));
+  h.button('Use transcript').click();
+  assert.deepEqual(h.state.transcripts, ['Review privately.']); assert.deepEqual(h.state.sent, []);
+  h.ctx.localVoiceOnly = () => false; h.ctx.allowReadback = () => true;
+  h.voice.completed('A hosted reply.'); await settle(); assert.equal(h.state.requests.length, 0);
+  assert.equal(h.window.localStorage.getItem('pure-studio-read-aloud'), null);
+});
+
+test('unavailable local speech packs and remote-only voices never cause an online retry', async t => {
+  const h = harness(t); offlineSpeech(h); const capture = h.start();
+  capture.onerror({ error: 'language-not-supported' }); h.advance(4000); await settle();
+  assert.equal(h.state.current.phase, 'paused'); assert.match(h.state.notice, /speech pack/);
+  assert.equal(h.state.recognitions.length, 1); assert.equal(h.state.sent.length, 0);
+  h.window.speechSynthesis.getVoices = () => [{ lang: 'en-US', localService: false }];
+  h.start(); h.voice.speak('Keep this private.'); await settle();
+  assert.equal(h.state.recognitions.length, 1); assert.equal(h.state.utterances.length, 0); assert.equal(h.state.requests.length, 0);
+});

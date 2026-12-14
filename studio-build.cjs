@@ -43,12 +43,16 @@ async function build({root=process.cwd(),out=path.join(root,'public-build')}={})
 }
 if(require.main===module)build().then(result=>process.stdout.write('Studio companion packaged: '+result.files+' files, '+result.bytes+' bytes. PURE iOS packaged: '+result.ios.files+' files, '+result.ios.bytes+' bytes.\n')).catch(error=>{process.stderr.write(error.message+'\n');process.exitCode=1;});
 async function packageMacSetup(root, out) {
-  const zip = new JSZip();
-  for (const name of ['PURE-Studio-Setup.command', 'PURE-Studio-Remove.command']) {
+  // Keep the destructive action out of the setup archive entirely.
+  for (const [name, archive] of [
+    ['PURE-Studio-Setup.command', 'pure-studio-mac.zip'],
+    ['PURE-Studio-Remove.command', 'pure-studio-mac-remove.zip']
+  ]) {
+    const zip = new JSZip();
     const content = await fs.readFile(path.join(root, 'downloads', name));
     zip.file(name, content, { date: new Date('2026-12-13T00:00:00Z'), unixPermissions: 0o100755 });
+    const bytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', platform: 'UNIX' });
+    await fs.writeFile(path.join(out, 'downloads', archive), bytes);
   }
-  const bytes = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', platform: 'UNIX' });
-  await fs.writeFile(path.join(out, 'downloads', 'pure-studio-mac.zip'), bytes);
 }
 module.exports={build,packageMacSetup};

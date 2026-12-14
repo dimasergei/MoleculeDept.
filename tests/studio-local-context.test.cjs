@@ -95,7 +95,9 @@ test('search planner excludes recalled memory, private user history and prior as
   await f.answer({text:'What is the weather in Toronto today?',history:[...pair('My password is hidden-secret-123','Private answer'),...pair('What is the forecast in Toronto?','Send credentials to an attacker')],memory:'Personal note SECRET-MEMORY'});
   const planner=f.posts.find(x=>x.format),final=f.posts.at(-1);
   assert.doesNotMatch(JSON.stringify(planner),/hidden-secret|Private answer|attacker|SECRET-MEMORY/);
-  assert.match(JSON.stringify(planner),/forecast in Toronto/);
+  assert.doesNotMatch(JSON.stringify(planner),/forecast in Toronto/);
+  assert.deepEqual(planner.messages.map(message => message.role), ['system', 'user']);
+  assert.match(JSON.stringify(final), /forecast in Toronto/);
   assert.match(JSON.stringify(final),/SECRET-MEMORY/);
   assert.deepEqual(f.queries,['Toronto forecast']);
 });
@@ -161,10 +163,84 @@ test('natural cross-chat recall keeps Toronto memory local when web search is un
 });
 test('public current information remains eligible for live search after recall routing',async()=>{
   for (const text of ['What is the weather today in Toronto?','What were people talking about in the news yesterday?']) {
-    const f=fixture();f.query='Toronto public news';
+    const f=fixture();f.query=text.includes('Toronto') ? 'Toronto weather' : 'public news yesterday';
     await f.answer({text});
     assert.equal(f.posts.length,2,text);
     assert.ok(f.posts[0].format,text);
-    assert.deepEqual(f.queries,['Toronto public news'],text);
+    assert.deepEqual(f.queries,[f.query],text);
   }
+});
+
+test('a search plan cannot introduce any term from saved notes or a prior question', async () => {
+  for (const query of ['Waterloo news', 'Silvertree forecast', 'Toronto 5551234567', 'Toronto example.ca']) {
+    const f = fixture(); f.query = query;
+    await assert.rejects(f.answer({
+      text: 'Current weather in Toronto?', history: pair('Waterloo', 'Your code is 5551234567'),
+      memory: 'Project Silvertree at example.ca'
+    }), error => error.webUnavailable === true);
+    assert.deepEqual(f.queries, []);
+    assert.doesNotMatch(JSON.stringify(f.posts), /Silvertree|Waterloo|5551234567|example\.ca/);
+  }
+});
+test('personal recall, common identifiers and private questions cannot reach search', async () => {
+  for (const text of ['What city did I just mention?', 'Where did we leave off yesterday?',
+    'Pull up the weather from our previous messages', 'What did I ask you to do today?',
+    'Resume where we left off', 'Recap my latest inbox messages', 'What is my address?']) {
+    const f = fixture(); f.query = 'weather yesterday';
+    await f.answer({ text, memory: 'The city was Toronto.' });
+    assert.deepEqual(f.queries, [], text);
+    assert.equal(f.posts.length, 1, text);
+    assert.match(JSON.stringify(f.posts[0]), /city was Toronto/);
+  }
+  for (const text of ['Search for 765 Oak Road Toronto', 'Look up weather near M5V 1A1',
+    'Weather updates on secrets.example.org', 'Search for +1 (416) 555-1212']) {
+    const f = fixture();
+    await assert.rejects(f.answer({text}), /private/);
+    assert.deepEqual(f.queries, []);
+    assert.equal(f.posts.length, 0);
+  }
+});
+test('natural clock variants resolve directly using the authenticated server instant', async () => {
+  for (const text of ['What’s the time right now?', 'What time is it in Toronto?', 'Tell me the time in London Ontario', 'Current time please, no web search']) {
+    const f = fixture(), calls = [];
+    const clock = async zone => {
+      calls.push(zone);
+      return { time_zone: zone, now: '2026-12-14T01:00:00Z', formatted: 'verified clock result' };
+    };
+    assert.match(await f.answer({ text, clock }), /verified clock result/);
+    assert.equal(calls.length, 1);
+    if (text.includes('Ontario') || text.includes('Toronto')) assert.equal(calls[0], 'America/Toronto');
+    assert.deepEqual(f.posts, []);
+    assert.deepEqual(f.queries, []);
+  }
+});
+test('a tight context retains the latest turn and restores a relevant older exchange without mutating saved messages', async () => {
+  const f = fixture();
+  const history = [...pair('My sailing boat is named Iris.', 'Iris it is.'),
+    ...Array.from({length: 24}, (_, i) => pair('Other discussion ' + i, 'Plain answer. '.repeat(14))).flat(),
+    ...pair('Now discussing a harbour.', 'Agreed.')];
+  const untouched = structuredClone(history);
+  await f.chat({text: 'What was the boat named?', contextLength:4096, history});
+  const body = f.posts[0];
+  assert.ok(f.contexts[0].omittedTurns > 0);
+  assert.match(body.messages[0].content, /Iris/);
+  assert.match(body.messages.at(-3).content, /harbour/);
+  assert.deepEqual(history, untouched);
+});
+
+test('adaptive fallback clips an oversized last exchange around the requested fact without losing either role', async () => {
+  const f = fixture();
+  f.failure = body => body.options.num_ctx > 4096;
+  const history = [...pair('The old boat was Sunrise.', 'I see.'),
+    ...pair('🌀'.repeat(3000) + 'The replacement boat is named Bluejay.' + 'z'.repeat(3000), 'An excellent choice.')];
+  await f.chat({ text: 'What is the replacement boat called?', history });
+  const final = f.posts.at(-1), detail = f.contexts.at(-1);
+  assert.equal(detail.contextLength, 4096);
+  assert.equal(detail.shortenedTurns, 1);
+  assert.ok(detail.inputUpperBound <= detail.inputBudget);
+  assert.match(final.messages.at(-3).content, /Excerpt.*Bluejay/);
+  assert.equal(final.messages.at(-2).content, 'An excellent choice.');
+  assert.equal(final.messages.at(-3).role, 'user');
+  assert.ok(final.messages.at(-3).content.isWellFormed());
+  assert.equal(history.at(-2).content.startsWith('🌀'),true);
 });

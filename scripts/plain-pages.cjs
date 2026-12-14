@@ -156,7 +156,7 @@ function adapt(html, name, assets, navigation) {
   } finally { dom.window.close(); }
 }
 
-function build() {
+async function build() {
   const assets = publishAssets();
   const navigation = JSON.parse(read(path.join(root,'redesign/release-manifest.json'))).assets['navigation.js'];
   if (!navigation || !fs.existsSync(path.join(out,navigation))) throw Error('Missing navigation script');
@@ -177,6 +177,8 @@ function build() {
     if (html.includes('/_next/static/') && !html.includes('/assets/plain-store.css')) {store++;continue;}
     fs.writeFileSync(file,render(html,name));
     styled++;
+    // Release pending jsdom tasks before constructing the next document.
+    await new Promise(resolve => setImmediate(resolve));
   }
   const query=path.join(root,'lib/public-catalog-shell.html');
   const base=read(query);
@@ -185,4 +187,4 @@ function build() {
   console.log('Public layout verified for '+styled+' additional HTML documents, '+store+' storefront documents and the search template.');
 }
 module.exports = {build};
-if (require.main === module) build();
+if (require.main === module) build().catch(error => { console.error(error); process.exitCode = 1; });

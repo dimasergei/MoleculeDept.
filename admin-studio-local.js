@@ -6,26 +6,22 @@
   const isPhone = () => document.documentElement.dataset.pureNative === 'ios' ||
     !!window.PureNativeLifecycle || /PURE-iOS|iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const host = 'OLLAMA_HOST=127.0.0.1:11435';
-  const serve = 'OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS=https://getpurelabs.com ' + host + ' ollama serve';
-  const startupCommand = `/bin/zsh -f <<'PURE_SETUP'
-set -eu -o pipefail
-umask 077
-pure_setup_dir=$(/usr/bin/mktemp -d "\${TMPDIR:-/tmp}/pure-studio-setup.XXXXXXXX")
-trap '/bin/rm -rf -- "$pure_setup_dir"' EXIT
-/usr/bin/curl -q --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 120 --output "$pure_setup_dir/setup.zip" https://getpurelabs.com/downloads/pure-studio-mac.zip
-/usr/bin/unzip -p "$pure_setup_dir/setup.zip" PURE-Studio-Setup.command > "$pure_setup_dir/setup.command"
-pure_setup_sha=$(/usr/bin/shasum -a 256 "$pure_setup_dir/setup.command" | /usr/bin/awk '{print $1}')
-[[ "$pure_setup_sha" == cf69fc5707cb5f43bf5ea3f2de692985a745b9f61147584b2d1733df48949674 ]] || { print -u2 'Setup verification failed. Nothing was installed.'; exit 1; }
-/bin/zsh -f "$pure_setup_dir/setup.command"
-PURE_SETUP`;
   const size = bytes => bytes < 1e9 ? Math.ceil(bytes / 1e6) + ' MB' : (bytes / 1e9).toFixed(2) + ' GB';
   const preferred = 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b';
   const mIsPick = m => m?.id === preferred;
-  const suggested = m => m.id === preferred || /qwen3\.5-abliterated:4b$/i.test(m.id) || m.id === 'qwen3:4b-instruct';
+  const picks = [preferred, 'qwen3:0.6b', 'qwen2.5-coder:7b', 'deepseek-r1:8b', 'gemma3:4b', 'qwen3:8b'];
+  function purpose(m) {
+    if (mIsPick(m)) return 'Main model';
+    if (/coder|code|coding/i.test(m.name)) return 'Coding';
+    if (/reason|deepseek r1|think/i.test(m.name)) return 'Reasoning';
+    return m.bytes < 2200000000 ? 'Lightweight' : 'General';
+  }
+  function suitability(m) {
+    if (m.bytes < 2500000000) return 'Light memory use';
+    return m.bytes < 5700000000 ? 'Likely a good fit' : 'Tighter fit · close other large apps';
+  }
   function valid(m) {
-    // A model ID is also copied into a Terminal command. Allow only literal,
-    // explicitly tagged local names and the corresponding registry page.
+    // Require a tagged local name and its exact registry page.
     return typeof m?.id === 'string' && m.id.length <= 200 &&
       /^(?:(?:[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9_.-]*:[a-z0-9][a-z0-9_.-]*|hf\.co\/[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_.-]*:Q4_K_M)$/i.test(m.id) &&
       !/\.\.|cloud|remote/i.test(m.id) && typeof m.name === 'string' && m.name.trim() &&
@@ -60,37 +56,173 @@ PURE_SETUP`;
     block.append(heading, node('pre', 'st-setup-code', text));
     return block;
   }
-  function startupSettings() {
-    const details = node('details', 'st-local-startup');
-    details.append(node('summary', '', 'Start Ollama automatically'),
-      node('p', 'st-local-hint', 'Run this once on your Mac. If the temporary Ollama command is still running, press Control+C in that Terminal tab first. Paste the setup below, then choose Set up. After it confirms Connected, you can close Terminal. Ollama will start when you log into your Mac, and Studio will reconnect automatically.'),
-      command('Automatic startup', startupCommand));
-    return details;
-  }
 
-  function open({ content, models, back, api, autoConnect = false, identity, initialThreadId, initialModelId, onSaved, onManageMemory, renderMarkdown, onSelect }) {
+  // One owner session, independent of the dialog. Closing Settings lets a
+  // requested queue finish. Signing out stops discovery and all pending work.
+  const reserve = 20e9;
+  const total = rows => rows.reduce((n, row) => n + row.bytes, 0);
+  const probe = async signal => {
+    try { return await window.PureStudioMacStatus?.probe(signal) || { status: 'unavailable' }; }
+    catch { return { status: 'unavailable' }; }
+  };
+  const capacity = info => Number.isSafeInteger(info.freeBytes) && info.freeBytes >= 0 ? info.freeBytes : null;
+  let manager;
+  function createManager(service) {
+    const state = { status: '', models: null, free: null, queue: [], message: '' };
+    const listeners = new Set();
+    let current, active, timer, attempts = 0, waitUntil = 0, closed = false;
+    const emit = kind => { if (!closed) for (const notify of listeners) notify(kind); };
+    const reserved = () => total(state.queue.filter(job => !job.remove).map(job => job.model));
+    const clearError = () => { state.message = ''; emit('message'); };
+    function schedule() {
+      clearTimeout(timer);
+      if (closed || state.status === 'ready' || state.status === 'permission') return;
+      if (Date.now() < waitUntil) timer = setTimeout(refresh, 4000);
+      else if (attempts < 3) timer = setTimeout(refresh, [1200, 3600, 8000][attempts++]);
+    }
+    function refresh() {
+      if (closed) return;
+      if (current) return current.promise;
+      clearTimeout(timer);
+      const controller = new AbortController(), { signal } = controller;
+      const task = current = { controller };
+      if (!state.status) { state.status = 'starting'; emit(); }
+      task.promise = Promise.allSettled([probe(signal), service.installed(signal)]).then(([proof, local]) => {
+        if (signal.aborted || current !== task) return;
+        const info = proof.value || {};
+        const previous = { status:state.status, free:state.free, models:state.models };
+        state.models = local.value || null;
+        state.free = capacity(info);
+        state.status = info.status || 'unavailable';
+        if (state.status !== 'permission' && /cloud disabled|local-only status|invalid or incomplete/i.test(local.reason?.message))
+          state.status = 'incorrect';
+        else if (state.status === 'ready' && !state.models) state.status = 'failed';
+        else if (state.status === 'starting' && attempts >= 3 && Date.now() >= waitUntil) state.status = 'failed';
+        if (state.status === 'ready') { attempts = 0; waitUntil = 0; }
+        current = null;
+        // Avoid replacing a focused search field while waiting for installation.
+        if (previous.status !== state.status || previous.free !== state.free ||
+            JSON.stringify(previous.models) !== JSON.stringify(state.models)) emit();
+        schedule();
+        return state.models;
+      });
+      return task.promise;
+    }
+    function wake() {
+      if (document.visibilityState !== 'hidden' && state.status !== 'ready') { attempts = 0; void refresh(); }
+    }
+    function waitForSetup() {
+      waitUntil = Date.now() + 30 * 60 * 1000;
+      // Keep the download link and instructions in place for the browser's
+      // default click action. Recheck when the user returns from setup.
+      schedule();
+    }
+    function retry() { attempts = 0; state.status = 'starting'; emit(); return refresh(); }
+    function add(model, previousDigest, remove = false) {
+      if (closed || !valid(model) || !state.models || state.queue.some(j => j.model.id === model.id)) return;
+      if (!remove && (state.free === null || state.free - reserved() - model.bytes < reserve)) {
+        state.message = state.free === null ? 'Finish Mac setup so Studio can check disk space.' :
+          'This download would leave less than 20 GB free. Clear space or cancel another download.';
+        emit('message'); return;
+      }
+      state.queue.push({ model, previousDigest, remove, controller: new AbortController() });
+      emit(); void drain();
+    }
+    function cancel(job) {
+      if (closed || !state.queue.includes(job) || job.remove) return;
+      job.controller.abort();
+      if (active !== job) state.queue.splice(state.queue.indexOf(job), 1);
+      emit();
+    }
+    async function run(job) {
+      const { model, previousDigest, remove, controller: { signal } } = job;
+      if (signal.aborted) return;
+      if (remove) return service.remove(model, { previousDigest, signal });
+      const info = await probe(signal);
+      if (signal.aborted) return;
+      state.free = capacity(info);
+      if (info.status !== 'ready' || state.free === null) throw Error('Check Mac setup and available disk space, then try again.');
+      if (state.free - model.bytes < reserve) throw Error('Download stopped to keep 20 GB free on your Mac.');
+      return service.download(model, { previousDigest, signal, onProgress(bytes) {
+        if (active !== job || signal.aborted || bytes - (job.progress || 0) < 1000000) return;
+        job.progress = bytes; emit('progress');
+      } });
+    }
+    async function drain() {
+      if (active || closed || !state.queue.length) return;
+      const job = active = state.queue[0], { signal } = job.controller;
+      try {
+        // Cross-tab coordination where Web Locks is available. Check space
+        // after obtaining the lock, as an earlier tab may have consumed it.
+        const rows = await (navigator.locks?.request
+          ? navigator.locks.request('pure-studio-mac-model', { signal }, () => run(job)) : run(job));
+        if (!closed && !signal.aborted && rows) {
+          current?.controller.abort(); current = null;
+          state.models = rows;
+        }
+      } catch (error) {
+        if (!signal.aborted) state.message = job.model.name + ' · ' + (error.message || 'Check the connection and try again.');
+      } finally {
+        if (!closed) {
+          // A cancelled stream can leave partial files. Re-read actual disk
+          // space and only accept a fresh, independently verified inventory.
+          const info = await probe();
+          if (!closed) {
+            state.free = capacity(info);
+            if (info.status !== 'ready') { state.status = info.status; schedule(); }
+            state.queue.shift(); active = null;
+            emit();
+            void drain();
+          }
+        }
+      }
+    }
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
+    return { state, listeners, retry, refresh, waitForSetup, add, cancel, reserved, clearError,
+      dispose() {
+        closed = true; clearTimeout(timer); listeners.clear();
+        current?.controller.abort();
+        for (const job of state.queue) job.controller.abort();
+        window.removeEventListener('focus', wake);
+        document.removeEventListener('visibilitychange', wake);
+      }
+    };
+  }
+  function desktop() {
+    if (!isPhone() && window.PureStudioOllama) return manager ||= createManager(window.PureStudioOllama);
+  }
+  function start() { return desktop()?.refresh(); }
+  async function installed() {
+    const models = await start();
+    if (!models) throw Error('Check Local models in Settings.');
+    return models;
+  }
+  function stop() { manager?.dispose(); manager = null; }
+
+  function open({ content, models, back, api, autoConnect = false, initialModelId, onSelect }) {
     const phone = isPhone(), bridge = window.PureStudioMacLink;
     const service = phone ? null : window.PureStudioOllama;
     const canPair = Boolean(bridge && api && window.crypto?.subtle);
     const rows = models.filter(valid).map(m => ({ ...m }));
-    const pick = rows.find(m => m.id === preferred);
     const webEnabled = !phone && typeof api === 'function' && typeof service?.answer === 'function';
     const root = node('section', 'st-local');
     const top = node('div', 'st-local-line'), page = node('div', 'st-local-page');
     const notice = node('p', 'st-local-status');
     notice.setAttribute('role', 'status');
-    let disposed = false, selected = null, installed = null, pending = null, query = '', order = 'suggested';
-    let pairing = false, linkSession = null;
-    let setupTimer, waitingUntil = 0, chatCleanup = null, chatBusy = false;
-    function clearChat() { const cleanup = chatCleanup; chatCleanup = null; cleanup?.(); chatBusy = false; }
-    function stopWaiting() { clearTimeout(setupTimer); waitingUntil = 0; }
-    function resumeSetup() {
-      if (disposed || installed || Date.now() >= waitingUntil) return;
-      clearTimeout(setupTimer);
-      if (!pending && document.visibilityState !== 'hidden') void check();
-      else setupTimer = setTimeout(resumeSetup, 4000);
-    }
-    const ready = m => installed?.get(m.id.toLowerCase()) === m.digest;
+    const mac = desktop(), state = mac?.state;
+    const statusLabel = node('span', 'st-local-hint'), setup = node('div', 'st-local-setup-area');
+    statusLabel.setAttribute('role','status');
+    const queue = node('div', 'st-local-queue'), storage = node('p', 'st-local-hint');
+    const warning = node('div', 'st-local-warning'), warningText = node('span');
+    warningText.setAttribute('role', 'alert');
+    const dismiss = button('×', () => { mac.clearError(); returnButton.focus(); }, 'st-text-button');
+    dismiss.setAttribute('aria-label', 'Dismiss model warning');
+    warning.append(warningText, dismiss); warning.hidden = true;
+    let disposed = false, selected = rows.find(m => m.id === initialModelId), installed = null, pending = null;
+    let query = '', order = 'suggested', pairing = false, linkSession = null, metadata = null, limit = 48;
+    const entry = m => installed?.get(m.id.toLowerCase());
+    const ready = m => entry(m)?.digest === m.digest;
     const cancel = () => { const current = pending; pending = null; current?.abort(); };
     function disconnect() {
       cancel();
@@ -103,70 +235,61 @@ PURE_SETUP`;
       disconnect();
       if (disposed) return;
       notice.textContent = message;
-      selected = null; display();
+      selected = null; if (mac) update(); else display();
     }
     const hide = () => { if (pairing || linkSession) endLink('Mac connection closed.'); };
     const close = () => {
-      disposed = true; stopWaiting(); clearChat(); disconnect(); root.remove();
-      window.removeEventListener('focus', resumeSetup);
+      disposed = true; mac?.listeners.delete(update); metadata?.abort(); disconnect(); root.remove();
       window.removeEventListener('pagehide', hide);
       window.removeEventListener('pure-studio-background', hide);
     };
     window.addEventListener('pagehide', hide);
-    window.addEventListener('focus', resumeSetup);
     window.addEventListener('pure-studio-background', hide);
-    const returnButton = button('‹ Free', () => {
-      if (chatBusy) return;
+    const returnButton = button('‹ Back', () => {
       if (pairing) { disconnect(); notice.textContent = ''; display(); }
       else if (selected && !phone && linkSession) endLink('Sharing stopped.');
-      else if (selected) { stopWaiting(); cancel(); selected = null; notice.textContent = ''; display(); }
-      else { close(); back(); }
+      else if (selected) {
+        const id = selected.id;
+        selected = null; notice.textContent = ''; display();
+        Array.from(page.querySelectorAll('[data-build]')).find(el => el.dataset.build === id)?.focus();
+      } else { close(); back(); }
     }, 'st-text-button');
     const connect = button('', () => {
       if (disposed || pending) return;
       if (phone && !linkSession) {
         if (!canPair) { notice.textContent = 'Open the latest Studio in the PURE app to pair your Mac.'; return; }
         pairing = true; notice.textContent = ''; display();
-      } else void check();
+      } else if (phone) void check();
+      else void mac.retry();
     }, 'st-text-button');
-    const stop = button('Disconnect', () => endLink('Mac disconnected.'), 'st-text-button');
+    const unlink = button('Disconnect', () => endLink('Mac disconnected.'), 'st-text-button');
     function status(message, ended) {
       if (disposed) return;
       if (ended) endLink(message);
       else notice.textContent = message;
     }
     async function check() {
-      if (disposed || pending || (phone && !linkSession)) return;
+      if (disposed || pending || !phone || !linkSession) return;
       const controller = pending = new AbortController();
-      connect.disabled = true; share.disabled = true;
-      notice.textContent = phone ? 'Checking your Mac…' : waitingUntil ? 'Waiting for Mac setup…' : 'Checking Ollama on this Mac…';
+      connect.disabled = true; notice.textContent = 'Checking your Mac…';
       try {
-        const local = await (phone ? linkSession : service).installed(controller.signal);
+        const local = await linkSession.installed(controller.signal);
         if (controller !== pending) return;
-        installed = new Map(local.map(m => [m.id.toLowerCase(), m.digest]));
-        stopWaiting();
-        const count = rows.filter(ready).length;
-        pairing = false;
-        notice.textContent = selected && ready(selected) ? 'Connected to your Mac' : count ? count + ' installed and verified' : 'Connected. Choose a model to download.';
+        installed = new Map(local.map(m => [m.id.toLowerCase(), m]));
+        pairing = false; notice.textContent = 'Paired with your Mac.';
       } catch (err) {
         if (controller !== pending) return;
-        installed = null;
-        if (phone) { linkSession?.close(); linkSession = null; }
-        notice.textContent = err.message || 'Could not reach Ollama. Follow the setup steps for your model.';
-        if (waitingUntil > Date.now()) {
-          notice.textContent = 'Waiting for Mac setup…';
-          setupTimer = setTimeout(resumeSetup, 4000);
-        } else stopWaiting();
+        installed = null; linkSession?.close(); linkSession = null;
+        notice.textContent = err.message || 'Could not reach your Mac.';
       } finally {
         if (controller === pending) {
-          pending = null;
-          if (waitingUntil) connect.disabled = false;
-          else display();
+          pending = null; display();
+          if (!pairing && selected && ready(selected)) select(selected);
         }
       }
     }
     const share = button('Share with iPhone', () => {
-      if (!canPair || disposed || phone || pending || chatBusy || linkSession || !installed) return;
+      if (!canPair || disposed || phone || pending || linkSession || !installed) return;
       try {
         // Share only verified catalog builds, irrespective of the picker's filter.
         const catalog = (window.PureStudioLocalModels || rows).filter(m => valid(m) && ready(m));
@@ -180,7 +303,7 @@ PURE_SETUP`;
             const text = await service.answer(model, { ...request, search: searchWeb, clock: liveClock, onSources: list => { references = list; request.onSources?.(list); } });
             return text + (references.length && typeof request.onSources !== 'function' ? '\n\n' + references.map((r, i) => '[' + (i + 1) + '] ' + r.url).join('\n') : '');
           } catch (error) {
-            if (error.webUnavailable) return 'Web search is unavailable. Check Tavily in Studio’s connected accounts on your Mac.';
+            if (error.webUnavailable) return 'Web search is unavailable. Check Tavily in Studio Plugins on your Mac.';
             throw error;
           }
         } } : service;
@@ -188,21 +311,90 @@ PURE_SETUP`;
         display();
       } catch { endLink('Unable to start sharing. Reopen Studio and try again.'); }
     }, 'st-text-button');
-    top.append(returnButton, connect, share, stop);
-    root.append(top, notice, page);
+    top.append(returnButton, statusLabel, connect, share, unlink);
+    root.append(top, notice, warning, setup, storage, queue, page);
     content.append(root);
 
+    function update(kind) {
+      if (disposed || !mac || linkSession) return;
+      warning.hidden = !state.message; warningText.textContent = state.message;
+      if (kind === 'message') return;
+      if (kind === 'progress') {
+        const label = queue.querySelector('[data-progress]');
+        if (label) label.textContent = progressText(state.queue[0]);
+        return;
+      }
+      installed = state.models && new Map(state.models.map(m => [m.id.toLowerCase(), m]));
+      display();
+    }
+    function progressText(job) {
+      if (job.remove) return 'Removing model';
+      if (job.controller.signal.aborted) return 'Cancelling…';
+      return 'Model downloading' + (job.progress ? ' · ' + size(job.progress) : '');
+    }
+    function setupInfo() {
+      setup.replaceChildren(); storage.textContent = ''; queue.replaceChildren();
+      if (phone || linkSession) { statusLabel.textContent = ''; return; }
+      const labels = { ready: 'Connected', unavailable: 'Setup required', starting: 'Starting',
+        stopped: 'Ollama installed but stopped', incorrect: 'Incorrect port/configuration',
+        permission: 'Local network permission required', failed: 'Connection failed' };
+      statusLabel.textContent = labels[state.status] || 'On this Mac';
+      if (state.status === 'permission') {
+        setup.append(node('p', 'st-local-hint', 'Allow local network access for getpurelabs.com in your browser’s site settings, then retry.'));
+      } else if (state.status !== 'ready' && state.status !== 'starting') {
+        const action = node('a', 'st-button st-primary st-local-setup', 'Set up Ollama on this Mac');
+        action.href = '/downloads/pure-studio-mac.zip'; action.download = 'pure-studio-mac.zip';
+        action.onclick = () => { if (!disposed) mac.waitForSetup(); };
+        const instructions = installed && state.status === 'unavailable'
+          ? 'Ollama is running. If you started Studio’s temporary server in Terminal, stop that session once before setup.'
+          : 'Ollama will run on this Mac at login and keep your downloaded models.';
+        setup.append(node('p', 'st-local-hint', instructions), action,
+          node('p', 'st-local-hint', 'Open the ZIP, then PURE-Studio-Setup.command. Approve setup and allow local network access if asked. If macOS blocks the unsigned setup file, leave its protections on.'));
+      }
+      if (state.status === 'ready' || state.status === 'stopped' || state.status === 'incorrect') {
+        const details = node('details', 'st-local-startup');
+        const remove = node('a', '', 'Download removal tool');
+        remove.href = '/downloads/pure-studio-mac-remove.zip'; remove.download = 'pure-studio-mac-remove.zip';
+        details.append(node('summary', '', 'Manage automatic startup'),
+          node('p', 'st-local-hint', 'Run PURE-Studio-Remove.command to stop automatic startup. Your downloaded models stay on this Mac.'), remove);
+        setup.append(details);
+      }
+      if (installed) {
+        const unique = [...new Map(state.models.map(m => [m.digest, m])).values()];
+        const available = state.free;
+        storage.textContent = size(total(unique)) + ' installed · ' +
+          (available === null ? 'Free space unavailable' : size(available) + ' free · ' +
+           size(Math.max(0, available - mac.reserved())) + ' estimated after queue') + ' · 20 GB reserve';
+        storage.title = 'Ollama model sizes are estimates. Shared files may use less space.';
+      }
+      state.queue.forEach((job, index) => {
+        const item = node('div', 'st-local-line');
+        const label = node('span', 'st-local-hint', index ? 'Queued' : progressText(job));
+        if (!index) label.dataset.progress = '';
+        item.append(node('strong', '', job.model.name), label);
+        if (!job.remove) {
+          const cancel = button('Cancel download', () => mac.cancel(job), 'st-text-button');
+          cancel.setAttribute('aria-label', 'Cancel download of ' + job.model.name);
+          cancel.disabled = job.controller.signal.aborted;
+          item.append(cancel);
+        }
+        queue.append(item);
+      });
+    }
     function display() {
-      clearChat();
+      const focused = document.activeElement, inPanel = root.contains(focused);
+      const cursor = focused?.selectionStart, offset = page.querySelector('.st-model-list')?.scrollTop;
+      metadata?.abort(); metadata = null;
       page.replaceChildren();
-      returnButton.textContent = pairing ? '‹ Back' : selected ? '‹ Models' : '‹ Free';
-      connect.textContent = installed ? 'Check again' : phone ? 'Pair Mac' : 'Connect Ollama';
+      returnButton.textContent = selected && !pairing ? '‹ Models' : '‹ Back';
+      connect.textContent = phone ? (installed ? 'Check again' : 'Pair Mac') : state.status ? 'Retry' : 'Connect Ollama';
       connect.disabled = false;
       const hosting = !phone && !!linkSession;
-      connect.hidden = Boolean(pairing || hosting || (selected && ready(selected)));
+      connect.hidden = pairing || hosting || (!phone && (state.status === 'starting' || (state.status === 'ready' && state.free !== null)));
       share.hidden = phone || !canPair || !installed || hosting || !(window.PureStudioLocalModels || rows).some(ready);
       share.disabled = false;
-      stop.hidden = !phone || !linkSession;
+      unlink.hidden = !phone || !linkSession;
+      setupInfo();
       if (hosting) {
         page.append(node('strong', '', 'Share with iPhone'),
           node('p', 'st-local-hint', 'In the PURE app, choose Free → Mac models → Pair Mac. Paste this private code there. Keep this tab open and your Mac awake.'),
@@ -210,17 +402,16 @@ PURE_SETUP`;
           node('p', 'st-local-hint', 'A signed-in device with this code can use verified models for 15 minutes. Messages are encrypted. Public search terms can go to Tavily. Closing this panel ends sharing.'),
           button('Stop sharing', () => endLink('Sharing stopped.')));
       } else if (pairing) pairForm();
-      else if (selected) {
-        const info = node('div', 'st-local-title');
-        info.append(node('strong', '', selected.name), node('code', '', selected.id));
-        const meta = node('div', 'st-local-line');
-        meta.append(node('span', '', size(selected.bytes) + (ready(selected) ? ' · Verified' : ' download')), link('Model page ↗', selected.source));
-        page.append(info, meta);
-        if (mIsPick(selected)) page.append(node('p', 'st-local-hint', 'Selected for your 16 GB Mac · Modified Q4_K_M · Adjustable context'));
-        if (ready(selected)) chat(selected); else setup(selected);
-      } else catalog();
-      const dialog = content.closest('dialog');
-      if (dialog) dialog.scrollTop = 0;
+      else if (selected) detail(selected);
+      else catalog();
+      if (offset) { const list = page.querySelector('.st-model-list'); if (list) list.scrollTop = offset; }
+      if (inPanel && (!focused.isConnected || focused.hidden)) {
+        const target = [...root.querySelectorAll('input,select,button,a')].find(el => el.tagName === focused.tagName &&
+          !el.hidden && !el.disabled && (focused.getAttribute('aria-label') ? el.getAttribute('aria-label') === focused.getAttribute('aria-label') :
+          el.textContent === focused.textContent));
+        (target || returnButton).focus({ preventScroll:true });
+        if (cursor != null && target?.setSelectionRange) target.setSelectionRange(cursor, cursor);
+      }
     }
     function pairForm() {
       const input = node('input'), form = node('form', 'st-local-pair');
@@ -258,113 +449,119 @@ PURE_SETUP`;
       sort.value = order; tools.append(search, sort);
       const count = node('p', 'st-local-hint'), list = node('div', 'st-model-list');
       count.setAttribute('role', 'status');
-      const hint = phone ? (installed ? 'Paired with your Mac. Keep its Studio tab open and select a ready build.' :
-        'These models run on your Mac. Pair it to chat from this phone, or pick a build for setup instructions.') :
-        (installed ? 'Pick a build to download or chat. Share verified builds with your iPhone while this tab stays open.' :
-          'Choose a model to set up this Mac or reconnect to Ollama.');
-      page.append(node('p', 'st-local-hint', hint), tools, count, list);
+      const all = window.PureStudioLocalModels || rows;
+      if (!phone && installed) {
+        const unknown = state.models.filter(model => !all.some(m => m.id.toLowerCase() === model.id.toLowerCase()));
+        if (unknown.length) {
+          const details = node('details', 'st-local-hint');
+          details.append(node('summary', '', 'Other installed models · ' + unknown.length),
+            node('p', '', 'These tags are outside Studio’s verified catalog.'));
+          for (const m of unknown) details.append(node('p', '', m.id + ' · ' + size(m.bytes)));
+          page.append(details);
+        }
+      }
+      if (phone && !installed) page.append(node('p', 'st-local-hint', 'Pair this phone with your Mac to use its installed models.'));
+      page.append(tools, count, list);
       const results = () => {
+        if (query !== search.value || order !== sort.value) limit = 48;
         query = search.value; order = sort.value;
         const terms = query.trim().toLowerCase().split(/\s+/);
-        const matches = rows.filter(m => terms.every(t => (m.name + ' ' + m.id).toLowerCase().includes(t)));
-        const score = m => mIsPick(m) && !phone ? 4 : ready(m) ? 3 : suggested(m) ? (m.standard ? 1 : 2) : 0;
+        const matches = rows.filter(m => terms.every(t => (m.name + ' ' + m.id + ' ' + purpose(m) + ' ' +
+          (m.standard ? 'standard' : 'modified')).toLowerCase().includes(t)));
+        const score = m => {
+          const rank = picks.indexOf(m.id);
+          return (ready(m) ? 40 : entry(m) ? 20 : 0) +
+            (rank >= 0 ? 10 - rank : /qwen3\.5-abliterated:4b$/i.test(m.id) ? 1 : 0);
+        };
         matches.sort((a,b) => (order === 'suggested' ? score(b) - score(a) : 0) ||
           (order === 'name' ? 0 : a.bytes - b.bytes) || a.name.localeCompare(b.name));
-        count.textContent = matches.length ? matches.length + (matches.length === 1 ? ' build' : ' builds') + ' · Download sizes' : 'No matching local models.';
+        count.textContent = matches.length ? matches.filter(ready).length + ' ready · ' + matches.length + ' verified builds' : 'No matching local models.';
         list.replaceChildren(); list.scrollTop = 0;
         function modelRow(m) {
           const option = button('', () => {
             if (disposed || pending) return;
-            selected = m; notice.textContent = ''; display();
-            if (!ready(m)) returnButton.focus();
+            if (phone && ready(m)) { select(m); return; }
+            selected = m; notice.textContent = ''; display(); returnButton.focus();
           }, 'st-model-option');
+          option.dataset.build = m.id;
           const heading = node('span', 'st-local-line');
-          heading.append(node('strong', '', m.name), node('span', 'st-local-size', size(m.bytes)));
-          const label = [mIsPick(m) ? '16 GB Mac pick' : m.standard ? 'Standard' : '', ready(m) ? 'Ready' : installed?.has(m.id.toLowerCase()) ? 'Version differs' : suggested(m) && !mIsPick(m) ? 'Suggested' : ''].filter(Boolean).join(' · ');
-          option.append(heading, node('code', 'st-model-id', m.id));
-          if (label) option.append(node('span', 'st-provider-chip', label));
+          heading.append(node('strong', '', m.name), node('span', 'st-local-size', size(entry(m)?.bytes || m.bytes)));
+          const label = [purpose(m), m.standard ? 'Standard' : 'Modified', ready(m) ? 'Model ready' :
+            entry(m) ? 'Version differs' : picks.includes(m.id) ? 'Suggested' : ''].filter(Boolean).join(' · ');
+          option.append(heading, node('span', 'st-model-id', m.id), node('small', 'st-local-hint', label));
           return option;
         }
-        // Search the whole inventory but only create visible batches of controls.
-        let index = 0;
-        const more = button('Show more builds', renderNext, 'st-button st-local-more');
+        let index = 0, lastGroup;
+        const more = button('Show more builds', () => { limit += 48; renderNext(); }, 'st-button st-local-more');
         function renderNext() {
           const restore = document.activeElement === more;
           more.remove();
-          const batch = matches.slice(index, index + 48).map(modelRow);
-          list.append(...batch);
-          index += batch.length;
+          let first;
+          for (; index < Math.min(limit, matches.length); index++) {
+            const m = matches[index];
+            const group = order === 'suggested' && entry(m) ? 'Installed models' : 'Available verified models';
+            if (group !== lastGroup && order === 'suggested') list.append(node('h3', '', group));
+            lastGroup = group;
+            const next = modelRow(m);
+            first ||= next;
+            list.append(next);
+          }
           if (index < matches.length) list.append(more);
-          if (restore) batch[0]?.focus({ preventScroll: true });
+          if (restore) first?.focus({ preventScroll: true });
         }
         renderNext();
       };
       search.oninput = sort.onchange = results; results();
     }
-    function setup(m) {
-      const differs = installed?.has(m.id.toLowerCase());
-      if (!phone && installed && !differs && typeof service?.download === 'function') {
-        const start = button('Download ' + size(m.bytes), async () => {
-          if (disposed || pending || selected !== m || linkSession || !installed) return;
-          const controller = pending = new AbortController();
-          start.hidden = true; stop.hidden = false; connect.disabled = share.disabled = true;
-          notice.textContent = 'Starting download…';
-          stop.focus();
-          try {
-            const local = await service.download(m, {
-              signal: controller.signal,
-              onProgress(bytes) {
-                if (pending === controller) notice.textContent = 'Downloading · ' + size(bytes);
-              }
-            });
-            if (pending !== controller) return;
-            installed = new Map(local.map(entry => [entry.id.toLowerCase(), entry.digest]));
-            notice.textContent = ready(m) ? 'Installed and verified. Chat here or share with your iPhone.' :
-              'Check the installed version before using this build.';
-          } catch (err) {
-            if (pending !== controller) return;
-            notice.textContent = err.message || 'Download failed. Check Ollama and try again.';
-          } finally {
-            if (pending === controller) { pending = null; display(); }
-          }
-        }, 'st-button st-primary');
-        const stop = button('Stop download', () => {
-          if (!pending || disposed || selected !== m) return;
-          cancel(); notice.textContent = 'Download stopped. Ollama may keep partial files.'; display();
-        });
-        stop.hidden = true;
-        const registry = m.id.startsWith('hf.co/') ? 'Hugging Face' : 'the Ollama registry';
-        page.append(node('p', 'st-local-hint', 'Ollama will download this build from ' + registry +
-          ' to your Mac. Keep this panel open. Studio checks the version before enabling chat.'), start, stop);
+    function detail(m) {
+      const info = node('div', 'st-local-title');
+      info.append(node('strong', '', m.name), node('span', 'st-model-id', m.id));
+      const publisher = m.id.startsWith('hf.co/') ? m.id.split('/')[1] + ' · Hugging Face' :
+        (m.id.includes('/') ? m.id.split('/')[0] + ' · ' : '') + 'Ollama';
+      const meta = node('div', 'st-local-line');
+      meta.append(node('span', '', [purpose(m), m.standard ? 'Standard' : 'Modified', size(m.bytes) + ' download',
+        entry(m) ? size(entry(m).bytes) + ' installed' : ''].filter(Boolean).join(' · ')), link(publisher + ' ↗', m.source));
+      const context = node('p', 'st-local-hint', 'Native context checked after installation · Start at 4K until verified.');
+      page.append(info, meta, node('p', 'st-local-hint', '16 GB Mac estimate · ' + suitability(m)), context);
+      if (phone) {
+        page.append(node('p', 'st-local-hint', 'On your Mac, open Local models and choose Share with iPhone. Pair here with the code.'));
         return;
       }
-      if (differs) {
-        page.append(node('p', 'st-local-hint', 'The installed version differs from the verified download. Updating this tag can replace your existing version. A changed registry version will stay disabled.'));
-      }
-      if (phone) {
-        page.append(node('p', 'st-local-hint', 'In Studio on your Mac, open On this Mac, download this build and choose Share with iPhone. Pair here with the code.'));
-      } else if (!installed) {
-        const download = node('a', 'st-button st-primary st-local-setup', 'Download Mac setup');
-        download.href = '/downloads/pure-studio-mac.zip';
-        download.download = 'pure-studio-mac.zip';
-        download.onclick = () => {
+      const local = entry(m);
+      const actions = node('div', 'st-local-actions');
+      if (ready(m)) {
+        context.textContent = 'Checking native context…';
+        const controller = metadata = new AbortController();
+        Promise.resolve(service.describe?.(m, controller.signal)).catch(() => null).then(result => {
+          if (controller.signal.aborted) return;
+          context.textContent = 'Native maximum · ' + (result?.native ? result.native.toLocaleString() + ' tokens' : 'Unverified') +
+            ' · Recommended adaptive limit · ' + (result?.practical || 4096).toLocaleString() + ' tokens';
+        });
+        page.append(node('p', 'st-local-status', 'Model ready'));
+      } else if (local) page.append(node('p', 'st-local-hint', 'This tag has a different digest. Only a matching catalog version can run.'));
+      if (!installed || state.queue.some(job => job.model.id === m.id)) return;
+      if (ready(m)) actions.append(button('Select model', () => select(m), 'st-button st-primary'));
+      else if (state.status === 'ready' && typeof service.download === 'function') {
+        if (state.free === null) page.append(node('p', 'st-local-hint', 'Cannot check free disk space. Choose Retry.'));
+        else if (state.free - mac.reserved() - m.bytes < reserve)
+          page.append(node('p', 'st-local-hint', 'This download would leave less than 20 GB free. Clear space or cancel another download.'));
+        else actions.append(button(local ? 'Update' : 'Download ' + size(m.bytes), () => {
           if (disposed || selected !== m) return;
-          stopWaiting(); waitingUntil = Date.now() + 30 * 60 * 1000;
-          notice.textContent = 'Waiting for Mac setup…';
-          setupTimer = setTimeout(resumeSetup, 4000);
-        };
-        page.append(node('strong', '', 'One-time Mac setup'), node('p', 'st-local-hint',
-          'Open the ZIP, run PURE-Studio-Setup.command once and approve the Mac prompt. It installs Ollama if needed and starts it at login. Allow local network access when prompted. Studio reconnects here automatically.'),
-          download, node('p', 'st-local-hint', 'Requires macOS 14 or newer. The included Remove script stops automatic startup and keeps your models.'));
+          if (local && !window.confirm('Replace the installed version of ' + m.id + '? A changed registry build stays disabled.')) return;
+          mac.add(m, local?.digest);
+        }, 'st-button st-primary'));
       }
-      const manual = node('details', 'st-local-hint');
-      manual.append(node('summary', '', 'Manual Mac setup and troubleshooting'),
-        startupSettings(),
-        node('p', '', 'For a temporary connection with the official Ollama app, run the first command on your Mac. Use a second Terminal tab for the model download.'),
-        link('Ollama for Mac', 'https://ollama.com/download/mac'),
-        command('Start Ollama', serve),
-        command('Download', host + ' ollama pull ' + m.id));
-      page.append(manual);
+      if (local && typeof service.remove === 'function') actions.append(button('Remove model', () => {
+        if (disposed || selected !== m || !window.confirm('Remove ' + m.id + ' from this Mac? Saved chats will remain.')) return;
+        mac.add(m, local.digest, true);
+      }));
+      if (actions.childElementCount) page.append(actions);
+    }
+    function select(m) {
+      if (disposed || !ready(m) || typeof onSelect !== 'function' || (phone && !linkSession)) return;
+      const shared = linkSession;
+      linkSession = null; pairing = false;
+      onSelect(m, { service: phone ? shared : service, phone, close: () => shared?.close() });
     }
     async function searchWeb(query, signal) {
       if (disposed || signal.aborted) throw new DOMException('Stopped', 'AbortError');
@@ -374,110 +571,12 @@ PURE_SETUP`;
       if (disposed || signal?.aborted) throw new DOMException('Stopped', 'AbortError');
       return api('local_clock', { time_zone: timeZone }, { signal });
     }
-    function chat(m) {
-      if (typeof onSelect === 'function') {
-        queueMicrotask(() => {
-          if (disposed || selected !== m || !ready(m)) return;
-          const shared = linkSession;
-          linkSession = null; pairing = false;
-          onSelect(m, { service: phone ? shared : service, phone, close: () => shared?.close() });
-        });
-        return;
-      }
-      if (window.PureStudioLocalChat && typeof api === 'function' && identity) {
-        chatCleanup = window.PureStudioLocalChat.open({ container: page, model: m, api,
-          service: phone ? linkSession : service, phone, search: searchWeb, clock: liveClock, identity,
-          threadId: initialThreadId, onSaved, onManageMemory, renderMarkdown,
-          onBusy(value) { chatBusy = value; returnButton.disabled = value; share.disabled = value; connect.disabled = value; }
-        });
-        return;
-      }
-      const message = node('textarea'), reply = node('div', 'st-local-answer'), controls = node('div', 'st-local-line');
-      const bytes = node('span', 'st-local-hint'), result = node('p', 'st-local-status');
-      const send = button(phone ? 'Send to Mac' : 'Send locally', submit, 'st-button st-primary');
-      const stop = button('Stop', () => { cancel(); result.textContent = 'Stopped'; refresh(); message.focus(); });
-      message.placeholder = 'Message this model'; message.rows = 3; message.autocomplete = 'off'; message.spellcheck = false;
-      message.setAttribute('aria-label', 'Local message');
-      reply.setAttribute('aria-label', 'Local reply'); reply.setAttribute('role', 'region');
-      result.setAttribute('role', 'status');
-      controls.append(bytes, send, stop);
-      const sources = node('ol', 'st-local-sources');
-      sources.setAttribute('aria-label', 'Web sources');
-      const sourcePanel = node('details', 'st-local-source-details'), sourceSummary = node('summary', '', 'Sources');
-      sourcePanel.hidden = true; sourcePanel.append(sourceSummary, sources);
-      let responseSources = [];
-      function showSources(rows) {
-        responseSources = []; sources.replaceChildren();
-        for (const row of (Array.isArray(rows) ? rows : []).slice(0, 4)) {
-          try {
-            const url = new URL(row.url);
-            if (url.protocol !== 'https:' || url.username || url.password || url.href.length > 512) continue;
-            const ref = { title: String(row.title || url.hostname).slice(0, 130), url: url.href };
-            responseSources.push(ref);
-            const item = node('li'); item.append(link(ref.title, ref.url)); sources.append(item);
-          } catch {}
-        }
-        sourcePanel.hidden = !responseSources.length;
-        sourceSummary.textContent = responseSources.length + (responseSources.length === 1 ? ' source' : ' sources');
-      }
-      page.append(node('p', 'st-local-hint', phone ? 'Your paired Mac runs the model. It can send search terms to Tavily. Each request starts fresh.' :
-        webEnabled ? 'Web search · Automatic. Ollama runs on your Mac. Studio sends search terms to Tavily when needed. Each request starts fresh.' :
-          'Only this message goes to Ollama. Studio clears the reply when you leave. Each request starts fresh.'), message, controls, result, reply, sourcePanel);
-      function refresh() {
-        const n = new TextEncoder().encode(message.value).length;
-        bytes.textContent = n + ' / 3072 bytes';
-        message.readOnly = !!pending;
-        send.hidden = !!pending; stop.hidden = !pending;
-        send.disabled = !!pending || !message.value.trim() || n > 3072;
-      }
-      async function submit() {
-        if (disposed || pending || selected !== m || send.disabled) return;
-        const controller = pending = new AbortController();
-        reply.textContent = ''; showSources([]); sourcePanel.open = false;
-        result.textContent = phone ? 'Running on your Mac…' : 'Running locally…'; refresh(); stop.focus();
-        try {
-          const request = { text: message.value, signal: controller.signal,
-            onText(delta) { if (controller === pending) reply.append(delta); }
-          };
-          if (phone) request.onSources = rows => { if (controller === pending) showSources(rows); };
-          const answer = webEnabled ? await service.answer(m, { ...request, search: searchWeb, clock: liveClock,
-            onStatus(text) { if (controller === pending) result.textContent = text; },
-            onSources(rows) {
-              if (controller !== pending) return;
-              showSources(rows);
-            }
-          }) : await (phone ? linkSession : service).chat(m, request);
-          if (controller === pending) {
-            reply.textContent = window.PureStudioLocalChat?.withoutSourceFooter?.(answer, responseSources) ?? answer;
-            result.textContent = phone ? 'Reply from Mac' : sources.childElementCount ? 'Local reply · Sources available' : 'Local reply · No web search';
-          }
-        } catch (err) {
-          if (controller === pending) {
-            result.textContent = err.message || 'Local request failed.';
-            if (!phone && !err.webUnavailable) {
-              connect.hidden = false;
-              connect.textContent = 'Connect Ollama';
-            }
-          }
-        } finally {
-          if (controller === pending) { pending = null; refresh(); message.focus({ preventScroll: true }); }
-        }
-      }
-      message.oninput = refresh;
-      message.onkeydown = event => {
-        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); void submit(); }
-      };
-      refresh(); message.focus();
-    }
-    if (!initialModelId && identity && autoConnect) {
-      try { initialModelId = JSON.parse(localStorage.getItem('pure-studio-local-preferences-v1:' + identity) || '{}').lastModel; } catch {}
-    }
-    if (initialModelId) selected = rows.find(row => row.id === initialModelId) || pick || null;
-    else if (autoConnect && !phone) selected = pick || null;
-    display(); returnButton.focus();
-    if (autoConnect && !phone) void check();
+    if (mac) {
+      mac.listeners.add(update); update();
+      if (autoConnect) void mac.refresh();
+    } else display();
+    returnButton.focus();
     return close;
   }
-
-  window.PureStudioLocal = Object.freeze({ open, isPhone, startupSettings, startupCommand });
+  window.PureStudioLocal = Object.freeze({ open, isPhone, start, installed, stop });
 })();

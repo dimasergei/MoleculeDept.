@@ -50,7 +50,8 @@ function fixture() {
       let saved = body.thread_id && api.threads.get(body.thread_id);
       if (saved && saved.version !== body.version) return json(409, { error: 'This conversation changed. Reload it before saving.' });
       if (!saved) { const id = `33333333-3333-4333-8333-${String(++api.clock).padStart(12, '0')}`; saved = thread(id, 'New conversation', { model: '', version: 0 }); api.threads.set(id, saved); }
-      for (const key of ['title', 'focus', 'model', 'context']) { assert.ok(Object.hasOwn(body, key), key + ' is sent'); saved[key] = body[key]; }
+      const fields = body.thread_id && Object.keys(body).length === 3 ? ['title'] : ['title', 'focus', 'model', 'context'];
+      for (const key of fields) { assert.ok(Object.hasOwn(body, key), key + ' is sent'); saved[key] = body[key]; }
       saved.version++; return json(200, { thread: clone(saved) });
     }
     if (action === 'thread_delete') { const saved = api.threads.get(body.thread_id); if (saved.version !== body.version) return json(409, { error: 'Conversation changed.' }); api.threads.delete(body.thread_id); return reply('thread_delete', json(200, { deleted: true })); }

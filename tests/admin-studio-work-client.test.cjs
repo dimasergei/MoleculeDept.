@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const root = path.join(__dirname, '..'), clone = value => JSON.parse(JSON.stringify(value));
-const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
+const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
 const html = fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8'), tick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
 const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
@@ -26,6 +26,12 @@ async function harness(t, api = fixture(), speech = false) {
     if (speech === 'native') {
       api.nativeCommands = []; window.PureNativeLifecycle = {};
       api.nativeEvent = (type, values = {}, id = api.captureID) => window.dispatchEvent(new window.CustomEvent('pure-studio-speech', { detail: { id, type, ...values } }));
+      // Integration tests choose the explicit send gesture. The voice tests
+      // use a deterministic clock to exercise the three-second silence path.
+      api.spokenTurn = (utterance, text) => {
+        api.nativeEvent('result', { utterance, text, final: true });
+        window.document.querySelector('.st-voice-orb[aria-label="Send voice message now"]').click();
+      };
       api.playbackEvent = (type, id = api.playbackID) => window.dispatchEvent(new window.CustomEvent('pure-studio-playback', { detail: { id, type } }));
       window.PureNative = { speech: { version: 2, continuous: true, playback: true,
         start(id) { api.captureID = id; api.nativeCommands.push({ type: 'start', id }); api.nativeEvent('start', { echoCancellation: true }); },
@@ -45,7 +51,21 @@ async function harness(t, api = fixture(), speech = false) {
   const openModels = () => { if ($('model-open').getAttribute('aria-expanded') !== 'true') $('model-open').click(); $('model-picker-open').click(); };
   return { api, window, doc, $, click, settings, openFiles, openModels,
     async send(text) { $('input').value = text; $('input').dispatchEvent(new window.Event('input')); $('composer').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await settle(); },
-    async panel(tab) { await settings(); click({ Projects: 'Projects and instructions', Memory: 'Saved memory', Tasks: 'Scheduled tasks', Connections: 'Connected accounts', Computer: 'Computer access' }[tab]); await settle(); },
+    async setupPlugin(id) {
+      click('Browse plugins');
+      const plugin = window.PureStudioModules.plugins.catalog.find(p => p.id === id);
+      const search = doc.querySelector('[aria-label="Search plugins"]');
+      search.value = plugin.name; search.dispatchEvent(new window.Event('input'));
+      const row = () => doc.querySelector('.st-plugin-directory [data-plugin="' + id + '"]');
+      row().querySelector('button').click(); await settle();
+      row().querySelector('button').click();
+    },
+    async panel(tab) {
+      await settings();
+      if (tab === 'Memory') { click('Memory and context'); await settle(); click('Manage saved memory'); }
+      else click({ Projects: 'Projects and instructions', Tasks: 'Scheduled tasks', Plugins: 'Plugins', Computer: 'Computer access' }[tab]);
+      await settle();
+    },
     async upload(type = 'text/plain') { await openFiles(); const input = $('dialog-content').querySelector('input[type=file]'), file = new window.File(['The supplier lead time is 12 days.'], 'quote.txt', { type }); assert.ok(input, 'saved Files opens its real upload input'); Object.defineProperty(input, 'files', { value: [file], configurable: true }); input.dispatchEvent(new window.Event('change')); await settle(); return file; }
   };
 }
@@ -145,7 +165,7 @@ test('the composer opens a compact settings popover and the model name opens the
   h.$('model-open').click(); assert.equal(h.$('model-popover').hidden, true);
   h.$('model-open').click(); h.$('model-picker-open').click();
   assert.equal(h.$('model-popover').hidden, true); assert.equal(h.$('dialog').open, true);
-  assert.deepEqual(Array.from(h.doc.querySelector('[aria-label="Filter models"]').options, option => option.textContent), ['All', 'OpenAI', 'Venice', 'Free']);
+  assert.deepEqual(Array.from(h.doc.querySelector('[aria-label="Filter models"]').options, option => option.textContent), ['All', 'OpenAI', 'Venice', 'Free', 'Local']);
   for (const row of h.doc.querySelectorAll('.st-model-option')) {
     assert.equal(row.children.length, 2); assert.ok(row.querySelector('strong'));
     assert.ok(row.querySelector('.st-model-capabilities')); assert.equal(row.textContent.includes(row.dataset.model), false);
@@ -250,7 +270,7 @@ test('Work waits for fresh connection settings and an older initial load cannot 
   api.settings = { value: { enabled_connection_ids: [id(81)] }, version: 1 }; h.doc.querySelector('[data-mode=work]').click(); await h.send('Verify the connected repository.');
   assert.equal(pendingSettings.length, 2); assert.equal(calls(api, 'run_start').length, 0); assert.equal(h.$('input').value, 'Verify the connected repository.');
   pendingSettings[1](); await settle(); assert.deepEqual(calls(api, 'run_start')[0].body.enabled_connection_ids, [id(81)]);
-  pendingSettings[0](); await settle(); await h.panel('Connections'); assert.equal(h.$('dialog-content').querySelector('input[type=checkbox]').checked, true);
+  pendingSettings[0](); await settle(); await h.panel('Plugins'); assert.equal(h.$('dialog-content').querySelector('input[type=checkbox]').checked, true);
 });
 for (const phase of ['headers', 'body']) test('a stalled follow-up Work preflight ' + phase + ' times out without losing its draft or submitting twice', async t => {
   const api = fixture(), fetch = api.fetch; let hold = false, release, signal;
@@ -285,9 +305,9 @@ test('Work waits for queued Enable for Work preference saves before preparing it
   const api = fixture(), fetch = api.fetch, releaseSaves = [];
   api.connections.push({ id: id(81), name: 'GitHub', state: 'connected', cost_kind: 'free' }, { id: id(82), name: 'Vercel', state: 'connected', cost_kind: 'free' }); api.settings = { value: { enabled_connection_ids: [] }, version: 1 };
   api.fetch = (input, options) => new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'settings_save' ? new Promise(resolve => { releaseSaves.push(() => resolve(fetch(input, options))); }) : fetch(input, options);
-  const h = await harness(t, api); await h.panel('Connections'); const use = h.$('dialog-content').querySelector('input[type=checkbox]'); use.checked = true; use.dispatchEvent(new h.window.Event('change')); await settle(); assert.equal(releaseSaves.length, 1);
+  const h = await harness(t, api); await h.panel('Plugins'); const use = h.$('dialog-content').querySelector('input[type=checkbox]'); use.checked = true; use.dispatchEvent(new h.window.Event('change')); await settle(); assert.equal(releaseSaves.length, 1);
   h.$('dialog-close').click(); h.doc.querySelector('[data-mode=work]').click(); await h.send('Use the account I just enabled.'); assert.equal(calls(api, 'run_start').length, 0);
-  await h.panel('Connections'); const second = h.$('dialog-content').querySelectorAll('input[type=checkbox]')[1]; second.checked = true; second.dispatchEvent(new h.window.Event('change')); h.$('dialog-close').click();
+  await h.panel('Plugins'); const second = h.$('dialog-content').querySelectorAll('input[type=checkbox]')[1]; second.checked = true; second.dispatchEvent(new h.window.Event('change')); h.$('dialog-close').click();
   releaseSaves[0](); await settle(); assert.equal(releaseSaves.length, 2); assert.equal(calls(api, 'run_start').length, 0);
   releaseSaves[1](); await settle(); assert.deepEqual(calls(api, 'run_start')[0].body.enabled_connection_ids, [id(81), id(82)]);
 });
@@ -302,7 +322,7 @@ for (const applied of [true, false]) test('a timed-out queued preference write i
     return new Promise(resolve => { releaseFirst = () => resolve(response); });
   };
   const h = await harness(t, api); h.doc.querySelector('[data-mode=work]').click(); await h.send('Complete the first task.');
-  const clock = preparationClock(h); await h.panel('Connections');
+  const clock = preparationClock(h); await h.panel('Plugins');
   const toggles = h.$('dialog-content').querySelectorAll('input[type=checkbox]');
   toggles[0].checked = true; toggles[0].dispatchEvent(new h.window.Event('change')); await settle();
   toggles[1].checked = true; toggles[1].dispatchEvent(new h.window.Event('change')); h.$('dialog-close').click();
@@ -327,10 +347,10 @@ for (const selectAgain of [false, true]) test('an unresolved Stripe selection su
     api.settings = previous; return new Promise(resolve => { releaseFirst = () => resolve(response); });
   };
   const h = await harness(t, api); h.doc.querySelector('[data-mode=work]').click(); await h.send('Earlier completed task.');
-  const clock = preparationClock(h); await h.panel('Connections'); const use = h.$('dialog-content').querySelector('[data-stripe-work-selection]');
+  const clock = preparationClock(h); await h.panel('Plugins'); const use = h.$('dialog-content').querySelector('[data-stripe-work-selection]');
   use.checked = false; use.dispatchEvent(new h.window.Event('change')); await settle();
   h.click('Projects'); await settle(); h.$('project-select').value = id(80); h.$('project-select').dispatchEvent(new h.window.Event('change'));
-  if (selectAgain) { h.click('Connections'); await settle(); const again=h.$('dialog-content').querySelector('[data-stripe-work-selection]'); again.checked=true; again.dispatchEvent(new h.window.Event('change')); }
+  if (selectAgain) { h.click('Plugins'); await settle(); const again=h.$('dialog-content').querySelector('[data-stripe-work-selection]'); again.checked=true; again.dispatchEvent(new h.window.Event('change')); }
   h.$('dialog-close').click(); await h.send('Use only my confirmed settings.'); assert.equal(calls(api, 'run_start').length, 1);
   clock.expire(); await settle();
   const expected = selectAgain ? [id(81)] : [], saves = calls(api, 'settings_save');
@@ -351,14 +371,14 @@ test('an unresolved connection selection stays visible and blocks every retry un
     api.settings = previous; return new Promise(resolve => { releaseFirst = () => resolve(response); });
   };
   const h = await harness(t, api); h.doc.querySelector('[data-mode=work]').click(); await h.send('Earlier completed task.');
-  const clock = preparationClock(h); await h.panel('Connections'); const use = h.$('dialog-content').querySelector('[data-stripe-work-selection]');
+  const clock = preparationClock(h); await h.panel('Plugins'); const use = h.$('dialog-content').querySelector('[data-stripe-work-selection]');
   use.checked = false; use.dispatchEvent(new h.window.Event('change')); await settle(); h.$('dialog-close').click();
   await h.send('Keep Stripe out of this task.'); clock.expire(); await settle();
   for (let attempt = 0; attempt < 2; attempt++) {
     await h.send(h.$('input').value); assert.equal(calls(api, 'run_start').length, 1); assert.equal(h.$('input').value, 'Keep Stripe out of this task.');
     assert.match(h.$('notice').textContent, /preferences could not be saved/); assert.equal(h.$('input').disabled, false);
   }
-  await h.panel('Connections'); assert.equal(h.$('dialog-content').querySelector('[data-stripe-work-selection]').checked, false); h.$('dialog-close').click();
+  await h.panel('Plugins'); assert.equal(h.$('dialog-content').querySelector('[data-stripe-work-selection]').checked, false); h.$('dialog-close').click();
   assert.equal(calls(api, 'settings_save').length, 1, 'retrying a task does not silently repeat the uncertain preference write');
   api.settings = { value: { enabled_connection_ids: [] }, version: 2 };
   await h.send(h.$('input').value); assert.equal(calls(api, 'run_start').length, 2); assert.deepEqual(calls(api, 'run_start')[1].body.enabled_connection_ids, []);
@@ -398,10 +418,10 @@ test('a failed Work connection refresh preserves the draft and starts no partial
 test('a rejected connection preference save is visible and cannot silently start a task with old grants', async t => {
   const api = fixture(), fetch = api.fetch; api.connections.push({ id: id(81), name: 'GitHub', state: 'connected', cost_kind: 'free' }); api.settings = { value: { enabled_connection_ids: [] }, version: 1 };
   api.fetch = (input, options) => new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'settings_save' ? Promise.resolve(new Response(JSON.stringify({ error: 'Preferences changed in another tab.' }), { status: 409 })) : fetch(input, options);
-  const h = await harness(t, api); await h.panel('Connections'); const use = h.$('dialog-content').querySelector('input[type=checkbox]'); use.checked = true; use.dispatchEvent(new h.window.Event('change')); await settle();
+  const h = await harness(t, api); await h.panel('Plugins'); const use = h.$('dialog-content').querySelector('input[type=checkbox]'); use.checked = true; use.dispatchEvent(new h.window.Event('change')); await settle();
   h.$('dialog-close').click(); h.doc.querySelector('[data-mode=work]').click(); await h.send('Use the newly enabled account.');
   assert.equal(calls(api, 'run_start').length, 0); assert.equal(h.$('input').value, 'Use the newly enabled account.'); assert.match(h.$('notice').textContent, /preferences could not be saved/);
-  await h.panel('Connections'); assert.equal(h.$('dialog-content').querySelector('input[type=checkbox]').checked, true);
+  await h.panel('Plugins'); assert.equal(h.$('dialog-content').querySelector('input[type=checkbox]').checked, true);
 });
 test('choosing a paid model selects it directly without a spending form', async t => {
   const h = await harness(t); h.openModels(); assert.ok(h.doc.querySelector('[data-model="test/paid"]'));
@@ -432,7 +452,7 @@ test('OpenAI filter shows paid models without authorizing a run or changing rout
   const h=await harness(t,api);
   h.openModels();
   const select = h.$('dialog-content').querySelector('select');
-  assert.deepEqual(Array.from(select.options, option => option.textContent), ['All', 'OpenAI', 'Venice', 'Free']);
+  assert.deepEqual(Array.from(select.options, option => option.textContent), ['All', 'OpenAI', 'Venice', 'Free', 'Local']);
   assert.equal(h.$('dialog-content').querySelector('[data-routing], .st-provider-status'), null);
   for (const [category, visible] of [['venice', false], ['openai', true]]) {
     select.value = category; select.dispatchEvent(new h.window.Event('change'));
@@ -946,7 +966,7 @@ test('voice stays active through model controls and other panels until X or a co
 test('project and scoped memory forms persist records and supply the project identity to Work', async t => {
   const h = await harness(t); await h.panel('Projects'); h.click('New project'); let form = h.$('dialog-content').querySelector('form'); form.elements.name.value = 'Supplier launch'; form.elements.instructions.value = 'Compare quality and lead times.'; submit(h, form); await settle();
   assert.equal(h.api.projects[0].name, 'Supplier launch'); assert.equal(h.$('project-select').value, h.api.projects[0].id);
-  h.click('Memory'); await settle(); h.click('New memory'); form = h.$('dialog-content').querySelector('form'); form.elements.title.value = 'Delivery target'; form.elements.content.value = 'Ship within two weeks.'; submit(h, form); await settle(); assert.equal(h.api.memories[0].project_id, h.api.projects[0].id);
+  await h.panel('Memory'); h.click('New memory'); form = h.$('dialog-content').querySelector('form'); form.elements.title.value = 'Delivery target'; form.elements.content.value = 'Ship within two weeks.'; submit(h, form); await settle(); assert.equal(h.api.memories[0].project_id, h.api.projects[0].id);
   h.$('dialog-close').click(); h.doc.querySelector('[data-mode=work]').click(); await h.send('Build the plan.'); const body = calls(h.api, 'run_start')[0].body; assert.equal(body.project_id, h.api.projects[0].id); assert.equal(body.project_version, 1); assert.equal(body.mode, 'work'); await new Promise(resolve => setTimeout(resolve, 85)); assert.match(h.$('run').textContent, /Read files/); assert.doesNotMatch(h.$('run').textContent, /read_file|Completed/);
   await h.panel('Projects'); h.click('Archive'); [...h.$('dialog-content').querySelectorAll('.st-notice button')].find(item => item.textContent === 'Archive').click(); await settle(); h.$('dialog-close').click(); await h.send('Continue this work.'); assert.equal(calls(h.api, 'run_start').length, 1); assert.match(h.$('notice').textContent, /project is archived/); await h.panel('Projects'); assert.equal(h.$('project-select').value, '');
 });
@@ -1015,14 +1035,14 @@ test('browser speech capture is editable before sending and readback stops on lo
   h.$('voice-open').click(); const readback = h.$('dialog-content').querySelector('input[type=checkbox]'); readback.checked = true; readback.dispatchEvent(new h.window.Event('change')); h.$('dialog-close').click(); await h.send('Speak this answer.'); assert.equal(h.api.spoken.length, 1); await h.window.PureAdminAuth.logout(); assert.ok(h.api.speechCancelled > 0);
 });
 test('MCP setup probes real endpoints, hides tokens, and pairing never invents an online device', async t => {
-  const h = await harness(t); await h.panel('Connections'); h.click('Add MCP connection'); let form = h.$('dialog-content').querySelector('form'); form.elements.name.value = 'Research'; form.elements.endpoint.value = 'https://tools.example.test/mcp'; form.elements.auth_type.value = 'bearer'; form.elements.auth_type.dispatchEvent(new h.window.Event('change')); form.elements.bearer_token.value = 'fixture-secret-token'; form.elements.cost_kind.value = 'free'; submit(h, form); assert.equal(form.elements.bearer_token.value, ''); await settle(); assert.equal(calls(h.api, 'connection_save')[0].body.bearer_token, 'fixture-secret-token'); assert.doesNotMatch(h.$('dialog-content').textContent, /fixture-secret-token/);
+  const h = await harness(t); await h.panel('Plugins'); h.click('Add MCP connection'); let form = h.$('dialog-content').querySelector('form'); form.elements.name.value = 'Research'; form.elements.endpoint.value = 'https://tools.example.test/mcp'; form.elements.auth_type.value = 'bearer'; form.elements.auth_type.dispatchEvent(new h.window.Event('change')); form.elements.bearer_token.value = 'fixture-secret-token'; form.elements.cost_kind.value = 'free'; submit(h, form); assert.equal(form.elements.bearer_token.value, ''); await settle(); assert.equal(calls(h.api, 'connection_save')[0].body.bearer_token, 'fixture-secret-token'); assert.doesNotMatch(h.$('dialog-content').textContent, /fixture-secret-token/);
   h.click('Computer'); await settle(); assert.match(h.$('dialog-content').textContent, /No paired computer/); assert.equal(h.$('dialog-content').querySelector('a').href,'https://getpurelabs.com/studio-chrome-setup.html'); assert.equal(h.$('dialog-content').querySelector('a[href$="/downloads/pure-studio-companion.zip"]').href,'https://getpurelabs.com/downloads/pure-studio-companion.zip'); form = h.$('dialog-content').querySelector('form'); submit(h, form); await settle(); assert.match(h.$('dialog-content').textContent, /FIXTURE-CODE/); assert.equal(h.api.devices.length, 0); assert.equal(calls(h.api, 'device_pair_start')[0].body.allow_shell, false);
 });
 test('OAuth return opens the real connection panel and unverified service costs stay disabled', async t => {
   const api = fixture(); api.initialHash = '#connections'; api.connections.push({ id: id(89), version: 1, name: 'Account service', endpoint: 'https://tools.example.test/mcp', auth_type: 'oauth', state: 'needs_authorization', cost_kind: 'unknown' });
   const h = await harness(t, api); assert.equal(h.$('dialog').open, true); assert.equal(h.window.location.hash, ''); h.click('Authorize'); await settle();
   assert.equal(h.$('dialog-content').querySelector('a').href, 'https://accounts.example.test/authorize'); assert.equal(calls(api, 'connection_authorize')[0].body.id, id(89));
-  api.connections[0].state = 'connected'; h.click('Connections'); await settle(); assert.equal(h.$('dialog-content').querySelector('input[type=checkbox]').disabled, true); assert.match(h.$('dialog-content').textContent, /Tool execution is paused/);
+  api.connections[0].state = 'connected'; h.click('Plugins'); await settle(); assert.equal(h.$('dialog-content').querySelector('input[type=checkbox]').disabled, true); assert.match(h.$('dialog-content').textContent, /Tool execution is paused/);
 });
 test('Stop calls durable cancellation while leaving the page only detaches the stream', async t => {
   const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await h.send('Do some work.'); const run = api.runs[0]; api.delta(run, 'Partial work.'); await settle(); h.$('stop').click(); await settle(); assert.equal(calls(api, 'run_cancel').length, 1); assert.equal(run.status, 'cancelled'); assert.match(h.$('messages').textContent, /Partial work/);
@@ -1078,7 +1098,7 @@ test('legacy route labels reflect the saved routing policy during live updates a
   }
 });
 test('missing model setup leaves projects/files/connections available while generation stays disabled', async t => {
-  const api = fixture(); api.configured = false; const h = await harness(t, api); assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra'); assert.equal(h.$('attach-open').hidden, false); assert.equal(h.$('workspace-open').hidden, false); await h.send('Draft for later.'); assert.equal(calls(api, 'run_start').length, 0); await h.panel('Connections'); assert.match(h.$('dialog-content').textContent, /Add MCP connection/);
+  const api = fixture(); api.configured = false; const h = await harness(t, api); assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra'); assert.equal(h.$('attach-open').hidden, false); assert.equal(h.$('workspace-open').hidden, false); await h.send('Draft for later.'); assert.equal(calls(api, 'run_start').length, 0); await h.panel('Plugins'); assert.match(h.$('dialog-content').textContent, /Add MCP connection/);
 });
 test('an unconfigured timestamped empty catalogue shows an empty picker and cannot approve credits or lose the draft', async t => {
   const api = fixture(), fetch = api.fetch; api.configured = false; api.models = [];
@@ -1128,7 +1148,10 @@ test('a saved active run blocks duplicate sends while its activity list is still
   const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await h.send('Start the work.'); const run = api.runs[0]; h.$('new').click(); await settle();
   api.holdRunsList = true; h.doc.querySelector('[data-thread-id="' + run.thread_id + '"]').click(); await settle(); assert.ok(api.releaseRunsList);
   await h.send('Do not duplicate this work.'); assert.equal(calls(api, 'run_start').length, 1); assert.equal(h.$('input').value, 'Do not duplicate this work.'); assert.equal(h.$('send').disabled, true);
-  api.releaseRunsList(); await settle(); assert.match(h.$('thread-list').textContent, /Active task/);
+  api.releaseRunsList(); await settle();
+  const row = h.$('thread-list').querySelector('[data-thread-id="' + run.thread_id + '"]');
+  assert.match(row.title, /Active task/);
+  assert.equal(row.closest('.st-chat-entry').querySelector('.st-chat-more').disabled, true);
 });
 
 test('scheduled tasks retain free routing when selected, remain scoped and report background readiness', async t => {
@@ -1155,16 +1178,20 @@ test('new schedules inherit the selected paid model and edits preserve their sav
 test('workspace tabs support arrow/Home/End navigation and editor Cancel returns without saving', async t => {
   const h = await harness(t); await h.panel('Projects');
   const projects = h.doc.getElementById('st-workspace-tab-projects'); projects.focus(); projects.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await settle();
-  assert.equal(h.doc.activeElement.id, 'st-workspace-tab-memory'); assert.equal(h.doc.activeElement.getAttribute('aria-selected'), 'true'); assert.equal(h.$('dialog-content').querySelector('[role=tabpanel]').getAttribute('aria-labelledby'), 'st-workspace-tab-memory');
-  h.click('New memory'); await settle(); assert.equal(h.doc.activeElement.name, 'title'); h.doc.activeElement.value = 'Unsaved note'; h.click('Cancel'); await settle(); assert.equal(calls(h.api, 'memory_save').length, 0); assert.match(h.$('dialog-content').textContent, /No saved memory/);
-  h.doc.getElementById('st-workspace-tab-memory').dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'End', bubbles: true })); await settle(); assert.equal(h.doc.activeElement.id, 'st-workspace-tab-computer');
+  assert.equal(h.doc.activeElement.id, 'st-workspace-tab-tasks'); assert.equal(h.doc.activeElement.getAttribute('aria-selected'), 'true'); assert.equal(h.$('dialog-content').querySelector('[role=tabpanel]').getAttribute('aria-labelledby'), 'st-workspace-tab-tasks');
+  assert.equal(h.doc.getElementById('st-workspace-tab-memory'), null);
+  h.doc.getElementById('st-workspace-tab-tasks').dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'End', bubbles: true })); await settle(); assert.equal(h.doc.activeElement.id, 'st-workspace-tab-computer');
   h.doc.activeElement.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Home', bubbles: true })); await settle(); assert.equal(h.doc.activeElement.id, 'st-workspace-tab-projects');
+  await h.panel('Memory');
+  assert.equal(h.$('dialog-title').textContent, 'Saved memory');
+  assert.equal(h.$('dialog-content').querySelector('[role=tablist]'), null);
+  h.click('New memory'); await settle(); assert.equal(h.doc.activeElement.name, 'title'); h.doc.activeElement.value = 'Unsaved note'; h.click('Cancel'); await settle(); assert.equal(calls(h.api, 'memory_save').length, 0); assert.match(h.$('dialog-content').textContent, /No saved memory/);
 });
 test('connection testing disables duplicate actions and exposes section errors with a working retry', async t => {
   const api = fixture(), fetch = api.fetch; api.connections.push({ id: id(81), name: 'Research', state: 'connected', cost_kind: 'free', tool_count: 2 }); let release, failList = false;
   api.fetch = async (input, options) => { const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio'); if (action === 'connections' && failList) return new Response('{"error":"Service unavailable"}', { status: 503 }); const response = await fetch(input, options); if (action === 'connection_test') return new Promise(resolve => { release = () => resolve(response); }); return response; };
-  const h = await harness(t, api); await h.panel('Connections'); h.click('Test'); h.click('Test'); await settle(); assert.equal(calls(api, 'connection_test').length, 1); assert.equal(h.$('dialog-content').querySelector('[role=tabpanel]').getAttribute('aria-busy'), 'true');
-  release(); await settle(); failList = true; h.click('Connections'); await settle(); assert.match(h.$('dialog-content').textContent, /could not be loaded/); failList = false; h.click('Try again'); await settle(); assert.match(h.$('dialog-content').textContent, /Research/);
+  const h = await harness(t, api); await h.panel('Plugins'); h.click('Test'); h.click('Test'); await settle(); assert.equal(calls(api, 'connection_test').length, 1); assert.equal(h.$('dialog-content').querySelector('[role=tabpanel]').getAttribute('aria-busy'), 'true');
+  release(); await settle(); failList = true; h.click('Plugins'); await settle(); assert.match(h.$('dialog-content').textContent, /could not be loaded/); failList = false; h.click('Try again'); await settle(); assert.match(h.$('dialog-content').textContent, /Research/);
 });
 test('files can be detached in the library and scope changes hide stale rows until their request finishes', async t => {
   const api = fixture(), h = await harness(t, api); await h.upload(); h.click('Detach'); assert.equal(h.$('attachments').hidden, true); h.click('Attach'); assert.equal(h.$('attachments').hidden, false);
@@ -1175,7 +1202,7 @@ test('files can be detached in the library and scope changes hide stale rows unt
   release(); await settle(); assert.ok(h.$('dialog-content').querySelector('[aria-label="Detach quote.txt"]'));
 });
 test('Gmail setup requires explicit OAuth client credentials and keeps them out of the connection listing', async t => {
-  const h = await harness(t); await h.panel('Connections'); h.click('Gmail'); const form = h.$('dialog-content').querySelector('form');
+  const h = await harness(t); await h.panel('Plugins'); await h.setupPlugin('gmail'); const form = h.$('dialog-content').querySelector('form');
   assert.equal(form.elements.endpoint.value, 'https://gmailmcp.googleapis.com/mcp/v1'); assert.equal(form.elements.auth_type.value, 'oauth'); assert.equal(form.elements.oauth_client_id.required, true); assert.equal(form.elements.oauth_client_secret.required, true); assert.equal(form.querySelector('details').open, true);
   submit(h, form); await settle(); assert.equal(calls(h.api, 'connection_save').length, 0);
   form.elements.oauth_client_id.value = 'synthetic-google-client'; form.elements.oauth_client_secret.value = 'synthetic-google-secret'; submit(h, form); assert.equal(form.elements.oauth_client_secret.value, ''); await settle();
@@ -1184,7 +1211,7 @@ test('Gmail setup requires explicit OAuth client credentials and keeps them out 
 test('enabling Stripe changes opens provider consent while its existing Work grant stays read-only', async t => {
   const api = fixture(); api.connections = [{ id: id(81), name: 'Stripe', endpoint: 'https://mcp.stripe.com/', auth_type: 'oauth', state: 'connected', cost_kind: 'free', allow_writes: false, tool_count: 11, version: 4 }];
   api.settings = { value: { enabled_connection_ids: [id(81)] }, version: 1 };
-  const h = await harness(t, api); await h.panel('Connections'); assert.match(h.$('dialog-content').textContent, /Read access/);
+  const h = await harness(t, api); await h.panel('Plugins'); assert.match(h.$('dialog-content').textContent, /Read access/);
   h.click('Enable changes'); await settle();
   assert.equal(calls(api, 'connection_save').length, 1); assert.equal(calls(api, 'connection_save')[0].body.allow_writes, true);
   assert.equal(api.connections[0].allow_writes, false); assert.equal(api.connections[0].state, 'connected'); assert.equal(api.connections[0].authorization_pending, true);
@@ -1197,14 +1224,14 @@ test('enabling Stripe changes opens provider consent while its existing Work gra
 });
 test('new connection presets enable changes and connected OAuth accounts can renew their provider grant', async t => {
   const api = fixture(); api.connections = [{ id: id(81), name: 'Stripe', endpoint: 'https://mcp.stripe.com/', auth_type: 'oauth', state: 'connected', cost_kind: 'free', allow_writes: true, tool_count: 11, version: 4 }];
-  const h = await harness(t, api); await h.panel('Connections'); h.click('Reconnect'); await settle(); assert.equal(calls(api, 'connection_authorize').length, 1); assert.equal(calls(api, 'connection_save').length, 0);
-  h.click('Stripe tools'); assert.equal(h.$('dialog-content').querySelector('.st-toggle-row input').checked, true);
-  h.click('Cancel'); await settle(); h.click('GitHub'); assert.equal(h.$('dialog-content').querySelector('.st-toggle-row input').checked, true);
+  const h = await harness(t, api); await h.panel('Plugins'); h.click('Reconnect'); await settle(); assert.equal(calls(api, 'connection_authorize').length, 1); assert.equal(calls(api, 'connection_save').length, 0);
+  await h.setupPlugin('stripe'); assert.equal(h.$('dialog-content').querySelector('.st-toggle-row input').checked, true);
+  h.click('Cancel'); await settle(); await h.setupPlugin('github'); assert.equal(h.$('dialog-content').querySelector('.st-toggle-row input').checked, true);
 });
 test('configured Stripe read access is tested before the UI claims it is connected', async t => {
   const api = fixture(), fetch = api.fetch;
   api.fetch = async (input, options) => { const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio'); if (action === 'connections') return new Response(JSON.stringify({ connections: [], native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } }); if (action === 'native_service_test') { api.nativeProbe = JSON.parse(options.body); return new Response(JSON.stringify({ service: { id: 'stripe', name: 'Stripe', configured: true, connected: true, access: 'read_only', mode: 'live' } }), { headers: { 'content-type': 'application/json' } }); } return fetch(input, options); };
-  const h = await harness(t, api); await h.panel('Connections'); assert.match(h.$('dialog-content').textContent, /Server key configured/); assert.doesNotMatch(h.$('dialog-content').textContent, /Connected · read only/);
+  const h = await harness(t, api); await h.panel('Plugins'); assert.match(h.$('dialog-content').textContent, /Server key configured/); assert.doesNotMatch(h.$('dialog-content').textContent, /Connected · read only/);
   h.click('Test access'); await settle(); assert.deepEqual(api.nativeProbe, { service: 'stripe' }); assert.match(h.$('dialog-content').textContent, /Connected · read only · live account/);
   h.$('dialog-close').click(); h.doc.querySelector('[data-mode=work]').click(); await h.send('Inspect the account.'); assert.deepEqual(calls(api, 'run_start')[0].body.enabled_connection_ids, []);
 });
@@ -1213,7 +1240,7 @@ test('selected official Stripe OAuth hides the duplicate native card and follows
   const api = fixture(), fetch = api.fetch, connection = { id: id(81), name: 'Billing account', endpoint: 'https://mcp.stripe.com/', auth_type: 'oauth', state: 'connected', cost_kind: 'free', tool_count: 11, version: 1 };
   api.connections = [connection]; api.settings = { value: { enabled_connection_ids: [connection.id] }, version: 1 };
   api.fetch = async (input, options) => { if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'connections') return new Response(JSON.stringify({ connections: api.connections, native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } }); return fetch(input, options); };
-  const h = await harness(t, api); await h.panel('Connections');
+  const h = await harness(t, api); await h.panel('Plugins');
   const fallback = h.$('dialog-content').querySelector('[data-native-service="stripe"]'), account = [...h.$('dialog-content').querySelectorAll('.st-connection-card')].find(row => row.querySelector('strong')?.textContent === 'Billing account'), use = account.querySelector('input[type=checkbox]');
   assert.equal(fallback.hidden, true); assert.equal(use.checked, true); assert.equal(use.disabled, false);
   assert.equal([...h.$('dialog-content').querySelectorAll('.st-connection-card')].filter(row => !row.hidden).length, 1);
@@ -1229,7 +1256,7 @@ test('an expired selected Stripe OAuth account blocks silent fallback but can be
   api.fetch = async (input, options) => { if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'connections') return new Response(JSON.stringify({ connections: api.connections, native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } }); return fetch(input, options); };
   const h = await harness(t, api); h.doc.querySelector('[data-mode=work]').click(); await h.send('Read Stripe account status.');
   assert.equal(calls(api, 'run_start').length, 0); assert.equal(h.$('input').value, 'Read Stripe account status.'); assert.match(h.$('notice').textContent, /Stripe connection needs attention/);
-  await h.panel('Connections');
+  await h.panel('Plugins');
   const fallback = h.$('dialog-content').querySelector('[data-native-service="stripe"]'), use = h.$('dialog-content').querySelector('.st-connection-card:not([data-native-service]) input[type=checkbox]');
   assert.equal(fallback.hidden, true); assert.equal(use.checked, true); assert.equal(use.disabled, false);
   use.checked = false; use.dispatchEvent(new h.window.Event('change')); await settle(); assert.equal(fallback.hidden, false); assert.equal(use.disabled, true); assert.deepEqual(api.settings.value.enabled_connection_ids, []);
@@ -1279,9 +1306,9 @@ test('Connections opens after authentication status even when model and conversa
 });
 
 test('workspace editor and tab transitions reset modal scroll without changing it after asynchronous data arrives', async t => {
-  const api = fixture(), h = await harness(t, api); await h.panel('Connections');
+  const api = fixture(), h = await harness(t, api); await h.panel('Plugins');
   const dialog = h.$('dialog'), content = h.$('dialog-content'); dialog.scrollTop = 600; content.scrollTop = 300; content.querySelector('[role=tabpanel]').scrollTop = 200;
-  h.click('Gmail'); await settle(); assert.equal(dialog.scrollTop, 0); assert.equal(content.scrollTop, 0); assert.equal(content.querySelector('[role=tabpanel]').scrollTop, 0); assert.equal(h.doc.activeElement.name, 'name');
+  await h.setupPlugin('gmail'); await settle(); assert.equal(dialog.scrollTop, 0); assert.equal(content.scrollTop, 0); assert.equal(content.querySelector('[role=tabpanel]').scrollTop, 0); assert.equal(h.doc.activeElement.name, 'name');
   dialog.scrollTop = 500; content.scrollTop = 200; h.click('Cancel'); await settle(); assert.equal(dialog.scrollTop, 0); assert.equal(content.scrollTop, 0);
   const fetch = api.fetch; let release;
   api.fetch = async (input, options) => { const response = await fetch(input, options); if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'devices') return new Promise(resolve => { release = () => resolve(response); }); return response; }; h.window.fetch = api.fetch;
@@ -1494,10 +1521,10 @@ for (const inputMode of ['typed', 'voice']) test(inputMode + ' steering preserve
   };
   const h = await harness(t, api, inputMode === 'voice' ? 'native' : false); h.doc.querySelector('[data-mode=work]').click();
   const initial = 'Compare supplier delivery dates.', followup = 'Keep that comparison and add domestic shipping.';
-  if (inputMode === 'voice') { h.$('voice-conversation').click(); api.nativeEvent('result', { utterance: 1, text: initial, final: true }); await settle(); }
+  if (inputMode === 'voice') { h.$('voice-conversation').click(); api.spokenTurn(1, initial); await settle(); }
   else await h.send(initial);
   const run = api.runs[0], thread = api.threads[0]; api.delta(run, 'The first supplier ships on Monday.'); await paintActivity();
-  if (inputMode === 'voice') { api.nativeEvent('result', { utterance: 2, text: followup, final: true }); await settle(); }
+  if (inputMode === 'voice') { api.spokenTurn(2, followup); await settle(); }
   else await h.send(followup);
   assert.ok(release); api.delta(run, ' The second ships on Tuesday.'); await paintActivity();
   const firstAnswer = run.output_text;
@@ -1586,10 +1613,10 @@ for (const mode of ['typed', 'voice']) test('unconfirmed ' + mode + ' steering s
     return new Response(JSON.stringify({ error: 'The instruction receipt failed.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
   };
   const h = await harness(t, api, mode === 'voice' ? 'native' : false); h.doc.querySelector('[data-mode=work]').click();
-  if (mode === 'voice') { h.$('voice-conversation').click(); api.nativeEvent('result', { utterance: 1, text: 'Review the supplier dates.', final: true }); await settle(); }
+  if (mode === 'voice') { h.$('voice-conversation').click(); api.spokenTurn(1, 'Review the supplier dates.'); await settle(); }
   else await h.send('Review the supplier dates.');
   const run = api.runs[0], text = 'Also include the warehouse cutoff time.';
-  if (mode === 'voice') { api.nativeEvent('result', { utterance: 2, text, final: true }); await settle(); }
+  if (mode === 'voice') { api.spokenTurn(2, text); await settle(); }
   else await h.send(text);
   assert.match(h.$('messages').textContent, /has not been confirmed/);
   api.delta(run, 'The original review is complete.'); api.finish(run); await paintActivity();
@@ -1782,7 +1809,7 @@ test('voice uses one centered orb and the primary X remains available while a ta
   assert.equal(h.$('voice-session').querySelectorAll('button').length, 1, 'only the orb is in the voice canvas');
   const capture = api.recognitions[0];
   capture.onresult({resultIndex:0,results:[{0:{transcript:'Review this operation.'},isFinal:true}]});
-  capture.onend(); await settle();
+  capture.onend(); h.doc.querySelector('.st-voice-orb[aria-label="Send voice message now"]').click(); await settle();
   assert.equal(calls(api,'run_start').length, 1);
   assert.equal(h.$('voice-conversation').hidden, false);
   assert.equal(h.$('voice-conversation').disabled, false);
@@ -1799,7 +1826,7 @@ test('continuous voice paints interim user text in chat then the matching spoken
   const live = h.$('messages').querySelector('.st-message.is-user.st-voice-transcript');
   assert.ok(live); assert.match(live.textContent, /Compare the orders/); assert.equal(live.querySelector('img'), null);
   assert.equal(h.$('input').value, ''); assert.equal(calls(api, 'run_start').length, 0);
-  api.nativeEvent('result', { utterance: 1, text: 'Compare the orders.', final: true }); await settle();
+  api.spokenTurn(1, 'Compare the orders.'); await settle();
   assert.equal(calls(api, 'run_start').length, 1); assert.equal(h.$('messages').querySelector('.st-voice-transcript'), null);
   assert.equal(h.$('messages').querySelectorAll('.is-user').length, 1); assert.equal(h.$('messages').querySelector('.is-user').textContent, 'Compare the orders.');
   const speech = calls(api, 'voice_speech'); assert.equal(speech.length, 1); assert.equal(speech[0].body.text, 'A useful result.');
@@ -1825,7 +1852,7 @@ test('each new spoken turn reveals its live bubble and later partials respect sc
   timeline.scrollTop = 100;
   api.nativeEvent('result', { utterance: 1, text: 'Compare the delivery dates for these orders and locations', final: false });
   assert.equal(top, 100, 'Later partials must not pull the user away from older messages.');
-  api.nativeEvent('result', { utterance: 1, text: 'Compare the delivery dates.', final: true }); await settle(); timeline.scrollTop = 100;
+  api.spokenTurn(1, 'Compare the delivery dates.'); await settle(); timeline.scrollTop = 100;
   api.nativeEvent('result', { utterance: 2, text: 'Also check the warehouse', final: false });
   assert.equal(live().getBoundingClientRect().bottom, 400, 'A new spoken turn gets its own initial reveal.');
   assert.equal(calls(api, 'run_start').length, 1, 'Rendering an interim utterance never submits it.');
@@ -1839,11 +1866,11 @@ test('continuous voice steers the existing Work task and keeps tool approval exp
     return new Response(JSON.stringify({ applied: true, run: clone(api.runs[0]) }), { headers: { 'content-type': 'application/json' } });
   };
   const h = await harness(t, api, 'native'); h.doc.querySelector('[data-mode=work]').click(); h.$('voice-conversation').click();
-  api.nativeEvent('result', { utterance: 1, text: 'Compare the fulfillment options.', final: true }); await settle();
+  api.spokenTurn(1, 'Compare the fulfillment options.'); await settle();
   const run = api.runs[0]; assert.ok(run); assert.equal(run.mode, 'work');
   api.nativeEvent('speechstart'); api.nativeEvent('result', { utterance: 2, text: 'Only include domestic options.', final: false });
   assert.match(h.$('messages').querySelector('.st-voice-transcript').textContent, /domestic/);
-  api.nativeEvent('result', { utterance: 2, text: 'Only include domestic options.', final: true }); await settle();
+  api.spokenTurn(2, 'Only include domestic options.'); await settle();
   assert.equal(calls(api, 'run_start').length, 1); assert.equal(calls(api, 'run_steer').length, 1); assert.equal(calls(api, 'run_steer')[0].body.run_id, run.id);
   assert.equal(calls(api, 'run_approve').length, 0); assert.equal(calls(api, 'run_cancel').length, 0);
   assert.match(h.$('messages').querySelectorAll('.is-user')[1].textContent, /Only include domestic options/);
@@ -1853,8 +1880,8 @@ test('continuous voice steers the existing Work task and keeps tool approval exp
 
 test('a second voice question cancels and reconciles active Chat before submitting its replacement', async t => {
   const api = fixture(); api.mode = 'hold'; const h = await harness(t, api, 'native'); h.$('voice-conversation').click();
-  api.nativeEvent('result', { utterance: 1, text: 'Explain the first option.', final: true }); await settle(); const first = api.runs[0];
-  api.mode = 'complete'; api.nativeEvent('speechstart'); api.nativeEvent('result', { utterance: 2, text: 'Actually, explain the second option.', final: true });
+  api.spokenTurn(1, 'Explain the first option.'); await settle(); const first = api.runs[0];
+  api.mode = 'complete'; api.nativeEvent('speechstart'); api.spokenTurn(2, 'Actually, explain the second option.');
   await new Promise(resolve => setTimeout(resolve, 160)); await settle();
   assert.equal(calls(api, 'run_cancel').length, 1); assert.equal(calls(api, 'run_cancel')[0].body.run_id, first.id);
   assert.equal(calls(api, 'run_start').length, 2); assert.equal(calls(api, 'run_steer').length, 0);
@@ -1872,9 +1899,9 @@ for (const resumeBeforeRelease of [false, true]) test('paused voice invalidates 
     return new Response(JSON.stringify({ applied:true }), { headers:{ 'content-type':'application/json' } });
   };
   const h = await harness(t, api, 'native'); h.doc.querySelector('[data-mode=work]').click(); h.$('voice-conversation').click();
-  api.nativeEvent('result', { utterance:1, text:'Review the orders.', final:true }); await settle();
-  api.nativeEvent('result', { utterance:2, text:'Only domestic orders.', final:true }); await settle(); assert.ok(releaseSteer);
-  api.nativeEvent('result', { utterance:3, text:'Send the selected reports.', final:true }); await settle(); assert.equal(calls(api,'run_steer').length,1);
+  api.spokenTurn(1, 'Review the orders.'); await settle();
+  api.spokenTurn(2, 'Only domestic orders.'); await settle(); assert.ok(releaseSteer);
+  api.spokenTurn(3, 'Send the selected reports.'); await settle(); assert.equal(calls(api,'run_steer').length,1);
   api.nativeEvent('error', { error:'interrupted' }); assert.equal(h.$('voice-session').querySelector('.st-voice-orb').dataset.state,'paused');
   if (resumeBeforeRelease) h.$('voice-session').querySelector('.st-voice-orb').click();
   releaseSteer(); await settle();
@@ -1882,7 +1909,7 @@ for (const resumeBeforeRelease of [false, true]) test('paused voice invalidates 
   assert.equal(calls(api,'run_steer')[0].signal.aborted,false,'Pausing capture does not abort a POST that may already have applied.');
   assert.equal(calls(api,'run_start').length,1); assert.equal(calls(api,'run_cancel').length,0);
   if (!resumeBeforeRelease) h.$('voice-session').querySelector('.st-voice-orb').click();
-  api.nativeEvent('result',{utterance:1,text:'Compare dates without sending anything.',final:true}); await settle();
+  api.spokenTurn(1, 'Compare dates without sending anything.'); await settle();
   assert.deepEqual(calls(api,'run_steer').map(item=>item.body.text),['Only domestic orders.','Compare dates without sending anything.']);
   assert.notEqual(h.$('voice-session').querySelector('.st-voice-orb').dataset.state,'paused');
 });
@@ -1895,12 +1922,12 @@ test('new spoken turn awaits production-shaped terminal thread reconciliation be
     return response;
   };
   const h=await harness(t,api,'native'); h.$('voice-conversation').click();
-  api.nativeEvent('result',{utterance:1,text:'Explain the first option.',final:true}); await settle();
+  api.spokenTurn(1, 'Explain the first option.'); await settle();
   const run=api.runs[0], emit=run.emit;
   run.emit=event=>{const copy=clone(event);if(copy.type==='run_completed')delete copy.payload.thread;emit(copy);};
   holdThread=true; api.delta(run,'The first option is ready.'); api.finish(run); await settle(); assert.ok(releaseThread);
   const latestVersion=api.threads[0].version;
-  api.nativeEvent('result',{utterance:2,text:'Now explain the second option.',final:true}); await settle();
+  api.spokenTurn(2, 'Now explain the second option.'); await settle();
   await new Promise(resolve=>setTimeout(resolve,140)); assert.equal(calls(api,'run_start').length,1,'No request leaves with the previous thread version.');
   holdThread=false; api.mode='complete'; releaseThread(); await new Promise(resolve=>setTimeout(resolve,140)); await settle();
   assert.equal(calls(api,'run_start').length,2); assert.equal(calls(api,'run_start')[1].body.thread_version,latestVersion);
@@ -1918,8 +1945,49 @@ test('pause during voice Work preparation prevents both a late thread save and t
   const api=fixture(), fetch=api.fetch; let holdSettings=false, releaseSettings;
   api.fetch=async(input,options={})=>{const response=await fetch(input,options);if(holdSettings&&new URL(input,'https://getpurelabs.com').searchParams.get('studio')==='settings')return new Promise(resolve=>{releaseSettings=()=>resolve(response);});return response;};
   const h=await harness(t,api,'native'); h.doc.querySelector('[data-mode=work]').click(); holdSettings=true; h.$('voice-conversation').click();
-  api.nativeEvent('result',{utterance:1,text:'A task that is still preparing.',final:true}); await settle(); assert.ok(releaseSettings);
+  api.spokenTurn(1, 'A task that is still preparing.'); await settle(); assert.ok(releaseSettings);
   api.nativeEvent('error',{error:'interrupted'}); h.$('voice-session').querySelector('.st-voice-orb').click(); releaseSettings(); await settle();
   assert.equal(calls(api,'thread_save').length,0); assert.equal(calls(api,'run_start').length,0); assert.equal(api.threads.length,0);
   assert.equal(h.$('voice-session').querySelector('.st-voice-orb').dataset.state,'listening');
+});
+
+test('all 150 plugins can be saved separately from authorization, access and tool execution', async t => {
+  const api = fixture();
+  api.initialHash = '#plugins';
+  api.settings = {version:3,value:{enabled_connection_ids:[id(99)],other:'keep'}};
+  const h = await harness(t,api);
+  const catalog = h.window.PureStudioModules.plugins.catalog;
+  assert.equal(catalog.length,150);
+  assert.equal(new Set(catalog.map(plugin=>plugin.id)).size,150);
+  assert.equal(new Set(catalog.map(plugin=>plugin.category)).size,14);
+  h.click('Browse plugins');
+  const body = h.$('dialog-content'), el = selector => body.querySelector(selector);
+  const category = el('[aria-label="Plugin category"]');
+  assert.equal(category.options.length,15);
+  for (const title of new Set(catalog.map(plugin=>plugin.category))) {
+    category.value = title; category.dispatchEvent(new h.window.Event('change'));
+    for (const p of catalog.filter(plugin=>plugin.category===title)) {
+      assert.equal(new URL(p.guide).protocol,'https:');
+      if (p.endpoint) {
+        const u = new URL(p.endpoint);
+        assert.equal(u.protocol,'https:'); assert.equal(u.username+u.password+u.search+u.hash,'');
+      }
+      const row = () => el('.st-plugin-directory [data-plugin="' + p.id + '"]');
+      assert.ok(row(),p.name); assert.equal(row().querySelector('button').textContent,'Add');
+      row().querySelector('button').click(); await settle();
+      assert.equal(row().querySelector('button').textContent,'Set up');
+    }
+  }
+  assert.equal(api.settings.value.plugin_ids.length,150);
+  assert.deepEqual(api.settings.value.enabled_connection_ids,[id(99)]);
+  assert.equal(api.settings.value.other,'keep');
+  h.$('dialog-close').click(); await h.panel('Plugins');
+  assert.equal(body.querySelectorAll('.st-plugin-saved [data-plugin]').length,150);
+  el('.st-plugin-saved [aria-label="Remove n8n"]').click(); await settle();
+  assert.equal(api.settings.value.plugin_ids.length,149);
+  el('.st-plugin-saved [aria-label="Set up Canada Post"]').click();
+  assert.equal(el('form').elements.endpoint.value,'');
+  assert.equal(el('form').elements.name.value,'Canada Post');
+  assert.equal(el('form').elements.endpoint.required,true);
+  assert.equal(api.calls.filter(c => c.action?.startsWith('connection_') || c.action==='run_start').length,0);
 });

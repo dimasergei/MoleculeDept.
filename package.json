@@ -8,7 +8,9 @@
     "test": "node --test tests/*.test.cjs",
     "test:account-dom": "node tests/account-experience-dom.cjs && node tests/storefront-navigation-dom.cjs && node tests/reference-ui-dom.cjs --metadata-phase=published && node tests/conversion-dom.cjs",
     "verify:shippo": "node scripts/verify-shippo.cjs",
-    "postbuild": "node scripts/studio-provider-diagnostics.cjs && node redesign/build.cjs && node redesign/verify.cjs && cd nextzy-app && ../node_modules/.bin/next build && cd .. && node scripts/ensure-supplies-catalog.cjs --finalize && node scripts/integrate-nextzy-storefront.cjs",
+    "postbuild": "npm run build:verify && npm run build:publish",
+    "build:verify": "node scripts/studio-provider-diagnostics.cjs && node redesign/build.cjs && node redesign/verify.cjs",
+    "build:publish": "cd nextzy-app && ../node_modules/.bin/next build && cd .. && node scripts/ensure-supplies-catalog.cjs --finalize && node scripts/integrate-nextzy-storefront.cjs",
     "docs:readme": "node scripts/build-project-readme.cjs",
     "build:design": "node redesign/build.cjs && node redesign/verify.cjs"
   },

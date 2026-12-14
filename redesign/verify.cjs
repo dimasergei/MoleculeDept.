@@ -138,7 +138,7 @@ function verifyProtectedSources(root, add) {
   return {status: changed.length ? 'failed' : 'passed', baseline: BASELINE, filesChecked: checked, changed};
 }
 
-function verifyRelease({root = path.resolve(__dirname, '..'), checkGit = false} = {}) {
+function* verifyPages({root = path.resolve(__dirname, '..'), checkGit = false} = {}) {
   const collector = issueCollector();
   const add = collector.add;
   const out = path.join(root, 'public-build');
@@ -386,6 +386,7 @@ function verifyRelease({root = path.resolve(__dirname, '..'), checkGit = false} 
       } catch { add('commerce-payload', row.url, 'The commerce JSON payload is invalid.'); }
     }
     dom.window.close();
+    yield;
   }
   // Loaded stylesheets may reference other stylesheets, fonts, and background images.
   for (const [file, info] of assets) {
@@ -494,12 +495,27 @@ function verifyRelease({root = path.resolve(__dirname, '..'), checkGit = false} 
   return {ok: errors.length === 0, counts: {...totals, canonicalPages: expectedSitemap.length, localAssetsChecked: existingFiles.size, internalLinksChecked: links.length}, protectedSources, errors};
 }
 
-if (require.main === module) {
-  // The explicit baseline audit belongs to this release. Ordinary builds compare
-  // against current data and may ship separately reviewed future business changes.
-  const report = verifyRelease({checkGit: process.argv.includes('--check-baseline')});
+// Preserve the synchronous API for programmatic callers.
+function verifyRelease(options) {
+  const pages = verifyPages(options);
+  let step;
+  do { step = pages.next(); } while (!step.done);
+  return step.value;
+}
+
+async function main() {
+  // Give jsdom a chance to release closed documents between pages. Otherwise
+  // pending events retain the entire storefront until all checks finish.
+  const pages = verifyPages({checkGit: process.argv.includes('--check-baseline')});
+  let step = pages.next();
+  while (!step.done) {
+    await new Promise(resolve => setImmediate(resolve));
+    step = pages.next();
+  }
+  const report = step.value;
   console.log(JSON.stringify(report, null, 2));
   process.exitCode = report.ok ? 0 : 1;
 }
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
 
 module.exports = {verifyRelease, inspectPage, issueCollector, localUrl, pageFile, verifyHomepagePublication};

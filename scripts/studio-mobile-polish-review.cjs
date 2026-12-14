@@ -96,7 +96,7 @@ async function review(browser, width, frames) {
     const browserFetch = window.fetch.bind(window);
     window.fetch = (input, options) => {
       const url = new URL(input instanceof Request ? input.url : input, location.href);
-      if (url.port === '11434' || url.port === '11435') {
+      if (url.port === '11434' || url.port === '11435' || url.port === '11436') {
         window.__ollamaAttempts++;
         return Promise.reject(new Error('Phone must not contact Ollama'));
       }
@@ -146,13 +146,24 @@ async function review(browser, width, frames) {
     assert.equal(await page.locator('#st-model-label').textContent(), 'GPT-6.2 Astra');
     const layout = await page.evaluate(() => {
       const rect = id => document.getElementById('st-' + id).getBoundingClientRect();
-      const controls = ['close-studio', 'history-open', 'mode', 'new-top', 'thread-options'].map(rect);
+      const controls = ['close-studio', 'history-open', 'mode', 'new-top'].map(rect);
       return { singleRow: controls.every((r,i) => r.width > 0 && r.top < 18 && r.right <= innerWidth &&
           (!i || controls[i - 1].right <= r.left + 1)),
-        fullLine: rect('input').bottom <= rect('model-open').top + 1 && rect('input').width >= innerWidth - 52,
-        labelFits: document.getElementById('st-model-label').scrollWidth <= rect('model-label').width + 1 };
+        compact: rect('composer').height <= 56 && rect('input').width > 60,
+        ordered: ['add-open','input','model-open','voice-open','voice-conversation'].map(rect)
+          .every((r, i, all) => r.width > 0 && r.height > 0 && (!i || (r.left >= all[i-1].right - 1 && Math.abs(r.y + r.height/2 - all[0].y - all[0].height/2) < 2))),
+        modelNamed: !!document.getElementById('st-model-open').getAttribute('aria-label'),
+        noGlobalMenu: !document.getElementById('st-thread-options') };
     });
-    assert.deepEqual(layout, { singleRow: true, fullLine: true, labelFits: true });
+    assert.deepEqual(layout, { singleRow:true, compact:true, ordered:true, modelNamed:true, noGlobalMenu:true });
+    const height = async () => page.locator('#st-composer').evaluate(el => el.getBoundingClientRect().height);
+    const empty = await height();
+    await page.locator('#st-input').fill('Hi');
+    assert.equal(await height(),empty);
+    await page.locator('#st-input').fill('First line\nSecond line');
+    assert.ok(await height() > empty);
+    await page.locator('#st-input').fill('');
+    assert.equal(await height(), empty);
     await page.locator('#st-close-studio').click();
     assert.equal(await page.evaluate(() => window.__studioCloseCount), 1);
     await shot('single-header');
@@ -187,7 +198,7 @@ async function review(browser, width, frames) {
     await savedRow.getByRole('button', { name: 'Show ' + hiddenName + ' in conversation', exact: true }).click();
     await page.locator('#st-dialog-close').click(); assert.equal(await page.locator('.st-artifact').count(), 3);
     await page.locator('#st-model-open').click(); await page.locator('#st-model-picker-open').click();
-    assert.deepEqual(await page.getByLabel('Filter models').locator('option').allTextContents(), ['All', 'OpenAI', 'Venice', 'Free']);
+    assert.deepEqual(await page.getByLabel('Filter models').locator('option').allTextContents(), ['All', 'OpenAI', 'Venice', 'Free', 'Local']);
     const modelRows = await page.locator('.st-model-option').evaluateAll(elements => elements.map(element => ({ height: element.getBoundingClientRect().height, hosted: element.dataset.model.startsWith('free/'), columns: element.children.length, rawIdVisible: element.textContent.includes(element.dataset.model) })));
     // Hosted entries include a rate limit and can wrap onto one extra line.
     assert.ok(modelRows.every(row => row.height <= (row.hosted ? 104 : 84) && row.columns === 2 && !row.rawIdVisible), 'Model rows show a compact name and capability line.');
@@ -294,7 +305,11 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
         return rect.left < -1 || rect.right > innerWidth + 1 ||
           (element.clientWidth && element.scrollWidth > element.clientWidth + 1) ||
           (element.matches('button') && element.scrollHeight > element.clientHeight + 1);
-      }).map(element => element.className + ' ' + element.textContent.slice(0, 48));
+      }).map(element => ({
+        label: element.className + ' ' + element.textContent.slice(0, 48),
+        viewport: innerWidth, width: [element.clientWidth, element.scrollWidth],
+        height: [element.clientHeight, element.scrollHeight]
+      }));
     });
     assert.deepEqual(clipped, [], 'Model panel content must fit the phone viewport.');
   }
@@ -362,12 +377,12 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   await shot('local-models');
   await localQwen.click();
   const setup = await page.locator('.st-local').textContent();
-  assert.ok(setup.includes('OLLAMA_NO_CLOUD=1') && setup.includes('ollama pull ' + qwenId));
+  assert.ok(setup.includes(qwenId) && setup.includes('Share with iPhone') && !setup.includes('ollama pull '));
   assert.equal(await button('Connect Ollama').count(), 0);
   await checkPanel();
   await shot('local-setup');
   await button('‹ Models').click();
-  await button('‹ Free').click();
+  await button('‹ Back').click();
   await checkHosted('All free', hosted, 845);
 
   await button('Standard').click();
@@ -379,7 +394,7 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   assert.equal(await page.locator('.st-local .st-model-option').count(), 0);
   await localSearch.fill('qwen3:4b-instruct');
   assert.ok(await page.getByText('qwen3:4b-instruct', { exact: true }).isVisible());
-  await button('‹ Free').click();
+  await button('‹ Back').click();
   await checkHosted('Standard', standard, 30);
   assert.equal(await page.evaluate(() => window.__ollamaAttempts), 0);
 

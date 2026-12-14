@@ -93,3 +93,29 @@
   .st-body .st-local :is(input,select,textarea) { font-size: 16px; }
   .st-body .st-local button { min-height: 44px; }
 }
+/* One local catalog for the model picker and Settings. */
+body.st-body dialog.st-local-dialog { width:min(680px,calc(100vw - 24px)); max-width:680px; }
+.st-local :is(.st-local-warning[hidden],.st-local-setup-area:empty,.st-local-queue:empty,.st-local-hint:empty) { display:none; }
+.st-local :is(.st-local-actions,.st-local-warning) { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.st-local .st-local-warning { justify-content:space-between; padding:6px 12px; border-radius:12px; background:var(--st-soft); font-size:13px; }
+.st-local .st-local-warning span { flex:1; }
+.st-local :is(.st-local-queue,.st-local-setup-area) { display:grid; gap:8px; }
+.st-local .st-local-queue { max-height:150px; overflow:auto; }
+.st-local .st-local-startup { margin:0; color:var(--st-muted); font-size:13px; }
+.st-body #st-dialog .st-local a.st-local-setup {
+  justify-self:start; background:var(--st-accent)!important; color:var(--st-on-accent)!important; font-weight:500;
+}
+.st-local .st-model-list { gap:2px; }
+.st-local .st-model-list h3 { margin:8px 10px 4px; font-size:13px; font-weight:500; color:var(--st-muted); }
+.st-body .st-local .st-model-option { border:0; padding:10px; background:transparent; }
+.st-body .st-local .st-model-option:hover { background:var(--st-soft); }
+.st-local .st-model-option strong { font-size:14px; font-weight:550; }
+.st-local .st-model-id { margin:0; line-height:1.5; }
+.st-local .st-model-option .st-local-hint { font-size:12px; }
+.st-body .st-local :is(button,.st-button,summary,.st-local-line .st-text-button) { min-height:36px; padding-block:7px; }
+.st-body .st-local summary { cursor:pointer; }
+.st-body .st-local :is(a,button,summary,select,input):focus-visible { outline:2px solid var(--st-text); outline-offset:1px; }
+@media (any-pointer:coarse), (max-width:600px) {
+  .st-body .st-local :is(button,.st-button,a,summary,.st-local-line .st-text-button) { min-height:44px; min-width:44px; }
+  .st-local a { display:inline-flex; align-items:center; }
+}

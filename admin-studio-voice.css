@@ -24,6 +24,10 @@
 .st-body .st-voice-inline .st-voice-orb:is([data-state=thinking],[data-state=preparing],[data-state=speaking]) span:nth-child(5) { animation:st-voice-drift 6s linear infinite; opacity:.6; }
 .st-body .st-voice-inline button.st-voice-orb[data-state=paused] { filter:grayscale(1) brightness(.75); }
 .st-body .st-voice-inline button.st-voice-orb:not(:disabled) { cursor:pointer; }
+.st-body .st-voice-inline button.st-voice-orb[data-send-now]::after {
+  content:""; position:absolute; inset:32%; background:#14171c;
+  clip-path:polygon(50% 0,94% 44%,86% 52%,56% 22%,56% 100%,44% 100%,44% 22%,14% 52%,6% 44%);
+}
 .st-body .st-voice-inline button.st-voice-orb:focus-visible { outline:2px solid var(--st-text); outline-offset:8px; }
 @keyframes st-voice-arrive { from { opacity:0; transform:scale(.92); } to { opacity:1; transform:scale(1); } }
 @keyframes st-voice-smoke { 0% { transform:translate(-5%,-7%) rotate(0deg) scale(.94); border-radius:38% 62% 68% 32%; } 50% { transform:translate(8%,2%) rotate(155deg) scale(1.12); border-radius:62% 38% 32% 68%; } 100% { transform:translate(-3%,8%) rotate(320deg) scale(.98); border-radius:48% 52% 64% 36%; } }

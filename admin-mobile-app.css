@@ -1,6 +1,5 @@
 /* Only the installed app sets this attribute. Desktop layouts are unchanged. */
-@font-face{font-family:Archivo;src:url('/assets/fonts/archivo-latin-variable.woff') format('woff');font-weight:100 900;font-display:swap}
-html[data-pure-native="ios"]{
+html:root[data-pure-native="ios"]{
   color-scheme:dark!important;background:#000!important;color:#f7f7f7!important;
   --ap-bg:#000!important;--ap-panel:#171717!important;--ap-panel-muted:#222!important;
   --ap-text:#f7f7f7!important;--ap-muted:#aaa!important;--ap-border:#353535!important;
@@ -12,7 +11,7 @@ html[data-pure-native="ios"]{
   --ap-danger:#f0a5a5!important;--ap-danger-bg:#3d2528!important;
   -webkit-text-size-adjust:100%;text-size-adjust:100%;
 }
-html[data-pure-native="ios"] body{background:#000!important;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Archivo,sans-serif!important;-webkit-font-smoothing:antialiased}
+html[data-pure-native="ios"] body{background:#000!important;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif!important;-webkit-font-smoothing:antialiased}
 html[data-pure-native="ios"] body :is(.admin-page,.shell){background:#000!important;color:var(--ap-text)!important}
 html[data-pure-native="ios"] body :is(#orders-view,#iv-app,#mk-app).ap-workspace{background:#000!important}
 html[data-pure-native="ios"] body[data-mobile-page="home"] .pm-section[data-admin-workspace="studio"]{display:none!important}

@@ -13,20 +13,21 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };
 const model = 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b';
 
-test('Mac ZIP contains only the executable setup and removal scripts', async t => {
+test('Mac downloads keep the executable setup and removal actions separate', async t => {
   const out = await fsp.mkdtemp(path.join(require('node:os').tmpdir(), 'studio-mac-'));
   t.after(() => fsp.rm(out, {recursive:true,force:true}));
   await fsp.mkdir(path.join(out, 'downloads'));
   await packageMacSetup(root, out);
-  const zip = await require('jszip').loadAsync(await fsp.readFile(path.join(out,'downloads','pure-studio-mac.zip')));
-  const files = ['PURE-Studio-Setup.command','PURE-Studio-Remove.command'];
-  assert.deepEqual(Object.keys(zip.files), files);
-  for (const name of files) {
+  for (const [archive, name] of [['pure-studio-mac.zip', 'PURE-Studio-Setup.command'],
+    ['pure-studio-mac-remove.zip', 'PURE-Studio-Remove.command']]) {
+    const zip = await require('jszip').loadAsync(await fsp.readFile(path.join(out, 'downloads', archive)));
+    assert.deepEqual(Object.keys(zip.files), [name]);
     assert.equal(zip.files[name].unixPermissions, 0o100755);
     assert.equal(await zip.files[name].async('string'), read('downloads/'+name));
   }
-  const setup = read('downloads/'+files[0]);
-  for (const term of ['127.0.0.1:11435','https://getpurelabs.com','OLLAMA_NO_CLOUD -string 1','KeepAlive -bool true','/usr/bin/codesign','/usr/sbin/spctl']) assert.ok(setup.includes(term));
+  const setup = read('downloads/PURE-Studio-Setup.command');
+  for (const term of ['127.0.0.1:11435','https://getpurelabs.com','OLLAMA_NO_CLOUD -string 1','KeepAlive -bool true','/usr/bin/codesign','/usr/sbin/spctl',
+    'SockNodeName -string 127.0.0.1', 'SockServiceName -integer 11436', 'umask 077', '/bin/chmod 600', 'health_created', 'health_started']) assert.ok(setup.includes(term));
   assert.doesNotMatch(setup,/\bsudo\b|0\.0\.0\.0|\bxattr\b/);
 });
 
@@ -42,6 +43,12 @@ test('owner deep link, one-time setup, verified download, private query routing 
     const url=new URL(input,w.location.href);
     const body=options.body ? JSON.parse(options.body):null;
     if(url.hostname==='127.0.0.1') {
+      if (url.port === '11436') {
+        assert.equal(url.pathname,'/v1/status');
+        if (!connected) throw new w.TypeError('unavailable');
+        const report = JSON.stringify({ version:1, status:'ready', freeBytes:117610000000 });
+        return new Response(report, {headers:{'Content-Type':'application/json','Content-Length':String(report.length)}});
+      }
       assert.equal(url.origin,'http://127.0.0.1:11435');
       seen.push(url.pathname);
       if(!connected) throw new w.TypeError('unavailable');
@@ -76,10 +83,16 @@ test('owner deep link, one-time setup, verified download, private query routing 
   assert.equal(seen.length,1);
   assert.equal(downloaded,false);
   connected=true;
-  btn('Connect Ollama').click();await settle();
+  local().querySelector('[data-build="'+model+'"]').click();
+  btn('Retry').click();await settle();
+  assert.match(local().textContent,/Connected/);
+  assert.match(local().textContent,/117.61 GB free/);
   assert.equal(downloaded,false);
   btn('Download 6.54 GB').click();await settle();
   assert.ok(downloaded);
+  assert.match(local().textContent,/262,144 tokens/);
+  assert.equal(local().querySelector('textarea'),null);
+  btn('Select model').click();await settle();
   assert.equal(d.getElementById('st-dialog').open,false);
   assert.equal(local(),null);
   const box = d.getElementById('st-input');
@@ -91,7 +104,8 @@ test('owner deep link, one-time setup, verified download, private query routing 
   assert.equal(d.querySelector('#st-messages .st-local-source-details').open,false);
   assert.equal(local(),null);
   d.getElementById('st-model-open').click();
-  btn('On this Mac').click();await settle();
+  d.getElementById('st-model-picker-open').click();await settle();
+  d.querySelector('[data-local-model="'+model+'"]').click();await settle();
   assert.equal(d.getElementById('st-dialog').open,false);
   assert.ok(d.getElementById('st-input'));
   assert.match(d.getElementById('st-messages').textContent,/Sunshine/);

@@ -62,8 +62,13 @@ jobs:
           node-version: 22
       - name: Install Node dependencies
         run: npm ci --no-audit --no-fund
-      - name: Build storefront and generated test fixtures
-        run: npm run build
+      # Publishing replaces the generated storefront and expands the 84-variant
+      # catalogue. Exercise the generated fixtures before that replacement.
+      - name: Build and verify generated storefront fixtures
+        run: |
+          npm run prebuild
+          npm run --ignore-scripts build
+          npm run build:verify
       - name: Run existing and admin API Node tests
         run: node --test --test-concurrency=2 tests/*.test.cjs
       - name: Create disposable supplier-batch database fixture
@@ -122,3 +127,5 @@ jobs:
         run: python -m unittest tests.test_schema_export -v
       - name: Exercise account and checkout forms with isolated DOM fixtures
         run: npm run test:account-dom
+      - name: Build and verify the final production storefront
+        run: npm run build:publish

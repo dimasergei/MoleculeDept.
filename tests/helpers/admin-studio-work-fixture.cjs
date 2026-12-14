@@ -33,6 +33,14 @@ function fixture() {
     if (action === 'models') return json({ models: api.models, updated_at: '2026-11-29T00:00:00Z' });
     if (action === 'threads') return json({ threads: api.threads });
     if (action === 'thread') return json({ thread: api.threads.find(item => item.id === url.searchParams.get('id')) });
+    if (action === 'thread_organize') {
+      const thread = api.threads.find(row => row.id === body.thread_id);
+      if (!thread || thread.version !== body.version) return Response.json({ error: 'Refresh the changed conversation.' }, { status: 409 });
+      const changes = { pin: { pinned: true }, unpin: { pinned: false }, archive: { archived: true }, unarchive: { archived: false },
+        move: { project_id: body.project_id }, unassign: { project_id: null } };
+      assert.ok(Object.hasOwn(changes, body.operation));
+      Object.assign(thread, changes[body.operation]); thread.version++; return json({ thread });
+    }
     if (action === 'thread_save') { let saved = api.threads.find(item => item.id === body.thread_id); if (!saved) { saved = { id: id(++api.counter), version: 0, messages: [], active_run_id: null }; api.threads.push(saved); } Object.assign(saved, body, { id: saved.id, version: saved.version + 1 }); return json({ thread: saved }); }
     if (action === 'local_context') return json({ memory: '', sources: [], limited: false });
     if (action === 'local_save') {
