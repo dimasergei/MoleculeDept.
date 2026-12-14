@@ -137,6 +137,23 @@ test('ManyChat reads page metadata and lists automations through documented GET 
   await assert.rejects(plugins.callTool(manyChat, 'send_flow', {}, { request: assert.fail }), { code: 'TOOL_NOT_ALLOWED' });
 });
 
+test('Inngest lists recent function runs without invoking, cancelling or replaying workflows', async () => {
+  const runs = transport({ data: [{ id: '01KTCTWT8XDEGWDMVX3Q9M69ND', status: 'COMPLETED', queuedAt: '2026-12-14T00:00:00Z',
+    durationMs: '124', isDeferred: false, app: { id: 'pure-app', name: 'PURE' },
+    function: { id: 'send-email', name: 'Send email', slug: 'send-email' }, output: { secret: access_token } }],
+    page: { cursor: 'next-run', hasMore: true, limit: 1 } });
+  const discovered = await plugins.test(inngest, transport({ data: { id: 'acct-1', name: 'PURE' } }).deps);
+  assert.ok(discovered.tools.some(tool => tool.name === 'list_runs' && tool.read_only && !tool.destructive));
+  const result = await plugins.callTool(inngest, 'list_runs', { limit: 1, order: 'DESC', time_field: 'queuedAt' }, runs.deps);
+  assert.deepEqual(runs.calls, [inngest.endpoint + '/runs?limit=1&timeField=queuedAt&order=DESC']);
+  assert.deepEqual(result.structuredContent.runs, [{ id: '01KTCTWT8XDEGWDMVX3Q9M69ND', status: 'COMPLETED',
+    queuedAt: '2026-12-14T00:00:00Z', durationMs: '124', isDeferred: false,
+    app: { id: 'pure-app', name: 'PURE' }, function: { id: 'send-email', name: 'Send email', slug: 'send-email' } }]);
+  assert.deepEqual(result.structuredContent.page, { cursor: 'next-run', hasMore: true, limit: 1 });
+  await assert.rejects(plugins.callTool(inngest, 'cancel_run', {}, { request: assert.fail }), { code: 'TOOL_NOT_ALLOWED' });
+  assert.doesNotMatch(JSON.stringify(result), /secret|sample-provider-key/);
+});
+
 test('Inngest exposes documented read-only v2 account, app and function metadata', async () => {
   const listed = transport({ data: { id: 'acct-1', name: 'PURE', email: 'owner@example.test' } });
   const descriptor = plugins.byEndpoint(inngest.endpoint);
