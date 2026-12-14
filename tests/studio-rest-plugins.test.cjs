@@ -31,7 +31,7 @@ test('fixed API plugins expose only static read-only tools and bind bearer keys 
   for (const config of [groq, cerebras, braintrust, fireworks, openRouter, babyLoveGrowth, manyChat, printful, openHands]) {
     const descriptor = plugins.byEndpoint(config.endpoint);
     assert.equal(descriptor.auth_type, 'bearer');
-    assert.equal(descriptor.cost_kind, config === openHands ? 'unknown' : 'free');
+    assert.equal(descriptor.cost_kind, 'free');
     assert.equal(descriptor.allow_writes, false);
     for (const suffix of ['/', '?api_key=secret', '#fragment']) {
       assert.equal(plugins.byEndpoint(config.endpoint + suffix), undefined);
@@ -146,7 +146,7 @@ test('OpenHands exposes documented read-only Cloud conversation and startup-stat
   });
   const descriptor = plugins.byEndpoint(openHands.endpoint);
   assert.equal(descriptor.id, 'openhands');
-  assert.equal(descriptor.cost_kind, 'unknown');
+  assert.equal(descriptor.cost_kind, 'free');
   assert.equal(descriptor.allow_writes, false);
   const discovered = await plugins.test(openHands, listed.deps);
   assert.deepEqual(discovered.tools.map(tool => tool.name), ['list_conversations', 'get_conversation', 'get_start_task_status']);
