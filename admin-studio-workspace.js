@@ -345,7 +345,9 @@
           };
         }
         function edit(item = null) {
-          const plugin = modules.plugins.catalog.find(plugin => plugin.native_provider && plugin.native_provider === (item?.provider_id || item?.native_provider));
+          const plugin = modules.plugins.catalog.find(plugin => plugin.native_provider && plugin.native_provider === (item?.provider_id || item?.native_provider)) ||
+            (item?.name === 'Inngest' && item?.state === 'needs_authorization'
+              ? modules.plugins.catalog.find(plugin => plugin.id === 'inngest' && plugin.native_provider === 'inngest') : null);
           if (plugin) return editNative(item,plugin);
           const form = node('form', 'st-form'), heading = node('h3', 'st-service-identity'), title = node('span', null, item?.id ? 'Edit connection' : 'Connect an MCP server'); body.replaceChildren(heading, form);
           if (item?.guide) {
