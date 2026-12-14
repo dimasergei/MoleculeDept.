@@ -138,8 +138,7 @@ test('ManyChat reads page metadata and lists automations through documented GET 
 });
 
 test('Inngest exposes documented read-only v2 account, app and function metadata', async () => {
-  const listed = transport({ data: [{ id: 'app-1', name: 'PURE production', isArchived: false, method: 'SERVE', functionCount: 2 }],
-    page: { cursor: null, hasMore: false, limit: 20 } });
+  const listed = transport({ data: { id: 'acct-1', name: 'PURE', email: 'owner@example.test' } });
   const descriptor = plugins.byEndpoint(inngest.endpoint);
   assert.equal(descriptor.id, 'inngest');
   assert.equal(descriptor.cost_kind, 'free');
@@ -147,8 +146,10 @@ test('Inngest exposes documented read-only v2 account, app and function metadata
   const discovered = await plugins.test(inngest, listed.deps);
   assert.deepEqual(discovered.tools.map(tool => tool.name), ['get_account', 'list_apps', 'list_functions']);
   assert.ok(discovered.tools.every(tool => tool.read_only && !tool.destructive && tool.idempotent));
-  const apps = await plugins.callTool(inngest, 'list_apps', { limit: 20 }, listed.deps);
-  assert.deepEqual(listed.calls, [inngest.endpoint + '/apps?limit=20']);
+  const appList = transport({ data: [{ id: 'app-1', name: 'PURE production', isArchived: false, method: 'SERVE', functionCount: 2 }],
+    page: { cursor: null, hasMore: false, limit: 20 } });
+  const apps = await plugins.callTool(inngest, 'list_apps', { limit: 20 }, appList.deps);
+  assert.deepEqual(appList.calls, [inngest.endpoint + '/apps?limit=20']);
   assert.deepEqual(apps.structuredContent.apps, [{ id: 'app-1', name: 'PURE production', isArchived: false, method: 'SERVE', functionCount: 2 }]);
   const functions = transport({ data: [{ id: 'send-email', name: 'Send email', slug: 'send-email', isArchived: false, isPaused: false,
     triggers: [{ type: 'EVENT', value: 'user.created' }] }], page: { cursor: null, hasMore: false, limit: 20 } });
