@@ -23,7 +23,8 @@
     current = value;
     root.dataset.adminTheme = current;
     root.style.colorScheme = current;
-    if (persist) { try { localStorage.setItem(key, current); } catch {} }
+    if (persist) { try { localStorage.setItem(key, current); } catch {}
+    }
     updateChrome();
     if (changed) window.dispatchEvent(new CustomEvent('pure-admin-theme-change', { detail: { theme: current } }));
     return current;
@@ -34,6 +35,27 @@
     toggle: () => apply(current === 'dark' ? 'light' : 'dark', true)
   });
   apply(current, false);
+
+  // Shared dashboard typography and the Studio-specific parity layer are kept
+  // outside the public storefront bundle. Studio behavior loads only after the
+  // existing deferred modules have initialized.
+  const fontSheet = document.createElement('link');
+  fontSheet.rel = 'stylesheet';
+  fontSheet.href = '/admin-chatgpt-fonts.css?v=20261213-chat-parity';
+  document.head.append(fontSheet);
+  if (/\/admin-studio(?:\.html)?$/.test(location.pathname)) {
+    const paritySheet = document.createElement('link');
+    paritySheet.rel = 'stylesheet';
+    paritySheet.href = '/admin-studio-parity.css?v=20261213-chat-parity';
+    document.head.append(paritySheet);
+    document.addEventListener('DOMContentLoaded', () => {
+      const parityScript = document.createElement('script');
+      parityScript.src = '/admin-studio-parity.js?v=20261213-chat-parity';
+      parityScript.async = false;
+      document.body.append(parityScript);
+    }, { once: true });
+  }
+
   document.addEventListener('DOMContentLoaded', updateChrome, { once: true });
   window.addEventListener('storage', event => {
     if (event.key === key || event.key === null) apply(valid(event.newValue) ? event.newValue : 'dark', false);
