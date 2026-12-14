@@ -50,7 +50,8 @@ test('every published local build has a unique pinned manifest and a usable mode
   assert.equal(window.document.querySelectorAll('.st-model-option').length, Math.min(48, rows.length));
   for (let shown = 48; shown < rows.length; shown += 48) $('.st-local-more').click();
   assert.equal(window.document.querySelectorAll('.st-model-option').length, rows.length);
-  assert.equal($('.st-model-id').textContent, qwen.id);
+  assert.equal($('.st-model-id').textContent, 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b');
+  assert.match($('.st-model-option').textContent, /16 GB Mac pick/);
   const hf = rows.find(r => r.id.startsWith('hf.co/'));
   fill($('input'), hf.id);
   $('.st-model-option').click();

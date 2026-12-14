@@ -278,6 +278,14 @@
   }
   function workspacePanel(tab, trigger) { if (!enhanced() || !workspace) return; closeMobilePanels(); workspace.open(tab, trigger); }
   function openPendingWorkspaceRoute() {
+    if (location.hash === '#local' && allowed() && state.identity && !locked() && window.PureStudioLocalModels?.length && window.PureStudioLocal && window.PureStudioOllama) {
+      pendingWorkspaceRoute = null;
+      history.replaceState(null, '', location.pathname + location.search);
+      closeMobilePanels();
+      localDialog(window.PureStudioLocalModels, () => routingDialog('free', '', 'all'));
+      scheduleViewportFit();
+      return;
+    }
     if (!pendingWorkspaceRoute || !allowed() || !enhanced() || !workspace) return;
     const tab = pendingWorkspaceRoute; pendingWorkspaceRoute = null;
     if (location.hash === '#connections') history.replaceState(null, '', location.pathname + location.search);
@@ -333,7 +341,7 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_search', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
     const timeout = ['status', 'models'].includes(operation) ? 35000 : 20000;
@@ -809,6 +817,12 @@
     }
     return item;
   }
+  function localDialog(models, back) {
+    if (locked() || !allowed() || !models?.length || !window.PureStudioLocal || !window.PureStudioOllama) return;
+    const phone = window.PureStudioLocal.isPhone();
+    const content = openDialog(phone ? 'Mac models' : 'On this Mac', $('model-open'));
+    dialogCleanup = window.PureStudioLocal.open({ content, models, back, api, autoConnect: !phone });
+  }
   function modelDialog() {
     if (enhanced()) {
       const scope = autoScope(state.routing.model_id);
@@ -1159,11 +1173,7 @@
         if (models?.length && window.PureStudioLocal && window.PureStudioOllama) {
           const phone = window.PureStudioLocal.isPhone?.() === true;
           const title = phone ? 'Mac models' : 'On this Mac';
-          const local = button(title + ' · ' + models.length + ' builds', 'st-button st-local-open', () => {
-            if (locked() || !allowed()) return;
-            const content = openDialog(title, $('model-open'));
-            dialogCleanup = window.PureStudioLocal.open({ content, models, back, api });
-          });
+          const local = button(title + ' · ' + models.length + ' builds', 'st-button st-local-open', () => localDialog(models, back));
           local.disabled = busy;
           list.append(local);
         }
@@ -1827,6 +1837,7 @@
     $('app').hidden = false; $('login').hidden = true;
     if (state.identity === auth.username) { openPendingWorkspaceRoute(); scheduleViewportFit(); return; }
     reset(); state.identity = auth.username; $('app').hidden = false; $('login').hidden = true; render();
+    if (location.hash === '#local') openPendingWorkspaceRoute();
     const epoch = state.epoch;
     await Promise.allSettled([loadStatus(), loadModels(), loadThreads()]);
     if (alive(epoch)) { openPendingWorkspaceRoute(); scheduleViewportFit(); }
@@ -1911,6 +1922,12 @@
   $('model-open').onclick = event => { if ($('model-open').getAttribute('aria-expanded') === 'true') closeModelPopover(); else openModelPopover(event.detail === 0); };
   $('model-open').onpointerdown = event => { if (event.pointerType === 'touch' && document.activeElement === $('input')) event.preventDefault(); };
   $('model-picker-open').onclick = modelDialog;
+  if (window.PureStudioLocalModels?.length && window.PureStudioLocal && window.PureStudioOllama) {
+    const local = button(window.PureStudioLocal.isPhone() ? 'Mac models' : 'On this Mac', 'st-model-picker-open',
+      () => localDialog(window.PureStudioLocalModels, () => routingDialog('free', '', 'all')));
+    local.setAttribute('aria-haspopup', 'dialog');
+    $('model-picker-open').after(local);
+  }
   $('reasoning-slider').oninput = () => {
     if (locked() || !thinkHarder) { renderModelControls(); return; }
     const value = supportedReasoningLevels()[Number($('reasoning-slider').value)]; if (!value || value === reasoningEffort) return;

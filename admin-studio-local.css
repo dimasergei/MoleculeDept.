@@ -44,6 +44,10 @@
 .st-local .st-local-pair input { border-radius: 12px; background: var(--st-soft); color: inherit; }
 .st-local .st-local-pair button { width: 100%; }
 .st-local .st-local-answer { padding: 14px; border-radius: 12px; background: var(--st-soft); white-space: pre-wrap; font-size: 15px; line-height: 1.6; }
+.st-local .st-local-setup { display:flex; align-items:center; justify-content:center; min-height:44px; text-decoration:none; }
+.st-local-sources { margin:0; padding-inline-start:24px; font-size:13px; line-height:1.6; }
+.st-local-sources:empty { display:none; }
+.st-local-sources li + li { margin-top:6px; }
 @media (max-width: 460px) {
   .st-local .st-local-filters { grid-template-columns: minmax(0,1fr); }
   .st-body .st-local :is(input,select,textarea) { font-size: 16px; }
