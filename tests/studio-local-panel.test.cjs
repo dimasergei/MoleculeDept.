@@ -73,11 +73,13 @@ test('local catalogue is passive, searchable and sortable, with safe per-model s
   $('.st-model-option').click();
   assert.equal($('a').href, qwen.source);
   assert.equal($('a').rel, 'noopener noreferrer');
-  const actions = window.document.querySelectorAll('.st-local-command button');
-  actions[0].click(); actions[1].click();
+  window.document.querySelector('[aria-label="Copy start ollama"]').click();
+  window.document.querySelector('[aria-label="Copy download"]').click();
   assert.deepEqual(copies, ['OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS=https://getpurelabs.com OLLAMA_HOST=127.0.0.1:11435 ollama serve',
     'OLLAMA_HOST=127.0.0.1:11435 ollama pull ' + qwen.id]);
   assert.deepEqual(calls, []);
+  assert.match(window.PureStudioLocal.startupCommand, /shasum -a 256/);
+  assert.match(window.PureStudioLocal.startupCommand, /cf69fc5707cb5f43bf5ea3f2de692985a745b9f61147584b2d1733df48949674/);
   button('‹ Models').click();
   assert.equal($('input').value, 'Qwen 4B');
   button('‹ Free').click();

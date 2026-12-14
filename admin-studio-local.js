@@ -8,6 +8,17 @@
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const host = 'OLLAMA_HOST=127.0.0.1:11435';
   const serve = 'OLLAMA_NO_CLOUD=1 OLLAMA_ORIGINS=https://getpurelabs.com ' + host + ' ollama serve';
+  const startupCommand = `/bin/zsh -f <<'PURE_SETUP'
+set -eu -o pipefail
+umask 077
+pure_setup_dir=$(/usr/bin/mktemp -d "\${TMPDIR:-/tmp}/pure-studio-setup.XXXXXXXX")
+trap '/bin/rm -rf -- "$pure_setup_dir"' EXIT
+/usr/bin/curl -q --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 120 --output "$pure_setup_dir/setup.zip" https://getpurelabs.com/downloads/pure-studio-mac.zip
+/usr/bin/unzip -p "$pure_setup_dir/setup.zip" PURE-Studio-Setup.command > "$pure_setup_dir/setup.command"
+pure_setup_sha=$(/usr/bin/shasum -a 256 "$pure_setup_dir/setup.command" | /usr/bin/awk '{print $1}')
+[[ "$pure_setup_sha" == cf69fc5707cb5f43bf5ea3f2de692985a745b9f61147584b2d1733df48949674 ]] || { print -u2 'Setup verification failed. Nothing was installed.'; exit 1; }
+/bin/zsh -f "$pure_setup_dir/setup.command"
+PURE_SETUP`;
   const size = bytes => bytes < 1e9 ? Math.ceil(bytes / 1e6) + ' MB' : (bytes / 1e9).toFixed(2) + ' GB';
   const preferred = 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b';
   const mIsPick = m => m?.id === preferred;
@@ -49,8 +60,15 @@
     block.append(heading, node('pre', 'st-setup-code', text));
     return block;
   }
+  function startupSettings() {
+    const details = node('details', 'st-local-startup');
+    details.append(node('summary', '', 'Start Ollama automatically'),
+      node('p', 'st-local-hint', 'Run this once on your Mac. If the temporary Ollama command is still running, press Control+C in that Terminal tab first. Paste the setup below, then choose Set up. After it confirms Connected, you can close Terminal. Ollama will start when you log into your Mac, and Studio will reconnect automatically.'),
+      command('Automatic startup', startupCommand));
+    return details;
+  }
 
-  function open({ content, models, back, api, autoConnect = false, identity, initialThreadId, initialModelId, onSaved, onManageMemory, renderMarkdown }) {
+  function open({ content, models, back, api, autoConnect = false, identity, initialThreadId, initialModelId, onSaved, onManageMemory, renderMarkdown, onSelect }) {
     const phone = isPhone(), bridge = window.PureStudioMacLink;
     const service = phone ? null : window.PureStudioOllama;
     const canPair = Boolean(bridge && api && window.crypto?.subtle);
@@ -341,6 +359,7 @@
       }
       const manual = node('details', 'st-local-hint');
       manual.append(node('summary', '', 'Manual Mac setup and troubleshooting'),
+        startupSettings(),
         node('p', '', 'For a temporary connection with the official Ollama app, run the first command on your Mac. Use a second Terminal tab for the model download.'),
         link('Ollama for Mac', 'https://ollama.com/download/mac'),
         command('Start Ollama', serve),
@@ -356,6 +375,15 @@
       return api('local_clock', { time_zone: timeZone }, { signal });
     }
     function chat(m) {
+      if (typeof onSelect === 'function') {
+        queueMicrotask(() => {
+          if (disposed || selected !== m || !ready(m)) return;
+          const shared = linkSession;
+          linkSession = null; pairing = false;
+          onSelect(m, { service: phone ? shared : service, phone, close: () => shared?.close() });
+        });
+        return;
+      }
       if (window.PureStudioLocalChat && typeof api === 'function' && identity) {
         chatCleanup = window.PureStudioLocalChat.open({ container: page, model: m, api,
           service: phone ? linkSession : service, phone, search: searchWeb, clock: liveClock, identity,
@@ -451,5 +479,5 @@
     return close;
   }
 
-  window.PureStudioLocal = Object.freeze({ open, isPhone });
+  window.PureStudioLocal = Object.freeze({ open, isPhone, startupSettings, startupCommand });
 })();

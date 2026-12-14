@@ -1093,3 +1093,39 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
 .st-body .st-conversation.st-voice-active > .st-run-confirmation{order:1;flex:0 1 auto;align-self:center;width:calc(100% - 32px);max-width:760px;max-height:35%;overflow:auto;margin:0 auto 8px;border:0;border-radius:18px;background:var(--st-soft);padding:14px;font-size:14px}
 .st-body .st-browser-confirmation > p{margin:4px 0 12px}
 .st-body .st-browser-confirmation .st-dialog-actions{margin-top:12px}
+
+/* Workspace keeps all actions visible with a lighter, compact list layout. */
+.st-body .st-dialog:has(.st-workspace-tabs) .st-dialog-content { padding:14px 18px 18px; }
+.st-body .st-workspace-tabs { gap:2px; margin-bottom:12px; padding:0 0 8px; }
+.st-body .st-workspace-tabs button { min-height:36px; padding:6px 10px; font-size:13px; border-radius:8px; }
+.st-body .st-workspace-tabs .st-button[aria-selected="true"] { color:var(--st-text); background:var(--st-selected); }
+.st-body #st-workspace-panel .st-dialog-description { margin:0 0 10px; font-size:13px; line-height:1.5; }
+.st-body #st-workspace-panel .st-resource-list { gap:0; margin-block:8px; }
+.st-body #st-workspace-panel .st-resource-row {
+  gap:8px 12px; padding:10px 0; border:0; border-bottom:1px solid var(--st-line);
+  border-radius:0; background:transparent;
+}
+.st-body #st-workspace-panel .st-resource-row:last-child { border-bottom:0; }
+.st-body #st-workspace-panel .st-resource-copy { flex:1 1 190px; }
+.st-body #st-workspace-panel .st-resource-copy strong { font-size:14px; line-height:1.4; }
+.st-body #st-workspace-panel .st-resource-copy p { margin:3px 0 0; font-size:12px; line-height:1.5; }
+.st-body #st-workspace-panel .st-resource-actions { gap:4px; }
+.st-body #st-workspace-panel :is(.st-resource-actions,.st-dialog-actions) :is(.st-button,.st-text-button) {
+  min-height:36px; padding:6px 9px; border-radius:8px; font-size:13px; line-height:1.4; font-weight:500!important;
+}
+.st-body #st-workspace-panel .st-resource-actions .st-button:not(.st-primary) { background:transparent; border-color:var(--st-line); }
+.st-body #st-workspace-panel .st-resource-actions :is(.st-button,.st-text-button):hover:not(:disabled) { background:var(--st-hover); }
+.st-body #st-workspace-panel .st-service-identity { gap:8px; }
+.st-body #st-workspace-panel .st-resource-copy .st-service-icon { width:20px; height:20px; }
+.st-body #st-workspace-panel .st-connection-presets { gap:6px; }
+.st-body #st-workspace-panel .st-connection-preset { gap:7px; }
+.st-body #st-workspace-panel .st-state-tag { margin:5px 4px 0 0; padding:3px 6px; font-size:11px; }
+.st-body #st-workspace-panel .st-toggle-row { gap:8px; margin:4px 0 0; padding:5px 6px; min-height:36px; font-size:13px; }
+.st-body #st-workspace-panel .st-field { gap:5px; margin-block:10px; }
+.st-body #st-workspace-panel .st-connection-setup { gap:8px; padding:10px 12px; }
+@media (max-width:600px), (any-pointer:coarse) {
+  .st-body .st-workspace-tabs button,
+  .st-body #st-workspace-panel :is(.st-resource-actions,.st-dialog-actions) :is(.st-button,.st-text-button),
+  .st-body #st-workspace-panel .st-toggle-row { min-height:44px; }
+  .st-body #st-workspace-panel .st-resource-copy { flex:0 1 auto; width:100%; }
+}

@@ -132,6 +132,23 @@ test('explicit references to another chat can retrieve recent pairs without matc
   const unrelated = await f.send('local_context', { thread_id: id(1), query: 'Explain photosynthesis.' });
   assert.equal(unrelated.data.memory, '');
 });
+test('personal recall of earlier today or yesterday retrieves the saved Toronto chat without keyword overlap', async () => {
+  const f = fixture(), previous = thread(2, 'local/qwen3:0.6b'), privateThread = thread(3, 'local/qwen3:0.6b');
+  previous.title = 'Local clock';
+  previous.messages = [{ role: 'user', content: 'What is the current time in Toronto?' }, { role: 'assistant', content: 'It is 7:39 p.m. EST in Toronto.', status: 'completed' }];
+  privateThread.title = 'Another owner'; privateThread.messages = [{ role: 'user', content: 'PRIVATE OTHER OWNER' }, { role: 'assistant', content: 'PRIVATE REPLY', status: 'completed' }];
+  f.rows.set(id(2), { owner, thread: previous }); f.rows.set(id(3), { owner: other, thread: privateThread });
+  for (const query of ['what was i talking about earlier today', 'what were we discussing yesterday', 'what did we discuss last time', 'summarize my previous chats', 'do you remember our conversation from yesterday']) {
+    const result = await f.send('local_context', { thread_id: id(1), query });
+    assert.equal(result.statusCode, 200, query); assert.equal(result.data.recall_mode, 'recent', query);
+    assert.match(result.data.memory, /current time in Toronto/, query); assert.match(result.data.memory, /7:39 p.m. EST/, query);
+    assert.doesNotMatch(result.data.memory, /PRIVATE OTHER OWNER|PRIVATE REPLY/);
+  }
+  const topic = await f.send('local_context', { thread_id: id(1), query: 'What were we discussing yesterday about Toronto?' });
+  assert.equal(topic.data.recall_mode, 'relevant'); assert.match(topic.data.memory, /Toronto/);
+  f.rows.delete(id(2));
+  assert.equal((await f.send('local_context', { thread_id: id(1), query: 'what was i talking about earlier today' })).data.memory, '');
+});
 test('reference URLs are sanitized and the authenticated clock uses the server instant', async () => {
   assert.deepEqual(sourceList([{ url: 'javascript:alert(1)' }, { url: 'https://127.0.0.1' }, { url: 'https://example.org/?token=secret' }, { url: 'https://example.org/ok', title: 'OK' }]), [{ url: 'https://example.org/ok', title: 'OK' }]);
   const f = fixture(), time = await f.send('local_clock', { time_zone: 'America/Toronto' });

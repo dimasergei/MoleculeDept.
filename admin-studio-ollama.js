@@ -352,7 +352,19 @@
       } catch { return []; }
     });
   }
-  const dialogueRecall = /\b(?:what|which)\b.{0,90}\b(?:i|you|we)\b.{0,25}\b(?:said|say|mentioned|mention|discussed|discuss|chose|choose|told|tell)\b|\b(?:what|which)\b.{0,80}\b(?:just|previously|earlier|already|last)\b.{0,25}\b(?:mentioned|discussed|said|chosen|selected)\b|\b(?:repeat|summari[sz]e|recap)\b.{0,35}\b(?:that|our conversation|our chat|this conversation|this chat|what we)\b/i;
+  const dialogueRecallPatterns = [
+    /\b(?:what|which)\b.{0,90}\b(?:i|you|we)\b.{0,25}\b(?:said|say|mentioned|mention|discussed|discuss|chose|choose|told|tell)\b/i,
+    /\b(?:what|which|who|where|when|how)\b.{0,70}\b(?:was|were|did|had|have)\b.{0,35}\b(?:i|you|we)\b.{0,40}\b(?:talk(?:ed|ing)?|chat(?:ted|ting)?|discuss(?:ed|ing)?|ask(?:ed|ing)?|work(?:ed|ing)?|decid(?:e|ed|ing)|agree(?:d)?|plan(?:ned|ning)?)\b/i,
+    /\b(?:what|which)\b.{0,80}\b(?:just|previously|earlier|already|last)\b.{0,25}\b(?:mentioned|discussed|said|chosen|selected)\b/i,
+    /\b(?:repeat|summari[sz]e|recap)\b.{0,35}\b(?:that|our conversation|our chat|this conversation|this chat|what we)\b/i,
+    /\b(?:summari[sz]e|recap|review|remember|recall|find|search|show|read|continue|discuss|tell me about)\b.{0,90}\b(?:my|our|this|previous|earlier|other|past|last|recent|saved)\b.{0,50}\b(?:chats?|conversations?|messages?|discussions?)\b/i,
+    /\b(?:what|which|anything)\b.{0,60}\b(?:my|our|the)\b.{0,40}\b(?:previous|earlier|last|past|recent|saved)\b.{0,30}\b(?:chats?|conversations?|messages?|discussions?)\b/i,
+    /\b(?:chat|conversation|message) history\b|\b(?:continue|pick up|go back)\b.{0,40}\bwhere we left off\b/i
+  ];
+  // Words such as "today" and "yesterday" describe saved conversations too.
+  // Resolve dialogue recall before any live-data or search-planning decision.
+  const dialogueRecall = text => dialogueRecallPatterns.some(pattern => pattern.test(text.replace(/\s+/g, ' ')));
+
   function clockZone(text) {
     if (/\b(?:weather|forecast|temperature|news|stock|price|schedule|flight|train|sunset|sunrise|difference|convert|meeting)\b/i.test(text)) return undefined;
     if (!/\b(?:(?:current|local) (?:time|date)|what(?:'s| is) (?:the )?(?:time|date)|what time is it|today(?:'s)? date|time (?:right now|now|in|at))\b/i.test(text)) return undefined;
@@ -379,7 +391,8 @@
     checkText(text);
     const pairs = conversation(history); checkMemory(memory); requestedWindow(contextLength);
     const generation = { text, signal, onText, history, memory, contextLength, onContext };
-    const zone = clockZone(text);
+    const isRecall = dialogueRecall(text);
+    const zone = isRecall ? undefined : clockZone(text);
     if (zone !== undefined && !offline.test(text)) {
       if (zone === null) fail('Please name an IANA time zone, such as America/Toronto, so Studio can give the current time accurately.');
       if (typeof clock !== 'function') fail('The live clock is unavailable. Refresh Studio before asking for the current time.');
@@ -395,7 +408,7 @@
     const date = new Date().toDateString();
     const plain = () => generate(record, generation, { context:
       'Today is ' + date + '. No web search was performed for this request. Do not imply that you checked live information.' });
-    if (dialogueRecall.test(text)) return plain();
+    if (isRecall) return plain();
     if (offline.test(text) || sensitive.test(text)) {
       if (live.test(text) && !offline.test(text)) fail('This looks private. Ask for the public information separately without contact details, links or credentials.');
       return plain();

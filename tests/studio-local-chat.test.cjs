@@ -167,3 +167,20 @@ test('Stop cancels a stalled initial conversation creation and releases the comp
   assert.equal(f.$('textarea').readOnly, false);
   assert.match(f.$('.st-local-status').textContent, /Stopped/);
 });
+test('main chat surface uses the existing composer and transcript without a second chat window', async t => {
+  const f = fixture(t); await settle(); f.cleanup();
+  f.$('main').innerHTML = '<h1></h1><span id="save"></span><section id="timeline"><div id="empty">Ask anything</div><div id="messages"></div></section><div id="settings"></div><form><textarea aria-label="Ask anything"></textarea><button id="send" type="submit">Send</button><button id="stop" type="button">Stop</button></form>';
+  const surface = { transcript:f.$('#messages'), input:f.$('textarea'), send:f.$('#send'), stop:f.$('#stop'), title:f.$('h1'), saveState:f.$('#save'), empty:f.$('#empty'), timeline:f.$('#timeline') }, states=[];
+  f.cleanup = f.w.PureStudioLocalChat.open({ container:f.$('#settings'), model, api:f.api, service:f.service, identity:'owner', surface, onState:state=>states.push(state) });
+  await settle(); surface.input.value='Tell me about Toronto.'; f.cleanup.refresh(); await f.cleanup.submit();
+  assert.equal(f.w.document.querySelectorAll('textarea').length,1);
+  assert.equal(surface.transcript.querySelectorAll('.st-message').length,2);
+  assert.match(surface.transcript.textContent,/Toronto/);
+  assert.equal(f.$('#settings').querySelector('.st-message'),null);
+  assert.equal(surface.empty.hidden,true); assert.equal(states.at(-1).busy,false);
+  const count=states.length; f.cleanup.refresh(); assert.equal(states.length,count);
+  await f.cleanup.fresh(); assert.equal(surface.transcript.children.length,0); assert.equal(surface.empty.hidden,false);
+  surface.input.value='what was i talking about earlier today'; f.cleanup.refresh();
+  f.respond=async()=>{throw Error('Unreachable service');}; await f.cleanup.submit();
+  assert.equal(surface.transcript.children.length,0); assert.match(f.$('.st-local-status').textContent,/Unreachable service/);
+});
