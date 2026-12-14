@@ -161,7 +161,7 @@ test('Inngest exposes documented read-only v2 account, app and function metadata
   assert.equal(descriptor.cost_kind, 'free');
   assert.equal(descriptor.allow_writes, false);
   const discovered = await plugins.test(inngest, listed.deps);
-  assert.deepEqual(discovered.tools.map(tool => tool.name), ['get_account', 'list_apps', 'list_functions']);
+  assert.deepEqual(discovered.tools.map(tool => tool.name), ['get_account', 'list_apps', 'list_runs', 'list_functions']);
   assert.ok(discovered.tools.every(tool => tool.read_only && !tool.destructive && tool.idempotent));
   const appList = transport({ data: [{ id: 'app-1', name: 'PURE production', isArchived: false, method: 'SERVE', functionCount: 2 }],
     page: { cursor: null, hasMore: false, limit: 20 } });
