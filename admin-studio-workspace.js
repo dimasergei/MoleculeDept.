@@ -300,7 +300,7 @@
             event.preventDefault(); if (!form.reportValidity()) return;
             const policy = permissions(); if (!policy) return;
             const endpoint = clientId ? `https://chitchats.com/api/v1/clients/${clientId.value}/` : plugin.endpoint;
-            const payload = { id:item.id || null, version:item.version || null, name:name.value.trim(), endpoint, auth_type:'bearer', cost_kind:'free', allow_writes:false, ...policy };
+            const payload = { id:item.id || null, version:item.version || null, name:name.value.trim(), endpoint, auth_type:'bearer', cost_kind:plugin.cost_kind || 'free', allow_writes:false, ...policy };
             if (token.value) payload.bearer_token = token.value;
             token.value = '';
             const result = await perform('connection_save',payload);
