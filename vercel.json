@@ -271,6 +271,34 @@
   },
   "rewrites": [
     {
+      "source": "/api/studio-admin-mcp",
+      "destination": "/api/customer-config?studio_admin_mcp=mcp"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/api/studio-admin-mcp",
+      "destination": "/api/customer-config?studio_admin_mcp=resource_metadata"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server/studio-admin-oauth",
+      "destination": "/api/customer-config?studio_admin_mcp=issuer_metadata"
+    },
+    {
+      "source": "/studio-admin-oauth/authorize",
+      "destination": "/api/customer-config?studio_admin_mcp=authorize"
+    },
+    {
+      "source": "/studio-admin-oauth/token",
+      "destination": "/api/customer-config?studio_admin_mcp=token"
+    },
+    {
+      "source": "/studio-admin-oauth/manage",
+      "destination": "/api/customer-config?studio_admin_mcp=manage"
+    },
+    {
+      "source": "/studio-admin-oauth/provider",
+      "destination": "/api/customer-config?studio_admin_mcp=provider"
+    },
+    {
       "source": "/",
       "destination": "/index.html"
     },
