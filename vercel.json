@@ -1812,6 +1812,10 @@
       "destination": "/__pure_design/pages/research-library/metabolic-research/index.html"
     },
     {
+      "source": "/studio-oauth-client.json",
+      "destination": "/api/customer-config?studio=oauth_client_metadata"
+    },
+    {
       "source": "/api/instagram/callback",
       "destination": "/api/customer-config?instagram=callback"
     },

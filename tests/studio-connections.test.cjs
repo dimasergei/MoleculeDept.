@@ -50,8 +50,8 @@ async function oauth() {
   const res = await http('connection_authorize', { id: saved.id, version: saved.version }); assert.equal(res.statusCode, 200);
   const url = new URL(res.body.authorization_url), cookie = res.headers['set-cookie'].split(';')[0]; return { saved, url, cookie };
 }
-async function expiredConnection() {
-  const id = randomUUID(), secret = { access_token: 'expired-token', refresh_token: 'synthetic-refresh-token', expires_at: new Date(Date.now() - 1000).toISOString(), client_id: 'fixture-client', token_endpoint: issuer + '/token' };
+async function expiredConnection(clientId = 'fixture-client') {
+  const id = randomUUID(), secret = { access_token: 'expired-token', refresh_token: 'synthetic-refresh-token', expires_at: new Date(Date.now() - 1000).toISOString(), client_id: clientId, token_endpoint: issuer + '/token' };
   await store.recordPut({ namespace: 'connection', key: id, value: { name: 'Expired account', endpoint, auth_type: 'oauth', allow_writes: true, cost_kind: 'free', state: 'connected', secret: cipher(id, secret) } }); return id;
 }
 
@@ -123,6 +123,26 @@ test('OAuth state is browser-bound, one-use and PKCE-bound without an ADMIN cook
   const connection = await store.recordGet({ namespace: 'connection', key: flow.saved.id }); assert.equal(vault.open(connection.value.secret, aad(connection.key), env).access_token, 'synthetic-access-token');
 });
 
+test('public query-free OAuth metadata is rewritten to Studio and the legacy URL still describes itself', async () => {
+  const path = '/studio-oauth-client.json';
+  const route = { source: path, destination: '/api/customer-config?studio=oauth_client_metadata' };
+  for (const config of [require('../redesign/native-vercel.json'), require('../vercel.json')]) {
+    assert.deepEqual(config.rewrites.find(rule => rule.source === path), route);
+  }
+  const req = { method: 'GET', url: route.destination, headers: {} };
+  const metadata = response();
+  await require('../lib/admin-studio').handle(req, metadata, undefined, { env });
+  assert.equal(metadata.statusCode, 200);
+  assert.deepEqual(metadata.body, {
+    client_id: env.SITE_URL + path, client_name: 'PURE Studio', client_uri: env.SITE_URL + '/admin-studio.html',
+    redirect_uris: [env.SITE_URL + '/api/customer-config?studio=oauth_callback'],
+    grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none'
+  });
+  const legacy = await http('oauth_metadata', undefined, { override: { actor: undefined } });
+  assert.equal(legacy.statusCode, 200);
+  assert.deepEqual(legacy.body, { ...metadata.body, client_id: env.SITE_URL + '/api/customer-config?studio=oauth_metadata' });
+});
+
 test('issuer-advertised offline access obtains a refresh token and renews the first expired CIMD grant', async () => {
   state.resource.scopes_supported = ['openid'];
   state.metadata.scopes_supported = ['openid', 'email', 'profile', 'offline_access', 'ema_issuer:manage'];
@@ -130,8 +150,9 @@ test('issuer-advertised offline access obtains a refresh token and renews the fi
   const flow = await oauth();
   assert.equal(flow.url.searchParams.get('scope'), 'openid offline_access');
   assert.equal(flow.url.searchParams.get('prompt'), 'consent');
-  assert.equal(flow.url.searchParams.get('client_id'), env.SITE_URL + '/api/customer-config?studio=oauth_metadata');
-  const metadata = await http('oauth_metadata');
+  assert.equal(flow.url.searchParams.get('client_id'), env.SITE_URL + '/studio-oauth-client.json');
+  const metadata = await http('oauth_client_metadata');
+  assert.equal(metadata.body.client_id, flow.url.searchParams.get('client_id'));
   assert.deepEqual(metadata.body.grant_types, ['authorization_code', 'refresh_token']);
   const done = await http('oauth_callback', undefined, { query: { state: flow.url.searchParams.get('state'), code: 'fixture-code' }, cookie: flow.cookie, override: { actor: undefined } });
   assert.equal(done.statusCode, 303);
@@ -157,6 +178,14 @@ test('issuer-advertised offline access obtains a refresh token and renews the fi
   const rotated = vault.open(record.value.secret, aad(record.key), env);
   assert.equal(rotated.refresh_token, 'rotated-refresh-token'); assert.ok(Date.parse(rotated.expires_at) > Date.now() + 3000000);
   safePublic({ renewed, record: connections.publicRecord(record) });
+});
+
+test('older grants refresh under the original OAuth client identifier', async () => {
+  const legacyClientId = env.SITE_URL + '/api/customer-config?studio=oauth_metadata';
+  const id = await expiredConnection(legacyClientId);
+  await connections.toolList(id, ctx());
+  const tokenCall = state.jsonCalls.find(row => row.url === issuer + '/token');
+  assert.equal(new URLSearchParams(tokenCall.options.body).get('client_id'), legacyClientId);
 });
 
 test('OAuth scope selection is advertised, deduplicated and bounded without importing unrelated issuer permissions', async () => {
