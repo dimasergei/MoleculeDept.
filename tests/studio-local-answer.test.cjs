@@ -14,6 +14,7 @@ function fixture() {
     f.calls.push(path);
     if (path === 'status') return Response.json({ cloud: { disabled: true } });
     if (path === 'tags') return Response.json({ models: [{name:model.id, digest:model.digest, size:6500000000}] });
+    if (path === 'show') return Response.json({model_info:{'general.architecture':'qwen35','qwen35.context_length':262144}});
     assert.equal(path, 'chat');
     assert.equal(options.credentials, 'omit');
     const body = JSON.parse(options.body);
@@ -38,7 +39,7 @@ test('Auto search plans locally, sends only keywords and bound sources to the in
   const f = fixture();
   f.sources = [{...result,url:'javascript:alert(1)'}, {...result,url:'https://user:pw@host.org'}, result, {...result,url:'http://host.org'}];
   assert.equal(await f.run(), 'Snow [1]');
-  assert.deepEqual(f.calls, ['status','tags','chat','status','tags','chat']);
+  assert.deepEqual(f.calls, ['status','tags','show','chat','status','tags','chat']);
   assert.deepEqual(f.queries, ['Toronto forecast']);
   assert.deepEqual(f.output, ['Snow [1]']);
   assert.deepEqual(f.batches, [[result]]);

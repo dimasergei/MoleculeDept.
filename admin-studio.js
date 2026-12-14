@@ -341,7 +341,7 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_search', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
     const timeout = ['status', 'models'].includes(operation) ? 35000 : 20000;
@@ -713,9 +713,20 @@
   }
   async function selectThread(id, reload = false) {
     if (!id || state.busy || state.streaming || (!reload && state.thread.id === id)) return;
+    const local = state.threads.find(item => item.id === id && item.model?.startsWith('local/'));
+    if (local) {
+      localDialog(window.PureStudioLocalModels, () => routingDialog('free', '', 'all'), { threadId: id, modelId: local.model.slice(6) });
+      return;
+    }
     voice?.stop(); cloudBrowser?.reset(); preserveDraft(); runs?.detach(); files?.clearSelection(); const epoch = state.epoch, selection = ++state.selection;
     state.loading = true; state.thread = blank(); state.routing = defaultRouting(state.mode); state.thread.id = id; state.thread.title = state.threads.find(item => item.id === id)?.title || 'Conversation'; $('input').value = ''; notice(); streamStatus(); render();
-    try { const data = await api('thread&id=' + encodeURIComponent(id)); if (!alive(epoch, selection)) return; accept(data.thread); if(state.thread.branch_info) state.mode=state.thread.branch_info.mode; $('input').value = drafts.get(id) || ''; state.routing = threadRouting(state.mode, state.thread.model); thinkHarder = false; if (enhanced()) { if (workspace) workspace.useProject(state.thread.project_id || null, false); else void files?.load(); void restoreRun(id); } }
+    try { const data = await api('thread&id=' + encodeURIComponent(id)); if (!alive(epoch, selection)) return;
+      if (data.thread?.model?.startsWith('local/')) {
+        state.thread = blank(); state.loading = false;
+        localDialog(window.PureStudioLocalModels, () => routingDialog('free', '', 'all'), { threadId: id, modelId: data.thread.model.slice(6) });
+        return;
+      }
+      accept(data.thread); if(state.thread.branch_info) state.mode=state.thread.branch_info.mode; $('input').value = drafts.get(id) || ''; state.routing = threadRouting(state.mode, state.thread.model); thinkHarder = false; if (enhanced()) { if (workspace) workspace.useProject(state.thread.project_id || null, false); else void files?.load(); void restoreRun(id); } }
     catch (error) { if (alive(epoch, selection)) { notice(failure(error), true); state.thread = blank(); } }
     finally { if (alive(epoch, selection)) { state.loading = false; render(true); if (state.thread.active_request) showRemoteRequest(); } }
   }
@@ -817,11 +828,17 @@
     }
     return item;
   }
-  function localDialog(models, back) {
+  function localDialog(models, back, saved = {}) {
     if (locked() || !allowed() || !models?.length || !window.PureStudioLocal || !window.PureStudioOllama) return;
     const phone = window.PureStudioLocal.isPhone();
     const content = openDialog(phone ? 'Mac models' : 'On this Mac', $('model-open'));
-    dialogCleanup = window.PureStudioLocal.open({ content, models, back, api, autoConnect: !phone });
+    $('dialog').classList.add('st-local-dialog');
+    const epoch = state.epoch;
+    dialogCleanup = window.PureStudioLocal.open({ content, models, back, api, autoConnect: !phone,
+      identity: state.identity, initialThreadId: saved.threadId, initialModelId: saved.modelId,
+      renderMarkdown: markdown, onSaved: () => { if (alive(epoch)) void loadThreads(); },
+      onManageMemory: () => { if (alive(epoch)) { closeDialog(); workspacePanel('memory', $('workspace-open')); } }
+    });
   }
   function modelDialog() {
     if (enhanced()) {
@@ -1826,6 +1843,7 @@
     catch (error) { if (alive(epoch)) { historyLoaded = true; notice(failure(error), true); $('notice').append(document.createTextNode(' '), button('Retry loading conversations', 'st-text-button', () => { notice(); void loadThreads(); })); renderHistory(); } }
   }
   function reset() {
+    window.PureStudioLocalChat?.reset();
     if (runPaint) clearTimeout(runPaint); runPaint = null; spokenRuns.clear(); $('run').replaceChildren(); $('run').hidden = true;
     state.epoch++; state.selection++; voice?.reset(); voiceState = { conversation: false, listening: false, speaking: false }; cloudBrowser?.reset(); runs?.reset(); files?.reset(); workspace?.reset(); state.routing = defaultRouting('chat'); state.mode = 'chat'; thinkHarder = false; state.projectId = null; state.streaming?.controller.abort(); state.streaming = null;
     for (const controller of controllers) controller.abort(); controllers.clear(); drafts.clear(); steeringReceipts.clear(); freeContextFallback.clear(); closeDialog(false);

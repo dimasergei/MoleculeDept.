@@ -4,7 +4,7 @@
   // The owner enters a fresh secret on the other device. Only opaque mailbox
   // addresses and AES-GCM packets ever pass through Studio. The Mac alone
   // resolves a digest to an installed Ollama name and talks to loopback.
-  const lifetime = 15 * 60 * 1000, poll = 2400, packetLimit = 62000;
+  const lifetime = 15 * 60 * 1000, poll = 2400, packetLimit = 62000, plainLimit = 45000;
   const digestPattern = /^[a-f0-9]{64}$/, idPattern = /^[a-f0-9]{32}$/;
   const encode = text => new TextEncoder().encode(text);
   const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
@@ -12,7 +12,79 @@
   const invalid = () => { throw Error('The encrypted Mac link could not be verified. Pair again.'); };
   const stopped = () => new DOMException('Mac request stopped.', 'AbortError');
   const check = signal => { if (signal?.aborted) throw stopped(); };
-  const validText = text => typeof text === 'string' && text.trim() && encode(text).length <= 3072;
+  const validText = text => typeof text === 'string' && text.trim() && encode(text).length <= 16384;
+  const contextLengths = new Set(['maximum', 4096, 8192, 16384, 32768, 65536, 131072, 262144]);
+  const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+  const fits = (kind, payload) => encode(JSON.stringify(['0'.repeat(32), Date.now(), kind, payload])).length <= plainLimit;
+
+  function validHistory(history) {
+    if (!Array.isArray(history) || history.length > 400 || history.length % 2) return false;
+    let bytes = 0;
+    for (let i = 0; i < history.length; i++) {
+      const message = history[i];
+      if (!exact(message, ['role', 'content']) || message.role !== (i % 2 ? 'assistant' : 'user') ||
+          typeof message.content !== 'string' || !message.content.trim()) return false;
+      const length = encode(message.content).length;
+      if (length > 65536 || (bytes += length) > 524288) return false;
+    }
+    return true;
+  }
+  function extendedRequest(body) {
+    return exact(body, ['digest', 'text', 'history', 'memory', 'contextLength']) && validHistory(body.history) &&
+      typeof body.memory === 'string' && encode(body.memory).length <= 8192 && contextLengths.has(body.contextLength);
+  }
+  // Keep recent complete exchanges. Storage is unaffected by the smaller
+  // encrypted transport envelope, and the phone reports every omitted turn.
+  function requestBody(digest, text, history = [], memory = '', contextLength = 'maximum') {
+    const body = { digest, text, history, memory, contextLength };
+    if (!extendedRequest(body)) throw Error('The saved conversation or context setting is invalid.');
+    body.history = history.map(({ role, content }) => ({ role, content }));
+    let omittedTurns = 0, trimmedMemory = false;
+    while (body.history.length && !fits('chat', body)) { body.history.splice(0, 2); omittedTurns++; }
+    while (body.memory && !fits('chat', body)) {
+      const characters = Array.from(body.memory);
+      body.memory = characters.slice(0, Math.floor(characters.length * 0.8)).join('');
+      trimmedMemory = true;
+    }
+    if (!fits('chat', body)) throw Error('This message is too large for the encrypted Mac link. Shorten it and try again.');
+    return { body, omittedTurns, trimmedMemory };
+  }
+  function contextInfo(value, request) {
+    if (!value || typeof value !== 'object' || Array.isArray(value) ||
+        !Number.isSafeInteger(value.contextLength) || value.contextLength < 1024 || value.contextLength > 262144 ||
+        value.requestedContextLength !== request.contextLength ||
+        (request.contextLength !== 'maximum' && value.contextLength > request.contextLength) ||
+        !Number.isSafeInteger(value.includedTurns) || value.includedTurns < 0 ||
+        !Number.isSafeInteger(value.omittedTurns) || value.omittedTurns < 0 ||
+        value.includedTurns + value.omittedTurns !== request.history.length / 2 ||
+        typeof value.trimmedMemory !== 'boolean' || typeof value.nativeLimitVerified !== 'boolean') return null;
+    const out = { requestedContextLength: value.requestedContextLength, contextLength: value.contextLength,
+      includedTurns: value.includedTurns, omittedTurns: value.omittedTurns, trimmedMemory: value.trimmedMemory,
+      nativeLimitVerified: value.nativeLimitVerified };
+    if (value.budgetMethod === 'utf8-upper-bound') out.budgetMethod = value.budgetMethod;
+    for (const key of ['inputUpperBound', 'inputBudget']) {
+      if (Number.isSafeInteger(value[key]) && value[key] >= 0 && value[key] <= 1048576) out[key] = value[key];
+    }
+    if (typeof value.memoryEstimated === 'boolean') out.memoryEstimated = value.memoryEstimated;
+    if (value.nativeContextLength === null || (Number.isSafeInteger(value.nativeContextLength) &&
+        value.nativeContextLength >= 1024 && value.nativeContextLength <= 1048576)) out.nativeContextLength = value.nativeContextLength;
+    // Only known diagnostic categories cross the link. Never relay an error,
+    // local path, hostname or arbitrary text supplied by the service.
+    if (['memory', 'native-limit', 'metadata-unavailable', 'Reduced after Ollama reported insufficient memory.']
+      .includes(value.fallbackReason)) out.fallbackReason = value.fallbackReason;
+    return out;
+  }
+  function sourceInfo(value) {
+    return (Array.isArray(value) ? value : []).slice(0, 4).flatMap(row => {
+      try {
+        const url = new URL(row.url);
+        if (url.protocol !== 'https:' || url.username || url.password || url.port || url.href.length > 512 ||
+            [...url.searchParams.keys()].some(key => /token|secret|password|signature|auth|api.?key|^sig$/i.test(key))) return [];
+        return [{ title: typeof row.title === 'string' ? row.title.slice(0, 130) : url.hostname, url: url.href }];
+      } catch { return []; }
+    });
+  }
 
   function base64(bytes) {
     let value = '';
@@ -119,6 +191,7 @@
     async function send(address, id, kind, payload, s) {
       const iv = random(12), where = await address;
       const body = encode(JSON.stringify([id, Date.now(), kind, payload]));
+      if (body.length > plainLimit) invalid();
       const ciphertext = await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encode(where) }, await key, body);
       const bytes = new Uint8Array(iv.length + ciphertext.byteLength);
       bytes.set(iv); bytes.set(new Uint8Array(ciphertext), iv.length);
@@ -137,6 +210,7 @@
       const bytes = decode(packet);
       if (bytes.length < 30) invalid();
       const raw = await subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: encode(where) }, await key, bytes.slice(12));
+      if (raw.byteLength > plainLimit) invalid();
       const msg = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
       active(s);
       if (!Array.isArray(msg) || msg.length !== 4 || typeof msg[0] !== 'string' || !idPattern.test(msg[0]) ||
@@ -154,9 +228,10 @@
       if (seen.has(id)) return;
       seen.add(id);
       const listing = kind === 'list' && body === null;
-      if (!listing && (kind !== 'chat' || !body || Object.keys(body).length !== 2 ||
+      const extended = !listing && extendedRequest(body);
+      if (!listing && (kind !== 'chat' || (!extended && !exact(body, ['digest', 'text'])) ||
           !known.has(body.digest) || !validText(body.text))) invalid();
-      const job = scope(signal, listing ? 24000 : 200000);
+      const job = scope(signal, listing ? 24000 : extended ? 600000 : 200000);
       const stopSlot = slot('stop/' + id);
       async function cancelled() {
         const stop = await take(stopSlot, job.signal);
@@ -181,8 +256,13 @@
         try {
           if (listing) result = inventory(known, await service.installed(job.signal));
           else {
-            const answer = await service.chat(known.get(body.digest), { text: body.text, signal: job.signal });
-            if (typeof answer === 'string' && answer.trim() && encode(JSON.stringify(answer)).length <= 45500) result = answer;
+            let context = null, sources = [];
+            const options = { text: body.text, signal: job.signal };
+            if (extended) Object.assign(options, { history: body.history, memory: body.memory, contextLength: body.contextLength,
+              onContext: value => { context = contextInfo(value, body); }, onSources: value => { sources = sourceInfo(value); } });
+            const answer = await service.chat(known.get(body.digest), options);
+            const candidate = extended ? { content: answer, context, sources } : answer;
+            if (typeof answer === 'string' && answer.trim() && fits('reply', [link.expires(), candidate])) result = candidate;
           }
         } catch { /* Never forward local service errors or machine details. */ }
         if (job.signal.aborted) return;
@@ -211,7 +291,7 @@
       link.active(signal);
       if (busy) throw Error('Wait for the current Mac request to finish.');
       busy = true;
-      const job = scope(link.signal, kind === 'list' ? 30000 : 205000, signal);
+      const job = scope(link.signal, kind === 'list' ? 30000 : extendedRequest(body) ? 605000 : 205000, signal);
       const id = hex(random(16)), reply = link.slot('reply/' + id);
       let received = false;
       try {
@@ -251,12 +331,31 @@
         installed = unpack(link.known, result);
         return [...installed.values()];
       },
-      async chat(model, { text, signal, onText } = {}) {
+      async chat(model, { text, signal, onText, history, memory, contextLength, onContext, onSources } = {}) {
         link.active(signal);
         if (!model || !installed.has(model.digest) || installed.get(model.digest).id !== model.id) throw Error('Choose a verified model installed on the linked Mac.');
-        if (!validText(text)) throw Error('Enter a message of up to 3,072 UTF-8 bytes.');
-        const answer = await exchange('chat', { digest: model.digest, text }, signal);
+        if (!validText(text)) throw Error('Enter a message of up to 16,384 UTF-8 bytes.');
+        const extended = history !== undefined || memory !== undefined || contextLength !== undefined || typeof onContext === 'function' || typeof onSources === 'function';
+        const request = extended ? requestBody(model.digest, text, history, memory, contextLength) :
+          { body: { digest: model.digest, text }, omittedTurns: 0, trimmedMemory: false };
+        if (!fits('chat', request.body)) throw Error('This message is too large for the encrypted Mac link. Shorten it and try again.');
+        const result = await exchange('chat', request.body, signal);
         link.active(signal);
+        let answer = result;
+        if (extended && result !== null) {
+          if (!exact(result, ['content', 'context', 'sources']) && !exact(result, ['content', 'context'])) invalid();
+          answer = result.content;
+          const sources = sourceInfo(result.sources);
+          if (Object.hasOwn(result, 'sources') && JSON.stringify(sources) !== JSON.stringify(result.sources)) invalid();
+          onSources?.(sources);
+          const context = contextInfo(result.context, request.body);
+          if (result.context !== null && !context) invalid();
+          if (context) onContext?.({ ...context, omittedTurns: context.omittedTurns + request.omittedTurns,
+            relayOmittedTurns: request.omittedTurns, trimmedMemory: context.trimmedMemory || request.trimmedMemory });
+          else if (request.omittedTurns || request.trimmedMemory) onContext?.({ omittedTurns: request.omittedTurns,
+            relayOmittedTurns: request.omittedTurns, trimmedMemory: request.trimmedMemory,
+            nativeLimitVerified: false, budgetMethod: 'relay-byte-limit' });
+        }
         if (typeof answer !== 'string' || !answer.trim()) throw Error('The linked Mac could not finish the reply. Check Ollama and the installed build.');
         onText?.(answer);
         return answer;

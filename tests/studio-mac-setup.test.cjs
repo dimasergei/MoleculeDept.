@@ -48,6 +48,7 @@ test('owner deep link, one-time setup, verified download, private query routing 
       const record=w.PureStudioLocalModels.find(x=>x.id===model);
       if(url.pathname==='/api/status')return Response.json({cloud:{disabled:true}});
       if(url.pathname==='/api/tags')return Response.json({models:downloaded ? [{name:model,size:record.bytes,digest:record.digest}] : []});
+      if(url.pathname==='/api/show')return Response.json({model_info:{'general.architecture':'qwen35','qwen35.context_length':262144}});
       if(url.pathname==='/api/pull'){assert.equal(body.model,model);downloaded=true;return Response.json({status:'success'});}
       if(url.pathname==='/api/chat'){
         assert.equal(body.model,model);

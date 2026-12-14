@@ -48,6 +48,31 @@
 .st-local-sources { margin:0; padding-inline-start:24px; font-size:13px; line-height:1.6; }
 .st-local-sources:empty { display:none; }
 .st-local-sources li + li { margin-top:6px; }
+.st-local-source-details { color:var(--st-muted); font-size:13px; }
+.st-local-source-details > summary { cursor:pointer; width:fit-content; min-height:32px; padding:7px 0; font-weight:550; }
+.st-local-source-details[open] > .st-local-sources { padding-top:5px; }
+.st-local-source-details[hidden] { display:none; }
+.st-body dialog.st-local-dialog { width:min(1000px,calc(100vw - 32px)); max-width:1000px; }
+.st-local-chat { display:grid; gap:14px; }
+.st-local-chat-title { font-size:16px; flex:1 1 160px; }
+.st-local-save-state { color:var(--st-muted); font-size:12px; }
+.st-local-settings { border:1px solid var(--st-line); border-radius:12px; padding:10px 14px; }
+.st-local-settings > summary, .st-local-recall > summary { cursor:pointer; font-size:13px; font-weight:600; padding:3px 0; }
+.st-local-settings[open] > :not(summary) { margin-top:12px; }
+.st-local-toggle { display:flex; align-items:center; gap:10px; font-size:13px; }
+.st-body .st-local-toggle input[type=checkbox] { width:18px; height:18px; min-height:18px; flex:0 0 18px; accent-color:var(--st-text); }
+.st-local-context-setting { display:grid; gap:6px; font-size:13px; }
+.st-local-transcript { display:grid; gap:20px; max-height:49dvh; overflow-y:auto; overscroll-behavior:contain; }
+.st-local-turn { display:grid; gap:8px; }
+.st-local-turn > strong { color:var(--st-muted); font-size:12px; }
+.st-local-question { padding:12px 14px; border:1px solid var(--st-line); border-radius:12px; white-space:pre-wrap; line-height:1.6; }
+.st-local-turn .st-local-answer { min-height:34px; }
+.st-local-turn[data-status=incomplete] { opacity:.65; }
+.st-local-recalled { margin-top:10px; padding:10px 12px; border-left:2px solid var(--st-line); font-size:12px; }
+.st-local-recalled p { color:var(--st-muted); white-space:pre-wrap; max-height:160px; overflow-y:auto; }
+.st-local-delete { padding:12px; border:1px solid var(--st-line); border-radius:10px; }
+.st-local-chat [hidden] { display:none!important; }
+.st-local-chat .st-local-transcript:empty { display:none; }
 @media (max-width: 460px) {
   .st-local .st-local-filters { grid-template-columns: minmax(0,1fr); }
   .st-body .st-local :is(input,select,textarea) { font-size: 16px; }

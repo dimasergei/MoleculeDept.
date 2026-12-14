@@ -18,6 +18,7 @@ function setup(t, service = {}, models = [small, qwen], paired = null) {
   const button = name => Array.from(window.document.querySelectorAll('button')).find(b => b.textContent === name);
   window.navigator.clipboard = { writeText: async value => copies.push(value) };
   window.PureStudioOllama = {
+    answer: service.answer,
     download: service.download,
     installed: async signal => { calls.push('connect'); return service.installed ? service.installed(signal) : [qwen]; },
     chat: async (m, request) => { calls.push(request); return service.chat(m, request); }
@@ -125,6 +126,22 @@ test('Stop and closing the local dialog abort in-flight replies and discard late
   assert.ok(calls[2].signal.aborted);
   pending[1]('Late response'); await tick();
   assert.equal($('#content').textContent, '');
+});
+
+test('fallback chat keeps web references collapsed and resets expansion for the next reply', async t => {
+  const f = setup(t, { answer: async (_model, request) => {
+    request.onSources([{ title: 'Reference', url: 'https://example.org/reference' }]);
+    return 'Answer [1].\n\n[1] https://example.org/reference';
+  } }, [qwen], { host() {} });
+  f.window.eval(fs.readFileSync(path.join(__dirname, '../admin-studio-local-chat.js'), 'utf8'));
+  f.button('Connect Ollama').click(); await tick(); f.$('.st-model-option').click();
+  f.fill(f.$('textarea'), 'Question'); f.button('Send locally').click(); await tick();
+  const details = f.$('.st-local-source-details');
+  assert.equal(details.hidden, false); assert.equal(details.open, false);
+  assert.equal(details.querySelector('summary').textContent, '1 source');
+  assert.equal(f.$('.st-local-answer').textContent, 'Answer [1].');
+  details.querySelector('summary').click(); assert.equal(details.open, true);
+  f.button('Send locally').click(); await tick(); assert.equal(details.open, false);
 });
 
 test('a failed localhost check never starts a request to a remote model', async t => {
