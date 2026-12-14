@@ -49,7 +49,7 @@
       ["Mailchimp", "Review email campaigns, audience segments and engagement", "https://mailchimp.com/developer/mcp/guides/connect/", "https://mcp.mailchimp.com/mcp"],
       ["ActiveCampaign", "Review contacts, email campaigns and automations", "https://help.activecampaign.com/hc/en-us/articles/32469446973468-Connect-the-ActiveCampaign-MCP-Server-to-any-AI-tool", "https://mcp.app-us1.com/http"],
       ["BabyLoveGrowth", "Retrieve published articles for a blog or CMS", "https://www.babylovegrowth.ai/docs/integrations/api", "https://api.babylovegrowth.ai/api/integrations/v1/articles", {native_provider:'babylovegrowth', auth_type:'bearer', cost_kind:'free', required_credentials:['BabyLoveGrowth publishing API key'], setup_note:'Generate a publishing key in Settings → Connect your website → API.'}],
-      ["Holo AI", "Prepare branded ads, email and social content", "https://tryholo.ai/", "", {setup_kind:'provider_support', setup_note:'No documented compatible provider connection is configured in Studio.'}],
+      ["Holo AI", "Prepare branded ads, email and social content", "https://tryholo.ai/", "", {setup_kind:'provider_support', setup_note:'Holo’s terms restrict external automation unless it exposes an expressly authorized interface. No public API or MCP specification was found; request official integration documentation from support@tryholo.ai before connecting. Do not scrape or automate the website.'}],
     ]],
     ["E-Commerce, Inventory & Payments", [
       ["Shopify", "Search products and variants in a single Shopify store", "https://shopify.dev/docs/agents/catalog/storefront-catalog", ""],
@@ -111,7 +111,7 @@
       ["Discord", "Follow channel discussions and share team updates", "https://docs.discord.com/developers/quick-start/getting-started", ""],
       ["Telegram", "Send bot updates and manage chat notifications", "https://core.telegram.org/bots/api", ""],
       ["ManyChat", "Read connected account metadata", "https://api.manychat.com/swagger", "https://api.manychat.com/fb/page/getInfo", {native_provider:'manychat', auth_type:'bearer', cost_kind:'free', required_credentials:['ManyChat account API token'], setup_note:'Generate an API token from your account settings. API access may require a Pro plan.'}],
-      ["RipDrip DM", "Review AI-assisted direct-message workflows", "https://dm.ripdrip.ai/", "", {setup_kind:'provider_support', setup_note:'No documented compatible provider connection is configured in Studio.'}],
+      ["RipDrip DM", "Review AI-assisted direct-message workflows", "https://dm.ripdrip.ai/", "", {setup_kind:'provider_support', setup_note:'RipDrip’s terms describe user-authorized API keys, OAuth and webhooks, but no public endpoint or schema was found. Request official API documentation and supported scopes from RipDrip before connecting; do not guess endpoints or automate its UI.'}],
     ]],
     ["Deep Research, Data & Competitive Intel", [
       ["Consensus", "Search academic studies and compare research findings", "https://docs.consensus.app/docs/mcp", "https://mcp.consensus.app/mcp"],
