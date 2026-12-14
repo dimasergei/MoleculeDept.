@@ -3,6 +3,26 @@
   'use strict';
   const key = 'pure-admin-theme';
   const root = document.documentElement;
+  const studio = /(?:^|\/)admin-studio(?:\.html)?$/.test(location.pathname);
+
+  // Match the neutral system typography used by ChatGPT across every admin
+  // surface. Keep the PURE wordmark and code faces distinct.
+  const typography = document.createElement('style');
+  typography.id = 'pure-admin-system-typography';
+  typography.textContent = `
+    html[data-admin-theme] body,
+    html[data-admin-theme] body :where(button,input,select,textarea,summary,dialog,h1,h2,h3,h4,h5,h6,p,span,a,label,li,dt,dd,th,td,small,strong,em) {
+      font-family: ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif !important;
+    }
+    html[data-admin-theme] body :where(code,pre,kbd,samp) {
+      font-family: ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace !important;
+    }
+    html[data-admin-theme] body .pure-wordmark {
+      font-family: "Archivo",Arial,sans-serif !important;
+    }
+  `;
+  document.head.append(typography);
+
   // A dialog may focus its first tab after a tap. Keep that focus usable without
   // painting a keyboard ring until the user actually navigates with a keyboard.
   root.dataset.adminInputMode = 'keyboard';
@@ -15,7 +35,7 @@
   try { const saved = localStorage.getItem(key); if (valid(saved)) current = saved; } catch {}
   function updateChrome() {
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = current === 'dark' ? '#18191b' : '#fafafa';
+    if (meta) meta.content = current === 'dark' ? (studio ? '#000000' : '#18191b') : '#fafafa';
   }
   function apply(value, persist) {
     if (!valid(value)) return current;
