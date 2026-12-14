@@ -1,0 +1,8 @@
+/* Consistent dashboard typography using the same system-sans approach as ChatGPT. */
+html[data-admin-theme] body,
+html[data-admin-theme] body :is(h1,h2,h3,h4,h5,h6,p,span,small,strong,em,label,legend,button,input,textarea,select,option,summary,table,th,td,a,dialog) {
+  font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif !important;
+}
+html[data-admin-theme] body :is(code,pre,kbd,samp) {
+  font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace !important;
+}
