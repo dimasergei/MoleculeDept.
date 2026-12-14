@@ -285,9 +285,10 @@
           if (item?.guide) {
             const intro = node('p','st-form-help',item.endpoint
               ? 'Review the server address, region, permissions and costs before connecting.'
-              : 'This plugin needs your own HTTPS MCP server or compatible adapter. Use the provider’s setup instructions. An ordinary website or API URL will not work.');
+              : 'This integration requires a self-hosted server, local bridge, or provider-specific adapter. Use the provider’s setup instructions; an ordinary website or REST API URL is not an MCP endpoint.');
             form.append(intro, external('Provider guide', item.guide));
           }
+          if (item?.setup_note) form.append(node('p', 'st-form-help', item.setup_note));
           const name = field(form, 'Name', 'name', item?.name || ''); name.required = true; name.maxLength = 100;
           const endpoint = field(form, 'HTTPS MCP endpoint', 'endpoint', item?.requested_endpoint || item?.endpoint || ''); endpoint.type = 'url'; endpoint.required = true; endpoint.placeholder = 'https://service.example/mcp';
           const auth = select(form, 'Authentication', 'auth_type', [['oauth', 'Sign in with OAuth'], ['bearer', 'Bearer token'], ['none', 'No authentication']], item?.auth_type || 'oauth');

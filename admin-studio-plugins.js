@@ -147,11 +147,22 @@
       ["Todoist", "Plan projects and manage tasks and due dates", "https://developer.todoist.com/api/v1/", "https://ai.todoist.net/mcp"],
       ["Zapier / Make", "Run automations via Make or your custom Zapier server", "https://developers.make.com/mcp-server/connect-using-oauth", "https://mcp.make.com"],
     ]],
+    ["Advanced AI Agents, Memory & Execution", [
+      ["OpenHands", "Run autonomous software-engineering agents in an isolated Agent Canvas or Agent Server deployment", "https://docs.openhands.dev/openhands/usage/agent-canvas/customize-and-settings", "", "none", "unknown", false, "OpenHands is an agent runtime and MCP client, not a vendor-hosted MCP tool server. Deploy OpenHands separately and connect its supported agent/backend interface; do not invent a remote MCP endpoint.", "Agent runtime"],
+      ["Trigger.dev", "Build durable background tasks, schedules, retries and human-approved agent workflows", "https://trigger.dev/changelog/official-mcp-server", "", "none", "unknown", false, "The official Trigger.dev MCP currently launches as a local stdio process with npx trigger.dev@latest mcp. Studio's remote HTTPS MCP connector cannot run stdio directly; use a secured, user-hosted HTTPS MCP bridge when available.", "Local MCP"],
+      ["Langfuse", "Trace model and tool calls, inspect observations, manage prompts and run evaluations", "https://langfuse.com/docs/api-and-data-platform/features/mcp-server", "https://us.cloud.langfuse.com/api/public/mcp", "bearer", "unknown", false, "US Cloud endpoint shown. Use the matching EU, Japan, HIPAA or self-hosted endpoint for the account's region. Requires a Langfuse API key; write tools remain disabled until explicitly enabled.", "Remote MCP"],
+      ["Letta", "Create and message stateful agents with persistent memory across conversations", "https://docs.letta.com/platform/hosted-mcp", "https://api.letta.com/mcp", "bearer", "unknown", false, "Hosted Letta MCP. Requires a Letta API key. Agent creation and messaging are write-capable; keep writes disabled until explicitly authorized.", "Remote MCP"],
+      ["E2B", "Provision isolated code sandboxes and expose sandbox-scoped MCP tools through a temporary gateway", "https://e2b.dev/integrations/mcp", "", "none", "unknown", false, "E2B MCP Gateway URLs and bearer tokens are generated per sandbox. Studio needs a provider adapter that provisions the sandbox, obtains the short-lived gateway URL/token, and tears it down. Do not use a guessed static endpoint.", "Dynamic MCP"],
+      ["LiteLLM", "Route model requests and govern MCP access through a unified self-hosted AI gateway", "https://docs.litellm.ai/docs/mcp/", "", "bearer", "unknown", false, "Requires your own LiteLLM Proxy deployment and its configured MCP gateway/toolsets. Enter the actual HTTPS endpoint and scoped gateway key when configuring.", "Self-hosted MCP"],
+      ["Braintrust", "Inspect production traces, datasets, experiments, prompts and run model evaluations", "https://www.braintrust.dev/docs", "https://api.braintrust.dev/mcp", "oauth", "unknown", false, "US data-plane endpoint. EU organizations should use https://api-eu.braintrust.dev/mcp; self-hosted accounts use their data-plane MCP URL. OAuth or a Braintrust API key is required. Write/evaluation tools can incur usage and remain disabled by default.", "Remote MCP"],
+      ["Modal", "Run Python and Bash in isolated cloud sandboxes and manage Modal environments", "https://modal.com/docs/guide/mcp", "https://mcp.modal.com/mcp", "oauth", "unknown", false, "Official hosted MCP is Alpha and uses OAuth. Execution can create or modify billable cloud resources; keep write tools disabled until explicitly enabled and cost-reviewed.", "Remote MCP · Alpha"],
+      ["Cognee", "Build and query persistent knowledge graphs and shared agent memory", "https://www.cognee.ai/mcp", "", "none", "unknown", false, "Cognee MCP is currently documented as a self-hosted Docker/Python server. Run it behind an authenticated HTTPS endpoint before adding it here; do not mistake the Cognee REST API URL for an MCP endpoint.", "Self-hosted MCP"],
+    ]],
     ["Automation, Glue & Agentic Infrastructure", [
       ["n8n", "Find and run workflows on your n8n instance", "https://docs.n8n.io/connect/connect-to-n8n-mcp-server", ""],
       ["Pipedream", "Connect apps and automate tasks across APIs", "https://mcp.pipedream.com/configuration", "https://mcp.pipedream.net/v2"],
       ["Apify", "Find and run web data extraction tools", "https://docs.apify.com/mcp", "https://mcp.apify.com"],
-      ["Browserbase / Playwright MCP", "Automate website interactions in a cloud browser", "https://github.com/browserbase/stagehand/blob/main/packages/docs/v3/integrations/mcp/setup.mdx", "https://mcp.browserbase.com/mcp"],
+      ["Browserbase / Stagehand / Playwright", "Operate cloud browsers with Stagehand navigation, observe, act and extract tools", "https://github.com/browserbase/stagehand/blob/main/packages/docs/v3/integrations/mcp/setup.mdx", "https://mcp.browserbase.com/mcp", "bearer", "unknown", false, "Stagehand uses the same official Browserbase MCP endpoint; add one connection, not separate duplicate Browserbase and Stagehand connections.", "Remote MCP", "browserbase-playwright-mcp"],
       ["Pinecone / Qdrant", "Index embeddings and search for similar records", "https://github.com/pinecone-io/pinecone-mcp", ""],
       ["Memory / Knowledge Graph MCP", "Store and retrieve facts and relationships across chats", "https://github.com/modelcontextprotocol/servers/blob/main/src/memory/README.md", ""],
     ]],
@@ -183,15 +194,15 @@
       ["Calendly", "Check availability and review scheduled meetings", "https://developer.calendly.com/docs/mcp/calendly-mcp-server", "https://mcp.calendly.com"],
     ]],
   ];
-  const catalog = groups.flatMap(([category, entries]) => entries.map(([name, purpose, guide, endpoint]) => ({
-    id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-    category, name, purpose, guide, endpoint
+  const catalog = groups.flatMap(([category, entries]) => entries.map(([name, purpose, guide, endpoint, auth_type, cost_kind, allow_writes, setup_note, kind, stable_id]) => ({
+    id: stable_id || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+    category, name, purpose, guide, endpoint, auth_type, cost_kind, allow_writes, setup_note, kind
   })));
   const preset = plugin => ({
-    name: plugin.name, endpoint: plugin.endpoint, guide: plugin.guide,
-    auth_type: ['github','browserbase-playwright-mcp'].includes(plugin.id) ? 'bearer' : 'oauth',
-    cost_kind: ['gmail','stripe'].includes(plugin.id) ? 'free' : 'unknown',
-    allow_writes: ['gmail','stripe','github','vercel'].includes(plugin.id)
+    name: plugin.name, endpoint: plugin.endpoint, guide: plugin.guide, setup_note: plugin.setup_note,
+    auth_type: plugin.auth_type || (['github','browserbase-playwright-mcp'].includes(plugin.id) ? 'bearer' : 'oauth'),
+    cost_kind: plugin.cost_kind || (['gmail','stripe'].includes(plugin.id) ? 'free' : 'unknown'),
+    allow_writes: typeof plugin.allow_writes === 'boolean' ? plugin.allow_writes : ['gmail','stripe','github','vercel'].includes(plugin.id)
   });
 
   // Adding is a private workspace preference. Only explicit form submission in
@@ -229,8 +240,9 @@
       const item = node('div','st-plugin-item');
       item.dataset.plugin = plugin.id; item.setAttribute('role','group'); item.setAttribute('aria-label',plugin.name);
       const text = node('div','st-plugin-copy'), name = node('strong',null,plugin.name);
-      const badge = node('span','st-plugin-kind',plugin.endpoint ? 'Preset' : 'Custom MCP');
+      const badge = node('span','st-plugin-kind',plugin.kind || (plugin.endpoint ? 'Remote MCP' : 'Custom MCP'));
       text.append(name, badge, node('p',null,plugin.purpose));
+      if (plugin.setup_note) text.append(node('p','st-form-help',plugin.setup_note));
       const actions = node('div','st-plugin-controls');
       if (added) {
         const setup = button('Set up','st-button', () => edit(preset(plugin)));
