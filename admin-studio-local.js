@@ -322,9 +322,7 @@
       }
       if (phone) {
         page.append(node('p', 'st-local-hint', 'In Studio on your Mac, open On this Mac, download this build and choose Share with iPhone. Pair here with the code.'));
-        return;
-      }
-      if (!installed) {
+      } else if (!installed) {
         const download = node('a', 'st-button st-primary st-local-setup', 'Download Mac setup');
         download.href = '/downloads/pure-studio-mac.zip';
         download.download = 'pure-studio-mac.zip';
@@ -339,8 +337,8 @@
           download, node('p', 'st-local-hint', 'Requires macOS 14 or newer. The included Remove script stops automatic startup and keeps your models.'));
       }
       const manual = node('details', 'st-local-hint');
-      manual.append(node('summary', '', 'Manual setup and troubleshooting'),
-        node('p', '', 'If macOS blocks the helper, use the official Ollama app and keep the first command running. Open a second tab for the download.'),
+      manual.append(node('summary', '', 'Manual Mac setup and troubleshooting'),
+        node('p', '', 'For a temporary connection with the official Ollama app, run the first command on your Mac. Use a second Terminal tab for the model download.'),
         link('Ollama for Mac', 'https://ollama.com/download/mac'),
         command('Start Ollama', serve),
         command('Download', host + ' ollama pull ' + m.id));
