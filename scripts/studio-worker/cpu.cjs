@@ -111,6 +111,7 @@ function assemble(review,fragments=[],approved=false){
     }
   }
   const packs={media,sound:require('../../lib/studio-compute/sound').profile,tabular,browser:image=>require('./browser/pack.cjs').profiles(image,true),
+    rows:image=>require('./rows/pack.cjs').profiles(image,true),
     mesh:image=>require('./mesh/pack.cjs').profiles(image,true),vision:image=>require('./vision/profiles.cjs').visualProfiles(image,true)};
   keys(images,Object.keys(packs));
   check(review.speech===undefined||Object.hasOwn(images,'media'));

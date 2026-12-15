@@ -72,6 +72,8 @@ const adapter={
     require('./table-preflight.cjs').preflight(ctx);
     if(!require('../../lib/studio-compute/browser').accepts(p,ctx.route.input,ctx.args.text))fail('INVALID_BROWSER_INPUT');
     if(!require('../../lib/studio-compute/visual').accepts(p,ctx.route.input,ctx.args.text))fail('INVALID_VISUAL_INPUT');
+    const rows=require('../../lib/studio-compute/rows-plan');
+    if(!rows.accepts(p,ctx.route.input,ctx.args.text)||p.model.id===rows.model&&ctx.args.seed!=null)fail('INVALID_DATASET');
     await ctx.report({stage:'running'});
     const message=packet(ctx);
     const mesh=require('../../lib/studio-compute/mesh');
@@ -90,6 +92,7 @@ const adapter={
     }
     const reply=await exchange(b.image,message,signal,
       {seconds:p.seconds,memory:b.memory_mb,cpus:b.cpus,large:true});
+    if(p.model.id===rows.model&&reply?.state==='failed'&&reply.code==='INVALID_DATASET')fail('INVALID_DATASET');
     const output=await unpack(ctx,reply);
     if(require('../../lib/studio-compute/sound').known(b))output.metrics={sample_rate:16000};
     if (output.artifact?.mime==='audio/wav') {

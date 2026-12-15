@@ -162,9 +162,15 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
         code:uncertain?'REVIEW_REQUIRED':stop.aborted?'STOPPED':error.workerCode||'EXECUTION_FAILED',metrics:{}};
     } finally { clearInterval(tick); if (pending) await pending.catch(()=>{}); }
     result.metrics.runtime_ms=Date.now()-started;
-    telemetry({id:ticket.id,profile:p.id,state:result.state,code:result.code});
     if(['cache','extension'].includes(p.engine)) lastHealth=0;
-    return api.finish(ticket,result);
+    let accepted;
+    try { accepted=await api.finish(ticket,result); }
+    catch(error){
+      telemetry({id:ticket.id,profile:p.id,state:'receipt_unconfirmed',status:error.status||null});
+      throw error;
+    }
+    telemetry({id:ticket.id,profile:p.id,state:accepted.state,code:result.code});
+    return accepted;
   }
 
   async function poll({claim=true}={}) {

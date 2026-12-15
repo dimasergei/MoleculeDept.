@@ -48,6 +48,8 @@ async function unpack(ctx,reply) {
   require('../../lib/studio-compute/sound').validate(route,result.text,result.artifact);
   semantic.embedding(route,result.artifact?.data,result.artifact?.mime);
   semantic.ranked(route,ctx.args?.text,result.text,result.artifact);
+  if(route.model===require('../../lib/studio-compute/rows-plan').model)
+    require('../../lib/studio-compute/rows').verify(route,ctx.input,ctx.args?.text,result.artifact?.data,result.artifact?.mime,result.text);
   require('../../lib/studio-compute/tables').result(route,result.artifact?.data,result.artifact?.mime);
   require('../../lib/studio-compute/browser').result(route,result.artifact?.data,result.artifact?.mime,ctx.args?.text);
   require('../../lib/studio-compute/visual').result(route,result.artifact?.data,result.artifact?.mime,ctx.args?.text);
