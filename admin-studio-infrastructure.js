@@ -297,7 +297,8 @@
       for(const p of profiles.filter(p=>p.quote)) {
         const q=p.quote;
         hardware.append(row(p.model.id,line(q.count+' × '+q.gpu,q.region,usd(q.hourly_micros/1e6)+'/hour',
-          'Expected '+q.expected_seconds+' s',clean(p.state))));
+          'Expected '+q.expected_seconds+' s',clean(p.state),q.volume_set?
+            q.inventory_verified_at?'Inventory matched the review from '+when(q.inventory_verified_at):'Model checks after startup':null)));
         if(q.mode==='serverless'&&q.endpoint){
           const key=p.account+'/'+q.endpoint;
           const bill=workers.find(w=>w.id===p.worker)?.health?.endpoints?.[p.id];

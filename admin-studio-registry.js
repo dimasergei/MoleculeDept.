@@ -109,6 +109,8 @@
       if(p?.quote){
         const q=p.quote;
         info(q.mode,q.count+' × '+q.gpu,q.memory_mib+' MiB per GPU',q.region);
+        if(q.volume_set)info(q.inventory_verified_at?'Storage inventory matched the review from '+when(q.inventory_verified_at):
+          'Model checks after startup. Startup charges may apply.');
         info(usd(q.hourly_micros/1e6)+' per hour',usd(q.estimate_micros/1e6)+' estimate',
           q.storage_micros?usd(q.storage_micros/1e6)+' storage included':null,q.expected_seconds+' s expected');
       }

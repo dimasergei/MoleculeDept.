@@ -916,7 +916,11 @@
         if(!specialistRoute(message.model)||!window.PureStudioModules?.specialistPrompt?.(node,content,message.content))content.textContent=message.content;
       } else markdown(content, message.content || (message.status === 'pending' && !enhanced() ? 'Thinking…' : ''));
       article.append(content);
-      if (['failed', 'error', 'stopped', 'interrupted'].includes(message.status)) {
+      // Work records the run status on both messages. Its assistant reply
+      // already contains the verified failure and any billing guidance.
+      const workerFailure=workerId(message.model)&&message.status==='failed'&&
+        (message.role==='user'||message.content?.trim())&&!message.error_message;
+      if (!workerFailure&&['failed', 'error', 'stopped', 'interrupted'].includes(message.status)) {
         article.append(node('p', 'st-message-note', message.status === 'stopped' ? 'Response stopped. Any partial response has been kept.' : message.error_message || 'The response was interrupted. You can try again.'));
 
       }
@@ -2020,7 +2024,7 @@
     if (['completed', 'failed'].includes(run.status)) return { state: 'waiting', meta: 'Interrupted' };
     if (run.cancelling || run.cancel_requested) return { state: 'waiting', meta: 'Stopping' };
     if (run.wait_reason === 'awaiting_tool' && run.device_wait?.connection_state === 'offline') return { state: 'waiting', meta: 'Reconnecting' };
-    if (run.wait_reason === 'awaiting_tool' && run.device_wait?.status === 'queued') return { state: 'waiting', meta: 'Device queued' };
+    if (run.wait_reason === 'awaiting_tool' && run.device_wait?.status === 'queued') return { state: 'waiting', meta: run.device_wait.compute?'Worker queued':'Device queued' };
     if (run.status === 'waiting' && !['awaiting_tool','execution_window','SLICE_LIMIT'].includes(run.wait_reason)) return { state: 'waiting', meta: 'Paused' };
     if (run.status === 'queued' || run.status === 'starting') return { state: 'waiting', meta: 'Waiting' };
     return { state: 'running', meta: 'Running' };
@@ -2145,8 +2149,12 @@
       else if (run.response_started) label = 'Writing';
       else if (run.status === 'waiting' || run.progress?.phase === 'resuming') label = 'Resuming';
       else if (run.progress?.phase === 'preparing' && !route) label = 'Preparing';
-      if (run.wait_reason === 'awaiting_tool') label = liveStep?.name==='delegate_work'?'Coordinating specialists':
-        ['compute_run','compute_run_paid'].includes(liveStep?.name)?'Waiting for the worker':'Waiting for ' + (window.PureStudioModules.apps?.get(liveStep?.app || run.device_wait?.app)?.name || 'the computer');
+      if (run.wait_reason === 'awaiting_tool') {
+        const waiting=run.steps?.find(s=>s.id===run.device_wait?.step_id)||liveStep;
+        label=waiting?.name==='delegate_work'?'Coordinating specialists':
+          run.device_wait?.compute||['compute_run','compute_run_paid'].includes(waiting?.name)?'Waiting for the worker':
+          'Waiting for ' + (window.PureStudioModules.apps?.get(waiting?.app || run.device_wait?.app)?.name || 'the computer');
+      }
     }
     const workerStatus=window.PureStudioModules.activity?.workerStatus?.(run);
     if (workerStatus) label=workerStatus;
@@ -2201,7 +2209,8 @@
     }
     const explanation=run.reason==='approval_required'&&run.approval?run.error:run.reason||run.error;
     if (explanation && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff'].includes(run.wait_reason)) {
-      (autoRetry ? disclosure : activity).append(node('p', 'st-run-status', explanation));
+      const workerReply=run.status==='failed'&&workerId(run.routing?.model_id)&&run.text===explanation;
+      (autoRetry||workerReply ? disclosure : activity).append(node('p', 'st-run-status', explanation));
     }
     positionBrowserActivity(cloudBrowser?.render(run), activity);
     if (run.approval?.kind === 'provider') {
@@ -2245,7 +2254,12 @@
           review.append(node('p',null,[q.mode,q.count+' × '+q.gpu,q.region,'$'+q.hourly_micros/1000000+'/hour'].join(' · ')),
             node('p',null,'Storage allowance $'+q.storage_micros/1000000+' · Other fees $'+q.other_micros/1000000+' · Idle timeout '+q.idle_seconds+' s'));
           if(q.volume)review.append(node('p',null,'Mount volume '+q.volume+' ('+q.volume_gb+' GB, '+String(q.volume_tier||'').toLowerCase().replace('_',' ')+'). The volume remains billable after this job.'));
-          if(q.volume_set)review.append(node('pre','st-setup-code','Model version SHA-256 '+q.volume_set));
+          if(q.volume_set){
+            review.append(node('p',null,q.inventory_verified_at?
+              'File metadata matched the checksum review from '+new Date(q.inventory_verified_at).toLocaleString()+'. Studio checks it again before submission.':
+              'Files will be checked after startup. Missing or changed files can incur charges.'),
+              node('pre','st-setup-code','Model version SHA-256 '+q.volume_set));
+          }
           if(q.endpoint)review.append(node('p',null,'Use endpoint '+q.endpoint+'.'));
           if(q.mode==='pod')review.append(node('p',null,'Create one temporary pod and delete it with its temporary disk after this job.'));
         }
