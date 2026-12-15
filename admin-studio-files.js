@@ -88,7 +88,9 @@
     const audio = new Set(['audio/wav', 'audio/mpeg', 'audio/flac', 'audio/webm']);
     const mediaFile = file => audio.has(file.mime) || file.mime === 'video/mp4';
     const meshFile = file => workerOutput(file) && file.mime === 'model/gltf-binary' && !!modules.mesh;
-    const previewable = file => imageFile(file) || htmlFile(file) || mediaFile(file) || meshFile(file);
+    const dataFile = file => workerOutput(file) && ['text/csv','application/json'].includes(file.mime) &&
+      file.size <= 2 * 1024 * 1024 && !!modules.dataPreview;
+    const previewable = file => imageFile(file) || htmlFile(file) || mediaFile(file) || meshFile(file) || dataFile(file);
     const readable = file => file.status === 'ready' && (file.extraction?.status === 'ready' || imageFile(file));
     // These formats are bytes for an approved worker. Text extraction
     // status does not signal readiness for a decoder or model loader.
@@ -239,7 +241,7 @@
     }
     async function preview(file, trigger) {
       if (!previewable(file) || file.status !== 'ready') return;
-      const isHtml = htmlFile(file), limit = (isHtml ? 1 : meshFile(file) ? 2 : 20) * 1024 * 1024;
+      const isHtml = htmlFile(file), limit = (isHtml ? 1 : meshFile(file) || dataFile(file) ? 2 : 20) * 1024 * 1024;
       const content = ctx.openDialog(fileTitle(file), trigger), epoch = ctx.epoch(), ticket = generation, controller = new AbortController(), status = node('p', 'st-notice', 'Loading preview…');
       let objectUrl = null, frame = null, player = null, closeMesh = null, closed = false; controllers.add(controller); content.append(status);
       ctx.setDialogCleanup(() => {
@@ -267,6 +269,14 @@
         if (!current()) return; if (blob.size > limit) throw new Error('This file exceeds the preview size limit. Download it to open locally.');
         if (mediaFile(file) || workerOutput(file) || result.sha256 !== undefined) {
           await verifyFile(file, result, blob); if (!current()) return;
+        }
+        if (dataFile(file)) {
+          const buffer=await blob.arrayBuffer();
+          if(!current())return;
+          modules.dataPreview.preview({content,node,button,buffer,mime});
+          status.hidden=true;
+          content.append(button('Download '+(mime==='text/csv'?'CSV':'JSON'),'st-button',event=>void download(file,event.currentTarget)));
+          return;
         }
         if (meshFile(file)) {
           const buffer=await blob.arrayBuffer();

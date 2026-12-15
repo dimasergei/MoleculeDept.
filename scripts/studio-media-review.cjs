@@ -14,7 +14,7 @@ const out=path.resolve(process.env.PURE_UI_OUTPUT||'build/studio-media',engine);
 const image=process.env.STUDIO_MEDIA_IMAGE,creative=process.env.STUDIO_CREATIVE_IMAGE;
 
 const sequence=process.env.PURE_UI_SEQUENCE==='1';
-const mesh=process.env.PURE_UI_MESH==='1';
+const mesh=process.env.PURE_UI_MESH==='1',tables=process.env.PURE_UI_ROWS==='1';
 function tone(hz){
   const data=Buffer.alloc(32044);
   data.write('RIFF');data.writeUInt32LE(data.length-8,4);data.write('WAVEfmt ',8);
@@ -53,10 +53,12 @@ function settings(video){
 async function review(browser,width,video=false,painting=null){
   const host=await serve(),errors=[];
   host.api.configured=false;host.api.models=[];
-  const f=await workbench(host.api,mesh?require('./studio-mesh-review.cjs').setup():painting||settings(video));
+  const custom=tables?require('./studio-rows-review.cjs'):mesh?require('./studio-mesh-review.cjs'):null;
+  const sample=custom?.setup(width);
+  const f=await workbench(host.api,sample||painting||settings(video));
   await painting?.prepare?.(f);
-  const mime=mesh?'model/gltf-binary':painting?'image/png':video?'video/mp4':'audio/wav',kind=painting?'image':video?'video':'audio',prefix=(mesh?'mesh':sequence?'sequence':kind)+'-'+width;
-  const source=video?await fs.readFile(path.join(__dirname,'studio-worker','fixtures','creative-sample.mp4')):tone(440);
+  const mime=tables?sample.mime:mesh?'model/gltf-binary':painting?'image/png':video?'video/mp4':'audio/wav',kind=painting?'image':video?'video':'audio',prefix=(tables?'rows':mesh?'mesh':sequence?'sequence':kind)+'-'+width;
+  const source=tables?sample.source:video?await fs.readFile(path.join(__dirname,'studio-worker','fixtures','creative-sample.mp4')):tone(440);
   const name=video?'square.mp4':'note.wav';
   const status=await f.request(undefined,'status','GET');
   assert.equal(status.code,200);
@@ -107,7 +109,7 @@ async function review(browser,width,video=false,painting=null){
   const dialog=page.locator('#st-dialog'),close=()=>page.locator('#st-dialog-close').click();
   const shot=async step=>{
     const dimensions=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
-      '#st-dialog[open],#st-artifacts:not([hidden]),.st-run-confirmation,.st-media-preview,.st-mesh-preview,.st-mesh-tools')].map(n=>[n.clientWidth,n.scrollWidth]));
+      '#st-dialog[open],#st-artifacts:not([hidden]),.st-run-confirmation,.st-media-preview,.st-mesh-preview,.st-mesh-tools,.st-table-preview,.st-table-pager')].map(n=>[n.clientWidth,n.scrollWidth]));
     assert(dimensions.every(([width,total])=>total<=width+1),step+' overflow '+JSON.stringify(dimensions));
     await page.screenshot({path:path.join(out,prefix+'-'+step+'.png')});
   };
@@ -116,8 +118,8 @@ async function review(browser,width,video=false,painting=null){
     await page.getByRole('button',{name:'Choose workers',exact:true}).click();
     await dialog.getByRole('button',{name:'Use local workers only'}).click();
     await dialog.waitFor({state:'hidden'});
-    if(mesh){
-      await require('./studio-mesh-review.cjs').review({width,page,host,f,dialog,shot,close,engine,
+    if(custom){
+      await custom.review({width,page,host,f,dialog,shot,close,engine,source,mime,
         corrupt:()=>{corrupt=true;},stats:()=>({uploaded,fetched,checksum})});
       assert.deepEqual(host.failures,[]);assert.deepEqual(errors,[]);
       return;
@@ -245,7 +247,8 @@ async function review(browser,width,video=false,painting=null){
 async function main(){
   await checkAssets();await fs.mkdir(out,{recursive:true});
   assert(['chromium','webkit'].includes(engine));
-  assert(!mesh||!sequence&&!creative&&process.env.PURE_UI_PAINT!=='1');
+  assert(!tables||!mesh);
+  assert(!(mesh||tables)||!sequence&&!creative&&process.env.PURE_UI_PAINT!=='1');
   assert(!sequence||!creative&&process.env.PURE_UI_PAINT!=='1');
   const browser=await require('playwright')[engine].launch({headless:true,...(engine==='chromium'&&process.env.PURE_CHROME_PATH?
     {executablePath:process.env.PURE_CHROME_PATH}:{})});

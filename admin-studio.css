@@ -1299,3 +1299,19 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
 .st-body .st-mesh-tools .st-button { flex:none; min-width:40px; min-height:42px; padding:5px 9px; font-size:13px; }
 .st-body .st-mesh-tools .st-button:nth-of-type(-n+2) { font-size:18px; }
 .st-body .st-mesh-zoom { min-width:38px; font-variant-numeric:tabular-nums; font-size:12px; }
+
+/* Private data results. Keep wide columns inside the keyboard-scrollable region. */
+.st-body .st-table-preview { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; width:100%; min-width:0; }
+.st-body .st-table-title, .st-body .st-table-pager { display:flex; gap:5px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+.st-body .st-table-title strong { font-size:15px; line-height:1.45; }
+.st-body .st-table-preview .st-muted { font-size:12px; line-height:1.5; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.st-body .st-table-preview .st-table-search { box-sizing:border-box; width:100%; min-width:0; min-height:42px; margin:0; padding:7px 11px; border:1px solid var(--st-line); border-radius:10px; font-size:16px; background:var(--st-input); color:var(--st-text); }
+.st-body .st-table-scroll, .st-body .st-table-literal { box-sizing:border-box; border:1px solid var(--st-line); border-radius:10px; background:var(--st-bg); min-width:0; max-height:min(40dvh,380px); overflow:auto; overscroll-behavior:contain; }
+.st-body .st-table-scroll:focus-visible { outline:2px solid var(--st-text); outline-offset:1px; }
+.st-body .st-table-literal { padding:10px; font:12px/1.6 ui-monospace,monospace; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.st-body .st-table-grid { border-spacing:0; border:0; border-collapse:separate; width:100%; text-align:left; color:var(--st-text); font-variant-numeric:tabular-nums; }
+.st-body .st-table-grid :is(th,td) { text-align:left; border:0; border-bottom:1px solid var(--st-line); font:inherit; font-size:13px; line-height:1.45; padding:9px 12px; max-width:280px; width:auto; vertical-align:top; white-space:pre-wrap; overflow-wrap:break-word; unicode-bidi:plaintext; }
+.st-body .st-table-grid td.is-numeric { text-align:right; white-space:nowrap; }
+.st-body .st-table-grid th { font-weight:600; position:sticky; top:0; background:var(--st-soft); white-space:nowrap; }
+.st-body .st-table-grid tbody tr:last-child td { border-bottom:0; }
+.st-body .st-table-pager .st-text-button { height:38px; padding:4px 7px; font-size:13px; }
