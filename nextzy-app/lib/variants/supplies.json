@@ -1,0 +1,41 @@
+[
+  {
+    "name": "Bacteriostatic Water (BAC Water)",
+    "variants": [
+      "30ml / 1 Bottle",
+      "30ml / 3 Bottles",
+      "30ml / 5 Bottles"
+    ],
+    "productId": "bacteriostatic-water",
+    "sizes": {
+      "30ml / 1 Bottle": "0.9% Benzyl Alcohol · 30mL"
+    }
+  },
+  {
+    "name": "Peptide Syringes",
+    "variants": [
+      "20 Count",
+      "50 Count",
+      "100 Count"
+    ]
+  },
+  {
+    "name": "Alcohol Wipes",
+    "variants": [
+      "20 Count",
+      "50 Count",
+      "100 Count"
+    ],
+    "productId": "alcohol-prep-pads",
+    "sizes": {
+      "100 Count": "70% Isopropyl · 100ct"
+    }
+  },
+  {
+    "name": "Pen Tips 4mm 32G",
+    "variants": [
+      "10 Count",
+      "20 Count"
+    ]
+  }
+]

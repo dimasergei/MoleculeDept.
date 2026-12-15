@@ -6,10 +6,14 @@ const root=path.resolve(__dirname,'..');
 const exported=path.join(root,'nextzy-app','out');
 const destination=path.join(root,'public-build');
 const configPath=path.join(root,'vercel.json');
-const ids=[
- 'retatrutide','tirzepatide','semaglutide','cagrilintide','bpc-157','tb-500','bpc-tb-500','kpv','ghk-cu','glow','cjc-ipamorelin','nad',
- 'insulin-syringes','alcohol-prep-pads','bacteriostatic-water','vial-organizer','insulated-travel-pouch','sharps-container','silicone-vial-caps','portable-peptide-fridge'
-];
+const {products}=require('../nextzy-app/lib/products.ts');
+const ids=products.map(p=>p.id);
+const supplies=products.filter(p=>p.group==='Supplies').map(p=>p.id);
+const owners=require('../config/catalog-availability-20261209.json').variants;
+if(new Set(ids).size!==ids.length)throw Error('Duplicate storefront route');
+for(const {product_id,size} of owners){
+ if(!products.find(p=>p.id===product_id)?.variants.some(v=>v.size===size))throw Error('Missing confirmed variant: '+product_id+' '+size);
+}
 const textRoutes=['customer-care','store-terms','store-privacy','privacy-choices'];
 
 function copyRequired(source,target){
@@ -52,7 +56,7 @@ for(const entry of fs.readdirSync(exported,{withFileTypes:true})){
 }
 
 const homepage=fs.readFileSync(path.join(destination,'index.html'),'utf8');
-for(const marker of ['Products','Supplies','Customer Care','Terms','Privacy','Do Not Sell or Share My Personal Information','Open checkout']){
+for(const marker of ['Vials','Nasal sprays','Capsules','Pens','Creams','Supplies','Customer Care','Terms','Privacy','Do Not Sell or Share My Personal Information','Open checkout']){
  if(!homepage.includes(marker))throw new Error('Homepage marker missing: '+marker);
 }
 if(homepage.includes('Bag ('))throw new Error('Text BAG trigger survived the icon-only checkout refactor.');
@@ -107,11 +111,18 @@ for(const route of textRoutes){
 for(const file of ['retatrutide.webp','syringes.webp','portable-fridge.webp'])assertExists(path.join(destination,'assets','yeezy-products',file),'studio render '+file);
 
 const catalog=JSON.parse(fs.readFileSync(path.join(root,'lib','catalog.json'),'utf8'));
-for(const id of ids.slice(12))if(!catalog.some(item=>item&&item.id===id))throw new Error('Checkout catalog missing supply: '+id);
+for(const id of supplies)if(!catalog.some(item=>item&&item.id===id))throw new Error('Checkout catalog missing supply: '+id);
+for(const product of products){
+ const record=catalog.find(p=>p.id===product.id);
+ for(const item of product.variants){
+  const billable=record?.variants.find(v=>v.size===item.size);
+  if(!billable || Math.round(billable.price*100)!==Math.round(item.priceUSD*100) || billable.stock_status && billable.stock_status!=='in_stock')throw Error('Checkout mismatch for '+product.id+' '+item.size);
+ }
+}
 const browserCatalogPath=path.join(destination,'products.js');
 assertExists(browserCatalogPath,'native browser product catalog');
 const browserCatalog=fs.readFileSync(browserCatalogPath,'utf8');
-for(const id of ids.slice(12))if(!browserCatalog.includes(`id: "${id}"`))throw new Error('Native cart browser catalog missing supply: '+id);
+for(const id of supplies)if(!browserCatalog.includes(`id: "${id}"`))throw new Error('Native cart browser catalog missing supply: '+id);
 
 const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
 const storefrontRewrites=[
@@ -142,4 +153,7 @@ if(!config.rewrites.some(entry=>entry.source==='/cart'&&entry.destination==='/in
 
 console.log(`Pure storefront integration verified: ${ids.length} product pages, shared catalog and document navigation, icon-only bag, provider-hosted wallets and unified checkout.`);
 
-require('./plain-pages.cjs').build().catch(error => { console.error(error); process.exitCode = 1; });
+require('./plain-pages.cjs').build()
+ .then(()=>require('./publish-search.cjs').publish(destination,products))
+ .then(()=>require('./check-catalog-export.cjs').check(destination,products))
+ .catch(error => { console.error(error); process.exitCode = 1; });

@@ -26,18 +26,19 @@ function Vial({item,hero=false}:{item:typeof highlights[number];hero?:boolean}){
  </span>;
 }
 
-export default function StoreHero({open}:{open:(id:string,size:string)=>void}){
+export default function StoreHero({open,productOpen}:{open:(id:string,size:string)=>void;productOpen:boolean}){
  const [index,setIndex]=useState(0);
  const current=highlights[index];
+ const Heading=productOpen?"p":"h1";
  return <>
   <section className="pure-hero" aria-label="Research peptides">
    <div className="pure-copy">
     <p className="pure-eyebrow">Pure Laboratory</p>
-    <h1>Research<br/>Peptides</h1>
+    <Heading className="pure-hero-title">Research<br/>Peptides</Heading>
     <p>High-quality compounds for laboratory research only.</p>
     <div className="pure-hero-links">
      <a href="#catalog">Shop Catalog <ArrowRight aria-hidden="true"/></a>
-     <a href="/research-documentation">Learn More</a>
+     <a href="/research-documentation">Research Guides</a>
     </div>
    </div>
    <button type="button" className="pure-vial-link" onClick={()=>open(current.id,current.size)} aria-label={"View "+current.name+" "+current.label}>
@@ -49,7 +50,7 @@ export default function StoreHero({open}:{open:(id:string,size:string)=>void}){
   </section>
   <section className="pure-trust" aria-label="Laboratory and service information">
    <a href="/research-use-policy"><FlaskConical/><span><strong>Research Use Only</strong>Not for human or animal use.</span></a>
-   <a href="/coas"><ShieldCheck/><span><strong>Third-Party Tested</strong>COA available upon request.</span></a>
+   <a href="/coas"><ShieldCheck/><span><strong>Lab Reports</strong>View supplier sample COAs.</span></a>
    <a href="/shipping-policy"><Box/><span><strong>Discreet Shipping</strong>Canada &amp; worldwide.</span></a>
    <a href="/customer-care"><Headset/><span><strong>Expert Support</strong>Real, responsive help.</span></a>
   </section>

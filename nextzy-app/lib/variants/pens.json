@@ -1,0 +1,69 @@
+[
+  {
+    "name": "Reta (GLP-3) Premixed Pen",
+    "variants": [
+      "16mg / 3 Pens",
+      "16mg / 5 Pens",
+      "40mg / 3 Pens",
+      "40mg / 5 Pens",
+      "40mg / 10 Pens",
+      "16mg / 10 Pens",
+      "16mg / 1 Pen",
+      "40mg / 1 Pen"
+    ]
+  },
+  {
+    "name": "BPC-157 + TB-500 Premixed Pen",
+    "variants": [
+      "50mg / 1 Pen",
+      "50mg / 3 Pens",
+      "50mg / 5 Pens",
+      "50mg / 10 Pens"
+    ]
+  },
+  {
+    "name": "GLOW Premixed Pen",
+    "variants": [
+      "130mg / 3 Pens",
+      "130mg / 5 Pens",
+      "130mg / 10 Pens",
+      "130mg / 1 Pen"
+    ]
+  },
+  {
+    "name": "KLOW Premixed Pen",
+    "variants": [
+      "140mg / 3 Pens",
+      "140mg / 5 Pens",
+      "140mg / 10 Pens",
+      "140mg / 1 Pen"
+    ]
+  },
+  {
+    "name": "MOTS-c Premixed Pen",
+    "variants": [
+      "60mg / 3 Pens",
+      "60mg / 5 Pens",
+      "60mg / 10 Pens",
+      "60mg / 1 Pen"
+    ]
+  },
+  {
+    "name": "Semax Premixed Pen",
+    "variants": [
+      "40mg / 1 Pen",
+      "40mg / 3 Pens",
+      "40mg / 5 Pens",
+      "40mg / 10 Pens"
+    ]
+  },
+  {
+    "name": "Tirzepatide Premixed Pen",
+    "variants": [
+      "40mg / 1 Pen",
+      "40mg / 3 Pens",
+      "40mg / 5 Pens",
+      "40mg / 10 Pens"
+    ]
+  }
+]

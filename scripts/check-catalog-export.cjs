@@ -1,0 +1,62 @@
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const {JSDOM} = require('jsdom');
+
+function check(out, products) {
+  const headings = new Set(), titles = new Set(), skus = new Set();
+  const read = file => fs.readFileSync(path.join(out, file), 'utf8');
+  const sitemap = new JSDOM(read('sitemap.xml'), {contentType:'application/xml'});
+  const urls = new Set([...sitemap.window.document.querySelectorAll('loc')].map(loc => loc.textContent.trim()));
+  sitemap.window.close();
+  assert(!urls.has('https://getpurelabs.com/shop'));
+  const home = new JSDOM(read('index.html'));
+  const anchors = new Set([...home.window.document.querySelectorAll('#catalog a')].map(a => a.getAttribute('href')));
+  home.window.close();
+  for (const product of products) {
+    const route = '/product/' + product.id;
+    const url = 'https://getpurelabs.com' + route;
+    assert(anchors.has(route) && urls.has(url), 'Undiscoverable product ' + route);
+    const dom = new JSDOM(read(route + '.html'));
+    try {
+      const doc = dom.window.document;
+      assert.equal(doc.querySelectorAll('h1').length, 1, route);
+      const heading = doc.querySelector('h1').textContent.trim();
+      assert(heading && !headings.has(heading) && doc.title && !titles.has(doc.title), 'Duplicate heading or title for ' + route);
+      headings.add(heading);
+      titles.add(doc.title);
+      assert.equal(doc.querySelector('link[rel="canonical"]').href, url);
+      const schema = JSON.parse(doc.querySelector('.pure-viewer script[type="application/ld+json"]').textContent);
+      const variants = schema.hasVariant || [schema];
+      assert.equal(variants.length, product.variants.length);
+      variants.forEach((item, index) => {
+        assert(item.sku && !skus.has(item.sku), 'Duplicate SKU on ' + route);
+        skus.add(item.sku);
+        const variant = product.variants[index];
+        assert.equal(item.offers.price, variant.priceUSD.toFixed(2));
+        assert.equal(item.offers.priceCurrency, 'USD');
+        assert.equal(item.offers.url, url + (variants.length > 1 ? '?size=' + encodeURIComponent(variant.size) : ''));
+      });
+    } finally { dom.window.close(); }
+  }
+  let count = 0, matches = 0;
+  const linked = new Set();
+  for (const name of ['vials','nasal-sprays','capsules','pens','creams','supplies']) {
+    const rows = require('../nextzy-app/lib/variants/' + name + '.json');
+    assert.equal(new Set(rows.map(row => row.name)).size, rows.length);
+    for (const row of rows) {
+      assert.equal(new Set(row.variants).size, row.variants.length);
+      count += row.variants.length;
+      for (const [label,size] of Object.entries(row.sizes || {})) {
+        const key = row.productId + '|' + size;
+        assert(!linked.has(key) && row.variants.includes(label), 'Ambiguous listing for ' + label);
+        linked.add(key);
+        assert(products.find(item => item.id === row.productId)?.variants.some(v => v.size === size), key);
+        matches++;
+      }
+    }
+  }
+  console.log('Verified '+urls.size+' sitemap URLs, '+titles.size+' product titles, '+skus.size+' SKUs and '+count+' reference variants with '+matches+' matching local labels.');
+}
+module.exports = {check};

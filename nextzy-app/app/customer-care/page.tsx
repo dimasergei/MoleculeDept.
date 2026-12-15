@@ -1,7 +1,7 @@
 import type {Metadata} from "next";
 import TextPage from "@/components/text-page";
 
-export const metadata:Metadata={title:"Customer Care | PURE",description:"Customer care and order support for PURE."};
+export const metadata:Metadata={alternates:{canonical:"/customer-care"},title:"Customer Care | PURE",description:"Customer care and order support for PURE."};
 
 export default function CustomerCarePage(){
  return <TextPage title="Customer Care">

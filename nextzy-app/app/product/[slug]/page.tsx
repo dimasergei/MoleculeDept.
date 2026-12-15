@@ -11,11 +11,20 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
  const {slug}=await params;
  const product=getProduct(slug);
  if(!product)return {title:"Product not found | PURE",robots:{index:false,follow:false}};
- const title=product.group==="Supplies"?`${product.name} | PURE`:`${product.name} Research Compound | PURE`;
+ const solution=product.id==="bac-3"||product.id==="bac-10";
+ const title=product.group==="Supplies"?`${product.name}${solution?" "+product.variants[0].size:""} | PURE`:`${product.name} Research Compound | PURE`;
+ const canonical=`/product/${product.id}`;
+ const hasCanadianPage=product.group==="Products"||solution;
+ const sizes=product.variants.map(v=>v.sizeLabel??v.size).join(", ");
+ const description=product.description+" · "+sizes;
  return {
   title,
-  description:product.description,
-  alternates:{canonical:`/product/${product.id}`},
+  description,
+  alternates:{
+   canonical,
+   ...(hasCanadianPage?{languages:{"en-US":canonical,"en-CA":"/ca"+canonical,"x-default":canonical}}:{})
+  },
+  openGraph:{title,description,url:canonical,siteName:"PURE",type:"website",images:[{url:product.image,alt:product.name}]},
   robots:{index:true,follow:true}
  };
 }

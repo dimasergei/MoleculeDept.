@@ -1,7 +1,7 @@
 import type {Metadata} from "next";
 import TextPage from "@/components/text-page";
 
-export const metadata:Metadata={title:"Privacy | PURE",description:"How PURE collects, uses and protects personal information."};
+export const metadata:Metadata={alternates:{canonical:"/store-privacy"},title:"Privacy | PURE",description:"How PURE collects, uses and protects personal information."};
 
 export default function PrivacyPage(){
  return <TextPage title="Privacy" updated="December 2026">

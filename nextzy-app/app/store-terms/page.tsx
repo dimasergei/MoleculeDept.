@@ -1,7 +1,7 @@
 import type {Metadata} from "next";
 import TextPage from "@/components/text-page";
 
-export const metadata:Metadata={title:"Terms | PURE",description:"Terms governing use of the PURE website and checkout."};
+export const metadata:Metadata={alternates:{canonical:"/store-terms"},title:"Terms | PURE",description:"Terms governing use of the PURE website and checkout."};
 
 export default function TermsPage(){
  return <TextPage title="Terms" updated="December 2026">
