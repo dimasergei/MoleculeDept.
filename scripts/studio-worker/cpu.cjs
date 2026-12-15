@@ -26,7 +26,7 @@ function media(image,languages=['en-us']){
     const id=workflow;
     profiles.push({id,task,model,title,version:'dsp-v1',engine:'audio',location:'local',max_usd:0,
       seconds:120,license:'Studio local audio',...metadata});
-    bindings[id]={workflow,image,license_reviewed:true,cpus:2,memory_mb:1280};
+    bindings[id]={workflow,image,license_reviewed:true,cpus:2,memory_mb:1280,audio_pack:1};
   };
   add('transcription','whisper-tiny','Whisper multilingual','whisper-auto',{
     version:'whispercpp-1.8.5',source:url.replace('/resolve/','/blob/'),sha256,bytes:77691713,license:'MIT',

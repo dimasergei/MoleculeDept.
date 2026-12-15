@@ -26,6 +26,9 @@ MODELS = {
 }
 LANGUAGES = {"en-us", "en-gb", "de", "es", "fr-fr", "it", "pt-br", "pl", "nl", "uk",
              "ru", "hi", "cmn", "ja", "ko", "ar", "sv", "tr"}
+# eSpeak selects these two exact packaged voice files by basename.
+# gmw/en declares English (Great Britain), roa/fr declares French (France).
+VOICE_NAMES = {"en-gb": "en", "fr-fr": "fr"}
 FORMATS = {"audio/wav": "wav", "audio/mpeg": "mp3", "audio/webm": "webm", "audio/flac": "flac"}
 
 
@@ -250,12 +253,18 @@ def score(text):
     return 0.82 * dest[:position + release] / np.max(np.abs(dest))
 
 
-def transcribe(signal, language):
+def whisper_context():
     import _pywhispercpp as w
-    require(float(np.abs(signal).max()) > 0.001)
     config = w.whisper_context_default_params()
     config.use_gpu = False
     context = w.whisper_init_from_file_with_params("/opt/ggml-tiny.bin", config)
+    require(context is not None)
+    return w, context
+
+
+def transcribe(signal, language):
+    require(float(np.abs(signal).max()) > 0.001)
+    w, context = whisper_context()
     params = w.whisper_full_default_params(w.whisper_sampling_strategy.WHISPER_SAMPLING_GREEDY)
     params.n_threads = 2
     params.language = language
@@ -273,9 +282,8 @@ def transcribe(signal, language):
         w.whisper_free(context)
 
 
-def speak(text, language):
+def synthesize(requests):
     from espeakng_loader import get_data_path, load_library
-    require(language in LANGUAGES and 0 < len(text.strip()) <= 4000)
     engine = load_library()
     # AUDIO_OUTPUT_SYNCHRONOUS, no audio device. No SSML, phoneme or markup flags.
     rate = engine.espeak_Initialize(2, 50, get_data_path().encode(), 0x8000)
@@ -291,12 +299,25 @@ def speak(text, language):
         return 0
 
     engine.espeak_SetSynthCallback(collect)
-    require(engine.espeak_SetVoiceByName(language.encode()) == 0)
-    source = text.encode("utf-8")
-    require(engine.espeak_Synth(source, c.c_size_t(len(source) + 1), 0, 1, 0, 1, None, None) == 0)
-    engine.espeak_Terminate()
-    require(buffer and len(buffer) < LIMIT - rate)
-    return bytes(buffer), rate
+    completed = {}
+    try:
+        for language, text in requests.items():
+            require(language in LANGUAGES and 0 < len(text.strip()) <= 4000)
+            if engine.espeak_SetVoiceByName(VOICE_NAMES.get(language, language).encode()) != 0:
+                continue
+            buffer.clear()
+            source = text.encode("utf-8")
+            if engine.espeak_Synth(source, c.c_size_t(len(source) + 1), 0, 1, 0, 1, None, None) != 0:
+                continue
+            if buffer and len(buffer) < LIMIT - rate:
+                completed[language] = bytes(buffer), rate
+    finally:
+        engine.espeak_Terminate()
+    return completed
+
+
+def speak(text, language):
+    return synthesize({language: text})[language]
 
 
 def wav(pcm, rate, channels=1):
@@ -316,8 +337,50 @@ def render(signal):
     return wav((np.clip(signal, -1, 1) * 32767).astype("<i2").tobytes(), RATE)
 
 
+def capabilities():
+    # Check this immutable image once per worker interval. No owner text or
+    # recording is used, and the engine never opens a playback device.
+    ready = []
+
+    def record(task, workflow=None):
+        model, version = MODELS[task]
+        ready.append({"schema": 1, "task": task, "model": model, "version": version,
+                      "workflow": workflow or task})
+
+    with open("/opt/ggml-tiny.bin", "rb") as weights:
+        digest = hashlib.file_digest(weights, "sha256").hexdigest()
+    w, context = whisper_context()
+    w.whisper_free(context)
+    record("transcription", "whisper-auto")
+    for language, (pcm, _) in synthesize(dict.fromkeys(sorted(LANGUAGES), "123")).items():
+        if len(pcm) >= 400 and np.max(np.abs(np.frombuffer(pcm, dtype="<i2"))) > 10:
+            record("text-to-speech", "speak-" + language)
+
+    signal = score('{"instrument":"sine","tempo":120,"notes":[[69,2]]}')
+    require(len(signal) >= RATE and np.isfinite(signal).all())
+    record("text-to-audio")
+    require(json.loads(classify(signal))["signal"] == "audible")
+    record("audio-classification")
+    for task, function in (("audio-cleanup", clean), ("audio-enhancement", enhance)):
+        result = function(signal)
+        require(result.shape == signal.shape and np.isfinite(result).all() and np.max(np.abs(result)) > 0.001)
+        record(task)
+    for direction, step in (("raise", 3), ("lower", -3)):
+        result = pitch(signal, step)
+        require(result.shape == signal.shape and np.isfinite(result).all())
+        record("voice-conversion", "pitch-" + direction + "-3")
+    second = np.sin(np.arange(signal.size) * 2 * np.pi * 219 / RATE).astype(np.float32)
+    mixture = np.stack((signal + second * 0.3, 0.2 * signal + second))
+    require(separate(mixture).shape == mixture.shape)
+    record("speaker-separation")
+    return {"schema": 1, "state": "ready", "action": "audio-capabilities", "weights": digest, "profiles": ready}
+
+
 def main(job):
     require(job["schema"] == 1)
+    if job.get("action") == "audio-capabilities":
+        require(set(job) == {"schema", "action"})
+        return capabilities()
     if job.get("action") == "verify-video":
         return verify_video(job)
     if job.get("action") == "decode-flac":

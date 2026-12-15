@@ -10,7 +10,7 @@ const {server,fixture}=require('./helpers/studio-worker.cjs');
 const {assemble}=require('../scripts/studio-worker/cpu.cjs');
 const {configure}=require('../scripts/studio-worker.cjs');
 const {configuration,profile}=require('../lib/studio-compute/profiles');
-const {describe}=require('../scripts/studio-worker/adapter.cjs');
+const {describe,capabilities}=require('../scripts/studio-worker/adapter.cjs');
 const image='sha256:'+'a'.repeat(64);
 const images=Object.fromEntries(['mesh','vision','media','browser','tabular'].map(k=>[k,image]));
 const review={worker:'personal',server,images,speech:['en-us','es'],sandbox:['node','python','shell']};
@@ -39,6 +39,21 @@ test('immutable CPU packs expose typed profiles through the same Studio allowlis
   assert.equal(JSON.stringify(rows).includes(image),false);
   assert.deepEqual(assemble({server,worker:'cpu',images:{media:image},speech:[]},[],true)
     .profiles.filter(p=>p.task==='text-to-speech'),[]);
+});
+test('audio discovery reuses only exact tested workflows from the pinned media pack',()=>{
+  const setup=assemble(review,[],true);
+  const voices=verify(setup).filter(p=>p.engine==='audio').map(row=>describe(row,setup.bindings[row.id]));
+  const weights=require('../scripts/studio-worker/media/pins.json').at(-1)[2];
+  const info={schema:1,action:'audio-capabilities',state:'ready',weights,profiles:voices};
+  const supports=capabilities(info);
+  assert.ok(voices.every(supports));
+  const test=voices.find(row=>row.workflow==='speak-es');
+  for(const patch of [{workflow:'speak-de'},{model:'espeak'},{version:'unknown'},{task:'voice-cloning'}])
+    assert.equal(supports({...test,...patch}),false);
+  for(const change of [{action:'describe'},{weights:'c'.repeat(64)},{profiles:[test,test]},
+    {profiles:[{...test,secret:'invalid'}]},{profiles:[{...test,workflow:'../invalid'}]},
+    {profiles:[{...test,schema:3}]},{profiles:[null]},{profiles:{}}])
+    assert.throws(()=>capabilities({...info,...change}));
 });
 test('setup never silently accepts unknown fields, mutable images, bad voices, remote engines or secrets',()=>{
   assert.throws(()=>assemble(review));
@@ -103,10 +118,13 @@ test('offline compiler writes only new private files and never prints the bindin
   assert.equal(run('--licenses-reviewed').status,1);
   assert.equal(await fs.readFile(target,'utf8'),bytes);
 });
-if(process.env.STUDIO_MEDIA_IMAGE)test('the assembled offline worker advertises real decoder and audio profiles to signed Work',async t=>{
-  const config=assemble({worker:'personal',server,images:{media:process.env.STUDIO_MEDIA_IMAGE},speech:['en-us','es']},[],true);
+if(process.env.STUDIO_MEDIA_IMAGE)test('the assembled offline worker advertises measured media profiles to signed Work',async t=>{
+  const speech=Object.keys(require('../lib/studio-compute/media-intent').voices);
+  const config=assemble({worker:'personal',server,images:{media:process.env.STUDIO_MEDIA_IMAGE},speech},[],true);
   const f=await fixture(t,config);
+  const start=Date.now();
   const ready=await f.worker.probe(true);
+  t.diagnostic(JSON.stringify({voices:speech.length,profiles:Object.keys(ready).length,probe_ms:Date.now()-start}));
   assert.deepEqual(Object.keys(ready).sort(),config.profiles.map(p=>p.id).sort());
   const task=await f.start('Buenos días.',{id:'speak-es'});
   assert.equal(task.pending.route.workflow,'speak-es');

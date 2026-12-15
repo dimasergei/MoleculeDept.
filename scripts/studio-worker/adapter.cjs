@@ -26,10 +26,36 @@ function describe(p,b) {
      !Number.isFinite(b.cpus)||b.cpus<0.1||b.cpus>4) fail('INVALID_CONTAINER');
   return {schema:1,task:p.task,model:p.model.id,version:p.version,workflow:b.workflow};
 }
-const probes=new Map();
+const probes=new Map(),audioPacks=new Map();
+function capabilities(reply){
+  const pin=require('./media/pins.json').find(([name])=>name==='ggml-tiny.bin')[2];
+  const fields=['schema','task','model','version','workflow'];
+  if(reply?.state!=='ready'||reply.schema!==1||reply.action!=='audio-capabilities'||reply.weights!==pin||
+    !Array.isArray(reply.profiles)||reply.profiles.length>48)fail('INVALID_AUDIO_PACK');
+  const names=new Set();
+  for(const row of reply.profiles){
+    if(!row||row.schema!==1||Object.keys(row).length!==fields.length||names.has(row.workflow)||
+      !ID.test(row.workflow)||fields.slice(1).some(k=>typeof row[k]!=='string'||row[k].length<1||row[k].length>64))
+      fail('INVALID_AUDIO_PACK');
+    names.add(row.workflow);
+  }
+  return expected=>reply.profiles.some(r=>fields.every(k=>r[k]===expected[k]));
+}
+async function audioProbe(b,identity,signal){
+  const key=JSON.stringify([b.image,b.memory_mb,b.cpus]);
+  let result=audioPacks.get(key);
+  if(result?.expires>Date.now())await inspect(b.image);
+  else {
+    const reply=await exchange(b.image,{schema:1,action:'audio-capabilities'},signal,{memory:b.memory_mb,cpus:b.cpus,seconds:50});
+    result={expires:Date.now()+600000,accepts:capabilities(reply)};
+    audioPacks.set(key,result);
+  }
+  return result.accepts(identity);
+}
 const adapter={
   async probe(p,b,signal) {
     const identity=describe(p,b);
+    if(p.engine==='audio'&&b.audio_pack===1)return audioProbe(b,identity,signal);
     const modelProbe=p.engine==='audio'||p.task==='browser-automation'||p.model.id===require('../../lib/studio-compute/tables').model||require('../../lib/studio-compute/visual').known(p.model.id);
     // Starting a tensor runtime can take seconds even on an idle CPU. Cache
     // the exact offline image / binding self-test and re-inspect the digest.
@@ -96,4 +122,4 @@ const media={
     return data;
   }
 };
-module.exports={adapter,media,exchange,describe};
+module.exports={adapter,media,exchange,describe,capabilities};
