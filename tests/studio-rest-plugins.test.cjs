@@ -13,6 +13,8 @@ const openRouter = { endpoint: 'https://openrouter.ai/api/v1/key', access_token 
 const babyLoveGrowth = { endpoint: 'https://api.babylovegrowth.ai/api/integrations/v1/articles', access_token };
 const manyChat = { endpoint: 'https://api.manychat.com/fb/page/getInfo', access_token };
 const printful = { endpoint: 'https://api.printful.com/stores', access_token };
+const dockerHub = { endpoint: 'https://hub.docker.com/v2/namespaces/' };
+const packages = { endpoint: 'https://registry.npmjs.org/-/v1/search' };
 
 function transport(data, { status = 200, text = JSON.stringify(data) } = {}) {
   const calls = [];
@@ -25,6 +27,53 @@ function transport(data, { status = 200, text = JSON.stringify(data) } = {}) {
   } };
   return { calls, deps };
 }
+
+test('public Docker Hub uses fixed anonymous reads and ignores provider pagination URLs', async () => {
+  const calls = [];
+  const deps = { request: async (url, options) => {
+    calls.push(url);
+    assert.equal(options.method, 'GET');
+    assert.deepEqual(options.headers, {});
+    const data = url.includes('/tags?') ? {
+      results: [{ name: 'latest', digest: 'sha256:fixture', id: 10, images: [{ architecture: 'amd64' }] }],
+      next: 'https://other.example/ignored'
+    } : { name: 'alpine', namespace: 'library', description: 'Alpine Linux', affiliation: 'discarded' };
+    return { status: 200, text: JSON.stringify(data) };
+  } };
+  const descriptor = plugins.byEndpoint(dockerHub.endpoint);
+  assert.deepEqual([descriptor.auth_type, descriptor.cost_kind, descriptor.allow_writes], ['none', 'free', false]);
+  assert.ok((await plugins.test(dockerHub, deps)).tools.every(tool => tool.read_only));
+  const result = await plugins.callTool(dockerHub, 'list_tags', { namespace: 'library', repository: 'alpine', limit: 1, page: 2 }, deps);
+  assert.deepEqual(result.structuredContent, { tags: [{ name: 'latest', digest: 'sha256:fixture' }], has_next_page: true });
+  assert.deepEqual(calls, [dockerHub.endpoint + 'library/repositories/alpine', dockerHub.endpoint + 'library/repositories/alpine/tags?page_size=1&page=2']);
+  await assert.rejects(plugins.callTool(dockerHub, 'get_repository', { repository: '../../bad' }, { request: assert.fail }), { code: 'INVALID_TOOL_ARGUMENTS' });
+  await assert.rejects(plugins.callTool(dockerHub, 'list_tags', { repository: 'alpine', next: 'https://other.example' }, { request: assert.fail }), { code: 'INVALID_TOOL_ARGUMENTS' });
+});
+
+test('public npm and PyPI both pass setup checks and provide sanitized release metadata', async () => {
+  const calls = [];
+  const deps = { request: async (url, options) => {
+    calls.push(url);
+    assert.equal(options.method, 'GET');
+    assert.deepEqual(options.headers, {});
+    const data = url.startsWith(packages.endpoint) ? { objects: [{ package: { name: 'react', version: '19.0.0' } }] }
+      : url.startsWith('https://pypi.org/') ? { info: { name: 'packaging', version: '25.0', author_email: 'ignored' } }
+      : { name: '@types/node', version: '24.0.0', scripts: { postinstall: 'ignored' } };
+    return { status: 200, text: JSON.stringify(data) };
+  } };
+  assert.deepEqual((await plugins.test(packages, deps)).tools.map(tool => tool.name), ['search_npm', 'get_npm_package', 'get_pypi_project']);
+  const npm = await plugins.callTool(packages, 'get_npm_package', { package: '@types/node', version: '24.0.0' }, deps);
+  const pypi = await plugins.callTool(packages, 'get_pypi_project', { project: 'Some_Package', version: '1.0+cpu' }, deps);
+  assert.deepEqual(npm.structuredContent, { name: '@types/node', version: '24.0.0' });
+  assert.deepEqual(pypi.structuredContent, { name: 'packaging', version: '25.0' });
+  assert.deepEqual(calls, [packages.endpoint + '?text=react&size=1', 'https://pypi.org/pypi/packaging/json',
+    'https://registry.npmjs.org/%40types%2Fnode/24.0.0', 'https://pypi.org/pypi/some-package/1.0%2Bcpu/json']);
+  for (const name of ['..', 'other/path', '@scope/../another', 'https://example.com']) {
+    await assert.rejects(plugins.callTool(packages, 'get_npm_package', { package: name }, { request: assert.fail }), { code: 'INVALID_TOOL_ARGUMENTS' });
+  }
+  await assert.rejects(plugins.test(packages, { request: async (...args) => args[0].startsWith('https://pypi.org/')
+    ? { status: 503, text: 'down' } : deps.request(...args) }), { code: 'PLUGIN_UNAVAILABLE' });
+});
 
 test('fixed API plugins expose only static read-only tools and bind bearer keys to exact endpoints', async () => {
   for (const config of [groq, cerebras, braintrust, fireworks, openRouter, babyLoveGrowth, manyChat, printful]) {
