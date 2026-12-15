@@ -1,0 +1,200 @@
+(() => {
+  'use strict';
+  const modules=window.PureStudioModules=window.PureStudioModules||{};
+  const usd=value=>Number.isFinite(value)?'$'+Number(value.toFixed(6)).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:6}):'unknown';
+  const size=n=>!Number.isSafeInteger(n)?'unknown':n<1024?n+' B':n<1048576?Math.ceil(n/1024)+' KiB':n<1073741824?(n/1048576).toFixed(1)+' MiB':(n/1073741824).toFixed(2)+' GiB';
+  const when=value=>Number.isFinite(Date.parse(value))?new Date(value).toLocaleString():'unverified';
+  const clean=value=>String(value||'unknown').replaceAll('_',' ');
+  const line=(...parts)=>parts.filter(Boolean).join(' · ');
+  const fields=[
+    ['lifetime_usd','All-time spending (USD)',0,1e6],['monthly_usd','Monthly spending (USD)',0,1e6],
+    ['daily_usd','Daily spending (USD)',0,1e6],['job_usd','Per Work run (USD)',0,100],
+    ['runtime_seconds','Job timeout (seconds)',10,86400],['concurrency','Concurrent jobs',1,16],
+    ['download_bytes','Single download (MiB)',0,65536],['storage_bytes','Model storage (MiB)',0,1048576]
+  ];
+  modules.infrastructure=ctx=>{
+    const {node,button,api,content}=ctx;
+    content.classList.add('st-infrastructure');
+    const text=s=>node('p','st-muted',s);
+    const status=node('div','st-compute-status');
+    status.setAttribute('role','status');
+    const sections=node('div','st-compute-sections');
+    const actions=node('div','st-compute-actions');
+    const refresh=button('Refresh','st-text-button',()=>load());
+    actions.append(button('Back','st-text-button',ctx.back),refresh);
+    const row=(title,subtitle)=>{
+      const box=node('div','st-compute-item');
+      box.append(node('strong',null,title),node('small',null,subtitle));return box;
+    };
+    let revoked=false,revision=0;
+    const open=new Set();
+    function section(id,title,expanded=false) {
+      const box=node('details'),heading=node('summary',null,title),panel=node('div','st-compute-panel');
+      box.open=open.has(id)||expanded;
+      box.append(heading,panel);
+      box.ontoggle=()=>{if(box.isConnected) box.open?open.add(id):open.delete(id);};
+      sections.append(box);
+      return panel;
+    }
+    const changed=()=>{status.textContent='Changes are pending. Save limits or reload the panel to discard them.';refresh.disabled=true;};
+    function limits(panel,policy) {
+      const form=node('form','st-compute-limits');
+      const label=node('label','st-toggle-row','Allow paid GPU requests');
+      const enabled=node('input'); enabled.type='checkbox';enabled.checked=policy.gpu_enabled===true;
+      label.prepend(enabled);
+      form.append(label);
+      const numbers=new Map(),grid=node('div','st-compute-grid');
+      for (const [key,title,min,max] of fields) {
+        const field=node('label','st-field',title),input=node('input');
+        const money=key.endsWith('_usd'),bytes=key.endsWith('_bytes');
+        Object.assign(input,{type:'number',name:key,min,max,step:money?0.000001:bytes?'any':1,required:!money,
+          placeholder:money?'No ceiling':'0',value:policy[key]==null?'':policy[key]/(bytes?1048576:1)});
+        input.inputMode=money||bytes?'decimal':'numeric';
+        numbers.set(key,input);field.append(input);grid.append(field);
+      }
+      const review=node('div');
+      const save=button('Review limits');save.type='submit';
+      form.append(grid,text('Money limits cover Studio Work reservations. Enter 0 to prohibit spending. Paid GPU requests require every ceiling and a separate job approval. Policy changes stop active workers at their next check.'),save,review);
+      form.oninput=()=>{changed();review.replaceChildren();save.disabled=false;};
+      form.onsubmit=e=>{
+        e.preventDefault();
+        if (!form.reportValidity()||save.disabled) return;
+        const value={gpu_enabled:enabled.checked};
+        for(const [key,input] of numbers) {
+          if (input.value===''&&enabled.checked) {input.focus();status.textContent='Set all four spending limits before enabling GPUs.';return;}
+          value[key]=input.value===''?null:key.endsWith('_bytes')?Math.round(input.valueAsNumber*1048576):input.valueAsNumber;
+        }
+        if(value.download_bytes>value.storage_bytes){status.textContent='The download limit must fit in model storage.';return;}
+        save.disabled=true;
+        const commit=button('Confirm and save','st-button',async()=>{
+          if(commit.disabled||revoked) return;
+          const snapshot=revision;
+          commit.disabled=true;
+          for(const input of form.elements) input.disabled=true;
+          try {
+            await api('resource_limits',{limits:value,version:policy.version,confirm:true});
+            if(!revoked&&snapshot===revision) {open.add('limits');await load('Limits saved. ');}
+          } catch(error) {
+            if(revoked||snapshot!==revision)return;
+            refresh.disabled=false;
+            status.textContent=error.status===409?'Limits changed in another session. Refresh to review the current policy.':'Limits could not be saved. Refresh to check the latest policy.';
+          }
+        });
+        review.replaceChildren(text('Paid GPU requests '+(enabled.checked?'enabled':'disabled')+'. '+fields.filter(([key])=>key.endsWith('_usd'))
+          .map(([key,title])=>title.replace(' (USD)','')+' '+(value[key]===null?'uncapped':usd(value[key]))).join(' · ')),commit);
+        commit.focus();
+      };
+      panel.append(form);
+    }
+
+    function launch(rows) {
+      const panel=section('execute','Run a worker in Work',true);
+      const form=node('form');
+      const label=node('label','st-field','Worker'),select=node('select');
+      const option=(value,title)=>{const item=node('option',null,title);item.value=value;select.append(item);};
+      if (rows.some(p=>p.max_usd===0)) option('auto','Automatic · no provider charge');
+      if (rows.some(p=>p.location==='local')) option('local','Local only');
+      for (const p of rows) option('profile/'+p.id,line(p.model.name,p.task,p.location,p.max_usd?'up to '+usd(p.max_usd):null));
+      label.append(select);
+      const input=node('textarea');Object.assign(input,{rows:3,maxLength:16000,value:ctx.draft,required:true,placeholder:'Describe the task or enter source for a code worker.'});
+      const title=node('label','st-field','Task');title.append(input);
+      const note=text(''),specific=text('');
+      const submit=button('Review in Work');submit.type='submit';
+      function selection() {
+        const p=rows.find(item=>'profile/'+item.id===select.value);
+        const management=p&&['model-install','model-remove','capability-test'].includes(p.task);
+        title.hidden=!!management;input.disabled=!!management;
+        const cost=p?.max_usd?'Estimated '+usd(p.estimate_usd)+' · maximum '+usd(p.max_usd)+' on '+p.account:'No provider charge';
+        specific.textContent=p?line(cost,p.seconds+' s limit',p.version,p.requires_voice_consent?'Voice consent required':null,
+          p.download_bytes?'Download '+size(p.download_bytes):null,p.model.license):'Choose from healthy zero-charge workers. You’ll see the exact route before it starts.';
+        submit.disabled=!ctx.canRun()||ctx.files.length>1||(!management&&!input.value.trim());
+        note.textContent=!ctx.canRun()?'Open an idle Studio conversation to start a worker.':ctx.files.length>1?'Select at most one attachment.':
+          'Only this task'+(ctx.files.length?' and '+ctx.files[0].name:'')+' will go to the worker. Work saves the result here. No conversation history or account connections are sent.';
+        return p;
+      }
+      form.onsubmit=async e=>{
+        e.preventDefault();
+        const p=selection();
+        if(revoked||submit.disabled)return;
+        submit.disabled=true;
+        const task=input.disabled?p.task+' · '+p.model.id+' · '+p.version:input.value.trim();
+        await ctx.run(task,{mode:p?.max_usd?'fixed_paid':'fixed_free',model_id:'studio-compute/'+select.value,
+          allow_paid:!!p?.max_usd,budget_usd:p?.max_usd||0});
+      };
+      select.onchange=selection;input.oninput=selection;
+      form.append(label,specific,title,note,submit);panel.append(form);selection();
+    }
+
+    function render(data) {
+      sections.replaceChildren();
+      const {workers,jobs,events,profiles,billing}=data;
+      const ready=profiles.filter(p=>p.state==='ready');
+      if(ready.length) launch(ready);
+      const models=section('models','Models and workers · '+ready.length+' ready',!ready.length);
+      if(!profiles.length) models.append(text(data.invalid?'Worker configuration could not be validated.':'No workers configured. An operator can connect the signed Studio worker using a reviewed profile.'));
+      for(const w of workers) models.append(row(w.id,line(w.online?'Online':'Offline','Last seen '+when(w.seen_at))));
+      for(const p of profiles) {
+        const model=p.model;
+        const item=row(model.name,line(p.engine,p.task,p.location,clean(p.state)));
+        const history=model.benchmark;
+        item.append(text(line(model.id,p.version,model.quantization,model.bytes?size(model.bytes):null,
+          model.context_length?model.context_length.toLocaleString()+' tokens':null,model.license,
+          model.hardware?.required_vram_mb?model.hardware.required_vram_mb+' MiB VRAM':null)));
+        item.append(text(line(history?.successes?history.successes+' completed · mean '+(history.mean_ms/1000).toFixed(1)+' s':'No successful job in recent history',
+          p.queue?p.queue+' queued or active':null,p.max_usd?'Up to '+usd(p.max_usd):'No provider charge')));
+        models.append(item);
+      }
+      models.append(button('Discover models','st-text-button',ctx.discover));
+      const activity=section('jobs','Jobs · '+jobs.filter(j=>['running','claimed','queued'].includes(j.state)).length+' active');
+      if(!jobs.length)activity.append(text('No worker jobs yet.'));
+      for(const j of jobs){
+        const m=j.metrics||{};
+        const card=row(line(j.route.operation,clean(j.state)),line(j.worker_id,j.route.profile,j.route.version,when(j.updated_at)));
+        card.append(text(line(j.progress?.stage&&clean(j.progress.stage),Number.isInteger(j.progress?.percent)?j.progress.percent+'%':null,
+          m.runtime_ms!=null?(m.runtime_ms/1000).toFixed(1)+' s':null,j.code&&clean(j.code),
+          j.cost_usd!=null?usd(j.cost_usd)+' '+clean(j.basis):'Ceiling '+usd(j.route.max_usd))));
+        if(j.remote?.gpu||m.gpu_ms||m.uploaded_bytes||m.download_bytes) card.append(text(line(j.remote?.gpu,m.gpu_ms?m.gpu_ms+' GPU ms':null,
+          m.uploaded_bytes?size(m.uploaded_bytes)+' uploaded':null,m.download_bytes?size(m.download_bytes)+' downloaded':null)));
+        if(j.state==='uncertain')card.append(text('Verify this job with the operator before retrying. Job '+j.id));
+        activity.append(card);
+      }
+      const capabilities=section('workflows','Workflows and capabilities');
+      for(const p of profiles.filter(p=>!['ollama','compatible'].includes(p.engine)))
+        capabilities.append(row(p.task,line(p.id,p.version,clean(p.state),p.model.license)));
+      if(!capabilities.childElementCount)capabilities.append(text('No reviewed workflows are registered.'));
+      const hardware=section('hardware','GPU resources and storage');
+      for(const w of workers)hardware.append(row(w.id,line('Model storage '+size(w.health.storage_bytes),'Free disk '+size(w.health.available_bytes),
+        w.health.vram_mb?w.health.vram_mb+' MiB VRAM':null)));
+      hardware.append(text('Persistent volumes can incur charges while compute is off.'),button('Check RunPod estimates','st-text-button',ctx.gpu));
+      const usage=section('usage','Usage and costs');
+      const totals=billing.totals;
+      usage.append(row('Recorded '+usd(totals.booked_usd),'Provider reports '+usd(totals.provider_usd)+' · estimates '+usd(totals.estimated_usd)+' · historical '+usd(totals.historical_usd)),
+        row('Reserved '+usd(totals.reserved_usd),'Committed today '+usd(totals.day_committed_usd)+' · this month '+usd(totals.month_committed_usd)+' · UTC'));
+      for(const r of billing.last_30_days) usage.append(row(r.label,line(r.category,r.calls+' calls in 30 days',usd(r.booked_usd)+' recorded',usd(r.held_usd)+' held')));
+      limits(section('limits','Spending and resource limits'),billing.policy);
+      const logs=section('logs','Activity log');
+      if(!events.length)logs.append(text('No recent worker events.'));
+      for(const event of events)logs.append(row(line(event.worker_id,clean(event.state)),line(when(event.created_at),event.job_id)));
+      const integrations=section('connections','Integrations');
+      integrations.append(text('Review connected accounts and permissions in Plugins.'),button('Open Plugins','st-button',ctx.connections));
+    }
+    async function load(prefix='') {
+      const ticket=++revision;
+      refresh.disabled=true;status.textContent=prefix+'Checking workers and recent jobs…';
+      try{
+        const data=await api('compute_overview');
+        if (revoked||ticket!==revision)return;
+        render(data);
+        const count=data.workers.filter(w=>w.online).length;
+        status.textContent=prefix+count+(count===1?' worker online · ':' workers online · ')+(data.billing.policy.gpu_enabled?'GPU requests require approval':'Paid GPUs disabled');
+      }catch {
+        if(!revoked&&ticket===revision) {
+          sections.replaceChildren();
+          status.textContent=prefix+'Infrastructure could not be verified. Check the Studio migrations and refresh.';
+        }
+      }finally{if(!revoked&&ticket===revision)refresh.disabled=false;}
+    }
+    content.append(actions,status,sections);void load();
+    return ()=>{revoked=true;revision++;content.classList.remove('st-infrastructure');};
+  };
+})();

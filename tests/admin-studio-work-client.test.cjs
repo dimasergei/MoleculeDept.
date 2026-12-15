@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const root = path.join(__dirname, '..'), clone = value => JSON.parse(JSON.stringify(value));
-const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
+const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-infrastructure.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
 const html = fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8'), tick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
 const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
@@ -2093,4 +2093,35 @@ test('an existing account can restrict tools and retain its credential while req
   assert.equal(payload.id,id(96)); assert.equal(payload.version,7);
   assert.deepEqual(payload.allowed_tools,['list_issues','create_issue']);
   assert.equal(payload.confirm_writes,true); assert.equal(payload.bearer_token,undefined);
+});
+
+test('Infrastructure verifies worker availability, holds and policy changes before a direct Work submission',async t=>{
+  const api=fixture();
+  const config=require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  const h=await harness(t,api);
+  assert.ok(!api.calls.some(c=>c.action==='compute_overview'));
+  const original=h.$('model-label').textContent;
+  await h.settings();h.click('Infrastructure');await settle();
+  const panel=h.$('dialog-content');
+  assert.match(panel.textContent,/1 worker online/);
+  assert.match(panel.textContent,/Reserved \$0.25/);
+  assert.match(panel.textContent,/example-reconciliation-id/);
+  assert.doesNotMatch(panel.querySelector('select').textContent,/Video generation/);
+  panel.querySelector('[name="concurrency"]').value='2';
+  h.click('Review limits');
+  assert.equal(config.billing.policy.version,4);
+  h.click('Confirm and save');await settle();
+  assert.equal(config.billing.policy.version,5);
+  assert.equal(config.billing.policy.concurrency,2);
+  assert.equal(config.billing.policy.gpu_enabled,false);
+  const task=panel.querySelector('textarea'),worker=panel.querySelector('select');
+  worker.value='profile/python';
+  task.value='print(42)';task.dispatchEvent(new h.window.Event('input'));
+  h.click('Review in Work');await settle();
+  const request=api.calls.find(c=>c.action==='run_start').body;
+  assert.equal(request.mode,'work');
+  assert.equal(request.message.text,'print(42)');
+  assert.deepEqual(request.routing,{mode:'fixed_free',model_id:'studio-compute/profile/python',allow_paid:false,budget_usd:0});
+  assert.deepEqual(request.enabled_connection_ids,[]);
+  assert.equal(h.$('model-label').textContent,original);
 });

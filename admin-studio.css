@@ -1186,3 +1186,29 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
 @media(max-width:540px) {
   .st-body .st-plugin-item:has(.st-plugin-controls :is(button,a) + :is(button,a)) { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Owner infrastructure stays in the existing settings dialog. */
+.st-infrastructure { min-width:0; overflow-wrap:anywhere; }
+.st-compute-actions,.st-compute-item { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:6px 14px; }
+.st-infrastructure .st-text-button { min-height:40px; }
+.st-compute-status { color:var(--st-muted); font-size:14px; margin:4px 0 16px; line-height:1.55; }
+.st-compute-sections details { border-top:1px solid var(--st-line); }
+.st-compute-sections summary { padding:15px 3px; font-size:15px; font-weight:600; color:var(--st-text); cursor:pointer; }
+.st-compute-sections summary:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
+.st-compute-panel { padding:0 4px 16px; min-width:0; }
+.st-compute-panel .st-muted,.st-compute-item small { font-size:13px; line-height:1.6; color:var(--st-muted); }
+.st-compute-panel .st-muted { margin:6px 0 12px; }
+.st-compute-item { padding:12px 0; font-size:14px; line-height:1.4; }
+.st-compute-item + .st-compute-item { border-top:1px solid var(--st-line); }
+.st-compute-item :is(small,p,strong) { min-width:0; max-width:100%; }
+.st-compute-item .st-muted { flex:1 0 100%; margin:0; }
+.st-compute-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px; }
+.st-infrastructure :is(form,label,textarea,select,input:not([type=checkbox])) { min-width:0; max-width:100%; }
+.st-infrastructure .st-field { margin-block:10px; }
+.st-infrastructure .st-field :is(textarea,select,input) { box-sizing:border-box; width:100%; }
+.st-infrastructure textarea { resize:vertical; }
+@media(max-width:480px) {
+  .st-compute-grid { grid-template-columns:1fr; }
+  .st-compute-panel .st-button { width:100%; min-height:44px; }
+  .st-compute-item { align-items:flex-start; flex-direction:column; }
+}

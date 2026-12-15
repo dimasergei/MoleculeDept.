@@ -338,6 +338,7 @@
     const workspaceOptions = node('section', 'st-settings-section'); workspaceOptions.append(node('h3', null, 'Workspace'));
     const options = node('div', 'st-options');
     for (const [tab, label] of [['projects', 'Projects and instructions'], ['tasks', 'Scheduled tasks'], ['connections', 'Plugins'], ['computer', 'Computer access']]) { const item = button(label, 'st-button', () => workspacePanel(tab, $('workspace-open'))); item.disabled = !enhanced(); options.append(item); }
+    if (enhanced()&&window.PureStudioModules?.infrastructure) options.append(button('Infrastructure','st-button',()=>infrastructureDialog(settingsDialog)));
     workspaceOptions.append(options); content.append(workspaceOptions);
     content.append(button('Conversation tools','st-button',optionsDialog));
 
@@ -1611,8 +1612,29 @@
     if (disconnect) cancel.focus(); else key.focus();
   }
 
+  function infrastructureDialog(back) {
+    const content=openDialog('Infrastructure',$('model-open'));
+    const reopen=()=>infrastructureDialog(back);
+    const canRun=()=>enhanced() && allowed() && !locked() && !localSelection && !files?.busy() && workspace?.canRun()!==false;
+    dialogCleanup=window.PureStudioModules.infrastructure({
+      content,node,button,api,back,canRun,draft:localSelection?'':$('input').value,files:localSelection?[]:files?.selected()||[],
+      discover:()=>discoveryDialog(reopen),gpu:()=>computeDialog(reopen),
+      connections:()=>workspacePanel('connections',$('workspace-open')),
+      run:async (task,routing)=>{
+        if (!canRun()) return;
+        const draft=$('input').value;
+        closeDialog();
+        const submitted=await sendRun(task,{compute:routing});
+        if (submitted && draft && draft.trim()!==task && !$('input').value && !localSelection) {
+          $('input').value=draft; drafts.set(currentDraftKey(),draft);controls();
+        }
+      }
+    });
+  }
+
   function modelActions(back) {
-    return [button('Discover', 'st-text-button', () => discoveryDialog(back)),
+    return [...(enhanced()&&window.PureStudioModules?.infrastructure?[button('Infrastructure','st-text-button',()=>infrastructureDialog(back))]:[]),
+      button('Discover', 'st-text-button', () => discoveryDialog(back)),
       button('GPU', 'st-text-button', () => computeDialog(back))];
   }
 
@@ -2142,20 +2164,21 @@
   }
   async function sendRun(retryText, options = {}) {
     const entered = typeof retryText === 'string' ? retryText : $('input').value.trim(), attachments = files?.selected() || [];
-    if ((!entered && !attachments.length) || locked() || !allowed() || !readyToSend() || files?.busy()) return false;
-    if (routingProblem()) { notice(routingProblem(), true); return false; }
+    const workerRoute=options.compute?.model_id?.startsWith('studio-compute/')?options.compute:null;
+    if ((!entered && !attachments.length) || locked() || !allowed() || (!workerRoute&&!readyToSend()) || files?.busy()) return false;
+    if (!workerRoute&&routingProblem()) { notice(routingProblem(), true); return false; }
     if (workspace?.canRun() === false) { notice('This project is archived. Start a new chat or choose another project to continue.', true); return false; }
     const message = entered || 'Please review the attached ' + (attachments.length === 1 ? 'file.' : 'files.');
     if ([...message].length > state.limits.message) { notice('Keep this message within ' + state.limits.message.toLocaleString() + ' characters.', true); return false; }
-    const isolated = freeSelected();
+    const isolated = !workerRoute && freeSelected();
     const context = isolated ? freeContext(state.routing.model_id) : undefined;
     if (isolated && context === undefined) { confirmRestoredFree(retryText, options); return false; }
-    const epoch = state.epoch, selection = state.selection, mode = state.mode, revision = ++state.runRevision, current = () => alive(epoch, selection) && state.runRevision === revision;
+    const epoch = state.epoch, selection = state.selection, mode = workerRoute?'work':state.mode, revision = ++state.runRevision, current = () => alive(epoch, selection) && state.runRevision === revision;
     let workContext = null;
     state.preparing = { id: '', status: 'starting', mode, progress: { phase: 'preparing' } };
     state.busy = true; notice(); controls(); renderRun();
     try {
-      if (mode === 'work' && !isolated) {
+      if (mode === 'work' && !isolated && !workerRoute) {
         if (!workspace?.prepareRun) throw new Error('Workspace connection settings are unavailable. Reload Studio before starting work.');
         workContext = await workspace.prepareRun();
         if (!current()) return false;
@@ -2166,9 +2189,9 @@
     catch (error) { if (current()) { state.preparing = null; state.busy = false; notice(failure(error) + (error.code === 'REQUEST_TIMEOUT' ? ' Your message was not submitted; your draft is still here.' : ''), true); controls(); renderRun(); } return false; }
     if (!current()) return false;
     if (options.signal?.aborted || options.dispatchSignal?.aborted) { state.preparing = null; state.busy = false; controls(); renderRun(); return false; }
-    const requestId = crypto.randomUUID(), body = { request_id: requestId, thread_id: state.thread.id, thread_version: state.thread.version, mode, message: { text: message, attachment_ids: attachments.map(file => file.id) }, routing: requestRouting(), enabled_connection_ids: workContext?.enabled_connection_ids || [] };
+    const requestId = crypto.randomUUID(), body = { request_id: requestId, thread_id: state.thread.id, thread_version: state.thread.version, mode, message: { text: message, attachment_ids: attachments.map(file => file.id) }, routing: workerRoute||requestRouting(), enabled_connection_ids: workContext?.enabled_connection_ids || [] };
     if (isolated) body.routing.free_context = context;
-    const project = isolated ? null : mode === 'work' ? workContext.project : workspace?.project(); if (project) { body.project_id = project.id; body.project_version = project.version; }
+    const project = isolated ? null : mode === 'work' && !workerRoute ? workContext.project : workspace?.project(); if (project) { body.project_id = project.id; body.project_version = project.version; }
     state.preparing = null; state.busy = false; $('input').value = ''; drafts.delete(currentDraftKey()); files?.clearSelection();
     state.thread.messages.push({ role: 'user', content: message || 'Attached: ' + attachments.map(file => file.name).join(', '), request_id: requestId, status: 'completed' }, { role: 'assistant', content: '', status: 'pending', request_id: requestId });
     if (options.turnId) receiveVoiceTranscript('', { turnId: options.turnId }); render(true);

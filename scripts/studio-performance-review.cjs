@@ -23,8 +23,8 @@ const output = path.resolve(process.env.PURE_UI_OUTPUT || path.join(root, 'build
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.json': 'application/json' };
 const isolationPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; worker-src 'none'";
 const sseHeaders = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'private, no-store, no-transform', 'x-accel-buffering': 'no' };
-const reads = new Set(['status', 'settings', 'models', 'threads', 'thread', 'projects', 'connections', 'files', 'runs', 'run', 'run_events', 'browser_status', 'browser_frame']);
-const writes = new Set(['local_work', 'local_work_close', 'local_save', 'local_context', 'thread_save', 'run_start', 'run_cancel', 'run_steer', 'run_continue', 'run_approve', 'voice_speech', 'browser_takeover', 'browser_input', 'browser_resume', 'browser_close']);
+const reads = new Set(['compute_overview', 'status', 'settings', 'models', 'threads', 'thread', 'projects', 'connections', 'files', 'runs', 'run', 'run_events', 'browser_status', 'browser_frame']);
+const writes = new Set(['resource_limits', 'local_work', 'local_work_close', 'local_save', 'local_context', 'thread_save', 'run_start', 'run_cancel', 'run_steer', 'run_continue', 'run_approve', 'voice_speech', 'browser_takeover', 'browser_input', 'browser_resume', 'browser_close']);
 const clock = () => performance.timeOrigin + performance.now();
 const round = value => Math.round(value * 10) / 10;
 const counts = calls => calls.reduce((out, call) => { const key = call.action || 'session'; out[key] = (out[key] || 0) + 1; return out; }, {});
