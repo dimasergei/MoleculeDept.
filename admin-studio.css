@@ -1220,3 +1220,13 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
 .st-infrastructure .st-package :is(a,button) { display:inline-flex; align-items:center; margin:3px 8px 3px 0; }
 .st-infrastructure .st-packages strong { display:block; margin-top:14px; }
 .st-infrastructure .st-package pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+
+.st-knowledge { min-width:0; margin-top:14px; overflow-wrap:anywhere; }
+.st-knowledge>.st-text-button { margin-inline-start:8px; }
+.st-knowledge>.st-button { margin:0 8px 8px 0; }
+.st-knowledge form { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin:12px 0 18px; }
+.st-knowledge :is(input,select,textarea) { min-width:0; width:100%; max-width:100%; font-size:16px; box-sizing:border-box; }
+.st-knowledge :is(summary,button) { white-space:normal; overflow-wrap:anywhere; }
+.st-knowledge summary { cursor:pointer; padding:12px 0; }
+.st-knowledge .st-package { border-top:1px solid var(--st-line, #8884); }
+.st-knowledge .st-package .st-text-button { margin:2px 10px 4px 0; }

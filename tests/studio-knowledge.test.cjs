@@ -167,3 +167,17 @@ if(process.env.STUDIO_TEST_KNOWLEDGE_DIR){
     assert.ok(result[0].cosine>0.32);
   });
 }
+
+test('all index writes including a private search require the authenticated owner and a matching CSRF token',async t=>{
+  const f=await require('./helpers/studio-workbench.cjs').workbench({});
+  t.after(()=>f.close());
+  const preview=await f.request(note,'knowledge_preview');
+  assert.equal(preview.code,200);
+  const body={...note,confirm:true,digest:preview.data.digest};
+  for(const key of ['knowledge_preview','knowledge_save','knowledge_search','knowledge_delete','knowledge_history'])
+    assert.equal((await f.request(body,key,'POST',true)).code,403);
+  assert.equal((await f.request(null,'knowledge_save','GET')).code,405);
+  assert.deepEqual((await f.request(null,'knowledge_library','GET')).data.entries,[]);
+  assert.equal((await f.request(body,'knowledge_save')).code,200);
+  assert.equal((await f.request({query:'Ember Labs'},'knowledge_search')).data.matches.length,1);
+});

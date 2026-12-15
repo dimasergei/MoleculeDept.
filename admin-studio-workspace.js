@@ -202,6 +202,7 @@
           form.onsubmit = async event => { event.preventDefault(); if (!form.reportValidity()) return; save.disabled = true; const result = await perform('memory_save', { id: item?.id || null, version: item?.version || null, project_id: scope.value || null, title: title.value.trim(), content: text.value }); if (alive()) { save.disabled = false; if (result) open('memory', trigger); } };
         }
         body.append(button('New memory', 'st-button st-primary', () => edit()));
+        modules.knowledge?.(ctx,body,{projects,request,confirm,perform});
         void request('memories' + (ctx.projectId() ? '&project_id=' + encodeURIComponent(ctx.projectId()) : '')).then(result => { if (!result) return; loaded(list); const entries = result.memories || []; if (!entries.length) list.append(node('p', 'st-muted', 'No saved memory in this scope.')); for (const item of entries) { const row = resource(item.title, item.content); row.actions.append(button('Edit', 'st-text-button', () => edit(item)), button('Delete', 'st-text-button', () => confirm('Delete this saved memory?', () => perform('memory_delete', { id: item.id, version: item.version }, 'Memory deleted.')))); list.append(row.row); } }).catch(error => loadFailed(list, error));
       } else if (tab === 'tasks') {
         body.append(node('p', 'st-dialog-description', 'Schedule one-time or recurring Work tasks. Each run saves a chat and its files.'));

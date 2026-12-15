@@ -386,7 +386,7 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
     const timeout = operation === 'local_work' ? 125000 : ['status', 'models'].includes(operation) ? 35000 : 20000;
@@ -2109,6 +2109,10 @@
         review.append(node('strong', null, run.approval.review?.label || 'Continue this website action?'));
         let host = ''; try { host = new URL(run.approval.review?.url || '').hostname; } catch {}
         if (host) review.append(node('p', 'st-muted', host));
+      } else if (run.approval.name === 'knowledge_search') {
+        review.append(node('strong', null, 'Review private search'),
+          node('p', 'st-muted', 'Work will send matching excerpts from this conversation, the current project and shared knowledge to the selected model.'),
+          node('pre', 'st-setup-code', run.approval.args.query));
       } else if (run.approval.name === 'capability_search') {
         review.append(node('strong', null, 'Review public search'),
           node('p', 'st-muted', 'This search term will be sent to the selected public registry. No installation or account access is included.'),

@@ -23,10 +23,11 @@ async function ownerSession({env,owner,pg,db}) {
   const sessionHash=createHmac('sha256',signing).update('session-v2\n'+token).digest('hex');
   const csrf=createHmac('sha256',signing).update('csrf\n'+token).digest('base64url');
   await pg.query("insert into pure_admin.sessions(session_hash,owner_hash,expires_at) values($1,$2,now()+interval '1 hour')",[sessionHash,owner]);
-  return async body=>{
+  return async (body,action='run_approve',method='POST',wrongCsrf=false,deps={})=>{
     const headers={cookie:'__Host-pure_admin='+token,origin:env.SITE_URL,'sec-fetch-site':'same-origin','content-type':'application/json','x-pure-admin-csrf':csrf};
     const res={setHeader(){},status(code){this.code=code;return this;},json(data){this.data=data;return this;}};
-    await agent.handle({method:'POST',url:'/api/customer-config?studio=run_approve',headers,body},res,new URLSearchParams({studio:'run_approve'}),{env,db});
+    if(wrongCsrf)delete headers['x-pure-admin-csrf'];
+    await studio.handle({method,url:'/api/customer-config?studio='+action,headers,body},res,new URLSearchParams({studio:action}),{...deps,env,db});
     return res;
   };
 }
