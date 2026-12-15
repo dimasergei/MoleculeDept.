@@ -2,6 +2,8 @@
 
 const {spawn,execFile}=require('node:child_process');
 const {readFile}=require('node:fs/promises');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
 const {setTimeout:delay}=require('node:timers/promises');
 const {comfy}=require('../comfy.cjs');
 const {inference}=require('../inference.cjs');
@@ -15,7 +17,7 @@ const {gateway,context,execute,receive,contract}=require('./server.cjs');
 function environment() {
   const result={
     PATH:'/usr/local/bin:/opt/conda/bin:/usr/bin:/bin',
-    HOME:'/tmp',LANG:'C.UTF-8',TMPDIR:'/tmp',HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1',
+    HOME:tmpdir(),LANG:'C.UTF-8',TMPDIR:tmpdir(),HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1',
     HF_DATASETS_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',DO_NOT_TRACK:'1',OPENBLAS_NUM_THREADS:'1',
     OMP_NUM_THREADS:'2',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'
   };
@@ -26,7 +28,7 @@ function environment() {
 }
 function local(command,argv,input,signal) {
   return new Promise((resolve,reject)=>{
-    const child=execFile(command,argv,{signal,env:environment(),cwd:'/tmp',maxBuffer:30*1024*1024,killSignal:'SIGKILL'},
+    const child=execFile(command,argv,{signal,env:environment(),cwd:tmpdir(),maxBuffer:30*1024*1024,killSignal:'SIGKILL'},
       (error,out)=>{
         if(!error)try{return resolve(JSON.parse(out));}catch{ /* Invalid job protocol. */ }
         reject(Error('Model adapter failed.'));
@@ -60,7 +62,9 @@ function singleProcess(invoke) {
 }
 
 function runtime(manifest) {
-  const b=manifest.binding;
+  const b={...manifest.binding};
+  // The queue handler owns a separate process group for the whole job.
+  const detached=process.env.STUDIO_QUEUE_CHILD!=='1';
   const p=profile({...manifest.profile,binding_hash:digest(b)});
   if(!p.model.license||!b.license_reviewed||p.location!=='local'||p.max_usd!==0)throw Error('Unreviewed engine.');
   let engine,program,args=[],child,exited=false,plan;
@@ -69,7 +73,7 @@ function runtime(manifest) {
     engine=comfy({decoder});
     program='python';
     args=['-Bs','/opt/comfy/main.py','--listen','127.0.0.1','--port','8189',
-      '--base-directory','/tmp/studio','--models-directory',b.model_directory,'--database-url','sqlite:///:memory:',
+      '--base-directory',join(tmpdir(),'studio'),'--models-directory',b.model_directory,'--database-url','sqlite:///:memory:',
       '--disable-assets','--disable-metadata','--disable-auto-launch','--disable-all-custom-nodes','--offline','--cache-none',
       ...(manifest.cpu?['--cpu']:[])];
   } else if(['compatible','ollama'].includes(p.engine)) {
@@ -89,13 +93,17 @@ function runtime(manifest) {
         if(child||binding.origin!=='http://127.0.0.1:8189')throw Error('Invalid runtime.');
         const env=environment();
         const placement=llama.placement();
-        if(binding.gguf){
+        if(p.engine==='comfy'&&binding.model_directory==='/runpod-volume/models'){
+          plan=await require('./volume.cjs').comfyModels(profile,binding,signal);
+          binding.model_directory=plan.directory;
+          args[args.indexOf('--models-directory')+1]=plan.directory;
+        }else if(binding.gguf){
           plan=await llama.launch(profile,binding,set,signal);
           args=plan.argv;
           env.LD_LIBRARY_PATH=['/opt/llama',env.LD_LIBRARY_PATH].filter(Boolean).join(':');
           signal.throwIfAborted();
         }
-        child=spawn(program,args,{cwd:'/tmp',env,stdio:plan?.gpu?['ignore','ignore','pipe']:'ignore',detached:true});
+        child=spawn(program,args,{cwd:tmpdir(),env,stdio:plan?.gpu?['ignore','ignore','pipe']:'ignore',detached});
         if(plan?.gpu)child.stderr.on('data',placement.observe);
         child.on('error',()=>{exited=true;});
         child.on('exit',()=>{exited=true;});
@@ -119,7 +127,7 @@ function runtime(manifest) {
       run:ctx=>engine.run(ctx)
     },
     stop() {
-      if(child?.pid&&!exited)try{process.kill(-child.pid,'SIGKILL');}catch { /* PID has exited. */ }
+      if(child?.pid&&!exited)try{process.kill(detached?-child.pid:child.pid,'SIGKILL');}catch { /* PID has exited. */ }
       if(plan)plan.clear().catch(()=>{process.exitCode=1;});
     }
   };

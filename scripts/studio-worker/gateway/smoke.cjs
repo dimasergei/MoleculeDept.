@@ -16,14 +16,14 @@ const {unpack}=require('../job-format.cjs');
 const {manifest}=require('./pack.cjs');
 const run=promisify(execFile);
 
-async function smoke(image,model,spec,receipt) {
+async function open(image,model,spec,receipt,env) {
   assert.match(image,/^sha256:[a-f0-9]{64}$/);
   assert.equal(spec.stack,'cpu');
   assert.equal(spec.mode,'pod');
   const gguf=spec.workflow==='gguf-chat-v1';
   if(!gguf)assert.equal(spec.workflow,'sd-v1');
   assert.equal(spec.profile.task,gguf?'text-generation':'text-to-image');
-  const {profile,binding}=manifest(spec);
+  const {binding}=manifest(spec);
   const checkpoint=gguf?spec.recipe.files[0]:binding.assets.checkpoint;
   assert.ok(!gguf||checkpoint.size<=1024**3);
   const source=await fs.realpath(model);
@@ -37,13 +37,12 @@ async function smoke(image,model,spec,receipt) {
     const key=require('../../../lib/studio-compute/weights').recordKey(binding.volume_set);
     mounts.push('--mount=type=bind,source='+file+',target=/runpod-volume/'+key+',readonly');
   }
-  const packet={schema:1,...(binding.volume_set?{volume_set:binding.volume_set}:{}),id:randomUUID(),workflow:spec.workflow,task:profile.task,model:profile.model,
-    version:profile.version,text:gguf?'What is six multiplied by seven? Respond with only the number.':
-      'A blue porcelain tea cup in a clean modern kitchen, product photograph.',...(gguf?{}:{seed:57})};
-  const env={STUDIO_JOB_ID:packet.id,STUDIO_EPHEMERAL_TOKEN:randomBytes(32).toString('base64url'),
-    STUDIO_JOB_EXPIRES:new Date(Date.now()+420000).toISOString(),STUDIO_IDLE_SECONDS:'15',STUDIO_STARTUP_SECONDS:'180',
-    STUDIO_JOB_WORKFLOW:packet.workflow,STUDIO_INPUT_SHA256:digest(packet)};
-  const name='studio-smoke-'+packet.id;
+  const keys=['STUDIO_JOB_ID','STUDIO_JOB_EXPIRES','STUDIO_JOB_WORKFLOW','STUDIO_STARTUP_SECONDS','STUDIO_IDLE_SECONDS',
+    'STUDIO_EPHEMERAL_TOKEN','STUDIO_INPUT_SHA256','STUDIO_MANIFEST_SHA256'];
+  assert.deepEqual(Object.keys(env).sort(),keys.sort());
+  assert.equal(env.STUDIO_MANIFEST_SHA256,digest(manifest(spec)));
+  require('./server.cjs').settings(env);
+  const name='studio-smoke-'+randomUUID();
   async function docker(...args) {
     const {stdout}=await run('docker',args,{timeout:120000,maxBuffer:30*1024*1024,env:{PATH:process.env.PATH,HOME:'/nonexistent',...env}});
     return stdout.trim();
@@ -55,19 +54,43 @@ async function smoke(image,model,spec,receipt) {
       ' console.log(JSON.stringify({status:res.status,value:await res.json()}))})().catch(()=>console.log(JSON.stringify({status:503})))';
     return JSON.parse(await docker('exec',name,'node','-e',client,route,body?JSON.stringify(body):''));
   }
-  const start=Date.now();
   const target=gguf?'/runpod-volume/models/gguf/'+checkpoint.sha256+'.gguf':'/runpod-volume/models/checkpoints/'+ (checkpoint.filename||checkpoint.sha256+'.safetensors');
   try {
     const uid=process.getuid()||65534;
     await docker('run','--pull=never','-d','--name',name,'--network=none','--read-only','--user='+uid+':65534',
-      '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs=/tmp:rw,nosuid,nodev,size='+(gguf?1100:512)+'m,mode=1777',
-      '--memory=7g','--memory-swap=7g','--cpus=2','--pids-limit=128','--mount=type=bind,source='+source+',target='+target+',readonly',
+      '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs=/tmp:rw,nosuid,nodev,size='+(gguf?1100:2800)+'m,mode=1777',
+      '--memory=9g','--memory-swap=9g','--cpus=2','--pids-limit=128','--mount=type=bind,source='+source+',target='+target+',readonly',
       ...mounts,...Object.keys(env).map(key=>'--env='+key),image);
+    return {probe,close,state:()=>docker('inspect','--format={{.State.Status}}',name),wait:()=>docker('wait',name)};
+  } catch(err){await close();throw err;}
+  async function close(){
+    await docker('rm','-f',name).catch(()=>{});
+    assert.equal(await docker('ps','-aq','--filter','name=^/'+name+'$'),'');
+  }
+}
+
+async function smoke(image,model,spec,receipt) {
+  const description=manifest(spec);
+  const {profile,binding}=description;
+  const gguf=spec.workflow==='gguf-chat-v1';
+  const manifest_sha256=digest(description);
+  binding.manifest_sha256=manifest_sha256;
+  const packet={schema:1,manifest_sha256,...(binding.volume_set?{volume_set:binding.volume_set}:{}),id:randomUUID(),workflow:spec.workflow,task:profile.task,model:profile.model,
+    version:profile.version,text:gguf?'What is six multiplied by seven? Respond with only the number.':
+      'A blue porcelain tea cup in a clean modern kitchen, product photograph.',...(gguf?{}:{seed:57})};
+  const env={STUDIO_MANIFEST_SHA256:manifest_sha256,STUDIO_JOB_ID:packet.id,STUDIO_EPHEMERAL_TOKEN:randomBytes(32).toString('base64url'),
+    STUDIO_JOB_EXPIRES:new Date(Date.now()+420000).toISOString(),STUDIO_IDLE_SECONDS:'15',STUDIO_STARTUP_SECONDS:'180',
+    STUDIO_JOB_WORKFLOW:packet.workflow,STUDIO_INPUT_SHA256:digest(packet)};
+  const start=Date.now();
+  const host=await open(image,model,spec,receipt,env);
+  const {probe}=host;
+  try {
     let submitted=false;
     while(Date.now()-start<390000) {
-      assert.equal(await docker('inspect','--format={{.State.Status}}',name),'running');
+      assert.equal(await host.state(),'running');
       const {value,status}=await probe(submitted?'result':'ready');
       if(status===200&&value?.state==='ready'&&!submitted){
+        assert.equal(value.manifest_sha256,manifest_sha256);
         assert.equal((await probe('ready',null,false)).status,403);
         assert.equal((await probe('run',{...packet,seed:56})).status,400);
         assert.equal((await probe('run',packet)).status,202);
@@ -76,7 +99,7 @@ async function smoke(image,model,spec,receipt) {
       } else if(submitted&&value?.state==='completed') {
         const {artifact,text}=await unpack({id:packet.id,profile:{task:packet.task,model:{id:packet.model},version:packet.version},binding},value);
         const received=Date.now();
-        assert.equal(await docker('wait',name),'0');
+        assert.equal(await host.wait(),'0');
         const idle=Date.now()-received;
         assert.ok(idle>=12000&&idle<=25000);
         if(gguf){
@@ -89,10 +112,7 @@ async function smoke(image,model,spec,receipt) {
       await delay(1500);
     }
     throw Error('Timed out.');
-  } finally {
-    await docker('rm','-f',name).catch(()=>{});
-    assert.equal(await docker('ps','-aq','--filter','name=^/'+name+'$'),'');
-  }
+  } finally {await host.close();}
 }
 if(require.main===module) {
   const [image,model,file,receipt]=process.argv.slice(2);
@@ -101,4 +121,4 @@ if(require.main===module) {
     process.exitCode=1;
   });
 }
-module.exports={smoke};
+module.exports={smoke,open};

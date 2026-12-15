@@ -1,16 +1,10 @@
 'use strict';
 
 const fs=require('node:fs/promises');
-const path=require('node:path');
-const {constants}=require('node:fs');
-const {createHash}=require('node:crypto');
-const {Transform}=require('node:stream');
-const {pipeline}=require('node:stream/promises');
 const {digest}=require('../../../lib/studio-compute/profiles');
 const gguf=require('../../../lib/studio-compute/gguf');
-const {publishedFile}=require('../../../lib/studio-compute/weights');
 const {metadata}=require('../../../lib/studio-response-limit');
-const {identity}=require('../weights-file.cjs');
+const {snapshot}=require('./volume.cjs');
 const origin='http://127.0.0.1:8189';
 function ensure(ok) {if(!ok)throw Error('The local GGUF runtime could not be verified.');}
 function options(spec) {
@@ -25,35 +19,9 @@ function options(spec) {
     gguf:{template,pooling,device:stack==='cpu'?'cpu':'CUDA0'}};
 }
 
-// Use a private snapshot. The shared volume may change while the model is
-// running, so a successful hash of its path alone is insufficient.
-async function snapshot(root,file,directory,signal) {
-  const {key,filename}=publishedFile(file);
-  const source=path.join(root,key);
-  ensure(await fs.realpath(source)===source);
-  const handle=await fs.open(source,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
-  try{
-    const first=await handle.stat({bigint:true});
-    ensure(first.isFile()&&Number(first.size)===file.size);
-    const target=path.join(directory,filename);
-    const hash=createHash('sha256');
-    let size=0;
-    const stream=new Transform({transform(chunk,encoding,done){
-      size+=chunk.length;
-      if(size>file.size)return done(Error('The weight file changed.'));
-      hash.update(chunk);
-      done(null,chunk);
-    }});
-    await pipeline(handle.createReadStream({autoClose:false}),stream,
-      require('node:fs').createWriteStream(target,{mode:0o400,flags:'wx'}),{signal});
-    ensure(size===file.size&&hash.digest('hex')===file.sha256&&
-      identity(first)===identity(await fs.lstat(source,{bigint:true})));
-    return target;
-  }finally{await handle.close();}
-}
 async function launch(profile,b,set,signal,root='/runpod-volume') {
   ensure(set?.id===b.volume_set&&set?.files[0]?.sha256===profile.model.sha256&&set.files[0].slot==='gguf');
-  const directory=await fs.mkdtemp('/tmp/studio-inference-');
+  const directory=await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'studio-inference-'));
   const clear=()=>fs.rm(directory,{recursive:true,force:true});
   try{
     const files=[];
