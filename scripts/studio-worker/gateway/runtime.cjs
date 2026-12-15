@@ -75,6 +75,8 @@ function runtime(manifest) {
     engine=inference({env:{}});
     program='/opt/studio/serve-model';
   } else if(p.engine==='audio')engine=singleProcess(audio);
+  else if(p.engine==='container'&&p.model.id===require('../../../lib/studio-compute/tables').model)
+    engine=singleProcess((job,signal)=>local('python',['-IB','/opt/studio/tabular.py',String(b.devices)],job,signal));
   else if(p.engine==='container')engine=singleProcess((job,signal)=>local('/opt/studio/job',[],job,signal));
   else throw Error('Unsupported runtime.');
   return {

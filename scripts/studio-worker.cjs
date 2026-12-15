@@ -66,6 +66,7 @@ function configure(config) {
     }
     if (seen.has(id)||row.worker&&row.worker!==config.worker) throw Error('Check profile identifiers.');
     seen.add(id);
+    require('../lib/studio-compute/tables').profile(projected);
     profile(projected);
     return projected;
   });

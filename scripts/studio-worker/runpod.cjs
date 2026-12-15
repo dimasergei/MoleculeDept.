@@ -48,6 +48,7 @@ function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,paus
         route.account!==p.account||route.max_usd!==p.max_usd||route.seconds!==p.seconds||
         route.operation!==p.task||route.location!=='cloud'||route.worker!==p.worker||route.profile!==p.id||
         route.model!==p.model.id||route.version!==p.version||ctx.args.task!==p.task) return rejected('OFFER_CHANGED');
+    try {require('./table-preflight.cjs').preflight(ctx);} catch {return rejected('INVALID_DATASET');}
     const input=packet(ctx);
     if (Buffer.byteLength(JSON.stringify(input))>(b.mode==='serverless'?9:29)*1024**2)return rejected('INPUT_TOO_LARGE');
     let client;

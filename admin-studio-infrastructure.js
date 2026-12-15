@@ -107,7 +107,9 @@
         const p=rows.find(item=>'profile/'+item.id===select.value);
         const management=p&&['model-install','model-remove','capability-test'].includes(p.task);
         title.hidden=!!management;input.disabled=!!management;
-        const hint=p?.task==='lora-to-image'?'Attach the trained adapter from Files and enter an image prompt. The matching local worker deletes its temporary copy after rendering.':
+        const hint=p?.workflow==='predict-v1'?'Attach the fitted JSON model. Enter rows in feature order, for example {"rows":[[1,4],[2,5]]}.':
+          p?.model.id==='studio-tabular'?(p.task==='training'?'Attach at least 10 numeric CSV rows with a header. The last column is the target. '+(p.workflow==='logistic-v1'?'Use zero and one with at least five rows per class.':'The worker fits a ridge regression.'):'Attach a numeric CSV with a header or a JSON table with columns and rows.'):
+          p?.task==='lora-to-image'?'Attach the trained adapter from Files and enter an image prompt. The matching local worker deletes its temporary copy after rendering.':
           p?.workflow==='train-sd-v1'?'Attach a licensed PNG or JPEG. Enter a caption describing the example. Work saves the trained adapter as a private Safetensors file.':
           p?.task==='voice-cloning'?'Use the authorized 3–10 second mono PCM WAV and enter only the English script, up to 160 characters. The output starts with a spoken AI disclosure.':
           p?.model.id==='score-synth'?'Enter a score such as {"tempo":120,"instrument":"bell","notes":[[69,1],[0,0.5],[72,2]]}. Each pair gives a MIDI note and its length in beats. Zero is a rest.':

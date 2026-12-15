@@ -24,6 +24,11 @@ function api(p,b,deps) {
       (b.volume_set!=null&&(!b.volume||typeof b.volume_set!=='string'||!SHA.test(b.volume_set)))||
       (b.mode==='serverless'&&(!slug(b.endpoint)||!validInt(b.endpoint_version,0,1e9)||b.authorized.length!==1))||
       (b.mode==='pod'&&(b.endpoint!=null||!validInt(b.startup_seconds,10,p.seconds-reserveSeconds(b)))))fail('INVALID_DEPLOYMENT');
+  if(p.model.id===require('../../lib/studio-compute/tables').model){
+    const count=require('../../lib/studio-compute/tables').deviceCount(p.version);
+    if(count<1||b.authorized.some(rule=>rule.count!==count)||count>1&&
+      (p.task!=='training'||b.workload.parallel?.[count]?.mode!=='data'))fail('INVALID_DEPLOYMENT');
+  }
   const field=b.key_env||'RUNPOD_API_KEY';
   if(!/^(RUNPOD_API_KEY|STUDIO_RUNPOD_[A-Z0-9_]{1,40})$/.test(field))fail('RUNPOD_CREDENTIALS');
   const key=deps.env[field];

@@ -26,12 +26,16 @@ async function simulation(t,mode='pod',opt={}) {
     profiles:[{id:'podtext',model:'text-v1',engine:'runpod',location:'cloud',worker:'studio',task:'text-generation',
       account:'owner',version:'v1',license:'Apache-2.0',seconds:600,max_usd:0.25,estimate_usd:0.08}],
     bindings:{podtext:binding}};
+  if(opt.deployment){
+    Object.assign(binding,opt.deployment.binding);
+    Object.assign(raw.profiles[0],opt.deployment.profile);
+  }
   const config=configure(raw),p=profile(config.profiles[0]),calls=[],progress=[],telemetry=[];
   let pod,token,packet;
   const json=Response.json.bind(Response);
   const missing=()=>json({error:'not available'},{status:404});
   const answer=()=>({id:packet.id,schema:1,task:p.task,model:p.model.id,version:p.version,
-    workflow:binding.workflow,state:'completed',text:opt.answer||'result'});
+    workflow:binding.workflow,state:'completed',...(opt.payload?opt.payload(packet):{text:opt.answer||'result'})});
   const controller=new AbortController();
   const fetchImpl=async(url,init)=>{
     const parsed=new URL(url);
@@ -67,7 +71,7 @@ async function simulation(t,mode='pod',opt={}) {
       case 'network-volumes/my-volume':return json({id:'my-volume',dataCenter:opt.region||binding.region,size:50,type:opt.tier||'STANDARD'});
       case 'catalog/gpus':
         assert.equal(parsed.searchParams.get('product'),mode.toUpperCase());
-        assert.equal(parsed.searchParams.get('count'),'1');
+        assert.equal(parsed.searchParams.get('count'),String(opt.gpu_count||1));
         return json({gpus:[{id:'NVIDIA A40',secure:true,pool:'AMPERE48',memory:48,maxCount:{secure:2},
           dataCenters:[{id:binding.region,availability:opt.stock||'HIGH'}],price:{secure:opt.rate||0.8,serverless:1}},
           ...opt.extraGpus||[]]});

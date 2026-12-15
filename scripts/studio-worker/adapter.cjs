@@ -26,15 +26,23 @@ function describe(p,b) {
      !Number.isFinite(b.cpus)||b.cpus<0.1||b.cpus>4) fail('INVALID_CONTAINER');
   return {schema:1,task:p.task,model:p.model.id,version:p.version,workflow:b.workflow};
 }
+const probes=new Map();
 const adapter={
   async probe(p,b,signal) {
     const identity=describe(p,b);
-    const reply=await exchange(b.image,{...identity,action:'describe'},signal,{memory:b.memory_mb,cpus:b.cpus});
-    return reply?.state==='ready'&&Object.keys(identity).every(k=>identity[k]===reply[k]);
+    const numeric=p.model.id===require('../../lib/studio-compute/tables').model;
+    // Starting a tensor runtime can take seconds even on an idle CPU. Cache
+    // the exact offline image / binding self-test and re-inspect the digest.
+    if(numeric&&probes.get(p.fingerprint)>Date.now())return inspect(b.image);
+    const reply=await exchange(b.image,{...identity,action:'describe'},signal,{memory:b.memory_mb,cpus:b.cpus,seconds:numeric?90:9});
+    const ready=reply?.state==='ready'&&Object.keys(identity).every(k=>identity[k]===reply[k]);
+    if(numeric&&ready)probes.set(p.fingerprint,Date.now()+600000);
+    return ready;
   },
   async run(ctx) {
     const {profile:p,binding:b,signal}=ctx;
     describe(p,b);
+    require('./table-preflight.cjs').preflight(ctx);
     await ctx.report({stage:'running'});
     const reply=await exchange(b.image,packet(ctx),signal,
       {seconds:p.seconds,memory:b.memory_mb,cpus:b.cpus,large:true});

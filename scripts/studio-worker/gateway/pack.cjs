@@ -11,6 +11,7 @@ const {profile,digest,ID,SHA}=require('../../../lib/studio-compute/profiles');
 const {SECRET}=require('../../../lib/studio-compute/payload');
 const {recipe}=require('../creative.cjs');
 const {pinned}=require('../containers.cjs');
+const tables=require('../../../lib/studio-compute/tables');
 
 const node='node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070';
 const python='python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016';
@@ -23,7 +24,8 @@ function select(data,names) {
 function manifest(spec) {
   const {stack,mode,base,profile:row,workflow,recipe:options={}}=select(spec,
     ['stack','mode','base','profile','workflow','recipe','license_reviewed']);
-  ensure(spec.license_reviewed===true&&['pod','serverless'].includes(mode)&&ID.test(workflow||'')&&
+  const numeric=row?.model===tables.model;
+  ensure(spec.license_reviewed===true&&(['pod','serverless'].includes(mode)||numeric&&mode==='offline'&&stack==='cpu')&&ID.test(workflow||'')&&
     ['cpu','cu128','custom'].includes(stack)&&!SECRET.test(JSON.stringify(spec)));
   const safe=select(row,['model','version','license','seconds','engine','task','context_length','max_output','sha256','required_vram_mb']);
   for(const k of ['model','license','version','engine','task'])
@@ -33,8 +35,14 @@ function manifest(spec) {
     metadata:{context_length,max_output,hardware:{required_vram_mb}}};
   const binding={workflow,license_reviewed:spec.license_reviewed};
   if(stack==='custom')ensure(pinned.test(base||''));
-  else ensure(!base&&row.engine==='comfy');
-  if(row.engine==='comfy'){
+  else ensure(!base&&(row.engine==='comfy'||numeric));
+  if(numeric){
+    const devices=tables.deviceCount(row.version);
+    ensure(row.engine==='container'&&Object.hasOwn(tables.workflows,workflow)&&tables.workflows[workflow]===row.task&&
+      !Object.keys(options).length&&(stack==='cpu'?devices===0:stack==='cu128'&&devices>0)&&
+      (devices<=1||row.task==='training')&&row.seconds>=60&&row.seconds<=3600);
+    binding.devices=devices;
+  }else if(row.engine==='comfy'){
     const settings=select(options,['width','height','steps','cfg','denoise','frames','fps','shift','guidance','scale',
       'lora_strength','rank','learning_rate','duration','multiplier','assets','storage','volume_set']);
     const {storage,assets,volume_set,...numeric}=settings;
@@ -73,7 +81,7 @@ async function stage(cache,directory,name,checksum) {
   for await(const part of createReadStream(target))hash.update(part);
   ensure(hash.digest('hex')===checksum);
 }
-async function wheels(cache,out,stacks) {
+async function wheels(cache,out,stacks,filter=()=>true) {
   await fs.mkdir(out);
   for(const key of stacks) {
     const lines=(await fs.readFile(path.join(__dirname,key+'.lock'),'utf8')).trim().split('\n');
@@ -81,7 +89,7 @@ async function wheels(cache,out,stacks) {
       const [digest,url]=line.split(' ');
       const name=decodeURIComponent(new URL(url).pathname.split('/').pop());
       ensure(name.endsWith('.whl'));
-      await stage(cache,out,name,digest);
+      if(filter(name))await stage(cache,out,name,digest);
     }
   }
 }
@@ -90,6 +98,19 @@ async function pack(spec,cache,directory) {
   const result=manifest(spec);
   await fs.mkdir(directory,{mode:0o700});
   const to=name=>path.join(directory,name);
+  const numeric=spec.profile.model===tables.model;
+  const slimWheels=()=>wheels(cache,to('wheels'),['comfy',spec.stack],
+    name=>/^(?:torch|filelock|typing_extensions|setuptools|sympy|networkx|jinja2|fsspec|mpmath|markupsafe|numpy|triton|packaging|cuda_\w+|nvidia_\w+)-/.test(name));
+  if(numeric)await fs.copyFile(path.join(__dirname,'../tabular.py'),to('tabular.py'));
+  if(spec.mode==='offline'){
+    await slimWheels();
+    const docker=['FROM '+python,'WORKDIR /tmp',
+      'COPY --chmod=0444 tabular.py /opt/tabular.py',
+      'RUN --mount=type=bind,source=wheels,target=/wheels python -m pip --isolated install --no-index --no-deps --no-compile --no-cache-dir --disable-pip-version-check /wheels/*.whl && python -IB -c \'import torch; assert torch.__version__=="2.15.0+cpu"\'',
+      'ENV OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2 HOME=/tmp','USER 65534:65534','ENTRYPOINT ["python","-IB","/opt/tabular.py","0"]'];
+    await fs.writeFile(to('Dockerfile'),docker.join('\n')+'\n');
+    return {stack:spec.stack,mode:spec.mode,manifest:digest(result)};
+  }
   const runtime=await build({entryPoints:[path.join(__dirname,'runtime.cjs')],bundle:true,
     platform:'node',format:'cjs',target:'node22',external:['sharp'],outfile:to('gateway.cjs'),metafile:true});
   // Guard against inadvertently pulling in app clients or account stores.
@@ -112,7 +133,12 @@ async function pack(spec,cache,directory) {
     'COPY --chmod=0555 node_modules /opt/studio/node_modules',
     'COPY --chmod=0444 gateway.cjs manifest.json audio.py /opt/studio/'];
   const mounts=[],install=['node -e "require(\\"/opt/studio/node_modules/sharp\\")"'];
-  if(spec.stack!=='custom'){
+  if(numeric){
+    lines.push('COPY --chmod=0444 tabular.py /opt/studio/tabular.py');
+    await slimWheels();
+    mounts.push('--mount=type=bind,source=wheels,target=/wheels');
+    install.push('python -m pip --isolated install --no-index --no-deps --no-compile --no-cache-dir --disable-pip-version-check /wheels/*.whl');
+  }else if(spec.stack!=='custom'){
     await stage(cache,directory,'comfy.tar.gz','0ac4575f58f26ae2243329e38cc03bb96fbbbe27e3ad7c8e51a5ba2ead459aba');
     await wheels(cache,to('wheels'),['comfy',spec.stack]);
     mounts.push('--mount=type=bind,source=wheels,target=/wheels','--mount=type=bind,source=comfy.tar.gz,target=/comfy.tar.gz');
