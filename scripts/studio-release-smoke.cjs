@@ -68,7 +68,7 @@ async function verify({origin,expected,baseline=false,fetchImpl=fetch}){
     }
     result.assets[extension]={file,bytes:content.length,sha256};
   }
-  const protectedReads=['status','compute_overview','compute_models','compute_usage','model_discovery','gpu_quote',
+  const protectedReads=['status','compute_overview','compute_models','compute_usage','model_discovery','gpu_quote','hosted_quote',
     'workflow_catalog','knowledge_library','research_list','compute_worker'];
   for(const action of protectedReads){
     const res=await get('/api/customer-config?studio='+action);
