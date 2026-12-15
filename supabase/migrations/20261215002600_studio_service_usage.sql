@@ -1,7 +1,7 @@
 -- Legacy streaming Chat and natural speech have no Work step. Use the
 -- same owner lock, ledger and ceilings as Work, without storing a passage.
 alter table pure_admin.studio_usage
-  add column service text check(service in ('chat','voice')),
+  add column service text check(service in ('chat','voice','device')),
   add column service_request_id uuid,
   add column authorized_usd numeric(16,6) check(authorized_usd between 0 and 1000000),
   add column counters jsonb check(jsonb_typeof(counters)='object' and octet_length(counters::text)<=512),

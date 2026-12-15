@@ -86,7 +86,12 @@ begin
       -- OpenAI's adapter derives an upper bound from tokens and published
       -- rates. Only the Venice adapter can return a provider dollar cost.
       when new.kind='model' and new.name like 'openai/%' then 'estimate'
-      when new.result->>'billing_source'='provider' or
+      -- Only Studio's own Venice image adapter issues this receipt. An
+      -- arbitrary tool cannot promote its quote to a reported charge.
+      when new.kind='tool' and new.name in ('generate_image','generate_image_paid')
+        and new.result#>>'{receipt,provider}'='venice' and new.result#>>'{receipt,cost_source}'='provider'
+        and new.result->'cost_usd'=to_jsonb(new.actual_usd) then 'provider'
+      when (new.kind='tool' and new.name in ('compute_run','compute_run_paid') and new.result->>'billing_source'='provider') or
         (new.kind='model' and jsonb_typeof(new.result#>'{usage,cost}')='number') then 'provider'
       else 'estimate' end;
     update pure_admin.studio_usage set booked_usd=new.actual_usd,finished_at=new.finished_at,basis=basis_name
