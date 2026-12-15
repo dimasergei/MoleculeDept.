@@ -26,7 +26,7 @@ function inventory(){
     // The public release covers local wheel variants such as +cpu and +cu129.
     add(component,{package:{name:pkg.toLowerCase().replace(/[._]+/g,'-'),ecosystem:'PyPI'},version:release.split('+')[0]});
   }
-  for(const component of ['media','vision','voice'])
+  for(const component of ['media','vision','voice','sound'])
     for(const [name,url,hash] of JSON.parse(read(component+'/pins.json')))file(component,name,url,hash);
   for(const component of ['comfy','cpu','cu129','queue','gguf-cpu','gguf-cu128']){
     for(const row of read('gateway/'+component+'.lock').trim().split('\n')){
