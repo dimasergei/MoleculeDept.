@@ -33,38 +33,7 @@ async function discover(value,{fetchImpl=fetch,signal=AbortSignal.timeout(15000)
     ({model:id,sha256,bytes,quantization:attribute(quantization),status:'installed'}));
 }
 
-async function exercise(engine,p,binding,signal){
-  const run=async(text,input)=>{
-    const answer=await engine.run({profile:p,binding,signal:AbortSignal.any([signal,AbortSignal.timeout(p.seconds*1000)]),
-      report:async()=>{},args:{text},input,
-      route:{input:input?{mime:'image/png'}:null}});
-    check(answer.state==='completed');
-    return answer;
-  };
-  // Ignore generated prose, never evaluate it or include it in the config.
-  if(p.task==='embeddings'){
-    const vectors=[];
-    for(const text of ['A large blue ocean.','Coffee beans.']){
-      const {artifact}=await run(text);
-      vectors.push(JSON.parse(artifact.data.toString('utf8')).vector);
-    }
-    check(vectors[0].length===vectors[1].length&&vectors[0].some((v,i)=>v!==vectors[1][i]));
-    return {dimensions:vectors[0].length};
-  }
-  if(p.task==='vision'){
-    for(const color of ['red','blue']){
-      const image=await require('studio-sharp')({create:{width:256,height:256,channels:3,background:color}}).png().toBuffer();
-      const result=await run('What color is this square? Respond with only the color name.',image);
-      check(result.text.trim().toLowerCase().replace(/[.!]$/,'')===color);
-    }
-    return {colors:2};
-  }
-  const coding=p.task==='coding';
-  const result=await run(coding?'What does this Python statement print? print(sum(i*i for i in range(4))) Respond with only the number.':
-    'What is six multiplied by seven? Respond with only the number.');
-  check(result.text.trim().replace(/[.!]$/,'')===(coding?'14':'42'));
-  return {answer_checked:true};
-}
+const {exercise}=require('./model-check.cjs');
 
 async function prepare(review,{fetchImpl=fetch,signal=AbortSignal.timeout(600000)}={}){
   fields(review,['origin','worker','server','profiles','storage_origin']);

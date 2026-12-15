@@ -89,6 +89,12 @@ function configure(config) {
     seen.add(id);
     require('../lib/studio-compute/tables').profile(projected);
     const verified=profile(projected);
+    if(engine==='compatible'&&!require('../lib/studio-compute/gguf').known(verified.workflow)){
+      const binding=config.bindings[id];
+      if(binding.verified_task!==verified.task||binding.self_hosted!==true||binding.no_provider_charge!==true||
+        binding.license_reviewed!==true||binding.test_sha256!==require('./studio-worker/self-hosted.cjs').proof(
+          verified,binding,binding.observed))throw Error('Re-check the approved inference server and compatibility test.');
+    }
     if(engine==='comfy'&&config.bindings[id].isolated!==undefined)
       require('./studio-worker/local-comfy.cjs').check(verified,config.bindings[id],config.model_directory);
     if(engine==='compatible'&&require('../lib/studio-compute/gguf').known(verified.workflow))

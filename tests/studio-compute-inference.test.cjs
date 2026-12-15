@@ -46,20 +46,28 @@ test('Ollama rechecks the digest and modality at execution and refuses cloud ali
 });
 
 test('compatible server uses only the reviewed endpoint, secret alias and exact model',async()=>{
-  const b={...settings.bindings.test,origin:'https://inference.example',key_env:'STUDIO_INFERENCE_TEST',
-    verified_task:'text-generation',test_sha256:sha256};
-  const config=configure({...settings,profiles:[{...settings.profiles[0],engine:'compatible',location:'private'}],bindings:{test:b}});
-  assert.doesNotMatch(JSON.stringify(config.profiles),/inference.example|key_env|STUDIO_INFERENCE/);
-  const p=profile(config.profiles[0]);
-  let model='other';
-  const engine=inference({env:{STUDIO_INFERENCE_TEST:'test-only-key'},fetchImpl:async (url,init)=>{
+  const {discover,prepare}=require('../scripts/studio-worker/compatible.cjs');
+  const connection={...settings.bindings.test,origin:'https://inference.example',key_env:'STUDIO_INFERENCE_TEST',
+    key_sha256:require('../lib/studio-compute/protocol').hash('test-only-key'),owner_authorized:true,upstream_disabled:true};
+  delete connection.license_reviewed;
+  let model='test:latest',message='42';
+  const deps={env:{STUDIO_INFERENCE_TEST:'test-only-key'},fetchImpl:async (url,init)=>{
     assert.equal(init.headers.Authorization,'Bearer test-only-key');
     assert.equal(init.redirect,'error');
     if (url==='https://inference.example/v1/models') return Response.json({data:[{id:'test:latest'}]});
     assert.equal(url,'https://inference.example/v1/chat/completions');
     assert.doesNotMatch(init.body,/test-only-key/);
-    return Response.json({model,choices:[{message:{content:'yes'}}]});
-  }});
+    return Response.json({model,choices:[{message:{content:message,role:'assistant'},finish_reason:'stop'}]});
+  }};
+  const [entry]=await discover(connection,deps);
+  const config=configure(await prepare({connection,worker:'private',server:settings.server,profiles:[{...entry,
+    id:'test',task:'text-generation',version:'v1',license:'Apache-2.0',license_reviewed:true,seconds:60,
+    context_length:2048,max_output:64}]},deps));
+  const p=profile(config.profiles[0]),b=config.bindings.test;
+  assert.doesNotMatch(JSON.stringify(config.profiles),/inference.example|key_env|STUDIO_INFERENCE/);
+  assert.doesNotMatch(JSON.stringify(config),/test-only-key/);
+  const engine=inference(deps);
+  model='other';message='yes';
   const run=()=>engine.run({profile:p,binding:b,signal,report:async()=>{},args:{text:'test'}});
   await assert.rejects(run(),{workerCode:'MODEL_CHANGED'});
   model='test:latest';
