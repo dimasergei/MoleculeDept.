@@ -41,7 +41,7 @@ async function review(browser,width,creative=false) {
       return {state:'completed',text:'The verified answer is 42.'};
     }}}
   }});
-  for(const action of ['model_plan','model_stage','model_change','capability_inspect','capability_search'])f.routes.add(action);
+  for(const action of ['model_discovery','model_plan','model_stage','model_change','capability_inspect','capability_search'])f.routes.add(action);
   const item={private:false,gated:false,sha:revision,id:repository,tags:['license:apache-2.0'],
     siblings:[{rfilename:file,size,lfs:{size,sha256}},...(creative?[{rfilename:'unapproved.safetensors',
       size,lfs:{size,sha256}}]:[])]};
@@ -49,6 +49,12 @@ async function review(browser,width,creative=false) {
     assert.equal(init.credentials,'omit');assert(!new Headers(init.headers).has('authorization'));
     const u=new URL(url);
     assert.equal(u.origin,'https://huggingface.co');
+    if(u.pathname==='/api/models'&&u.searchParams.has('pipeline_tag')){
+      const task=creative?'text-to-image':'text-generation';
+      assert.equal(u.searchParams.get('pipeline_tag'),task);
+      assert.equal(u.searchParams.has('search'),false);
+      return Response.json([{...item,pipeline_tag:task}]);
+    }
     if(u.pathname==='/api/models'&&u.searchParams.get('search')===search)return Response.json([item]);
     if(u.pathname==='/api/models/'+repository+'/revision/'+revision)return Response.json(item);
     assert.equal(u.pathname,'/'+repository+'/raw/'+revision+'/README.md');
@@ -105,10 +111,19 @@ async function review(browser,width,creative=false) {
   try {
     await page.goto(host.origin+'/admin-studio.html');
     await openLibrary();
-    await button('Find a public model').click();
-    assert.equal(await dialog.getByLabel('Where to search').inputValue(),'huggingface');
-    await dialog.getByLabel('Public search term').fill(search);
-    await button('Search catalogues').click();
+    if(width===390){
+      await summary('Search model registry').click();
+      await summary('Check more sources').click();
+      await dialog.getByLabel('Public task',{exact:true}).selectOption(creative?'text-to-image':'text-generation');
+      await button('Check Hugging Face').click();
+      await dialog.getByText(/1 public candidates?/).waitFor();
+      await check('catalogue');
+    }else{
+      await button('Find a public model').click();
+      assert.equal(await dialog.getByLabel('Where to search').inputValue(),'huggingface');
+      await dialog.getByLabel('Public search term').fill(search);
+      await button('Search catalogues').click();
+    }
     await summary(repository).click();
     await button('Check compatibility').click();
     if(creative){
@@ -147,8 +162,26 @@ async function review(browser,width,creative=false) {
     await button('Enable model').click();
     await check('enable');
     await button('Confirm activation').click();
-    await summary('Ready to use').click();
-    await button('Select in Work').click();
+    if(width===390){
+      const section=dialog.locator('.st-registry');
+      await summary('Ready to use').waitFor();
+      const models=summary('Models and workers');
+      await models.evaluate(el=>el.scrollIntoView({block:'center'}));
+      if(!await models.evaluate(el=>el.parentElement.open))await models.click();
+      const heading=section.locator('summary').first();
+      await heading.evaluate(el=>el.scrollIntoView({block:'center'}));
+      await heading.click();
+      await section.getByLabel('Model source').selectOption('library');
+      await section.getByLabel('Show models').selectOption('installed');
+      await section.locator('summary').filter({hasText:repository}).click();
+      await check('version');
+      await button('Review version').click();
+      await button('Select in Work').waitFor();
+      await button('Choose worker').click();
+    }else{
+      await summary('Ready to use').click();
+      await button('Select in Work').click();
+    }
     await dialog.getByLabel('Task',{exact:true}).fill(question);
     await button('Review in Work').click();
     await approveJob(2);

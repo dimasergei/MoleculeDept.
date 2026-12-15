@@ -85,9 +85,18 @@
     }
     panel.append(button('Find a public model','st-button',()=>ctx.discoverCapability?.({source:'huggingface',query:''})),
       text('Choose an approved public GGUF or Safetensors file. Review downloads in Work. You can enable a model after the worker tests it.'));
+    const versions=new Map();
+    ctx.reviewVersion=id=>{
+      const card=versions.get(id);
+      if(!card?.isConnected)return;
+      panel.parentElement.open=card.open=true;
+      card.querySelector('summary')?.focus();
+      card.scrollIntoView?.({block:'start'});
+    };
     for(const v of library.versions){
       const {plan}=v,first=plan.files[0];
       const card=node('details','st-package');
+      versions.set(v.id,card);
       const status=!v.configured?'Policy unavailable':!v.synced?'Waiting for the worker':v.run?'Ready to use':
         v.verified?'Verified · '+v.state:v.installed?'Installed · check pending or failed':v.install?'Ready to install':'Check worker and limits';
       card.append(node('summary',null,line(first.repository,status)),

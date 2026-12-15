@@ -407,10 +407,10 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'compute_usage', 'compute_advice', 'workflow_catalog', 'workflow_preview', 'workflow_open', 'model_plan', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'compute_models', 'compute_usage', 'compute_advice', 'workflow_catalog', 'workflow_preview', 'workflow_open', 'model_plan', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
-    const timeout = operation === 'local_work' ? 125000 : operation === 'research_refresh' ? 65000 : ['status', 'models', 'compute_advice', 'model_plan'].includes(operation) ? 35000 : 20000;
+    const timeout = operation === 'local_work' ? 125000 : operation === 'research_refresh' ? 65000 : ['status', 'models', 'compute_models', 'compute_advice', 'model_plan'].includes(operation) ? 35000 : 20000;
     const expired = Object.assign(new Error('Studio did not respond in time. Check the connection and try again.'), { code: 'REQUEST_TIMEOUT', retryable: true });
     let timer = null, timedOut = false;
     const abort = () => controller.abort();
@@ -1682,7 +1682,19 @@
     const canRun=()=>enhanced() && allowed() && !locked() && !localSelection && !files?.busy() && workspace?.canRun()!==false;
     dialogCleanup=window.PureStudioModules.infrastructure({
       content,node,button,api,back,canRun,adapter,openLibrary,compare,workflowJob,privacy:workerScope(state.routing.model_id),draft:localSelection?'':$('input').value,files:localSelection?[]:files?.selected()||[],
-      discover:()=>discoveryDialog(reopen),gpu:()=>computeDialog(reopen),
+      discover:()=>discoveryDialog(reopen),gpu:()=>computeDialog(reopen),discoveryTasks,
+      pickModel:id=>{
+        const local=isLocalModelId(id);
+        routingDialog(modelCategory(id),local?id.slice(6):id);
+        if(!local)void loadModels(true);
+      },
+      localBuild:id=>localDialog(window.PureStudioLocalModels,reopen,{modelId:id}),
+      localInventory:async()=>{
+        const phone=window.PureStudioLocal?.isPhone?.()===true;
+        const service=phone?localSelection?.service:window.PureStudioOllama;
+        if(!service?.installed)throw Error('Connect a local model service.');
+        return installedModels(service,phone);
+      },
       projectId:state.thread.project_id||state.projectId||null,threadId:state.thread.id||null,
       knowledge:()=>workspacePanel('memory',$('workspace-open')),
       connections:()=>workspacePanel('connections',$('workspace-open')),
@@ -1743,15 +1755,17 @@
       button('GPU', 'st-text-button', () => computeDialog(back))];
   }
 
+  const discoveryTasks={
+    'text-generation':'Text generation', 'text-to-image':'Image generation', 'image-to-image':'Image editing',
+    'text-to-video':'Video generation', 'image-to-video':'Image to video', 'text-to-speech':'Speech synthesis',
+    'automatic-speech-recognition':'Transcription', 'text-to-audio':'Sound generation',
+    'audio-classification':'Audio classification', 'feature-extraction':'Embeddings', 'image-classification':'Image classification'
+  };
+
   function discoveryDialog(back) {
     const content = openDialog('Discover models', $('model-open'));
     const label = node('label','st-field','Capability'), task = node('select');
-    for (const [id,title] of Object.entries({
-      'text-generation':'Text generation', 'text-to-image':'Image generation', 'image-to-image':'Image editing',
-      'text-to-video':'Video generation', 'image-to-video':'Image to video', 'text-to-speech':'Speech synthesis',
-      'automatic-speech-recognition':'Transcription', 'text-to-audio':'Sound generation',
-      'audio-classification':'Audio classification', 'feature-extraction':'Embeddings', 'image-classification':'Image classification'
-    })) {
+    for (const [id,title] of Object.entries(discoveryTasks)) {
       const option = node('option',null,title); option.value = id; task.append(option);
     }
     label.append(task);
@@ -1817,6 +1831,11 @@
     };
   }
 
+  async function installedModels(service,phone) {
+    const rows=await (!phone&&window.PureStudioLocal?.installed?window.PureStudioLocal.installed():service.installed());
+    return rows.map(row=>window.PureStudioLocal?.asInstalledModel?.(row)).filter(Boolean);
+  }
+
   function routingDialog(categoryId = 'all', query = '', freeType = 'all') {
     const content = openDialog('Models', $('model-open'));
     const pickerEpoch = state.epoch, pickerModal = state.modal;
@@ -1827,9 +1846,9 @@
       if (!localService?.installed || localChecking) return;
       localChecking = true; localError = ''; results();
       try {
-        const installed = await (!phone && window.PureStudioLocal?.installed ? window.PureStudioLocal.installed() : localService.installed());
+        const installed = await installedModels(localService,phone);
         if (!alive(pickerEpoch) || state.modal !== pickerModal) return;
-        localRows = installed.map(row => window.PureStudioLocal?.asInstalledModel?.(row)).filter(Boolean);
+        localRows = installed;
       } catch { localError = 'Connect Ollama to show installed models.'; }
       finally { localChecking = false; if (alive(pickerEpoch) && state.modal === pickerModal) results(); }
     }

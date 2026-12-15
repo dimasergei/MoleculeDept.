@@ -1315,3 +1315,16 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
 .st-body .st-table-grid th { font-weight:600; position:sticky; top:0; background:var(--st-soft); white-space:nowrap; }
 .st-body .st-table-grid tbody tr:last-child td { border-bottom:0; }
 .st-body .st-table-pager .st-text-button { height:38px; padding:4px 7px; font-size:13px; }
+
+.st-registry .st-package > summary small {
+  display:block; font-size:13px; font-weight:400; line-height:1.45;
+  margin:5px 0 0 16px; color:var(--st-muted);
+}
+.st-registry .st-package > summary { line-height:1.4; }
+.st-registry .st-registry-version { margin-top:10px; }
+.st-registry .st-registry-version > summary { font-size:13px; font-weight:500; padding:11px 0; }
+.st-registry .st-registry-version p { font-family:ui-monospace,monospace; font-size:12px; }
+@media (min-width:540px) {
+  .st-registry > .st-field:has(select) { display:inline-grid; width:calc(50% - 8px); vertical-align:top; }
+  .st-registry > .st-field:has(select) + .st-field { margin-left:16px; }
+}

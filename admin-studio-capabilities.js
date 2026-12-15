@@ -173,6 +173,9 @@
       return {card,inspect};
     }
 
+    ctx.publicModel=(model,destination)=>candidate({source:'huggingface',id:model.id,link:model.source,
+      license:model.license,revision:model.version,description:line('Public candidate',...model.tasks)},destination);
+
     function search(suggestion) {
       const form=node('form'),results=node('div');
       space.replaceChildren(form,results);

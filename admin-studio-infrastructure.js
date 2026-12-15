@@ -222,9 +222,12 @@
       const runners=ready.filter(p=>p.engine!=='extension');
       if(runners.length||modules.routes)launch(runners);
       if(runners.some(p=>p.specialists?.length))modules.specialists?.(ctx,section('team','Specialist workflows'),runners,{text,line});
-      const models=section('models','Models and workers · '+ready.length+' ready',!ready.length&&!ctx.compare);
+      const models=section('models','Models and workers · '+runners.filter(p=>p.engine!=='cache').length+' ready',!ready.length&&!ctx.compare);
       if(!profiles.length&&!data.library) models.append(text(data.invalid?'Worker configuration could not be validated.':'No workers configured. An operator can connect the signed Studio worker using a reviewed profile.'));
       for(const w of workers) models.append(row(w.id,line(w.online?'Online':'Offline','Last seen '+when(w.seen_at))));
+      modules.modelRegistry?.(ctx,models,data,{line,text,when,size,usd,clean});
+      const details=node('details');
+      details.append(node('summary',null,'Worker profiles'));
       for(const p of profiles.filter(r=>!r.acquisition)) {
         const model=p.model;
         const item=row(model.name,line(p.engine,p.task,p.location,clean(p.state)));
@@ -242,8 +245,9 @@
           for(const f of p.weights.files)bundle.append(row(f.slot+' · '+f.file,line(f.repository,f.revision,f.license,size(f.size),f.sha256)));
           item.append(bundle);
         }
-        models.append(item);
+        details.append(item);
       }
+      if(details.childElementCount>1)models.append(details);
       models.append(button('Discover models','st-text-button',ctx.discover));
       ctx.proposeModel=null;
       if(data.library&&modules.modelLibrary) {
