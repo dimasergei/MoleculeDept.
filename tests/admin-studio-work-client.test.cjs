@@ -7,7 +7,7 @@ const html = fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8'), tick
 const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
 const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
 const models = [{ id: 'test/free', name: 'Free model', free_eligible: true, cost_kind: 'free', pricing: { prompt: '0', completion: '0' }, context_length: 128000, supported_parameters: ['tools'] }, { id: 'test/paid', name: 'Paid model', free_eligible: false, cost_kind: 'paid', pricing: { prompt: '0.000001', completion: '0.000002' }, context_length: 128000, supported_parameters: ['tools'] }];
-const { fixture, defaultModels } = require('./helpers/admin-studio-work-fixture.cjs');
+const { fixture, defaultModels, voiceCapability, approveConversation } = require('./helpers/admin-studio-work-fixture.cjs');
 const chatRouting = { mode: 'fixed_paid', model_id: 'openai/gpt-6.2-astra', allow_paid: true };
 const workRouting = { mode: 'fixed_paid', model_id: 'deepseek-v4-1-flash-uncensored', allow_paid: true };
 const { modelCatalog } = require('./helpers/studio-model-catalog-fixture.cjs');
@@ -21,6 +21,7 @@ async function harness(t, api = fixture(), speech = false) {
   api.recognitions = []; api.spoken = []; api.speechCancelled = 0;
   api.previewUrls = []; api.revokedUrls = []; window.URL.createObjectURL = value => { api.previewUrls.push(value); return 'blob:fixture-image-' + api.previewUrls.length; }; window.URL.revokeObjectURL = value => api.revokedUrls.push(value);
   if (speech) {
+    api.voice = voiceCapability;
     window.SpeechRecognition = class { constructor() { api.recognitions.push(this); } start() { this.started = true; this.onstart?.(); } stop() { this.onend?.(); } abort() { this.aborted = true; } };
     window.Audio = class { constructor() { this.paused = true; } play() { this.paused = false; if (this.src?.startsWith('blob:')) api.spoken.push(this); this.onplaying?.(); return Promise.resolve(); } pause() { if (!this.paused) api.speechCancelled++; this.paused = true; } load() {} removeAttribute(name) { delete this[name]; } };
     if (speech === 'native') {
@@ -789,7 +790,7 @@ test('Free catalogue keeps a private prompt staged on Retry, branches safely and
   };
   const h = await harness(t, api, true); await h.send('Original private prompt.');
   h.$('voice-open').click(); const readback = h.$('dialog-content').querySelector('input[type=checkbox]');
-  readback.checked = true; readback.dispatchEvent(new h.window.Event('change')); h.$('dialog-close').click();
+  readback.checked = true; readback.dispatchEvent(new h.window.Event('change')); h.click('Approve voice'); h.$('dialog-close').click();
   h.openModels(); catalogOption(h, model).click(); h.click('Use free model'); await settle();
   assert.equal(h.$('voice-conversation').hidden, true);
   h.doc.querySelector('.st-message-retry').click(); await settle();
@@ -938,14 +939,14 @@ test('a late Venice catalogue updates an open picker without approving credit us
 });
 test('voice cannot start inference when the requested model is unavailable', async t => {
   const api = fixture(); api.models = [models[1]]; const h = await harness(t, api, true);
-  h.$('voice-conversation').click(); await settle();
+  approveConversation(h.doc, h.api); await settle();
   assert.ok(h.$('voice-session').querySelector('.st-voice-orb[aria-label="Resume voice"]'), 'the orb itself can resume a recoverable pause');
   assert.equal(h.$('voice-conversation').getAttribute('aria-label'), 'End voice conversation');
   assert.match(h.$('notice').textContent, /GPT-6.2 Astra is unavailable/);
   assert.equal(api.recognitions.length, 0); assert.equal(calls(api, 'run_start').length, 0); assert.equal(calls(api, 'thread_save').length, 0);
 });
 test('voice stays active through model controls and other panels until X or a conversation change', async t => {
-  const h = await harness(t, fixture(), true); h.$('voice-conversation').click(); await settle();
+  const h = await harness(t, fixture(), true); approveConversation(h.doc, h.api); await settle();
   assert.equal(h.$('voice-session').hidden, false); assert.equal(h.$('dialog').open, false); assert.equal(h.$('app').inert, false);
   assert.equal(h.$('voice-session').querySelector('.st-voice-orb').dataset.state, 'listening');
   const capture = h.api.recognitions[0]; assert.ok(capture.started); assert.equal(calls(h.api, 'run_start').length, 0);
@@ -960,7 +961,7 @@ test('voice stays active through model controls and other panels until X or a co
   h.doc.querySelector('[data-mode=work]').click(); listening();
   assert.equal(calls(h.api, 'run_start').length, 0, 'opening controls does not submit a voice turn');
   h.$('voice-conversation').click(); assert.equal(capture.aborted, true); assert.equal(h.$('voice-session').hidden, true);
-  h.$('voice-conversation').click(); await settle(); const nextCapture = h.api.recognitions.at(-1); assert.notEqual(nextCapture, capture);
+  approveConversation(h.doc, h.api); await settle(); const nextCapture = h.api.recognitions.at(-1); assert.notEqual(nextCapture, capture);
   h.$('new-top').click(); await settle(); assert.equal(nextCapture.aborted, true); assert.equal(h.$('voice-session').hidden, true, 'new conversations retain the voice boundary');
 });
 test('project and scoped memory forms persist records and supply the project identity to Work', async t => {
@@ -1032,7 +1033,7 @@ test('logout aborts an upload and late completion cannot restore private file ch
 });
 test('browser speech capture is editable before sending and readback stops on logout', async t => {
   const h = await harness(t, fixture(), true); h.$('voice-open').click(); h.click('Start listening'); const recognition = h.api.recognitions[0]; assert.equal(recognition.started, true); const result = [{ transcript: 'Compare the supplier quotes.' }]; result.isFinal = true; recognition.onresult({ resultIndex: 0, results: [result] }); h.click('Use transcript'); assert.equal(h.$('input').value, 'Compare the supplier quotes.'); assert.equal(calls(h.api, 'run_start').length, 0); assert.equal(recognition.aborted, true);
-  h.$('voice-open').click(); const readback = h.$('dialog-content').querySelector('input[type=checkbox]'); readback.checked = true; readback.dispatchEvent(new h.window.Event('change')); h.$('dialog-close').click(); await h.send('Speak this answer.'); assert.equal(h.api.spoken.length, 1); await h.window.PureAdminAuth.logout(); assert.ok(h.api.speechCancelled > 0);
+  h.$('voice-open').click(); const readback = h.$('dialog-content').querySelector('input[type=checkbox]'); readback.checked = true; readback.dispatchEvent(new h.window.Event('change')); h.click('Approve voice'); h.$('dialog-close').click(); await h.send('Speak this answer.'); assert.equal(h.api.spoken.length, 1); await h.window.PureAdminAuth.logout(); assert.ok(h.api.speechCancelled > 0);
 });
 test('MCP setup probes real endpoints, hides tokens, and pairing never invents an online device', async t => {
   const h = await harness(t); await h.panel('Plugins'); h.click('Add MCP connection'); let form = h.$('dialog-content').querySelector('form'); form.elements.name.value = 'Research'; form.elements.endpoint.value = 'https://tools.example.test/mcp'; form.elements.auth_type.value = 'bearer'; form.elements.auth_type.dispatchEvent(new h.window.Event('change')); form.elements.bearer_token.value = 'fixture-secret-token'; form.elements.cost_kind.value = 'free'; submit(h, form); assert.equal(form.elements.bearer_token.value, ''); await settle(); assert.equal(calls(h.api, 'connection_save')[0].body.bearer_token, 'fixture-secret-token'); assert.doesNotMatch(h.$('dialog-content').textContent, /fixture-secret-token/);
@@ -1533,7 +1534,7 @@ for (const inputMode of ['typed', 'voice']) test(inputMode + ' steering preserve
   };
   const h = await harness(t, api, inputMode === 'voice' ? 'native' : false); h.doc.querySelector('[data-mode=work]').click();
   const initial = 'Compare supplier delivery dates.', followup = 'Keep that comparison and add domestic shipping.';
-  if (inputMode === 'voice') { h.$('voice-conversation').click(); api.spokenTurn(1, initial); await settle(); }
+  if (inputMode === 'voice') { approveConversation(h.doc, h.api); api.spokenTurn(1, initial); await settle(); }
   else await h.send(initial);
   const run = api.runs[0], thread = api.threads[0]; api.delta(run, 'The first supplier ships on Monday.'); await paintActivity();
   if (inputMode === 'voice') { api.spokenTurn(2, followup); await settle(); }
@@ -1625,7 +1626,7 @@ for (const mode of ['typed', 'voice']) test('unconfirmed ' + mode + ' steering s
     return new Response(JSON.stringify({ error: 'The instruction receipt failed.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
   };
   const h = await harness(t, api, mode === 'voice' ? 'native' : false); h.doc.querySelector('[data-mode=work]').click();
-  if (mode === 'voice') { h.$('voice-conversation').click(); api.spokenTurn(1, 'Review the supplier dates.'); await settle(); }
+  if (mode === 'voice') { approveConversation(h.doc, h.api); api.spokenTurn(1, 'Review the supplier dates.'); await settle(); }
   else await h.send('Review the supplier dates.');
   const run = api.runs[0], text = 'Also include the warehouse cutoff time.';
   if (mode === 'voice') { api.spokenTurn(2, text); await settle(); }
@@ -1839,7 +1840,7 @@ test('public commentary uses the normal safe markdown renderer and reasoning-onl
 test('voice uses one centered orb and the primary X remains available while a task runs', async t => {
   const api = fixture(); api.mode = 'hold';
   const h = await harness(t, api, true);
-  h.$('voice-conversation').click(); await settle();
+  approveConversation(h.doc, h.api); await settle();
   assert.equal(h.$('composer').dataset.primaryAction, 'voice-end');
   assert.equal(h.$('voice-conversation').getAttribute('aria-label'), 'End voice conversation');
   assert.deepEqual(['voice-open','voice-stop','send','stop'].filter(name => !h.$(name).hidden), []);
@@ -1858,7 +1859,7 @@ test('voice uses one centered orb and the primary X remains available while a ta
 });
 
 test('continuous voice paints interim user text in chat then the matching spoken assistant reply', async t => {
-  const api = fixture(), h = await harness(t, api, 'native'); h.$('voice-conversation').click();
+  const api = fixture(), h = await harness(t, api, 'native'); approveConversation(h.doc, h.api);
   api.nativeEvent('speechstart'); api.nativeEvent('result', { utterance: 1, text: '<img src=x onerror=alert(1)> Compare the orders', final: false });
   const live = h.$('messages').querySelector('.st-message.is-user.st-voice-transcript');
   assert.ok(live); assert.match(live.textContent, /Compare the orders/); assert.equal(live.querySelector('img'), null);
@@ -1879,7 +1880,7 @@ test('each new spoken turn reveals its live bubble and later partials respect sc
   timeline.getBoundingClientRect = () => ({ top: 0, bottom: 400, height: 400 });
   const bounds = h.window.HTMLElement.prototype.getBoundingClientRect;
   h.window.HTMLElement.prototype.getBoundingClientRect = function () { return this.classList.contains('st-voice-transcript') ? { top: 1500 - top, bottom: 1540 + this.textContent.length - top } : bounds.call(this); };
-  h.$('voice-conversation').click();
+  approveConversation(h.doc, h.api);
   api.nativeEvent('result', { utterance: 1, text: 'Compare the dates', final: false });
   const live = () => h.$('messages').querySelector('.st-voice-transcript');
   assert.equal(live().getBoundingClientRect().bottom, 400, 'The first partial reveals the bubble, even from older history.');
@@ -1902,7 +1903,7 @@ test('continuous voice steers the existing Work task and keeps tool approval exp
     const body = JSON.parse(options.body); api.calls.push({ action: 'run_steer', body });
     return new Response(JSON.stringify({ applied: true, run: clone(api.runs[0]) }), { headers: { 'content-type': 'application/json' } });
   };
-  const h = await harness(t, api, 'native'); h.doc.querySelector('[data-mode=work]').click(); h.$('voice-conversation').click();
+  const h = await harness(t, api, 'native'); h.doc.querySelector('[data-mode=work]').click(); approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'Compare the fulfillment options.'); await settle();
   const run = api.runs[0]; assert.ok(run); assert.equal(run.mode, 'work');
   api.nativeEvent('speechstart'); api.nativeEvent('result', { utterance: 2, text: 'Only include domestic options.', final: false });
@@ -1916,7 +1917,7 @@ test('continuous voice steers the existing Work task and keeps tool approval exp
 });
 
 test('a second voice question cancels and reconciles active Chat before submitting its replacement', async t => {
-  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api, 'native'); h.$('voice-conversation').click();
+  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api, 'native'); approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'Explain the first option.'); await settle(); const first = api.runs[0];
   api.mode = 'complete'; api.nativeEvent('speechstart'); api.spokenTurn(2, 'Actually, explain the second option.');
   await new Promise(resolve => setTimeout(resolve, 160)); await settle();
@@ -1935,7 +1936,7 @@ for (const resumeBeforeRelease of [false, true]) test('paused voice invalidates 
     if (calls(api, 'run_steer').length === 1) return new Promise(resolve => { releaseSteer = () => resolve(new Response(JSON.stringify({ applied:true }), { headers:{ 'content-type':'application/json' } })); });
     return new Response(JSON.stringify({ applied:true }), { headers:{ 'content-type':'application/json' } });
   };
-  const h = await harness(t, api, 'native'); h.doc.querySelector('[data-mode=work]').click(); h.$('voice-conversation').click();
+  const h = await harness(t, api, 'native'); h.doc.querySelector('[data-mode=work]').click(); approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'Review the orders.'); await settle();
   api.spokenTurn(2, 'Only domestic orders.'); await settle(); assert.ok(releaseSteer);
   api.spokenTurn(3, 'Send the selected reports.'); await settle(); assert.equal(calls(api,'run_steer').length,1);
@@ -1958,7 +1959,7 @@ test('new spoken turn awaits production-shaped terminal thread reconciliation be
     if(holdThread&&new URL(input,'https://getpurelabs.com').searchParams.get('studio')==='thread') return new Promise(resolve=>{releaseThread=()=>resolve(response);});
     return response;
   };
-  const h=await harness(t,api,'native'); h.$('voice-conversation').click();
+  const h=await harness(t,api,'native'); approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'Explain the first option.'); await settle();
   const run=api.runs[0], emit=run.emit;
   run.emit=event=>{const copy=clone(event);if(copy.type==='run_completed')delete copy.payload.thread;emit(copy);};
@@ -1974,14 +1975,14 @@ test('new spoken turn awaits production-shaped terminal thread reconciliation be
 
 test('opening voice dismisses the composer keyboard once while ordinary listening does not steal later focus', async t => {
   const h=await harness(t,fixture(),'native'), input=h.$('input'); input.focus(); assert.equal(h.doc.activeElement,input);
-  h.$('voice-conversation').click(); assert.notEqual(h.doc.activeElement,input); assert.equal(h.api.nativeCommands.filter(item=>item.type==='start').length,1);
+  approveConversation(h.doc, h.api); assert.notEqual(h.doc.activeElement,input); assert.equal(h.api.nativeCommands.filter(item=>item.type==='start').length,1);
   input.focus(); h.api.nativeEvent('level',{level:.5}); assert.equal(h.doc.activeElement,input);
 });
 
 test('pause during voice Work preparation prevents both a late thread save and task submission', async t => {
   const api=fixture(), fetch=api.fetch; let holdSettings=false, releaseSettings;
   api.fetch=async(input,options={})=>{const response=await fetch(input,options);if(holdSettings&&new URL(input,'https://getpurelabs.com').searchParams.get('studio')==='settings')return new Promise(resolve=>{releaseSettings=()=>resolve(response);});return response;};
-  const h=await harness(t,api,'native'); h.doc.querySelector('[data-mode=work]').click(); holdSettings=true; h.$('voice-conversation').click();
+  const h=await harness(t,api,'native'); h.doc.querySelector('[data-mode=work]').click(); holdSettings=true; approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'A task that is still preparing.'); await settle(); assert.ok(releaseSettings);
   api.nativeEvent('error',{error:'interrupted'}); h.$('voice-session').querySelector('.st-voice-orb').click(); releaseSettings(); await settle();
   assert.equal(calls(api,'thread_save').length,0); assert.equal(calls(api,'run_start').length,0); assert.equal(api.threads.length,0);

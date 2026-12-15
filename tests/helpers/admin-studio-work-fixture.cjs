@@ -23,8 +23,16 @@ function fixture() {
     if (!action) { if (body?.action === 'logout') api.session = { authenticated: false }; return json(api.session); }
     if (!api.session.authenticated || api.session.role !== 'ADMIN' || api.session.impersonating) return new Response('{"error":"ADMIN required"}', { status: 403 });
     if (body) assert.equal(new Headers(options.headers).get('x-pure-admin-csrf'), 'fixture');
-    if (action === 'status') return json({ configured: api.configured, connected: api.configured, provider: { id: 'venice', name: 'Venice AI' }, providers: api.providers, capabilities: { agent: { state: api.configured ? 'ready' : 'needs_connection' } } });
+    if (action === 'status') return json({ configured: api.configured, connected: api.configured, provider: { id: 'venice', name: 'Venice AI' }, providers: api.providers, capabilities: { voice: api.voice, agent: { state: api.configured ? 'ready' : 'needs_connection' } } });
     if (action === 'voice_speech') {
+      if (api.voice?.pricing) {
+        assert.equal(body.allow_paid, true);
+        assert.equal(body.model, api.voice.pricing.model);
+        assert.equal(body.maximum_usd, api.voice.pricing.maximum_usd);
+        assert.ok(body.session_usd >= body.maximum_usd && body.session_usd <= 100);
+        assert.match(body.request_id, /^[a-f0-9-]{36}$/);
+        assert.match(body.session_id, /^[a-f0-9-]{36}$/);
+      }
       const wav = Buffer.alloc(48); wav.write('RIFF'); wav.writeUInt32LE(40, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(24000, 24); wav.writeUInt32LE(48000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(4, 40);
       return new Response(wav, { headers: { 'Content-Type': 'audio/wav' } });
     }
@@ -104,4 +112,17 @@ function fixture() {
     return new Response(JSON.stringify({ error: 'Unexpected action: ' + action }), { status: 400 });
   }; return api;
 }
-module.exports = { fixture, id, models, defaultModels };
+const voiceCapability = { state: 'ready', provider: 'OpenAI', pricing: { model: 'gpt-realtime-2.1-mini', maximum_usd: 0.16, minutes: 30 } };
+function approveConversation(doc, api) {
+  const before = api.calls.filter(item => item.action === 'voice_speech').length;
+  doc.querySelector('#st-voice-conversation').click();
+  const dialog = doc.querySelector('#st-dialog');
+  assert.ok(dialog.open);
+  assert.match(dialog.textContent, /OpenAI receives the text/);
+  assert.equal(api.calls.filter(item => item.action === 'voice_speech').length, before);
+  const approval = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Approve voice');
+  assert.ok(approval);
+  approval.click();
+  assert.equal(dialog.open, false);
+}
+module.exports = { fixture, id, models, defaultModels, voiceCapability, approveConversation };

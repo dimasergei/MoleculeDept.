@@ -27,13 +27,21 @@ function fixture(options = {}) {
   }
   const db = { async rpc(name, args) {
     state.calls.push({ name, args });
+    if(name==='pure_admin_studio_service_begin')return options.rejectBudget?{error:{code:'PST01'}}:
+      {data:{id:require('node:crypto').randomUUID(),basis:'reserved'}};
+    if(name==='pure_admin_studio_service_end')return {data:{accepted:true,overrun:false}};
     assert.equal(name, 'pure_admin_resolve_workspace_session');
     return { data: args.p_session_hash === sessionHash ? [{ expires_at: new Date(Date.now() + 60000).toISOString(), owner_hash: auth.ownerHash(env), username: 'owner_test', role: state.role,
       ...(state.acting ? { acting_as_id: '11111111-1111-4111-8111-111111111111', acting_as_owner_hash: 'b'.repeat(64), acting_as_username: 'team_test' } : {}) }] : [] };
   } };
   return { state, deps: { env: { ...env, ...options.env }, db, VoiceWebSocket, voiceLimits: new Map(), ...options.deps } };
 }
-async function call(f, body = { text: 'The orders are ready.' }, options = {}) {
+function reviewed(patch={}){
+  const {randomUUID}=require('node:crypto');
+  return {text:'The orders are ready.',allow_paid:true,session_id:randomUUID(),request_id:randomUUID(),
+    model:voice.MODEL,maximum_usd:0.16,session_usd:0.80,...patch};
+}
+async function call(f, body = reviewed(), options = {}) {
   const action = options.action || 'voice_speech';
   const req = Object.assign(new EventEmitter(), { method: options.method || 'POST', url: '/api/customer-config?studio=' + action, body,
     headers: { cookie: '__Host-pure_admin=' + token, origin: env.SITE_URL, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'x-pure-admin-csrf': csrf, ...options.headers } });
@@ -128,4 +136,56 @@ test('only two concurrent private voice requests are admitted and rate limits pr
   assert.equal(f.deps.voiceLimits.get(auth.ownerHash(env)).active, 0);
   f.deps.voiceLimits.set(auth.ownerHash(env), { started: Date.now(), count: 24, active: 0 }); const limited = await call(f);
   assert.equal(limited.res.statusCode, 429); assert.equal(f.state.sockets.length, 2);
+});
+
+test('configured natural playback requires this model, a fresh ID and a bounded paid session',async()=>{
+  for(const data of [{text:'A regular passage.'},reviewed({allow_paid:false}),reviewed({session_id:null}),
+    reviewed({request_id:'wrong'}),reviewed({model:'other'}),reviewed({maximum_usd:0.1}),
+    reviewed({session_usd:0.10}),reviewed({session_usd:1.003}),reviewed({session_usd:101})]){
+    const f=fixture(),{res}=await call(f,data);
+    assert.equal(res.statusCode,409);
+    assert.equal(res.body.code,'VOICE_REVIEW');
+    assert.equal(f.state.sockets.length,0);
+    assert.equal(f.state.calls.some(c=>c.name.endsWith('service_begin')),false);
+  }
+  const f=fixture({rejectBudget:true});
+  const {res}=await call(f);
+  assert.equal(res.body.code,'VOICE_LIMIT');
+  assert.equal(f.state.sockets.length,0);
+  assert.equal(f.deps.voiceLimits.get(auth.ownerHash(env)).active,0);
+});
+
+test('natural voice reserves before dispatch and records only measured counts and an estimated cost',async()=>{
+  const f=fixture({respond:socket=>{
+    assert.equal(f.state.calls.at(-1).name,'pure_admin_studio_service_begin');
+    socket.event({type:'response.output_audio.delta',delta:'AAABAA=='});
+    socket.event({type:'response.done',response:{status:'completed',usage:{
+      input_tokens:1000,output_tokens:250,total_tokens:1250,
+      input_token_details:{text_tokens:1000,cached_tokens:100},
+      output_token_details:{text_tokens:50,audio_tokens:200}
+    }}});
+  }});
+  const body=reviewed();
+  const {res}=await call(f,body);
+  assert.equal(res.statusCode,200);
+  const charges=f.state.calls.filter(c=>c.name.includes('service_')).map(c=>c.args);
+  assert.equal(charges[0].p_reserve_usd,0.16);
+  assert.equal(charges[0].p_authorized_usd,0.8);
+  assert.equal(charges[1].p_basis,'estimate');
+  assert.equal(charges[1].p_amount_usd,0.004666);
+  assert.equal(charges[1].p_counters.audio_tokens,200);
+  assert.equal(charges[1].p_counters.output_bytes,48);
+  assert.ok(!JSON.stringify(charges).includes(body.text));
+});
+
+test('a dropped stream holds the full voice reservation and a known pre-dispatch rejection releases it',async()=>{
+  for(const started of [true,false]){
+    const f=fixture({respond:socket=>socket.emit('close')});
+    if(!started)f.deps.VoiceWebSocket=class{constructor(){throw Error('Cannot start.');}};
+    assert.equal((await call(f)).res.statusCode,503);
+    const settled=f.state.calls.filter(c=>c.name.endsWith('service_end'));
+    assert.equal(settled.length,1);
+    assert.equal(settled[0].args.p_basis,started?'unresolved':'free');
+    assert.equal(settled[0].args.p_amount_usd,started?null:0);
+  }
 });

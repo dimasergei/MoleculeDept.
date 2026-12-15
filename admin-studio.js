@@ -2714,13 +2714,15 @@
   if (window.PureStudioModules?.voice) voice = window.PureStudioModules.voice({ ...moduleContext,
     voiceHost: $('voice-session'), composerInput: $('input'),
     voiceIdleTimeoutMs: 300000,
+    voiceScope: () => state.epoch+'-'+state.selection,
     isVoiceWorkMode: () => state.mode === 'work' && runs?.snapshot()?.wait_reason !== 'browser_handoff',
     localVoiceOnly: () => Boolean(localSelection),
     allowReadback: () => !localSelection && !freeSelected() && !privateReply(),
     isVoiceWorkActive: () => Boolean(localBusy || state.preparing || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun()),
     fetchVoice: (body, signal) => {
       if (localSelection) throw new Error('Local chat uses on-device voices only.');
-      if (workerSelected()) throw new Error('Workers have no hosted voice authorization.');
+      if (privateReply()) throw new Error('Workers have no hosted voice authorization.');
+      if(body.allow_paid!==true||!body.request_id||!body.session_id)throw new Error('Review the voice price and session limit before playback.');
       if (freeSelected()) throw new Error('Free models are text only. Voice replies use a paid service.');
       return auth.fetch('/api/customer-config?studio=voice_speech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     },

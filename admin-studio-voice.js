@@ -37,7 +37,18 @@
     const pauseTimeout = Math.min(10000, Math.max(1000, Number(ctx.voicePauseTimeoutMs) || 3000));
     const localOnly = () => ctx.localVoiceOnly?.() === true;
     const preferenceKey = () => localOnly() ? 'pure-studio-local-read-aloud' : 'pure-studio-read-aloud';
-    const preference = () => { try { return localStorage.getItem(preferenceKey()) === 'true'; } catch { return false; } };
+    const rates = () => localOnly() ? null : ctx.status?.()?.capabilities?.voice?.pricing;
+    const scope = () => ctx.voiceScope?.() ?? ctx.epoch();
+    let grant = null;
+    function approved(purpose) {
+      const rate=rates();
+      return Boolean(rate&&grant&&grant.purpose===purpose&&grant.scope===scope()&&grant.expires>Date.now()&&
+        grant.model===rate.model&&grant.maximum_usd===rate.maximum_usd&&ctx.allowed());
+    }
+    const preference = () => {
+      if(rates())return approved('automatic');
+      try { return localStorage.getItem(preferenceKey()) === 'true'; } catch { return false; }
+    };
     let recognition = null, sequence = 0, speaking = false, conversation = null, dictationReset = null, readButton = null, captureTimer = null, playbackTimer = null;
     let audio = null, playback = null, audioPrimed = false, localVoicesRequested = false, warmup = 0, nativePlaybackSequence = 0;
     const silentAudio = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAwF0AAIC7AAACABAAZGF0YQIAAAAAAA==';
@@ -58,6 +69,49 @@
     const supported = () => localOnly() ? { capture: localCapture(), readback: canRead(), continuous: false } : { capture: typeof Recognition === 'function', readback: Boolean(requestSpeech && (nativeAudio || typeof window.Audio === 'function' && window.URL?.createObjectURL)), continuous: continuousNative };
     const localUnavailable = 'On-device dictation requires a supported browser and an installed speech language pack. No audio was sent online.';
     const localPackError = event => localOnly() && ['service-not-allowed', 'language-not-supported'].includes(event.error);
+    function review(trigger,purpose,proceed,inline) {
+      const rate=rates(), epoch=ctx.epoch(), selected=scope();
+      if(!rate||approved(purpose))return proceed();
+      if(!canRead()||!ctx.allowed()||!Number.isFinite(rate.maximum_usd)||rate.maximum_usd<=0||rate.maximum_usd>100)return;
+      const panel=inline?ctx.node('div'):ctx.openDialog('Review natural voice',trigger);
+      const label=ctx.node('label','st-field','Voice spending limit (USD)');
+      const visible=inline?[...inline.children].filter(el=>!el.hidden):[];
+      if(inline){
+        stopListening();
+        for(const el of visible)el.hidden=true;
+        panel.append(ctx.node('strong',null,'Review natural voice'));
+        inline.append(panel);
+      }
+      const close=()=>{
+        if(!inline)return ctx.closeDialog(false);
+        panel.remove();
+        for(const el of visible)el.hidden=false;
+        trigger?.focus?.();
+      };
+      const amount=ctx.node('input');
+      Object.assign(amount,{type:'number',inputMode:'decimal',min:String(rate.maximum_usd),max:'100',step:'0.01',required:true,
+        value:Math.min(100,rate.maximum_usd*5).toFixed(2)});
+      label.append(amount);
+      const use=purpose==='conversation'?'Play replies in this voice conversation':
+        purpose==='latest'?'Read your latest reply once':'Read new replies aloud in this conversation';
+      const cancel=ctx.button('Cancel','st-button',close);
+      const approve=ctx.button('Approve voice','st-button st-primary',()=>{
+        const value=amount.valueAsNumber;
+        if(!amount.reportValidity()||!Number.isFinite(value)||value<rate.maximum_usd||value>100||Number(value.toFixed(2))!==value)return;
+        if(!panel.isConnected||!panel.contains(approve)||!ctx.alive(epoch)||!ctx.allowed()||selected!==scope()||
+          rates()?.model!==rate.model||rates()?.maximum_usd!==rate.maximum_usd||!canRead())return;
+        grant={purpose,scope:selected,model:rate.model,maximum_usd:rate.maximum_usd,session_id:window.crypto.randomUUID(),
+          session_usd:value,expires:Date.now()+rate.minutes*60000};
+        close();
+        proceed();
+      });
+      const actions=ctx.node('div','st-dialog-actions');
+      actions.append(cancel,approve);
+      panel.append(ctx.node('p','st-dialog-description',use+' with an AI-generated voice. OpenAI receives the text of each passage.'),
+        ctx.node('p','st-dialog-description',rate.model+' · Up to $'+rate.maximum_usd.toFixed(2)+' per passage at published rates. Long replies use multiple passages. Chat and Work charges are separate.'),
+        label,ctx.node('p','st-muted','This approval lasts up to '+rate.minutes+' minutes. Studio also checks your spending limits before each passage.'),actions);
+      if(inline)cancel.focus();
+    }
     function createCapture() {
       const capture = new Recognition();
       capture.lang = language();
@@ -114,6 +168,7 @@
       speaking = false;
     }
     function stop() {
+      if (conversation||grant?.purpose==='latest'&&playback)grant=null;
       if (conversation) {
         conversation.active = false; clearTimeout(conversation.retryTimer); clearTimeout(conversation.idleTimer); clearTimeout(conversation.finishTimer);
         for (const turn of conversation.pending) turn.controller.abort();
@@ -123,7 +178,7 @@
       }
       stopListening(); stopPlayback(); notify();
     }
-    function reset() { stop(); }
+    function reset() { grant=null; stop(); }
     function speak(text, done) {
       if (!supported().readback || !canRead() || !ctx.allowed() || !text) { done?.(false); return; }
       if (!conversation?.nativePlaybackReady?.()) stopListening(); stopPlayback();
@@ -141,12 +196,17 @@
         chunks.push(remaining.slice(0, end).trim()); remaining = remaining.slice(end).trim();
       }
       const local = localOnly();
+      const purpose=conversation?'conversation':grant?.purpose==='latest'?'latest':'automatic';
+      const authorization=rates()?grant:null;
+      if(rates()&&!approved(purpose)){done?.(false,'Review natural voice again to continue.');return;}
       const value = playback = { controller: new AbortController(), url: null, native: null };
       let finished = false, index = 0;
       const current = () => !finished && playback === value && ticket === sequence && ctx.alive(epoch) && ctx.allowed() && local === localOnly();
       const finish = (ok, message) => {
         if (!current()) return;
-        finished = true; stopPlayback(false); notify();
+        finished = true;
+        if(authorization&&grant===authorization&&purpose==='latest')grant=null;
+        stopPlayback(false); notify();
         if (done) done(ok, message); else if (!ok) (ctx.notice || ctx.onNotice)?.(message || 'Audio could not play. Your reply is available in chat.', true);
       };
       // Offline replies use an explicitly local voice or stay in the transcript.
@@ -184,10 +244,17 @@
             timer = setTimeout(() => { reject(new Error(audioRetry('Natural voice took too long.'))); value.controller.abort(); }, 45000);
           });
           const request = async () => {
-            const response = await requestSpeech({ text }, value.controller.signal);
+            let body={text};
+            if(authorization||rates()){
+              if(!authorization||grant!==authorization||!approved(purpose))throw Error('Review natural voice again to continue.');
+              const {model,maximum_usd,session_id,session_usd}=grant;
+              body={text,model,maximum_usd,session_id,session_usd,allow_paid:true,request_id:window.crypto.randomUUID()};
+            }
+            const response = await requestSpeech(body, value.controller.signal);
             if (!current()) return { cancelled: true };
             if (!response?.ok) {
               const data = await response?.json?.().catch(() => ({}));
+              if(['VOICE_LIMIT','VOICE_REVIEW'].includes(data?.code)&&authorization===grant)grant=null;
               throw new Error(typeof data?.error === 'string' && /^VOICE_|^SESSION_REQUIRED$|^ACCESS_DENIED$/.test(data.code || '') ? data.error.slice(0, 300) : 'Natural voice is unavailable. Try again or continue in chat.');
             }
             if (!/^audio\/(?:wav|x-wav)(?:;|$)/i.test(response.headers?.get('content-type') || '')) throw new Error('The voice service returned no playable audio. Try again or continue in chat.');
@@ -249,9 +316,23 @@
       if (features.readback) {
         const label = ctx.node('label', 'st-toggle-row'), input = ctx.node('input'); input.type = 'checkbox'; input.checked = preference(); input.disabled = !canRead();
         label.append(input, ctx.node('span', null, 'Read completed replies aloud'));
-        input.onchange = () => { try { localStorage.setItem(preferenceKey(), String(input.checked)); } catch {} if (!input.checked) stopPlayback(!recognition); else primePlayback(); notify(); };
+        input.onchange = () => {
+          if(rates()){
+            if(input.checked){
+              input.checked=false;
+              return review(input,'automatic',()=>{input.checked=true;primePlayback();notify();},content);
+            }
+            grant=null;
+          }
+          try { localStorage.setItem(preferenceKey(), String(input.checked)); } catch {}
+          if (!input.checked) stopPlayback(!recognition); else primePlayback(); notify();
+        };
         content.append(label);
-        readButton = ctx.button('Read latest reply', 'st-button', () => { if (speaking) { stopPlayback(); notify(); } else { primePlayback(); speak(ctx.latestReply()); } }); readButton.disabled = !canRead() || !ctx.latestReply(); readButton.setAttribute('aria-pressed', 'false'); content.append(readButton);
+        readButton = ctx.button('Read latest reply', 'st-button', () => {
+          if (speaking) { stopPlayback(); notify(); }
+          else if(rates()&&!approved('automatic'))review(readButton,'latest',()=>{primePlayback();speak(ctx.latestReply());},content);
+          else { primePlayback(); speak(ctx.latestReply()); }
+        }); readButton.disabled = !canRead() || !ctx.latestReply(); readButton.setAttribute('aria-pressed', 'false'); content.append(readButton);
       }
       if (!features.capture) {
         content.append(ctx.node('p', 'st-notice', localOnly() ? localUnavailable : 'Speech capture is unavailable in this browser. Type a message or use your device keyboard’s dictation.'));
@@ -298,6 +379,8 @@
       }
     }
     function openConversation(trigger) {
+      if(!conversation&&rates()&&!approved('conversation')&&supported().capture&&supported().readback&&canRead())
+        return review(trigger,'conversation',()=>openConversation(trigger));
       stop();
       ctx.composerInput?.blur();
       ctx.closeDialog?.(false);
@@ -579,6 +662,7 @@
       };
       const resume = () => {
         if (!alive()) return;
+        if(rates()&&!approved('conversation'))return review(trigger,'conversation',resume);
         value.active = true; value.idleCount = 0; value.failures = 0; value.touch();
         (ctx.notice || ctx.onNotice)?.('');
         const readiness = ctx.status?.()?.capabilities?.voice;

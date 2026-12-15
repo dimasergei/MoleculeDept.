@@ -734,3 +734,75 @@ test('unavailable local speech packs and remote-only voices never cause an onlin
   h.start(); h.voice.speak('Keep this private.'); await settle();
   assert.equal(h.state.recognitions.length, 1); assert.equal(h.state.utterances.length, 0); assert.equal(h.state.requests.length, 0);
 });
+
+function withPrice(t,options={}){
+  const h=harness(t,options);
+  h.state.serverStatus={capabilities:{voice:{state:'ready',pricing:{model:'gpt-realtime-2.1-mini',maximum_usd:0.16,minutes:30}}}};
+  return h;
+}
+test('priced conversation requires an explicit ceiling before starting the mic and gives each passage a distinct request',async t=>{
+  const h=withPrice(t);
+  h.start();
+  assert.equal(h.state.title,'Review natural voice');
+  assert.equal(h.state.recognitions.length,0);
+  assert.match(h.content.textContent,/OpenAI receives/);
+  assert.match(h.content.textContent,/\$0\.16/);
+  h.button('Cancel').click();
+  assert.equal(h.state.recognitions.length,0);
+  h.start();
+  const limit=h.content.querySelector('input[type=number]');
+  limit.value='0.12';h.button('Approve voice').click();
+  assert.equal(h.state.recognitions.length,0);
+  limit.value='0.40';h.button('Approve voice').click();
+  assert.equal(h.state.recognitions.length,1);
+  h.result(h.state.recognitions[0],'Say the answer.');h.advance(3000);await settle();
+  h.voice.completed('A long sentence. '.repeat(40));await settle();
+  const [a,b]=h.state.requests.map(row=>row.body);
+  assert.equal(a.allow_paid,true);
+  assert.equal(a.model,'gpt-realtime-2.1-mini');
+  assert.equal(a.maximum_usd,0.16);
+  assert.equal(a.session_usd,0.40);
+  assert.equal(b.session_id,a.session_id);
+  assert.notEqual(a.request_id,b.request_id);
+  assert.equal(h.window.localStorage.length,0);
+  h.voice.stop();h.start();
+  assert.equal(h.state.title,'Review natural voice');
+  assert.equal(h.state.recognitions.length,1);
+});
+
+test('a stored read-aloud preference is never paid authorization and a single read cannot enable future playback',async t=>{
+  const h=withPrice(t,{preference:'true'});
+  h.voice.completed('No existing authorization.');await settle();
+  assert.equal(h.state.requests.length,0);
+  h.voice.open(h.trigger);
+  assert.equal(h.content.querySelector('input[type=checkbox]').checked,false);
+  h.button('Read latest reply').click();
+  assert.equal(h.state.requests.length,0);
+  h.button('Approve voice').click();await settle();
+  assert.equal(h.state.requests.length,1);
+  h.state.utterances[0].onend();await settle();
+  h.voice.completed('A future reply.');await settle();
+  assert.equal(h.state.requests.length,1);
+});
+
+test('automatic natural voice approval is limited to the current view and expires after thirty minutes',async t=>{
+  const h=withPrice(t);
+  const enable=()=>{
+    h.voice.open(h.trigger);
+    const input=h.content.querySelector('input[type=checkbox]');input.checked=true;input.dispatchEvent(new h.window.Event('change'));
+    h.button('Approve voice').click();
+    assert.equal(h.content.querySelector('input[type=checkbox]').checked,true);
+    h.ctx.closeDialog();
+  };
+  enable();
+  h.voice.completed('Approved answer.');await settle();
+  assert.equal(h.state.requests.length,1);
+  h.state.utterances[0].onend();
+  h.advance(30*60*1000+1);
+  h.voice.completed('Too late.');await settle();
+  assert.equal(h.state.requests.length,1);
+  enable();h.state.epoch++;
+  h.voice.completed('Different conversation.');await settle();
+  assert.equal(h.state.requests.length,1);
+  assert.equal(h.window.localStorage.length,0);
+});
