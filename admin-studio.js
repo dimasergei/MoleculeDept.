@@ -1802,15 +1802,33 @@
     'audio-classification':'Audio classification', 'feature-extraction':'Embeddings', 'image-classification':'Image classification'
   };
 
+  // Remember inputs for this account on this device. Never cache a quote,
+  // credentials or permission to start a paid worker.
+  function computeDefaults(section) {
+    const key = 'pure-studio-' + section + '-v1:' + state.identity;
+    return {
+      read() {
+        try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+      },
+      save(values) {
+        if (!state.identity) return;
+        try { localStorage.setItem(key, JSON.stringify(values)); } catch {}
+      }
+    };
+  }
+
   function discoveryDialog(back) {
     const content = openDialog('Discover models', $('model-open'));
     const label = node('label','st-field','Capability'), task = node('select');
     for (const [id,title] of Object.entries(discoveryTasks)) {
       const option = node('option',null,title); option.value = id; task.append(option);
     }
+    const defaults = computeDefaults('discovery'), saved = defaults.read();
+    if (typeof saved.task === 'string' && Object.hasOwn(discoveryTasks, saved.task)) task.value = saved.task;
     label.append(task);
     const results = node('div'); results.setAttribute('aria-live','polite');
     const search = button('Search Hugging Face','st-button',async () => {
+      defaults.save({ task: task.value });
       search.disabled = task.disabled = true;
       results.textContent = 'Checking public model metadata…';
       try {
@@ -1833,6 +1851,7 @@
   function computeDialog(back) {
     const content = openDialog('RunPod GPU estimate', $('model-open'));
     const form = node('form'), output = node('div');
+    const defaults = computeDefaults('gpu'), saved = defaults.read();
     output.setAttribute('role', 'status');
     form.append(node('p', null, 'Check one Secure Cloud GPU and account billing. No resources will start. Storage and other fees are excluded from the estimate.'));
     for (const [name, title, value, max] of [
@@ -1841,6 +1860,7 @@
     ]) {
       const label = node('label','st-field',title), input = node('input');
       Object.assign(input, { name, type:'number', min:1, max, required:true, value });
+      if (Number.isInteger(saved[name]) && saved[name] >= 1 && saved[name] <= max) input.value = saved[name];
       label.append(input); form.append(label);
     }
     const submit = button('Check RunPod'); submit.type = 'submit';
@@ -1850,6 +1870,7 @@
       event.preventDefault();
       if (submit.disabled || !form.reportValidity()) return;
       const params = new URLSearchParams(new FormData(form));
+      defaults.save(Object.fromEntries(['memory', 'minutes', 'cents'].map(key => [key, Number(params.get(key))])));
       submit.disabled = true;
       output.textContent = 'Checking availability…';
       try {

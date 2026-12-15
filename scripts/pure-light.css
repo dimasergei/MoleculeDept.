@@ -31,6 +31,7 @@
 .pure-footer a:hover { text-decoration:underline }
 .pure-dock { display:none }
 .pure-page :focus-visible,.pure-header :focus-visible,.pure-dock :focus-visible { outline:3px solid #4640c8; outline-offset:2px; border-radius:5px }
+@media (min-width:761px) { .pure-footer .pure-mobile-link { display:none } }
 @media (max-width:760px) {
  .pure-header { grid-template-columns:1fr auto; min-height:64px }
  .pure-header .pure-links,.pure-header .pure-actions .pure-account { display:none }

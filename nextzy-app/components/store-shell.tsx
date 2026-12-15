@@ -30,6 +30,9 @@ export function StoreFooter(){
  return <>
   <footer className="pure-footer">
    <nav className="flex flex-wrap justify-center" aria-label="Secondary navigation">
+    <a className="pure-mobile-link" href="/research-documentation">Science</a>
+    <a className="pure-mobile-link" href="/coas">Testing</a>
+    <a className="pure-mobile-link" href="/about">About</a>
     <a href="/customer-care">Customer Care</a>
     <a href="/store-terms">Terms</a>
     <a href="/store-privacy">Privacy</a>

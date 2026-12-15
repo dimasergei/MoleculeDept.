@@ -231,7 +231,7 @@ html body.ops-page { background: #f5f6fc !important; color: #16171b !important; 
 html body.ops-page, html body.ops-page :is(h1,h2,h3,a,p,label,input,select,button,textarea,table,summary) {
   font-family: var(--pure-admin-font) !important;
 }
-html body.ops-page :is(.ops-card,.ops-table-wrap,.ops-panel,dialog,.ap-request-card) {
+html body.ops-page :is(.ops-card,.ops-table-wrap,.ops-panel,dialog,.ap-request-card,.metric,.note) {
   background: #fcfcff !important;
   border: 1px solid #e3e5f1 !important;
   border-radius: 16px !important;

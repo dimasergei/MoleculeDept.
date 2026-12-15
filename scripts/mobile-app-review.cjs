@@ -545,7 +545,7 @@ async function runCase(browser, nativeBootstrap, name, filename, role, savedThem
   const ownerMenu = filename === 'admin-mobile-menu.html' && role === 'ADMIN';
   const member = { id: id(500), username: 'previewteam', email: 'team@example.test', role: 'TEAM', active: true, version: 1 };
   let effectiveRole = role, impersonating = null;
-  const session = () => ({ authenticated: true, csrf_token: 'synthetic-preview-token', expires_at: '2099-01-01T00:00:00Z', role: effectiveRole, username: effectiveRole === 'ADMIN' ? 'previewadmin' : 'previewteam', workspaces: effectiveRole === 'ADMIN' ? ['orders', 'marketing', 'inventory', 'studio'] : ['orders', 'inventory'], password_configured: true, can_manage_team: ownerMenu, impersonating });
+  const session = () => ({ authenticated: true, csrf_token: 'synthetic-preview-token', expires_at: '2099-01-01T00:00:00Z', role: effectiveRole, username: effectiveRole === 'ADMIN' ? 'previewadmin' : 'previewteam', workspaces: effectiveRole === 'ADMIN' ? ['home', 'orders', 'inventory', 'marketing', 'studio'] : ['orders', 'inventory'], password_configured: true, can_manage_team: ownerMenu, impersonating });
   try {
     await context.addInitScript({ content: `
       if (location.origin === ${JSON.stringify(origin)}) {
