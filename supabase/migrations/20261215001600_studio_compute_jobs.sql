@@ -282,12 +282,17 @@ begin
     coalesce(job.deadline<=now(),false);
   if p_action='finish' then
     if job.state<>'running' or coalesce(p_payload->>'state','') not in ('completed','failed','cancelled','uncertain')
+        or (p_payload->>'basis'='not_started' and (job.remote<>'{}'::jsonb or p_payload->>'state'<>'failed'
+          or p_payload->'cost_usd' is distinct from '0'::jsonb))
         or (stopped and p_payload->>'state'='completed') then
       raise exception using errcode='PT409',message='Invalid worker receipt';
     end if;
     update pure_admin.studio_compute_jobs set state=p_payload->>'state',result=p_payload,
       updated_at=now(),finished_at=now(),lease_until=null where id=job.id returning * into job;
-    if r.status='cancelled' and p_payload->>'basis'='provider' and jsonb_typeof(p_payload->'cost_usd')='number' then
+    if r.status in ('cancelled','failed') and p_payload->>'basis'='not_started' then
+      update pure_admin.studio_usage set booked_usd=0,basis='free',finished_at=now()
+        where step_id=s.id and basis in ('reserved','unresolved');
+    elsif r.status='cancelled' and p_payload->>'basis'='provider' and jsonb_typeof(p_payload->'cost_usd')='number' then
       update pure_admin.studio_usage set booked_usd=(p_payload->>'cost_usd')::numeric,basis='provider',finished_at=now()
         where step_id=s.id and basis='unresolved';
     end if;
@@ -299,9 +304,13 @@ begin
       lease_until=now()+interval '60 seconds',deadline=now()+make_interval(secs=>(job.route->>'seconds')::int)
       where id=job.id returning * into job;
   elsif p_action='beat' and job.state='running' then
+    if p_payload ? 'remote' and (jsonb_typeof(p_payload->'remote')<>'object'
+        or not (job.remote||(p_payload->'remote')) @> job.remote) then
+      raise exception using errcode='PT409',message='Resource identity changed';
+    end if;
     update pure_admin.studio_compute_workers set seen_at=now() where owner_hash=p_actor_owner_hash and worker_id=p_worker;
     update pure_admin.studio_compute_jobs set lease_until=now()+interval '60 seconds',updated_at=now(),
-      progress=coalesce(p_payload->'progress',progress),remote=coalesce(p_payload->'remote',remote)
+      progress=coalesce(p_payload->'progress',progress),remote=remote||coalesce(p_payload->'remote','{}'::jsonb)
       where id=job.id returning * into job;
   elsif p_action is distinct from 'inspect' or job.state<>'running' then
     raise exception using errcode='PT409',message='Invalid compute transition';

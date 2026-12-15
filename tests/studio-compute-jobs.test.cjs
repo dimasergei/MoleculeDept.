@@ -57,6 +57,10 @@ test('compute RPCs require an approved Work step, fence worker leases, wake the 
   assert.deepEqual((await rpc('compute_overview',{},other)).jobs,[]);
   assert.equal((await poll(key)).id,second.id);
   await update(second.id,key,'start');
+  await update(second.id,key,'beat',{remote:{pod:'claimed-pod'}});
+  await assert.rejects(update(second.id,key,'beat',{remote:{pod:'other-pod'}}),{code:'PT409'});
+  await update(second.id,key,'beat',{remote:{}});
+  await assert.rejects(update(second.id,key,'finish',{state:'failed',basis:'not_started',cost_usd:0}),{code:'PT409'});
   await store.cancelRun({runId:second.run.id,requestId:randomUUID()});
   assert.equal((await update(second.id,key,'beat')).stop,true);
   await assert.rejects(update(second.id,key,'finish',receipt),{code:'PT409'});

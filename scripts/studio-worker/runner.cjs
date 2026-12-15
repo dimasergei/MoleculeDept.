@@ -62,7 +62,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
     if (!Number.isFinite(duration)||duration<=0) throw Error('Job deadline elapsed.');
     const control=new AbortController();
     const stop=AbortSignal.any([control.signal,AbortSignal.timeout(Math.ceil(duration)),...(signal?[signal]:[])]);
-    let state={stage:'starting'}, pending, lastContact=Date.now(), result;
+    let state={stage:'starting'}, pending, lastContact=Date.now(), result, handedOff=false;
     const started=Date.now();
     const beat=async data=>{
       const response=await api.request({...ticket,op:'beat',data},stop);
@@ -91,6 +91,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
       }
       state={stage:'running'};
       const ctx={id:ticket.id,profile:p,binding,route,args,input,signal:stop,report,deadline,telemetry};
+      handedOff=true;
       const output=p.task==='lora-to-image'?await require('./trained.cjs').render(config,ctx,()=>engine.run(ctx)):await engine.run(ctx);
       stop.throwIfAborted();
       if (!output || !['completed','failed','uncertain'].includes(output.state)) throw Error('Missing execution evidence.');
@@ -114,7 +115,11 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
       if (result.state==='completed'&&!result.artifact&&!result.text?.trim()) throw Error('Empty job result.');
     } catch(error) {
       const uncertain=error.uncertain===true;
-      result={state:uncertain?'uncertain':stop.aborted?'cancelled':'failed',
+      // Before engine.run, even a corrupt private attachment cannot have
+      // started a GPU. After handoff only the engine can attest non-dispatch.
+      if (!handedOff && route.max_usd>0) {
+        result={state:'failed',code:'INPUT_PREFLIGHT',basis:'not_started',cost_usd:0,metrics:{}};
+      } else result={state:uncertain?'uncertain':stop.aborted?'cancelled':'failed',
         code:uncertain?'REVIEW_REQUIRED':stop.aborted?'STOPPED':error.workerCode||'EXECUTION_FAILED',metrics:{}};
     } finally { clearInterval(tick); if (pending) await pending.catch(()=>{}); }
     result.metrics.runtime_ms=Date.now()-started;

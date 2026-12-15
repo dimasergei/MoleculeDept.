@@ -124,3 +124,31 @@ test('mocked two-GPU training requires measured per-device placement, rejects un
   const mismatch=await simulation(t,'pod',{gpu_count:2,deployment:{profile:{...profile,version:tables.version(1)},binding}});
   await assert.rejects(mismatch.ready);
 });
+
+test('signed paid Work releases the entire hold for a rejected numeric input without provider writes',async t=>{
+  const {simulation}=require('./helpers/studio-runpod.cjs');
+  const {defaults}=require('../lib/studio-compute/policy');
+  const s=await simulation(t,'pod',{deployment:{profile:{model:tables.model,task:'training',version:tables.version(1)},
+    binding:{workflow:'ridge-v1'}}});
+  const f=await fixture(t,s.config,{env:s.deps.env,runpodFetch:s.fetchImpl,runpodOptions:{pause:async()=>{},now:Date.now}});
+  await f.store.resourceSettings({version:0,limits:{...defaults,lifetime_usd:5,daily_usd:2,monthly_usd:3,job_usd:0.25,gpu_enabled:true}});
+  const file=await f.attachment('bad.csv','text/csv',Buffer.from('price,qty\n0,=FORMULA'));
+  const job=await f.start('Train regression',{file,spend:0.25});
+  const failed=await job.execute({training_rights:true});
+  assert.equal(failed.job.code,'INVALID_DATASET');
+  assert.equal(failed.job.state,'failed');
+  assert.equal(s.calls.filter(c=>c.method!=='GET').length,0);
+  assert.equal(failed.job.basis,'not_started');
+  assert.equal(failed.run.spent_usd,0);
+  const valid=await f.attachment('changed.csv','text/csv',csv);
+  const changed=await f.start('Train regression',{file:valid,spend:0.25});
+  const key=[...f.storage.objects.keys()].at(-1);
+  f.storage.objects.set(key,Buffer.alloc(csv.length));
+  const blocked=await changed.execute({training_rights:true});
+  assert.equal(blocked.job.code,'INPUT_PREFLIGHT');
+  assert.equal(blocked.job.basis,'not_started');
+  assert.equal(blocked.run.spent_usd,0);
+  assert.equal(s.calls.filter(c=>c.method!=='GET').length,0);
+  const {totals}=await f.store.resourceSettings();
+  for(const key of ['booked_usd','estimated_usd','provider_usd','reserved_usd'])assert.equal(totals[key],0,key);
+});
