@@ -314,3 +314,70 @@ test('Wan 2.1 video keeps the exact three public dependency pins and blocks miss
     assert.throws(()=>link(spec,policy,files));
   }
 });
+
+test('the private RunPod compiler checks every local image and protects unpaid or active recovery records',async t=>{
+  const {main:write,prepare:worker}=require('../scripts/studio-worker/runpod-config.cjs');
+  const root=await fs.mkdtemp(path.join(tmpdir(),'studio-cloud-config-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const file=id=>path.join(root,id+'.json');
+  const put=(id,row)=>fs.writeFile(file(id),JSON.stringify(row));
+  const journal_directory=path.join(root,'journal');
+  await fs.mkdir(journal_directory,{mode:0o700});
+  const folders={server:'https://studio.example',storage_origin:'https://storage.example',
+    worker:'accelerator',journal_directory};
+  const files=dependencies.map(row=>({...row,license_reviewed:true}));
+  const graphics=prepare(reviewed(sd),files).gateway;
+  const text=reviewed(),render={...policy(graphics,files),id:'render'};
+  const limits={...policy(text),id:'chat',image:'studio/gateway@sha256:'+'2'.repeat(64)};
+  const jobs=[{gateway:'gguf.json',policy:'chat.json'},{gateway:'sd.json',policy:'render.json',files:'files.json'}];
+  const review={...folders,deployments:jobs};
+  await Promise.all([put('review',review),put('gguf',text),put('sd',graphics),put('files',files),
+    put('chat',limits),put('render',render)]);
+  const secret=require('node:crypto').randomBytes(32).toString('base64url');
+  const jobsLog=require('../scripts/studio-worker/journal.cjs').journal(journal_directory,secret);
+  const seen=[];
+  const inspect=async(spec,image)=>{
+    seen.push([spec.profile.task,image]);
+    return {image,mode:spec.mode,workflow:spec.workflow,manifest:digest(manifest(spec)),stack:spec.stack};
+  };
+  const options={inspect,secret};
+  const result=await write([file('review'),file('worker')],options);
+  const config=JSON.parse(await fs.readFile(file('worker')));
+  assert.equal((await fs.stat(file('worker'))).mode&0o777,0o600);
+  assert.equal(seen.length,2);
+  assert.deepEqual(seen.map(a=>a[1]),[limits.image,render.image]);
+  assert.equal(result.profiles,2);
+  assert.ok(!JSON.stringify(result).includes(limits.image));
+  assert.ok(!JSON.stringify(config).includes(secret));
+  assert.equal(config.bindings.render.manifest_sha256,render.manifest);
+  assert.equal(config.bindings.chat.key_sha256,limits.key_sha256);
+  assert.deepEqual(result,require('../scripts/studio-worker/catalogue.cjs').compile([config]).report);
+  await assert.rejects(write([file('review'),file('worker')],options),{code:'EEXIST'});
+  await assert.rejects(write([file('review'),path.join(journal_directory,'config.json')],options));
+  for(const patch of [{image:render.image},{manifest:'9'.repeat(64)},{mode:'serverless'},{workflow:'bad'},{stack:'cpu'}]){
+    await assert.rejects(write([file('review'),file('wrong')],{
+      inspect:async(...args)=>({...await inspect(...args),...patch})}));
+    await assert.rejects(fs.access(file('wrong')));
+  }
+  for(const patch of [{storage_origin:undefined},{server:'https://token@studio.example'},{worker:'test/test'},
+    {deployments:[]},{deployments:[jobs[0],jobs[0]]},{deployments:[{...jobs[0],command:'bad'}]},{key:'extra'}]){
+    await put('bad',{...review,...patch});
+    await assert.rejects(worker(file('bad'),options));
+  }
+  const p=profile(configure(config).profiles[0]);
+  const entry={id:randomUUID(),pod:'owned',profile:p.id,fingerprint:p.fingerprint,account:p.account,
+    created:Date.now()-1000,name:'studio-0123',cleanupAfter:Date.now()+60000};
+  await jobsLog.write(entry,true);
+  await assert.rejects(worker(file('review'),{inspect}));
+  await assert.rejects(worker(file('review'),{inspect,secret:'0'.repeat(43)}));
+  assert.deepEqual((await worker(file('review'),options)).config,config);
+  await put('chat',{...limits,max_usd:0.24});
+  await assert.rejects(worker(file('review'),options));
+  entry.closed=Date.now();
+  await jobsLog.write(entry);
+  await assert.rejects(worker(file('review'),options));
+  await jobsLog.write({...entry,settled:Date.now()});
+  assert.equal((await worker(file('review'),options)).config.profiles[0].max_usd,0.24);
+  await fs.chmod(journal_directory,0o755);
+  await assert.rejects(worker(file('review'),options));
+});
