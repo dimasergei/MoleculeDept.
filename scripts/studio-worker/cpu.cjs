@@ -55,12 +55,28 @@ function tabular(image){
   }
   return {profiles,bindings};
 }
+function extensions(packages){
+  check(Array.isArray(packages)&&packages.length>0&&packages.length<=64&&new Set(packages).size===packages.length);
+  const {pkg}=require('../../lib/studio-capabilities/sources');
+  const {privateData}=require('../../lib/studio-knowledge/extract');
+  for(const item of packages){
+    check(typeof item==='string'&&item.length<=101);
+    const [source,name,...rest]=item.split(':');
+    check(['pypi','npm'].includes(source)&&name&&pkg.test(name)&&!privateData(name)&&!rest.length);
+  }
+  const profiles=[],bindings={};
+  for(const [id,task,title] of [['adapter-check','capability-test','Test an offline adapter'],['adapter-run','custom','Use an offline adapter']]){
+    profiles.push({id,task,title,version:'v1',engine:'extension',location:'local',max_usd:0,seconds:90});
+    bindings[id]={isolation:'offline-v1',packages:[...packages].sort()};
+  }
+  return {profiles,bindings};
+}
 function sandbox(tasks){
   select(tasks,new Set(['python','node','shell']));
   return {profiles:tasks.map(task=>({id:task,task,engine:'sandbox',location:'local',version:'v1',max_usd:0,seconds:30})),bindings:{}};
 }
 function assemble(review,fragments=[],approved=false){
-  keys(review,['worker','server','storage_origin','parallel','model_directory','images','speech','sandbox']);
+  keys(review,['worker','server','storage_origin','parallel','model_directory','images','speech','sandbox','packages']);
   const {worker,server,storage_origin,model_directory,parallel=1,images={},sandbox:tasks=[]}=review;
   check(approved===true&&typeof worker==='string'&&ID.test(worker)&&Number.isSafeInteger(parallel)&&parallel>=1&&parallel<=16);
   check(model_directory===undefined||validPath(model_directory));
@@ -103,6 +119,10 @@ function assemble(review,fragments=[],approved=false){
     append(packs[name](image,review.speech));
   }
   append(sandbox(tasks));
+  if(review.packages!==undefined){
+    check(model_directory&&parallel===1);
+    append(extensions(review.packages));
+  }
   for(const fragment of fragments)append(fragment,true);
   const config=configure(result);
   const sets=new Set(config.profiles.filter(p=>p.engine==='cache').map(p=>profile(p).weights.id));

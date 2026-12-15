@@ -142,3 +142,21 @@ if(process.env.STUDIO_MEDIA_IMAGE)test('the assembled offline worker advertises 
   assert.equal((await request.execute({voice_consent:true})).job.state,'completed');
   assert.deepEqual([...f.storage.objects.values()].at(-1),wav);
 });
+
+test('operator compiler requires an explicit package list and a private serial cache for offline adapters',()=>{
+  const packages=['pypi:inflection','npm:escape-string-regexp'];
+  const spec={worker:'studio',server,model_directory:'/opt/private',packages};
+  const result=assemble(spec,[],true);
+  assert.deepEqual(result.profiles.map(p=>p.task),['capability-test','custom']);
+  assert.deepEqual(configure(result).profiles.map(p=>p.packages),[[...packages].sort(),[...packages].sort()]);
+  for(const p of result.profiles){
+    assert.equal(p.location,'local');
+    assert.equal(p.max_usd,0);
+    assert.equal(p.engine,'extension');
+    assert.equal(result.bindings[p.id].isolation,'offline-v1');
+  }
+  for(const patch of [{parallel:2},{model_directory:undefined},...[
+    [],packages.concat(packages),['npm:'],['npm:*'],['github:tool'],['npm:alpha:beta'],['pypi:@private'],
+    ['pypi:hello/../file'],['npm:bad.'],['npm:hello:1'],['npm:sk-'+'a'.repeat(23)],Array.from({length:65},(_,i)=>'npm:t'+i)
+  ].map(packages=>({packages}))])assert.throws(()=>assemble({...spec,...patch},[],true));
+});
