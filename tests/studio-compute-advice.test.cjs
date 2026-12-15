@@ -149,3 +149,30 @@ test('missing capabilities propose a fixed public topic without forwarding draft
   assert.equal(compare({...plan,task:'browser-automation'},empty).discovery.source,'github');
   assert.equal(compare({...plan,issue:'attachment_required'},empty).discovery,undefined);
 });
+
+test('installation advice requires the whole version including the matching projector and never forwards a file',()=>{
+  const {bundle}=require('../lib/studio-compute/weights');
+  const {request}=require('../lib/studio-compute/direct');
+  const entry=(slot,sha256)=>({repository:'org/example',revision:'e'.repeat(40),slot,
+    file:slot+'.gguf',size:100,license:'MIT',sha256:sha256.repeat(64)});
+  const base=entry('gguf','a');
+  const set=second=>bundle('Vision','v1',[base,entry('projector',second)]);
+  const right=set('b'),other=set('c');
+  const model={id:'Vision',sha256:base.sha256,installed:false,context_length:4096,max_output:512};
+  const p={id:'inspect',worker:'home',engine:'compatible',location:'local',task:'vision',model_set:right.id,
+    state:'not_verified',model,max_usd:0,version:'v1'};
+  const cache={id:'get-right',worker:'home',engine:'cache',location:'local',task:'model-install',
+    state:'ready',model,weights:right,max_usd:0,version:'v1'};
+  const wrong={...cache,id:'get-wrong',weights:other};
+  const draft=options({text:'Describe this photo',mime:'image/png',privacy:'local'});
+  const hints=(rows,target=p)=>compare(draft,{...data,profiles:[target,...rows]}).install;
+  assert.deepEqual(hints([wrong,cache]),[cache.id]);
+  assert.deepEqual(hints([wrong]),[]);
+  assert.deepEqual(hints([cache],{...p,model_set:null}),[]);
+  assert.deepEqual(hints([cache],{...p,model:{...model,hardware:{compatible:false}}}),[]);
+  for(const patch of [{worker:'elsewhere'},{location:'private'},{version:'v2'},{acquisition:{id:'different'}},
+    {state:'policy_blocked'},{max_usd:1},{model:{...model,installed:true}}])assert.deepEqual(hints([{...cache,...patch}]),[]);
+  assert.throws(()=>request({id:'11111111-1111-4111-8111-111111111111',attachment_ids:['11111111-1111-4111-8111-111111111113'],
+    mode:'work',routing:{mode:'fixed_free',allow_paid:false,budget_usd:0,model_id:'studio-compute/profile/get-right'}},
+    {},'image/png',{profiles:[cache]}),e=>e.code==='INVALID_COMPUTE_FILE');
+});

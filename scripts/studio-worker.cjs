@@ -59,6 +59,8 @@ function configure(config) {
           }
         }
       }
+      if(['comfy','compatible','runpod'].includes(engine)&&binding.volume_set!=null)
+        projected.model_set=binding.volume_set;
       if(engine==='cache') {
         const weights=require('../lib/studio-compute/weights');
         projected.files=weights.reviewed(binding);

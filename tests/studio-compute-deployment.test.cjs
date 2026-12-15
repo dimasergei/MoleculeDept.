@@ -51,6 +51,7 @@ test('the cache, Pod, model version and serverless queue pin the same dependenci
       const bound=configure({worker:'remote',server:config.server,...linked});
       const p=profile(bound.profiles[0]);
       assert.equal(p.engine,'runpod');
+      assert.equal(p.model_set,plan.set.id);
       assert.equal(p.workflow,model.workflow);
       assert.equal(p.model.sha256,plan.set.files[0].sha256);
       assert.equal(p.binding_hash,digest(linked.bindings.compute));

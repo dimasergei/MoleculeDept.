@@ -129,6 +129,15 @@ async function lifecycle(t,cpu) {
   assert.equal(before.run,null);
   assert(before.install);
   assert.equal(before.remove,null);
+  const advise=()=>api('compute_advice',{text:question,privacy:'local'});
+  const expected={id:before.id,state:'staged',version:staged.version,worker:args.worker,model:before.plan.files[0].repository};
+  const hint=await advise();
+  assert.equal(hint.issue,'no_match');
+  assert.equal(hint.discovery,undefined);
+  assert.deepEqual(hint.install,[]);
+  assert.deepEqual(hint.reviews,[expected]);
+  assert.equal((await f.store.computeOverview()).jobs.length,0);
+  assert.equal(seen.files,0);
   const install=await f.start('Install the reviewed model.',{id:before.install});
   assert.equal(install.pending.route.acquisition.digest,plan.digest);
   assert.equal(install.pending.route.weights.files[0].sha256,f.file.sha256);
@@ -143,6 +152,7 @@ async function lifecycle(t,cpu) {
   assert.equal(installed.installed,true);
   assert.equal(installed.verified,true);
   assert.equal(installed.run,null);
+  assert.deepEqual((await advise()).reviews,[expected]);
   await f.change(staged,'archived',409);
   const context={...f,run:{mode:'work',routing:{allow_paid:false,model_id:'authorized'}}};
   const tasks=async()=> (await tools.list(context)).find(n=>n.name==='compute_run').input_schema.properties.task.enum;
@@ -156,6 +166,9 @@ async function lifecycle(t,cpu) {
   assert((await tasks()).includes(args.task));
   assert(!(await tasks()).includes('model-remove'));
   const request=await f.start(question,{auto:'local'});
+  const enabledAdvice=await advise();
+  assert.equal(enabledAdvice.reviews,undefined);
+  assert.equal(enabledAdvice.choices[0].id,active.run);
   assert.equal(request.pending.route.profile,active.run);
   assert.equal(request.pending.route.acquisition.version,enabled.version);
   const {job,run,output}=await request.execute();
@@ -177,6 +190,7 @@ async function lifecycle(t,cpu) {
   assert.equal(seen.runs,cpu?0:1);
   const off=(await refresh()).library.versions[0];
   assert.equal(off.run,null);
+  assert.deepEqual((await advise()).reviews,[{...expected,state:'disabled',version:disabled.version}]);
   assert(off.remove);
   const rm=await f.start('Remove this version.',{id:off.remove});
   assert.equal((await rm.execute()).job.state,'completed');

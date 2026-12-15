@@ -44,7 +44,10 @@ function resolve(p,b,directory){
   // The private worker additionally derives the gateway's manifest pin.
   const {manifest_sha256,...config}=binding;
   const locked=b.registry===true?{...config,registry:true}:binding;
-  const approved=profile({...primary,worker:p.worker,binding_hash:digest(locked)});
+  // Static workers publish the set for installation advice. Dynamic plans
+  // already bind it through their version contract and acquisition digest.
+  const published=b.registry!==true&&set?{model_set:set.id}:{};
+  const approved=profile({...primary,...published,worker:p.worker,binding_hash:digest(locked)});
   ensure(p.fingerprint===approved.fingerprint&&digest(b)===approved.binding_hash&&(!set||validPath(directory)));
   return {set,binding};
 }
