@@ -89,10 +89,11 @@ begin
       if item.history_version=1 then
         select string_agg(m->>'content',chr(10) order by idx) into content_
           from jsonb_array_elements(item.messages) with ordinality as x(m,idx)
-          where m->>'role' in ('user','assistant') and jsonb_typeof(m->'content')='string' and not (m?'tool_calls');
+          where coalesce(m->>'model','') not like 'studio-compute/%' and m->>'role' in ('user','assistant') and jsonb_typeof(m->'content')='string' and not (m?'tool_calls');
       else
         select string_agg(message->>'content',chr(10) order by seq) into content_ from pure_admin.studio_messages
           where owner_hash=p_actor_owner_hash and thread_id=p_id and message->>'role' in ('user','assistant')
+          and coalesce(message->>'model','') not like 'studio-compute/%'
           and jsonb_typeof(message->'content')='string' and not (message?'tool_calls');
       end if;
     end if;
