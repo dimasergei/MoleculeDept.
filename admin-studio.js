@@ -1715,7 +1715,7 @@
     }
     filter.append(category);
     const refresh = button('Refresh', 'st-text-button', () => { void loadModels(true); void refreshLocalModels(); });
-    const toolbar = node('div', 'st-model-toolbar'); toolbar.style.flexWrap = 'wrap'; toolbar.append(filter, ...modelActions(back), refresh);
+    const toolbar = node('div', 'st-model-toolbar'); toolbar.style.flexWrap = 'wrap'; toolbar.append(filter, ...modelActions(() => back()), refresh);
     const kinds = node('div', 'st-free-kinds');
     kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', 'Free model type');
     for (const [value, label] of [['all','All free'],['standard','Standard'],['modified','Modified']]) {
