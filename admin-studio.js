@@ -2107,9 +2107,18 @@
           if(q.mode==='pod')review.append(node('p',null,'Create one temporary pod and delete it with its temporary disk after this job.'));
         }
         if (route.input) review.append(node('p',null,'Share ' + route.input.name + ' (' + route.input.bytes + ' bytes) with this worker.'));
-        if (route.download_bytes) review.append(node('p',null,'Download ' + route.download_bytes + ' bytes from ' + route.source + ' under ' + route.license + '.'));
-        if (route.operation==='model-remove') review.append(node('p',null,'This deletes the selected cached weight file.'));
-        if (route.sha256) review.append(node('pre','st-setup-code','SHA-256 ' + route.sha256));
+        if(route.weights) {
+          const bundle=route.weights,removing=route.operation==='model-remove';
+          review.append(node('p',null,removing?'Remove this version and its unshared weight files. Files referenced by other versions stay installed.':
+            'Verify '+bundle.files.length+' files. Download up to '+route.storage_bytes+' bytes. Shared files are checked before reuse.'));
+          for(const file of bundle.files) {
+            const details=node('details','st-specialist-review');
+            details.append(node('summary',null,[file.slot,file.file,file.size+' bytes'].join(' · ')),
+              node('p',null,[file.repository,file.revision,file.license].join(' · ')),
+              node('pre','st-setup-code','SHA-256 '+file.sha256));
+            review.append(details);
+          }
+        } else if (route.sha256) review.append(node('pre','st-setup-code','SHA-256 ' + route.sha256));
         if(team&&window.PureStudioModules.reviewSpecialists)window.PureStudioModules.reviewSpecialists(node,review,route);
         else review.append(node('pre', 'st-setup-code', JSON.stringify(team?route:run.approval.args, null, 2)));
         if (route.requires_voice_consent) {

@@ -8,12 +8,7 @@ const {Readable,Transform} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 const {createReadStream} = require('node:fs');
 
-function validate({repository,revision,file,sha256,size}) {
-  if (!/^[\w-][\w.-]{0,95}\/[\w-][\w.-]{0,95}$/.test(repository) ||
-      !/^[a-f0-9]{40}$/.test(revision) || !/^[\w-][\w.-]{0,150}\.(gguf|safetensors)$/.test(file) ||
-      !/^[a-f0-9]{64}$/.test(sha256) || !Number.isSafeInteger(size) || size<1 || size>64*1024**3)
-    throw Error('Invalid model manifest');
-}
+const {validate}=require('../lib/studio-compute/weights');
 async function install({directory,repository,revision,file,sha256,size,signal:external},fetchImpl=fetch) {
   validate({repository,revision,file,sha256,size});
   const signal=AbortSignal.any([AbortSignal.timeout(1800000),...(external?[external]:[])]);

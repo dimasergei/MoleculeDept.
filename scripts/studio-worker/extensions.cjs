@@ -76,8 +76,7 @@ function extensions(directory,fetchImpl=fetch) {
       await report({stage:'validating'});
       const warnings=await advisories(plan,{signal,fetchImpl});
       if(warnings.length)fail('PACKAGE_ADVISORY');
-      const lock=path.join(root,'.studio-library-lock');
-      await fs.mkdir(lock,{mode:0o700});
+      const release=await require('./library-lock.cjs').acquire(root);
       try {
         let archive,downloaded=0;
         try {archive=await cached(file,plan);}catch(e){if(e.code!=='ENOENT')throw e;}
@@ -107,7 +106,7 @@ function extensions(directory,fetchImpl=fetch) {
         return {state:'completed',text:JSON.stringify({capability:ref.id,version:plan.version,digest:fingerprint,
           inspected:source.inspected,tests_passed:2,status:'verified'}),
           metrics:{download_bytes:downloaded,storage_bytes:(await inventory(root)).storage_bytes}};
-      }finally {await fs.rmdir(lock);}
+      }finally {await release();}
     }
   };
 }

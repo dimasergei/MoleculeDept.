@@ -117,6 +117,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
     } finally { clearInterval(tick); if (pending) await pending.catch(()=>{}); }
     result.metrics.runtime_ms=Date.now()-started;
     telemetry({id:ticket.id,profile:p.id,state:result.state,code:result.code});
+    if(['cache','extension'].includes(p.engine)) lastHealth=0;
     return api.finish(ticket,result);
   }
 

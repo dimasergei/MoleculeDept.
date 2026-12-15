@@ -21,8 +21,7 @@ const templates=Object.freeze({
   'reframe-v1':['video-to-video'],
   'stable-audio-v1':['text-to-audio']
 });
-const folders={checkpoint:'checkpoints',unet:'diffusion_models',vae:'vae',clip:'text_encoders',clip2:'text_encoders',
-  lora:'loras',vision:'clip_vision',matte:'background_removal',upscale:'upscale_models',interpolation:'frame_interpolation'};
+const {folders}=require('../../lib/studio-compute/weights');
 const fail=()=>{throw Object.assign(Error('Check the reviewed creative workflow.'),{workerCode:'INVALID_WORKFLOW'});};
 function bounded(value,min,max,step=0) {
   if(!Number.isFinite(value)||value<min||value>max||step&&value%step!==0)fail();

@@ -43,6 +43,16 @@ function configure(config) {
           }
         }
       }
+      if(engine==='cache') {
+        const weights=require('../lib/studio-compute/weights');
+        projected.files=weights.reviewed(binding);
+        const first=projected.files[0];
+        for(const [field,value] of Object.entries({sha256:first.sha256,bytes:first.size,license:first.license,
+          source:'https://huggingface.co/'+first.repository+'/tree/'+first.revision})) {
+          if(projected[field]!=null&&projected[field]!==value)throw Error('Model identity mismatch.');
+          projected[field]=value;
+        }
+      }
       if(engine==='extension') {
         if(!reviewed(binding))throw Error('Review the approved package names.');
         projected.packages=binding.packages;
@@ -59,8 +69,16 @@ function configure(config) {
 
 function build(config,options={}) {
   const local=inference({fetchImpl:options.inferenceFetch,env:options.env});
-  const engines={sandbox,extension:extensions(config.model_directory,options.extensionFetch),comfy:comfy(options.comfyOptions),container:adapter,audio:adapter,ollama:local,compatible:local,cache:library(config.model_directory),...options.engines};
-  const health=config.model_directory?()=>inventory(config.model_directory):undefined;
+  const engines={sandbox,extension:extensions(config.model_directory,options.extensionFetch),comfy:comfy(options.comfyOptions),container:adapter,audio:adapter,ollama:local,compatible:local,cache:library(config.model_directory,options.modelFetch),...options.engines};
+  const health=config.model_directory?async()=>{
+    const state=await inventory(config.model_directory);
+    const profiles=config.profiles.filter(p=>p.engine==='cache').map(profile);
+    const ids=new Set(profiles.map(p=>p.weights.id));
+    const wanted=new Set(profiles.flatMap(p=>p.weights.files.map(f=>f.sha256)));
+    return {storage_bytes:state.storage_bytes,available_bytes:state.available_bytes,packages:state.packages,
+      ...(ids.size?{weights:state.installed.filter(f=>wanted.has(f.sha256)).map(f=>f.sha256),
+        sets:state.sets.filter(row=>ids.has(row.id)).map(({id,verified_at,current})=>({id,verified_at,current}))}:{})};
+  }:undefined;
   if (config.profiles.some(p=>p.engine==='runpod')&&!engines.runpod) engines.runpod=runpod(config,{
     secret:options.secret,env:options.env,fetchImpl:options.runpodFetch,telemetry:options.telemetry,...options.runpodOptions});
   const reconcile=engines.runpod?.reconcile?()=>engines.runpod.reconcile(

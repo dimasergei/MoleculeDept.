@@ -106,7 +106,7 @@
         title.hidden=!!management;input.disabled=!!management;
         const cost=p?.max_usd?'Estimated '+usd(p.estimate_usd)+' · maximum '+usd(p.max_usd)+' on '+p.account:'No provider charge';
         specific.textContent=p?line(cost,p.seconds+' s limit',p.workflow,p.version,p.requires_voice_consent?'Voice consent required':null,
-          p.download_bytes?'Download '+size(p.download_bytes):null,p.model.license):'Studio will select a compatible worker with no provider charge. Review the route before it starts.';
+          p.weights?(p.task==='model-remove'?'Remove this version':p.storage_bytes?'Download '+size(p.storage_bytes):'Verify existing files'):null,p.model.license):'Studio will select a compatible worker with no provider charge. Review the route before it starts.';
         submit.disabled=!ctx.canRun()||ctx.files.length>1||(!management&&!input.value.trim());
         note.textContent=!ctx.canRun()?'Open an idle Studio conversation to start a worker.':ctx.files.length>1?'Select at most one attachment.':
           'Only this task'+(ctx.files.length?' and '+ctx.files[0].name:'')+' will go to the worker. Work saves the result here. No conversation history or account connections are sent.';
@@ -144,6 +144,14 @@
           model.hardware?.required_vram_mb?model.hardware.required_vram_mb+' MiB VRAM':null)));
         item.append(text(line(history?.successes?history.successes+' completed · mean '+(history.mean_ms/1000).toFixed(1)+' s':'No successful job in recent history',
           p.queue?p.queue+' queued or active':null,p.max_usd?'Up to '+usd(p.max_usd):'No provider charge')));
+        if(p.weights) {
+          const bundle=node('details');
+          bundle.append(node('summary',null,line(p.model.installed===true?'Installed':p.model.installed===false?'Unverified':'Unknown',
+            p.weights.files.length+' files',size(p.weights.bytes))));
+          if(p.model.verified_at)bundle.append(text('Verified '+when(p.model.verified_at)));
+          for(const f of p.weights.files)bundle.append(row(f.slot+' · '+f.file,line(f.repository,f.revision,f.license,size(f.size),f.sha256)));
+          item.append(bundle);
+        }
         models.append(item);
       }
       models.append(button('Discover models','st-text-button',ctx.discover));

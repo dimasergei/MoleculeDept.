@@ -3,7 +3,7 @@
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {origin}=require('./client.cjs');
-const {verifyPath}=require('./library.cjs');
+const {verifyPath}=require('./weights-file.cjs');
 const {recipe}=require('./creative.cjs');
 const {metadata}=require('../../lib/studio-response-limit');
 
