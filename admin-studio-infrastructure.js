@@ -88,7 +88,7 @@
     }
 
     function launch(rows) {
-      const panel=section('execute','Run a worker in Work',true);
+      const panel=section('execute',rows.length?'Run a worker in Work':'Find a route in Work',!!rows.length);
       const form=node('form');
       const label=node('label','st-field','Worker'),select=node('select');
       const option=(value,title)=>{const item=node('option',null,title);item.value=value;select.append(item);};
@@ -121,8 +121,17 @@
         await ctx.run(task,{mode:p?.max_usd?'fixed_paid':'fixed_free',model_id:'studio-compute/'+select.value,
           allow_paid:!!p?.max_usd,budget_usd:p?.max_usd||0});
       };
-      select.onchange=selection;input.oninput=selection;
-      form.append(label,specific,title,note,submit);panel.append(form);selection();
+      input.oninput=selection;
+      form.append(label,specific,title,note,submit);panel.append(form);
+      if(!rows.length) {
+        label.hidden=specific.hidden=submit.hidden=note.hidden=true;
+        form.onsubmit=e=>e.preventDefault();
+      }
+      const clear=modules.routes?.(ctx,rows,panel,input,{text,row,usd,line,clean,when,choose:p=>{
+        select.value='profile/'+p.id;selection();clear?.();submit.focus();
+      }});
+      select.onchange=()=>{clear?.();selection();};
+      selection();
     }
 
     function render(data) {
@@ -130,7 +139,7 @@
       const {workers,jobs,events,profiles,billing}=data;
       const ready=profiles.filter(p=>p.state==='ready');
       const runners=ready.filter(p=>p.engine!=='extension');
-      if(runners.length) launch(runners);
+      if(runners.length||modules.routes)launch(runners);
       if(runners.some(p=>p.specialists?.length))modules.specialists?.(ctx,section('team','Specialist workflows'),runners,{text,line});
       const models=section('models','Models and workers · '+ready.length+' ready',!ready.length);
       if(!profiles.length) models.append(text(data.invalid?'Worker configuration could not be validated.':'No workers configured. An operator can connect the signed Studio worker using a reviewed profile.'));

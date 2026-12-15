@@ -8,7 +8,7 @@ async function workbench(api,worker){
   const callbacks=[],context={after:fn=>callbacks.push(fn)};
   const f=worker?await require('./studio-worker.cjs').fixture(context,worker.config,worker.options):await database(context);
   const request=await ownerSession(f),original=api.fetch;
-  const routes=new Set(['memories','compute_overview',...knowledge.actions,...require('../../lib/studio-research').actions]);
+  const routes=new Set(['memories','compute_overview','compute_advice',...knowledge.actions,...require('../../lib/studio-research').actions]);
   if(worker) {
     for(const name of ['thread_save','threads','thread',...require('../../lib/studio-agent').ACTIONS])routes.add(name);
     await f.worker.poll({claim:false});

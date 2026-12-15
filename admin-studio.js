@@ -1630,6 +1630,30 @@
       projectId:state.thread.project_id||state.projectId||null,threadId:state.thread.id||null,
       knowledge:()=>workspacePanel('memory',$('workspace-open')),
       connections:()=>workspacePanel('connections',$('workspace-open')),
+      selectHosted:(option,draft)=>{
+        const model=state.models.find(m=>m.id===option.id);
+        if(!canRun()||files?.selected().length||!model||!modelRunnable(model)||!supportsWork(model)||
+          ($('input').value.trim()&&$('input').value.trim()!==draft)||
+          (model.cost_kind==='paid')!==(option.maximum_usd>0))return false;
+        const modal=openDialog('Use '+model.provider+' in Work?',$('model-open'));
+        const free=isFreeCatalogId(model.id),paid=option.maximum_usd>0;
+        const check=free?freeContextChoice(model.id):null;
+        modal.append(node('strong',null,displayModelName(model.name||model.id)),
+          node('p','st-dialog-description',paid?'Use credits up to $'+option.maximum_usd+' per run on this selection. A full Work turn can cost more than the draft estimate.':'No provider charge.'),
+          node('p','st-dialog-description','This selects the model and keeps the draft in the composer. Review it and press Send when ready.'));
+        if(check)modal.append(node('p','st-form-help',model.privacy_notice),check.row,freeContextNotice(model.provider,true));
+        else modal.append(node('p','st-form-help','The provider can receive this conversation, workspace context and results from enabled Work tools.'));
+        const actions=node('div','st-dialog-actions');
+        actions.append(button('Cancel','st-button',reopen),button(paid?'Use up to $'+option.maximum_usd:'Use model','st-button st-primary',async()=>{
+          if(!canRun()||!state.models.includes(model)||!modelRunnable(model)||!modal.isConnected||files?.selected().length)return;
+          const routing={mode:paid?'fixed_paid':'fixed_free',model_id:model.id,allow_paid:paid,budget_usd:option.maximum_usd};
+          await chooseRouting(routing,check?.input.checked);
+          if(state.routing!==routing||localSelection)return;
+          state.mode='work';$('input').value=draft;drafts.set(currentDraftKey(),draft);render();$('input').focus();
+        }));
+        modal.append(actions);
+        return true;
+      },
       run:async (task,routing)=>{
         if (!canRun()) return;
         const draft=$('input').value;

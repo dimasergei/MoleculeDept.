@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const root = path.join(__dirname, '..'), clone = value => JSON.parse(JSON.stringify(value));
-const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-capabilities.js', 'admin-studio-research.js', 'admin-studio-specialists.js', 'admin-studio-infrastructure.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-knowledge.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
+const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-capabilities.js', 'admin-studio-research.js', 'admin-studio-specialists.js', 'admin-studio-routes.js', 'admin-studio-infrastructure.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-knowledge.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
 const html = fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8'), tick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
 const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
@@ -2124,4 +2124,36 @@ test('Infrastructure verifies worker availability, holds and policy changes befo
   assert.deepEqual(request.routing,{mode:'fixed_free',model_id:'studio-compute/profile/python',allow_paid:false,budget_usd:0});
   assert.deepEqual(request.enabled_connection_ids,[]);
   assert.equal(h.$('model-label').textContent,original);
+});
+
+test('route comparison cannot send a draft or enable provider credits before the explicit bounded model choice',async t=>{
+  const api=fixture();
+  require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  const delegate=api.fetch;
+  api.fetch=async(input,opts={})=>{
+    if(new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='compute_advice')return delegate(input,opts);
+    const body=JSON.parse(opts.body);
+    assert.equal(body.privacy,'connected');assert.equal(body.ceiling_usd,0.25);
+    return Response.json({task:'text-generation',blocked:[],install:[],choices:[{kind:'hosted',location:'hosted',provider:'venice',
+      model:'Paid model',id:'test/paid',estimate_usd:0.01,maximum_usd:0.25,reason:'Fits.'}]});
+  };
+  const h=await harness(t,api);
+  await h.settings();h.click('Infrastructure');await settle();
+  const draft='Answer in a sentence.';
+  const panel=h.$('dialog-content'),task=panel.querySelector('textarea');
+  task.value=draft;task.dispatchEvent(new h.window.Event('input'));
+  const scope=panel.querySelector('.st-route-review');
+  scope.open=true;
+  scope.querySelector('select').value='connected';scope.querySelector('input').value='0.25';
+  h.click('Compare options');await settle();
+  h.click('Review model');await settle();
+  assert.match(panel.textContent,/Use credits up to \$0.25/);
+  assert.equal(calls(api,'run_start').length,0);
+  h.click('Use up to $0.25');await settle();
+  assert.equal(calls(api,'run_start').length,0);
+  assert.equal(h.$('input').value,draft);
+  await h.send(draft);
+  const action=calls(api,'run_start').at(-1).body;
+  assert.equal(action.mode,'work');
+  assert.deepEqual(action.routing,{mode:'fixed_paid',model_id:'test/paid',allow_paid:true,budget_usd:0.25});
 });
