@@ -107,20 +107,7 @@
         const p=rows.find(item=>'profile/'+item.id===select.value);
         const management=p&&['model-install','model-remove','capability-test'].includes(p.task);
         title.hidden=!!management;input.disabled=!!management;
-        const hint=p?.task==='browser-automation'?'Attach one saved, non-sensitive HTML page up to 1 MiB. Try “Extract the table” or {"steps":[{"op":"count","target":"h2"}]}. Offline only. Styles, page scripts and saved fields are removed.':
-          p?.workflow==='solid-v1'?'Describe a box, sphere, cylinder, bottle, torus or vase. For dimensions use {"shape":"vase","height_mm":180,"width_mm":95,"color":"teal"}.':
-          p?.workflow==='relief-v1'?'Attach an image up to 12 MiB. Bright pixels rise above a solid base. Enter "3D relief" or {"shape":"relief","height_mm":12,"invert":true}.':
-          p?.workflow==='english-ocr-v1'?'Attach a PNG, JPEG or WebP up to 12 MiB. Review the extracted English text against the original.':
-          p?.workflow==='pdf-extract-v1'?'Attach a PDF up to 12 MiB and 24 pages. Work extracts embedded text and uses English OCR on scanned pages.':
-          p?.workflow==='classify-v1'?'Attach an image and ask to classify it, or provide 2 to 24 candidate labels as {"labels":["a bicycle","a boat"]}. CLIP ranks the labels by similarity.':
-          p?.workflow==='predict-v1'?'Attach the fitted JSON model. Enter rows in feature order, for example {"rows":[[1,4],[2,5]]}.':
-          p?.model.id==='studio-tabular'?(p.task==='training'?'Attach at least 10 numeric CSV rows with a header. The last column is the target. '+(p.workflow==='logistic-v1'?'Use zero and one with at least five rows per class.':'The worker fits a ridge regression.'):'Attach a numeric CSV with a header or a JSON table with columns and rows.'):
-          p?.task==='lora-to-image'?'Attach the trained adapter from Files and enter an image prompt. The matching local worker deletes its temporary copy after rendering.':
-          p?.workflow==='train-sd-v1'?'Attach a licensed PNG or JPEG. Enter a caption describing the example. Work saves the trained adapter as a private Safetensors file.':
-          p?.task==='voice-cloning'?'Use the authorized 3–10 second mono PCM WAV and enter only the English script, up to 160 characters. The output starts with a spoken AI disclosure.':
-          p?.model.id==='score-synth'?'Enter a score such as {"tempo":120,"instrument":"bell","notes":[[69,1],[0,0.5],[72,2]]}. Each pair gives a MIDI note and its length in beats. Zero is a rest.':
-          p?.model.id==='stereo-ica'?'Attach a stereo recording with two distinct microphone mixes. Mono audio cannot be separated with this worker.':
-          p?.model.id==='pitch-shift'?'Shift the pitch by three semitones while keeping the original duration. This changes pitch only.':'';
+        const hint=p?.input_guide||'';
         help.hidden=!hint;help.textContent=hint;
         const cost=p?.max_usd?'Estimated '+usd(p.estimate_usd)+' · maximum '+usd(p.max_usd)+' on '+p.account:'No provider charge';
         specific.textContent=p?line(cost,p.seconds+' s limit',p.workflow,p.version,p.requires_voice_consent?'Voice consent required':null,
