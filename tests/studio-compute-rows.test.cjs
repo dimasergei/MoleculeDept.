@@ -17,6 +17,16 @@ const route={operation:contract.task,workflow:contract.workflow,version:contract
 const answer=[['East',2.05],['West',0.3]];
 const config={server,worker:'spreadsheets',...profiles(image||'sha256:'+'1'.repeat(64),true)};
 
+test('the Studio table interpreter traces for serverless packaging and preserves empty and signed means',async()=>{
+  const path=require('node:path'),base=path.resolve(__dirname,'..');
+  const {nodeFileTrace}=require('next/dist/compiled/@vercel/nft');
+  const trace=await nodeFileTrace([path.join(base,'lib/studio-compute/rows.js')],{base,processCwd:base});
+  assert.ok(trace.fileList.has('lib/studio-compute/rows-plan.js'));
+  const input=Buffer.from('Blank,Positive,Negative\n,1,-1\n,1.000001,-1.000001\n');
+  const {rows}=JSON.parse(run(input,csv,'Analyze this CSV').data);
+  assert.deepEqual(rows.map(row=>row[7]),[null,1.000001,-1.000001]);
+});
+
 if(image)test('signed Work runs offline table steps after approval and accepts the checked artifact as a new attachment',async t=>{
   const f=await fixture(t,config,{telemetry:event=>t.diagnostic(JSON.stringify(event))});
   const file=await f.attachment('orders.csv',csv,source);
