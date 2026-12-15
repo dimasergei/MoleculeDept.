@@ -2171,7 +2171,8 @@
     } else if (run.approval) {
       window.PureStudioModules?.confirmation?.clear();
       const review = node('section', 'st-notice st-run-confirmation'), actions = node('div', 'st-dialog-actions');
-      let consent = null, approveLabel = 'Approve action';
+      const consents = {};
+      let approveLabel = 'Approve action';
       if (run.approval.kind === 'compute' && run.approval.route) {
         const route = run.approval.route, paid = route.max_usd > 0;
         const team=route.operation==='specialists'&&Array.isArray(route.nodes);
@@ -2239,14 +2240,14 @@
         if (route.voice) review.append(node('p',null,'This local worker will synthesize a voice from the enrolled sample. The WAV begins with an AI disclosure. Authorization scope '+route.voice.scope+' · expires '+new Date(route.voice.expires_at).toLocaleString()+'.'));
         if(route.operation==='lora-to-image')review.append(node('p',null,'Use this Studio adapter only for the approved render. Temporary storage '+route.storage_bytes+' bytes.'));
         if (route.requires_training_rights) {
-          consent=node('input'); consent.type='checkbox';
+          const box=consents.training_rights=node('input'); box.type='checkbox';
           const permission=node('label');
-          permission.append(consent,document.createTextNode(' I have the rights to train this model with the supplied data and accept its license restrictions.'));
+          permission.append(box,document.createTextNode(' I have the rights to train '+(team?'the models in this workflow':'this model')+' with the supplied data and accept the license restrictions.'));
           review.append(permission);
         }
         if (route.requires_voice_consent) {
-          consent=node('input'); consent.type='checkbox';
-          const permission=node('label'); permission.append(consent, document.createTextNode(route.voice?' I am authorized to clone this particular voice for this exact script and will retain the disclosure.':' I have permission to use this voice and recording for this job.'));
+          const box=consents.voice_consent=node('input'); box.type='checkbox';
+          const permission=node('label'); permission.append(box, document.createTextNode(route.voice?' I am authorized to clone this particular voice for this exact script and will retain the disclosure.':' I have permission to use this voice and recording for this job.'));
           review.append(permission);
         }
       } else if (run.approval.kind === 'browser' || run.approval.name === 'browser_action') {
@@ -2278,11 +2279,17 @@
           node('pre','st-setup-code',JSON.stringify(run.approval.args, null, 2)));
       } else review.append(node('strong', null, 'Review action: ' + run.approval.name), node('pre', 'st-setup-code', JSON.stringify(run.approval.args, null, 2)));
       for (const [decision, label] of [['deny', 'Skip action'], ['approve', approveLabel]]) {
-        const action = button(label, decision === 'approve' ? 'st-button st-primary' : 'st-button', () => void runs.approve(decision, consent?{consent:consent.checked}:undefined));
+        const entries=Object.entries(consents);
+        const action = button(label, decision === 'approve' ? 'st-button st-primary' : 'st-button', () => {
+          if(decision==='approve'&&entries.some(([,box])=>!box.checked))return;
+          const confirmations=decision==='approve'&&entries.length?Object.fromEntries(entries.map(([key,box])=>[key,box.checked])):undefined;
+          void runs.approve(decision,confirmations);
+        });
         action.disabled = Boolean(run.approving);
-        if (consent && decision==='approve') {
+        if (entries.length && decision==='approve') {
           action.disabled=true;
-          consent.onchange=()=>{ action.disabled=Boolean(run.approving)||!consent.checked; };
+          const refresh=()=>{action.disabled=Boolean(run.approving)||entries.some(([,box])=>!box.checked);};
+          for(const [,box] of entries)box.onchange=refresh;
         }
         action.dataset.runAction = decision; actions.append(action);
       }

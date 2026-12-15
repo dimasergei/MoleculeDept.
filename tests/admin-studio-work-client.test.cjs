@@ -2268,3 +2268,35 @@ test('worker media never falls through to a hosted model, even on keyboard submi
   h.$('attachments').querySelector('button').click();await settle();
   assert.equal(h.$('send').disabled,false);
 });
+
+for(const requirements of [['training_rights'],['voice_consent'],['training_rights','voice_consent']])
+test('Work approval independently confirms '+requirements.join(' and '),async t=>{
+  const api=fixture();api.mode='hold';
+  const h=await harness(t,api);
+  h.doc.querySelector('[data-mode=work]').click();
+  await h.send('Review my workflow.');
+  const flags=Object.fromEntries(requirements.map(key=>['requires_'+key,true]));
+  const route={operation:'specialists',location:'local',engine:'local',nodes:[],max_usd:0,seconds:60,...flags};
+  api.wait(api.runs[0],{kind:'compute',step_key:'tool:0:0',name:'delegate_work',args:{steps:[]},route});
+  await paintActivity();
+  const root=h.$('run'),approve=root.querySelector('[data-run-action=approve]');
+  const checks=[...root.querySelectorAll('input[type=checkbox]')];
+  assert.equal(checks.length,requirements.length);
+  assert.equal(approve.disabled,true);
+  for(const check of checks){
+    assert.equal(approve.disabled,true);
+    approve.click();
+    assert.equal(calls(api,'run_approve').length,0);
+    check.click();
+  }
+  assert.equal(approve.disabled,false);
+  checks[0].click();
+  assert.equal(approve.disabled,true);
+  checks[0].click();
+  approve.click();await settle();
+  const [{body}]=calls(api,'run_approve');
+  assert.equal(body.decision,'approve');
+  for(const key of ['training_rights','voice_consent'])
+    assert.equal(body[key],requirements.includes(key)?true:undefined);
+  assert.ok(!Object.hasOwn(body,'consent'));
+});
