@@ -11,7 +11,8 @@ async function review(browser,width) {
   const host=await serve(),errors=[];
   const profile={engine:'comfy',location:'local',max_usd:0,version:'r1',license:'Fixture',seconds:180};
   const profiles=[{...profile,id:'diffusion',task:'text-to-image',model:'Fixture image'}];
-  const bindings={diffusion:{workflow:'sd-v1'}};
+  const size={width:128,height:96};
+  const bindings={diffusion:{workflow:'sd-v1',...size}};
   if(process.env.STUDIO_MEDIA_IMAGE){
     profiles.push({...profile,id:'motion',task:'image-to-video',model:'Fixture pan'});
     bindings.motion={workflow:'pan-v1',media_image:process.env.STUDIO_MEDIA_IMAGE};
@@ -21,7 +22,7 @@ async function review(browser,width) {
     probe:async()=>true,async run({args}){
       assert.equal(args.task,'text-to-image');
       seeds.push(args.seed);
-      const data=await require('studio-sharp')({create:{width:32,height:32,channels:3,
+      const data=await require('studio-sharp')({create:{...size,channels:3,
         background:args.seed===100?'blue':'green'}}).png().toBuffer();
       return {state:'completed',artifact:{mime:'image/png',data}};
     }
@@ -92,6 +93,7 @@ async function review(browser,width) {
     await Promise.all([page.waitForResponse(r=>r.url().includes('studio=run_continue')),approve.click()]);
     const jobs=(await f.store.computeOverview()).jobs;
     assert.equal(jobs.length,2);
+    for(const job of jobs)assert.deepEqual(job.route.image_size,size);
     for(let i=0;i<2;i++)assert.equal((await f.worker.poll()).state,'completed');
     assert.deepEqual(seeds.sort(),[100,101]);
     await page.getByText('Verified artifact',{exact:false}).last().waitFor({timeout:15000});

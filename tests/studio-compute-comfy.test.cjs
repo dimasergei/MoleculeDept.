@@ -260,3 +260,22 @@ if(creativeImage)test('all built-in recipes match the live offline ComfyUI node 
   }
   t.diagnostic(Object.keys(templates).length+' templates, '+plans.size+' graphs, '+names.size+' built-ins, ComfyUI '+result.version);
 });
+
+test('a signed result with the wrong dimensions closes the local lease and cannot publish a private file',async t=>{
+  const {cfg}=await environment(t);
+  const data=await require('studio-sharp')({create:{width:32,height:32,channels:3,background:'blue'}}).png().toBuffer();
+  const engine={probe:async()=>true,run:async()=>({state:'completed',artifact:{mime:'image/png',data}})};
+  const f=await fixture(t,cfg,{engines:{comfy:engine}});
+  const job=await f.start('Draw an image of a teapot.',{auto:'local'});
+  assert.deepEqual(job.pending.route.image_size,{width:96,height:64});
+  await assert.rejects(job.execute(),{status:400});
+  const row=(await f.store.computeOverview()).jobs.find(j=>j.run_id===job.run.id);
+  assert.equal(row.state,'failed');
+  assert.equal(row.code,'OUTPUT_REJECTED');
+  assert.equal(row.cost_usd,0);
+  assert.ok(!row.artifact_ids?.length);
+  const file=await f.store.fileByRequest({requestId:row.id});
+  assert.equal(file.status,'failed');
+  await assert.rejects(f.files.download({id:file.id}));
+  assert.equal((await job.slice()).run.status,'failed');
+});
