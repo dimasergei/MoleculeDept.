@@ -1282,3 +1282,20 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
   }
 }
 .st-body .st-worker-artifact [aria-pressed="true"] { background:var(--st-soft); }
+
+/* A local, checksum-verified view of a worker's procedural GLB. */
+.st-body .st-mesh-preview { display:grid; justify-items:center; gap:9px; width:100%; min-width:0; text-align:center; }
+.st-body .st-mesh-preview .st-muted { font-size:12px; margin:0; line-height:1.45; }
+.st-body .st-mesh-preview strong { font-size:14px; line-height:1.45; overflow-wrap:anywhere; }
+.st-body .st-mesh-canvas {
+  display:block; width:min(100%, 57vh); max-width:100%; height:auto; aspect-ratio:5/4;
+  border:1px solid var(--st-line); border-radius:13px;
+  background:radial-gradient(ellipse at 49% 37%, #eaf0f5 0%, #d8e0e8 55%, #b5c2cf 100%);
+  touch-action:none; user-select:none; cursor:grab;
+}
+.st-body .st-mesh-canvas:focus-visible { outline:2px solid var(--st-text); outline-offset:2px; }
+.st-body .st-mesh-canvas.is-dragging { cursor:grabbing; }
+.st-body .st-mesh-tools { display:flex; width:100%; align-items:center; justify-content:center; gap:5px; flex-wrap:wrap; }
+.st-body .st-mesh-tools .st-button { flex:none; min-width:40px; min-height:42px; padding:5px 9px; font-size:13px; }
+.st-body .st-mesh-tools .st-button:nth-of-type(-n+2) { font-size:18px; }
+.st-body .st-mesh-zoom { min-width:38px; font-variant-numeric:tabular-nums; font-size:12px; }
