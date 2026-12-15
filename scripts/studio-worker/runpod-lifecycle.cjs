@@ -59,8 +59,12 @@ async function cleanup(record,p,b,deps,signal=AbortSignal.timeout(30000)) {
     const found=await client.find(record.name,signal);
     if(found.length!==1)uncertain();
     pod=await client.pod(found[0].id,signal);
+    if(pod?.id!==found[0].id)uncertain();
   }
   owned(pod,record,b);
+  // Preserve the provider ID even if creation returned no acknowledgement.
+  // Never persist a candidate until the independent ownership check passed.
+  record.pod=pod.id;
   if(pod.status==='TERMINATED')return;
   // Release compute first. A stopped pod still needs resource cleanup.
   if(!['EXITED','ERROR'].includes(pod.status)) {
@@ -113,6 +117,7 @@ async function podJob(ctx,client,record,input,token,save,deps,signal) {
   const send=proxy(record,token,deps,signal);
   let submitted=false, utilization=0, samples=0;
   while(!signal.aborted) {
+    await save(true);
     const pod=await client.pod(record.pod,signal);
     verifyPod(pod,record,b,q);
     for(const gpu of pod.runtime?.gpus||[]){
@@ -127,6 +132,7 @@ async function podJob(ctx,client,record,input,token,save,deps,signal) {
         }
         if(ready) {
           if(ready.id!==ctx.id||ready.workflow!==b.workflow||ready.manifest_sha256!==b.manifest_sha256||ready.state!=='ready')throw failure('DEPLOYMENT_CHANGED');
+          await save(true);
           const accepted=await send('run',input);
           if(accepted?.id!==ctx.id||accepted.state!=='running')throw failure('JOB_REJECTED');
           submitted=true;
@@ -164,6 +170,7 @@ async function endpointJob(ctx,client,record,input,save,deps,signal) {
   await ctx.report({stage:'loading',remote});
   let last=null;
   while(!signal.aborted) {
+    await save(true);
     const value=await client.status(b.endpoint,job.id,signal);
     if(value?.id!==job.id)throw failure('INVALID_RESPONSE');
     if(completed.has(value.status)){

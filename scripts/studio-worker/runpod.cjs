@@ -9,6 +9,9 @@ const {profile,digest}=require('../../lib/studio-compute/profiles');
 const {packet}=require('./job-format.cjs');
 const {UUID}=require('../../lib/studio-compute/protocol');
 const rejected=code=>({state:'failed',code,cost_usd:0,basis:'not_started'});
+// The independent watcher may reclaim a silent launcher after one minute.
+// Renewal comes from the actual provider loop, never an unrelated timer.
+const watchdogLease=60000,renewEvery=10000;
 const ambiguous=()=>({state:'uncertain',code:'REVIEW_REQUIRED'});
 
 function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,pause=delay,telemetry=()=>{}}={}) {
@@ -17,15 +20,19 @@ function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,paus
   const profiles=new Map(config.profiles.filter(p=>p.engine==='runpod').map(raw=>[raw.id,profile(raw)]));
   async function recover() {
     const result={cleaned:0,review:0,active:0};
-    for await (const row of jobs.entries()) {
+    let damaged;
+    for await (const row of jobs.entries(error=>{damaged||=error;})) {
       if(row.closed)continue;
       if(row.cleanupAfter>now()){result.active++;continue;}
       const p=profiles.get(row.profile);
       const b=config.bindings?.[row.profile];
       try {
         if(!p||!b||p.binding_hash!==digest(b)||row.fingerprint!==p.fingerprint)throw Error('Configuration changed.');
-        await cleanup(row,p,b,deps);
-        await jobs.write({...row,closed:now()});
+        const current=await jobs.read(row.id);
+        if(current.closed)continue;
+        if(current.cleanupAfter>now()){result.active++;continue;}
+        await cleanup(current,p,b,deps);
+        await jobs.write({...current,closed:now()});
         result.cleaned++;
         telemetry({id:row.id,state:'recovered'});
       } catch {
@@ -33,6 +40,9 @@ function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,paus
         telemetry({id:row.id,state:'review_required',code:'CLEANUP_UNCONFIRMED'});
       }
     }
+    // One damaged record cannot strand otherwise recoverable resources.
+    // It still blocks fresh paid work and requires operator review.
+    if(damaged)throw damaged;
     return result;
   }
   async function probe(p,b,signal) {
@@ -64,12 +74,24 @@ function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,paus
     const created=now();
     const stop=Math.floor((Math.min(Date.parse(ctx.deadline),created+p.seconds*1000)-reserveSeconds(b)*1000)/1000)*1000;
     if(!Number.isFinite(stop)||stop-created<Math.max(15000,route.quote.expected_seconds*1000))return rejected('PROVIDER_PREFLIGHT');
+    const proof=b.mode==='pod'?ctx.recoveryProof:null;
+    if(proof!=null&&(typeof proof!=='string'||!/^[a-f0-9]{64}$/.test(proof)))return rejected('PROVIDER_PREFLIGHT');
     const record={id,profile:p.id,fingerprint:p.fingerprint,account:p.account,created,
-      stopAt:new Date(stop).toISOString(),cleanupAfter:stop,name:'studio-'+randomBytes(15).toString('hex'),
+      stopAt:new Date(stop).toISOString(),cleanupAfter:Math.min(stop,created+watchdogLease),
+      name:'studio-'+(proof?proof.slice(0,30):randomBytes(15).toString('hex')),...(proof?{proof}:{}),
       endpoint:b.endpoint||null};
     // Atomic exclusive creation fences repeated delivery even after a machine restart.
     try {await jobs.write(record,true);} catch {return ambiguous();}
-    const save=()=>jobs.write(record);
+    let refreshed=created;
+    const save=async (pulse=false)=>{
+      const at=now();
+      if(at>=record.cleanupAfter||at<refreshed)
+        throw Object.assign(Error('Recovery deadline passed.'),{uncertain:true});
+      if(pulse&&(at-refreshed<renewEvery||record.cleanupAfter===stop))return;
+      record.cleanupAfter=Math.min(stop,at+watchdogLease);
+      await jobs.write(record);
+      refreshed=at;
+    };
     const token=randomBytes(32).toString('base64url');
     let result,skipCleanup=false;
     try {
@@ -87,11 +109,17 @@ function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,paus
       // Studio connection or on the now-cancelled inference signal.
       try {
         if (!skipCleanup) {
-          await ctx.report({stage:'cleanup'}).catch(()=>{});
+          // An unavailable Studio origin must never delay a provider stop.
+          const notice=ctx.report({stage:'cleanup'}).catch(()=>{});
           await cleanup(record,p,b,deps);
+          await notice;
         }
         await jobs.write({...record,closed:now()});
       }catch{
+        // Release immediately to the independent watchdog, even when the
+        // original reservation would have allowed hours of execution.
+        record.cleanupAfter=Math.min(now(),record.cleanupAfter);
+        await jobs.write(record).catch(()=>{});
         telemetry({id,state:'review_required',code:'CLEANUP_UNCONFIRMED'});
         result=ambiguous();
       }

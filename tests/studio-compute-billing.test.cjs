@@ -55,3 +55,49 @@ for(const overrun of [false,true])test('repeated provider reads reconcile a pod 
   await f.pg.exec('reset role;set role authenticated');
   await assert.rejects(f.pg.query('select * from pure_admin.studio_compute_bills'),{code:'42501'});
 });
+
+test('a lost Pod response is recovered by its private lease, reconciled once and never re-dispatched',async t=>{
+  let now=Date.now(),reads=0;
+  const s=await simulation(t,'pod',{lost:true,handle({path}){
+    if(path==='billing/pods'){reads++;return Response.json({records:[bill]});}
+  }});
+  const f=await fixture(t,s.config,{env:s.deps.env,runpodFetch:s.fetchImpl,runpodOptions:{pause:async()=>{},now:()=>now}});
+  await f.store.resourceSettings({version:0,limits:{...defaults,lifetime_usd:5,daily_usd:2,monthly_usd:3,job_usd:0.25,gpu_enabled:true}});
+  const work=await f.start('Use the approved resource.',{spend:0.25});
+  const {job}=await work.execute();
+  assert.equal(job.state,'uncertain',JSON.stringify(job));
+  assert.equal(s.pod,null);
+  const requests=s.calls.filter(c=>c.path==='pods'&&c.method==='POST');
+  assert.equal(requests.length,1);
+  assert.equal(s.calls.filter(c=>c.method==='DELETE').length,1);
+  const [{remote,claim_hash}]=(await f.pg.query('select remote,claim_hash from pure_admin.studio_compute_jobs where id=$1',[job.id])).rows;
+  assert.deepEqual(remote,{});
+  const {hash}=require('../lib/studio-compute/protocol');
+  const proof=hash('pure-studio-pod-v1\n'+job.id+'\n'+claim_hash);
+  assert.equal(requests[0].body.name,'studio-'+proof.slice(0,30));
+  assert(!JSON.stringify(s.calls).includes(proof));
+  const report=summarize([bill],bill.podId);
+  const input={jobId:job.id,worker:'studio',pod:bill.podId,fingerprint:s.p.fingerprint,proof,report};
+  const current=async()=> (await f.pg.query('select state,remote from pure_admin.studio_compute_jobs where id=$1',[job.id])).rows[0];
+  const events=async()=> (await f.store.computeOverview()).events.filter(e=>e.state==='pod_recovered');
+  for(const changes of [{proof:'0'.repeat(64)},{proof:undefined},{worker:'other'},{fingerprint:'a'.repeat(64)},
+    {report:{...report,total_usd:-1}},{pod:'../not-a-pod'}])await assert.rejects(f.store.computeBill({...input,...changes}));
+  assert.deepEqual(await current(),{state:'uncertain',remote:{}});
+  assert.equal((await events()).length,0);
+  now+=3*3600000;
+  assert.equal((await f.worker.reconcile()).pending,1);
+  assert.deepEqual(await current(),{state:'uncertain',remote:{}});
+  now+=305000;
+  assert.equal((await f.worker.reconcile()).settled,1);
+  assert.equal((await f.worker.reconcile()).settled,0);
+  assert.equal(reads,2);
+  assert.equal((await f.store.computeBill(input)).accepted,true);
+  await assert.rejects(f.store.computeBill({...input,pod:'other'}));
+  assert.deepEqual(await current(),{state:'uncertain',remote:{pod:bill.podId}});
+  assert.equal((await events()).length,1);
+  const state=await overview(f);
+  assert.deepEqual(state.jobs[0].bill,report);
+  assert.equal(state.billing.totals.provider_usd,bill.totalAmount);
+  assert(!JSON.stringify(state).includes(proof));
+  assert.equal(s.calls.filter(c=>c.path==='pods'&&c.method==='POST').length,1);
+});

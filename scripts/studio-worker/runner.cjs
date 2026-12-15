@@ -1,5 +1,6 @@
 'use strict';
 const {randomBytes}=require('node:crypto');
+const {hash}=require('../../lib/studio-compute/protocol');
 const {setTimeout:delay}=require('node:timers/promises');
 const {profile,digest,ID}=require('../../lib/studio-compute/profiles');
 const {validateInput,SECRET}=require('../../lib/studio-compute/work');
@@ -123,6 +124,10 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
       await host(stop);
       state={stage:'running'};
       const ctx={id:ticket.id,profile:p,binding,route,args,input,video,signal:stop,report,deadline,telemetry};
+      // Only a one-way value bound to this claim is retained. The provider
+      // sees a 120-bit prefix as the transient Pod name, never the proof.
+      if(p.engine==='runpod'&&binding.mode==='pod')
+        ctx.recoveryProof=hash('pure-studio-pod-v1\n'+ticket.id+'\n'+hash(ticket.claim));
       handedOff=true;
       const output=p.task==='lora-to-image'?await require('./trained.cjs').render(config,ctx,()=>engine.run(ctx)):await engine.run(ctx);
       stop.throwIfAborted();

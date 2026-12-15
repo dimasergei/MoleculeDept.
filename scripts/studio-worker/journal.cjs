@@ -48,10 +48,17 @@ function journal(directory,secret) {
       try {await dir.sync();} finally {await dir.close();}
     } finally {await handle.close();await fs.unlink(temp).catch(e=>{if(e.code!=='ENOENT')throw e;});}
   }
-  async function* entries() {
+  async function* entries(invalid) {
     await check();
     for (const name of await fs.readdir(directory)) {
-      if(name.endsWith('.json'))yield await read(name.slice(0,-5));
+      if(!name.endsWith('.json'))continue;
+      let record;
+      try {record=await read(name.slice(0,-5));}
+      catch(error){
+        if(!invalid)throw error;
+        invalid(error);continue;
+      }
+      yield record;
     }
   }
   return {check,read,write,entries};

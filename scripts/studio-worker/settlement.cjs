@@ -43,7 +43,9 @@ async function reconcile(config,profiles,jobs,deps,send,signal) {
       if(row.source!==report.source_hash) {
         await jobs.write({...row,source:report.source_hash,observed:deps.now()});counts.pending++;continue;
       }
-      const receipt=await send({op:'billing',id:row.id,data:{fingerprint:p.fingerprint,pod:row.pod,report}},signal);
+      if(row.proof&&row.name!=='studio-'+row.proof.slice(0,30))throw Error();
+      const receipt=await send({op:'billing',id:row.id,data:{fingerprint:p.fingerprint,pod:row.pod,report,
+        ...(row.proof?{proof:row.proof}:{})}},signal);
       if(!receipt?.accepted)throw Error();
       await jobs.write({...row,settled:deps.now()});
       counts.settled++;

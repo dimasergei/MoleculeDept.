@@ -78,8 +78,10 @@ test('mock RunPod startup and watchdog only clean the matching transient job, ne
   const ctx=await s.context();
   await assert.rejects(s.engine.run(ctx),{uncertain:true});
   const next=runpod(s.config,s.deps);
-  assert.equal((await next.recover()).active,1);
-  s.clock.advance(700000);offline=false;
+  // An explicitly failed cleanup is immediately eligible for retry.
+  assert.equal((await next.recover()).review,1);
+  assert.equal(await s.ready(),false);
+  offline=false;
   const name=s.pod.name;
   s.pod.name='another-user-pod';
   assert.equal((await next.recover()).review,1);
@@ -173,4 +175,55 @@ test('signed storage history is opt-in, cached and isolated from GPU totals and 
     const data={...health,volumes:{podtext:{...report,volume:'my-volume',tier:'STANDARD',...patch}}};
     assert.equal(filter(data,[s.p]).volumes,undefined);
   }
+});
+
+test('a live provider loop renews a short watchdog lease and a silent launcher cannot submit after recovery',async t=>{
+  for(const stalled of [false,true]){
+    let s,watcher,reached=false,polls=0;
+    const handle=({url},state)=>{
+      if(stalled&&url.endsWith('/ready'))return (async()=>{
+        s.clock.advance(61000);
+        assert.equal((await watcher.recover()).cleaned,1);
+        reached=true;
+        return Response.json({id:state.pod.env.STUDIO_JOB_ID,state:'ready',workflow:s.binding.workflow});
+      })();
+      if(!stalled&&url.endsWith('/result')&&++polls<=5)return (async()=>{
+        // Each step is shorter than the lease. The total exceeds it.
+        s.clock.advance(25000);
+        assert.deepEqual(await watcher.recover(),{active:1,review:0,cleaned:0});
+        reached=true;
+        return Response.json({id:state.packet.id,state:'running'});
+      })();
+    };
+    s=await simulation(t,'pod',{handle});
+    watcher=runpod(s.config,s.deps);
+    const ctx=await s.context();
+    const start=s.clock.now();
+    if(stalled)await assert.rejects(s.engine.run(ctx),{uncertain:true});
+    else assert.equal((await s.engine.run(ctx)).state,'completed');
+    assert(reached);
+    assert(s.clock.now()-start>60000);
+    assert.equal(writes(s).filter(c=>c.url.endsWith('/run')).length,stalled?0:1);
+    assert.equal(writes(s).filter(c=>c.method==='DELETE').length,1);
+    assert.equal(s.pod,null);
+    assert.equal(starts(s).length,1);
+    assert.deepEqual(await watcher.recover(),{active:0,review:0,cleaned:0});
+  }
+});
+test('one damaged journal entry blocks spending without stranding another recoverable resource',async t=>{
+  let offline=true;
+  const s=await simulation(t,'pod',{handle:({path})=>{
+    if(offline&&path==='pods/pod123')throw Error('offline');
+  }});
+  const ctx=await s.context();
+  await assert.rejects(s.engine.run(ctx),{uncertain:true});
+  offline=false;
+  const file=s.directory+'/00000000-0000-0000-0000-000000000000.json';
+  await fs.writeFile(file,'{}',{mode:0o600});
+  const watcher=runpod(s.config,s.deps);
+  await assert.rejects(watcher.recover(),/Untrusted/);
+  assert.equal(s.pod,null);
+  assert.equal(writes(s).filter(c=>c.method==='DELETE').length,1);
+  await assert.rejects(s.ready(),/Untrusted/);
+  assert.equal(starts(s).length,1);
 });
