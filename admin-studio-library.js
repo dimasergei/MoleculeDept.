@@ -1,6 +1,17 @@
 (()=>{
   'use strict';
   const modules=window.PureStudioModules=window.PureStudioModules||{};
+  modules.completedModelChange=step=>{
+    if(step?.name!=='compute_run'||step.status!=='completed'||step.error||step.truncated||
+      typeof step.content!=='string'||step.content.length>32000)return false;
+    try{
+      const {state,operation,model_set,library_version,output}=JSON.parse(step.content);
+      if(state!=='completed'||!['model-install','model-remove'].includes(operation)||
+        !/^[a-f0-9]{64}$/.test(model_set)||!library_version)return false;
+      const proof=JSON.parse(output);
+      return (operation==='model-install'?proof.installed:proof.removed)===model_set;
+    }catch{return false;}
+  };
   modules.modelDraft=step=>{
     if(step?.name!=='capability_inspect'||step.status!=='completed'||step.error||step.truncated||
       typeof step.content!=='string'||step.content.length>32000)return null;

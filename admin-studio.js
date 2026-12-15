@@ -1620,12 +1620,12 @@
     if (disconnect) cancel.focus(); else key.focus();
   }
 
-  function infrastructureDialog(back,adapter) {
+  function infrastructureDialog(back,adapter,openLibrary=false) {
     const content=openDialog('Infrastructure',$('model-open'));
     const reopen=()=>infrastructureDialog(back);
     const canRun=()=>enhanced() && allowed() && !locked() && !localSelection && !files?.busy() && workspace?.canRun()!==false;
     dialogCleanup=window.PureStudioModules.infrastructure({
-      content,node,button,api,back,canRun,adapter,draft:localSelection?'':$('input').value,files:localSelection?[]:files?.selected()||[],
+      content,node,button,api,back,canRun,adapter,openLibrary,draft:localSelection?'':$('input').value,files:localSelection?[]:files?.selected()||[],
       discover:()=>discoveryDialog(reopen),gpu:()=>computeDialog(reopen),
       projectId:state.thread.project_id||state.projectId||null,threadId:state.thread.id||null,
       knowledge:()=>workspacePanel('memory',$('workspace-open')),
@@ -2112,7 +2112,8 @@
         const route = run.approval.route, paid = route.max_usd > 0;
         const team=route.operation==='specialists'&&Array.isArray(route.nodes);
         approveLabel = team ? 'Approve workflow' : paid ? 'Approve up to $' + route.max_usd : route.operation==='model-remove' ? 'Remove this model' : 'Approve job';
-        review.append(node('strong', null, team?'Review '+route.nodes.length+' local tasks':'Review ' + route.operation + ' on ' + route.profile),
+        const modelAction=route.operation==='model-install'?'Review model installation':route.operation==='model-remove'?'Review model removal':null;
+        review.append(node('strong', null, team?'Review '+route.nodes.length+' local tasks':modelAction?modelAction+' on '+route.worker:'Review ' + route.operation + ' on ' + (route.acquisition?route.worker:route.profile)),
           node('p', null, team?'Review each task, input and handoff.':[route.location,route.engine,route.account,route.model,route.workflow,route.version].filter(Boolean).join(' · ')),
           node('p', null, (paid ? 'Estimate $' + route.estimate_usd + ' · Maximum $' + route.max_usd : 'No provider charge') +
             ' · Up to ' + route.seconds + ' seconds'));
@@ -2135,7 +2136,7 @@
         if(route.weights) {
           const bundle=route.weights,removing=route.operation==='model-remove';
           review.append(node('p',null,removing?'Remove this version and its unshared weight files. Files referenced by other versions stay installed.':
-            'Verify '+bundle.files.length+' files. Download up to '+route.storage_bytes+' bytes. Shared files are checked before reuse.'));
+            'Verify '+bundle.files.length+(bundle.files.length===1?' file. ':' files. ')+(route.storage_bytes?'Download up to '+route.storage_bytes.toLocaleString('en-US')+' bytes. Shared files are checked before reuse.':'No download allowed.')));
           for(const file of bundle.files) {
             const details=node('details','st-specialist-review');
             details.append(node('summary',null,[file.slot,file.file,file.size+' bytes'].join(' · ')),
@@ -2145,7 +2146,11 @@
           }
         } else if (route.sha256) review.append(node('pre','st-setup-code','SHA-256 ' + route.sha256));
         if(team&&window.PureStudioModules.reviewSpecialists)window.PureStudioModules.reviewSpecialists(node,review,route);
-        else review.append(node('pre', 'st-setup-code', JSON.stringify(team?route:run.approval.args, null, 2)));
+        else if(modelAction){
+          const request=node('details','st-specialist-review');
+          request.append(node('summary',null,'Technical details'),node('pre','st-setup-code',JSON.stringify(run.approval.args,null,2)));
+          review.append(request);
+        }else review.append(node('pre', 'st-setup-code', JSON.stringify(team?route:run.approval.args, null, 2)));
         if (route.voice) review.append(node('p',null,'This local worker will synthesize a voice from the enrolled sample. The WAV begins with an AI disclosure. Authorization scope '+route.voice.scope+' · expires '+new Date(route.voice.expires_at).toLocaleString()+'.'));
         if(route.operation==='lora-to-image')review.append(node('p',null,'Use this Studio adapter only for the approved render. Temporary storage '+route.storage_bytes+' bytes.'));
         if (route.requires_training_rights) {
@@ -2215,6 +2220,8 @@
         const adapter=window.PureStudioModules.adapterDraft?.(step)||window.PureStudioModules.modelDraft?.(step);
         if(adapter && enhanced() && window.PureStudioModules.infrastructure)
           details.append(button(adapter.source==='huggingface'?'Review model in Infrastructure':'Review draft in Infrastructure','st-text-button',()=>infrastructureDialog(modelDialog,adapter)));
+        if(enhanced()&&window.PureStudioModules.infrastructure&&window.PureStudioModules.completedModelChange?.(step))
+          details.append(button('Open local model library','st-text-button',()=>infrastructureDialog(modelDialog,null,true)));
         row.append(summary, details); steps.append(row);
         animateDisclosure(row, summary);
       }

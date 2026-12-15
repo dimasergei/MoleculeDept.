@@ -119,7 +119,10 @@ async function review(browser,width) {
     await button('Review download in Work').click();
     await approveJob(1);
     assert.equal(downloads,1);assert.equal(runs,0);
-    await openLibrary();
+    await page.getByText('Installed and verified 1 model file.',{exact:false}).last().waitFor();
+    await page.locator('#st-run .st-activity-toggle').click();
+    await page.locator('#st-run .st-step-heading').last().click();
+    await page.getByRole('button',{name:'Open local model library'}).click();
     await summary('Verified · staged').click();
     assert.equal(await button('Select in Work').count(),0);
     await button('Enable model').click();

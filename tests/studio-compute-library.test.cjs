@@ -77,7 +77,9 @@ test('Work freezes exact downloads, verifies reuse, installs a new version and r
   const one=await begin.execute();
   assert.equal(one.run.status,'completed',JSON.stringify(one.job));
   assert.equal(one.job.metrics.download_bytes,first.size+shared.size);
-  assert.equal(JSON.parse(one.output).installed,begin.pending.route.weights.id);
+  const proof=async item=>JSON.parse((await f.pg.query('select result from pure_admin.studio_compute_jobs where id=$1',[item.job.id])).rows[0].result.text);
+  assert.equal((await proof(one)).installed,begin.pending.route.weights.id);
+  assert.equal(one.output,'Installed and verified 2 model files.');
   assert.equal(seen.length,2);
   const source=await fs.stat(path.join(directory,publishedFile(first).filename));
   const alias=await fs.stat(path.join(directory,publishedFile(first).key));
@@ -93,6 +95,7 @@ test('Work freezes exact downloads, verifies reuse, installs a new version and r
   assert.equal(profiles.find(p=>p.id==='update').storage_bytes,second.size);
   const cached=await (await f.start('Verify v1.')).execute();
   assert.equal(cached.job.metrics.download_bytes,0);
+  assert.match(cached.output,/from local storage/);
   assert.equal(seen.length,2);
   const two=await (await f.start('Install v2.',{id:'update'})).execute();
   assert.equal(two.run.status,'completed');
@@ -104,9 +107,10 @@ test('Work freezes exact downloads, verifies reuse, installs a new version and r
   assert.equal((await inventory(directory)).sets.length,2);
   const deleted=await deletion.execute();
   assert.equal(deleted.run.status,'completed',JSON.stringify(deleted.job));
-  assert.equal(JSON.parse(deleted.output).retained_shared_files,1);
+  assert.equal((await proof(deleted)).retained_shared_files,1);
+  assert.match(deleted.output,/Kept 1 shared file/);
   const after=await inventory(directory);
-  assert.deepEqual(after.sets.map(row=>row.id),[JSON.parse(two.output).installed]);
+  assert.deepEqual(after.sets.map(row=>row.id),[(await proof(two)).installed]);
   assert.equal(after.sets[0].current,true);
   await assert.rejects(fs.stat(path.join(directory,publishedFile(first).key)),{code:'ENOENT'});
   assert.equal(await fs.readFile(path.join(directory,publishedFile(shared).key),'utf8'),'decoder');
@@ -150,4 +154,29 @@ test('library locking, symlink and version collision checks protect unrelated fi
   await fs.symlink(directory,path.join(directory,'another'));
   await assert.rejects(run(),{workerCode:'UNSAFE_LIBRARY_PATH'});
   assert.ok((await fs.stat(path.join(directory,publishedFile(first).key))).isFile());
+});
+
+test('the broker rejects mismatched model receipts, extra fields, impossible transfers and artifacts',()=>{
+  const {receipt}=require('../lib/studio-compute/broker');
+  const weights=bundle('Example','v1',reviewed(first));
+  const route={operation:'model-install',engine:'cache',max_usd:0,weights,storage_bytes:weights.bytes,
+    download_bytes:weights.largest,storage_limit:10000,download_limit:10000};
+  const summary={installed:weights.id,files:weights.files.length,version:weights.version,cached:false};
+  const result=(change={},metrics={})=>({state:'completed',text:JSON.stringify({...summary,...change}),
+    metrics:{storage_bytes:100,download_bytes:weights.bytes,...metrics}});
+  const check=payload=>receipt(payload,route);
+  assert.equal(check(result()).state,'completed');
+  assert.equal(check(result({},{download_bytes:shared.size})).state,'completed');
+  assert.equal(check(result({cached:true},{download_bytes:0})).state,'completed');
+  for(const patch of [{cached:true},{installed:'0'.repeat(64)},{files:1},{version:'v2'},{name:'untrusted'}])
+    assert.throws(()=>check(result(patch)));
+  for(const patch of [{storage_bytes:1},{storage_bytes:10001},{download_bytes:1},{download_bytes:0}])
+    assert.throws(()=>check(result({},patch)));
+  assert.throws(()=>receipt(result(),route,{id:'unused'}));
+  const remove={...route,operation:'model-remove'};
+  const removed=n=>({...result({},{download_bytes:0}),text:JSON.stringify({removed:weights.id,version:'v1',retained_shared_files:n})});
+  assert.equal(receipt(removed(1),remove).state,'completed');
+  for(const n of [-1,3,0.1])assert.throws(()=>receipt(removed(n),remove));
+  assert.throws(()=>receipt(removed(0),route));
+  assert.throws(()=>receipt(result(),remove));
 });
