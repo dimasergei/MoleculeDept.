@@ -6,14 +6,13 @@ const fs=require('node:fs/promises');
 const {createReadStream}=require('node:fs');
 const path=require('node:path');
 const {createHash}=require('node:crypto');
-const {build}=require('esbuild');
+const {node,bundle,sharp}=require('../offline-node.cjs');
 const {profile,digest,ID,SHA}=require('../../../lib/studio-compute/profiles');
 const {SECRET}=require('../../../lib/studio-compute/payload');
 const {recipe}=require('../creative.cjs');
 const {pinned}=require('../containers.cjs');
 const tables=require('../../../lib/studio-compute/tables');
 
-const node='node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070';
 const python='python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016';
 function ensure(ok) {if(!ok)throw Error('Invalid runtime manifest.');}
 function select(data,names) {
@@ -111,19 +110,8 @@ async function pack(spec,cache,directory) {
     await fs.writeFile(to('Dockerfile'),docker.join('\n')+'\n');
     return {stack:spec.stack,mode:spec.mode,manifest:digest(result)};
   }
-  const runtime=await build({entryPoints:[path.join(__dirname,'runtime.cjs')],bundle:true,
-    platform:'node',format:'cjs',target:'node22',external:['sharp'],outfile:to('gateway.cjs'),metafile:true});
-  // Guard against inadvertently pulling in app clients or account stores.
-  ensure(!Object.keys(runtime.metafile.inputs).some(name=>/admin-auth|studio-store|studio-connections|node_modules/.test(name)));
-  const modules=['sharp','@img/colour','@img/sharp-linux-x64','@img/sharp-libvips-linux-x64','detect-libc','semver'];
-  for(const name of modules) {
-    const source=path.resolve(__dirname,'../../../node_modules',name);
-    await fs.cp(source,to('node_modules/'+name),{recursive:true,filter:async file=>{
-      const item=await fs.lstat(file);
-      ensure(item.isFile()||item.isDirectory());
-      return true;
-    }});
-  }
+  await bundle(path.join(__dirname,'runtime.cjs'),to('gateway.cjs'));
+  await sharp(directory);
   await fs.copyFile(path.join(__dirname,'../media/worker.py'),to('audio.py'));
   await fs.writeFile(to('manifest.json'),JSON.stringify(result));
   // Keep large framework installs in the final filesystem layer. This also
