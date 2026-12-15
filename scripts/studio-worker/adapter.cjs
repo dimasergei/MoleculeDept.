@@ -1,0 +1,75 @@
+'use strict';
+
+// Reviewed images use a narrow, credential-free stdin/stdout protocol. A job
+// cannot override the binary, argv, mounts, environment, limits or image.
+const {ID}=require('../../lib/studio-compute/profiles');
+const {hash}=require('../../lib/studio-compute/protocol');
+const {validate}=require('../../lib/studio-compute/artifacts');
+const {packet,unpack,decode}=require('./job-format.cjs');
+const {inspect,execute}=require('./containers.cjs');
+
+function fail(code='INVALID_CONTAINER_RESULT') {
+  throw Object.assign(Error('Container did not return verifiable evidence.'),{workerCode:code});
+}
+async function exchange(image,payload,signal,{seconds=9,memory=512,cpus=1,large=false}={}) {
+  await inspect(image);
+  const {stdout,exitCode}=await execute({image,signal,input:JSON.stringify(payload),seconds,memory,cpus,
+    maxBuffer:large?30*1024*1024:65536});
+  if (exitCode!==0) fail('CONTAINER_FAILED');
+  try {return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(stdout));}
+  catch {fail();}
+}
+
+function describe(p,b) {
+  if(!ID.test(b.workflow||'')||b.license_reviewed!==true||!p.model.license||!['local','private'].includes(p.location)||
+     p.seconds>3600||!Number.isInteger(b.memory_mb)||b.memory_mb<64||b.memory_mb>8192||
+     !Number.isFinite(b.cpus)||b.cpus<0.1||b.cpus>4) fail('INVALID_CONTAINER');
+  return {schema:1,task:p.task,model:p.model.id,version:p.version,workflow:b.workflow};
+}
+const adapter={
+  async probe(p,b,signal) {
+    const identity=describe(p,b);
+    const reply=await exchange(b.image,{...identity,action:'describe'},signal,{memory:b.memory_mb,cpus:b.cpus});
+    return reply?.state==='ready'&&Object.keys(identity).every(k=>identity[k]===reply[k]);
+  },
+  async run(ctx) {
+    const {profile:p,binding:b,signal}=ctx;
+    describe(p,b);
+    await ctx.report({stage:'running'});
+    const reply=await exchange(b.image,packet(ctx),signal,
+      {seconds:p.seconds,memory:b.memory_mb,cpus:b.cpus,large:true});
+    const output=await unpack(ctx,reply);
+    if (output.artifact?.mime==='audio/wav') {
+      const data=output.artifact.data;
+      // WAV does not require fmt to be first. Report a rate only for the canonical layout.
+      if(data.toString('ascii',12,16)==='fmt ')output.metrics={sample_rate:data.readUInt32LE(24)};
+    }
+    return output;
+  }
+};
+
+const attachment=(data,mime)=>({mime,sha256:hash(data),base64:data.toString('base64')});
+const media={
+  async ready(image,signal) {
+    const result=await exchange(image,{schema:1,action:'decoder'},signal);
+    return result?.schema===1&&result.decoder==='pyav'&&!!result.version;
+  },
+  async video(image,data,signal) {
+    await validate(data,'video/mp4');
+    const result=await exchange(image,{schema:1,action:'verify-video',attachment:attachment(data,'video/mp4')},signal,
+      {seconds:90,memory:1024,cpus:2});
+    for(const [key,max] of [['width',8192],['height',8192],['frames',3600]]) {
+      if(!Number.isSafeInteger(result?.[key])||result[key]<1||result[key]>max)fail('VIDEO_DECODE_FAILED');
+    }
+    return result;
+  },
+  async wav(image,source,signal) {
+    const {artifact}=await exchange(image,{schema:1,action:'decode-flac',attachment:attachment(source,'audio/flac')},signal,
+      {seconds:60,memory:1024,cpus:2,large:true});
+    const data=decode(artifact?.base64);
+    if(hash(data)!==artifact.sha256||artifact.mime!=='audio/wav')fail();
+    await validate(data,artifact.mime);
+    return data;
+  }
+};
+module.exports={adapter,media,exchange,describe};

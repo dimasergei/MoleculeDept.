@@ -7,10 +7,12 @@ const {setTimeout:delay}=require('node:timers/promises');
 const run=promisify(execFile);
 const {runtimes}=require('../studio-sandbox.cjs');
 const pinned=/^[a-z0-9][a-z0-9_.\/-]{0,190}@sha256:[0-9a-f]{64}$/;
+// Private offline builds have an immutable config digest before they have a registry digest.
+const localImage=value=>typeof value==='string'&&(pinned.test(value)||/^sha256:[a-f0-9]{64}$/.test(value));
 const env={PATH:process.env.PATH,LANG:'C',HOME:'/nonexistent'};
 
 async function inspect(image) {
-  if (!pinned.test(image)) throw Error('An immutable worker image is required.');
+  if (!localImage(image)) throw Error('An immutable worker image is required.');
   const {stdout}=await run('docker',['image','inspect','--format','{{json .Config.Volumes}}',image],{env,timeout:6000});
   if (Object.keys(JSON.parse(stdout)||{}).length) throw Error('Declared volumes are not permitted.');
   return true;
@@ -30,7 +32,7 @@ async function cleanup(name) {
 // contacts the daemon. There are no host mounts, inherited env or published ports.
 async function execute({image,command=[],input,signal,seconds=10,maxBuffer=65536,memory=256,cpus=0.5,entrypoint}) {
   signal?.throwIfAborted();
-  if (!pinned.test(image)||!Number.isInteger(seconds)||seconds<1||seconds>3600||
+  if (!localImage(image)||!Number.isInteger(seconds)||seconds<1||seconds>3600||
       !Number.isInteger(memory)||memory<64||memory>8192||!Number.isFinite(cpus)||cpus<0.1||cpus>4||
       !Number.isSafeInteger(maxBuffer)||maxBuffer<1||maxBuffer>32*1024*1024||
       Buffer.byteLength(input)>30*1024*1024) throw Error('Invalid worker limits');
@@ -69,4 +71,4 @@ const sandbox={
       text:text||'Process exited with status '+exitCode+'.',metrics:{exit_code:exitCode}};
   }
 };
-module.exports={inspect,execute,sandbox,pinned};
+module.exports={inspect,execute,sandbox,pinned,localImage};

@@ -3,6 +3,8 @@ const {randomBytes}=require('node:crypto');
 const {setTimeout:delay}=require('node:timers/promises');
 const {profile,digest,ID}=require('../../lib/studio-compute/profiles');
 const {validateInput,SECRET}=require('../../lib/studio-compute/work');
+const {TASKS}=require('../../lib/studio-compute/registry');
+const {media}=require('./adapter.cjs');
 const {client}=require('./client.cjs');
 
 function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=()=>{}}={}) {
@@ -20,11 +22,16 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
   let lastHealth=0, ready={},quotes={};
   async function probe(force=false) {
     if (!force&&Date.now()-lastHealth<30000) return ready;
-    const checked={},offers={};
+    const checked={},offers={},decoders=new Map();
     for (const {profile:p,engine,binding} of entries.values()) {
       signal?.throwIfAborted();
       try {
-        const value=await engine.probe(p,binding,AbortSignal.timeout(10000));
+        const deadline=AbortSignal.timeout(10000);
+        if(TASKS[p.task].includes('video')||p.engine==='comfy'&&p.task==='text-to-audio') {
+          if(!decoders.has(binding.media_image))decoders.set(binding.media_image,await media.ready(binding.media_image,deadline));
+          if(!decoders.get(binding.media_image)) continue;
+        }
+        const value=await engine.probe(p,binding,deadline);
         if (value) {
           if (p.engine==='runpod') offers[p.id]=value;
           checked[p.id]=p.fingerprint;
@@ -68,6 +75,11 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
       validateInput(args);
       const input=route.input?await api.download(ticket,route.input,stop):null;
       stop.throwIfAborted();
+      if(input&&TASKS[p.task][0]==='video') {
+        await report({stage:'validating'});
+        if(route.input.mime!=='video/mp4')throw Error('Video format unavailable.');
+        await media.video(binding.media_image,input,stop);
+      }
       state={stage:'running'};
       const output=await engine.run({id:ticket.id,profile:p,binding,route,args,input,signal:stop,report,deadline,telemetry});
       stop.throwIfAborted();
@@ -80,6 +92,10 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
       }
       if (['provider','not_started'].includes(output.basis)) Object.assign(result,{cost_usd:output.cost_usd,basis:output.basis});
       if (output.artifact) {
+        if(output.artifact.mime==='video/mp4') {
+          await report({stage:'checking'});
+          result.metrics.frames=(await media.video(binding.media_image,output.artifact.data,stop)).frames;
+        }
         await report({stage:'uploading'});
         result.artifact=await api.upload(ticket,route,output.artifact,stop);
         result.metrics.uploaded_bytes=output.artifact.data.length;

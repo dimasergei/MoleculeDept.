@@ -6,6 +6,7 @@ const {profile,digest,ID}=require('../lib/studio-compute/profiles');
 const {createWorker}=require('./studio-worker/runner.cjs');
 const {inference}=require('./studio-worker/inference.cjs');
 const {runpod}=require('./studio-worker/runpod.cjs');
+const {adapter}=require('./studio-worker/adapter.cjs');
 const {sandbox}=require('./studio-worker/containers.cjs');
 const {library,inventory}=require('./studio-worker/library.cjs');
 const {origin,client}=require('./studio-worker/client.cjs');
@@ -40,7 +41,7 @@ function configure(config) {
 
 function build(config,options={}) {
   const local=inference({fetchImpl:options.inferenceFetch,env:options.env});
-  const engines={sandbox,ollama:local,compatible:local,cache:library(config.model_directory),...options.engines};
+  const engines={sandbox,container:adapter,audio:adapter,ollama:local,compatible:local,cache:library(config.model_directory),...options.engines};
   const health=config.model_directory?()=>inventory(config.model_directory):undefined;
   if (config.profiles.some(p=>p.engine==='runpod')&&!engines.runpod) engines.runpod=runpod(config,{
     secret:options.secret,env:options.env,fetchImpl:options.runpodFetch,telemetry:options.telemetry,...options.runpodOptions});
