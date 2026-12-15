@@ -385,7 +385,7 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['model_discovery', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
     const timeout = operation === 'local_work' ? 125000 : ['status', 'models'].includes(operation) ? 35000 : 20000;
@@ -1157,7 +1157,7 @@
     const content = openDialog('Models', $('model-open')), modal = state.modal, epoch = state.epoch;
     $('dialog').classList.add('st-model-dialog');
     const label = node('label', 'st-search'), search = node('input'); search.type = 'search'; search.placeholder = 'Search models'; search.setAttribute('aria-label', 'Search models'); label.append(search);
-    const summary = node('div', 'st-model-summary'), count = node('span'), refresh = button('Refresh', 'st-text-button'); summary.append(count, refresh);
+    const summary = node('div', 'st-model-summary'), count = node('span'), refresh = button('Refresh', 'st-text-button'); summary.style.flexWrap = 'wrap'; summary.append(count, ...modelActions(modelDialog), refresh);
     const list = node('div', 'st-model-list'); content.append(label, summary, list);
     function results() {
       refresh.disabled = modelsLoading || locked(); refresh.textContent = modelsLoading ? 'Refreshing…' : 'Refresh';
@@ -1611,6 +1611,44 @@
     if (disconnect) cancel.focus(); else key.focus();
   }
 
+  function modelActions(back) {
+    return [button('Discover', 'st-text-button', () => discoveryDialog(back)),
+      button('GPU', 'st-text-button', () => computeDialog(back))];
+  }
+
+  function discoveryDialog(back) {
+    const content = openDialog('Discover models', $('model-open'));
+    const label = node('label','st-field','Capability'), task = node('select');
+    for (const [id,title] of Object.entries({
+      'text-generation':'Text generation', 'text-to-image':'Image generation', 'image-to-image':'Image editing',
+      'text-to-video':'Video generation', 'image-to-video':'Image to video', 'text-to-speech':'Speech synthesis',
+      'automatic-speech-recognition':'Transcription', 'text-to-audio':'Sound generation',
+      'audio-classification':'Audio classification', 'feature-extraction':'Embeddings', 'image-classification':'Image classification'
+    })) {
+      const option = node('option',null,title); option.value = id; task.append(option);
+    }
+    label.append(task);
+    const results = node('div'); results.setAttribute('aria-live','polite');
+    const search = button('Search Hugging Face','st-button',async () => {
+      search.disabled = task.disabled = true;
+      results.textContent = 'Checking public model metadata…';
+      try {
+        const data = await api('model_discovery&task=' + encodeURIComponent(task.value));
+        if (data.status !== 'checked') throw new Error();
+        results.textContent = data.candidates.length ? '' : 'No public, ungated revisions found in the top 20 results.';
+        for (const model of data.candidates) {
+          const row = node('p'), link = node('a',null,model.id);
+          link.href = model.source; link.target = '_blank'; link.rel = 'noopener noreferrer';
+          row.append(link,node('small',null,' · ' + model.revision.slice(0,8) + ' · License tag ' + (model.license || 'unknown')));
+          results.append(row);
+        }
+      } catch { results.textContent = 'Could not verify the public catalogue.'; }
+      finally { search.disabled = task.disabled = false; }
+    });
+    content.append(node('p',null,'Only the selected capability is sent to Hugging Face. Results are unverified candidates. Check licensing and hardware requirements before use. Nothing is installed.'),
+      label,search,button('Back to models','st-text-button',back),results);
+  }
+
   function computeDialog(back) {
     const content = openDialog('RunPod GPU estimate', $('model-open'));
     const form = node('form'), output = node('div');
@@ -1677,7 +1715,7 @@
     }
     filter.append(category);
     const refresh = button('Refresh', 'st-text-button', () => { void loadModels(true); void refreshLocalModels(); });
-    const toolbar = node('div', 'st-model-toolbar'); toolbar.append(filter, button('GPU', 'st-text-button', () => computeDialog(back)), refresh);
+    const toolbar = node('div', 'st-model-toolbar'); toolbar.style.flexWrap = 'wrap'; toolbar.append(filter, ...modelActions(back), refresh);
     const kinds = node('div', 'st-free-kinds');
     kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', 'Free model type');
     for (const [value, label] of [['all','All free'],['standard','Standard'],['modified','Modified']]) {

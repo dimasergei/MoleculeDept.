@@ -464,3 +464,21 @@ test('GPU selection rejects unknown stock, pooled VRAM and over-budget rates', (
   assert.equal(selectGpu([...rejected,row(1),row(0.6)],limits).hourly,0.6);
   assert.throws(()=>selectGpu([],{...limits,minutes:-1}));
 });
+
+test('model discovery is task-scoped, revision-pinned and never installs candidates', async () => {
+  const f = fixture(), requests = [];
+  const row = {id:'org/video',pipeline_tag:'text-to-video',private:false,gated:false,sha:'a'.repeat(40),tags:['license:mit']};
+  f.deps.fetchImpl = async (url,init) => {
+    requests.push({url,init});
+    return json([row,row,{...row,id:'other/audio',pipeline_tag:'text-to-audio'},
+      {...row,id:'org/private',private:true},{...row,id:'org/gated',gated:'auto'},
+      {...row,id:'org/moving',sha:'main'},{...row,id:'../evil'}]);
+  };
+  assert.equal((await call(f,'model_discovery&task=unknown')).res.body.status,'unsupported');
+  const {res} = await call(f,'model_discovery&task=text-to-video&prompt=private');
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].init.redirect,'error');
+  assert.doesNotMatch(requests[0].url,/private/);
+  assert.deepEqual(res.body.candidates,[{id:row.id,task:row.pipeline_tag,revision:row.sha,license:'mit',
+    provider:'huggingface',source:'https://huggingface.co/org/video/tree/'+row.sha}]);
+});
