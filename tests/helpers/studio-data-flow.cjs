@@ -32,7 +32,9 @@ const container={probe:async()=>true,async run(ctx){
   if(route.workflow==='ridge-v1'){
     assert.equal(route.requires_training_rights,true);
     assert.ok(input.toString().startsWith('Size,Price\r\n1,5\r\n'));
-    return typed({...base,kind:'linear-model',rows:49,target:'Price',coefficients:[2],bias:3,center:[0],scale:[1],
+    // Population moments of the 40 training examples in the fixed split.
+    const mean=24.75,sigma=13.893793578429182;
+    return typed({...base,kind:'linear-model',rows:49,target:'Price',coefficients:[2*sigma],bias:2*mean+3,center:[mean],scale:[sigma],
       evaluation:{training_rows:40,test_rows:9,rmse:0,mae:0}});
   }
   assert.equal(route.workflow,'predict-v1');
