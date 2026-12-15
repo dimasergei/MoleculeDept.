@@ -15,9 +15,15 @@ const {origin,client}=require('./studio-worker/client.cjs');
 
 function configure(config) {
   if (!config || typeof config.worker!=='string'||!ID.test(config.worker)||
-      !Array.isArray(config.profiles)||!config.profiles.length||config.profiles.length>80) throw Error('Check worker profiles.');
+      !Array.isArray(config.profiles)||(!config.profiles.length&&!config.model_library)||config.profiles.length>80) throw Error('Check worker profiles.');
   origin(config.server);
   if (config.storage_origin) origin(config.storage_origin);
+  if(config.model_library){
+    const policy=require('../lib/studio-compute/library-policy').policy(config.model_library);
+    if(policy.worker!==config.worker||config.profiles.length+policy.slots*3>80||
+      (config.parallel??1)!==1||!require('./studio-worker/voice/mounts.cjs').validPath(config.model_directory))
+      throw Error('Review the single-slot worker and private model directory.');
+  }
   const seen=new Set();
   const profiles=config.profiles.map(row=>{
     // The public allowlist is deliberately separate from local bindings, secrets and paths.
@@ -32,6 +38,7 @@ function configure(config) {
       if (!Object.hasOwn(config.bindings||{},id)||!config.bindings[id]||typeof config.bindings[id]!=='object')
         throw Error('Missing binding.');
       const binding=config.bindings[id];
+      if(engine==='compatible'&&Object.hasOwn(binding,'library'))throw Error('Configure a model library separately.');
       if((['comfy','audio','container','runpod'].includes(engine)||engine==='compatible'&&require('../lib/studio-compute/gguf').known(binding.workflow))&&ID.test(binding.workflow||'')) {
         projected.workflow=binding.workflow;
         if(engine==='comfy'){
@@ -78,9 +85,9 @@ function configure(config) {
 function build(config,options={}) {
   const local=inference({fetchImpl:options.inferenceFetch,env:options.env});
   const engines={sandbox,voice:require('./studio-worker/voice/index.cjs').voice,extension:extensions(config.model_directory,options.extensionFetch),comfy:comfy(options.comfyOptions),container:adapter,audio:adapter,ollama:local,compatible:require('./studio-worker/local-gguf.cjs').localGGUF(config.model_directory,local),cache:library(config.model_directory,options.modelFetch),...options.engines};
-  const health=config.model_directory?async()=>{
+  const health=config.model_directory?async(extra=[])=>{
     const state=await inventory(config.model_directory);
-    const profiles=config.profiles.filter(p=>p.engine==='cache').map(profile);
+    const profiles=[...config.profiles.filter(p=>p.engine==='cache').map(profile),...extra.filter(p=>p.engine==='cache')];
     const ids=new Set(profiles.map(p=>p.weights.id));
     const wanted=new Set(profiles.flatMap(p=>p.weights.files.map(f=>f.sha256)));
     return {storage_bytes:state.storage_bytes,available_bytes:state.available_bytes,packages:state.packages,
@@ -95,9 +102,10 @@ function build(config,options={}) {
 }
 
 async function main([mode,file],env=process.env) {
-  if (!file||!['profiles','check','once','serve','recover','reconcile','watch','workflows'].includes(mode)) throw Error('Expected profiles, check, once, serve, recover, reconcile, watch or workflows and a config path.');
+  if (!file||!['profiles','libraries','check','once','serve','recover','reconcile','watch','workflows'].includes(mode)) throw Error('Expected profiles, libraries, check, once, serve, recover, reconcile, watch or workflows and a config path.');
   const config=configure(JSON.parse(await fs.readFile(file,'utf8')));
   if (mode==='profiles') return console.log(JSON.stringify(config.profiles));
+  if(mode==='libraries')return console.log(JSON.stringify(config.model_library?[config.model_library]:[]));
   if(mode==='workflows') {
     const engine=comfy();
     const list=[];
@@ -115,7 +123,8 @@ async function main([mode,file],env=process.env) {
   const worker=build(config,{signal:control.signal,secret:env.STUDIO_COMPUTE_SECRET,telemetry,env});
   if (mode==='check') {
     const ready=Object.keys(await worker.probe(true));
-    console.log(JSON.stringify({ready,configured:config.profiles.length}));
+    const library=await worker.libraryCheck?.(control.signal);
+    console.log(JSON.stringify({ready,configured:config.profiles.length,...(library?{library}:{} )}));
     if (ready.length!==config.profiles.length) process.exitCode=1;
     return;
   }

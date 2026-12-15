@@ -22,6 +22,10 @@ function select(data,names) {
   return Object.fromEntries(pairs);
 }
 function manifest(spec) {
+  if(spec?.mode==='offline'&&spec.workflow==='gguf-library-v1'){
+    ensure(spec.stack==='cpu'&&Object.keys(spec).length===3);
+    return {library:true,cpu:true};
+  }
   const {stack,mode,base,profile:row,workflow,recipe:options={}}=select(spec,
     ['stack','mode','base','profile','workflow','recipe','license_reviewed']);
   const numeric=row?.model===tables.model;
@@ -100,11 +104,11 @@ async function pack(spec,cache,directory) {
   const result=manifest(spec);
   await fs.mkdir(directory,{mode:0o700});
   const to=name=>path.join(directory,name);
-  const numeric=spec.profile.model===tables.model;
+  const numeric=spec.profile?.model===tables.model;
   const slimWheels=()=>wheels(cache,to('wheels'),['comfy',spec.stack],
     name=>/^(?:torch|filelock|typing_extensions|setuptools|sympy|networkx|jinja2|fsspec|mpmath|markupsafe|numpy|triton|packaging|cuda_\w+|nvidia_\w+)-/.test(name));
   if(numeric)await fs.copyFile(path.join(__dirname,'../tabular.py'),to('tabular.py'));
-  if(spec.mode==='offline'){
+  if(spec.mode==='offline'&&!result.library){
     await slimWheels();
     const docker=['FROM '+python,'WORKDIR /tmp',
       'COPY --chmod=0444 tabular.py /opt/tabular.py',
@@ -129,7 +133,7 @@ async function pack(spec,cache,directory) {
     await slimWheels();
     mounts.push('--mount=type=bind,source=wheels,target=/wheels');
     install.push('python -m pip --isolated install --no-index --no-deps --no-compile --no-cache-dir --disable-pip-version-check /wheels/*.whl');
-  }else if(gguf.known(spec.workflow)){
+  }else if(result.library||gguf.known(spec.workflow)){
     const lock=await fs.readFile(path.join(__dirname,'gguf-'+spec.stack+'.lock'),'utf8');
     await fs.mkdir(to('llama'));
     for(const line of lock.trim().split('\n')){
@@ -155,10 +159,11 @@ async function pack(spec,cache,directory) {
     install.push('python -m pip --isolated install --target=/opt/sdk --no-index --no-deps --no-compile --no-cache-dir --disable-pip-version-check /sdk/*.whl');
   }
   lines.push(['RUN',...mounts,install.join(' && ')].join(' '),'USER 65534:65534',
-    ...(spec.mode==='serverless'?['ENTRYPOINT ["python","-Bs","/opt/studio/runpod_handler.py"]']:
+    ...(result.library?['ENTRYPOINT ["/usr/local/bin/node","/opt/studio/gateway.cjs","library-queue"]']:
+      spec.mode==='serverless'?['ENTRYPOINT ["python","-Bs","/opt/studio/runpod_handler.py"]']:
       ['EXPOSE 8188','ENTRYPOINT ["/usr/local/bin/node","/opt/studio/gateway.cjs"]']));
   await fs.writeFile(to('Dockerfile'),lines.join('\n')+'\n');
-  return {stack:spec.stack,mode:spec.mode,workflow:result.binding.workflow,manifest:digest(result)};
+  return {stack:spec.stack,mode:spec.mode,workflow:spec.workflow,manifest:digest(result)};
 }
 if(require.main===module) {
   const [spec,cache,dir]=process.argv.slice(2);

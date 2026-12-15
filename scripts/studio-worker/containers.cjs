@@ -37,13 +37,13 @@ async function executeVoice({image,input,signal,seconds,directory}) {
   const mounts=await require('./voice/mounts.cjs').mounts(directory,signal);
   return launch({image,input,signal,seconds,cpus:2,memory:6144,maxBuffer:2*1024*1024},mounts);
 }
-async function executeGGUF({image,input,signal,seconds,directory,set,memory,check=false}) {
+async function executeGGUF({image,input,signal,seconds,directory,set,memory,check=false,library=false}) {
   await inspect(image);
   const size=Math.ceil(set.bytes/1024**2)+64;
   if(size>memory/2)throw Error('Insufficient memory for isolated GGUF inference.');
   return require('./gguf-mounts.cjs').withFiles(directory,set,signal,mounts=>
     launch({image,input,signal,seconds,cpus:2,memory,maxBuffer:2*1024*1024,entrypoint:'/usr/local/bin/node',
-      command:['/opt/studio/gateway.cjs',check?'verify':'queue']},mounts,{uid:process.geteuid(),tmp:size}));
+      command:['/opt/studio/gateway.cjs',(library?'library-':'')+(check?'verify':'queue')]},mounts,{uid:process.geteuid(),tmp:size}));
 }
 async function launch({image,command=[],input,signal,seconds=10,maxBuffer=65536,memory=256,cpus=0.5,entrypoint},mounts,{uid=65534,tmp=32}={}) {
   signal?.throwIfAborted();

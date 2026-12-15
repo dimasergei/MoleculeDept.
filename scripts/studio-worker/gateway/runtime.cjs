@@ -126,9 +126,18 @@ function runtime(manifest) {
 }
 
 async function main() {
-  const manifest=JSON.parse(await readFile('/opt/studio/manifest.json','utf8'));
+  const marker=JSON.parse(await readFile('/opt/studio/manifest.json','utf8'));
+  const mode=process.argv[2];
+  const library=marker.library===true;
+  if(library&&mode==='library-check'){
+    process.stdout.write(JSON.stringify({schema:1,engine:'gguf-library-v1',device:'cpu'}));
+    return;
+  }
+  if(library!==['library-queue','library-verify'].includes(mode))throw Error('Wrong execution mode.');
+  const packet=library?await receive(process.stdin):null;
+  const manifest=library?require('./library.cjs').manifest(packet):marker;
   const service=runtime(manifest);
-  if(process.argv[2]==='verify'&&service.binding.gguf&&manifest.cpu){
+  if((mode==='verify'||mode==='library-verify')&&service.binding.gguf&&manifest.cpu){
     try{
       const {profile:p,binding:b,engine}=service;
       if(!await engine.probe(p,b,AbortSignal.timeout(Math.min(120,p.seconds)*1000)))throw Error('Unavailable.');
@@ -136,12 +145,12 @@ async function main() {
     }finally{service.stop();}
     return;
   }
-  if(process.argv[2]==='queue') {
+  if(mode==='queue'||mode==='library-queue') {
     const abort=new AbortController();
     for (const name of ['SIGTERM','SIGINT'])process.once(name,()=>abort.abort());
     const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(service.profile.seconds*1000)]);
     try {
-      const ctx=context(service.profile,service.binding,await receive(process.stdin));
+      const ctx=context(service.profile,service.binding,library?packet.job:await receive(process.stdin));
       if(!await service.engine.probe(service.profile,service.binding,signal))throw Error('Model unavailable.');
       const result=await execute(service.engine,ctx,signal,async()=>{});
       process.stdout.write(JSON.stringify(result));

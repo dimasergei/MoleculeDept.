@@ -7,10 +7,11 @@ const {TASKS}=require('../../lib/studio-compute/registry');
 const {media}=require('./adapter.cjs');
 const {client}=require('./client.cjs');
 
-function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=()=>{}}={}) {
+function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImageCheck,telemetry=()=>{}}={}) {
   const api=client(config,secret,fetchImpl);
   const worker=config.worker;
-  const entries=new Map();
+  const sync=config.model_library?require('./model-sync.cjs').synchronizer(config,api,secret,engines,libraryImageCheck):null;
+  let entries=new Map();
   for (const raw of config.profiles) {
     const p=profile(raw);
     const binding=config.bindings?.[p.id]||{};
@@ -18,12 +19,25 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
         (p.engine!=='sandbox' && p.binding_hash!==digest(binding))) throw Error('Worker profile or binding mismatch.');
     entries.set(p.id,{profile:p,binding,engine:engines[p.engine]});
   }
-  if (!entries.size||entries.size>80) throw Error('Expected 1 to 80 worker profiles.');
+  if (!entries.size&&!sync||entries.size>80) throw Error('Expected 1 to 80 worker profiles.');
   const slots=config.parallel??1;
   if(!Number.isSafeInteger(slots)||slots<1||slots>16||
-      (slots>1&&[...entries.values()].some(e=>e.profile.location!=='local'||e.profile.task==='lora-to-image'||['cache','extension'].includes(e.profile.engine))))
+      (slots>1&&(sync||[...entries.values()].some(e=>e.profile.location!=='local'||e.profile.task==='lora-to-image'||['cache','extension'].includes(e.profile.engine)))))
     throw Error('Parallel slots require dedicated local execution profiles.');
+  const fixed=entries;
   let lastHealth=0,ready={},quotes={},checking;
+  async function synchronize(){
+    if(!sync)return {};
+    const {owner,rows}=await sync.sync(signal);
+    const next=new Map(fixed);
+    for(const entry of rows){
+      if(next.has(entry.profile.id))throw Error('Duplicate library profile.');
+      next.set(entry.profile.id,entry);
+    }
+    if(next.size!==entries.size||rows.some(({profile:p})=>entries.get(p.id)?.profile.fingerprint!==p.fingerprint))lastHealth=0;
+    entries=next;
+    return {owner,profiles:rows.map(r=>r.profile)};
+  }
   function probe(force=false) {
     if(!checking)checking=refresh(force).finally(()=>{checking=null;});
     return checking;
@@ -130,7 +144,8 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
 
   async function poll({claim=true}={}) {
     const token=claim?randomBytes(32).toString('base64url'):null;
-    const data={...(health?await health():{}),ready:await probe(),quotes};
+    const {owner,profiles}=await synchronize();
+    const data={...(health?await health(profiles):{}),ready:await probe(),quotes,...(owner?{library:owner}:{})};
     if(engines.runpod?.volumes&&Object.keys(quotes).length)data.volumes=await engines.runpod.volumes(quotes,signal);
     const {job}=await api.request({op:'poll',claim:token,data},signal);
     if (!job) return null;
@@ -153,6 +168,6 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
   }
   // The database also enforces the owner-wide policy across every worker.
   const work=()=>Promise.all(Array.from({length:slots},loop));
-  return {poll,probe,work};
+  return {poll,probe,work,...(sync?{libraryCheck:sync.check}:{})};
 }
 module.exports={createWorker};

@@ -11,7 +11,7 @@ function ensure(ok){if(!ok)throw Error('Review the local GGUF binding and its ex
 function check(p,b,root){
   ensure(p.engine==='compatible'&&p.location==='local'&&p.max_usd===0&&p.seconds>=30&&p.seconds<=900&&
     gguf.known(p.workflow)&&p.workflow===b.workflow&&b.license_reviewed===true&&localImage(b.image)&&validPath(root)&&
-    Object.keys(b).every(k=>['workflow','image','files','license_reviewed','memory_mb','volume_set'].includes(k))&&
+    Object.keys(b).every(k=>['workflow','image','files','license_reviewed','memory_mb','volume_set','library'].includes(k))&&
     Number.isSafeInteger(b.memory_mb)&&b.memory_mb>=1024&&b.memory_mb<=8192);
   const set=gguf.deployment({model:p.model.id,task:p.task,version:p.version,license:p.model.license,
     sha256:p.model.sha256},b.files);
@@ -39,7 +39,8 @@ function localGGUF(directory,fallback) {
   async function invoke(p,b,signal,job) {
     const set=check(p,b,directory);
     const {exitCode,stdout}=await executeGGUF({image:b.image,directory,set,signal,seconds:p.seconds,
-      input:job?JSON.stringify(job):'',memory:b.memory_mb,check:!job});
+      input:b.library?require('./gateway/library.cjs').input(p,b,job):job?JSON.stringify(job):'',
+      memory:b.memory_mb,check:!job,library:!!b.library});
     if(exitCode!==0)throw Object.assign(Error('Model runtime failed.'),{workerCode:'GGUF_FAILED'});
     return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(stdout));
   }
