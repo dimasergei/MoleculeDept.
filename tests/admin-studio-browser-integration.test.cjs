@@ -28,11 +28,13 @@ async function harness(t) {
   const click = text => { const node = [...doc.querySelectorAll('.st-browser-viewer button')].find(node => node.textContent === text || node.getAttribute('aria-label') === text); assert.ok(node, text); assert.equal(node.disabled, false, text); node.click(); };
   return { api, browser, window, doc, $, captures, playback, revoked, click,
     async start(voice = false) {
-      doc.querySelector('[data-mode="work"]').click();
+      assert.equal(doc.querySelector('#st-mode, [data-mode]'), null);
       const text = 'Check the supplier order in the browser.';
       if (voice) { approveConversation(doc, api); const capture = captures.at(-1); capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: text }, isFinal: true }] }); capture.onend(); doc.querySelector('.st-voice-orb[aria-label="Send voice message now"]').click(); }
       else { $('input').value = text; $('input').dispatchEvent(new window.Event('input')); $('composer').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); }
-      await paint(); return doc.querySelector('.st-browser-activity');
+      await paint();
+      assert.equal(calls(api, 'run_start').at(-1).body.mode, 'work');
+      return doc.querySelector('.st-browser-activity');
     },
     async verify() {
       click('Take control'); await paint();

@@ -150,7 +150,7 @@ function auditOrderTheme(scopeSelector = '.uc-order-editor') {
     return true;
   };
   const label = element => (element.id ? '#' + element.id : element.tagName.toLowerCase() + (typeof element.className === 'string' ? '.' + element.className.trim().split(/\s+/).filter(Boolean).join('.') : '')).replace(/\.$/, '');
-  const issues = [], whiteSurfaces = [], controls = [], choiceControls = [], text = [], outside = [];
+  const issues = [], darkSurfaces = [], controls = [], choiceControls = [], text = [], outside = [];
   for (const element of [scope, ...scope.querySelectorAll('*')]) {
     if (!rendered(element) || ['OPTION', 'SCRIPT', 'STYLE', 'SVG', 'PATH'].includes(element.tagName)) continue;
     const css = style(element), rect = element.getBoundingClientRect(), bg = background(element);
@@ -162,8 +162,8 @@ function auditOrderTheme(scopeSelector = '.uc-order-editor') {
       choiceControls.push(choice);
       if (Math.abs(rect.width - rect.height) > 2) issues.push({ ...choice, type: 'stretched-choice-control', controlType: choice.type });
     }
-    if (element.matches('section,article,div,form,fieldset,details,dl,aside,.psl-rate') && rect.width >= 160 && rect.height >= 48 && luminance(bg) > 0.65) {
-      whiteSurfaces.push({ element: name, background: css.backgroundColor, effectiveBackground: bg.slice(0, 3), width: Math.round(rect.width), height: Math.round(rect.height) });
+    if (element.matches('section,article,div,form,fieldset,details,dl,aside,.psl-rate') && rect.width >= 160 && rect.height >= 48 && luminance(bg) < 0.35) {
+      darkSurfaces.push({ element: name, background: css.backgroundColor, effectiveBackground: bg.slice(0, 3), width: Math.round(rect.width), height: Math.round(rect.height) });
     }
     if (element.matches('button,input,select,textarea,a') && (rect.left < -1 || rect.right > innerWidth + 1)) outside.push({ element: name, left: rect.left, right: rect.right });
     const directText = [...element.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join(' ').trim();
@@ -179,30 +179,30 @@ function auditOrderTheme(scopeSelector = '.uc-order-editor') {
       record.value = element.value;
       record.readOnly = element.readOnly === true;
       controls.push(record);
-      if (!disabled && luminance(bg) > 0.65) issues.push({ type: 'light-control', ...record });
-      if (element.tagName === 'SELECT' && !css.colorScheme.split(/\s+/).includes('dark')) issues.push({ type: 'select-color-scheme', ...record });
+      if (!disabled && luminance(bg) < 0.35) issues.push({ type: 'dark-control', ...record });
+      if (element.tagName === 'SELECT' && !css.colorScheme.split(/\s+/).includes('light')) issues.push({ type: 'select-color-scheme', ...record });
     } else text.push(record);
     if (!disabled && (ratio == null || ratio + 0.01 < minimum)) issues.push({ type: 'text-contrast', ...record });
   }
-  return { issues, whiteSurfaces, outside, controls, choiceControls, text, checkedText: text.length, checkedControls: controls.length };
+  return { issues, darkSurfaces, outside, controls, choiceControls, text, checkedText: text.length, checkedControls: controls.length };
 }
 
 async function checkAudit(browser) {
   const context = await browser.newContext();
   const page = await context.newPage();
   try {
-    await page.setContent('<style>html,body{background:#080808;color:#eee;color-scheme:dark}section{width:300px;padding:12px}input,select{background:#171717;color:#eee;-webkit-text-fill-color:#eee}input[type="radio"]{width:18px;height:18px;padding:0;box-sizing:border-box}</style><section id="review"><p>Visible text</p><select><option value="ready">Ready to ship</option></select><input value="Filled value"><input disabled value="Disabled"><input type="radio"><div hidden>Hidden text</div></section>');
+    await page.setContent('<style>html,body{background:#f5f6fc;color:#16171b;color-scheme:light}section{width:300px;padding:12px}input,select{background:#fff;color:#16171b;-webkit-text-fill-color:#16171b}input[type="radio"]{width:18px;height:18px;padding:0;box-sizing:border-box}</style><section id="review"><p>Visible text</p><select><option value="ready">Ready to ship</option></select><input value="Filled value"><input disabled value="Disabled"><input type="radio"><div hidden>Hidden text</div></section>');
     const good = await page.evaluate(auditOrderTheme, '#review');
-    assert.equal(good.issues.length, 0, 'The audit must accept readable dark controls.');
-    assert.equal(good.whiteSurfaces.length, 0);
+    assert.equal(good.issues.length, 0, 'The audit must accept readable light controls.');
+    assert.equal(good.darkSurfaces.length, 0);
     assert.equal(good.controls.filter(item => !item.disabled).length, 2);
-    await page.locator('select').evaluate(element => { element.style.webkitTextFillColor = '#000'; });
-    const blackValue = await page.evaluate(auditOrderTheme, '#review');
-    assert(blackValue.issues.some(issue => issue.type === 'text-contrast' && issue.value === 'ready'), 'A black selected value must fail even when CSS color is light.');
-    await page.locator('#review').evaluate(element => { element.style.background = '#fff'; element.style.color = '#111'; });
-    const whitePanel = await page.evaluate(auditOrderTheme, '#review');
-    assert(whitePanel.whiteSurfaces.some(item => item.element === '#review'), 'Readable black text on a white panel must still fail the native dark-theme surface gate.');
-    await page.locator('#review').evaluate(element => { element.style.background = '#080808'; element.style.color = '#eee'; element.querySelector('select').style.webkitTextFillColor = '#eee'; element.querySelector('input:disabled').style.webkitTextFillColor = '#111'; });
+    await page.locator('select').evaluate(element => { element.style.webkitTextFillColor = '#fff'; });
+    const whiteValue = await page.evaluate(auditOrderTheme, '#review');
+    assert(whiteValue.issues.some(issue => issue.type === 'text-contrast' && issue.value === 'ready'), 'A white selected value must fail even when CSS color is dark.');
+    await page.locator('#review').evaluate(element => { element.style.background = '#111'; element.style.color = '#fff'; });
+    const darkPanel = await page.evaluate(auditOrderTheme, '#review');
+    assert(darkPanel.darkSurfaces.some(item => item.element === '#review'), 'Readable white text on a dark panel must still fail the native light-theme surface gate.');
+    await page.locator('#review').evaluate(element => { element.style.background = '#f5f6fc'; element.style.color = '#16171b'; element.querySelector('select').style.webkitTextFillColor = '#16171b'; element.querySelector('input:disabled').style.webkitTextFillColor = '#fff'; });
     const disabled = await page.evaluate(auditOrderTheme, '#review');
     assert.equal(disabled.issues.length, 0, 'Disabled text must not be treated as enabled selected values.');
     await page.locator('input[type="radio"]').evaluate(element => { element.style.height = '44px'; });
@@ -225,7 +225,7 @@ async function captureOrder(page, result, suffix, target, requirements = []) {
   await page.screenshot({ path: png, fullPage: false });
   const item = { name, target, requirements, screenshot: path.relative(root, png), ...audit };
   result.captures.push(item);
-  if (audit.failure || audit.issues?.length || audit.whiteSurfaces?.length || audit.outside?.length) result.failures.push(name + ': native order theme/contrast/viewport failed (see capture report).');
+  if (audit.failure || audit.issues?.length || audit.darkSurfaces?.length || audit.outside?.length) result.failures.push(name + ': native order theme/contrast/viewport failed (see capture report).');
   // A compact rendered screenshot remains available in CI logs when an artifact
   // download is unavailable. JSON and PNG artifacts hold the full evidence.
   const jpeg = await page.screenshot({ type: 'jpeg', quality: 45, fullPage: false });
@@ -316,10 +316,13 @@ async function reviewPhonePolish(page, result) {
     assert.notEqual(value.outlineColor, 'rgb(255, 255, 255)', 'Keyboard focus uses a nonwhite indicator.');
   };
   if (result.name === 'home') {
-    const mark = await page.locator('.pm-workspace-brand .pm-wordmark').evaluate(element => ({ width: element.offsetWidth, height: element.offsetHeight, mask: getComputedStyle(element).webkitMaskImage }));
-    assert.deepEqual({ width: mark.width, height: mark.height }, { width: 65, height: 17 });
-    assert.match(mark.mask, /pure-wordmark\.svg/);
-    assert.equal(await page.locator('#pm-workspace-role').innerText(), 'ADMIN');
+    const brand = page.locator('.pm-workspace-brand .pm-wordmark');
+    assert.equal(await brand.innerText(), 'Pure');
+    assert.deepEqual(await brand.evaluate(element => {
+      const style = getComputedStyle(element);
+      return [style.fontSize, style.fontWeight];
+    }), ['26px', '700']);
+    assert.equal((await page.locator('#pm-workspace-role').innerText()).toUpperCase(), 'ADMIN');
     // Exercise the focus transferred after a pointer interaction, without opening
     // an OS-owned select popup that browser screenshots cannot inspect.
     await page.locator('#pm-range').dispatchEvent('pointerdown');
@@ -536,7 +539,7 @@ async function reviewInterac(page, capture) {
 }
 
 async function runCase(browser, nativeBootstrap, name, filename, role, savedTheme = 'dark', detailKind = null, width = 390) {
-  const context = await browser.newContext({ viewport: { width, height: 690 }, screen: { width, height: 690 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, colorScheme: 'dark', serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: { width, height: 690 }, screen: { width, height: 690 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, colorScheme: 'light', serviceWorkers: 'block' });
   const errors = [], requests = [], blocked = [], missingAssets = [], unmockedApi = [];
   const result = { name, filename, role, savedTheme, engine, detailKind, synthetic: true, metrics: null, captures: [], failures: [], errors, blocked, missingAssets, unmockedApi, requests };
   const ownerMenu = filename === 'admin-mobile-menu.html' && role === 'ADMIN';
@@ -647,7 +650,7 @@ async function runCase(browser, nativeBootstrap, name, filename, role, savedThem
     if (missingAssets.length) result.failures.push('Missing production assets: ' + missingAssets.join(', '));
     if (result.metrics.documentWidth > result.metrics.viewport + 1) result.failures.push('The mobile page overflows its viewport.');
     if (name === 'home' && !(result.metrics.reportPeriodHeight >= 44)) result.failures.push('The report-period selector is too short for the phone interface.');
-    if (result.metrics.canvas.colorScheme !== 'dark' || result.metrics.canvas.root !== 'rgb(0, 0, 0)' || result.metrics.canvas.body !== 'rgb(0, 0, 0)') result.failures.push('The installed-app canvas did not stay black.');
+    if (result.metrics.canvas.colorScheme !== 'light' || result.metrics.canvas.root !== 'rgb(245, 246, 252)' || result.metrics.canvas.body !== 'rgb(245, 246, 252)') result.failures.push('The installed-app canvas did not stay light.');
     if (detailKind === 'interac' && result.requests.filter(request => request.syntheticPreviewOnly).length !== 1) result.failures.push('The actual invoice preview calculation was not exercised exactly once.');
     const png = path.join(output, name + '.png');
     await page.screenshot({ path: png, fullPage: false });
@@ -660,7 +663,7 @@ async function runCase(browser, nativeBootstrap, name, filename, role, savedThem
   if (result.failures.length) result.failure = result.failures.join('; ');
   await fs.writeFile(path.join(output, name + '.json'), JSON.stringify(result, null, 2) + '\n');
   // Full computed values live in JSON artifacts; concise logs remain readable.
-  process.stdout.write('PURE_UI_RESULT:' + JSON.stringify({ ...result, captures: result.captures.map(({ name, screenshot, issues, whiteSurfaces, outside, checkedText, checkedControls }) => ({ name, screenshot, issues, whiteSurfaces, outside, checkedText, checkedControls })) }) + '\n');
+  process.stdout.write('PURE_UI_RESULT:' + JSON.stringify({ ...result, captures: result.captures.map(({ name, screenshot, issues, darkSurfaces, outside, checkedText, checkedControls }) => ({ name, screenshot, issues, darkSurfaces, outside, checkedText, checkedControls })) }) + '\n');
   return result;
 }
 
@@ -680,8 +683,7 @@ async function main() {
     await checkAudit(browser);
     const selected = new Set((process.env.PURE_UI_CASES || '').split(',').filter(Boolean));
     const scenarios = [...cases, ...Object.keys(detailOrders).map(kind => ['order-' + kind, 'admin-orders.html', 'ADMIN', 'dark', kind])];
-    // The exact same expanded states must remain dark even with an old saved
-    // light preference: native document-start injection owns the app theme.
+    // The native app keeps its light palette with either saved theme.
     scenarios.push(['order-paid-saved-light', 'admin-orders.html', 'ADMIN', 'light', 'paid']);
     for (const name of selected) assert.ok(scenarios.some(values => values[0] === name), 'Unknown mobile review case: ' + name);
     for (const values of scenarios) if (!selected.size || selected.has(values[0])) results.push(await runCase(browser, nativeBootstrap, ...values));

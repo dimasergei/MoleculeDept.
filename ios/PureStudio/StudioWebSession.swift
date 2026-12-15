@@ -276,10 +276,10 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
             if (!document.documentElement) return false;
             document.documentElement.dataset.pureNative = 'ios';
             const parent = document.head || document.documentElement;
-            // Paint the native dark canvas before any remote stylesheet arrives.
+            // Match the launch background before any remote stylesheet arrives.
             if (!document.getElementById('pure-native-canvas')) {
               const canvas = document.createElement('style'); canvas.id = 'pure-native-canvas';
-              canvas.textContent = 'html[data-pure-native="ios"],html[data-pure-native="ios"] body{background:#000!important;color:#f7f7f7!important;color-scheme:dark!important}';
+              canvas.textContent = 'html[data-pure-native="ios"],html[data-pure-native="ios"] body{background:#f5f6fc!important;color:#16171b!important;color-scheme:light!important}';
               parent.appendChild(canvas);
             }
             if (!document.getElementById('pure-native-style')) {
@@ -303,9 +303,9 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
         webView.onViewportChange = { [weak self] in self?.notifyViewport() }
         files.webView = webView; nativeFiles = files
         webView.navigationDelegate = self; webView.uiDelegate = self
-        webView.isOpaque = false; webView.backgroundColor = .black
-        webView.overrideUserInterfaceStyle = .dark
-        webView.underPageBackgroundColor = .black
+        webView.isOpaque = false; webView.backgroundColor = UIColor(named: "LaunchBackground") ?? .systemBackground
+        webView.overrideUserInterfaceStyle = .light
+        webView.underPageBackgroundColor = webView.backgroundColor
         webView.scrollView.backgroundColor = webView.backgroundColor
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.allowsBackForwardNavigationGestures = true
@@ -741,22 +741,22 @@ struct StudioPage: View {
                 // its document, navigation history, form input and drafts.
                 if session.hasStarted { StudioWebView(session: session).frame(maxWidth: .infinity, maxHeight: .infinity) }
                 if session.loading && !session.studioHeaderReady {
-                    HStack(spacing: 10) { ProgressView().tint(.white); Text("Loading workspace…").font(.system(size: 14)) }
-                        .foregroundStyle(.white).padding(12).background(.ultraThinMaterial, in: Capsule()).padding(.top, 8)
+                    HStack(spacing: 10) { ProgressView().tint(.black); Text("Loading workspace…").font(.system(size: 14)) }
+                        .foregroundStyle(.primary).padding(12).background(.ultraThinMaterial, in: Capsule()).padding(.top, 8)
                         .accessibilityElement(children: .combine)
                 }
                 if let error = session.errorMessage {
                     VStack(spacing: 18) {
                         Image(systemName: "wifi.exclamationmark").font(.system(size: 30))
                         Text(error).font(.system(size: 16)).multilineTextAlignment(.center)
-                        Button("Try again") { session.retry() }.buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.black)
-                    }.padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black)
+                        Button("Try again") { session.retry() }.buttonStyle(.borderedProminent).tint(.black).foregroundStyle(.white)
+                    }.padding(28).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color("LaunchBackground"))
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black).tint(.white)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color("LaunchBackground")).tint(.black)
         // Avoid resizing the conversation when the first paint replaces the loader.
         .overlay(alignment: .topTrailing) {
-            if fallback && !showBar { closeStudioButton.padding(.trailing, 8).tint(.white) }
+            if fallback && !showBar { closeStudioButton.padding(.trailing, 8).tint(.black) }
         }
         .onAppear { if active { session.foreground() } }
         .sheet(item: $session.download) { item in ShareFile(url: item.url) }
@@ -771,6 +771,6 @@ struct ShareFile: UIViewControllerRepresentable {
 }
 struct LinkedPage: UIViewControllerRepresentable {
     let url: URL
-    func makeUIViewController(context: Context) -> SFSafariViewController { let controller = SFSafariViewController(url: url); controller.preferredControlTintColor = .white; controller.preferredBarTintColor = .black; return controller }
+    func makeUIViewController(context: Context) -> SFSafariViewController { let controller = SFSafariViewController(url: url); controller.preferredControlTintColor = .black; controller.preferredBarTintColor = UIColor(named: "LaunchBackground"); return controller }
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }

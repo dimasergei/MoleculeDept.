@@ -21,6 +21,7 @@
     net_sales: 'Recorded merchandise sales after discounts and attributable merchandise returns.',
     paid_orders: 'Orders with recorded payment in the selected period. Test and duplicate records are excluded where identified.',
     average_order_value: 'Merchandise after discounts, before returns, divided by paid orders. Shipping and taxes are excluded.',
+    customers: 'Identified customers with a paid order in the selected period.',
     returning_customer_rate: 'Percentage of identified purchasers with an earlier paid order in the available order history.',
     collections: 'Recorded payment collections minus recorded cash refunds. This is not a bank settlement balance.'
   };
@@ -122,7 +123,7 @@
   }
   function renderMetrics() {
     const container = $('home-metrics'); container.replaceChildren();
-    for (const [key, label] of [['total_sales', 'Total sales'], ['paid_orders', 'Orders'], ['average_order_value', 'Average order value'], ['returning_customer_rate', 'Returning customer rate']]) {
+    for (const [key, label] of [['total_sales', 'Revenue'], ['paid_orders', 'Orders'], ['average_order_value', 'AOV'], ['customers', 'Customers']]) {
       const item = metric(key), card = el('article', 'home-metric');
       const heading = el('h2', 'home-metric-label'), hint = el('abbr', '', label);
       hint.title = item.reason || definitions[key] || label;
@@ -133,7 +134,7 @@
       if (item.status === 'unavailable' || !finite(item.value)) bottom.append(el('span', '', 'Data unavailable'));
       else if (compareEnabled()) {
         const delta = changeNode(item, true); bottom.append(delta);
-        if (finite(item.change_percent)) bottom.append(el('span', '', 'vs. previous period'));
+        if (finite(item.change_percent)) bottom.append(el('span', 'home-sr-only', 'vs. previous period'));
       } else bottom.append(el('span', '', key === 'paid_orders' ? 'Recorded paid orders' : 'Selected period'));
       card.append(heading, value, bottom);
       if (item.status === 'partial') { const note = el('p', 'home-metric-partial', 'Partial data'); note.title = item.reason || 'Some records are missing the fields needed for this metric.'; card.append(note); }
@@ -144,7 +145,7 @@
     const sales = state.chart === 'sales', currentMetric = metric(sales ? 'total_sales' : 'paid_orders');
     $('home-chart-sales').setAttribute('aria-pressed', String(sales));
     $('home-chart-orders').setAttribute('aria-pressed', String(!sales));
-    $('home-trend-title').textContent = sales ? 'Total sales over time' : 'Orders over time';
+    $('home-trend-title').textContent = sales ? 'Revenue' : 'Orders over time';
     $('home-chart-value').textContent = metricValue(currentMetric);
     const delta = changeNode(currentMetric); delta.id = 'home-chart-change'; $('home-chart-change').replaceWith(delta);
     const range = state.data?.range || {};
@@ -170,7 +171,7 @@
     if (!available.length || !available.some(value => value !== 0)) {
       empty(chart, sales ? 'Your next sale starts here' : 'Ready for your next order', 'No ' + (sales ? 'recorded sales' : 'paid orders') + ' in ' + (compareEnabled() ? 'these periods' : 'this period') + '. Change the date range to explore earlier activity.'); return;
     }
-    const width = window.innerWidth <= 680 ? 340 : 760, height = 250, left = 51, right = 13, top = 15, bottom = 35;
+    const width = window.innerWidth <= 680 ? 340 : 540, height = 250, left = 56, right = 13, top = 15, bottom = 35;
     const plotWidth = width - left - right, plotHeight = height - top - bottom;
     const minimum = Math.min(0, ...available), maximum = Math.max(0, ...available);
     const span = maximum - minimum || 1;
@@ -179,7 +180,7 @@
     const y = value => top + (high - value) / (high - low || 1) * plotHeight;
     const svg = svgEl('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-labelledby': 'home-chart-svg-title home-chart-svg-description' });
     const title = svgEl('title', { id: 'home-chart-svg-title' }); title.textContent = (sales ? 'Total sales' : 'Paid orders') + ' from ' + selected;
-    const description = svgEl('desc', { id: 'home-chart-svg-description' }); description.textContent = (compareEnabled() ? 'Solid teal is the selected period; dashed grey is the previous period. ' : '') + 'Exact daily figures are available in the chart data table below.';
+    const description = svgEl('desc', { id: 'home-chart-svg-description' }); description.textContent = (compareEnabled() ? 'The solid line shows the selected period and the dashed line shows the previous period. ' : '') + 'Exact daily figures are available in the chart data table below.';
     svg.append(title, description);
     const defs = svgEl('defs'), gradient = svgEl('linearGradient', { id: 'home-sales-fill', x1: '0', x2: '0', y1: '0', y2: '1' });
     gradient.append(svgEl('stop', { offset: '0%', 'stop-color': 'var(--home-teal)', 'stop-opacity': '.13' }), svgEl('stop', { offset: '100%', 'stop-color': 'var(--home-teal)', 'stop-opacity': '.015' }));
@@ -204,7 +205,12 @@
       svg.append(svgEl('path', { d: segment.map((point, index) => (index ? 'L' : 'M') + point[0].toFixed(2) + ',' + point[1].toFixed(2)).join(' '), class: 'home-chart-line-previous' }));
     }
     for (const segment of segments(currentValues)) {
-      const path = segment.map((point, index) => (index ? 'L' : 'M') + point[0].toFixed(2) + ',' + point[1].toFixed(2)).join(' ');
+      // Horizontal tangents pass through each real observation without overshooting it.
+      const path = segment.map(([px, py], i) => {
+        if (!i) return 'M' + px + ',' + py;
+        const [lastX, lastY] = segment[i - 1], mid = (lastX + px) / 2;
+        return 'C' + mid + ',' + lastY + ' ' + mid + ',' + py + ' ' + px + ',' + py;
+      }).join(' ');
       if (segment.length > 1) svg.append(svgEl('path', { d: path + ' L' + segment.at(-1)[0].toFixed(2) + ',' + y(0).toFixed(2) + ' L' + segment[0][0].toFixed(2) + ',' + y(0).toFixed(2) + ' Z', fill: 'url(#home-sales-fill)' }));
       svg.append(svgEl('path', { d: path, class: 'home-chart-line' }));
       for (const point of segment) {
@@ -243,15 +249,45 @@
       container.append(link);
     }
   }
+  function productThumbnail(product) {
+    const fallback = icon('vial', 'home-product-icon');
+    if (typeof PRODUCT_IMAGES === 'undefined' || !Object.hasOwn(PRODUCT_IMAGES, product.id)) return fallback;
+    const variants = PRODUCT_IMAGES[product.id];
+    const size = String(product.variant || '').toLowerCase().replaceAll(' ', '');
+    const match = Object.keys(variants).find(key => key.toLowerCase().replaceAll(' ', '') === size);
+    if (!match || !variants[match].startsWith('assets/products-pure/')) return fallback;
+    const image = el('img', 'home-product-image');
+    image.alt = ''; image.width = 36; image.height = 48;
+    image.onerror = () => image.replaceWith(fallback);
+    image.src = '/' + variants[match];
+    return image;
+  }
+  function renderLeaders(products) {
+    const leaders = $('home-leaders'), net = metric('net_sales');
+    leaders.replaceChildren();
+    if (!products.length) { empty(leaders, 'No product sales', 'Rankings appear when item sales are recorded.', 'box'); return; }
+    for (const product of products.slice(0, 3)) {
+      const row = el('div', 'home-leader'), text = el('div', 'home-product-copy');
+      text.append(el('strong', '', product.name || 'Unnamed product'));
+      if (product.variant) text.append(el('small', '', product.variant));
+      const share = net.status === 'available' && net.value > 0 && product.status === 'available' && finite(product.sales_cents) && product.sales_cents >= 0 && product.sales_cents <= net.value;
+      const amount = el('strong', '', share ? new Intl.NumberFormat('en-CA', { style: 'percent', maximumFractionDigits: 1 }).format(product.sales_cents / net.value) : money(product.sales_cents));
+      const label = share ? 'Share of net sales' : 'Item sales';
+      amount.title = label; amount.setAttribute('aria-label', label + ' ' + amount.textContent);
+      row.append(productThumbnail(product), text, amount);
+      leaders.append(row);
+    }
+  }
   function renderProducts() {
     const body = $('home-products'), products = array(state.data?.products); body.replaceChildren();
+    renderLeaders(products);
     if (!products.length) { tableEmpty(body, 3, 'Your products will appear here', 'Products are ranked when item sales can be matched to paid orders.', 'box'); return; }
     for (const product of products.slice(0, 8)) {
       const row = el('tr'), name = el('td'), wrap = el('div', 'home-product-name'), copy = el('div', 'home-product-copy');
       copy.append(el('strong', '', product.name || 'Unnamed product'));
       if (product.variant) copy.append(el('small', '', product.variant));
       if (product.status && product.status !== 'available') { const note = el('small', '', product.status === 'partial' ? 'Partial item data' : 'Item sales unavailable'); if (product.reason) note.title = product.reason; copy.append(note); }
-      wrap.append(icon('vial', 'home-product-icon'), copy); name.append(wrap);
+      wrap.append(productThumbnail(product), copy); name.append(wrap);
       row.append(name, el('td', '', number(product.units)), el('td', '', money(product.sales_cents))); body.append(row);
     }
   }
@@ -276,12 +312,14 @@
   }
   function renderAudience() {
     const container = $('home-audience'); container.replaceChildren();
-    for (const [key, label] of [['customers', 'Customers'], ['returning_customers', 'Returning customers'], ['sessions', 'Store sessions'], ['conversion_rate', 'Conversion rate']]) {
+    for (const [key, label] of [['returning_customer_rate', 'Returning customer rate'], ['returning_customers', 'Returning customers'], ['sessions', 'Store sessions'], ['conversion_rate', 'Conversion rate']]) {
       const item = metric(key), node = el('div', 'home-audience-item');
       node.append(el('span', '', label), el('strong', '', metricValue(item)));
       const unavailable = item.status === 'unavailable' || !finite(item.value);
       const detail = el('small', '', unavailable ? (key === 'sessions' || key === 'conversion_rate' ? 'Tracking data unavailable' : 'Customer data unavailable') : item.status === 'partial' ? 'Partial history' : key === 'returning_customers' ? 'Based on available order history' : 'Selected period');
-      detail.title = item.reason || ''; node.append(detail); container.append(node);
+      detail.title = item.reason || definitions[key] || ''; node.append(detail);
+      if (key === 'returning_customer_rate') node.append(changeNode(item));
+      container.append(node);
     }
   }
   function orderHref(value) {
@@ -438,7 +476,7 @@
     state.sequence++; state.controller?.abort(); state.controller = null;
     state.data = null; state.active = false; state.page = 1;
     $('home-results').hidden = true; $('home-loading').hidden = true; $('home-error').hidden = true;
-    for (const id of ['home-metrics', 'home-chart', 'home-chart-rows', 'home-sales-breakdown', 'home-tasks', 'home-products', 'home-channels', 'home-payment-methods', 'home-order-status', 'home-audience', 'home-transactions', 'home-quality-notes', 'home-data-notes', 'home-stripe-balances', 'home-stripe-payouts']) $(id).replaceChildren();
+    for (const id of ['home-metrics', 'home-chart', 'home-chart-rows', 'home-sales-breakdown', 'home-tasks', 'home-leaders', 'home-products', 'home-channels', 'home-payment-methods', 'home-order-status', 'home-audience', 'home-transactions', 'home-quality-notes', 'home-data-notes', 'home-stripe-balances', 'home-stripe-payouts']) $(id).replaceChildren();
     for (const id of ['home-updated', 'home-status', 'home-chart-value', 'home-chart-change', 'home-chart-period', 'home-legend-current', 'home-legend-previous', 'home-period-label', 'home-transaction-count', 'home-source-note', 'home-quality-summary', 'home-exclusion-note', 'home-settlement-note', 'home-settlements-identity', 'home-settlements-status', 'home-payouts-scope']) $(id).textContent = '';
     $('home-export').disabled = true; $('home-export-transactions').disabled = true;
     app.hidden = true; $('mk-login').hidden = false; app.setAttribute('aria-busy', 'false');
@@ -491,6 +529,16 @@
     for (const note of array(data.quality?.notes)) rows.push([typeof note === 'string' ? note : note?.message || note?.reason || '']);
     saveCSV(rows, 'analytics');
   }
+  const reportOptions = app.querySelector('.home-report-options');
+  document.addEventListener('pointerdown', event => {
+    if (reportOptions.open && !reportOptions.contains(event.target)) reportOptions.open = false;
+  });
+  reportOptions.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && reportOptions.open) {
+      reportOptions.open = false;
+      reportOptions.querySelector('summary').focus();
+    }
+  });
   $('home-range').addEventListener('change', () => {
     const custom = $('home-range').value === 'custom'; $('home-custom-dates').hidden = !custom;
     if (custom) { $('home-start').focus(); return; }

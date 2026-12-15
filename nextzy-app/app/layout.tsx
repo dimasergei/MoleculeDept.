@@ -1,10 +1,7 @@
 import type {Metadata} from "next";
 import Script from "next/script";
-import {JetBrains_Mono} from "next/font/google";
 import ResearchGate from "./age-gate";
 import "./globals.css";
-
-const mono=JetBrains_Mono({subsets:["latin"],variable:"--font-mono"});
 
 export const metadata:Metadata={
  metadataBase:new URL("https://getpurelabs.com"),
@@ -22,7 +19,7 @@ export const metadata:Metadata={
 
 export default function RootLayout({children}:{children:React.ReactNode}){
  return <html lang="en">
-  <head><Script src="/locale.js" strategy="beforeInteractive"/></head>
-  <body className={mono.variable}><ResearchGate/>{children}</body>
+  <head><link rel="stylesheet" href="/assets/pure-light.css"/><Script src="/locale.js" strategy="beforeInteractive"/></head>
+  <body><ResearchGate/>{children}</body>
  </html>;
 }

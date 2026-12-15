@@ -21,7 +21,7 @@ async function build({root=process.cwd(),out=path.join(root,'public-build')}={})
   await fs.writeFile(path.join(out,'downloads','pure-studio-chrome.zip'),await ext.generateAsync({type:'nodebuffer',compression:'DEFLATE'}));
   await fs.copyFile(path.join(root,'studio-chrome-setup.html'),path.join(out,'studio-chrome-setup.html'));
   await fs.copyFile(path.join(root,'docs/chrome-operational-audit.txt'),path.join(out,'downloads/chrome-operational-audit.txt'));
-  for (const name of ['admin-mobile-home.html','admin-mobile-menu.html','admin-mobile.js','admin-mobile.css','admin-mobile-app.css']) await fs.copyFile(path.join(root,name),path.join(out,name));
+  for (const name of ['admin-light.css','admin-studio-light.css','admin-mobile-home.html','admin-mobile-menu.html','admin-mobile.js','admin-mobile.css','admin-mobile-app.css']) await fs.copyFile(path.join(root,name),path.join(out,name));
   const ios=new JSZip(),iosManifest={version:1,files:{}};
   async function addIos(directory,relative='') {
     for (const entry of (await fs.readdir(directory,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name))) {

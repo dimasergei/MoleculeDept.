@@ -11,7 +11,7 @@
 <key>LSRequiresIPhoneOS</key><true/>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
 <key>UILaunchScreen</key><dict><key>UIColorName</key><string>LaunchBackground</string></dict>
-<key>UIUserInterfaceStyle</key><string>Dark</string>
+<key>UIUserInterfaceStyle</key><string>Light</string>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 <key>NSMicrophoneUsageDescription</key><string>Use your microphone when you choose voice input in Studio.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Turn your speech into messages during a Studio voice conversation.</string>

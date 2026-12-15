@@ -33,16 +33,27 @@ test('pointer-opened dialogs retain usable focus and keyboard navigation restore
   assert.equal(d.documentElement.dataset.adminInputMode, 'pointer');
   dom.window.close();
 });
-test('dashboard defaults to dark before shell initialization and writes no preference until the owner chooses', () => {
+test('dashboard defaults to light before shell initialization and writes no preference until the owner chooses', () => {
   const dom = browser(), w = dom.window;
-  assert.equal(w.document.documentElement.dataset.adminTheme, 'dark');
-  assert.equal(w.document.documentElement.style.colorScheme, 'dark');
+  assert.equal(w.document.documentElement.dataset.adminTheme, 'light');
+  assert.equal(w.document.documentElement.style.colorScheme, 'light');
   assert.equal(w.localStorage.length, 0);
+  w.PureAdminTheme.set('dark');
+  assert.equal(w.document.documentElement.dataset.adminTheme, 'dark');
   w.PureAdminTheme.set('light');
   assert.equal(w.localStorage.getItem('pure-admin-theme'), 'light');
   assert.equal(w.document.documentElement.dataset.adminTheme, 'light');
-  assert.equal(w.document.querySelector('meta[name="theme-color"]').content, '#fafafa');
+  assert.equal(w.document.querySelector('meta[name="theme-color"]').content, '#f5f6fc');
   assert.equal(w.PureAdminTheme.set('arbitrary-css'), 'light');
+  dom.window.close();
+});
+test('installed Admin keeps native light styling without changing a saved web preference', () => {
+  const dom = browser('admin-orders.html', 'dark'), w = dom.window;
+  assert.equal(w.PureAdminTheme.get(), 'dark');
+  w.document.documentElement.dataset.pureNative = 'ios';
+  w.eval(theme);
+  assert.equal(w.PureAdminTheme.get(), 'light');
+  assert.equal(w.localStorage.getItem('pure-admin-theme'), 'dark');
   dom.window.close();
 });
 test('the same saved appearance is restored by every dashboard route', () => {
@@ -63,7 +74,7 @@ test('theme changes synchronize open tabs without overwriting another preference
   w.dispatchEvent(new w.StorageEvent('storage', { key: 'unrelated', newValue: 'dark' }));
   assert.equal(w.PureAdminTheme.get(), 'light');
   w.dispatchEvent(new w.StorageEvent('storage', { key: 'pure-admin-theme', newValue: null }));
-  assert.equal(w.PureAdminTheme.get(), 'dark');
+  assert.equal(w.PureAdminTheme.get(), 'light');
   dom.window.close();
 });
 test('theme controls are available to ADMIN and TEAM without account-management permission', () => {
@@ -103,9 +114,9 @@ test('appearance still changes when browser storage is unavailable', () => {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: 'https://getpurelabs.com/admin-orders.html', runScripts: 'outside-only' });
   Object.defineProperty(dom.window, 'localStorage', { get() { throw new Error('Storage blocked'); } });
   dom.window.eval(theme);
-  assert.equal(dom.window.PureAdminTheme.get(), 'dark');
-  dom.window.PureAdminTheme.set('light');
-  assert.equal(dom.window.document.documentElement.dataset.adminTheme, 'light');
+  assert.equal(dom.window.PureAdminTheme.get(), 'light');
+  dom.window.PureAdminTheme.set('dark');
+  assert.equal(dom.window.document.documentElement.dataset.adminTheme, 'dark');
   dom.window.close();
 });
 test('Studio desktop admin panel toggles independently and stores only the user choice', () => {

@@ -11,14 +11,16 @@
     if (root.dataset.adminInputMode !== 'keyboard' && !event.metaKey && !event.ctrlKey && !event.altKey && ['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','PageUp','PageDown','Enter',' ','Escape'].includes(event.key)) root.dataset.adminInputMode = 'keyboard';
   }, true);
   const valid = value => value === 'light' || value === 'dark';
-  let current = 'dark';
+  let current = 'light';
   try { const saved = localStorage.getItem(key); if (valid(saved)) current = saved; } catch {}
   function updateChrome() {
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = current === 'dark' ? '#18191b' : '#fafafa';
+    if (meta) meta.content = current === 'dark' ? '#18191b' : '#f5f6fc';
   }
   function apply(value, persist) {
     if (!valid(value)) return current;
+    // The installed app uses its own light canvas. Leave desktop preferences untouched.
+    if (root.dataset.pureNative === 'ios') { value = 'light'; persist = false; }
     const changed = current !== value;
     current = value;
     root.dataset.adminTheme = current;
@@ -41,16 +43,16 @@
   // existing deferred modules have initialized.
   const fontSheet = document.createElement('link');
   fontSheet.rel = 'stylesheet';
-  fontSheet.href = '/admin-chatgpt-fonts.css?v=20261213-chat-parity';
+  fontSheet.href = '/admin-chatgpt-fonts.css?v=20261215-light';
   document.head.append(fontSheet);
   if (/\/admin-studio(?:\.html)?$/.test(location.pathname)) {
     const paritySheet = document.createElement('link');
     paritySheet.rel = 'stylesheet';
-    paritySheet.href = '/admin-studio-parity.css?v=20261213-chat-parity';
+    paritySheet.href = '/admin-studio-parity.css?v=20261215-light';
     document.head.append(paritySheet);
     document.addEventListener('DOMContentLoaded', () => {
       const parityScript = document.createElement('script');
-      parityScript.src = '/admin-studio-parity.js?v=20261213-chat-parity';
+      parityScript.src = '/admin-studio-parity.js?v=20261215-light';
       parityScript.async = false;
       document.body.append(parityScript);
     }, { once: true });
@@ -58,6 +60,6 @@
 
   document.addEventListener('DOMContentLoaded', updateChrome, { once: true });
   window.addEventListener('storage', event => {
-    if (event.key === key || event.key === null) apply(valid(event.newValue) ? event.newValue : 'dark', false);
+    if (event.key === key || event.key === null) apply(valid(event.newValue) ? event.newValue : 'light', false);
   });
 })();

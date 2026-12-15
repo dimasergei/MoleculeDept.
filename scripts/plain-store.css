@@ -1,26 +1,21 @@
 /* Match the storefront TextPage scale and width. */
 :root {
   color-scheme:light;
-  --mono:"JetBrains Mono",ui-monospace,monospace;
-  --page-size:15px;
-  --title-size:17px;
-  --gutter:24px;
-  background:white;
-  color:black;
-  scroll-padding-block-start:80px;
+  --page-size:16px;
+  --title-size:clamp(32px,4vw,46px);
+  --gutter:clamp(20px,4vw,32px);
+  background:var(--pure-bg,#f6f7fc);
+  color:var(--pure-ink,#141417);
+  scroll-padding-block-start:88px;
   -webkit-text-size-adjust:100%;
-}
-@media (min-width:640px) {
-  :root { --page-size:16px; --title-size:18px; --gutter:32px }
 }
 *,*::before,*::after { box-sizing:border-box; min-width:0 }
 body {
   display:flex; flex-direction:column; min-height:100vh; min-height:100dvh;
-  margin:0; padding:0; color:black; background:white;
-  font:400 var(--page-size)/1.75 var(--mono); letter-spacing:.01em;
-  text-transform:uppercase; overflow-wrap:anywhere;
+  margin:0; padding:0; color:inherit; background:transparent;
+  font:400 var(--page-size)/1.62 var(--pure-font,system-ui,sans-serif);
+  letter-spacing:-.012em; text-transform:none; overflow-wrap:anywhere;
 }
-body,body * { font-family:var(--mono) !important }
 ::selection { color:white; background:black }
 [hidden],dialog:not([open]),.hidden,.spin-save-shortcut { display:none !important }
 :focus-visible { outline:2px solid currentColor; outline-offset:4px }
@@ -29,23 +24,23 @@ body,body * { font-family:var(--mono) !important }
   margin:-1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important;
 }
 .plain-skip:focus { position:fixed; top:12px; left:12px; padding:8px; z-index:150; background:white }
-.plain-top {
-  display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; z-index:30;
-  width:100%; height:64px; flex:none; padding:0 clamp(16px,3vw,20px); background:rgb(255 255 255/.96);
-}
-.plain-top a { display:flex; width:auto; min-width:40px; height:44px; align-items:center; justify-content:center; color:black; text-decoration:none; font-size:16px; line-height:1 }
-.plain-top svg { flex:none; display:block }
-.plain-top [data-plain-bag] { gap:.3em; justify-content:flex-end }
-.plain-top span { position:relative; top:.125em }
-.plain-footer { margin-top:auto; padding:0 24px 32px; text-align:center }
-.plain-footer nav { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:10px 28px; font-size:13px; letter-spacing:.08em }
-.plain-footer a { text-decoration:none }
+/* Keep the shared header and dock outside the legacy form rules. */
+:is(.pure-header,.pure-dock,.pure-footer) a { text-decoration:none }
+.plain-top,.plain-footer { flex:none }
+.plain-footer { margin-top:auto; text-align:center }
+.plain-footer nav { display:flex; justify-content:center; flex-wrap:wrap; gap:10px 24px }
 .plain-footer a:hover { text-decoration:underline }
-@media (min-width:640px) { .plain-footer nav { font-size:14px; gap:16px 36px } }
-main {
-  display:block; width:100%; max-width:730px; margin-inline:auto; margin-block:0;
-  padding:32px var(--gutter) 96px; flex:auto; background:white; color:black; text-align:left;
+[data-plain-bag] { position:relative }
+[data-plain-bag] span:not(:empty) {
+  position:absolute; right:-2px; top:0; min-width:16px; padding-inline:4px;
+  border-radius:99px; background:var(--pure-ink); color:white;
+  font-size:11px; font-weight:600; line-height:16px; text-align:center;
 }
+main {
+  display:block; width:100%; max-width:780px; margin-inline:auto; margin-block:0;
+  padding:clamp(32px,5vw,68px) var(--gutter) 80px; flex:auto; background:transparent; color:inherit; text-align:left;
+}
+main:has(.nl-bulk-layout,.pss-layout,.shop-grid,.ap-coa-library,.pr-library-grid,.pc-grid) { max-width:1180px }
 body:not(:has(.plain-top)) main { padding:8px 16px; font-size:14px }
 :where(main,dialog) :where(article,section,header,nav,aside,div,fieldset,p,ul,ol,dl,dd,blockquote,figure,form,h1,h2,h3,h4,h5,h6,pre) {
   margin:0; padding:0; border:0;
@@ -55,12 +50,13 @@ body:not(:has(.plain-top)) main { padding:8px 16px; font-size:14px }
 :where(.guide-body,.pure-policy-content,.ed-article,.pr-chapter,.svc,.detail-copy,.pure-business-grid,.svc-grid,.pr-native,.merch-note,.guide-shell,main) > :where(h2,h3,h4,section,article,nav,aside,form):not(:first-child) { margin-top:24px }
 :where(h1,h2,h3,h4,h5,h6,legend,summary,b,strong,dt,th) { font-weight:700 }
 h1,h2,h3,h4,h5,h6 {
-  font-size:var(--page-size); color:inherit; text-align:left; letter-spacing:.01em; line-height:1.75;
-  text-transform:uppercase; font-weight:700;
+  font-size:18px; color:inherit; text-align:left; letter-spacing:-.025em; line-height:1.3;
+  font-weight:650; text-wrap:balance; margin-bottom:10px;
 }
-h1 { font-size:var(--title-size); line-height:1.5; letter-spacing:.02em; margin:0 0 28px }
+h1 { font-size:var(--title-size); line-height:1.09; letter-spacing:-.045em; font-weight:700; margin:0 0 20px }
+h2 { font-size:clamp(21px,2vw,25px); letter-spacing:-.035em }
 h1:has(+ :is(.guide-meta,.pure-policy-meta,.effective,.updated)) { margin-bottom:12px }
-:is(.guide-meta,.pure-policy-meta,.effective,.updated) { color:#616161; font-size:12px; letter-spacing:.04em; line-height:1.65; margin:0 0 28px }
+:is(.guide-meta,.pure-policy-meta,.effective,.updated) { color:var(--pure-muted,#626575); font-size:14px; line-height:1.65; margin:0 0 28px }
 :where(h1,h2,h3,h4,h5,h6) :where(span,b,strong,a,small) { font:inherit; color:inherit }
 p+p, p+div:not(:empty), ol+p, ul+p, p+ul, p+ol, details+p, form+p, table+p, blockquote+p { margin-top:16px }
 p:empty:not([role]), .ap-toast:empty { display:none }
@@ -72,22 +68,21 @@ a { color:inherit; text-decoration:underline; text-decoration-thickness:1px; tex
 a:hover { text-decoration-thickness:2px }
 small,figcaption,.guide-meta,.result-count,.pr-result-status,.ed-topic,.pr-card-kind,.pr-card-download,.card-stock,.glossary-reference,.retail-currency,.notice { font-size:13px; color:#555 }
 label,fieldset,output { display:block }
-input,select,textarea,button { color:black; background:white; font:inherit; line-height:1.45; letter-spacing:inherit; border-radius:0; text-transform:inherit; accent-color:black }
+input,select,textarea,button { color:inherit; background:white; font:inherit; line-height:1.45; letter-spacing:inherit; border-radius:12px; text-transform:none; accent-color:#141417 }
 input:not([type=checkbox],[type=radio],[type=hidden],[type=range],[type=submit]),select,textarea {
-  display:block; border:1px solid black; width:100%; max-width:100%; margin-block:5px 0;
+  display:block; border:1px solid #c3c6d6; width:100%; max-width:100%; margin-block:5px 0;
   min-height:48px; padding:10px 12px; text-transform:none; font-size:16px;
 }
-select { text-transform:uppercase }
-input::placeholder,textarea::placeholder { text-transform:uppercase; color:#727272; opacity:1 }
+input::placeholder,textarea::placeholder { text-transform:none; color:#696c7a; opacity:1 }
 input:is([type=radio],[type=checkbox]) { vertical-align:middle; width:17px; height:17px; margin:0 .65em 0 0 }
 button,input[type=submit],a.button,a.ap-button {
   display:inline-flex; align-items:center; justify-content:center; text-align:center; cursor:pointer;
-  min-height:46px; padding:10px 16px; background:black; color:white; border:1px solid black; text-decoration:none;
-  font-size:inherit; text-transform:uppercase; white-space:normal; max-width:100%;
+  min-height:46px; padding:10px 18px; background:#141417; color:white; border:1px solid transparent; text-decoration:none;
+  border-radius:99px; font-size:15px; font-weight:600; text-transform:none; white-space:normal; max-width:100%;
 }
 button:focus-visible { outline-color:black }
 button:disabled,input:disabled { cursor:default; opacity:.56 }
-:is(button.secondary,button[type=reset],.lab-reset,button[aria-pressed=false],button[aria-selected=false]) { background:white; color:black }
+:is(button.secondary,button[type=reset],.lab-reset,button[aria-pressed=false],button[aria-selected=false]) { background:white; color:inherit; border-color:var(--pure-line,#dedfec) }
 button[aria-pressed=true],button[aria-selected=true] { color:white; background:black }
 :where(form) > :where(label,fieldset,button,div,output,section) + :where(label,fieldset,button,div,output,section) { margin-top:16px }
 :where(form,fieldset,legend) { min-width:0; max-width:100% }
@@ -102,10 +97,10 @@ summary::after { content:"+"; font-weight:400; margin-left:auto }
 details[open] > summary::after { content:"−" }
 summary > svg { display:none }
 details[open] > summary { margin-bottom:12px }
-dialog { max-width:min(620px,calc(100% - 32px)); max-height:88dvh; overflow:auto; color:black; background:white; padding:24px; border:1px solid black; text-align:left }
+dialog { border-radius:var(--pure-radius,18px); box-shadow:var(--pure-shadow); max-width:min(620px,calc(100% - 32px)); max-height:88dvh; overflow:auto; color:black; background:white; padding:24px; border:1px solid var(--pure-line,#dedfec); text-align:left }
 dialog::backdrop { background:rgb(0 0 0/.28) }
 dialog :where(button,a) { margin-top:14px }
-.ap-toast:not(:empty) { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); width:max-content; max-width:92vw; color:white; background:black; padding:10px 16px; z-index:60 }
+.ap-toast:not(:empty) { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); width:max-content; max-width:92vw; color:white; background:black; padding:10px 16px; border-radius:16px; z-index:60 }
 iframe { max-width:100%; border:0 }
 img,video,picture,canvas,.detail-visual,.ap-detail-image,.product-image,.ed-material-image,.pure-blend-card-image,.pure-coa-hero-art,.pr-library-photo,.pure-auth-visual-stage,.start-brand,.ap-announcement,.pure-site-announcement { display:none !important }
 :is(.coa-image-sheets,.ap-coa-dialog,.ap-coa-image-pages,.pc-report-pages) img { display:block !important; width:100%; height:auto }
@@ -218,9 +213,30 @@ main :is(div,th) > a + small, .svc-destinations small { display:block }
 .nl-bulk-totals strong small, .nl-bulk-layout .pure-price + small { margin-left:.5em }
 .nl-shop-sort-label, .nl-bulk-totals strong small { margin-right:.4em }
 main p:has(>a.ap-button + a.ap-button) { display:flex; flex-wrap:wrap; gap:10px }
-a.ap-button.ap-button-secondary { background:white; color:black }
+a.ap-button.ap-button-secondary { background:white; color:black; border-color:var(--pure-line,#dedfec) }
+
+/* Use the same raised surface for clickable groups, never entire articles. */
+main :is(.resource-card,.ed-links > a,.pr-collection-list > a,.ap-card,.pc-card,.guide-cards > a,.shop-grid > article,.ap-supplier-coa-grid > article),
+[data-pure-full-results] > li, .pure-policy-content > details {
+  padding:clamp(16px,2vw,24px); border:1px solid var(--pure-line,#dedfec);
+  border-radius:var(--pure-radius,18px); background:rgb(255 255 255/.76); box-shadow:var(--pure-shadow);
+}
+:is(.guide-cards,.pr-collection-list,.pure-policy-content) > :is(.resource-card,a,details) + :is(.resource-card,a,details) { margin-top:12px }
+.pure-policy-content > details > summary { font-weight:600 }
+.pure-policy-content > details[open] > summary { margin-bottom:12px }
+:where(main) :is(.pr-search-row,.pc-form-actions,.pc-card-actions,.ap-coa-controls) > * { margin-block:0 }
+:is(.shop-grid,.ap-supplier-coa-grid) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:18px }
+:is(.shop-grid,.ap-supplier-coa-grid) > article { margin-block:0 }
+@media (max-width:760px) {
+  :root { scroll-padding-block-end:calc(86px + env(safe-area-inset-bottom)) }
+  .plain-footer { padding-bottom:calc(96px + env(safe-area-inset-bottom)) }
+  .ap-toast:not(:empty) { bottom:calc(80px + env(safe-area-inset-bottom)) }
+  /* These ordering screens already have their own persistent checkout bar. */
+  .plain-native:has(.nl-bulk-mobile-bar,.pss-mobile-bar) .pure-dock { display:none }
+}
+
 @media print {
-  .plain-top,.plain-footer,.plain-skip,button,.ap-toast { display:none !important }
+  .plain-top,.plain-footer,.pure-dock,.plain-skip,button,.ap-toast { display:none !important }
   body,main { display:block; margin:0; padding:0; max-width:none; font-size:11pt }
   h1,h2,h3,summary { break-after:avoid }
   table,.guide-table { overflow:visible }

@@ -21,7 +21,8 @@ test('Studio parity layer is syntactically valid and loaded only by the admin th
 test('Studio parity implements the requested composer, settings and sidebar behaviors', () => {
   const behavior = read('admin-studio-parity.js');
   const css = read('admin-studio-parity.css');
-  assert.match(behavior, /What’s on your mind today\?/);
+  assert.match(read('admin-studio.html'), /<h2>What are we working on\?<\/h2>/);
+  assert.doesNotMatch(behavior, /What’s on your mind today\?/);
   assert.match(behavior, /Memory and context/);
   assert.match(behavior, /group\('pinned', 'Pinned'/);
   assert.match(behavior, /group\('recent', 'Recents'/);

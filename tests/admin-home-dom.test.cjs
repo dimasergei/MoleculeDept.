@@ -56,7 +56,10 @@ test('Home renders real metrics, accessible chart, honest unavailable sessions, 
     assert.equal(env.document.getElementById('home-app').hidden, false);
     assert.equal(env.document.getElementById('home-results').hidden, false);
     assert.match(env.document.getElementById('home-metrics').textContent, /\$125\.00/);
-    assert.match(env.document.getElementById('home-metrics').textContent, /50%/);
+    assert.deepEqual([...env.document.querySelectorAll('.home-metric-label')].map(node => node.textContent), ['Revenue', 'Orders', 'AOV', 'Customers']);
+    assert.equal(env.document.querySelector('#home-metrics article:last-child .home-metric-value').textContent, '2');
+    assert.match(env.document.getElementById('home-audience').textContent, /Returning customer rate50%/);
+    assert.match(env.document.getElementById('home-leaders').textContent, /Research vial10 mg100%/);
     assert.equal(env.document.querySelectorAll('#home-chart svg[role="img"]').length, 1);
     assert.equal(env.document.querySelectorAll('#home-chart-rows tr').length, 2);
     assert.match(env.document.getElementById('home-audience').textContent, /Store sessions—Tracking data unavailable/);

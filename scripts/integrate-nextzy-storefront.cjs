@@ -19,7 +19,7 @@ function copyRequired(source,target){
 }
 function assertExists(file,label){if(!fs.existsSync(file))throw new Error('Required storefront integration route missing: '+label);}
 
-assertExists(path.join(exported,'index.html'),'Yeezy-style homepage');
+assertExists(path.join(exported,'index.html'),'Pure homepage');
 for(const id of ids){
  const flat=path.join(exported,'product',id+'.html'),nested=path.join(exported,'product',id,'index.html');
  if(!fs.existsSync(flat)&&!fs.existsSync(nested))throw new Error('Product route missing for '+id);
@@ -33,6 +33,9 @@ for(const name of ['_next','product']){
  if(fs.existsSync(source))copyRequired(source,path.join(destination,name));
 }
 copyRequired(path.join(exported,'assets','yeezy-products'),path.join(destination,'assets','yeezy-products'));
+copyRequired(path.join(__dirname,'pure-light.css'),path.join(destination,'assets','pure-light.css'));
+copyRequired(path.join(__dirname,'studio-products','vial.webp'),path.join(destination,'assets','pure-vial.webp'));
+copyRequired(path.join(root,'assets','pure-studio-mark.svg'),path.join(destination,'assets','pure-studio-mark.svg'));
 for(const route of textRoutes){
  copyRequired(path.join(exported,route+'.html'),path.join(destination,route+'.html'));
  copyRequired(path.join(exported,route+'.html'),path.join(destination,route,'index.html'));
@@ -53,12 +56,15 @@ for(const marker of ['Products','Supplies','Customer Care','Terms','Privacy','Do
  if(!homepage.includes(marker))throw new Error('Homepage marker missing: '+marker);
 }
 if(homepage.includes('Bag ('))throw new Error('Text BAG trigger survived the icon-only checkout refactor.');
-if(!homepage.includes('justify-center'))throw new Error('Yeezy footer navigation is not centered.');
-if(homepage.includes('fixed inset-x-0 bottom-0'))throw new Error('Footer navigation must appear at the end of the catalog.');
-if(homepage.includes('#09090B')||homepage.includes('#09090b'))throw new Error('Obsidian homepage styling survived the white-canvas refactor.');
-const storefrontSource=fs.readFileSync(path.join(root,'nextzy-app','components','storefront.tsx'),'utf8');
-for(const marker of ['scale-[.94]','sm:text-[16px]','h-16 bg-white/95']){
- if(!storefrontSource.includes(marker))throw new Error('Yeezy-scale storefront marker missing: '+marker);
+for(const marker of ['pure-header','pure-links','pure-dock','pure-footer','/assets/pure-light.css','pure-hero','Shop Catalog','pure-catalog-grid','pure-vial-link','pure-label-mark']){
+ if(!homepage.includes(marker))throw Error('Missing Pure storefront element: '+marker);
+}
+if((homepage.match(/class="pure-label-mark"/g)||[]).length!==1)throw Error('Use the brand mark on the hero vial only.');
+for(const id of ids){
+ const html=fs.readFileSync(path.join(destination,'product',id+'.html'),'utf8');
+ for(const marker of ['pure-viewer','pure-header','/assets/pure-light.css','Open checkout','Back to catalog']){
+  if(!html.includes(marker))throw Error('Product '+id+' is missing '+marker);
+ }
 }
 
 const productPage=fs.readFileSync(path.join(destination,'product','retatrutide.html'),'utf8');
@@ -92,14 +98,11 @@ for(const file of fs.readdirSync(photos).filter(name=>name.endsWith('.webp')&&!n
  assertExists(back,'rear product photo for '+file);
  if(fs.readFileSync(back).equals(fs.readFileSync(path.join(photos,file))))throw new Error('Duplicate front/back product photos for '+file);
 }
-const textPageSource=fs.readFileSync(path.join(root,'nextzy-app','components','text-page.tsx'),'utf8');
-if(textPageSource.includes('>PURE</span>'))throw new Error('Centered PURE label survived on text pages.');
-for(const marker of ['max-w-[730px]','sm:text-[18px]','sm:text-[16px]']){
- if(!textPageSource.includes(marker))throw new Error('Yeezy-scale text page marker missing: '+marker);
-}
 for(const route of textRoutes){
  const html=fs.readFileSync(path.join(destination,route,'index.html'),'utf8');
- if(!html.includes('Go back')||!html.includes('Open checkout'))throw new Error('Text page is missing Yeezy navigation: /'+route);
+ for(const marker of ['Go back','Open checkout','pure-header','pure-footer','pure-dock','pure-reading','/assets/pure-light.css']){
+  if(!html.includes(marker))throw Error('Missing '+marker+' on '+route);
+ }
 }
 for(const file of ['retatrutide.webp','syringes.webp','portable-fridge.webp'])assertExists(path.join(destination,'assets','yeezy-products',file),'studio render '+file);
 
@@ -137,6 +140,6 @@ for(const route of textRoutes){
 if(!config.rewrites.some(entry=>entry.source==='/'&&entry.destination==='/index.html'))throw new Error('Homepage rewrite is not pointed at the new storefront.');
 if(!config.rewrites.some(entry=>entry.source==='/cart'&&entry.destination==='/index.html'))throw new Error('Legacy cart route is not folded into the bag checkout.');
 
-console.log(`Yeezy storefront integration verified: ${ids.length} product pages, scaled catalog, scaled text pages without a centered PURE label, icon-only bag, provider-hosted wallets and unified checkout.`);
+console.log(`Pure storefront integration verified: ${ids.length} product pages, shared catalog and document navigation, icon-only bag, provider-hosted wallets and unified checkout.`);
 
 require('./plain-pages.cjs').build().catch(error => { console.error(error); process.exitCode = 1; });

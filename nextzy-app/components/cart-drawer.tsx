@@ -194,6 +194,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
     <Dialog.Description className="sr-only">Bag, delivery, payment and order confirmation in one checkout.</Dialog.Description>
     <header className="pure-bar">
      <Dialog.Close aria-label="Back to store" disabled={busy}><ChevronLeft strokeWidth={2.2}/></Dialog.Close>
+     <span className="pure-wordmark">Pure</span>
      <button type="button" className={hasItems?undefined:"pure-bag-empty"} aria-label={`View order summary, ${count} items`} onClick={()=>document.getElementById("pure-summary")?.scrollIntoView({block:"start"})}>
       <Bag count={count}/>
      </button>

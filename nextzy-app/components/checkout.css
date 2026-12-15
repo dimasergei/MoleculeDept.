@@ -256,3 +256,37 @@ select.pure-input { cursor: pointer; }
   .pure-input:is(#shipping-line2,#billing-line2)::placeholder { font-size: 12px; }
   .pure-totals dd { max-width: 70%; font-size: 14px; }
 }
+
+/* Retain the checkout grid, field states and payment widgets. */
+.pure-checkout,.pure-approval {
+ --unit:16px; --gap:clamp(16px,3vw,48px); background:var(--pure-bg);
+ color:var(--pure-ink); font-family:var(--pure-font); text-transform:none; letter-spacing:-.01em;
+}
+.pure-checkout .pure-grid {
+ width:calc(100% - 2 * var(--gap)); max-width:1180px; margin:clamp(18px,3vw,48px) auto 0;
+}
+.pure-checkout .pure-summary,.pure-approval,.pure-checkout #pure-order {
+ background:#ffffffbf; border:1px solid white; box-shadow:var(--pure-shadow);
+ border-radius:var(--pure-radius); padding:clamp(16px,2.25vw,36px);
+}
+.pure-checkout .pure-summary { top:calc(var(--bar) + 16px); max-height:calc(100dvh - var(--bar) - 32px) }
+.pure-checkout :is(.pure-input,.pure-promo input),.pure-card { border-radius:12px; border-color:#c5c8d7 }
+.pure-checkout :is(.pure-field,.pure-card,.pure-check) { font-size:15px }
+.pure-checkout :is(.pure-check,.pure-note,.pure-link) { font-size:14px }
+.pure-checkout .pure-check input { border-radius:5px }
+.pure-checkout .pure-button,.pure-approval .pure-button { border-radius:28px; font-weight:600 }
+.pure-checkout :is(.pure-summary,#pure-order) h2 { font-size:22px; letter-spacing:-.035em; line-height:1.25; margin-bottom:16px }
+.pure-checkout .pure-thumb { width:100%; height:auto; aspect-ratio:1; mix-blend-mode:multiply }
+.pure-checkout .pure-qty button { min-width:36px; min-height:40px }
+.pure-checkout .pure-billing .pure-fields { padding-right:0 }
+.pure-approval { padding:24px }
+@media(max-width:959px) {
+ .pure-checkout .pure-grid { max-width:640px }
+ .pure-checkout .pure-summary { max-height:none; margin-top:18px }
+ .pure-checkout .pure-grid[data-empty=true] .pure-summary { margin-bottom:18px }
+ .pure-checkout .pure-input { font-size:16px }
+}
+@media(max-width:520px) {
+ .pure-checkout .pure-pair { grid-template-columns:minmax(0,1fr) }
+ .pure-checkout .pure-apply { grid-template-columns:minmax(0,1fr) 4.5em }
+}

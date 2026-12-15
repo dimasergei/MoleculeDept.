@@ -108,7 +108,7 @@ test('signed-out mobile Home keeps account data hidden and makes no order reques
 for (const role of ['ADMIN', 'TEAM']) test('mobile Home wordmark uses the current ' + role + ' role without changing navigation', async t => {
   const api = fixture(); api.session.role = role;
   const h = await harness(t, 'home', api);
-  assert.equal(h.doc.querySelector('.pm-workspace-brand .pm-wordmark').textContent, 'PURE');
+  assert.equal(h.doc.querySelector('.pm-workspace-brand .pm-wordmark').textContent, 'Pure');
   assert.equal(h.$('workspace-role').textContent, role);
   assert.equal(h.$('profile').getAttribute('href'), '/admin-mobile-menu.html');
   assert.equal(h.doc.querySelector('[data-admin-workspace="studio"]').hidden, role !== 'ADMIN');
