@@ -101,6 +101,10 @@ test('automatic choices preserve provider consent even if a mixed catalogue mark
   assert.throws(()=>provider.selectRoute({models:[{...model,provider:'unreviewed'}],
     routing:{mode:'auto_paid',provider_scope:'both',allow_paid:true,budget_usd:1}}));
   assert.equal(provider.selectRoute({models:[model]}).provider,'venice');
+  const unprefixed={...paid,id:'catalogue-alias',provider:'openai'};
+  assert.equal(provider.selectRoute({models:[unprefixed],routing:{mode:'auto_paid',allow_paid:true,provider_scope:'both'}}).provider,'openai');
+  assert.throws(()=>provider.selectRoute({models:[unprefixed],routing:{mode:'auto_paid',allow_paid:true}}));
+  assert.throws(()=>provider.selectRoute({models:[unprefixed],routing:{mode:'fixed_paid',allow_paid:true,model_id:unprefixed.id}}));
 });
 
 test('paid candidate filtering uses the same price ceiling as reservation and only the unspent amount',()=>{
