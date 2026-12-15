@@ -26,7 +26,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
     for (const {profile:p,engine,binding} of entries.values()) {
       signal?.throwIfAborted();
       try {
-        const deadline=AbortSignal.timeout(10000);
+        const deadline=AbortSignal.timeout(p.engine==='comfy'?300000:15000);
         if(TASKS[p.task].includes('video')||p.engine==='comfy'&&p.task==='text-to-audio') {
           if(!decoders.has(binding.media_image))decoders.set(binding.media_image,await media.ready(binding.media_image,deadline));
           if(!decoders.get(binding.media_image)) continue;

@@ -2077,7 +2077,7 @@
         const route = run.approval.route, paid = route.max_usd > 0;
         approveLabel = paid ? 'Approve up to $' + route.max_usd : route.operation==='model-remove' ? 'Remove this model' : 'Approve job';
         review.append(node('strong', null, 'Review ' + route.operation + ' on ' + route.profile),
-          node('p', null, [route.location,route.engine,route.account,route.model,route.version].filter(Boolean).join(' · ')),
+          node('p', null, [route.location,route.engine,route.account,route.model,route.workflow,route.version].filter(Boolean).join(' · ')),
           node('p', null, (paid ? 'Estimate $' + route.estimate_usd + ' · Maximum $' + route.max_usd : 'No provider charge') +
             ' · Up to ' + route.seconds + ' seconds'));
         if (route.quote) {

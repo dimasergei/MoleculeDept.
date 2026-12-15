@@ -105,7 +105,7 @@
         const management=p&&['model-install','model-remove','capability-test'].includes(p.task);
         title.hidden=!!management;input.disabled=!!management;
         const cost=p?.max_usd?'Estimated '+usd(p.estimate_usd)+' · maximum '+usd(p.max_usd)+' on '+p.account:'No provider charge';
-        specific.textContent=p?line(cost,p.seconds+' s limit',p.version,p.requires_voice_consent?'Voice consent required':null,
+        specific.textContent=p?line(cost,p.seconds+' s limit',p.workflow,p.version,p.requires_voice_consent?'Voice consent required':null,
           p.download_bytes?'Download '+size(p.download_bytes):null,p.model.license):'Studio will select a compatible worker with no provider charge. Review the route before it starts.';
         submit.disabled=!ctx.canRun()||ctx.files.length>1||(!management&&!input.value.trim());
         note.textContent=!ctx.canRun()?'Open an idle Studio conversation to start a worker.':ctx.files.length>1?'Select at most one attachment.':
@@ -149,12 +149,12 @@
       if(!jobs.length)activity.append(text('No worker jobs yet.'));
       for(const j of jobs){
         const m=j.metrics||{};
-        const card=row(line(j.route.operation,clean(j.state)),line(j.worker_id,j.route.profile,j.route.version,when(j.updated_at)));
+        const card=row(line(j.route.operation,clean(j.state)),line(j.worker_id,j.route.profile,j.route.workflow,j.route.version,when(j.updated_at)));
         card.append(text(line(j.progress?.stage&&clean(j.progress.stage),Number.isInteger(j.progress?.percent)?j.progress.percent+'%':null,
           m.runtime_ms!=null?(m.runtime_ms/1000).toFixed(1)+' s':null,j.code&&clean(j.code),
           j.cost_usd!=null?usd(j.cost_usd)+' '+clean(j.basis):'Ceiling '+usd(j.route.max_usd))));
         if(j.remote?.gpu||m.gpu_ms||m.uploaded_bytes||m.download_bytes) card.append(text(line(j.remote?.gpu,m.gpu_ms?m.gpu_ms+' GPU ms':null,
-          m.uploaded_bytes?size(m.uploaded_bytes)+' uploaded':null,m.download_bytes?size(m.download_bytes)+' downloaded':null)));
+          m.frames?m.frames+' frames':null,m.sample_rate?m.sample_rate+' Hz':null,m.uploaded_bytes?size(m.uploaded_bytes)+' uploaded':null,m.download_bytes?size(m.download_bytes)+' downloaded':null)));
         if(j.bill) card.append(text(line('Provider GPU '+usd(j.bill.gpu_usd),'Disk '+usd(j.bill.disk_usd),
           (j.bill.billed_ms/1000).toFixed(1)+' billed seconds',j.bill.total_usd>j.route.max_usd?'Over limit. Paid GPUs paused.':null)));
         if(j.state==='uncertain')card.append(text('Verify this job with the operator before retrying. Job '+j.id));
@@ -162,7 +162,7 @@
       }
       const capabilities=section('workflows','Workflows and capabilities');
       for(const p of profiles.filter(p=>!['ollama','compatible'].includes(p.engine)))
-        capabilities.append(row(p.task,line(p.id,p.version,clean(p.state),p.model.license)));
+        capabilities.append(row(p.task,line(p.id,p.workflow,p.version,clean(p.state),p.model.license)));
       if(!capabilities.childElementCount)capabilities.append(text('No reviewed workflows are registered.'));
       const hardware=section('hardware','GPU resources and storage');
       for(const w of workers)hardware.append(row(w.id,line('Model storage '+size(w.health.storage_bytes),'Free disk '+size(w.health.available_bytes),
