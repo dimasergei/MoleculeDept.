@@ -2050,13 +2050,40 @@
     } else if (run.approval) {
       window.PureStudioModules?.confirmation?.clear();
       const review = node('section', 'st-notice st-run-confirmation'), actions = node('div', 'st-dialog-actions');
-      if (run.approval.kind === 'browser' || run.approval.name === 'browser_action') {
+      let consent = null, approveLabel = 'Approve action';
+      if (run.approval.kind === 'compute' && run.approval.route) {
+        const route = run.approval.route, paid = route.max_usd > 0;
+        approveLabel = paid ? 'Approve up to $' + route.max_usd : route.operation==='model-remove' ? 'Remove this model' : 'Approve job';
+        review.append(node('strong', null, 'Review ' + route.operation + ' on ' + route.profile),
+          node('p', null, [route.location,route.engine,route.account,route.model,route.version].filter(Boolean).join(' · ')),
+          node('p', null, (paid ? 'Estimate $' + route.estimate_usd + ' · Maximum $' + route.max_usd : 'No provider charge') +
+            ' · Up to ' + route.seconds + ' seconds'));
+        if (route.input) review.append(node('p',null,'Share ' + route.input.name + ' (' + route.input.bytes + ' bytes) with this worker.'));
+        if (route.download_bytes) review.append(node('p',null,'Download ' + route.download_bytes + ' bytes from ' + route.source + ' under ' + route.license + '.'));
+        if (route.operation==='model-remove') review.append(node('p',null,'This deletes the selected cached weight file.'));
+        if (route.sha256) review.append(node('pre','st-setup-code','SHA-256 ' + route.sha256));
+        review.append(node('pre', 'st-setup-code', JSON.stringify(run.approval.args, null, 2)));
+        if (route.requires_voice_consent) {
+          consent=node('input'); consent.type='checkbox';
+          const permission=node('label'); permission.append(consent, document.createTextNode(' I have permission to use this voice and recording for this job.'));
+          review.append(permission);
+        }
+      } else if (run.approval.kind === 'browser' || run.approval.name === 'browser_action') {
         review.classList.add('st-browser-confirmation');
         review.append(node('strong', null, run.approval.review?.label || 'Continue this website action?'));
         let host = ''; try { host = new URL(run.approval.review?.url || '').hostname; } catch {}
         if (host) review.append(node('p', 'st-muted', host));
       } else review.append(node('strong', null, 'Review action: ' + run.approval.name), node('pre', 'st-setup-code', JSON.stringify(run.approval.args, null, 2)));
-      for (const [decision, label] of [['deny', 'Skip action'], ['approve', 'Approve action']]) { const action = button(label, decision === 'approve' ? 'st-button st-primary' : 'st-button', () => void runs.approve(decision)); action.disabled = Boolean(run.approving); action.dataset.runAction = decision; actions.append(action); } review.append(actions); activity.append(review);
+      for (const [decision, label] of [['deny', 'Skip action'], ['approve', approveLabel]]) {
+        const action = button(label, decision === 'approve' ? 'st-button st-primary' : 'st-button', () => void runs.approve(decision, consent?{consent:consent.checked}:undefined));
+        action.disabled = Boolean(run.approving);
+        if (consent && decision==='approve') {
+          action.disabled=true;
+          consent.onchange=()=>{ action.disabled=Boolean(run.approving)||!consent.checked; };
+        }
+        action.dataset.runAction = decision; actions.append(action);
+      }
+      review.append(actions); activity.append(review);
     } else window.PureStudioModules?.confirmation?.clear();
     if (run.steps?.length) {
       const steps = node('div', 'st-activity-steps'); steps.setAttribute('aria-label', 'Tool activity');

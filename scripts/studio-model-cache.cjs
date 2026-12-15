@@ -8,11 +8,16 @@ const {Readable,Transform} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
 const {createReadStream} = require('node:fs');
 
-async function install({directory,repository,revision,file,sha256,size},fetchImpl=fetch) {
+function validate({repository,revision,file,sha256,size}) {
   if (!/^[\w-][\w.-]{0,95}\/[\w-][\w.-]{0,95}$/.test(repository) ||
       !/^[a-f0-9]{40}$/.test(revision) || !/^[\w-][\w.-]{0,150}\.(gguf|safetensors)$/.test(file) ||
       !/^[a-f0-9]{64}$/.test(sha256) || !Number.isSafeInteger(size) || size<1 || size>64*1024**3)
     throw Error('Invalid model manifest');
+}
+async function install({directory,repository,revision,file,sha256,size,signal:external},fetchImpl=fetch) {
+  validate({repository,revision,file,sha256,size});
+  const signal=AbortSignal.any([AbortSignal.timeout(1800000),...(external?[external]:[])]);
+  signal.throwIfAborted();
   const root = await fs.realpath(directory);
   const target = path.join(root,sha256+path.extname(file));
   const temp = path.join(root,'.studio-'+randomUUID());
@@ -21,7 +26,7 @@ async function install({directory,repository,revision,file,sha256,size},fetchImp
     const stat = await fs.lstat(target);
     if (!stat.isFile() || stat.size!==size) throw Error('Inconsistent cache entry');
     const hash = createHash('sha256');
-    for await (const chunk of createReadStream(target)) hash.update(chunk);
+    for await (const chunk of createReadStream(target,{signal})) hash.update(chunk);
     if (hash.digest('hex')!==sha256) throw Error('Cache checksum mismatch');
     return {...receipt,cached:true};
   }
@@ -29,10 +34,10 @@ async function install({directory,repository,revision,file,sha256,size},fetchImp
   const disk = await fs.statfs(root);
   if (disk.bavail*disk.bsize < size+1024**3) throw Error('Insufficient free disk');
   let url = new URL('https://huggingface.co/'+repository+'/resolve/'+revision+'/'+file);
-  const signal = AbortSignal.timeout(1800000);
+
   for (let i=0; i<5; i++) {
     if (url.protocol!=='https:' || url.port || url.username || url.password ||
-        !['huggingface.co','cdn-lfs.huggingface.co','cdn-lfs.hf.co','cdn-lfs-us-1.hf.co','cas-bridge.xethub.hf.co'].includes(url.hostname))
+        !['huggingface.co','cdn-lfs.huggingface.co','cdn-lfs.hf.co','cdn-lfs-us-1.hf.co','cas-bridge.xethub.hf.co','us.aws.cdn.hf.co'].includes(url.hostname))
       throw Error('Unapproved model origin');
     const response = await fetchImpl(url.href,{signal,redirect:'manual',credentials:'omit'});
     if ([301,302,303,307,308].includes(response.status) && response.headers.get('location')) {
@@ -53,6 +58,7 @@ async function install({directory,repository,revision,file,sha256,size},fetchImp
         }
       }),handle.createWriteStream(),{signal});
       if (count!==size || hash.digest('hex')!==sha256) throw Error('Model checksum or size mismatch');
+      signal.throwIfAborted();
       try { await fs.link(temp,target); }
       catch(error) { if (error.code==='EEXIST') return await existing(); throw error; }
       return {...receipt,cached:false};
@@ -68,4 +74,4 @@ if (require.main===module) {
     .then(receipt=>console.log(JSON.stringify(receipt)))
     .catch(()=>{console.error('Could not verify or install the approved file.');process.exitCode=1;});
 }
-module.exports={install};
+module.exports={install,validate};

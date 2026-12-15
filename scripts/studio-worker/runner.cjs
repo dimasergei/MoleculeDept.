@@ -1,0 +1,119 @@
+'use strict';
+const {randomBytes}=require('node:crypto');
+const {setTimeout:delay}=require('node:timers/promises');
+const {profile,digest,ID}=require('../../lib/studio-compute/profiles');
+const {validateInput,SECRET}=require('../../lib/studio-compute/work');
+const {client}=require('./client.cjs');
+
+function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=()=>{}}={}) {
+  const api=client(config,secret,fetchImpl);
+  const worker=config.worker;
+  const entries=new Map();
+  for (const raw of config.profiles) {
+    const p=profile(raw);
+    const binding=config.bindings?.[p.id]||{};
+    if (!ID.test(worker)||worker!==p.worker||entries.has(p.id)||!engines[p.engine]||
+        (p.engine!=='sandbox' && p.binding_hash!==digest(binding))) throw Error('Worker profile or binding mismatch.');
+    entries.set(p.id,{profile:p,binding,engine:engines[p.engine]});
+  }
+  if (!entries.size||entries.size>80) throw Error('Expected 1 to 80 worker profiles.');
+  let lastHealth=0, ready={};
+  async function probe(force=false) {
+    if (!force&&Date.now()-lastHealth<30000) return ready;
+    const checked={};
+    for (const {profile:p,engine,binding} of entries.values()) {
+      signal?.throwIfAborted();
+      try {
+        if (await engine.probe(p,binding,AbortSignal.timeout(10000))) checked[p.id]=p.fingerprint;
+      } catch { telemetry({profile:p.id,state:'probe_failed'}); }
+    }
+    ready=checked;lastHealth=Date.now();
+    return checked;
+  }
+
+  async function runJob(ticket,entry) {
+    const {profile:p,binding,engine}=entry;
+    const start=await api.request({...ticket,op:'start'},signal);
+    if (start.stop) return {state:'stopped'};
+    const {route,args,deadline}=start;
+    if (!route||route.fingerprint!==p.fingerprint||route.worker!==worker||route.operation!==p.task||
+        route.max_usd!==p.max_usd||route.seconds!==p.seconds||args.task!==p.task) throw Error('Job authorization changed.');
+    const duration=Math.min(Date.parse(deadline)-Date.now(),p.seconds*1000);
+    if (!Number.isFinite(duration)||duration<=0) throw Error('Job deadline elapsed.');
+    const control=new AbortController();
+    const stop=AbortSignal.any([control.signal,AbortSignal.timeout(Math.ceil(duration)),...(signal?[signal]:[])]);
+    let state={stage:'starting'}, pending, lastContact=Date.now(), result;
+    const started=Date.now();
+    const beat=async data=>{
+      const response=await api.request({...ticket,op:'beat',data},stop);
+      if (response.stop) control.abort();
+      lastContact=Date.now();
+      stop.throwIfAborted();
+    };
+    const report=async data=>{
+      state={...state,...data};
+      if (pending) await pending;
+      pending=beat(state);
+      try { await pending; } finally { pending=null; }
+    };
+    const tick=setInterval(()=>{
+      if (Date.now()-lastContact>30000) control.abort();
+      if (!pending&&!stop.aborted) report({}).catch(e=>{if (e.status<500) control.abort();});
+    },8000);
+    try {
+      validateInput(args);
+      const input=route.input?await api.download(ticket,route.input,stop):null;
+      stop.throwIfAborted();
+      state={stage:'running'};
+      const output=await engine.run({id:ticket.id,profile:p,binding,route,args,input,signal:stop,report,deadline,telemetry});
+      stop.throwIfAborted();
+      if (!output || !['completed','failed','uncertain'].includes(output.state)) throw Error('Missing execution evidence.');
+      result={state:output.state,metrics:{...output.metrics}};
+      if (output.code) result.code=output.code;
+      if (output.text) {
+        if (SECRET.test(output.text)) throw Object.assign(Error('Sensitive output.'),{workerCode:'SENSITIVE_OUTPUT'});
+        result.text=Buffer.from(output.text).subarray(0,23990).toString('utf8').replaceAll('\0','');
+      }
+      if (output.basis==='provider') Object.assign(result,{cost_usd:output.cost_usd,basis:'provider'});
+      if (output.artifact) {
+        await report({stage:'uploading'});
+        result.artifact=await api.upload(ticket,route,output.artifact,stop);
+        result.metrics.uploaded_bytes=output.artifact.data.length;
+      }
+      if (input) result.metrics.input_bytes=input.length;
+      if (result.state==='completed'&&!result.artifact&&!result.text?.trim()) throw Error('Empty job result.');
+    } catch(error) {
+      const uncertain=error.uncertain===true;
+      result={state:uncertain?'uncertain':stop.aborted?'cancelled':'failed',
+        code:uncertain?'REVIEW_REQUIRED':stop.aborted?'STOPPED':error.workerCode||'EXECUTION_FAILED',metrics:{}};
+    } finally { clearInterval(tick); if (pending) await pending.catch(()=>{}); }
+    result.metrics.runtime_ms=Date.now()-started;
+    telemetry({id:ticket.id,profile:p.id,state:result.state,code:result.code});
+    return api.finish(ticket,result);
+  }
+
+  async function poll({claim=true}={}) {
+    const token=claim?randomBytes(32).toString('base64url'):null;
+    const data={...(health?await health():{}),ready:await probe()};
+    const {job}=await api.request({op:'poll',claim:token,data},signal);
+    if (!job) return null;
+    const entry=entries.get(job.route.profile);
+    if (!claim||!entry||entry.profile.fingerprint!==job.route.fingerprint) throw Error('Profile mismatch.');
+    return runJob({id:job.id,claim:token},entry);
+  }
+  async function work() {
+    let errors=0;
+    while (!signal?.aborted) {
+      try {
+        if (await poll()) { errors=0;continue; }
+        errors=0;
+      } catch(error) {
+        errors++;
+        telemetry({state:'unavailable',status:error.status||null});
+      }
+      await delay(Math.min(30000,5000*2**Math.min(errors,3)),null,{signal}).catch(()=>{});
+    }
+  }
+  return {poll,probe,work};
+}
+module.exports={createWorker};

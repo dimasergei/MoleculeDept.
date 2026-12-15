@@ -255,7 +255,8 @@
       if (decision === 'respond' && (!inputResponses || typeof inputResponses !== 'object' || Array.isArray(inputResponses))) return;
       const ticket = generation; current.approving = true; notify();
       try {
-        const result = await ctx.api('run_approve', { run_id: current.id, request_id: crypto.randomUUID(), step_key: current.approval.step_key, decision, ...(decision === 'respond' ? { input_responses: inputResponses } : {}) });
+        const result = await ctx.api('run_approve', { run_id: current.id, request_id: crypto.randomUUID(), step_key: current.approval.step_key, decision, ...(decision === 'respond' ? { input_responses: inputResponses } : {}),
+          ...(decision==='approve' && current.approval.kind==='compute' && current.approval.route?.requires_voice_consent && inputResponses?.consent===true ? {voice_consent:true} : {}) });
         if (!live(ticket)) return;
         current.approval = null; acceptSnapshot(result.run);
         if (terminal(current.status)) finished(result.thread || null);

@@ -126,7 +126,7 @@ begin
     into workers from pure_admin.studio_compute_workers where owner_hash=p_actor_owner_hash;
   select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into jobs from (
     select id,run_id,worker_id,state,route,attempts,cancel_requested,progress,created_at,updated_at,started_at,deadline,finished_at,
-      result->'metrics' as metrics,result->>'code' as code,result->'artifact_ids' as artifact_ids
+      remote,result->'cost_usd' as cost_usd,result->>'basis' as basis,result->'metrics' as metrics,result->>'code' as code,result->'artifact_ids' as artifact_ids
     from pure_admin.studio_compute_jobs where owner_hash=p_actor_owner_hash order by created_at desc limit 100
   ) x;
   select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into events from (
@@ -276,12 +276,13 @@ begin
     end if;
     return jsonb_build_object('state',p_payload->>'state','stop',true);
   end if;
-  if stopped then return jsonb_build_object('state',job.state,'stop',true); end if;
+  if stopped then return jsonb_build_object('state',job.state,'stop',true,'route',job.route); end if;
   if p_action='start' and job.state='claimed' then
     update pure_admin.studio_compute_jobs set state='running',started_at=now(),updated_at=now(),
       lease_until=now()+interval '60 seconds',deadline=now()+make_interval(secs=>(job.route->>'seconds')::int)
       where id=job.id returning * into job;
   elsif p_action='beat' and job.state='running' then
+    update pure_admin.studio_compute_workers set seen_at=now() where owner_hash=p_actor_owner_hash and worker_id=p_worker;
     update pure_admin.studio_compute_jobs set lease_until=now()+interval '60 seconds',updated_at=now(),
       progress=coalesce(p_payload->'progress',progress),remote=coalesce(p_payload->'remote',remote)
       where id=job.id returning * into job;
@@ -303,3 +304,21 @@ grant execute on function pure_admin.studio_compute_transition(),pure_admin.stud
   public.pure_admin_studio_compute_enqueue(text,uuid,uuid,uuid),public.pure_admin_studio_compute_nonce(text,uuid),
   public.pure_admin_studio_compute_poll(text,text,jsonb,text),public.pure_admin_studio_compute_update(text,text,uuid,text,text,jsonb)
   to service_role;
+
+-- Keep hashes out of public projections. Restrict verification to a specific
+-- run's own inputs and generated files.
+create function public.pure_admin_studio_compute_file(p_actor_owner_hash text,p_run_id uuid,p_file_id uuid)
+returns jsonb language plpgsql security invoker set search_path=pg_catalog,pg_temp as $$
+declare info jsonb;
+begin
+  perform pure_admin.studio_assert_admin(p_actor_owner_hash);
+  select jsonb_build_object('id',f.id,'name',f.name,'size',f.size,'mime',f.mime,'status',f.status,
+    'kind',f.kind,'run_id',f.run_id,'sha256',f.sha256) into info
+    from pure_admin.studio_files f join pure_admin.studio_runs r on r.owner_hash=f.owner_hash
+    where r.owner_hash=p_actor_owner_hash and r.id=p_run_id and f.id=p_file_id
+      and f.status='ready' and (f.id=any(r.attachment_ids) or (f.kind='artifact' and f.run_id=r.id));
+  if info is null then raise exception using errcode='P0002',message='File unavailable'; end if;
+  return info;
+end; $$;
+revoke all on function public.pure_admin_studio_compute_file(text,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.pure_admin_studio_compute_file(text,uuid,uuid) to service_role;

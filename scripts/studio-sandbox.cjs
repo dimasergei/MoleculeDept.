@@ -56,4 +56,4 @@ if (require.main === module) {
     process.exitCode = receipt.exitCode;
   });
 }
-module.exports = {execute};
+module.exports = {execute,runtimes};

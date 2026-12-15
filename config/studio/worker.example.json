@@ -1,0 +1,34 @@
+{
+  "worker": "studio",
+  "server": "https://studio.example",
+  "profiles": [
+    {
+      "id": "python",
+      "engine": "sandbox",
+      "location": "local",
+      "task": "python",
+      "max_usd": 0,
+      "seconds": 30,
+      "version": "v1"
+    },
+    {
+      "id": "node",
+      "engine": "sandbox",
+      "location": "local",
+      "task": "node",
+      "max_usd": 0,
+      "seconds": 30,
+      "version": "v1"
+    },
+    {
+      "id": "shell",
+      "engine": "sandbox",
+      "location": "local",
+      "task": "shell",
+      "max_usd": 0,
+      "seconds": 30,
+      "version": "v1"
+    }
+  ],
+  "bindings": {}
+}

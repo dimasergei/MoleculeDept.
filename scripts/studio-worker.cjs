@@ -1,0 +1,71 @@
+'use strict';
+
+// Runs on the operator's dedicated machine. No database, admin or app keys.
+const fs=require('node:fs/promises');
+const {profile,digest,ID}=require('../lib/studio-compute/profiles');
+const {createWorker}=require('./studio-worker/runner.cjs');
+const {sandbox}=require('./studio-worker/containers.cjs');
+const {library,inventory}=require('./studio-worker/library.cjs');
+const {origin}=require('./studio-worker/client.cjs');
+
+function configure(config) {
+  if (!config || typeof config.worker!=='string'||!ID.test(config.worker)||
+      !Array.isArray(config.profiles)||!config.profiles.length||config.profiles.length>80) throw Error('Check worker profiles.');
+  origin(config.server);
+  if (config.storage_origin) origin(config.storage_origin);
+  const seen=new Set();
+  const profiles=config.profiles.map(row=>{
+    // The public allowlist is deliberately separate from local bindings, secrets and paths.
+    const {id,engine,location,task,max_usd,seconds,version,model,title,estimate_usd,account,license,
+      sha256,bytes,source,metadata={}}=row;
+    const {family,parameters,architecture,quantization,context_length,max_output,hardware={},structured_output}=metadata;
+    const {required_vram_mb,recommended_vram_mb,compatible}=hardware;
+    const projected={id,worker:config.worker,engine,location,task,max_usd,seconds,version,model,title,estimate_usd,
+      account,license,sha256,bytes,source,metadata:{family,parameters,architecture,quantization,context_length,
+        max_output,structured_output,hardware:{required_vram_mb,recommended_vram_mb,compatible}}};
+    if (engine!=='sandbox') {
+      if (!Object.hasOwn(config.bindings||{},id)||!config.bindings[id]||typeof config.bindings[id]!=='object')
+        throw Error('Missing binding.');
+      projected.binding_hash=digest(config.bindings[id]);
+    }
+    if (seen.has(id)||row.worker&&row.worker!==config.worker) throw Error('Check profile identifiers.');
+    seen.add(id);
+    profile(projected);
+    return projected;
+  });
+  return {...config,profiles};
+}
+
+function build(config,options={}) {
+  const engines={sandbox,cache:library(config.model_directory),...options.engines};
+  const health=config.model_directory?()=>inventory(config.model_directory):undefined;
+  return createWorker(config,{health,...options,engines});
+}
+
+async function main([mode,file],env=process.env) {
+  if (!file||!['profiles','check','once','serve'].includes(mode)) throw Error('Expected profiles, check, once or serve and a config path.');
+  const config=configure(JSON.parse(await fs.readFile(file,'utf8')));
+  if (mode==='profiles') return console.log(JSON.stringify(config.profiles));
+  const control=new AbortController();
+  for (const name of ['SIGINT','SIGTERM']) process.once(name,()=>control.abort());
+  const telemetry=({id,profile,state,code,status})=>console.error(JSON.stringify({time:new Date().toISOString(),id,profile,state,code,status}));
+  const worker=build(config,{signal:control.signal,secret:env.STUDIO_COMPUTE_SECRET,telemetry});
+  if (mode==='check') {
+    const ready=Object.keys(await worker.probe(true));
+    console.log(JSON.stringify({ready,configured:config.profiles.length}));
+    if (ready.length!==config.profiles.length) process.exitCode=1;
+    return;
+  }
+  if (mode==='once') {
+    const job=await worker.poll();
+    console.log(JSON.stringify({state:job?.state||'idle'}));
+    if (job&&job.state!=='completed') process.exitCode=1;
+    return;
+  }
+  return worker.work();
+}
+if (require.main===module) main(process.argv.slice(2)).catch(()=>{
+  console.error('Worker unavailable. Verify configuration, credentials, runtimes and connectivity.');
+  process.exitCode=1;
+});
+module.exports={configure,build};
