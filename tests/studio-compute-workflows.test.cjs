@@ -147,7 +147,10 @@ test('specialist replay pins the real graph and original instructions without ol
     assert.throws(()=>workflows.edited(opened.recipe,JSON.stringify(modified)),{code:'INVALID_WORKFLOW'});
   }
   input.steps[0].text='print(43)';input.steps[0].expect='43';
-  const repeated=await team(f,input,route(saved));
+  const untagged={id:randomUUID(),text:JSON.stringify(input),mode:'work',routing:{
+    model_id:'studio-compute/'+route(saved),allow_paid:false,mode:'fixed_free',budget_usd:0}};
+  await assert.rejects(direct.resolved(untagged,f),{code:'INVALID_WORKFLOW'});
+  const repeated=await team(f,input,route(saved)+'/team');
   assert.equal(repeated.length,2);
   assert.match(f.seen.at(-1).text,/Next brief/);
   assert.doesNotMatch(f.seen.at(-1).text,/Internal brief|42/);

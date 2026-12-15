@@ -190,6 +190,7 @@
         }
       }
       const activity=section('jobs','Jobs · '+jobs.filter(j=>['running','claimed','queued'].includes(j.state)).length+' active');
+      const reusable=new Map();
       if(!jobs.length)activity.append(text('No worker jobs yet.'));
       for(const j of jobs){
         const m=j.metrics||{};
@@ -202,12 +203,15 @@
         if(j.bill) card.append(text(line('Provider GPU '+usd(j.bill.gpu_usd),'Disk '+usd(j.bill.disk_usd),
           (j.bill.billed_ms/1000).toFixed(1)+' billed seconds',j.bill.total_usd>j.route.max_usd?'Over limit. Paid GPUs paused.':null)));
         if(j.state==='uncertain')card.append(text('Verify this job with the operator before retrying. Job '+j.id));
+        if(j.state==='completed'&&!['cache','voice','extension'].includes(j.route.engine))reusable.set(j.id,card);
         activity.append(card);
       }
       const capabilities=section('workflows','Workflows and capabilities');
       for(const p of profiles.filter(p=>!p.acquisition&&!['ollama','compatible'].includes(p.engine)))
         capabilities.append(row(p.task,line(p.id,p.workflow,p.version,clean(p.state),p.model.license)));
       if(!capabilities.childElementCount)capabilities.append(text('No reviewed workflows are registered.'));
+      const save=modules.workflowLibrary?.(ctx,capabilities,{text,line,row,usd,clean,when});
+      if(save)for(const [id,card] of reusable)card.append(button('Save as workflow','st-text-button',()=>save(id)));
       ctx.discoverCapability=modules.capabilities?.(ctx,section('catalogue','Capability catalogue'),data.capabilities,{text,line,row,size,when,load});
       modules.research?.(ctx,section('research','Research sources'),{text,line,row,size,when});
       const hardware=section('hardware','GPU resources and storage');

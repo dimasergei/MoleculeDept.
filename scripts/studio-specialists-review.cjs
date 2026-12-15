@@ -19,6 +19,7 @@ async function review(browser,width) {
       return {state:'completed',text:'Both specialists returned 42.'};
     }}
   }}});
+  for(const name of require('../lib/studio-compute/workflows').actions)f.routes.add(name);
   const context=await browser.newContext({viewport:{width,height:width<600?700:900},isMobile:width<600,
     hasTouch:width<600,ignoreHTTPSErrors:process.env.PURE_UI_HTTP2==='1',serviceWorkers:'block',colorScheme:width===320?'light':'dark'});
   const page=await context.newPage();
@@ -31,8 +32,8 @@ async function review(browser,width) {
   const dialog=page.locator('#st-dialog');
   const button=name=>dialog.getByRole('button',{name,exact:true});
   const check=async name=>{
-    const metrics=await dialog.evaluate(el=>[el,el.querySelector('#st-dialog-content'),el.querySelector('.st-specialists')]
-      .filter(Boolean).map(x=>[x.clientWidth,x.scrollWidth]));
+    const metrics=await dialog.evaluate((el,selector)=>[el,el.querySelector('#st-dialog-content'),el.querySelector(selector)]
+      .map(x=>[x.clientWidth,x.scrollWidth]),name==='team'?'.st-specialists':'.st-workflow-library');
     for(const [real,total] of metrics)assert.ok(real>0&&total<=real+1,name+' overflow '+JSON.stringify(metrics));
     await page.screenshot({path:path.join(out,width+'-'+name+'.png')});
   };
@@ -91,8 +92,59 @@ async function review(browser,width) {
     assert.equal(saved.run.status,'completed');assert.equal(saved.run.model_calls,0);
     assert.equal(saved.run.spent_usd,0);
     await page.screenshot({path:path.join(out,width+'-results.png')});
+    await page.locator('#st-stop').waitFor({state:'hidden'});
+    await page.locator('#st-run .st-activity-toggle').click();
+    await page.locator('#st-run .st-step-heading').last().click();
+    await page.locator('#st-run').getByRole('button',{name:'Save as workflow'}).click();
+    const title='Check calculations';
+    await dialog.getByLabel('Workflow name').fill(title);
+    assert.equal(await dialog.getByText('Independent checks',{exact:true}).count(),0);
+    await dialog.getByLabel('Use the original instructions').check();
+    await dialog.getByText('Independent checks',{exact:true}).waitFor();
+    assert.equal(await dialog.locator('.st-setup-code img').count(),0);
+    await check('save');
+    await button('Save workflow').click();
+    const card=dialog.locator('summary').filter({hasText:title});
+    await card.click();
+    await button('Open version 1').click();
+    const input=dialog.getByLabel('Task 3',{exact:true});
+    await input.waitFor();
+    assert.equal(await input.inputValue(),'Compare these results. <img onerror=alert(1)>');
+    await input.fill('Report whether both checks agree.');
+    await check('reuse');
+    await button('Review new run in Work').click();
+    await approve.waitFor();
+    assert.equal((await f.store.computeOverview()).jobs.length,3);
+    assert.equal(await f.worker.poll(),null);
+    const repeat=host.api.calls.filter(c=>c.action==='run_start').at(-1).body;
+    assert.match(repeat.routing.model_id,/^studio-compute\/workflow\/[0-9a-f-]{36}\/1\/team$/);
+    assert.equal(repeat.routing.allow_paid,false);assert.equal(repeat.routing.budget_usd,0);
+    assert.deepEqual(repeat.enabled_connection_ids,[]);
+    assert.equal(JSON.parse(repeat.message.text).steps[2].text,'Report whether both checks agree.');
+    await Promise.all([page.waitForResponse(r=>r.url().includes('studio=run_continue')),approve.click()]);
+    for(let i=0;i<2;i++)assert.equal((await f.worker.poll()).state,'completed');
+    await page.waitForResponse(r=>r.url().includes('studio=run_continue'));
+    assert.equal((await f.worker.poll()).state,'completed');
+    await page.locator('#st-stop').waitFor({state:'hidden',timeout:15000});
+    const after=(await f.store.computeOverview()).jobs;
+    assert.equal(after.length,6);assert.equal(after.filter(j=>j.state==='completed').length,6);
+    assert.equal(new Set(after.map(j=>j.run_id)).size,2);
+    assert.equal((await page.locator('.st-specialist-prompt').count()),2);
+    await page.locator('#st-model-open').click();
+    await page.locator('#st-model-picker-open').click();
+    await button('Infrastructure').click();
+    await dialog.locator('summary').filter({hasText:'Workflows and capabilities'}).click();
+    await button('Open saved workflows').click();
+    await card.click();
+    await button('Delete workflow').click();
+    assert.equal((await f.store.workflowCatalog()).length,1);
+    await check('delete');
+    await button('Delete all versions').click();
+    await dialog.getByText('Workflow deleted.',{exact:true}).waitFor();
+    assert.equal((await f.store.workflowCatalog()).length,0);
+    assert.equal((await f.store.computeOverview()).jobs.length,6);
     assert.deepEqual(host.failures,[]);assert.deepEqual(errors,[]);
-    console.log(engine,width,'Work submission, scope review, specialist handoff and receipt recovery passed');
+    console.log(engine,width,'Work submission, scope review, specialist handoff, save, edit, reuse and delete passed');
   }catch(e){
     console.error('Synthetic failures',host.failures,errors,host.api.calls.slice(-10).map(c=>[c.action,c.error]));
     await page.screenshot({path:path.join(out,width+'-failure.png')}).catch(()=>{});

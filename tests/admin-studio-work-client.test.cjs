@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const root = path.join(__dirname, '..'), clone = value => JSON.parse(JSON.stringify(value));
-const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-library.js', 'admin-studio-capabilities.js', 'admin-studio-research.js', 'admin-studio-specialists.js', 'admin-studio-routes.js', 'admin-studio-infrastructure.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-knowledge.js', 'admin-studio-openapi.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
+const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-library.js', 'admin-studio-capabilities.js', 'admin-studio-research.js', 'admin-studio-workflows.js', 'admin-studio-specialists.js', 'admin-studio-routes.js', 'admin-studio-infrastructure.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-knowledge.js', 'admin-studio-openapi.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
 const html = fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8'), tick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
 const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');

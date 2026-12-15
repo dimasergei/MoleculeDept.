@@ -62,7 +62,7 @@ async function verify({origin,expected,baseline=false,fetchImpl=fetch}){
     if(!baseline){
       const record=expected.assets[extension];
       ensure(record?.file===file&&record.sha256===sha256&&record.bytes===content.length,'WRONG_RELEASE');
-      if(extension==='js')for(const name of ['routes','infrastructure','library','specialists','knowledge','research'])
+      if(extension==='js')for(const name of ['routes','infrastructure','library','workflows','specialists','knowledge','research'])
         ensure(content.includes('/* admin-studio-'+name+'.js */'),'MISSING_WORKER_MODULE');
     }
     result.assets[extension]={file,bytes:content.length,sha256};

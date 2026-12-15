@@ -542,7 +542,7 @@
     $('thread-title').title = state.thread.title;
     const directId=responding&&(state.preparing?.worker_id||runs?.snapshot()?.routing?.model_id);
     const direct=typeof directId==='string'&&directId.startsWith('studio-compute/');
-    $('model-label').textContent = direct?(directId==='studio-compute/team'?'Specialists':'Worker'):modern ? compactModelName(state.routing.model_id) : compactModelName(model);
+    $('model-label').textContent = direct?(specialistRoute(directId)?'Specialists':'Worker'):modern ? compactModelName(state.routing.model_id) : compactModelName(model);
     $('model-open').title = routingDescription(); $('model-open').setAttribute('aria-label', 'Models and routing. Current: ' + routingDescription());
     $('send').title = 'Send with ' + routingDescription();
     $('mode').hidden = !modern;
@@ -894,7 +894,7 @@
       const waitingForText = message.role === 'assistant' && message.status === 'pending' && !message.content && enhanced();
       article.hidden = waitingForText;
       if (message.role === 'user') {
-        if(message.model!=='studio-compute/team'||!window.PureStudioModules?.specialistPrompt?.(node,content,message.content))content.textContent=message.content;
+        if(!specialistRoute(message.model)||!window.PureStudioModules?.specialistPrompt?.(node,content,message.content))content.textContent=message.content;
       } else markdown(content, message.content || (message.status === 'pending' && !enhanced() ? 'Thinking…' : ''));
       article.append(content);
       if (['failed', 'error', 'stopped', 'interrupted'].includes(message.status)) {
@@ -1652,12 +1652,15 @@
       choose:id=>{if(active()&&workerScope(id))void chooseRouting(workerRouting(id));},
       manage:()=>{if(active())infrastructureDialog(workerDialog);}});
   }
-  function infrastructureDialog(back,adapter,openLibrary=false,compare=null) {
+  function specialistRoute(id){
+    return id==='studio-compute/team'||(typeof id==='string'&&id.startsWith('studio-compute/workflow/')&&id.endsWith('/team'));
+  }
+  function infrastructureDialog(back,adapter,openLibrary=false,compare=null,workflowJob=null) {
     const content=openDialog('Infrastructure',$('model-open'));
     const reopen=()=>infrastructureDialog(back);
     const canRun=()=>enhanced() && allowed() && !locked() && !localSelection && !files?.busy() && workspace?.canRun()!==false;
     dialogCleanup=window.PureStudioModules.infrastructure({
-      content,node,button,api,back,canRun,adapter,openLibrary,compare,privacy:workerScope(state.routing.model_id),draft:localSelection?'':$('input').value,files:localSelection?[]:files?.selected()||[],
+      content,node,button,api,back,canRun,adapter,openLibrary,compare,workflowJob,privacy:workerScope(state.routing.model_id),draft:localSelection?'':$('input').value,files:localSelection?[]:files?.selected()||[],
       discover:()=>discoveryDialog(reopen),gpu:()=>computeDialog(reopen),
       projectId:state.thread.project_id||state.projectId||null,threadId:state.thread.id||null,
       knowledge:()=>workspacePanel('memory',$('workspace-open')),
@@ -2254,6 +2257,9 @@
           details.append(button(adapter.source==='huggingface'?'Review model in Infrastructure':'Review draft in Infrastructure','st-text-button',()=>infrastructureDialog(modelDialog,adapter)));
         if(enhanced()&&window.PureStudioModules.infrastructure&&window.PureStudioModules.completedModelChange?.(step))
           details.append(button('Open local model library','st-text-button',()=>infrastructureDialog(modelDialog,null,true)));
+        const workflowJob=window.PureStudioModules.workflowJob?.(step);
+        if(workflowJob&&run.status==='completed'&&enhanced()&&window.PureStudioModules.infrastructure)
+          details.append(button('Save as workflow','st-text-button',()=>infrastructureDialog(modelDialog,null,false,null,workflowJob)));
         row.append(summary, details); steps.append(row);
         animateDisclosure(row, summary);
       }
@@ -2329,7 +2335,7 @@
         if (!current()) return false;
       }
       if (options.signal?.aborted || options.dispatchSignal?.aborted) { state.preparing = null; state.busy = false; controls(); renderRun(); return false; }
-      if (!state.thread.id || state.thread.title === 'New conversation') await persist({ title: workerRoute?.model_id==='studio-compute/team'?'Specialist workflow':workerRoute?'Worker request':(message || attachments[0].name).replace(/\s+/g, ' ').slice(0, 72) });
+      if (!state.thread.id || state.thread.title === 'New conversation') await persist({ title: specialistRoute(workerRoute?.model_id)?'Specialist workflow':workerRoute?'Worker request':(message || attachments[0].name).replace(/\s+/g, ' ').slice(0, 72) });
     }
     catch (error) { if (current()) { state.preparing = null; state.busy = false; notice(failure(error) + (error.code === 'REQUEST_TIMEOUT' ? ' Your message was not submitted; your draft is still here.' : ''), true); controls(); renderRun(); } return false; }
     if (!current()) return false;
