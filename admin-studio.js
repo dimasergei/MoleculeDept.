@@ -2078,7 +2078,7 @@
     const auto = autoScope(run.routing?.model_id);
     const switching = auto && run.wait_reason === 'trying_another_free_model' && run.status === 'running';
     const liveStep = [...(run.steps || [])].reverse().find(step => activityStepState(step, run).state === 'running');
-    const viewKey = JSON.stringify([run.id, run.status, run.created_at, run.finished_at, run.mode, run.activity_revision || 0, Boolean(run.response_started && !liveStep), run.connection_state, run.progress, run.cancelling, run.cancel_requested, run.approving, run.retryable, run.wait_reason, run.reason, run.error, run.approval, route && [modelName(route.model), route.cost_kind, route.reason]]);
+    const viewKey = JSON.stringify([run.id, run.status, run.created_at, run.finished_at, run.mode, run.activity_revision || 0, Boolean(run.response_started && !liveStep), run.connection_state, run.progress, run.worker_activity, run.cancelling, run.cancel_requested, run.approving, run.retryable, run.wait_reason, run.reason, run.error, run.approval, route && [modelName(route.model), route.cost_kind, route.reason]]);
     // Keep focus, open results, and animation nodes stable during token streaming and identical polls.
     if (viewKey === runViewKey && target.firstChild) return;
     runViewKey = viewKey;
@@ -2108,6 +2108,8 @@
       if (run.wait_reason === 'awaiting_tool') label = liveStep?.name==='delegate_work'?'Coordinating specialists':
         ['compute_run','compute_run_paid'].includes(liveStep?.name)?'Waiting for the worker':'Waiting for ' + (window.PureStudioModules.apps?.get(liveStep?.app || run.device_wait?.app)?.name || 'the computer');
     }
+    const workerStatus=window.PureStudioModules.activity?.workerStatus?.(run);
+    if (workerStatus) label=workerStatus;
     if (run.status === 'waiting' && run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) label = 'Waiting for the provider';
     if (switching) label = 'Switching free models…';
     else if (auto && !route && !liveStep && !run.response_started && run.status === 'running') label = 'Choosing a free model…';
@@ -2129,7 +2131,7 @@
       const toggle = node('summary', 'st-activity-toggle');
       toggle.dataset.runAction = 'activity';
       toggle.append(status);
-      if (terminal && run.steps?.length) toggle.append(node('span', 'st-activity-count', '· ' + run.steps.length + (run.steps.length === 1 ? ' step' : ' steps')));
+      if (terminal && run.steps?.length) toggle.append(node('span', 'st-activity-count', '· ' + (window.PureStudioModules.activity?.activityCount?.(run.steps) || run.steps.length + (run.steps.length === 1 ? ' step' : ' steps'))));
       animateDisclosure(disclosure, toggle);
       disclosure.append(toggle); activity.append(disclosure);
     } else heading.append(status);

@@ -148,6 +148,7 @@ async function review(browser,width,video=false,painting=null){
     assert.equal(await f.worker.poll(),null);
     await shot('approval');
     await Promise.all([page.waitForResponse(r=>r.url().includes('studio=run_continue')),approve.click()]);
+    if(sequence)await page.locator('.st-activity-label').filter({hasText:'0 of 2 done · Queued'}).waitFor({timeout:18000});
     assert.equal((await f.worker.poll()).state,'completed');
     const [receipt]=(await f.store.computeOverview()).jobs;
     if(sequence){
@@ -161,8 +162,10 @@ async function review(browser,width,video=false,painting=null){
       }
       assert.equal(second?.state,'queued');
       assert.equal(second.route.input.id,receipt.artifact_ids[0]);
+      await page.locator('.st-activity-label').filter({hasText:'1 of 2 done · Queued'}).waitFor({timeout:18000});
       assert.equal((await f.worker.poll()).state,'completed');
       await page.getByText('audible',{exact:false}).last().waitFor({timeout:25000});
+      await page.locator('.st-activity-count').filter({hasText:'2 tasks'}).waitFor();
       const {run,checkpoint}=await f.store.getRun({runId:receipt.run_id});
       assert.equal(run.status,'completed');
       assert.equal(run.tool_calls,1);

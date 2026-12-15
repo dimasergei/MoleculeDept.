@@ -241,5 +241,44 @@
     if (/No specific outcome could be verified|No verified connection count/.test(value.description)) return value.label + (app ? ' in ' + app : '') + '.';
     return value.description;
   }
-  return Object.freeze({ present, summary, describe: (step, status) => present(step, status).description, label: (step, status) => present(step, status).label });
+  const stageLabels = {
+    starting:'Starting worker', validating:'Checking inputs', downloading:'Downloading', loading:'Loading',
+    running:'Running', rendering:'Rendering', encoding:'Encoding', checking:'Verifying',
+    uploading:'Uploading', cleanup:'Cleaning up', stopping:'Stopping'
+  };
+  function workerStatus(run) {
+    const live=run?.worker_activity;
+    if(run?.status!=='waiting'||run?.wait_reason!=='awaiting_tool'||run?.cancel_requested||
+        !live?.step_id||run.device_wait?.step_id&&run.device_wait.step_id!==live.step_id)return '';
+    const step=run.steps?.find(s=>s.id===live.step_id&&s.status==='running');
+    const items=live.items;
+    if(!step||!['compute_run','compute_run_paid','delegate_work'].includes(step.name)||
+      !Array.isArray(items)||!items.length||items.length>6||(step.name==='delegate_work')!==(items.length>1))return '';
+    const states=['queued','pending','claimed','running','completed','failed','skipped','unresponsive','uncertain','cancelled','verifying'];
+    if(items.some(x=>!states.includes(x?.state)))return '';
+    const tally=state=>items.filter(x=>x.state===state).length;
+    const running=items.filter(x=>x.state==='running');
+    const first=running[0];
+    const progress=first&&known(stageLabels,first.stage);
+    const percent=progress&&Number.isInteger(first.percent)&&first.percent>=0&&first.percent<=100?' '+first.percent+'%':'';
+    let label='';
+    if(tally('unresponsive'))label='Worker heartbeat overdue';
+    else if(running.length>1)label=running.length+' running';
+    else if(first)label=(progress||'Worker running')+percent;
+    else if(tally('verifying'))label='Verifying result';
+    else if(tally('claimed'))label='Worker starting';
+    else if(tally('queued'))label='Queued';
+    else if(tally('failed')||tally('uncertain'))label='Needs review';
+    else if(tally('pending'))label='Waiting';
+    return items.length===1?label:[tally('completed')+' of '+items.length+' done',label].filter(Boolean).join(' · ');
+  }
+  function activityCount(steps){
+    if(steps.length===1&&steps[0].name==='delegate_work'){
+      const result=payload(steps[0]);
+      if(Number.isInteger(result?.total)&&result.total>=2&&result.total<=6&&
+         Array.isArray(result.tasks)&&result.tasks.length===result.total)return result.total+' tasks';
+    }
+    return steps.length+(steps.length===1?' step':' steps');
+  }
+  return Object.freeze({ present, summary, workerStatus, activityCount, describe: (step, status) => present(step, status).description, label: (step, status) => present(step, status).label });
 });

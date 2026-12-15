@@ -163,10 +163,13 @@ test('one signed Work approval binds a natural sequence to the upload, verified 
   assert.equal(await f.worker.poll(),null);
   assert.deepEqual(calls,[]);
   await perform('run_approve',{decision:'approve',run_id,step_key:review_key});
-  for(const step of choice.steps){
+  for(const [index,step] of choice.steps.entries()){
     await perform('run_continue',{run_id});
     const state=await read();
     assert.equal(state.run.status,'waiting',JSON.stringify(state.error));
+    const activity=await f.rpc('run_events',{p_run_id:run_id,p_after_seq:state.run.last_event_seq});
+    assert.deepEqual(activity.run.worker_activity.items.map(item=>item.state),
+      choice.steps.map((_,i)=>i<index?'completed':i===index?'queued':'pending'));
     assert.equal((await f.worker.poll()).state,'completed',step.task);
   }
   await perform('run_continue',{run_id});

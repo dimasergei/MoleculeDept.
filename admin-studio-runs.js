@@ -19,7 +19,7 @@
       // Saved-run polling may return the same snapshot many times. Event sequence
       // numbers cover progress/tool changes; these scalar fields cover snapshots
       // and local controls without serializing the reply or receipt history.
-      const key = JSON.stringify([pending, current && [current.id, current.thread_id, current.mode, current.status, current.seq, current.advertised_seq, current.activity_revision, current.connection_state, current.cancelling, current.cancel_requested, current.approving, current.steering, current.finished_at, current.selected_model, current.wait_reason, current.reason, current.retry_at, current.error]]);
+      const key = JSON.stringify([pending, current && [current.id, current.thread_id, current.mode, current.status, current.seq, current.advertised_seq, current.activity_revision, current.connection_state, current.cancelling, current.cancel_requested, current.approving, current.steering, current.finished_at, current.selected_model, current.wait_reason, current.reason, current.worker_activity, current.retry_at, current.error]]);
       if (key === notificationKey) return;
       notificationKey = key; ctx.onChange?.(current, pending);
     }
@@ -43,7 +43,7 @@
     function accept(run, replaceText = false) {
       if (!run || !uuid.test(run.id || run.run_id || '')) return;
       const text = replaceText && typeof run.output_text === 'string' ? run.output_text : current?.text || '';
-      current = { ...(current || { seq: 0, steps: [], artifacts: [] }), ...run, text, id: run.id || run.run_id };
+      current = { ...(current || { seq: 0, steps: [], artifacts: [] }), ...run, worker_activity: run.worker_activity || null, text, id: run.id || run.run_id };
       if (current.route) current.route.reason = routeReason(current.route.reason);
       const seq = run.last_seq ?? run.last_event_seq; if (Number.isSafeInteger(seq)) current.advertised_seq = seq;
     }
