@@ -104,7 +104,8 @@
         const p=rows.find(item=>'profile/'+item.id===select.value);
         const management=p&&['model-install','model-remove','capability-test'].includes(p.task);
         title.hidden=!!management;input.disabled=!!management;
-        const hint=p?.task==='voice-cloning'?'Use the authorized 3–10 second mono PCM WAV and enter only the English script, up to 160 characters. The output starts with a spoken AI disclosure.':
+        const hint=p?.workflow==='train-sd-v1'?'Attach a licensed PNG or JPEG. Enter a caption describing the example. Work saves the trained adapter as a private Safetensors file.':
+          p?.task==='voice-cloning'?'Use the authorized 3–10 second mono PCM WAV and enter only the English script, up to 160 characters. The output starts with a spoken AI disclosure.':
           p?.model.id==='score-synth'?'Enter a score such as {"tempo":120,"instrument":"bell","notes":[[69,1],[0,0.5],[72,2]]}. Each pair gives a MIDI note and its length in beats. Zero is a rest.':
           p?.model.id==='stereo-ica'?'Attach a stereo recording with two distinct microphone mixes. Mono audio cannot be separated with this worker.':
           p?.model.id==='pitch-shift'?'Shift the pitch by three semitones while keeping the original duration. This changes pitch only.':'';

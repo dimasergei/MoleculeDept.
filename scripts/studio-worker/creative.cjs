@@ -7,6 +7,7 @@ const {TASKS}=require('../../lib/studio-compute/registry');
 const {SHA}=require('../../lib/studio-compute/profiles');
 
 const templates=Object.freeze({
+  'train-sd-v1':['lora-training'],
   'sd-v1':['text-to-image','image-to-image'],
   'sdxl-v1':['text-to-image','image-to-image'],
   'flux-v1':['text-to-image','image-to-image'],
@@ -54,8 +55,9 @@ function recipe(task,b,{text='',seed,id,input}={}) {
   };
   const slot=([n],i)=>[n,i];
   const number=(key,defaultValue,min,max,step=1)=>bounded(b[key]??defaultValue,min,max,step);
-  const width=number('width',workflow==='wan-v1'?832:1024,64,2048,16);
-  const height=number('height',workflow==='wan-v1'?480:1024,64,2048,16);
+  const training=workflow==='train-sd-v1';
+  const width=number('width',training?512:workflow==='wan-v1'?832:1024,training?128:64,training?768:2048,16);
+  const height=number('height',training?512:workflow==='wan-v1'?480:1024,training?128:64,training?768:2048,16);
   const fps=number('fps',16,1,60);
   const [source,target]=TASKS[task];
   const prefix='Studio_'+id.replaceAll('-','');
@@ -65,7 +67,7 @@ function recipe(task,b,{text='',seed,id,input}={}) {
     return add('SaveVideo',{video,filename_prefix:prefix,format:'mp4',codec:'h264'});
   };
   const resize=(image,w=width,h=height)=>add('ImageScale',{image,upscale_method:'lanczos',width:w,height:h,crop:'center'});
-  const image=source==='image'?add('LoadImage',{image:input||'Studio_input.png'}):null;
+  const image=source==='image'||training?add('LoadImage',{image:input||'Studio_input.png'}):null;
   const sampleSeed=bounded(seed??parseInt(hash(id).slice(0,7),16),0,2147483647,1);
   function condition(clip,prompt=text) {
     return [add('CLIPTextEncode',{text:prompt,clip}),add('CLIPTextEncode',{text:'',clip})];
@@ -81,7 +83,18 @@ function recipe(task,b,{text='',seed,id,input}={}) {
   }
 
   let output;
-  if(workflow==='matte-v1') {
+  if(training) {
+    const model=add('CheckpointLoaderSimple',{ckpt_name:load('checkpoint')});
+    const positive=add('CLIPTextEncode',{text,clip:slot(model,1)});
+    const latents=add('VAEEncode',{pixels:resize(image),vae:slot(model,2)});
+    // A single captioned reference, fixed optimizer and bounded adapter size.
+    const trained=add('TrainLoraNode',{model,latents,positive,batch_size:1,grad_accumulation_steps:1,
+      steps:number('steps',16,1,256),rank:number('rank',1,1,2),learning_rate:number('learning_rate',0.0003,0.000001,0.001,0),
+      optimizer:'AdamW',loss_function:'MSE',seed:sampleSeed,training_dtype:'bf16',lora_dtype:'fp32',
+      quantized_backward:false,algorithm:'LoRA',gradient_checkpointing:true,checkpoint_depth:1,
+      offloading:false,existing_lora:'[None]',bucket_mode:false,bypass_mode:false});
+    output=add('SaveLoRA',{lora:trained,steps:slot(trained,2),prefix});
+  } else if(workflow==='matte-v1') {
     const bg_removal_model=add('LoadBackgroundRemovalModel',{bg_removal_name:load('matte')});
     const mask=add('RemoveBackground',{image,bg_removal_model});
     output=saveImage(add('JoinImageWithAlpha',{image,alpha:add('InvertMask',{mask})}));

@@ -41,6 +41,7 @@ async function unpack(ctx,reply) {
     await validate(data,mime);
     result.artifact={data,mime};
   }
+  if(profile.task==='lora-training'&&result.artifact)require('../../lib/studio-compute/lora').inspect(result.artifact.data,{base:profile.model.sha256});
   if(!result.artifact&&(!['text','data'].includes(type)||!result.text))throw Error('Missing output.');
   return result;
 }

@@ -36,7 +36,7 @@ function manifest(spec) {
   else ensure(!base&&row.engine==='comfy');
   if(row.engine==='comfy'){
     const settings=select(options,['width','height','steps','cfg','denoise','frames','fps','shift','guidance','scale',
-      'lora_strength','duration','multiplier','assets','storage','volume_set']);
+      'lora_strength','rank','learning_rate','duration','multiplier','assets','storage','volume_set']);
     const {storage,assets,volume_set,...numeric}=settings;
     if(volume_set!==undefined){
       ensure(storage==='volume'&&typeof volume_set==='string'&&SHA.test(volume_set));
@@ -49,6 +49,9 @@ function manifest(spec) {
       model_directory:storage==='volume'?'/runpod-volume/models':'/opt/models',origin:'http://127.0.0.1:8189'});
     const graph=recipe(row.task,binding,{id:'00000000-0000-0000-0000-000000000000'});
     if(row.sha256)ensure(graph.dependencies[0]?.sha256===row.sha256);
+    // Large adapters can exceed a Serverless queue response. Keep training
+    // on a single-use Pod with an independently bounded response body.
+    if(row.task==='lora-training')ensure(mode==='pod'&&workflow==='train-sd-v1');
   } else if(['compatible','ollama'].includes(row.engine)) {
     select(options,['test_sha256']);
     ensure(SHA.test((row.engine==='ollama'?row.sha256:options.test_sha256)||''));

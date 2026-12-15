@@ -14,7 +14,7 @@ const {transport,validateGraph}=require('../scripts/studio-worker/comfy-dependen
 const {fixture,server}=require('./helpers/studio-worker.cjs');
 
 const assetsFor={
-  'sd-v1':['checkpoint'],'sdxl-v1':['checkpoint'],'flux-v1':['clip','clip2','unet','vae'],
+  'train-sd-v1':['checkpoint'],'sd-v1':['checkpoint'],'sdxl-v1':['checkpoint'],'flux-v1':['clip','clip2','unet','vae'],
   'character-v1':['checkpoint','lora'],'product-v1':['checkpoint'],'inpaint-v1':['checkpoint'],
   'matte-v1':['matte'],'interpolate-v1':['interpolation'],'stable-audio-v1':['checkpoint','clip'],
   'wan-v1':['unet','vae','clip'],'upscale-v1':['upscale']
@@ -36,7 +36,7 @@ test('creative templates bind typed values, require the exact dependencies and p
     const nodes=Object.values(plan.graph);
     assert.deepEqual(plan,recipe(task,{workflow,assets},opts));
     assert.equal(plan.dependencies.length,keys.length);
-    assert.equal(plan.graph[plan.output].class_type,{image:'SaveImage',video:'SaveVideo',audio:'SaveAudio'}[plan.target]);
+    assert.equal(plan.graph[plan.output].class_type,{image:'SaveImage',video:'SaveVideo',audio:'SaveAudio',file:'SaveLoRA'}[plan.target]);
     assert.ok(nodes.every(node=>node.class_type!=='Other'));
     for(const node of nodes.filter(n=>n.class_type==='KSampler'))assert.equal(node.inputs.seed,13);
     assert.throws(()=>recipe(task,{workflow,assets,width:81000},opts));

@@ -45,15 +45,17 @@ async function upload(io,{id,input,route,signal}) {
 async function retrieve(io,job,plan,ctx,decoder) {
   const {signal}=ctx;
   const [field,ext,mime]=({image:['images','png','image/png'],video:['images','mp4','video/mp4'],
-    audio:['audio','flac','audio/wav']})[plan.target];
+    file:['files','safetensors',require('../../lib/studio-compute/lora').mime],audio:['audio','flac','audio/wav']})[plan.target];
   const outputs=job.outputs?.[plan.output]?.[field];
   const item=outputs?.[0];
   if(!Array.isArray(outputs)||outputs.length!==1||item?.type!=='output'||item.subfolder!==''||
     typeof item.filename!=='string'||!item.filename.startsWith(plan.prefix+'_')||
-    !/^[\w-]{1,150}\.\w{3,4}$/.test(item.filename)||!item.filename.endsWith('.'+ext))fail('INVALID_RENDER');
+    !/^[\w-]{1,150}\.(?:[a-z0-9]{3,4}|safetensors)$/.test(item.filename)||!item.filename.endsWith('.'+ext))fail('INVALID_RENDER');
   await ctx.report({stage:'checking',percent:null});
   const result=await bytes(await io.request('/view?type=output&filename='+encodeURIComponent(item.filename),signal),limit);
-  const data=ext==='flac'?await decoder.wav(ctx.binding.media_image,result,signal):result;
+  const data=ext==='flac'?await decoder.wav(ctx.binding.media_image,result,signal):
+    ext==='safetensors'?require('../../lib/studio-compute/lora').label(result,{
+      base:plan.dependencies[0].sha256,rank:ctx.binding.rank??1,steps:ctx.binding.steps??16}):result;
   await validate(data,mime);
   return {data,mime};
 }
@@ -112,6 +114,11 @@ function comfy({fetchImpl=fetch,Socket=globalThis.WebSocket,pause=delay,decoder=
             terminal=true;
             if(job.status?.status_str!=='success'||job.status.completed!==true)fail('RENDER_FAILED');
             const artifact=await retrieve(io,job,plan,ctx,decoder);
+            if(p.task==='lora-training'){
+              const {rank,active,info}=require('../../lib/studio-compute/lora').inspect(artifact.data,{base:p.model.sha256});
+              return {state:'completed',artifact,text:'Saved a rank '+rank+' LoRA after '+info.studio_steps+
+                ' training steps. Verified '+active+' nonzero output matrices. Base SHA-256 '+info.studio_base+'.'};
+            }
             return {state:'completed',artifact};
           }
           if(monitor.read()!==last) {
