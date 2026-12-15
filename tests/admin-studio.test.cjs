@@ -427,3 +427,40 @@ test('a follow-up can continue a stopped partial answer using its saved prompt a
     { role: 'assistant', content: 'First, assign packing stations. Next,' }, { role: 'user', content: 'Continue.' }]);
   assert.equal(sent.max_completion_tokens, 8192);
 });
+
+test('GPU quotes are owner-only, read-only and redact partial provider failures', async () => {
+  const action = 'gpu_quote&memory=24&minutes=30&cents=50';
+  const f = fixture({env:{RUNPOD_API_KEY:'test-secret'}});
+  const requests = [];
+  f.deps.fetchImpl = async (url, init) => {
+    requests.push({url,init});
+    if (url.includes('graphql')) return json({data:{gpuTypes:[{
+      id:'A40',memoryInGb:48,secret:'test-secret',
+      lowestPrice:{stockStatus:'High',availableGpuCounts:[1],uninterruptablePrice:0.8}
+    }]}});
+    if (url.includes('/pods')) throw Error('test-secret');
+    return json([{amount:0.25,podId:'test-secret'}]);
+  };
+  const denied = await call(f,action,undefined,{headers:{cookie:''}});
+  assert.ok([401,403].includes(denied.res.statusCode));
+  assert.equal(requests.length,0);
+  const {res} = await call(f,action);
+  assert.equal(res.body.offer.estimatedCents,40);
+  assert.deepEqual(res.body.billed,{pods:null,endpoints:0.25,volumes:0.25});
+  assert.doesNotMatch(JSON.stringify(res.body),/test-secret/);
+  assert.equal(requests.length,4);
+  assert.ok(requests.every(r=>r.init.redirect==='error'));
+  assert.doesNotMatch(requests[0].init.body,/mutation|test-secret/);
+  assert.ok(requests.slice(1).every(r=>!r.init.method && r.url.startsWith('https://rest.runpod.io/v1/billing/')));
+});
+
+test('GPU selection rejects unknown stock, pooled VRAM and over-budget rates', () => {
+  const {selectGpu} = require('../lib/studio-runpod');
+  const row = (rate, memory=24, stock='Low', counts=[1]) => ({id:'GPU',memoryInGb:memory,
+    lowestPrice:{stockStatus:stock,availableGpuCounts:counts,uninterruptablePrice:rate}});
+  const limits = {memory:24,minutes:60,cents:100};
+  const rejected = [row(0),row(0.1,12),row(0.2,24,'None'),row(0.3,24,'High',[2]),row(1.001),row(NaN)];
+  assert.equal(selectGpu(rejected,limits),null);
+  assert.equal(selectGpu([...rejected,row(1),row(0.6)],limits).hourly,0.6);
+  assert.throws(()=>selectGpu([],{...limits,minutes:-1}));
+});

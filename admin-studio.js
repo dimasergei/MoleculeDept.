@@ -385,7 +385,7 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
     const timeout = operation === 'local_work' ? 125000 : ['status', 'models'].includes(operation) ? 35000 : 20000;
@@ -1611,6 +1611,47 @@
     if (disconnect) cancel.focus(); else key.focus();
   }
 
+  function computeDialog(back) {
+    const content = openDialog('RunPod GPU estimate', $('model-open'));
+    const form = node('form'), output = node('div');
+    output.setAttribute('role', 'status');
+    form.append(node('p', null, 'Check one Secure Cloud GPU and account billing. No resources will start. Storage and other fees are excluded from the estimate.'));
+    for (const [name, title, value, max] of [
+      ['memory','Minimum VRAM (GB)',24,1024], ['minutes','Runtime (minutes)',60,1440],
+      ['cents','Maximum GPU estimate (US cents)',100,1000000]
+    ]) {
+      const label = node('label','st-field',title), input = node('input');
+      Object.assign(input, { name, type:'number', min:1, max, required:true, value });
+      label.append(input); form.append(label);
+    }
+    const submit = button('Check RunPod'); submit.type = 'submit';
+    form.append(submit, button('Back to models','st-text-button',back), output);
+    content.append(form);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (submit.disabled || !form.reportValidity()) return;
+      const params = new URLSearchParams(new FormData(form));
+      submit.disabled = true;
+      output.textContent = 'Checking availability…';
+      try {
+        const result = await api('gpu_quote&' + params);
+        const gpu = result.offer;
+        output.textContent = result.status === 'unconfigured' ? 'RunPod is not configured on this server.' :
+          result.status !== 'checked' ? 'GPU availability could not be verified.' :
+          !gpu ? 'No available GPU matched these limits.' :
+          gpu.id + ' · ' + gpu.memory + ' GB · ' + gpu.stock + ' stock · $' + gpu.hourly +
+          '/hour. Estimated GPU cost $' + (gpu.estimatedCents / 100).toFixed(2) + ' for ' + params.get('minutes') + ' minutes.';
+        if (result.billed) {
+          const amount = n => Number.isFinite(n) ? '$' + n.toFixed(4) : 'unavailable';
+          output.append(node('p',null,'Account charges over the last 24 hours as of ' + new Date(result.asOf).toLocaleString()),
+            node('p',null,'Pods ' + amount(result.billed.pods) + ' · Endpoints ' + amount(result.billed.endpoints) +
+              ' · Network volumes ' + amount(result.billed.volumes)));
+        }
+      } catch { output.textContent = 'Could not check RunPod.'; }
+      finally { submit.disabled = false; }
+    };
+  }
+
   function routingDialog(categoryId = 'all', query = '', freeType = 'all') {
     const content = openDialog('Models', $('model-open'));
     const pickerEpoch = state.epoch, pickerModal = state.modal;
@@ -1636,7 +1677,7 @@
     }
     filter.append(category);
     const refresh = button('Refresh', 'st-text-button', () => { void loadModels(true); void refreshLocalModels(); });
-    const toolbar = node('div', 'st-model-toolbar'); toolbar.append(filter, refresh);
+    const toolbar = node('div', 'st-model-toolbar'); toolbar.append(filter, button('GPU', 'st-text-button', () => computeDialog(back)), refresh);
     const kinds = node('div', 'st-free-kinds');
     kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', 'Free model type');
     for (const [value, label] of [['all','All free'],['standard','Standard'],['modified','Modified']]) {
