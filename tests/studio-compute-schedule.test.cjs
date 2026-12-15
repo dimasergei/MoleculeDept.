@@ -59,6 +59,8 @@ test('worker schedules reject cost changes, plugins, arbitrary profiles, sensiti
     {routing:{...routing,reasoning_effort:'high'}},
     {enabled_connection_ids:[randomUUID()]},
     {prompt:'Remove the background from this photo.'},
+    {prompt:'Create an image, then use a connected account to post it.'},
+    {prompt:'Clean up the audio, then transcribe it.'},
     {prompt:'api_key='+'x'.repeat(39)}
   ])await assert.rejects(scheduler.save(task(extra),{store}),err=>['INVALID_COMPUTE_INPUT','INVALID_SCHEDULE'].includes(err.code));
   let writes=0,reason='';
