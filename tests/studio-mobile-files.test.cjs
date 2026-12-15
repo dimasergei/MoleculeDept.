@@ -172,7 +172,19 @@ test('worker private playback checks the digest, MIME and bytes, closes the play
   assert.equal(h.module.requiresWorker(),false);
   const preview=async()=>{
     [...card().querySelectorAll('button')].find(b=>b.textContent==='Preview').click();
-    for(let i=0;i<50 && /Loading preview/.test(h.document.body.textContent);i++)await settle();
+    // WebCrypto runs outside the JS event loop. A fixed number of immediates
+    // can finish before the digest is delivered on a busy runner.
+    // jsdom never fires loadedmetadata. Player creation itself marks a
+    // verified file, while rejected files change the status text instead.
+    const pending=()=>!h.document.querySelector('audio')&&/Loading preview/.test(h.document.body.textContent);
+    if(pending())await new Promise((resolve,reject)=>{
+      const watch=new h.window.MutationObserver(()=>{
+        if(pending())return;
+        watch.disconnect();clearTimeout(timer);resolve();
+      });
+      const timer=setTimeout(()=>{watch.disconnect();reject(Error('The file preview never settled.'));},5000);
+      watch.observe(h.document.body,{childList:true,characterData:true,subtree:true});
+    });
     assert.doesNotMatch(h.document.body.innerHTML,/token=fixture/);
     assert.equal(h.fetches.at(-1).args.credentials,'omit');
     assert.equal(h.fetches.at(-1).args.referrerPolicy,'no-referrer');
