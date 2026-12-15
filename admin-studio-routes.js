@@ -1,6 +1,34 @@
 (() => {
   'use strict';
   const modules=window.PureStudioModules=window.PureStudioModules||{};
+  // A saved choice is a privacy and billing boundary. It grants no execution
+  // authority and contains neither machine identifiers nor account settings.
+  modules.workerPicker=async({api,node,button,content,active,current,choose,manage})=>{
+    const text=value=>node('p','st-dialog-description',value);
+    const hint=text('Checking available workers…');hint.setAttribute('role','status');
+    const options=node('div','st-options');
+    content.append(text('Studio will match each message to a worker at no provider charge. Review the route before each job.'),
+      text('Only the new task and one optional attachment go to the worker. Studio saves the conversation. History, memory and connected accounts stay out of the job.'),
+      hint,options,button('Manage infrastructure','st-text-button',manage));
+    try{
+      const {profiles}=await api('compute_overview');
+      if(!active())return;
+      const ready=profiles.filter(p=>p.state==='ready'&&p.max_usd===0&&!['cache','extension','voice'].includes(p.engine)&&
+        !['model-install','model-remove','capability-test'].includes(p.task));
+      const local=ready.filter(p=>p.location==='local');
+      function add(id,title,rows){
+        if(!rows.length)return;
+        const route='studio-compute/'+id;
+        const select=button(title,'st-button',()=>{if(active())choose(route);});
+        select.setAttribute('aria-pressed',String(current===route));
+        const names=[...new Set(rows.map(p=>p.task.replaceAll('-',' ')))].sort();
+        options.append(select,text(names.join(' · ')));
+      }
+      hint.textContent=ready.length?'This choice applies to Work in this conversation.':'No compatible workers are ready. Check worker health and limits in Infrastructure.';
+      add('local','Use local workers only',local);
+      if(ready.length>local.length||current==='studio-compute/auto')add('auto','Allow all zero-charge workers',ready);
+    }catch{if(active())hint.textContent='Worker availability could not be checked. Your selection has not changed.';}
+  };
   modules.routes=(ctx,rows,panel,input,{text,row,usd,line,clean,when,choose})=>{
     const {node,api,button}=ctx;
     const details=node('details','st-route-review');
@@ -10,6 +38,7 @@
     for(const [key,name] of [['workers','Studio workers'],['local','Local workers only'],['connected','Workers and connected models']]) {
       const item=node('option',null,name);item.value=key;scope.append(item);
     }
+    if(ctx.privacy==='local')scope.value='local';
     label.append(scope);
     const max=node('label','st-field','Maximum per run (USD)');
     const cap=node('input');
@@ -20,7 +49,7 @@
     const controls=node('div','st-compute-grid'),results=node('div');
     controls.append(label,max);
     let revision=0;
-    const submit=button('Compare options','st-button',async()=>{
+    async function compare(known){
       const draft=input.value.trim(),limit=cap.valueAsNumber,privacy=scope.value;
       if(!draft||!cap.checkValidity()||!Number.isFinite(limit)||ctx.files.length>1||!ctx.canRun()) {
         status.textContent='Enter a task and a limit from $0 to $100. Select at most one attachment.';
@@ -29,7 +58,7 @@
       const key=++revision;
       submit.disabled=true;results.replaceChildren();status.textContent='Checking compatible routes…';
       try {
-        const data=await api('compute_advice',{text:draft,privacy,ceiling_usd:limit,mime:ctx.files[0]?.mime||null});
+        const data=known||await api('compute_advice',{text:draft,privacy,ceiling_usd:limit,mime:ctx.files[0]?.mime||null});
         if(revision!==key||!details.isConnected||input.value.trim()!==draft)return;
         const task=data.task.replaceAll('-',' ');
         const problem={attachment_required:'Attach a '+data.source+' file first.',
@@ -72,12 +101,23 @@
       }catch{
         if(key===revision)status.textContent='Could not compare routes. Check the draft for sensitive information and refresh.';
       }finally{if(key===revision)submit.disabled=false;}
-    });
+    }
+    const submit=button('Compare options','st-button',()=>compare());
     submit.type='button';
     const clear=()=>{revision++;status.textContent='';results.replaceChildren();submit.disabled=false;};
     for(const el of [input,cap,scope])el.addEventListener('input',clear);
     details.append(controls,text('A $0 limit excludes paid routes. Checking connected models sends no draft to providers.'),submit,status,results);
     panel.append(details);
+    if(ctx.compare){
+      const review=ctx.compare;
+      ctx.compare=null;
+      details.open=true;
+      queueMicrotask(()=>{
+        if(!details.isConnected)return;
+        void compare(review.plan);
+        status.scrollIntoView?.({block:'center'});
+      });
+    }
     return ()=>{clear();details.open=false;};
   };
 })();

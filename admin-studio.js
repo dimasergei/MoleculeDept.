@@ -14,12 +14,16 @@
   });
   const defaultRouting = mode => ({ mode: 'fixed_paid', model_id: defaultModels[mode === 'work' ? 'work' : 'chat'].id, allow_paid: true });
   const isFreeCatalogId = id => typeof id === 'string' && id.startsWith('free/');
+  const workerId = id => typeof id === 'string' && id.startsWith('studio-compute/');
+  const workerScope = id => id==='studio-compute/local'?'local':id==='studio-compute/auto'?'workers':null;
+  const workerName = id => workerScope(id)==='local'?'Local workers':workerScope(id)==='workers'?'Auto workers':'Worker selection';
+  const workerRouting = id => ({mode:'fixed_free',model_id:id,allow_paid:false,budget_usd:0});
   const isLocalModelId = id => typeof id === 'string' && id.startsWith('local/');
   const autoScope = id => /^free\/auto\/(all|standard|modified)$/.exec(id)?.[1];
   const autoName = scope => scope === 'standard' ? 'Auto · Standard' : scope === 'modified' ? 'Auto · Modified' : 'Auto';
   const modelCategory = id => isLocalModelId(id) ? 'local' : isFreeCatalogId(id) ? 'free' : id?.startsWith('openai/') ? 'openai' : 'venice';
   // A saved Free choice belongs to this conversation. Mode changes must never turn it into a paid request.
-  const threadRouting = (mode, id) => isFreeCatalogId(id) ? { mode: 'fixed_free', model_id: id } : defaultRouting(mode);
+  const threadRouting = (mode, id) => workerId(id) ? workerRouting(id) : isFreeCatalogId(id) ? { mode: 'fixed_free', model_id: id } : defaultRouting(mode);
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const blank = () => ({ id: null, version: null, title: 'New conversation', focus: 'general', model: '', context: '', messages: [], active_request: null });
   const state = { mode: 'chat', modeRevision: 0, runRevision: 0, preparing: null, routing: defaultRouting('chat'), projectId: null, epoch: 0, selection: 0, identity: '', thread: blank(), threads: [], models: [], status: null, modelError: '', busy: false, loading: false, streaming: null, search: '', modal: 0, limits: { title: 120, context: 12000, message: 16000, assistant: 64000 } };
@@ -32,7 +36,7 @@
   const voiceReplacedRuns = new Set();
   let pendingWorkspaceRoute = ['#plugins', '#connections'].includes(location.hash) ? 'connections' : null;
   let composerValue = null, composerLayout = '', replyPaint = null, replyFrame = null, thinkHarder = false, addMenuAnimation = null;
-  let reasoningEffort = 'high', modelPopoverAnimation = null;
+  let reasoningEffort = 'high', modelPopoverAnimation = null, workerOption = null;
   const reasoningLevels = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
   const reasoningLabels = Object.freeze({ none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum' });
   const enhanced = () => ['ready', 'needs_connection', 'error'].includes(state.status?.capabilities?.agent?.state);
@@ -40,7 +44,11 @@
   const button = (text, cls, action) => { const value = node('button', cls || 'st-button', text); value.type = 'button'; if (action) value.addEventListener('click', action); return value; };
   const allowed = () => auth.authenticated && auth.role === 'ADMIN' && !auth.impersonating && auth.canAccess('studio');
   const alive = (epoch, selection) => epoch === state.epoch && allowed() && state.identity === auth.username && (selection === undefined || selection === state.selection);
+  const workerSelected = () => !localSelection && workerId(enhanced()?state.routing.model_id:state.thread.model);
+  const lastAssistant = () => state.thread.messages.findLast(row=>row.role==='assistant');
+  const privateReply = () => workerSelected() || workerId(lastAssistant()?.model) || workerId(runs?.snapshot()?.routing?.model_id);
   const readyToSend = () => state.status?.configured === true && state.status?.connected === true;
+  const composerReady = () => workerSelected()?enhanced():readyToSend();
   const modelConnectionReady = () => readyToSend() && modelsConfigured !== false;
   const hasProviderStatus = () => Array.isArray(state.status?.providers) && state.status.providers.some(p => ['openai', 'free'].includes(p.id));
   const providerReady = id => hasProviderStatus() ? state.status.providers.some(p => p.id === id && p.connected === true) : id !== 'free' && readyToSend();
@@ -49,7 +57,7 @@
   const reconcilingRun = () => Boolean(runReconciliation && !runReconciliation.done && runReconciliation.epoch === state.epoch && runReconciliation.selection === state.selection && runReconciliation.threadId === state.thread.id);
   const locked = () => Boolean(localBusy || state.busy || state.loading || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun());
   const currentDraftKey = () => state.thread.id || 'new';
-  const modelName = id => isLocalModelId(id) ? window.PureStudioLocalModels?.find(model => model.id === id.slice(6))?.name || id.slice(6) : autoScope(id) ? autoName(autoScope(id)) : state.models.find(model => model.id === id)?.name || Object.values(defaultModels).find(model => model.id === id)?.name || id || 'Choose a model';
+  const modelName = id => workerId(id)?workerName(id):isLocalModelId(id) ? window.PureStudioLocalModels?.find(model => model.id === id.slice(6))?.name || id.slice(6) : autoScope(id) ? autoName(autoScope(id)) : state.models.find(model => model.id === id)?.name || Object.values(defaultModels).find(model => model.id === id)?.name || id || 'Choose a model';
   const displayModelName = name => name.replace(/^[^/:]+\/(?=[^/]+$)/, '').replace(/^[^:]{1,32}:\s+/, '').replace(/\s*(?:\(free\)|:free)$/i, '').replace(/\s+/g, ' ').trim();
   function compactModelName(id) {
     const text = (isFreeCatalogId(id) ? 'Free · ' : '') + displayModelName(modelName(id));
@@ -57,6 +65,7 @@
   }
   function routingDescription() {
     const id = enhanced() ? state.routing.model_id : state.thread.model, name = modelName(id);
+    if (workerId(id)) return name+' · Work · No provider charge · Approval required';
     if (isLocalModelId(id)) return name + ' · Local on your Mac' + (state.mode === 'work' ? ' · Work tools' : '');
     if (isFreeCatalogId(id)) return [name, state.models.find(model => model.id === id)?.provider, 'Free', 'Text only'].filter(Boolean).join(' · ');
     return name + (id && id !== name ? ' · ' + id : '') + (enhanced() ? paidRouting() ? ' · ' + creditLabel() : ' · Free' : '');
@@ -152,6 +161,10 @@
   }
   function renderModelControls() {
     const options = supportedReasoningLevels(), available = supportsThinkHarder(), busy = locked();
+    if(workerOption){
+      workerOption.hidden=!enhanced()||Boolean(localSelection);
+      workerOption.disabled=busy;
+    }
     if (!available) thinkHarder = false;
     if (!options.includes(reasoningEffort)) reasoningEffort = options.includes('high') ? 'high' : options.filter(value => value !== 'none').at(-1) || 'high';
     $('think-harder').hidden = !available; $('think-harder').disabled = busy; $('think-harder').setAttribute('aria-checked', String(thinkHarder));
@@ -346,6 +359,7 @@
   const freeSelected = () => isFreeCatalogId(enhanced() ? state.routing.model_id : state.thread.model);
   function voiceBlockReason() {
     if (!allowed()) return 'Sign in to Studio to start a voice conversation.';
+    if (workerSelected()) return 'Use the composer to review a worker task or choose a voice model.';
     if (freeSelected()) return 'Free models are text only. Voice replies use a paid service.';
     if ($('input').value.trim()) return 'Send or clear the existing message draft before starting a voice conversation.';
     if (files?.selected().length) return 'Send or remove the attached files before starting a voice conversation.';
@@ -428,7 +442,7 @@
   function connection() {
     if (localSelection) { $('connection').hidden = true; return; }
     const status = state.status;
-    $('connection').hidden = readyToSend();
+    $('connection').hidden = composerReady();
     $('connect-retry').hidden = !status;
     $('connection-title').textContent = !status ? 'Connecting to Studio…' : !status.configured ? 'Connect Venice AI' : 'The model connection needs attention';
     $('connection-detail').textContent = !status ? 'Loading your saved work and model catalogue.' : !status.configured ? 'Venice AI is not connected. You can prepare chats and context.' : status.error?.message || 'The provider could not be reached. Your saved conversations and context are still available.';
@@ -446,7 +460,7 @@
     input.style.height = (hasText ? Math.max(minimum, Math.min(180, input.scrollHeight)) : minimum) + 'px';
     input.style.overflowY = hasText && input.scrollHeight > input.clientHeight + 1 ? 'auto' : 'hidden';
   }
-  const steerable=()=>{const r=runs?.snapshot();return r?.mode==='work'&&r.id&&!r.cancelling&&!r.cancel_requested&&['running','waiting','queued'].includes(r.status)?r:null;};
+  const steerable=()=>{const r=runs?.snapshot();return r?.mode==='work'&&!workerId(r.routing?.model_id)&&r.id&&!r.cancelling&&!r.cancel_requested&&['running','waiting','queued'].includes(r.status)?r:null;};
   function paintVoiceButton(voiceOpen) {
     $('voice-conversation').setAttribute('aria-label', voiceOpen ? 'End voice conversation' : 'Start voice conversation');
     $('voice-conversation').title = voiceOpen ? 'End voice conversation' : 'Voice conversation';
@@ -505,8 +519,8 @@
     }
     voice?.activityChanged?.();
     const busy = locked(), model = state.thread.model, modern = enhanced(), running = modern && (runs?.active() || state.thread.active_run_id);
-    const responding = Boolean(state.streaming || running || state.preparing), hasDraft = Boolean($('input').value.trim() || files?.selected().length || files?.busy()), canOpenVoice = !freeSelected() && Boolean(voice?.openConversation), voiceOpen = voiceState.conversation === true;
-    $('send').disabled = busy || !readyToSend() || Boolean(routingProblem()) || (modern && workspace?.canRun() === false) || (!modern && (!model || isFreeCatalogId(model) || !state.models.some(item => item.id === model))) || (!$('input').value.trim() && !files?.selected().length) || files?.busy();
+    const responding = Boolean(state.streaming || running || state.preparing), hasDraft = Boolean($('input').value.trim() || files?.selected().length || files?.busy()), canOpenVoice = !workerSelected() && !freeSelected() && Boolean(voice?.openConversation), voiceOpen = voiceState.conversation === true;
+    $('send').disabled = busy || !composerReady() || Boolean(routingProblem()) || (modern && workspace?.canRun() === false) || (!modern && (!model || isFreeCatalogId(model) || !state.models.some(item => item.id === model))) || (!$('input').value.trim() && !files?.selected().length) || files?.busy();
     const steering=(responding && steerable() || unresolvedSteering($('input').value.trim())) && $('input').value.trim();
     if(steering) $('send').disabled=Boolean(state.busy || state.loading || sendingSteering());
     $('composer').classList.toggle('st-steering',Boolean(steering && !voiceOpen));
@@ -515,7 +529,7 @@
     $('voice-conversation').disabled = !allowed() || (!voiceOpen && Boolean(state.busy || state.loading));
     paintVoiceButton(voiceOpen);
     $('voice-open').disabled = false;
-    $('voice-open').hidden = !voice || voiceOpen;
+    $('voice-open').hidden = !voice || voiceOpen || workerSelected();
     $('voice-stop').hidden = voiceOpen || !(voiceState.listening || voiceState.speaking);
     $('composer').dataset.primaryAction = voiceOpen ? 'voice-end' : responding ? 'stop' : hasDraft || !canOpenVoice ? 'send' : 'voice';
     positionBrowserActivity();
@@ -542,7 +556,7 @@
     for (const item of $('add-menu').querySelectorAll('[data-st-files],[data-st-workspace]')) item.hidden = !modern;
     $('save-status').textContent = state.loading ? 'Loading…' : state.busy ? 'Saving…' : state.streaming ? 'Writing…' : state.thread.active_request ? 'Reply running' : state.thread.id ? 'Saved' : 'Draft';
     $('save-status').dataset.state = state.loading || state.busy || state.streaming || state.thread.active_request ? 'busy' : state.thread.id ? 'saved' : 'new';
-    $('input-help').textContent = modern && workspace?.canRun() === false ? 'This project is archived. Choose an active project.' : !readyToSend() ? 'Connect a model provider to send.' : routingProblem() || (!modern && !model ? 'Choose a model to send.' : !modern && !state.models.some(item => item.id === model) ? 'Refresh models or choose another model.' : '');
+    $('input-help').textContent = modern && workspace?.canRun() === false ? 'This project is archived. Choose an active project.' : !composerReady() ? 'Connect a model provider to send.' : routingProblem() || (!modern && !model ? 'Choose a model to send.' : !modern && !state.models.some(item => item.id === model) ? 'Refresh models or choose another model.' : '');
     if ($('input-help').textContent) $('send').title = $('input-help').textContent;
     historyControls(Boolean(state.busy || state.streaming));
     resizeComposer(); renderSummary();
@@ -777,11 +791,11 @@
       const { thread } = await api('thread_branch', { thread_id: state.thread.id, version: state.thread.version, index, mode });
       if (!alive(epoch, selection)) return;
       checkedThread(thread); preserveDraft(); voice?.stop(); runs?.detach(); files?.clearSelection();
-      const model = freeSelected() ? state.routing.model_id : thread.model;
+      const model = freeSelected()||workerSelected() ? state.routing.model_id : thread.model;
       state.selection++; state.modeRevision++; state.mode = mode; state.routing = threadRouting(mode, model); thinkHarder = false;
       accept(thread); workspace?.useProject(thread.project_id || null,false); files?.load(); $('input').value = ''; notice(); streamStatus();
       // Branches can start with a blank model. A failed save leaves sending blocked until the owner chooses again.
-      if (isFreeCatalogId(model) && thread.model !== model) await persist({ model });
+      if ((isFreeCatalogId(model)||workerScope(model)) && thread.model !== model) await persist({ model });
     } catch (error) { if (alive(epoch)) notice(failure(error), true); }
     finally { if (alive(epoch)) { state.busy = false; render(true); } }
   }
@@ -947,7 +961,7 @@
         openSavedLocal(data.thread);
         return;
       }
-      accept(data.thread); if(state.thread.branch_info) state.mode=state.thread.branch_info.mode; $('input').value = drafts.get(id) || ''; state.routing = threadRouting(state.mode, state.thread.model); thinkHarder = false; if (enhanced()) { if (workspace) workspace.useProject(state.thread.project_id || null, false); else void files?.load(); void restoreRun(id); } }
+      accept(data.thread); if(workerId(state.thread.model))state.mode='work';else if(state.thread.branch_info) state.mode=state.thread.branch_info.mode; $('input').value = drafts.get(id) || ''; state.routing = threadRouting(state.mode, state.thread.model); thinkHarder = false; if (enhanced()) { if (workspace) workspace.useProject(state.thread.project_id || null, false); else void files?.load(); void restoreRun(id); } }
     catch (error) { if (alive(epoch, selection)) { notice(failure(error), true); state.thread = blank(); } }
     finally { if (alive(epoch, selection)) { state.loading = false; render(true); if (state.thread.active_request) showRemoteRequest(); } }
   }
@@ -1403,6 +1417,13 @@
   }
   function paidRouting() { return ['fixed_paid', 'auto_paid'].includes(state.routing.mode); }
   function routingProblem() {
+    if (workerSelected()){
+      const id=state.routing.model_id;
+      if(!enhanced()||!workerScope(id)||id!==state.thread.model||state.routing.allow_paid!==false||state.routing.budget_usd!==0)
+        return 'Choose an available worker scope in model settings.';
+      if(state.mode!=='work')return 'Switch to Work to use workers or choose a chat model.';
+      return files?.selected().length>1?'Use at most one attachment per worker task.':'';
+    }
     if (!enhanced()) return isFreeCatalogId(state.thread.model) ? 'Open Studio and choose an available model.' : '';
     const id = state.routing.model_id;
     if (isFreeCatalogId(id)) {
@@ -1474,6 +1495,7 @@
       await persist({ model: routing.model_id || '' });
       if (!alive(epoch, selection)) return;
       state.routing = routing;
+      if (workerId(routing.model_id)) { state.mode='work';thinkHarder=false;voice?.stop(); }
       if (freeSelected()) { freeContext(routing.model_id, context); voice?.stop(); }
       state.modeRevision++;
       if (previousModel !== routing.model_id) selectionHaptic();
@@ -1620,12 +1642,22 @@
     if (disconnect) cancel.focus(); else key.focus();
   }
 
-  function infrastructureDialog(back,adapter,openLibrary=false) {
+  function workerDialog(){
+    if(!enhanced()||localSelection||locked()||!window.PureStudioModules?.workerPicker)return;
+    closeModelPopover(false,true);
+    const content=openDialog('Workers in Work',$('model-open'));
+    const epoch=state.epoch,selection=state.selection,modal=state.modal;
+    const active=()=>alive(epoch,selection)&&state.modal===modal&&content.isConnected&&!localSelection&&!locked();
+    void window.PureStudioModules.workerPicker({api,node,button,content,active,current:state.routing.model_id,
+      choose:id=>{if(active()&&workerScope(id))void chooseRouting(workerRouting(id));},
+      manage:()=>{if(active())infrastructureDialog(workerDialog);}});
+  }
+  function infrastructureDialog(back,adapter,openLibrary=false,compare=null) {
     const content=openDialog('Infrastructure',$('model-open'));
     const reopen=()=>infrastructureDialog(back);
     const canRun=()=>enhanced() && allowed() && !locked() && !localSelection && !files?.busy() && workspace?.canRun()!==false;
     dialogCleanup=window.PureStudioModules.infrastructure({
-      content,node,button,api,back,canRun,adapter,openLibrary,draft:localSelection?'':$('input').value,files:localSelection?[]:files?.selected()||[],
+      content,node,button,api,back,canRun,adapter,openLibrary,compare,privacy:workerScope(state.routing.model_id),draft:localSelection?'':$('input').value,files:localSelection?[]:files?.selected()||[],
       discover:()=>discoveryDialog(reopen),gpu:()=>computeDialog(reopen),
       projectId:state.thread.project_id||state.projectId||null,threadId:state.thread.id||null,
       knowledge:()=>workspacePanel('memory',$('workspace-open')),
@@ -2265,7 +2297,9 @@
   }
   async function sendRun(retryText, options = {}) {
     const entered = typeof retryText === 'string' ? retryText : $('input').value.trim(), attachments = files?.selected() || [];
-    const workerRoute=options.compute?.model_id?.startsWith('studio-compute/')?options.compute:null;
+    const automatic=!options.compute&&workerSelected();
+    if(automatic&&routingProblem()){notice(routingProblem(),true);return false;}
+    const workerRoute=automatic?workerRouting(state.routing.model_id):workerId(options.compute?.model_id)?options.compute:null;
     if ((!entered && !attachments.length) || locked() || !allowed() || (!workerRoute&&!readyToSend()) || files?.busy()) return false;
     if (!workerRoute&&routingProblem()) { notice(routingProblem(), true); return false; }
     if (workspace?.canRun() === false) { notice('This project is archived. Start a new chat or choose another project to continue.', true); return false; }
@@ -2279,6 +2313,16 @@
     state.preparing = { id: '', status: 'starting', mode, ...(workerRoute?{worker_id:workerRoute.model_id}:{}), progress: { phase: 'preparing' } };
     state.busy = true; notice(); controls(); renderRun();
     try {
+      if (automatic) {
+        const privacy=workerScope(workerRoute.model_id);
+        const plan=await api('compute_advice',{text:message,mime:attachments[0]?.mime||null,privacy,ceiling_usd:0});
+        if(!current())return false;
+        if(plan.issue||!plan.choices?.some(c=>c.kind==='worker'&&c.maximum_usd===0&&(privacy!=='local'||c.location==='local'))){
+          state.preparing=null;state.busy=false;controls();renderRun();
+          if(!options.signal?.aborted&&!options.dispatchSignal?.aborted)infrastructureDialog(workerDialog,null,false,{privacy,plan,message});
+          return false;
+        }
+      }
       if (mode === 'work' && !isolated && !workerRoute) {
         if (!workspace?.prepareRun) throw new Error('Workspace connection settings are unavailable. Reload Studio before starting work.');
         workContext = await workspace.prepareRun();
@@ -2421,6 +2465,7 @@
       } finally { draft.sending = false; if (steeringThread(draft)) { renderMessages(); controls(); } }
     }
     if (enhanced()) return sendRun(retryText, options);
+    if (workerSelected()) { notice('Reload Studio to use this worker selection.',true); return false; }
     const message = typeof retryText === 'string' ? retryText : $('input').value.trim();
     if (!message || locked() || !allowed()) return false;
     if (!readyToSend()) { notice('Connect Venice AI on the server before sending. You can still prepare this conversation.'); return false; }
@@ -2652,16 +2697,17 @@
     voiceIdleTimeoutMs: 300000,
     isVoiceWorkMode: () => state.mode === 'work' && runs?.snapshot()?.wait_reason !== 'browser_handoff',
     localVoiceOnly: () => Boolean(localSelection),
-    allowReadback: () => !localSelection && !freeSelected(),
+    allowReadback: () => !localSelection && !freeSelected() && !privateReply(),
     isVoiceWorkActive: () => Boolean(localBusy || state.preparing || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun()),
     fetchVoice: (body, signal) => {
       if (localSelection) throw new Error('Local chat uses on-device voices only.');
+      if (workerSelected()) throw new Error('Workers have no hosted voice authorization.');
       if (freeSelected()) throw new Error('Free models are text only. Voice replies use a paid service.');
       return auth.fetch('/api/customer-config?studio=voice_speech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     },
     onTranscript: text => { $('input').value = [$('input').value.trim(), text].filter(Boolean).join('\n'); preserveDraft(); controls(); $('input').focus(); },
     onLiveTranscript: receiveVoiceTranscript,
-    latestReply: () => freeSelected() ? '' : [...state.thread.messages].reverse().find(message => message.role === 'assistant')?.content || '',
+    latestReply: () => freeSelected() || privateReply() ? '' : lastAssistant()?.content || '',
     canSendVoice: () => !voiceBlockReason(), voiceBlockReason,
     sendVoice: sendVoiceMessage,
     onState: value => { voiceState = value; $('voice-open').setAttribute('aria-pressed', String(value.readReplies)); $('voice-conversation').setAttribute('aria-pressed', String(Boolean(value.conversation))); $('voice-conversation').dataset.phase = value.phase || ''; controls(); }
@@ -2678,7 +2724,7 @@
       if (run.thread_id && run.thread_id !== state.thread.id) return;
       let message = state.thread.messages.findLast(item => item.role === 'assistant' && item.request_id === run.request_id && item.status === 'pending');
       if (!message) { message = { role: 'assistant', content: '', status: 'pending', request_id: run.request_id }; state.thread.messages.push(message); renderMessages(); }
-      message.content = text; message.model = run.route?.model || run.selected_model || '';
+      message.content = text; message.model = workerId(run.routing?.model_id)?run.routing.model_id:run.route?.model || run.selected_model || '';
       if (replyFrame?.message !== message) { clearReplyPaint(); replyFrame = { epoch: state.epoch, selection: state.selection, threadId: state.thread.id, message, article: null, painted: null }; }
       // Keep every fragment in state immediately. The first text/route reset is
       // painted immediately; subsequent fragments share the next browser frame.
@@ -2695,7 +2741,7 @@
       if (!currentRun()) return;
       const reconciliation = { epoch, selection, threadId: id, done: false, error: false };
       runReconciliation = reconciliation; controls();
-      try { const result = savedThread ? { thread: savedThread } : await api('thread&id=' + encodeURIComponent(id)); if (!currentRun()) return; accept(result.thread); render(); void files?.load(); if (run.status === 'completed' && !spokenRuns.has(run.id)) { spokenRuns.add(run.id); if (!freeSelected() && !options.replay && !voiceReplacedRuns.has(run.id)) voice?.completed([...state.thread.messages].reverse().find(message => message.role === 'assistant' && message.request_id === run.request_id)?.content || run.text || '', { requestId: run.request_id }); } }
+      try { const result = savedThread ? { thread: savedThread } : await api('thread&id=' + encodeURIComponent(id)); if (!currentRun()) return; accept(result.thread); render(); void files?.load(); if (run.status === 'completed' && !spokenRuns.has(run.id)) { spokenRuns.add(run.id); if (!freeSelected() && !workerId(run.routing?.model_id) && !privateReply() && !options.replay && !voiceReplacedRuns.has(run.id)) voice?.completed([...state.thread.messages].reverse().find(message => message.role === 'assistant' && message.request_id === run.request_id)?.content || run.text || '', { requestId: run.request_id }); } }
       catch (error) { reconciliation.error = true; if (currentRun()) { const message = 'Reload this conversation to check the saved response. ' + failure(error); voice?.settle?.({ status: 'failed', message }); notice(message, true); } }
       finally { reconciliation.done = true; if (runReconciliation === reconciliation && alive(epoch, selection)) controls(); }
     }
@@ -2730,6 +2776,12 @@
   $('model-open').onclick = event => { if ($('model-open').getAttribute('aria-expanded') === 'true') closeModelPopover(); else openModelPopover(event.detail === 0); };
   $('model-open').onpointerdown = event => { if (event.pointerType === 'touch' && document.activeElement === $('input')) event.preventDefault(); };
   $('model-picker-open').onclick = modelDialog;
+  if(window.PureStudioModules?.workerPicker){
+    workerOption=button('Use workers in Work','st-model-picker-open',workerDialog);
+    workerOption.setAttribute('aria-haspopup','dialog');
+    workerOption.hidden=true;
+    $('model-picker-open').after(workerOption);
+  }
   if (window.PureStudioLocalModels?.length && window.PureStudioLocal && window.PureStudioOllama) {
     const local = button(window.PureStudioLocal.isPhone() ? 'Mac models' : 'On this Mac', 'st-model-picker-open',
       () => localDialog(window.PureStudioLocalModels, () => routingDialog('local')));

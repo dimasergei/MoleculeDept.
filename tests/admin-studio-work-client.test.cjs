@@ -2157,3 +2157,69 @@ test('route comparison cannot send a draft or enable provider credits before the
   assert.equal(action.mode,'work');
   assert.deepEqual(action.routing,{mode:'fixed_paid',model_id:'test/paid',allow_paid:true,budget_usd:0.25});
 });
+
+test('worker privacy choice survives mode changes without a provider, refuses unavailable routes and never uses hosted speech',async t=>{
+  const api=fixture();
+  api.configured=false;api.models=[];
+  const config=require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  let ready=true,checks=0;
+  const original=api.fetch;
+  api.fetch=async(input,options={})=>{
+    if(new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='compute_advice')return original(input,options);
+    checks++;
+    const body=JSON.parse(options.body);
+    assert.equal(body.privacy,'local');assert.equal(body.ceiling_usd,0);
+    return Response.json({task:'python',choices:ready?[{kind:'worker',location:'local',maximum_usd:0}]:[],
+      blocked:[],issue:ready?null:'no_match',install:[]});
+  };
+  const h=await harness(t,api,true);
+  h.window.localStorage.setItem('pure-studio-read-aloud','true');
+  const choose=async()=>{
+    h.$('model-open').click();
+    const entry=[...h.$('model-popover').querySelectorAll('button')].find(b=>b.textContent==='Use workers in Work');
+    assert.equal(entry.hidden,false);
+    entry.click();await settle();
+  };
+  await choose();
+  assert.doesNotMatch(h.$('dialog-content').textContent,/Allow all zero-charge/);
+  h.click('Use local workers only');await settle();
+  assert.equal(h.$('model-label').textContent,'Local workers');
+  assert.equal(h.$('connection').hidden,true);
+  assert.equal(h.$('voice-conversation').hidden,true);
+  h.doc.querySelector('[data-mode=chat]').click();
+  await h.send('print(1)');
+  assert.equal(calls(api,'run_start').length,0);
+  assert.equal(checks,0);
+  h.doc.querySelector('[data-mode=work]').click();
+  await h.send('print(1)');
+  assert.equal(calls(api,'run_start').length,1);
+  const start=calls(api,'run_start')[0].body;
+  assert.equal(start.mode,'work');
+  assert.deepEqual(start.routing,{mode:'fixed_free',model_id:'studio-compute/local',allow_paid:false,budget_usd:0});
+  assert.deepEqual(start.enabled_connection_ids,[]);
+  assert.equal(calls(api,'voice_speech').length,0);
+  assert.equal(h.$('model-label').textContent,'Local workers');
+  ready=false;config.profiles[0].state='offline';
+  await h.send('print(2)');
+  assert.equal(checks,2);
+  assert.equal(calls(api,'run_start').length,1);
+  assert.equal(h.$('input').value,'print(2)');
+  assert.match(h.$('dialog-content').textContent,/No compatible route is ready/);
+  assert.equal(h.$('dialog-content').querySelector('.st-route-review select').value,'local');
+});
+
+test('one-off Work requests keep private results away from the previously selected paid speech provider',async t=>{
+  const api=fixture();
+  require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  const h=await harness(t,api,true);
+  h.window.localStorage.setItem('pure-studio-read-aloud','true');
+  await h.settings();h.click('Infrastructure');await settle();
+  const panel=h.$('dialog-content');
+  panel.querySelector('select').value='profile/python';
+  const task=panel.querySelector('textarea');
+  task.value='print(42)';task.dispatchEvent(new h.window.Event('input'));
+  h.click('Review in Work');await settle();
+  assert.equal(calls(api,'run_start').length,1);
+  assert.equal(calls(api,'voice_speech').length,0);
+  assert.match(h.$('model-label').textContent,/GPT/);
+});

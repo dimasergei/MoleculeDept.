@@ -88,15 +88,17 @@
     }
 
     function launch(rows) {
-      const panel=section('execute',rows.length?'Run a worker in Work':'Find a route in Work',!!rows.length);
+      const panel=section('execute',rows.length?'Run a worker in Work':'Find a route in Work',!!rows.length||!!ctx.compare);
       const form=node('form');
       const label=node('label','st-field','Worker'),select=node('select');
       const option=(value,title)=>{const item=node('option',null,title);item.value=value;select.append(item);};
-      if (rows.some(p=>p.max_usd===0)) option('auto','Automatic · $0');
-      if (rows.some(p=>p.location==='local')) option('local','Local only');
+      const localFirst=ctx.privacy==='local';
+      if(localFirst)option('local','Local only');
+      if (ctx.privacy==='workers'||rows.some(p=>p.max_usd===0)) option('auto','Automatic · $0');
+      if (!localFirst&&rows.some(p=>p.location==='local')) option('local','Local only');
       for (const p of rows) option('profile/'+p.id,line(p.model.name,p.task,p.location,p.acquisition?p.version:null,p.max_usd?'up to '+usd(p.max_usd):null));
       select.setAttribute('aria-label','Worker');label.append(select);
-      const input=node('textarea');Object.assign(input,{rows:3,maxLength:16000,value:ctx.draft,required:true,placeholder:'Describe the task or enter source for a code worker.'});
+      const input=node('textarea');Object.assign(input,{rows:3,maxLength:16000,value:ctx.compare?.message||ctx.draft,required:true,placeholder:'Describe the task or enter source for a code worker.'});
       input.setAttribute('aria-label','Task');
       const title=node('label','st-field','Task');title.append(input);
       const note=text(''),specific=text(''),help=text('');
@@ -155,7 +157,7 @@
       const runners=ready.filter(p=>p.engine!=='extension');
       if(runners.length||modules.routes)launch(runners);
       if(runners.some(p=>p.specialists?.length))modules.specialists?.(ctx,section('team','Specialist workflows'),runners,{text,line});
-      const models=section('models','Models and workers · '+ready.length+' ready',!ready.length);
+      const models=section('models','Models and workers · '+ready.length+' ready',!ready.length&&!ctx.compare);
       if(!profiles.length&&!data.library) models.append(text(data.invalid?'Worker configuration could not be validated.':'No workers configured. An operator can connect the signed Studio worker using a reviewed profile.'));
       for(const w of workers) models.append(row(w.id,line(w.online?'Online':'Offline','Last seen '+when(w.seen_at))));
       for(const p of profiles.filter(r=>!r.acquisition)) {
