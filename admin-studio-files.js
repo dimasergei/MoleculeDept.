@@ -44,10 +44,13 @@
     }
     const workerOutput = file => file.kind === 'artifact' && !!file.run_id &&
       /^studio-[0-9a-f-]{36}\.[a-z0-9]+$/i.test(file.name);
+    const results = { ridge: 'Regression model', logistic: 'Binary classifier', predictions: 'Predictions',
+      statistics: 'Column statistics', table: 'Table', observations: 'Page results' };
     function fileTitle(file) {
       if (!workerOutput(file)) return file.name;
       const format = file.name.split('.').pop().toUpperCase();
       if (format === 'SAFETENSORS') return 'Studio LoRA';
+      if (Object.hasOwn(results, file.result_type)) return results[file.result_type] + ' · ' + format;
       const kind = { image: 'Image', video: 'Video', audio: 'Audio', model: '3D model' }[file.mime.split('/')[0]] || 'Result';
       return kind + ' · ' + format;
     }

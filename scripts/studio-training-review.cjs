@@ -60,6 +60,8 @@ async function review({width,page,host,f,dialog,shot,close,engine,source,stats})
   const artifact=n=>page.locator('#st-artifacts [data-file-id="'+receipts[n].artifact_ids[0]+'"]');
   await artifact(2).waitFor({timeout:30000});
   assert.equal(stats().fetched,0);
+  for(const [n,label] of ['Table · CSV','Regression model · JSON','Predictions · JSON'].entries())
+    assert.equal(await artifact(n).locator('strong').first().textContent(),label);
   const {run}=await f.store.getRun({runId:predict.run_id});
   assert.equal(run.status,'completed');
   assert.equal(run.model_calls,0);

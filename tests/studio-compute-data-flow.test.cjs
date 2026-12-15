@@ -54,6 +54,13 @@ async function ordered(t,f,file,text,profiles,rights=false){
     const receipt=(await f.store.computeOverview()).jobs.find(j=>j.id===job.id);
     prev=await f.store.computeFile(item.run.id,receipt.artifact_ids[0]);
     assert.equal(prev.sha256,hash([...f.storage.objects.values()].at(-1)));
+    const listed=await f.store.getFile({id:prev.id});
+    assert.equal(listed.result_type,({rows:'table','predict-v1':'predictions','ridge-v1':'ridge'})[name]||'observations');
+    assert.equal(listed.request_id,undefined);
+    if(name!==profiles.at(-1)){
+      await assert.rejects(f.store.deleteFile({id:prev.id,version:listed.version}),{code:'HANDOFF_IN_USE'});
+      assert.equal((await f.store.getFile({id:prev.id})).status,'ready');
+    }
     t.diagnostic(JSON.stringify({name,mime:prev.mime,bytes:prev.size,ms:receipt.metrics.runtime_ms}));
   }
   const final=await item.slice();
@@ -62,6 +69,9 @@ async function ordered(t,f,file,text,profiles,rights=false){
   assert.equal(final.run.model_calls,0);
   assert.equal(final.run.tool_calls,1);
   assert.equal(await f.worker.poll(),null);
+  const done=await f.store.getFile({id:prev.id});
+  await f.store.deleteFile({id:done.id,version:done.version});
+  assert.equal((await f.store.getFile({id:prev.id})).status,'deleting');
   return [...f.storage.objects.values()].at(-1);
 }
 test((fit?'Offline PyTorch':'Synthetic numeric worker')+' · approval and typed CSV → fitted model → prediction handoffs',async t=>{
