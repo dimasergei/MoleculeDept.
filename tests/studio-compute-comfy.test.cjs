@@ -216,3 +216,47 @@ test('standalone SDXL shares Work provenance, privacy, prompt identity, cleanup 
   await assert.rejects(execute(),/Check local ComfyUI job/);
   assert.equal(ledger.prompts,4);
 });
+
+const creativeImage=process.env.STUDIO_CREATIVE_IMAGE;
+if(creativeImage)test('all built-in recipes match the live offline ComfyUI node and sampler contracts',async t=>{
+  const {execute}=require('../scripts/studio-worker/containers.cjs');
+  await require('../scripts/studio-worker/gateway/deployment.cjs').verify(
+    require('../scripts/studio-worker/gateway/creative.json'),creativeImage);
+  const plans=new Map(),names=new Set();
+  for(const [workflow,tasks] of Object.entries(templates))for(const task of tasks){
+    const keys=[...(assetsFor[workflow]||[]),...(workflow==='wan-v1'&&task==='image-to-video'?['vision']:[])];
+    const variants=[{keys}];
+    if(['sd-v1','sdxl-v1','flux-v1','sd-loop-v1','sd-restyle-v1','wan-v1','product-v1','inpaint-v1'].includes(workflow))
+      variants.push({keys:[...keys,'lora']});
+    if(workflow==='upscale-v1')variants.push({keys:[]});
+    if(workflow==='interpolate-v2')variants.push({keys,multiplier:3});
+    for(const {keys,multiplier} of variants){
+      const assets=Object.fromEntries(keys.map(key=>[key,{...checkpoint,sha256:hash(key)}]));
+      const plan=recipe(task,{workflow,assets,multiplier,...(workflow==='upscale-v1'?{scale:2}:{})},{id:'00000000-0000-0000-0000-000000000000',text:'Still life'});
+      plans.set([workflow,task,...keys,multiplier].filter(Boolean).join(' '),plan);
+      for(const node of Object.values(plan.graph))names.add(node.class_type);
+    }
+  }
+  const probe=await execute({image:creativeImage,entrypoint:'/usr/local/bin/node',command:['-',JSON.stringify([...names].sort())],
+    input:await fs.readFile(path.join(__dirname,'helpers/studio-comfy-schemas.cjs')),maxBuffer:4*1024*1024,
+    memory:4096,seconds:240,cpus:2,signal:AbortSignal.timeout(260000)});
+  assert.equal(probe.exitCode,0,probe.stderr.toString().slice(-600));
+  const result=JSON.parse(probe.stdout);
+  assert.equal(result.version,base.comfy_version);
+  assert.equal(Object.keys(result.schemas).length,names.size);
+  for(const [label,{graph,dependencies}] of plans){
+    const schemas=new Map(Object.entries(structuredClone(result.schemas)));
+    // Only the verified-file menu is synthetic. Never adjust a node, port,
+    // type, sampler or numeric limit to make the runtime appear compatible.
+    for(const {class_type,inputs} of Object.values(graph))for(const [key,value] of Object.entries(inputs)){
+      if(!dependencies.some(d=>d.filename===value))continue;
+      const {required,optional}=schemas.get(class_type).input;
+      const spec=required[key]||optional?.[key];
+      const choices=spec?.[0]==='COMBO'?spec[1]?.options:spec?.[0];
+      assert.ok(Array.isArray(choices),label+' '+class_type+'.'+key);
+      choices.push(value);
+    }
+    assert.doesNotThrow(()=>validateGraph(graph,schemas,{deferAdapter:true}),label);
+  }
+  t.diagnostic(Object.keys(templates).length+' templates, '+plans.size+' graphs, '+names.size+' built-ins, ComfyUI '+result.version);
+});
