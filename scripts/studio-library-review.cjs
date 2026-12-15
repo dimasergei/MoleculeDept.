@@ -85,8 +85,7 @@ async function review(browser,width,creative=false) {
   };
   const summary=name=>dialog.locator('summary').filter({hasText:name});
   async function openLibrary(){
-    await page.locator('#st-model-open').click();
-    await page.locator('#st-model-picker-open').click();
+    await page.locator('#st-header-settings').click();
     await button('Infrastructure').click();
     await summary('Local model library').click();
   }

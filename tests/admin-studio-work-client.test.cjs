@@ -1456,7 +1456,11 @@ test('one primary composer slot switches voice, send, and stop across drafts, at
   draft('Please review this.'); primary('send'); assert.equal(h.$('send').disabled, false); draft(''); primary('voice');
   api.holdUpload = true; await h.upload(); primary('send'); assert.equal(h.$('send').disabled, true); api.releaseUpload(); await settle(); primary('send'); assert.equal(h.$('send').disabled, false);
   h.click('Detach'); primary('voice'); h.$('dialog-close').click(); api.mode = 'hold'; await h.send('Start the work.'); primary('stop');
-  draft('Keep my next question.'); primary('stop'); h.$('stop').click(); await settle(); primary('send'); assert.equal(h.$('input').value, 'Keep my next question.');
+  draft('Keep my next question.');
+  assert.equal(h.$('composer').dataset.primaryAction, 'stop');
+  assert.ok(h.$('composer').classList.contains('st-steering'));
+  assert.deepEqual(['voice-conversation','send','stop'].filter(id => !h.$(id).hidden), ['send','stop']);
+  h.$('stop').click(); await settle(); primary('send'); assert.equal(h.$('input').value, 'Keep my next question.');
   draft(''); primary('voice'); api.mode = 'complete'; await h.send('A quick follow-up.'); primary('voice'); assert.equal(calls(api, 'run_start').length, 2);
 });
 test('compact model rows hide raw IDs while preserving exact selections and detailed Summary', async t => {
@@ -1750,7 +1754,7 @@ test('hosted chat switches from Thinking to Writing and shows saved duration wit
 });
 
 test('quiet and legacy heartbeats keep the compact status without synthetic progress paragraphs', async t => {
-  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await h.send('Think through this request.'); const run = api.runs[0];
+  const api = fixture(); api.mode = 'hold'; api.withoutTools = true; const h = await harness(t, api); await h.send('Think through this request.'); const run = api.runs[0];
   for (const elapsed_ms of [0, 15000, 30000]) activityEvent(run, 'progress', { phase: 'model', message: 'Thinking through your request.', elapsed_ms });
   activityEvent(run, 'progress', { phase: 'private_reasoning', message: 'Should never be displayed.' });
   await paintActivity();
@@ -1829,7 +1833,7 @@ test('model-authored progress stays in normal conversation through the next resp
 });
 
 test('public commentary uses the normal safe markdown renderer and reasoning-only events stay hidden', async t => {
-  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await h.send('Inspect this example.'); const run = api.runs[0];
+  const api = fixture(); api.mode = 'hold'; api.withoutTools = true; const h = await harness(t, api); await h.send('Inspect this example.'); const run = api.runs[0];
   const note = '<img src=x onerror=alert(1)> is source text, not a control.';
   activityEvent(run, 'assistant_commentary', { key: 'model:0', text: note, reasoning_content: 'private chain of thought' });
   activityEvent(run, 'reasoning_delta', { text: 'private chain of thought' }); await paintActivity();
@@ -1917,13 +1921,14 @@ test('continuous voice steers the existing Work task and keeps tool approval exp
   h.$('voice-conversation').click(); assert.equal(calls(api, 'run_cancel').length, 0, 'X ends capture, not the authorized task');
 });
 
-test('a second voice question cancels and reconciles active Chat before submitting its replacement', async t => {
-  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api, 'native'); approveConversation(h.doc, h.api);
+test('a second voice question reconciles a legacy Chat run before submitting its replacement in Work', async t => {
+  const api = fixture(); api.mode = 'hold'; api.legacyRun = true; const h = await harness(t, api, 'native'); approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'Explain the first option.'); await settle(); const first = api.runs[0];
-  api.mode = 'complete'; api.nativeEvent('speechstart'); api.spokenTurn(2, 'Actually, explain the second option.');
+  api.mode = 'complete'; api.legacyRun = false; api.nativeEvent('speechstart'); api.spokenTurn(2, 'Actually, explain the second option.');
   await new Promise(resolve => setTimeout(resolve, 160)); await settle();
   assert.equal(calls(api, 'run_cancel').length, 1); assert.equal(calls(api, 'run_cancel')[0].body.run_id, first.id);
   assert.equal(calls(api, 'run_start').length, 2); assert.equal(calls(api, 'run_steer').length, 0);
+  assert.equal(calls(api, 'run_start').at(-1).body.mode, 'work');
   assert.equal(calls(api, 'run_start').at(-1).body.message.text, 'Actually, explain the second option.');
   assert.equal(api.nativeCommands.filter(item => item.type === 'start').length, 1); assert.equal(api.spoken.length, 1);
   assert.equal(h.$('voice-session').hidden, false); assert.equal(h.$('voice-session').querySelector('.st-voice-orb').dataset.state, 'speaking');

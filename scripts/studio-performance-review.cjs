@@ -223,7 +223,8 @@ async function checkChatActions(page, spec, screenshots) {
   await page.locator('#st-history').evaluate(drawer => Promise.allSettled(drawer.getAnimations().map(animation => animation.finished)));
   const search = await page.locator('#st-search-toggle').boundingBox();
   const close = await page.locator(spec.mobile ? '#st-history-close' : '#st-rail-toggle').boundingBox();
-  assert.ok(search.x + search.width <= close.x, 'Search and collapse must not overlap.');
+  assert.ok(search.x + search.width <= close.x || close.x + close.width <= search.x ||
+    search.y + search.height <= close.y || close.y + close.height <= search.y, 'Search and collapse must not overlap.');
   assert.deepEqual(await visibleActions(active), [true, true], 'Active chat actions must be visible.');
   if (!spec.mobile) {
     assert.deepEqual(await visibleActions(other), [false, false], 'Hide inactive controls until hover or focus.');
@@ -284,7 +285,7 @@ async function scenario(browser, spec, manifest, baselineBundle = null) {
     result.ready_ms = round(clock() - begun); await page.evaluate(() => document.fonts.ready);
     result.initial_requests = counts(host.api.calls); assert.equal(result.initial_requests.session, 1, 'Cold startup must coalesce initial session requests.');
     result.initial_geometry = await geometry(page, spec.theme, 'initial'); screenshots.push(await capture(page, spec.name + '-initial'));
-    await page.locator('[data-mode="work"]').click(); await page.locator('#st-input').fill('Review the synthetic fixture and summarize every result.');
+    assert.equal(await page.locator('#st-mode').count(), 0); await page.locator('#st-input').fill('Review the synthetic fixture and summarize every result.');
     const submitted = clock(); await page.locator('#st-send').click(); await until(() => host.api.runs.length === 1, 'first synthetic run');
     const run = host.api.runs[0]; assert.equal(run.mode, 'work');
     // Stop is already visible during submission. Wait for the actual run
@@ -364,6 +365,8 @@ async function scenario(browser, spec, manifest, baselineBundle = null) {
     result.completed_geometry = await geometry(page, spec.theme, 'completed'); screenshots.push(await capture(page, spec.name + '-complete'));
     // Exercise the composer's width cache through real sidebar layout changes.
     if (!spec.mobile) { await page.locator('#st-input').fill('A retained draft whose wrapping must respond to the conversations sidebar changing the available width. '.repeat(3));
+      assert.ok(await page.locator('#st-app').evaluate(el => el.classList.contains('st-history-pinned')));
+      await page.locator('#st-rail-toggle').click(); await page.waitForFunction(() => !document.getElementById('st-app').classList.contains('st-history-pinned'));
       await page.locator('#st-rail-toggle').click(); await page.waitForFunction(() => document.getElementById('st-app').classList.contains('st-history-pinned'));
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       result.sidebar_geometry = await geometry(page, spec.theme, 'sidebar resize'); screenshots.push(await capture(page, spec.name + '-sidebar'));

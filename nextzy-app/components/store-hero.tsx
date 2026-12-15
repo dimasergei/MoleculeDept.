@@ -18,8 +18,10 @@ function Vial({item,hero=false}:{item:typeof highlights[number];hero?:boolean}){
  return <span className="pure-vial" aria-hidden="true">
   <span className="pure-label">
    <strong>Pure</strong>
-   <span className="pure-label-name">{item.name}</span>
-   <span className="pure-label-strength">{item.label}{hero&&<i className="pure-label-mark"/>}</span>
+   <span className="pure-label-details">
+    <span className="pure-label-name">{item.name}</span>
+    <span className="pure-label-strength">{item.label}{hero&&<i className="pure-label-mark"/>}</span>
+   </span>
   </span>
  </span>;
 }

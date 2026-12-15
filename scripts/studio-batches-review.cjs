@@ -46,8 +46,7 @@ async function review(browser,width) {
   };
   try {
     await page.goto(host.origin+'/admin-studio.html');
-    await page.locator('#st-model-open').click();
-    await page.locator('#st-model-picker-open').click();
+    await page.locator('#st-header-settings').click();
     await button('Infrastructure').click();
     await dialog.getByLabel('Worker',{exact:true}).selectOption('profile/diffusion');
     await dialog.getByLabel('Task',{exact:true}).fill('A ceramic vase on a white background.');
@@ -74,11 +73,12 @@ async function review(browser,width) {
     await button('Review batch in Work').click();
     const approve=page.getByRole('button',{name:'Approve workflow',exact:true});
     await approve.waitFor();
-    assert.equal(await page.locator('[data-mode="work"]').first().getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('[data-mode]').count(),0);
     await page.getByText('Specialist workflow · 2 tasks',{exact:true}).first().waitFor({state:'attached'});
     assert.equal((await f.store.computeOverview()).jobs.length,0);
     assert.equal(await f.worker.poll(),null);
     const start=host.api.calls.find(c=>c.action==='run_start');
+    assert.equal(start.body.mode,'work');
     assert.equal(start.body.routing.model_id,'studio-compute/team');
     assert.equal(start.body.routing.budget_usd,0);
     assert.deepEqual(start.body.enabled_connection_ids,[]);

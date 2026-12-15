@@ -27,8 +27,7 @@ async function review(browser,width) {
   });
   try {
     await page.goto(host.origin+'/admin-studio.html');
-    await page.locator('#st-model-open').click();
-    await page.locator('#st-model-picker-open').click();
+    await page.locator('#st-header-settings').click();
     await page.getByRole('button',{name:'Infrastructure',exact:true}).click();
     await page.getByText('1 worker online',{exact:false}).waitFor();
     const dialog=page.locator('#st-dialog');
@@ -115,10 +114,11 @@ async function review(browser,width) {
     await page.waitForFunction(id=>document.querySelector('#st-run').dataset.runId===id,first.id);
     host.api.delta(first,'42');host.api.finish(first);
     await page.locator('#st-stop').waitFor({state:'hidden'});
-    await page.locator('[data-mode="work"]').click();
+    assert.equal(await page.locator('[data-mode]').count(),0);
     await page.locator('#st-input').fill('Propose a text adapter.');
     await Promise.all([page.waitForResponse(r=>r.url().includes('studio=run_start')),page.locator('#st-send').click()]);
     const run=host.api.runs[1];
+    assert.equal(run.mode,'work');
     await page.waitForFunction(id=>document.querySelector('#st-run').dataset.runId===id,run.id);
     const plan={schema:1,source:'pypi',id:'example-package',version:'1.0.0',permission:'offline-only',
       adapter:{module:'example_package',method:'upper'},example:{input:'draft sample',expected:'DRAFT SAMPLE'},

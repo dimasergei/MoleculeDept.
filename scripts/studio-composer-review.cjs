@@ -62,8 +62,8 @@ async function review(browser,width) {
     assert.ok(await page.locator('#st-connection').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await page.screenshot({path:path.join(out,width+'-available.png')});
     if(width===390){
-      await page.locator('#st-model-open').click();
-      await page.getByRole('button',{name:'Use workers in Work'}).click();
+      await page.locator('#st-header-settings').click();
+      await button('Choose workers').click();
     }else await shortcut.click();
     await button('Use local workers only').waitFor();
     assert.equal(await button('Allow all zero-charge workers').count(),0);
@@ -71,7 +71,7 @@ async function review(browser,width) {
     await button('Use local workers only').click();
     await dialog.waitFor({state:'hidden'});
     assert.equal(await page.locator('#st-model-label').innerText(),'Local workers');
-    assert.equal(await page.locator('[data-mode=work]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('[data-mode]').count(),0);
     assert.equal(await page.locator('#st-connection').isVisible(),false);
     assert.equal(await page.locator('#st-voice-conversation').isVisible(),false);
     await page.locator('#st-send').click();
@@ -85,14 +85,13 @@ async function review(browser,width) {
     await page.locator('#st-dialog-close').click();
     assert.equal(await input.inputValue(),'Generate a video from scratch.');
     await input.fill(question);
-    await page.locator('[data-mode=chat]').click();
-    assert.equal(await page.locator('#st-send').isDisabled(),true);
-    await page.locator('[data-mode=work]').click();
+    assert.equal(await page.locator('#st-send').isEnabled(),true);
     await page.locator('#st-send').click();
     const approve=page.getByRole('button',{name:'Approve job',exact:true});
     await approve.waitFor();
     assert.equal(await f.worker.poll(),null);
     const start=host.api.calls.find(c=>c.action==='run_start');
+    assert.equal(start.body.mode,'work');
     assert.deepEqual(start.body.routing,{mode:'fixed_free',model_id:'studio-compute/local',allow_paid:false,budget_usd:0});
     assert.equal(start.body.routing.budget_usd,0);
     assert.deepEqual(start.body.enabled_connection_ids,[]);

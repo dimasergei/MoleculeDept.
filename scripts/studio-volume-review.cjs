@@ -30,8 +30,7 @@ async function review(browser,width,scenario) {
     await f.store.resourceSettings({version:0,limits:{...defaults,lifetime_usd:5,daily_usd:2,monthly_usd:3,job_usd:0.25,gpu_enabled:true}});
     const dialog=page.locator('#st-dialog');
     await page.goto(host.origin+'/admin-studio.html');
-    await page.locator('#st-model-open').click();
-    await page.locator('#st-model-picker-open').click();
+    await page.locator('#st-header-settings').click();
     await dialog.getByRole('button',{name:'Infrastructure',exact:true}).click();
     const form=dialog.locator('.st-infrastructure form').first();
     const worker=form.getByLabel('Worker',{exact:true});

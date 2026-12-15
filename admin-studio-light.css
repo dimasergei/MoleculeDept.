@@ -46,7 +46,7 @@ body.st-body #st-app .st-app-header {
 body.st-body #st-app .st-header-leading { overflow:visible; }
 body.st-body #st-app .st-title-actions { grid-column:2; }
 body.st-body #st-app #st-summary-open:not([hidden]) { display:inline-flex!important; }
-body.st-body #st-app #st-close-studio:not([hidden])+.st-back-admin { display:none; }
+body.st-body #st-app #st-close-studio:not([hidden])+.st-back-admin { display:none!important; }
 body.st-body #st-app #st-model-open {
   display:inline-flex; align-items:center; gap:10px;
   max-width:min(300px,75%); min-width:0; padding:8px 16px; flex:0 1 auto;
@@ -164,7 +164,6 @@ body.st-body #st-app #st-composer #st-send:disabled {
 }
 @media(max-width:540px) {
   body.st-body #st-app .st-app-header .st-title-actions #st-new-top { display:none!important; }
-  body.st-body #st-app .st-app-header .st-back-admin { display:none!important; }
   body.st-body #st-app #st-composer { padding-inline:4px!important; column-gap:1px!important; }
   body.st-body #st-app #st-composer>.st-composer-actions { gap:1px!important; }
   body.st-body #st-app #st-composer #st-input::placeholder { font-size:14px; }

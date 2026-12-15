@@ -91,7 +91,8 @@ async function review(browser, width, frames) {
   const context = await browser.newContext({ viewport: { width, height: 690 }, colorScheme: 'dark', isMobile: true, hasTouch: true, deviceScaleFactor: 1, serviceWorkers: 'block', ignoreHTTPSErrors: process.env.PURE_UI_HTTP2 === '1' });
   context.on('request', request => { if (new URL(request.url()).origin !== host.origin) { errors.push('Unexpected external request'); void context.close(); } });
   await context.addInitScript(() => {
-    localStorage.setItem('pure-admin-theme', 'dark');
+    localStorage.setItem('pure-admin-theme', 'light');
+    if (document.documentElement) document.documentElement.dataset.pureNative = 'ios';
     // Record attempts before CSP can block them without a browser request event.
     window.__ollamaAttempts = 0;
     const browserFetch = window.fetch.bind(window);
@@ -147,11 +148,11 @@ async function review(browser, width, frames) {
     assert.equal(await page.locator('#st-model-label').textContent(), 'GPT-6.2 Astra');
     const layout = await page.evaluate(() => {
       const rect = id => document.getElementById('st-' + id).getBoundingClientRect();
-      const controls = ['close-studio', 'history-open', 'mode', 'new-top'].map(rect);
+      const controls = ['close-studio', 'history-open', 'model-open', 'summary-open', 'header-settings'].map(rect);
       return { singleRow: controls.every((r,i) => r.width > 0 && r.top < 18 && r.right <= innerWidth &&
           (!i || controls[i - 1].right <= r.left + 1)),
         compact: rect('composer').height <= 56 && rect('input').width > 60,
-        ordered: ['add-open','input','model-open','voice-open','voice-conversation'].map(rect)
+        ordered: ['add-open','input','voice-open','voice-conversation'].map(rect)
           .every((r, i, all) => r.width > 0 && r.height > 0 && (!i || (r.left >= all[i-1].right - 1 && Math.abs(r.y + r.height/2 - all[0].y - all[0].height/2) < 2))),
         modelNamed: !!document.getElementById('st-model-open').getAttribute('aria-label'),
         noGlobalMenu: !document.getElementById('st-thread-options') };
@@ -168,8 +169,9 @@ async function review(browser, width, frames) {
     await page.locator('#st-close-studio').click();
     assert.equal(await page.evaluate(() => window.__studioCloseCount), 1);
     await shot('single-header');
-    await page.locator('[data-mode="work"]').click(); assert.match(await page.locator('#st-model-open').getAttribute('title'), /DeepSeek V4.1 Flash Uncensored/);
-    await page.locator('[data-mode="chat"]').click();
+    assert.equal(await page.locator('#st-mode').count(), 0);
+    assert.equal(await page.locator('#st-input').getAttribute('placeholder'), 'Ask Studio anything');
+    assert.equal(await page.locator('#st-empty h2').textContent(), 'What are we working on?');
     await openThread();
     await page.locator('.st-artifact').last().waitFor();
     const tables = await page.locator('.st-table-wrap').evaluateAll(elements => elements.map(element => ({ viewport: element.clientWidth, content: element.scrollWidth, bodyWidth: document.body.scrollWidth, screen: innerWidth, words: [...element.querySelectorAll('th,td')].map(cell => ({ text: cell.textContent, break: getComputedStyle(cell).wordBreak })), numeric: [...element.querySelectorAll('.st-cell-numeric')].map(cell => { const range = document.createRange(); range.selectNodeContents(cell); return { text: cell.textContent, lines: new Set([...range.getClientRects()].map(rect => Math.round(rect.y))).size }; }) })));
@@ -194,11 +196,11 @@ async function review(browser, width, frames) {
     assert.equal(host.api.files.length, 3, 'Closing a card must not delete a stored file.');
     await page.reload(); await page.waitForFunction(() => window.PureAdminAuth?.authenticated && !document.getElementById('st-input').disabled); await openThread();
     await page.locator('.st-artifact').last().waitFor(); assert.equal(await page.locator('.st-artifact').count(), 2);
-    await page.locator('#st-history-open').click(); await page.locator('[data-st-files]').click();
+    await page.locator('#st-history-open').click(); await page.locator('#st-mobile-files').click();
     const savedRow = page.locator('.st-resource-row').filter({ hasText: hiddenName });
     await savedRow.getByRole('button', { name: 'Show ' + hiddenName + ' in conversation', exact: true }).click();
     await page.locator('#st-dialog-close').click(); assert.equal(await page.locator('.st-artifact').count(), 3);
-    await page.locator('#st-model-open').click(); await page.locator('#st-model-picker-open').click();
+    await page.locator('#st-model-open').click();
     assert.deepEqual(await page.getByLabel('Filter models').locator('option').allTextContents(), ['All', 'OpenAI', 'Venice', 'Free', 'Local']);
     const modelRows = await page.locator('.st-model-option').evaluateAll(elements => elements.map(element => ({ height: element.getBoundingClientRect().height, hosted: element.dataset.model.startsWith('free/'), columns: element.children.length, rawIdVisible: element.textContent.includes(element.dataset.model) })));
     // Hosted entries include a rate limit and can wrap onto one extra line.
@@ -219,20 +221,24 @@ async function review(browser, width, frames) {
       assert.equal(await page.evaluate(() => window.__pickerCalls.at(-1)), source);
     }
     await page.locator('#st-add-open').click(); await page.locator('#st-think-harder').click();
-    assert.equal(await page.locator('#st-model-gauge').isVisible(), true); assert.equal(await page.locator('#st-model-label').isVisible(), false);
-    await page.locator('#st-model-open').click(); await page.locator('#st-reasoning-slider').focus(); await page.locator('#st-reasoning-slider').press('End');
+    assert.equal(await page.locator('#st-model-gauge').isVisible(), true); assert.equal(await page.locator('#st-model-label').isVisible(), true);
+    await page.locator('#st-header-settings').click(); await page.locator('#st-reasoning-slider').focus(); await page.locator('#st-reasoning-slider').press('End');
     assert.equal(await page.locator('#st-reasoning-slider').getAttribute('aria-valuetext'), 'Maximum');
-    await page.locator('#st-model-popover').evaluate(async element => { await Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)); });
-    const reasoning = await page.locator('#st-model-popover').evaluate(element => { const rect = element.getBoundingClientRect(), composer = document.getElementById('st-composer').getBoundingClientRect(); return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, screen: innerWidth, viewport: innerHeight, composerTop: composer.top, blur: getComputedStyle(element).backdropFilter, stops: element.querySelectorAll('.st-reasoning-stops span').length, angle: document.getElementById('st-model-gauge').style.getPropertyValue('--st-gauge-angle') }; });
-    assert.ok(reasoning.left >= 0 && reasoning.right <= reasoning.screen && reasoning.top >= 0 && reasoning.bottom <= reasoning.viewport, 'The entire reasoning popover stays within the phone viewport.');
-    assert.ok(reasoning.bottom <= reasoning.composerTop && reasoning.composerTop - reasoning.bottom <= 14, 'The reasoning popover stays anchored just above the composer.');
-    assert.match(reasoning.blur, /blur/); assert.equal(reasoning.stops, 5); assert.equal(reasoning.angle, '120deg');
-    await shot('reasoning'); await page.locator('#st-reasoning-slider').press('Escape');
-    await page.locator('#st-model-popover').waitFor({ state: 'hidden' });
+    await page.locator('#st-reasoning-control').scrollIntoViewIfNeeded();
+    const reasoning = await page.locator('#st-reasoning-control').evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, screen: innerWidth, viewport: innerHeight,
+        stops: element.querySelectorAll('.st-reasoning-stops span').length,
+        angle: document.getElementById('st-model-gauge').style.getPropertyValue('--st-gauge-angle') };
+    });
+    assert.ok(reasoning.left >= 0 && reasoning.right <= reasoning.screen && reasoning.top >= 0 && reasoning.bottom <= reasoning.viewport, 'The reasoning controls fit in Settings.');
+    assert.equal(reasoning.stops, 5); assert.equal(reasoning.angle, '120deg');
+    await shot('reasoning'); await page.locator('#st-dialog-close').click();
+    await page.locator('#st-dialog').waitFor({ state: 'hidden' });
     await page.locator('#st-add-open').click(); await page.locator('#st-think-harder').click();
     await startVoice(page, host);
     const inlineVoice = await page.locator('#st-voice-session').evaluate(element => { const canvas=element.getBoundingClientRect(), orb=element.querySelector('.st-voice-orb').getBoundingClientRect(), composer=document.getElementById('st-composer').getBoundingClientRect(), timeline=document.getElementById('st-timeline'); return { visible: !element.hidden, modal: document.getElementById('st-dialog').open, inert: document.getElementById('st-app').inert, centerX:Math.abs(orb.x+orb.width/2-canvas.x-canvas.width/2), orbWidth:orb.width, orbBottom:orb.bottom, hostHeight:canvas.height, controls:element.querySelectorAll('button').length, composerTop:composer.top, composerBottom:composer.bottom, viewport: innerHeight, timelineVisible:getComputedStyle(timeline).display !== 'none', timelineHeight:timeline.getBoundingClientRect().height, background:getComputedStyle(document.getElementById('st-conversation')).backgroundColor, bodyBackground:getComputedStyle(document.body).backgroundColor, composerBackground:getComputedStyle(document.getElementById('st-composer')).backgroundColor, orbBorder: getComputedStyle(element.querySelector('.st-voice-orb')).borderWidth }; });
-    assert.equal(inlineVoice.visible, true); assert.equal(inlineVoice.modal, false); assert.equal(inlineVoice.inert, false); assert.ok(inlineVoice.centerX < 2, 'The bottom bubble stays horizontally centered.'); assert.ok(inlineVoice.orbWidth <= 68 && inlineVoice.hostHeight < 110); assert.ok(inlineVoice.orbBottom < inlineVoice.composerTop && inlineVoice.composerTop-inlineVoice.orbBottom < 35, 'The bubble stays immediately above typing, leaving chat visible.'); assert.equal(inlineVoice.timelineVisible, true); assert.ok(inlineVoice.timelineHeight > 250); assert.equal(inlineVoice.background,'rgb(0, 0, 0)'); assert.equal(inlineVoice.bodyBackground,'rgb(0, 0, 0)'); assert.notEqual(inlineVoice.composerBackground, inlineVoice.background); assert.equal(inlineVoice.controls,1); assert.ok(inlineVoice.composerBottom <= inlineVoice.viewport); assert.equal(inlineVoice.orbBorder, '0px');
+    assert.equal(inlineVoice.visible, true); assert.equal(inlineVoice.modal, false); assert.equal(inlineVoice.inert, false); assert.ok(inlineVoice.centerX < 2, 'The bottom bubble stays horizontally centered.'); assert.ok(inlineVoice.orbWidth <= 68 && inlineVoice.hostHeight < 110); assert.ok(inlineVoice.orbBottom < inlineVoice.composerTop && inlineVoice.composerTop-inlineVoice.orbBottom < 35, 'The bubble stays immediately above typing, leaving chat visible.'); assert.equal(inlineVoice.timelineVisible, true); assert.ok(inlineVoice.timelineHeight > 250); assert.equal(inlineVoice.background,'rgb(245, 246, 252)'); assert.equal(inlineVoice.bodyBackground,'rgb(245, 246, 252)'); assert.notEqual(inlineVoice.composerBackground, inlineVoice.background); assert.equal(inlineVoice.controls,1); assert.ok(inlineVoice.composerBottom <= inlineVoice.viewport); assert.equal(inlineVoice.orbBorder, '0px');
     await shot('voice');
     const scrollToHistory = async () => {
       await page.locator('#st-timeline').evaluate(element => { element.scrollTop = 0; });
@@ -319,7 +325,9 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
     assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), [type]);
     assert.ok(await auto.isVisible() && await auto.isEnabled());
     assert.ok(await auto.evaluate(el => el.getBoundingClientRect().height >= 44), 'Free Auto needs a phone-sized tap target.');
-    assert.equal(await page.locator('.st-local-open').textContent(), 'Mac models · ' + builds + ' builds');
+    assert.equal(await page.locator('.st-local-open').count(), 0);
+    assert.equal(await page.evaluate(kind => window.PureStudioLocalModels.filter(model =>
+      kind === 'All free' || (model.standard === true) === (kind === 'Standard')).length, type), builds);
     const ready = expected.filter(model => model.available).length;
     counts[type] = await page.locator('.st-free-summary [role=status]').textContent();
     assert.equal(counts[type], ready + ' of ' + expected.length + ' hosted routes selectable');
@@ -336,15 +344,29 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
     await checkPanel();
   }
 
-  async function openMac(builds) {
-    await button('Mac models · ' + builds + ' builds').click();
+  async function openSetting(name) {
+    await page.locator('#st-dialog-close').click();
+    await page.locator('#st-header-settings').click();
+    await button(name).click();
+  }
+
+  async function reopenFree(type) {
+    await page.locator('#st-dialog-close').click();
+    await page.locator('#st-model-open').click();
+    await filter.selectOption('free');
+    await button(type).click();
+  }
+
+  async function openMac() {
+    await openSetting('Local models');
     assert.equal(await page.locator('#st-dialog-title').textContent(), 'Mac models');
     assert.ok(await button('Pair Mac').isVisible());
     assert.equal(await button('Connect Ollama').count(), 0);
     await checkPanel();
   }
 
-  assert.equal(await auto.isVisible(), false, 'Only the Free category offers Free Auto.');
+  assert.equal(await auto.isVisible(), true, 'Free Auto is available from All and Free.');
+  assert.equal(await button('Connect CrowLLM').count(), 0);
   await filter.selectOption('free');
   assert.deepEqual(await types.locator('button').allTextContents(), ['All free', 'Standard', 'Modified']);
   await checkHosted('All free', hosted, 845);
@@ -362,14 +384,14 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   await button('Cancel').click();
   assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), ['Modified']);
   assert.deepEqual(changes(), [], 'Cancelling Free Auto must leave the current model alone.');
+  await openSetting('API keys');
   await button('Connect CrowLLM').click();
   assert.equal(await page.locator('#st-dialog input[type=password]').isVisible(), true);
   await shot('free-connect');
   await button('Cancel').click();
-  assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), ['Modified']);
-
-  await button('All free').click();
-  await openMac(845);
+  assert.equal(await page.locator('#st-dialog-title').textContent(), 'API keys');
+  await reopenFree('All free');
+  await openMac();
   const localSearch = page.getByLabel('Search local models');
   const qwenId = 'huihui_ai/qwen3.5-abliterated:4B';
   await localSearch.fill('qwen3.5-abliterated:4B');
@@ -384,18 +406,20 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   await shot('local-setup');
   await button('‹ Models').click();
   await button('‹ Back').click();
+  await reopenFree('All free');
   await checkHosted('All free', hosted, 845);
 
   await button('Standard').click();
   const standard = hosted.filter(model => model.standard);
   await checkHosted('Standard', standard, 30);
   await shot('free-standard');
-  await openMac(30);
-  await localSearch.fill('abliterated');
+  await openMac();
+  await localSearch.fill('standard abliterated');
   assert.equal(await page.locator('.st-local .st-model-option').count(), 0);
   await localSearch.fill('qwen3:4b-instruct');
   assert.ok(await page.getByText('qwen3:4b-instruct', { exact: true }).isVisible());
   await button('‹ Back').click();
+  await reopenFree('Standard');
   await checkHosted('Standard', standard, 30);
   assert.equal(await page.evaluate(() => window.__ollamaAttempts), 0);
 
@@ -426,7 +450,6 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   assert.equal(await page.locator('#st-model-label').textContent(), 'Free · GPT-OSS 120B');
 
   await page.locator('#st-model-open').click();
-  await page.locator('#st-model-picker-open').click();
   assert.equal(await option(groq).getAttribute('aria-pressed'), 'true');
   await filter.selectOption('free');
   await button('Standard').click();
@@ -446,7 +469,6 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   assert.deepEqual(changes(), [groq.id, 'free/auto/standard']);
   assert.equal(await page.locator('#st-model-label').textContent(), 'Free · Auto · Standard');
   await page.locator('#st-model-open').click();
-  await page.locator('#st-model-picker-open').click();
   assert.equal(await filter.inputValue(), 'free');
   assert.deepEqual(await types.locator('[aria-pressed=true]').allTextContents(), ['Standard']);
   assert.equal(await auto.getAttribute('aria-pressed'), 'true');
@@ -454,7 +476,7 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   await shot('free-auto-selected');
   await filter.selectOption('all');
   assert.equal(await types.isVisible(), false);
-  assert.equal(await auto.isVisible(), false);
+  assert.equal(await auto.isVisible(), true);
   await page.locator('[data-model="test/paid"]').click();
   await page.locator('#st-dialog').waitFor({ state: 'hidden' });
   assert.deepEqual(changes(), [groq.id, 'free/auto/standard', 'test/paid']);
@@ -481,7 +503,9 @@ async function startVoice(page, host) {
 
 async function browserScenario(page, host, cloud, shot, voice) {
   const prefix = voice ? 'voice-browser-' : 'browser-', calls = action => host.api.calls.filter(call => call.action === action);
-  await page.locator('#st-new-top').click(); await page.locator('[data-mode="work"]').click();
+  await page.locator('#st-history-open').click();
+  await page.locator('#st-new').click();
+  await page.waitForFunction(() => !document.getElementById('st-input').disabled);
   host.api.mode = 'hold'; cloud.enabled = true;
   const beforeRuns = host.api.runs.length, beforeSpeech = calls('voice_speech').length;
   const prompt = 'Check the supplier order in the browser and tell me when it will ship.';
@@ -526,7 +550,7 @@ async function browserScenario(page, host, cloud, shot, voice) {
     const keys = [...element.querySelectorAll('.st-browser-keys button')].map(button => { const box = button.getBoundingClientRect(), style = getComputedStyle(button), range = document.createRange(); range.selectNodeContents(button); return { label: button.textContent, width: box.width, height: box.height, textWidth: range.getBoundingClientRect().width, contentWidth: box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth), textTransform: style.textTransform }; });
     return { fields, keys };
   });
-  assert.ok(inputUsability.fields.every(field => field.contrast >= 4.5 && field.height >= 44), 'Private browser fields remain readable and tappable on the dark phone surface.');
+  assert.ok(inputUsability.fields.every(field => field.contrast >= 4.5 && field.height >= 44), 'Private browser fields remain readable and tappable on the light phone surface.');
   assert.ok(inputUsability.keys.every(key => key.width >= 44 && key.height >= 44 && key.textWidth <= key.contentWidth + 1 && key.textTransform === 'none'), 'Every browser key has a full touch target and an unclipped label.');
   await shot(prefix + 'private-input');
   await viewer.getByRole('button', { name: 'Type', exact: true }).click();
@@ -552,7 +576,9 @@ async function browserScenario(page, host, cloud, shot, voice) {
   return { voice, placement, viewer: bounds, inputUsability, privateInput: 'masked and absent from chat', resumedSameRun: true, voiceResumedListening: voice };
 }
 async function browserApprovalScenario(page, host, cloud, shot) {
-  await page.locator('#st-new-top').click(); await page.locator('[data-mode="work"]').click();
+  await page.locator('#st-history-open').click();
+  await page.locator('#st-new').click();
+  await page.waitForFunction(() => !document.getElementById('st-input').disabled);
   const speechBefore = host.api.calls.filter(call => call.action === 'voice_speech').length;
   await startVoice(page, host);
   await page.evaluate(() => { const capture = window.__voiceCaptures.at(-1); capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'Review the supplier confirmation before submitting it.' }, isFinal: true }] }); capture.onend(); });

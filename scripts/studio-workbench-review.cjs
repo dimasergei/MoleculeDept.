@@ -31,7 +31,8 @@ async function review(browser,width) {
     await page.goto(host.origin+'/admin-studio.html');
     await page.locator('#st-model-open').waitFor();
     await page.locator('#st-model-open').click();
-    await page.locator('#st-model-open').click();
+    assert.equal(await button('Infrastructure').count(),0);
+    await page.locator('#st-dialog-close').click();
     if(!await page.locator('#st-workspace-open').isVisible()&&!await page.locator('#st-rail-settings').isVisible())
       await page.locator('#st-history-open').click();
     await page.locator('#st-workspace-open:visible,#st-rail-settings:visible').first().click();
@@ -84,8 +85,7 @@ async function review(browser,width) {
     };
     f.dependencies.researchWait=async()=>f.pg.query("update pure_admin.studio_research_hosts set available_at=now()");
     await page.locator('#st-dialog-close').click();
-    await page.locator('#st-model-open').click();
-    await page.locator('#st-model-picker-open').click();
+    await page.locator('#st-header-settings').click();
     await button('Infrastructure').click();
     await dialog.locator('summary').filter({hasText:'Research sources'}).click();
     await button('Open research').click();
