@@ -124,7 +124,7 @@ async function createRun(letter) {
   const work = `select public.pure_admin_studio_step_begin(${params},'paid','model','test-paid','{}','read_only',0.10);`;
   const request = randomUUID();
   const voice = `select public.pure_admin_studio_service_begin(${actor},'voice','${request}',gen_random_uuid(),'gpt-realtime-2.1-mini',0.16,0.80);`;
-  return { actor, id, params, work, voice, request };
+  return { actor, id, params, work, voice, request, lease };
 }
 
 async function chatRace() {
@@ -230,6 +230,62 @@ async function workerRace(letter, cancelCommits) {
     'prevents publication' : 'rollback permits one verified publication and replay'));
 }
 
+// Run the real tick and completion RPCs concurrently. A worker result that
+// arrives while Work is walking its dependency graph must pass the expected
+// output check exactly once before a consumer can start.
+async function specialistRace(letter, finishFirst) {
+  const { actor, id, params, lease } = await createRun(letter);
+  const fingerprint='a'.repeat(64), args_hash='b'.repeat(64);
+  const health=JSON.stringify({ready:{offline:fingerprint}});
+  const route={profile:'offline',worker:'studio',engine:'sandbox',location:'local',operation:'python',
+    fingerprint,seconds:45,max_usd:0,policy_version:1};
+  const args={task:'python',text:'print(42)',local_only:true};
+  const compute={operation:'specialists',engine:'local',location:'local',max_usd:0,nodes:[
+    {id:'first',role:'data',args,route,after:[],read:[],expect:'42'},
+    {id:'second',role:'testing',args,route,after:['first'],read:[]}
+  ]};
+  const checkpoint={approved_steps:{'tool:0:0':args_hash},compute_plan:{step_key:'tool:0:0',route:compute}};
+  const request=JSON.stringify({args_hash,args:{steps:[]},compute});
+  const poll=token=>`select public.pure_admin_studio_compute_poll(${actor},'studio','${health}',${token});`;
+  const setup=await query(`${role}
+    ${poll('null')}
+    select public.pure_admin_studio_run_checkpoint(${params},'running','${JSON.stringify(checkpoint)}','[]','[]');
+    select public.pure_admin_studio_step_begin(${params},'tool:0:0','tool','delegate_work','${request}','idempotent',0)->'step';`);
+  const step=JSON.parse(setup.at(-1));
+  const tick=`select public.pure_admin_studio_specialist_tick(${actor},'${id}','${step.id}',
+    '${step.idempotency_key}','${lease.lease_token}',${lease.lease_epoch});`;
+  const jobs=JSON.parse((await query(role+tick))[0]);
+  assert.deepEqual(jobs.map(j=>j.state),['queued','pending']);
+  const job=JSON.parse((await query(role+poll("repeat('1',64)")))[0]);
+  assert.equal(job.id,jobs[0].job_id);
+  const claim=`${actor},'studio','${job.id}',repeat('1',64)`;
+  assert.deepEqual(await query(role+`select public.pure_admin_studio_compute_update(${claim},'start')->>'state';`),['running']);
+  const text=finishFirst?'42':'43';
+  const finish=`select public.pure_admin_studio_compute_update(${claim},'finish',
+    '{"state":"completed","basis":"free","cost_usd":0,"text":"${text}"}')->>'state';`;
+  const {a,b}=await race(finishFirst?finish:tick,finishFirst?tick:finish);
+  const right=checked(b);
+  assert.deepEqual(finishFirst?a:right,['completed']);
+  const output=JSON.parse((finishFirst?right:a)[0]);
+  const replay=JSON.parse((await query(role+tick))[0]);
+  assert.equal(replay[0].job_id,job.id);
+  if(finishFirst){
+    assert.deepEqual(output.map(j=>j.state),['completed','queued']);
+    assert.equal(output[0].output,'42');
+    assert.deepEqual(replay,output);
+  }else{
+    assert.deepEqual(output.map(j=>j.state),['running','pending']);
+    assert.deepEqual(replay.map(j=>j.state),['failed','skipped']);
+    assert.equal(replay[0].code,'CHECK_FAILED');
+    assert.equal(replay[1].code,'DEPENDENCY_FAILED');
+    assert.equal(replay[1].job_id,undefined);
+  }
+  assert.deepEqual(await query(role+`select count(*) from pure_admin.studio_compute_jobs where run_id='${id}';`),
+    [finishFirst?'2':'1']);
+  console.log(finishFirst?'Specialist finish then tick · one verified handoff, replay reuses the same job':
+    'Specialist tick then finish · late mismatch blocks the dependent job');
+}
+
 async function modelRace() {
   const { actor, id, params } = await createRun('f');
   const { digest } = require('../lib/studio-compute/profiles');
@@ -297,6 +353,8 @@ async function main() {
     await chatRace();
     await workerRace('d', true);
     await workerRace('1', false);
+    await specialistRace('2', true);
+    await specialistRace('3', false);
     await modelRace();
   } finally {
     await docker('stop', '-t', '4', container);
