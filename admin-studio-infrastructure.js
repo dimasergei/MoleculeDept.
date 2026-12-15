@@ -107,7 +107,8 @@
         const p=rows.find(item=>'profile/'+item.id===select.value);
         const management=p&&['model-install','model-remove','capability-test'].includes(p.task);
         title.hidden=!!management;input.disabled=!!management;
-        const hint=p?.workflow==='solid-v1'?'Describe a box, sphere, cylinder, bottle, torus or vase. For dimensions use {"shape":"vase","height_mm":180,"width_mm":95,"color":"teal"}.':
+        const hint=p?.task==='browser-automation'?'Attach one saved, non-sensitive HTML page up to 1 MiB. Try “Extract the table” or {"steps":[{"op":"count","target":"h2"}]}. Offline only. Styles, page scripts and saved fields are removed.':
+          p?.workflow==='solid-v1'?'Describe a box, sphere, cylinder, bottle, torus or vase. For dimensions use {"shape":"vase","height_mm":180,"width_mm":95,"color":"teal"}.':
           p?.workflow==='relief-v1'?'Attach an image up to 12 MiB. Bright pixels rise above a solid base. Enter "3D relief" or {"shape":"relief","height_mm":12,"invert":true}.':
           p?.workflow==='english-ocr-v1'?'Attach a PNG, JPEG or WebP up to 12 MiB. Review the extracted English text against the original.':
           p?.workflow==='pdf-extract-v1'?'Attach a PDF up to 12 MiB and 24 pages. Work extracts embedded text and uses English OCR on scanned pages.':
