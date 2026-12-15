@@ -10,7 +10,9 @@ const {active,authorized}=require('../lib/studio-compute/voice');
 const {configure}=require('../scripts/studio-worker.cjs');
 const {synthesize}=require('../scripts/studio-worker/voice/disclosure.cjs');
 const {mounts}=require('../scripts/studio-worker/voice/mounts.cjs');
-const {fixture,server}=require('./helpers/studio-worker.cjs');
+const {inspect,read}=require('../scripts/studio-worker/voice/reference.cjs');
+const {assemble}=require('../scripts/studio-worker/cpu.cjs');
+const {fixture,server,storage_origin}=require('./helpers/studio-worker.cjs');
 const {STUDIO_VOICE_IMAGE:image,STUDIO_VOICE_MODELS:directory,STUDIO_MEDIA_IMAGE:media}=process.env;
 const text='Welcome to our studio. The test is complete.';
 const sample='Welcome to our studio. We are testing an artificial voice. Today we will create a short audio recording.';
@@ -20,6 +22,51 @@ function config(reference_sha256=hash('test')) {
       license_reviewed:true,authorization:{scope:'synthetic',id:randomUUID(),reviewed:true,reference_sha256,
         expires_at:new Date(Date.now()+3600000).toISOString()}}}};
 }
+function review(reference_sha256){
+  const base=config(reference_sha256);
+  const {workflow,...binding}=base.bindings['studio-voice'];
+  return {worker:'voice',server,storage_origin,voice:{id:'studio-voice',seconds:180,...binding}};
+}
+function tone(samples=24000){
+  const data=Buffer.alloc(44+samples*2);
+  data.write('RIFF');data.writeUInt32LE(data.length-8,4);data.write('WAVEfmt ',8);
+  data.writeUInt32LE(16,16);data.writeUInt16LE(1,20);data.writeUInt16LE(1,22);
+  data.writeUInt32LE(8000,24);data.writeUInt32LE(16000,28);data.writeUInt16LE(2,32);
+  data.writeUInt16LE(16,34);data.write('data',36);data.writeUInt32LE(samples*2,40);
+  for(let n=0;n<samples;n++)data.writeInt16LE(Math.round(4000*Math.sin(2*Math.PI*330*n/8000)),44+2*n);
+  return data;
+}
+test('offline reference inspection is bounded and reports a digest without enrolling the speaker',async()=>{
+  const data=tone();
+  const receipt=await read([data.subarray(0,313),data.subarray(313)]);
+  assert.deepEqual(receipt,{reference_sha256:hash(data),sample_rate:8000,samples:24000,bytes:data.length});
+  const cli=require('node:child_process').spawnSync(process.execPath,[
+    require.resolve('../scripts/studio-worker/voice/reference.cjs'),'--inspect-stdin'],{input:data,encoding:'utf8'});
+  assert.equal(cli.status,0);assert.deepEqual(JSON.parse(cli.stdout),receipt);
+  await assert.rejects(read([Buffer.alloc(900000),Buffer.alloc(100001)]));
+  const duplicate=Buffer.concat([data,data.subarray(36)]);
+  duplicate.writeUInt32LE(duplicate.length-8,4);
+  const repeated=Buffer.concat([data.subarray(0,36),data.subarray(12)]);
+  repeated.writeUInt32LE(repeated.length-8,4);
+  for(const invalid of [null,tone(23999),tone(80001),tone().fill(0,44),tone().fill(1,44),duplicate,repeated,
+    tone().fill(0xD2,0,1),tone().fill(2,22,23),data.subarray(1)])assert.throws(()=>inspect(invalid));
+});
+test('a dedicated CPU worker compiles a private voice grant only with active review and separate licenses',()=>{
+  const data=tone(),r=review(hash(data)),v=r.voice,a=v.authorization;
+  const setup=assemble(r,[],true);
+  const projection=configure(setup).profiles[0];
+  assert.ok(authorized(profile(projection),{mime:'audio/wav',bytes:data.length,sha256:hash(data)}));
+  for(const value of [a.id,a.reference_sha256,v.image,v.directory])assert.ok(!JSON.stringify(projection).includes(value));
+  assert.throws(()=>assemble(r,[],false));
+  for(const patch of [{parallel:2},{storage_origin:undefined},{model_directory:v.directory}])
+    assert.throws(()=>assemble({...r,...patch},[],true));
+  for(const patch of [{license_reviewed:false},{image:'latest'},{directory:'/run/secrets'},{seconds:15},{id:'bad id'},
+    {reference:'unsafe.wav'},...[{speaker:'private'},{id:'x'},{scope:'unknown'},{reviewed:false},{reference_sha256:'x'},
+      {expires_at:new Date(Date.now()+60000).toISOString()}].map(fields=>({authorization:{...a,...fields}}))])
+    assert.throws(()=>assemble({...r,voice:{...v,...patch}},[],true));
+  a.reviewed=false;
+  assert.ok(setup.bindings['studio-voice'].authorization.reviewed);
+});
 test('voice enrollment is local only, expires before the runtime window and never projects raw identities',async()=>{
   const info=config(),b=info.bindings['studio-voice'];
   const projected=configure(info).profiles[0],p=profile(projected);
@@ -85,7 +132,7 @@ test('Work requires a current authorized file, direct selection and explicit app
 if(image||directory)test('Work verifies the pinned offline Chatterbox model, a synthetic authorized voice and the spoken disclosure',async t=>{
   assert.ok(image&&directory&&media);
   const data=await synthesize(media,sample);
-  const f=await fixture(t,config(hash(data)));
+  const f=await fixture(t,assemble(review(inspect(data).reference_sha256),[],true));
   const file=await f.attachment('synthetic.wav','audio/wav',data);
   const task=await f.start(text,{file});
   assert.equal((await task.confirm()).code,400);

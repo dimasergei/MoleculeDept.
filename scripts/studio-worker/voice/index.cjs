@@ -26,6 +26,8 @@ const voice={
     if(!authorized(p,route.input)||!route.requires_voice_consent||args.profile!==p.id||
       args.file_id!==route.input.id||binding.authorization.reference_sha256!==route.input.sha256||
       !script(args.text))throw Object.assign(Error('Check authorization.'),{workerCode:'VOICE_AUTHORIZATION_REQUIRED'});
+    const {reference_sha256}=require('./reference.cjs').inspect(ctx.input);
+    if(reference_sha256!==binding.authorization.reference_sha256)throw Error('Check the authorized reference.');
     await ctx.report({stage:'loading'});
     const response=await exchange(binding,packet(ctx),signal,p.seconds);
     await ctx.report({stage:'checking'});

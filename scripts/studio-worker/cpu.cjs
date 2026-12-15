@@ -76,7 +76,7 @@ function sandbox(tasks){
   return {profiles:tasks.map(task=>({id:task,task,engine:'sandbox',location:'local',version:'v1',max_usd:0,seconds:30})),bindings:{}};
 }
 function assemble(review,fragments=[],approved=false){
-  keys(review,['worker','server','storage_origin','parallel','model_directory','images','speech','sandbox','packages','model_library']);
+  keys(review,['worker','server','storage_origin','parallel','model_directory','images','speech','sandbox','packages','model_library','voice']);
   const {worker,server,storage_origin,model_directory,parallel=1,images={},sandbox:tasks=[]}=review;
   check(approved===true&&typeof worker==='string'&&ID.test(worker)&&Number.isSafeInteger(parallel)&&parallel>=1&&parallel<=16);
   check(model_directory===undefined||validPath(model_directory));
@@ -128,12 +128,29 @@ function assemble(review,fragments=[],approved=false){
     append(packs[name](image,review.speech));
   }
   append(sandbox(tasks));
+  if(review.voice!==undefined) {
+    // Identity evidence remains offline. Only a reviewed record, exact file
+    // digest and expiry are bound, independently of model license approval.
+    const v=review.voice;
+    keys(v,['id','seconds','image','directory','license_reviewed','authorization']);
+    keys(v.authorization,['scope','id','reviewed','reference_sha256','expires_at']);
+    check(storage_origin&&parallel===1&&v.license_reviewed===true&&v.directory!==model_directory&&
+      typeof v.id==='string'&&ID.test(v.id)&&Number.isSafeInteger(v.seconds));
+    const {identity}=require('../../lib/studio-compute/voice');
+    append({profiles:[{id:v.id,seconds:v.seconds,task:'voice-cloning',engine:'voice',location:'local',max_usd:0}],
+      bindings:{[v.id]:{image:v.image,directory:v.directory,workflow:identity.workflow,license_reviewed:true,
+        authorization:structuredClone(v.authorization)}}});
+  }
   if(review.packages!==undefined){
     check(model_directory&&parallel===1);
     append(extensions(review.packages));
   }
   for(const fragment of fragments)append(fragment,true);
   const config=configure(result);
+  if(review.voice!==undefined){
+    const projected=config.profiles.find(p=>p.engine==='voice');
+    check(require('../../lib/studio-compute/voice').active(profile(projected)));
+  }
   const sets=new Set(config.profiles.filter(p=>p.engine==='cache').map(p=>profile(p).weights.id));
   const mounted=new Set(config.profiles.map(p=>bindings[p.id]?.volume_set).filter(Boolean));
   // Do not accidentally advertise cache operations for unrelated files.
