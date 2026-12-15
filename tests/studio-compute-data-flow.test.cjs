@@ -1,50 +1,15 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {fixture,ownerSession,server}=require('./helpers/studio-worker.cjs');
-const {assemble}=require('../scripts/studio-worker/cpu.cjs');
+const {fixture,ownerSession}=require('./helpers/studio-worker.cjs');
+const {setup,container,table,training,htmlQuery,model,version}=require('./helpers/studio-data-flow.cjs');
 const {draft}=require('../lib/studio-compute/sequence');
 const {run}=require('../lib/studio-compute/rows');
 const {hash}=require('../lib/studio-compute/protocol');
 const {source,accepts}=require('../lib/studio-compute/data-flow');
-const model='studio-tabular',version='torch-2.15.0-cpu';
 const csv='text/csv',json='application/json';
-const table=Buffer.from('Size,Price\n'+Array.from({length:50},(_,i)=>[i,i*2+3].join(',')).join('\n')+'\n');
-const training='Filter where Size > 0 as CSV, then train a linear regression model, then predict for [[2],[18]].';
-const htmlQuery='Extract this table, then group by Region and sum Sales as CSV.';
 const fit=process.env.STUDIO_PIPELINE_TRAIN==='1';
 const web=process.env.STUDIO_PIPELINE_HTML==='1';
-const placeholder='sha256:'+'c'.repeat(64);
-function setup(real,worker){
-  const key=worker==='tabular'?'STUDIO_TABULAR_IMAGE':'STUDIO_BROWSER_IMAGE';
-  if(real)assert.ok(process.env[key]&&process.env.STUDIO_ROWS_IMAGE);
-  return assemble({worker:'analysis',server,images:{[worker]:real?process.env[key]:placeholder,rows:real?process.env.STUDIO_ROWS_IMAGE:placeholder}},[],true);
-}
-function typed(context,content){
-  const data=Buffer.from(JSON.stringify(content));
-  return {state:'completed',text:'Synthetic fixture result.',artifact:{mime:json,data}};
-}
-const container={probe:async()=>true,async run(ctx){
-  const {route,input,args}=ctx;
-  if(route.model==='studio-rows'){
-    const {data,mime,text}=run(input,route.input.mime,args.text);
-    return {state:'completed',text,artifact:{data,mime}};
-  }
-  if(route.model==='studio-browser')return typed(ctx,{schema:1,engine:'158.0.1.0',source_sha256:hash(input),results:[
-    {op:'table',target:'table',observed:[['Region','Sales'],['East','2'],['North','5'],['East','3']]}]});
-  assert.equal(route.model,model);
-  const base={schema:1,features:['Size'],source_sha256:hash(input),devices:0,workflow:route.workflow,version};
-  if(route.workflow==='ridge-v1'){
-    assert.equal(route.requires_training_rights,true);
-    assert.ok(input.toString().startsWith('Size,Price\r\n1,5\r\n'));
-    return typed(ctx,{...base,kind:'linear-model',rows:49,target:'Price',coefficients:[2],bias:3,center:[0],scale:[1],
-      evaluation:{training_rows:40,test_rows:9,rmse:0,mae:0}});
-  }
-  assert.equal(route.workflow,'predict-v1');
-  assert.equal(JSON.parse(input).kind,'linear-model');
-  assert.deepEqual(JSON.parse(args.text),{rows:[[2],[18]]});
-  return typed(ctx,{...base,kind:'predictions',unit:'value',rows:2,predictions:[7,39]});
-}};
 async function ordered(t,f,file,text,profiles,rights=false){
   await f.worker.poll({claim:false});
   const owner=await ownerSession(f);
@@ -164,4 +129,35 @@ test('the database rejects a training graph without evidence of a matching right
   assert.notEqual(state.run.status,'completed');
   assert.equal((await f.store.computeOverview()).jobs.length,0);
   assert.equal(await f.worker.poll(),null);
+});
+
+test('the numeric trainer only offers a supported algorithm and prediction syntax names the same input at review and dispatch',()=>{
+  const tables=require('../lib/studio-compute/tables');
+  const advice=require('../lib/studio-compute/advice');
+  const direct=require('../lib/studio-compute/direct');
+  const {classify}=require('../lib/studio-compute/registry');
+  for(const [text,expected] of [
+    ['Please fit a ridge regression model on the attached CSV.','ridge-v1'],
+    ['Train regression','ridge-v1'],['Train a linear model','ridge-v1'],
+    ['Train a logistic regression','logistic-v1'],['Train a binary classifier','logistic-v1'],
+    ['Fit a binary logistic model using this file','logistic-v1']]){
+    assert.equal(tables.training(text),expected,text);
+    assert.equal(classify(text,{mime:csv}),'training');
+    for(const workflow of ['ridge-v1','logistic-v1'])assert.equal(tables.fits({task:'training',model:{id:model},workflow},text),workflow===expected);
+  }
+  for(const text of ['Train a random forest classifier','Train a neural regression model','Train a polynomial regression',
+    'Train a model','Train a classifier with labels in column two','Train a binary classifier and publish it','Fine-tune a network']){
+    assert.equal(tables.training(text),undefined,text);
+    assert.equal(tables.fits({task:'training',model:{id:model},workflow:'ridge-v1'},text),false);
+    if(text.startsWith('Train'))assert.equal(draft(text+' then predict [[5]]',csv).issue,'unsupported_handoff',text);
+  }
+  const words='Predict for [[2],[18]].';
+  const request=direct.request({id:'id',mode:'work',routing:{model_id:'studio-compute/local',mode:'fixed_free',allow_paid:false,budget_usd:0},
+    text:words,attachment_ids:[require('node:crypto').randomUUID()]},{},json,{profiles:[{id:'predict-v1',task:'batch-inference',model:{id:model}}]});
+  const args=JSON.parse(request.function.arguments);
+  assert.equal(args.task,'batch-inference');
+  assert.deepEqual(JSON.parse(args.text),{rows:[[2],[18]]});
+  assert.equal(advice.options({text:words,mime:json}).text,args.text);
+  for(const value of ['Predict [[2],[3,4]]','Predict [[]]','Predict [[true]]','Predict [[1]] and publish'])
+    assert.equal(tables.prediction(value),undefined);
 });
