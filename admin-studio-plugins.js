@@ -235,6 +235,7 @@
     if (key) byEndpoint.set(key, byEndpoint.has(key) ? null : plugin.id);
   }
   function matchConnection(account) {
+    if (account.transport === 'openapi') return null;
     if (account.provider_id) return catalog.find(plugin => plugin.native_provider === account.provider_id || plugin.id === account.provider_id)?.id;
     const key = endpointKey(account.endpoint);
     const named = catalog.find(plugin => normalizeName(plugin.name) === normalizeName(account.name));
@@ -244,11 +245,12 @@
 
   // Adding is a private workspace preference. Only explicit form submission in
   // the separate setup step can create a connection or start authorization.
-  function mount({root, node, button, edit, selected, change, resetScroll, connectedAccounts, renderAccount, focusAccount, guideLink}) {
+  function mount({root, node, button, edit, selected, change, resetScroll, connectedAccounts, renderAccount, focusAccount, guideLink, importApi}) {
     const actions = node('div','st-resource-actions st-plugin-actions');
     const browse = button('Browse plugins','st-button st-primary', () => show(true));
     const custom = button('Add MCP connection','st-text-button', () => edit());
     actions.append(browse, custom);
+    if (importApi) actions.append(button('Import OpenAPI','st-text-button',importApi));
     const saved = node('div','st-plugin-saved'), directory = node('div','st-plugin-directory');
     const filters = node('div','st-plugin-filters'), search = node('input'), category = node('select'), status = node('select');
     search.type = 'search'; search.placeholder = 'Search ' + catalog.length + ' plugins'; search.setAttribute('aria-label','Search plugins');

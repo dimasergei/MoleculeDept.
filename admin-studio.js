@@ -2164,6 +2164,13 @@
         review.append(node('strong', null, run.approval.review?.label || 'Continue this website action?'));
         let host = ''; try { host = new URL(run.approval.review?.url || '').hostname; } catch {}
         if (host) review.append(node('p', 'st-muted', host));
+      } else if (run.approval.kind === 'openapi' && run.approval.review) {
+        const op = run.approval.review;
+        approveLabel='Allow one GET';
+        review.append(node('strong', null, 'Read from ' + op.name + '?'),
+          node('p', 'st-muted', 'Studio will send these values to this service and share the selected fields with the current model.'),
+          node('pre', 'st-setup-code', 'GET ' + op.base + op.path + '\n' + JSON.stringify(run.approval.args.arguments,null,2)),
+          node('p','st-muted', (op.auth==='none'?'Public request':'Uses saved account access') + ' · Returns ' + op.fields.join(', ')));
       } else if (run.approval.name === 'knowledge_search') {
         review.append(node('strong', null, 'Review private search'),
           node('p', 'st-muted', 'Work will send matching excerpts from this conversation, the current project and shared knowledge to the selected model.'),

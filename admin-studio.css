@@ -1253,3 +1253,8 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
 .st-specialist-prompt summary { cursor:pointer; }
 .st-specialist-prompt strong { display:block; margin-top:12px; font-size:14px; }
 .st-specialist-prompt :is(p,pre) { font-size:14px; white-space:pre-wrap; overflow-wrap:anywhere; margin-block:4px; }
+
+.st-openapi, .st-openapi > div, .st-openapi .st-field { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.st-openapi .st-setup-code { white-space:pre-wrap; overflow-wrap:anywhere; }
+.st-openapi .st-task-connections { min-width:0; margin-block:14px; }
+.st-openapi .st-field :is(select,input,textarea) { max-width:100%; min-width:0; width:100%; }

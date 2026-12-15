@@ -160,7 +160,7 @@
         pendingAction = true; body.setAttribute('aria-busy', 'true');
         const controls = [...body.querySelectorAll('button, input, select, textarea')].map(input => [input, input.disabled]);
         for (const [input] of controls) input.disabled = true;
-        say(action.endsWith('_test') ? 'Checking connection…' : action === 'connection_tools' ? 'Looking up tools…' : action.endsWith('_authorize') ? 'Preparing authorization…' : action.endsWith('_delete') ? 'Removing…' : 'Saving…');
+        say(action === 'openapi_discover' ? 'Checking the specification…' : action.endsWith('_test') ? 'Checking connection…' : action === 'connection_tools' ? 'Looking up tools…' : action.endsWith('_authorize') ? 'Preparing authorization…' : action.endsWith('_delete') ? 'Removing…' : 'Saving…');
         try { const result = await request(action, payload); if (!result) return null; say(success || 'Saved.'); return result; }
         catch (error) { say(error.message, true); return null; }
         finally { pendingAction = false; if (alive()) { body.removeAttribute('aria-busy'); for (const [input, disabled] of controls) if (input.isConnected) input.disabled = disabled; } }
@@ -400,7 +400,10 @@
           };
         }
         const selected = () => Array.isArray(settings.value?.plugin_ids) ? settings.value.plugin_ids : [];
+        const imported=modules.openapi?.({node,button,body,field,select,toggle,formActions,perform,say,resetScroll,
+          back:()=>open('connections',trigger),confirm});
         refreshPlugins = modules.plugins.mount({
+          importApi:imported?.discover,
           root: body, node, button, edit, selected, resetScroll, guideLink:external,
           connectedAccounts: () => accountsLoaded ? connections : null,
           renderAccount: item => connectionCard(item).row,
@@ -447,10 +450,12 @@
           }
         }
         function connectionCard(item) {
-          const row = connectionResource(item.name,item.error || item.endpoint,item.provider_id || modules.apps?.identify(item.endpoint));
+          const row = connectionResource(item.name,item.error || item.endpoint,item.openapi ? null : item.provider_id || modules.apps?.identify(item.endpoint));
           row.row.dataset.connectionId = item.id;
           const count = Number.isSafeInteger(item.tool_count) ? ` · ${item.tool_count} ${item.tool_count === 1 ? 'tool' : 'tools'}` : '';
-          const status = item.state === 'connected' ? `Connected${count}` : item.state === 'needs_authorization' ? 'Needs authorization' : 'Connection error';
+          const status = item.openapi ? 'OpenAPI · '+(item.openapi.enabled?'Tested and enabled':item.openapi.tested?'Tested · disabled':
+            item.state==='error'?'Needs review':item.last_successful_check_at?'Test expired':'Authorized · untested') :
+            item.state === 'connected' ? `Connected${count}` : item.state === 'needs_authorization' ? 'Needs authorization' : 'Connection error';
           const access = item.authorization_pending ? 'Changes awaiting authorization' : item.allow_writes ? item.confirm_writes ? 'Changes require approval' : 'Changes enabled' : 'Read access';
           row.copy.append(node('span','st-state-tag',status),node('span','st-state-tag',access));
           const checked = item.last_successful_check_at || item.checked_at;
@@ -472,6 +477,7 @@
               syncNativeServices(); preferences({ enabled_connection_ids:[...enabled] });
             };
           }
+          if (item.openapi) return imported?.controls(item,row)||row;
           const rest = item.transport === 'rest' || modules.plugins.catalog.some(plugin => plugin.native_provider && plugin.native_provider === item.provider_id);
           const gmailUpgrade = /^https:\/\/gmailmcp\.googleapis\.com\/mcp\/v1self\/?$/.test(item.endpoint || '');
           if (!rest && (!item.allow_writes || gmailUpgrade) && !item.authorization_pending) {
