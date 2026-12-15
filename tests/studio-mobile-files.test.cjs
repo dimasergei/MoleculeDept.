@@ -118,3 +118,85 @@ test('native pickers receive the exact source, attach uploaded bytes, and ignore
   let release; h.window.PureNativeFiles.pick = () => new Promise(resolve => { release = resolve; }); h.module.pick('camera'); h.module.clearSelection(); release([{ name: 'stale.jpg', mime: 'image/jpeg', base64: 'anBlZw==' }]); await settle();
   assert.equal(h.calls.length, previous); assert.equal(h.module.selected().length, 0);
 });
+
+const productionName='studio-2bf75196-4f1a-43de-a387-39ee7e1505d0.wav';
+const audioResult={...artifact,name:productionName,run_id:'run-1',size:12,
+  mime:'audio/wav',extraction:{status:'unsupported'}};
+test('reusable private attachments stay separate from document extraction and arbitrary model files',async t=>{
+  const h=harness(t);
+  for(const [mime,kind,allowed] of [
+    ['audio/wav','upload',true],['audio/webm','upload',true],['audio/mpeg','artifact',true],
+    ['audio/flac','upload',true],['video/mp4','artifact',true],['application/pdf','upload',true],
+    ['application/x-safetensors','artifact',true],['application/x-safetensors','upload',false],
+    ['video/quicktime','upload',false],['application/octet-stream','upload',false]
+  ]){
+    h.files=[{...audioResult,kind,mime}];
+    h.module.open();await settle();
+    const attach=h.buttons().find(b=>b.textContent==='Attach');
+    assert.equal(attach.disabled,!allowed,mime+' '+kind);
+    attach.click();
+    assert.equal(h.module.requiresWorker(),allowed);
+    assert.equal(h.module.selected().length,allowed?1:0);
+    if(allowed){
+      assert.equal(h.module.busy(),false);
+      assert.match(h.context.attachments.textContent,/Ready for workers/);
+      h.files[0].status='failed';
+      await h.module.load();
+      assert.equal(h.module.selected().length,0);
+      assert.equal(h.module.busy(),true);
+    }
+    h.context.closeDialog();h.module.clearSelection();
+  }
+});
+test('worker private playback checks the digest, MIME and bytes, closes the player and keeps the signed URL out of the DOM',async t=>{
+  const h=harness(t),{createHash,webcrypto}=require('node:crypto');
+  Object.defineProperty(h.window.crypto,'subtle',{value:webcrypto.subtle});
+  const closed=[];
+  h.window.HTMLMediaElement.prototype.pause=function(){closed.push('pause');};
+  h.window.HTMLMediaElement.prototype.load=function(){assert(!this.hasAttribute('src'));closed.push('load');};
+  h.files=[{...audioResult}];
+  const data=Buffer.from('RIFF\0\0\0\0WAVE','latin1');
+  const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+  let sha256=digest(data),body=data,mime=audioResult.mime;
+  const api=h.api;
+  h.api=async(action,args)=>({...await api(action,args),...(action==='file_download'?{sha256}:{})});
+  h.fetch=async()=>new Response(body,{headers:{'Content-Type':mime}});
+  await h.module.load();
+  const card=()=>h.context.artifacts.querySelector('.st-worker-artifact');
+  assert.equal(card().querySelector('strong').textContent,'Audio · WAV');
+  assert.equal(card().querySelector('strong').title,productionName);
+  card().querySelector('[aria-pressed]').click();
+  assert.equal(h.module.selected()[0].id,audioResult.id);
+  assert.equal(card().querySelector('[aria-pressed]').getAttribute('aria-pressed'),'true');
+  card().querySelector('[aria-pressed]').click();
+  assert.equal(h.module.requiresWorker(),false);
+  const preview=async()=>{
+    [...card().querySelectorAll('button')].find(b=>b.textContent==='Preview').click();
+    for(let i=0;i<50 && /Loading preview/.test(h.document.body.textContent);i++)await settle();
+    assert.doesNotMatch(h.document.body.innerHTML,/token=fixture/);
+    assert.equal(h.fetches.at(-1).args.credentials,'omit');
+    assert.equal(h.fetches.at(-1).args.referrerPolicy,'no-referrer');
+    assert.equal(h.fetches.at(-1).args.redirect,'error');
+    return h.document.querySelector('audio');
+  };
+  const player=await preview();
+  assert(player.controls&&!player.autoplay&&player.disableRemotePlayback);
+  assert.equal(player.src,'blob:fixture/1');
+  h.context.closeDialog();
+  assert.deepEqual(closed,['pause','load']);
+  assert.deepEqual(h.revoked,['blob:fixture/1']);
+  assert(!player.isConnected);
+  for(const [bytes,checksum,type,expected] of [
+    [data,undefined,'audio/wav',/could not verify/],
+    [data,digest('changed'),'audio/wav',/checksum changed/],
+    [Buffer.alloc(12),digest(Buffer.alloc(12)),'audio/wav',/media format/],
+    [Buffer.alloc(13),digest(data),'audio/wav',/size changed/],
+    [data,digest(data),'text/html',/safely previewed/]
+  ]){
+    body=bytes;sha256=checksum;mime=type;
+    assert.equal(await preview(),null);
+    assert.match(h.document.body.textContent,expected);
+    assert.equal(h.blobs.length,1);
+    h.context.closeDialog();
+  }
+});

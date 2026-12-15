@@ -1258,3 +1258,27 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
 .st-openapi .st-setup-code { white-space:pre-wrap; overflow-wrap:anywhere; }
 .st-openapi .st-task-connections { min-width:0; margin-block:14px; }
 .st-openapi .st-field :is(select,input,textarea) { max-width:100%; min-width:0; width:100%; }
+
+.st-body .st-media-preview {
+  display:block;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  max-height:60vh;
+  max-height:60dvh;
+  margin-block:8px 12px;
+  border-radius:12px;
+}
+.st-body video.st-media-preview { background:#000; object-fit:contain; }
+
+@media (max-width: 620px), (pointer: coarse) {
+  .st-body .st-worker-artifact { grid-template-columns:30px minmax(0,1fr) 44px; }
+  .st-body .st-worker-artifact::before, .st-body .st-worker-artifact .st-artifact-dismiss { grid-row:1; }
+  .st-body .st-worker-artifact>.st-resource-actions { grid-column:1 / -1; gap:4px; }
+  .st-body .st-worker-artifact .st-resource-actions .st-text-button {
+    flex:1 0 auto;
+    min-height:44px;
+    padding-inline:6px;
+  }
+}
+.st-body .st-worker-artifact [aria-pressed="true"] { background:var(--st-soft); }

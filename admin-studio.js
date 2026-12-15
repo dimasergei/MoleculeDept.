@@ -512,10 +512,10 @@
       for (const item of $('add-menu').querySelectorAll('[data-st-files],[data-st-workspace]')) item.hidden = !attach;
       $('stop').disabled = false;
       $('workspace-open').hidden = false; $('workspace-links').hidden = !enhanced();
-      $('input-help').textContent = '';
+      $('input-help').textContent = files?.requiresWorker?.() ? 'Choose a worker in Work to use this file.' : '';
       historyControls(busy);
       localSession?.refresh();
-      if (files?.busy()) $('send').disabled = true;
+      if (files?.busy() || files?.requiresWorker?.()) $('send').disabled = true;
       if (!localSession || state.busy || state.loading) { $('input').readOnly = true; $('send').disabled = true; }
       const talking = voiceState.conversation === true, responding = !$('stop').hidden;
       const showVoice = talking || (!busy && !$('input').value.trim() && !!voice?.openConversation);
@@ -1112,6 +1112,7 @@
       localSession = window.PureStudioLocalChat.open({ container: localPanel, model: record, api, service,
         phone: options.phone === true, identity: state.identity, threadId,
         workOptions: () => state.mode === 'work' ? {
+          blocked: files?.requiresWorker?.() ? 'Choose a worker in Work to use this file.' : '',
           files: files?.selected() || [], plugins: !!workspace?.enabledConnections?.().length,
           onHandoff: () => { if (current()) return cloudBrowser?.open(); },
           onSessionClosed: () => { if (current()) cloudBrowser?.reset(); },
@@ -1437,6 +1438,7 @@
       if(state.mode!=='work')return 'Switch to Work to use workers or choose a chat model.';
       return files?.selected().length>1?'Use at most one attachment per worker task.':'';
     }
+    if (files?.requiresWorker?.()) return 'Choose a worker in Work to use this file, or remove it to send to this model.';
     if (!enhanced()) return isFreeCatalogId(state.thread.model) ? 'Open Studio and choose an available model.' : '';
     const id = state.routing.model_id;
     if (isFreeCatalogId(id)) {
@@ -2465,6 +2467,7 @@
   async function send(retryText, options = {}) {
     if (localSelection) {
       if (!allowed() || !localSession || state.busy || state.loading || localBusy || files?.busy()) return false;
+      if (files?.requiresWorker?.()) { notice('Choose a worker in Work to use this file.', true); return false; }
       if (files?.selected().length && (state.mode !== 'work' || localSession.snapshot().temporary)) {
         notice('Use a saved local Work chat for attachments, or remove the files.', true); return false;
       }
@@ -2474,6 +2477,9 @@
       const answer = await session.submit();
       if (answer && localSession === session && !voice?.isOpen()) voice?.completed(answer);
       return Boolean(answer);
+    }
+    if (files?.requiresWorker?.() && !workerSelected() && !workerId(options.compute?.model_id)) {
+      notice('Choose a worker in Work to use this file.', true); return false;
     }
     const liveRun=steerable(), text=$('input').value.trim(), retry = unresolvedSteering(text);
     if((liveRun||retry)&&text&&typeof retryText!=='string'){

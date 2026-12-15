@@ -23,6 +23,7 @@
     }
     const safeName = value => String(value || 'download').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 180) || 'download';
     function fileUrl(value) {
+      if (typeof value !== 'string' || !value.trim()) throw new Error('The file link is invalid.');
       const url = new URL(value, location.origin);
       if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || (location.protocol === 'https:' && url.protocol !== 'https:')) throw new Error('The file link is invalid.');
       return url;
@@ -41,6 +42,42 @@
       if (blob.size > fileLimit) throw new Error('This file exceeds the 20 MB download limit.');
       return blob;
     }
+    const workerOutput = file => file.kind === 'artifact' && !!file.run_id &&
+      /^studio-[0-9a-f-]{36}\.[a-z0-9]+$/i.test(file.name);
+    function fileTitle(file) {
+      if (!workerOutput(file)) return file.name;
+      const format = file.name.split('.').pop().toUpperCase();
+      if (format === 'SAFETENSORS') return 'Studio LoRA';
+      const kind = { image: 'Image', video: 'Video', audio: 'Audio', model: '3D model' }[file.mime.split('/')[0]] || 'Result';
+      return kind + ' · ' + format;
+    }
+    function describe(file, copy, details) {
+      const title = node('strong', null, fileTitle(file));
+      if (workerOutput(file)) {
+        title.title = file.name;
+        details += ' · ' + file.name.slice(7, 15);
+      }
+      copy.append(title, node('p', null, details));
+    }
+    async function verifyFile(file, result, blob) {
+      if (Number.isSafeInteger(file.size) && file.size >= 0 && file.size !== blob.size)
+        throw new Error('The downloaded file size changed. Refresh Files and try again.');
+      const expected = result.sha256;
+      if (expected === undefined && !workerOutput(file)) return;
+      if (typeof expected !== 'string' || !/^[0-9a-f]{64}$/.test(expected) || !crypto.subtle)
+        throw new Error('Studio could not verify the file. Refresh Files and try again.');
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+      const digest = Array.from(hash, n => n.toString(16).padStart(2, '0')).join('');
+      if (expected !== digest) throw new Error('The file checksum changed. Refresh Files and try again.');
+    }
+    async function checkMedia(blob, mime) {
+      const bytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+      const match = (start, text) => String.fromCharCode(...bytes.slice(start, start + text.length)) === text;
+      if (mime === 'video/mp4' && match(4, 'ftyp') || mime === 'audio/wav' && match(0, 'RIFF') && match(8, 'WAVE') ||
+          mime === 'audio/mpeg' && (match(0, 'ID3') || bytes[0] === 255 && (bytes[1] & 224) === 224) ||
+          mime === 'audio/webm' && match(0, '\x1a\x45\xdf\xa3') || mime === 'audio/flac' && match(0, 'fLaC')) return;
+      throw new Error('The media format does not match this file. Try downloading it.');
+    }
     async function base64(blob) {
       const values = new Uint8Array(await blob.arrayBuffer()), chunks = [];
       for (let offset = 0; offset < values.length; offset += 32768) chunks.push(String.fromCharCode(...values.subarray(offset, offset + 32768)));
@@ -48,20 +85,44 @@
     }
     const imageFile = file => /^image\/(png|jpeg|webp)$/.test(file.mime);
     const htmlFile = file => file.mime === 'text/html';
-    const previewable = file => imageFile(file) || htmlFile(file);
+    const audio = new Set(['audio/wav', 'audio/mpeg', 'audio/flac', 'audio/webm']);
+    const mediaFile = file => audio.has(file.mime) || file.mime === 'video/mp4';
+    const previewable = file => imageFile(file) || htmlFile(file) || mediaFile(file);
     const readable = file => file.status === 'ready' && (file.extraction?.status === 'ready' || imageFile(file));
+    // These formats are bytes for an approved worker. Text extraction
+    // status does not signal readiness for a decoder or model loader.
+    const workerOnly = file => file.status === 'ready' && (mediaFile(file) ||
+      (file.mime === 'application/x-safetensors' && file.kind === 'artifact') ||
+      (file.mime === 'application/pdf' && !readable(file)));
+    const attachable = file => workerOnly(file) || readable(file);
     const bytes = value => { const size = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN; return !Number.isFinite(size) || size < 0 ? 'Size unavailable' : size === 0 ? '0 B' : size >= 1048576 ? (size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(size / 1024)) + ' KB'; };
-    const summary = file => file.status === 'pending' ? 'Uploading / processing' : file.status === 'failed' ? 'Upload or processing failed' : readable(file) ? (file.extraction?.truncated ? 'Ready · extraction truncated' : 'Ready') : 'Stored · this format cannot be read by the available tools';
+    const summary = file => file.status === 'pending' ? 'Uploading / processing' : file.status === 'failed' ? 'Upload or processing failed' : workerOnly(file) ? 'Ready for workers' : readable(file) ? (file.extraction?.truncated ? 'Ready · extraction truncated' : 'Ready') : 'Stored · this format cannot be read by the available tools';
     function render() {
       ctx.attachments.replaceChildren(); ctx.attachments.hidden = !picked.size;
-      for (const file of picked.values()) { const chip = node('div', 'st-file-chip'), title = node('span', null, file.name + ' · ' + summary(file)); title.title = title.textContent; const remove = button('×', '', () => { picked.delete(file.id); render(); }); remove.setAttribute('aria-label', 'Remove ' + file.name + ' from message'); chip.append(title, remove); ctx.attachments.append(chip); }
+      for (const file of picked.values()) { const chip = node('div', 'st-file-chip'), title = node('span', null, fileTitle(file) + ' · ' + summary(file)); title.title = file.name + ' · ' + summary(file); const remove = button('×', '', () => { picked.delete(file.id); render(); }); remove.setAttribute('aria-label', 'Remove ' + file.name + ' from message'); chip.append(title, remove); ctx.attachments.append(chip); }
       ctx.artifacts.replaceChildren();
       const hidden = hiddenFiles(), artifacts = records.filter(file => file.kind === 'artifact' && file.thread_id === ctx.thread().id && file.status === 'ready' && !hidden.has(file.id)); ctx.artifacts.hidden = !artifacts.length;
       for (const file of artifacts) {
         const row = node('div', 'st-artifact'), copy = node('div', 'st-resource-copy'), actions = node('div', 'st-resource-actions');
-        row.dataset.fileId = file.id; copy.append(node('strong', null, file.name), node('p', null, bytes(file.size)));
+        row.dataset.fileId = file.id;
+        if (workerOutput(file)) row.classList.add('st-worker-artifact');
+        describe(file, copy, bytes(file.size));
         if (previewable(file)) actions.append(button('Preview', 'st-text-button', event => void preview(file, event.currentTarget)));
         actions.append(button('Download', 'st-text-button', event => void download(file, event.currentTarget)));
+        if (workerOnly(file) || (workerOutput(file) && readable(file))) {
+          const selected = picked.has(file.id);
+          const reuse = button(selected ? 'Detach' : 'Attach', 'st-text-button', () => {
+            if (ctx.locked()) return;
+            if (picked.has(file.id)) picked.delete(file.id); else picked.set(file.id, file);
+            const focus = reuse === document.activeElement;
+            render();
+            if (focus) [...ctx.artifacts.children].find(el => el.dataset.fileId === file.id)
+              ?.querySelector('[aria-pressed]')?.focus({ preventScroll: true });
+          });
+          reuse.setAttribute('aria-pressed', String(selected));
+          reuse.setAttribute('aria-label', (selected ? 'Detach ' : 'Attach ') + file.name);
+          actions.append(reuse);
+        }
         const dismiss = button('×', 'st-artifact-dismiss', () => { setHidden(file, true); (ctx.artifacts.querySelector('.st-artifact-dismiss') || document.getElementById('st-add-open'))?.focus({ preventScroll: true }); });
         dismiss.setAttribute('aria-label', 'Hide ' + file.name + ' from conversation'); dismiss.title = 'Hide from conversation. Saved in Files.';
         row.append(copy, actions, dismiss); ctx.artifacts.append(row);
@@ -99,9 +160,9 @@
       if (native && trigger) { trigger.disabled = true; trigger.textContent = 'Preparing…'; }
       try {
         const result = await api('file_download', { id: file.id }); if (!current()) return;
-        const url = fileUrl(result.url), response = await fetch(url.href, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal });
+        const url = fileUrl(result.url), response = await fetch(url.href, { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', signal: controller.signal });
         const blob = await boundedBlob(response, controller, file.mime || 'application/octet-stream'); if (!current()) return;
-        if (Number.isSafeInteger(file.size) && file.size >= 0 && file.size !== blob.size) throw new Error('The downloaded file size changed. Refresh Files and try again.');
+        await verifyFile(file, result, blob); if (!current()) return;
         const name = safeName(file.name);
         if (native) {
           const encoded = await base64(blob); if (!current()) return;
@@ -178,17 +239,24 @@
     async function preview(file, trigger) {
       if (!previewable(file) || file.status !== 'ready') return;
       const isHtml = htmlFile(file), limit = isHtml ? 1024 * 1024 : 20 * 1024 * 1024;
-      const content = ctx.openDialog(file.name, trigger), epoch = ctx.epoch(), ticket = generation, controller = new AbortController(), status = node('p', 'st-notice', 'Loading preview…');
-      let objectUrl = null, frame = null, closed = false; controllers.add(controller); content.append(status);
-      ctx.setDialogCleanup(() => { closed = true; controller.abort(); controllers.delete(controller); frame?.remove(); if (objectUrl) URL.revokeObjectURL(objectUrl); });
+      const content = ctx.openDialog(fileTitle(file), trigger), epoch = ctx.epoch(), ticket = generation, controller = new AbortController(), status = node('p', 'st-notice', 'Loading preview…');
+      let objectUrl = null, frame = null, player = null, closed = false; controllers.add(controller); content.append(status);
+      ctx.setDialogCleanup(() => {
+        closed = true; controller.abort(); controllers.delete(controller); frame?.remove();
+        if (player) {
+          player.onerror = null; player.onloadedmetadata = null;
+          player.pause(); player.removeAttribute('src'); player.remove(); player.load();
+        }
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      });
       const current = () => !closed && ticket === generation && ctx.alive(epoch);
       try {
         const result = await api('file_download', { id: file.id }); if (!current()) return;
-        const url = new URL(result.url, location.origin); if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error('The preview link is invalid.');
-        const response = await fetch(url.href, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: controller.signal });
+        const url = fileUrl(result.url);
+        const response = await fetch(url.href, { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error('The preview could not be loaded. Try downloading the file.');
         const mime = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-        if ((isHtml ? mime !== 'text/html' : !/^image\/(png|jpeg|webp)$/.test(mime)) || Number(response.headers.get('content-length') || 0) > limit) { controller.abort(); throw new Error('This file cannot be safely previewed in this format or size.'); }
+        if (mime !== file.mime || Number(response.headers.get('content-length') || 0) > limit) { controller.abort(); throw new Error('This file cannot be safely previewed in this format or size.'); }
         let blob;
         if (response.body?.getReader) {
           const reader = response.body.getReader(), parts = []; let size = 0, finished = false;
@@ -196,6 +264,27 @@
           finally { if (!finished) { controller.abort(); await reader.cancel().catch(() => {}); } reader.releaseLock(); }
         } else blob = await response.blob();
         if (!current()) return; if (blob.size > limit) throw new Error('This file exceeds the preview size limit. Download it to open locally.');
+        if (mediaFile(file) || workerOutput(file) || result.sha256 !== undefined) {
+          await verifyFile(file, result, blob); if (!current()) return;
+        }
+        if (mediaFile(file)) {
+          await checkMedia(blob, mime); if (!current()) return;
+          const kind = audio.has(mime) ? 'audio' : 'video';
+          player = node(kind, 'st-media-preview');
+          player.setAttribute('aria-label', file.name); player.controls = true;
+          player.autoplay = false; player.preload = 'metadata'; player.disableRemotePlayback = true;
+          if (kind === 'video') player.playsInline = true;
+          player.onloadedmetadata = () => { if (current()) status.hidden = true; };
+          player.onerror = () => {
+            if (!current()) return;
+            status.hidden = false; status.textContent = 'This browser could not play the file. Download it to open locally.';
+            player.remove();
+          };
+          objectUrl = URL.createObjectURL(blob);
+          content.append(player, button('Download ' + kind, 'st-button', event => void download(file, event.currentTarget)));
+          player.src = objectUrl;
+          return;
+        }
         if (isHtml) {
           const source = await blob.text(); if (!current()) return;
           frame = node('iframe', 'st-html-preview'); frame.title = 'Interactive preview of ' + file.name; frame.setAttribute('sandbox', 'allow-scripts'); frame.setAttribute('referrerpolicy', 'no-referrer'); frame.setAttribute('allow', "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'; payment 'none'");
@@ -221,9 +310,9 @@
         const prepared = await api('upload_init', body); if (ticket !== generation || !ctx.alive(epoch)) return;
         const saved = prepared.file; if (!saved?.id || !prepared.upload?.url) throw new Error('The upload could not be prepared.');
         records.unshift(saved); picked.set(saved.id, saved); render();
-        const target = new URL(prepared.upload.url, location.origin); if (!['https:', 'http:'].includes(target.protocol)) throw new Error('The upload address is invalid.');
+        const target = fileUrl(prepared.upload.url);
         message.textContent = 'Uploading ' + file.name + '…';
-        const response = await fetch(target.href, { method: 'PUT', headers: { 'Content-Type': saved.mime || file.type || 'application/octet-stream' }, body: file, signal: controller.signal, credentials: 'omit' });
+        const response = await fetch(target.href, { method: 'PUT', headers: { 'Content-Type': saved.mime || file.type || 'application/octet-stream' }, body: file, signal: controller.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' });
         if (!response.ok) throw new Error('The file upload failed. Try again.');
         if (ticket !== generation || !ctx.alive(epoch)) return;
         message.textContent = 'Processing ' + file.name + '…'; const completed = await api('upload_complete', { id: saved.id });
@@ -235,7 +324,7 @@
     }
     function open(trigger) {
       const content = ctx.openDialog('Files', trigger), epoch = ctx.epoch();
-      content.append(node('p', 'st-dialog-description', 'Upload to this conversation or reuse a saved file. Ready files are sent as readable content or supported images; unsupported files remain stored for download.'));
+      content.append(node('p', 'st-dialog-description', 'Upload here or reuse a saved file. Choose a worker in Work for audio, MP4 video or a trained Studio LoRA. Other supported files can provide text or images to the selected model.'));
       const scopeField = node('label', 'st-field', 'Browse files'), scopeInput = node('select'); scopeInput.name = 'file_scope';
       for (const [id, label] of [['conversation', 'This conversation'], ...(ctx.projectId() ? [['project', 'This project']] : []), ['workspace', 'All workspace files']]) { const option = node('option', null, label); option.value = id; scopeInput.append(option); }
       scopeInput.value = scope; if (!scopeInput.value) scope = scopeInput.value = 'conversation'; scopeInput.onchange = () => { scope = scopeInput.value; void load(); }; scopeField.append(scopeInput); content.append(scopeField);
@@ -251,8 +340,8 @@
         if (!records.length) list.append(node('p', 'st-muted', 'No files saved in this scope yet.'));
         for (const file of records) {
           const row = node('div', 'st-resource-row'), copy = node('div', 'st-resource-copy'), actions = node('div', 'st-resource-actions');
-          copy.append(node('strong', null, file.name), node('p', null, bytes(file.size) + ' · ' + summary(file)));
-          const selected = picked.has(file.id), attach = button(selected ? 'Detach' : 'Attach', 'st-button', () => { if (picked.has(file.id)) picked.delete(file.id); else picked.set(file.id, file); render(); }); attach.disabled = (!readable(file) && !selected) || ctx.locked(); attach.setAttribute('aria-pressed', String(selected)); attach.setAttribute('aria-label', (selected ? 'Detach ' : 'Attach ') + file.name);
+          describe(file, copy, bytes(file.size) + ' · ' + summary(file));
+          const selected = picked.has(file.id), attach = button(selected ? 'Detach' : 'Attach', 'st-button', () => { if (picked.has(file.id)) picked.delete(file.id); else picked.set(file.id, file); render(); }); attach.disabled = (!attachable(file) && !selected) || ctx.locked(); attach.setAttribute('aria-pressed', String(selected)); attach.setAttribute('aria-label', (selected ? 'Detach ' : 'Attach ') + file.name);
           actions.append(attach); if (previewable(file) && file.status === 'ready') actions.append(button('Preview', 'st-text-button', event => void preview(file, event.currentTarget)));
           const downloadFile = button('Download', 'st-text-button', event => void download(file, event.currentTarget)); downloadFile.disabled = file.status !== 'ready'; if (downloadFile.disabled) downloadFile.title = 'Available when this file is ready'; actions.append(downloadFile);
           if (file.kind === 'artifact' && file.thread_id === ctx.thread().id) {
@@ -276,6 +365,7 @@
       refreshDialog = results; ctx.setDialogCleanup(() => { refreshDialog = null; }); results(); void load();
     }
     function addArtifact(file) { if (file?.id) { if (!file.status || !file.name) { void load(); return; } const existing = records.findIndex(item => item.id === file.id); const value = { ...file, kind: 'artifact', thread_id: file.thread_id || ctx.thread().id }; if (existing < 0) records.push(value); else records[existing] = value; render(); } }
-    return { load, open, pick, reset, clearSelection, addArtifact, selected: () => [...picked.values()].filter(readable), busy: () => uploading > 0 || [...picked.values()].some(file => !readable(file)), download };
+    return { load, open, pick, reset, clearSelection, addArtifact, selected: () => [...picked.values()].filter(attachable), requiresWorker: () => [...picked.values()].some(workerOnly),
+      busy: () => uploading > 0 || [...picked.values()].some(file => !attachable(file)), download };
   };
 })();

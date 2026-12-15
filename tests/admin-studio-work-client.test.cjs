@@ -2251,3 +2251,20 @@ test('a saved worker scope excludes connected plugins from scheduled job reviews
   assert.deepEqual(request.enabled_connection_ids,[]);
   assert.deepEqual(request.routing,{mode:'fixed_free',model_id:'studio-compute/local',allow_paid:false,budget_usd:0});
 });
+
+test('worker media never falls through to a hosted model, even on keyboard submission',async t=>{
+  const h=await harness(t);
+  await h.upload('audio/wav');
+  h.$('dialog-close').click();
+  assert.match(h.$('attachments').textContent,/Ready for workers/);
+  await h.send('Enhance this audio.');
+  assert.equal(h.$('send').disabled,true);
+  assert.match(h.$('input-help').textContent,/Choose a worker/);
+  submit(h,h.$('composer'));await settle();
+  assert.equal(calls(h.api,'run_start').length,0);
+  assert.equal(calls(h.api,'chat').length,0);
+  assert.equal(calls(h.api,'file_download').length,0);
+  assert.equal(h.$('input').value,'Enhance this audio.');
+  h.$('attachments').querySelector('button').click();await settle();
+  assert.equal(h.$('send').disabled,false);
+});

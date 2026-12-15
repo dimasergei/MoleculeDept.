@@ -389,6 +389,7 @@
     async function submit() {
       if (disposed || send.disabled || active || loading || unsaved) return;
       const work = workOptions?.(), tools = [];
+      if (work?.blocked) { status.textContent = work.blocked; return; }
       let session;
       const draft = message.value, text = draft.trim(), controller = active = new AbortController();
       message.value = '';
