@@ -2300,3 +2300,62 @@ test('Work approval independently confirms '+requirements.join(' and '),async t=
     assert.equal(body[key],requirements.includes(key)?true:undefined);
   assert.ok(!Object.hasOwn(body,'consent'));
 });
+
+test('hosted vision review keeps the exact image in the composer until Send and rejects a changed attachment',async t=>{
+  const api=fixture();
+  api.models=api.models.map(m=>({...m,provider:'Venice AI',
+    architecture:{input_modalities:['text','image'],output_modalities:['text']}}));
+  require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  const delegate=api.fetch;
+  const draft='What color is this swatch?';
+  let reply={input_mime:'image/png',provider:'venice'};
+  let checked=0;
+  api.fetch=async(input,opts={})=>{
+    if(new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='compute_advice')return delegate(input,opts);
+    assert.deepEqual(JSON.parse(opts.body),{text:draft,mime:'image/png',privacy:'connected',ceiling_usd:0.25});
+    checked++;
+    return Response.json({task:'vision',blocked:[],install:[],choices:[{kind:'hosted',location:'hosted',
+      model:'Paid model',id:'test/paid',estimate_usd:0.02,maximum_usd:0.25,reason:'Image review.',...reply}]});
+  };
+  const h=await harness(t,api);
+  await h.upload('image/png');h.$('dialog-close').click();
+  const panel=h.$('dialog-content');
+  async function compare(){
+    await h.settings();h.click('Infrastructure');await settle();
+    const task=panel.querySelector('textarea');
+    task.value=draft;task.dispatchEvent(new h.window.Event('input'));
+    const choices=panel.querySelector('.st-route-review');
+    choices.open=true;
+    choices.querySelector('select').value='connected';choices.querySelector('input').value='0.25';
+    h.click('Compare options');await settle();
+  }
+  reply.provider='openai';
+  await compare();
+  h.click('Review model');await settle();
+  assert.match(panel.textContent,/Refresh Models/);
+  reply.provider='venice';
+  h.click('Compare options');await settle();
+  h.click('Review model');await settle();
+  assert.match(panel.textContent,/Venice AI can read the attached image using a temporary link/);
+  assert.match(panel.textContent,/quote\.txt/);
+  h.$('attachments').querySelector('button').click();await settle();
+  h.click('Use up to $0.25');await settle();
+  assert.equal(calls(api,'run_start').length,0);
+  assert.doesNotMatch(h.$('model-label').textContent,/Paid model/);
+  assert.match(panel.textContent,/attachment changed/);
+  h.$('dialog-close').click();
+  await h.upload('image/png');h.$('dialog-close').click();
+  await compare();
+  assert.match(panel.textContent,/share the attached image/);
+  h.click('Review model');await settle();
+  h.click('Use up to $0.25');await settle();
+  assert.equal(checked,3);
+  assert.equal(calls(api,'run_start').length,0);
+  assert.equal(h.$('input').value,draft);
+  assert.equal(h.$('attachments').hidden,false);
+  await h.send(draft);
+  const run=calls(api,'run_start').at(-1).body;
+  assert.deepEqual(run.message.attachment_ids,[api.files.at(-1).id]);
+  assert.equal(run.mode,'work');
+  assert.deepEqual(run.routing,{mode:'fixed_paid',model_id:'test/paid',allow_paid:true,budget_usd:0.25});
+});

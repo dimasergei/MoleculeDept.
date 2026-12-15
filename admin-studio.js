@@ -1683,9 +1683,11 @@
   function infrastructureDialog(back,adapter,openLibrary=false,compare=null,workflowJob=null) {
     const content=openDialog('Infrastructure',$('model-open'));
     const reopen=()=>infrastructureDialog(back);
+    const reviewedFiles=localSelection?[]:files?.selected()||[];
+    const reviewedImage=reviewedFiles.length===1?{...reviewedFiles[0]}:null;
     const canRun=()=>enhanced() && allowed() && !locked() && !localSelection && !files?.busy() && workspace?.canRun()!==false;
     dialogCleanup=window.PureStudioModules.infrastructure({
-      content,node,button,api,back,canRun,adapter,openLibrary,compare,workflowJob,privacy:workerScope(state.routing.model_id),draft:localSelection?'':$('input').value,files:localSelection?[]:files?.selected()||[],
+      content,node,button,api,back,canRun,adapter,openLibrary,compare,workflowJob,privacy:workerScope(state.routing.model_id),draft:localSelection?'':$('input').value,files:reviewedFiles,
       discover:()=>discoveryDialog(reopen),gpu:()=>computeDialog(reopen),discoveryTasks,
       pickModel:id=>{
         const local=isLocalModelId(id);
@@ -1719,20 +1721,38 @@
       },
       selectHosted:(option,draft)=>{
         const model=state.models.find(m=>m.id===option.id);
-        if(!canRun()||files?.selected().length||!model||!modelRunnable(model)||!supportsWork(model)||
-          ($('input').value.trim()&&$('input').value.trim()!==draft)||
-          (model.cost_kind==='paid')!==(option.maximum_usd>0))return false;
+        const valid=()=>{
+          const live=files?.selected()||[];
+          if(!canRun()||!model||!state.models.includes(model)||!modelRunnable(model)||!supportsWork(model)||
+            ($('input').value.trim()&&$('input').value.trim()!==draft)||
+            (model.cost_kind==='paid')!==(option.maximum_usd>0))return false;
+          if(!option.input_mime)return !live.length&&!reviewedFiles.length;
+          return reviewedImage&&live.length===1&&live[0].id===reviewedImage.id&&live[0].version===reviewedImage.version&&
+            live[0].mime===reviewedImage.mime&&reviewedImage.mime===option.input_mime&&
+            ['image/jpeg','image/png','image/webp'].includes(option.input_mime)&&!isFreeCatalogId(model.id)&&
+            model.architecture?.input_modalities?.includes('image')&&
+            ((model.provider==='OpenAI'&&option.provider==='openai')||(model.provider==='Venice AI'&&option.provider==='venice'));
+        };
+        if(!valid())return false;
         const modal=openDialog('Use '+model.provider+' in Work?',$('model-open'));
         const free=isFreeCatalogId(model.id),paid=option.maximum_usd>0;
         const check=free?freeContextChoice(model.id):null;
         modal.append(node('strong',null,displayModelName(model.name||model.id)),
           node('p','st-dialog-description',paid?'Use credits up to $'+option.maximum_usd+' per run on this selection. A full Work turn can cost more than the draft estimate.':'No provider charge.'),
           node('p','st-dialog-description','This selects the model and keeps the draft in the composer. Review it and press Send when ready.'));
+        if(option.input_mime)modal.append(node('p','st-form-help','When you press Send, '+model.provider+
+          ' can read the attached image using a temporary link. Review the image before sending.'),
+          node('strong','st-dialog-description',reviewedImage.name));
         if(check)modal.append(node('p','st-form-help',model.privacy_notice),check.row,freeContextNotice(model.provider,true));
         else modal.append(node('p','st-form-help','The provider can receive this conversation, workspace context and results from enabled Work tools.'));
         const actions=node('div','st-dialog-actions');
         actions.append(button('Cancel','st-button',reopen),button(paid?'Use up to $'+option.maximum_usd:'Use model','st-button st-primary',async()=>{
-          if(!canRun()||!state.models.includes(model)||!modelRunnable(model)||!modal.isConnected||files?.selected().length)return;
+          if(!modal.isConnected)return;
+          if(!valid()){
+            actions.replaceChildren(node('p','st-form-help','The model, draft or attachment changed. Compare the current selection again.'),
+              button('Review routes','st-button',reopen));
+            return;
+          }
           const routing={mode:paid?'fixed_paid':'fixed_free',model_id:model.id,allow_paid:paid,budget_usd:option.maximum_usd};
           await chooseRouting(routing,check?.input.checked);
           if(state.routing!==routing||localSelection)return;

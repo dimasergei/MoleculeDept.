@@ -176,3 +176,49 @@ test('installation advice requires the whole version including the matching proj
     mode:'work',routing:{mode:'fixed_free',allow_paid:false,budget_usd:0,model_id:'studio-compute/profile/get-right'}},
     {},'image/png',{profiles:[cache]}),e=>e.code==='INVALID_COMPUTE_FILE');
 });
+
+test('a hosted vision comparison needs an explicit scope, an image, tools, enough context and a bounded image price',async()=>{
+  const vision={input_modalities:['text','image'],output_modalities:['text']};
+  const paid=row('image-paid',true);
+  const rates={...paid.pricing,image:0.01};
+  const models=[
+    {...row('image-zero'),architecture:vision},{...paid,architecture:vision,pricing:rates,pricing_bounds:rates},
+    {...row('openai/vision',true),architecture:vision,provider:'openai'},
+    row('text-only'),{...row('image-only'),architecture:{...vision,input_modalities:['image']}},
+    {...row('small'),architecture:vision,context_length:8192},
+    {...row('missing-tools'),architecture:vision,supported_parameters:[]},
+    {...row('unbounded',true),architecture:vision,pricing_bounds:{...rates,image:null}},
+    {...catalog.models[2],architecture:vision}
+  ];
+  const providers=[...catalog.providers,{id:'openai',connected:true}];
+  const draft='What is the color of the private swatch?';
+  const review=(patch={},evidence={})=>compare(options({text:draft,privacy:'connected',mime:'image/png',ceiling_usd:0.5,...patch}),
+    data,{models,providers},evidence);
+  const names=patch=>review(patch).choices.map(m=>m.id);
+  for(const mime of ['image/png','image/webp','image/jpeg']){
+    const result=review({mime});
+    assert.deepEqual(result.choices.map(m=>m.id),['image-zero','openai/vision','image-paid']);
+    // The provider rounds each reservation up to whole microdollars.
+    const quote=result.choices.at(-1).estimate_usd;
+    assert.ok(quote>=0.3684&&quote<=0.368401);
+    assert(result.choices.every(m=>m.input_mime===mime));
+    assert(!JSON.stringify(result).includes(draft));
+  }
+  assert.deepEqual(names({ceiling_usd:0}),['image-zero']);
+  assert.deepEqual(names({ceiling_usd:0.36}),['image-zero','openai/vision']);
+  assert.deepEqual(names({privacy:'local'}),[]);
+  assert.deepEqual(names({privacy:'workers'}),[]);
+  assert.deepEqual(names({mime:'image/svg+xml'}),[]);
+  assert.deepEqual(names({text:'Remove the background.'}),[]);
+  assert.deepEqual(names({text:'Read the label.'}),[]);
+  assert.deepEqual(review({ceiling_usd:0},{'image-zero':{cooldown_until:new Date(Date.now()+10000)}}).choices,[]);
+  const store={resourceSettings:async()=>data.billing,computeOverview:async()=>({workers:[],jobs:[],events:[]}),routeHealth:async()=>({})};
+  let reads=0;
+  const discover=async(...args)=>{assert.equal(args.length,0);reads++;return {models,providers};};
+  const ask=patch=>advise({...request(),body:{text:draft,mime:'image/png',privacy:'connected',...patch}},{env:{},store},discover);
+  for(const patch of [{privacy:'local'},{privacy:'workers'},{mime:'image/svg+xml'},{text:'Edit this image.'}])await ask(patch);
+  assert.equal(reads,0);
+  await assert.rejects(ask({file:'https://example.org/private.png'}),{code:'INVALID_ROUTING'});
+  assert.deepEqual((await ask({})).choices.map(c=>c.id),['image-zero']);
+  assert.equal(reads,1);
+});

@@ -42,7 +42,7 @@ async function ownerSession({env,owner,pg,db}) {
 
 
 const storage_origin='https://bucket.example';
-function privateStorage(db) {
+function privateStorage(db,readSeconds=60) {
   const objects=new Map();
   const tickets=new Map();
   function issue(path,method) {
@@ -51,7 +51,7 @@ function privateStorage(db) {
     return {data:{token,signedUrl}};
   }
   const bucket={
-    async createSignedUrl(path,seconds){assert.equal(seconds,60);return issue(path,'GET');},
+    async createSignedUrl(path,seconds){assert.equal(seconds,readSeconds);return issue(path,'GET');},
     async createSignedUploadUrl(path,{upsert}){assert.equal(upsert,false);return issue(path,'PUT');},
     async info(path){return objects.has(path)?{data:{size:objects.get(path).length}}:{error:{status:404}};},
     async upload(path,data,options){
@@ -82,7 +82,7 @@ function privateStorage(db) {
 async function fixture(t,input,options={}) {
   const deps=await database(t);
   const {env,db,store,actor}=deps;
-  const storage=privateStorage(db);
+  const storage=privateStorage(db,options.testHostedImage?300:60);
   const files=createStudioFiles({store,db});
   const approve=await ownerSession(deps);
   const config=configure({...input,server,storage_origin});

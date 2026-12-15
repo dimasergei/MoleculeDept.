@@ -95,6 +95,11 @@ async function main(){
   await checkAssets();await fs.mkdir(out,{recursive:true});
   assert.ok(['chromium','webkit'].includes(engine));
   const browser=await require('playwright')[engine].launch({headless:true,...(engine==='chromium'&&process.env.PURE_CHROME_PATH?{executablePath:process.env.PURE_CHROME_PATH}:{})});
-  try{for(const width of [320,390,1280])await review(browser,width);}finally{await browser.close();}
+  try{
+    for(const width of [320,390,1280]){
+      await review(browser,width);
+      await require('./studio-vision-review.cjs').vision(browser,width,engine,out);
+    }
+  }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

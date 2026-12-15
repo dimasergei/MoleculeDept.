@@ -37,7 +37,7 @@
     details.append(node('summary',null,'Compare routes'));
     const label=node('label','st-field','Where to run');
     const scope=node('select');
-    for(const [key,name] of [['workers','Studio workers'],['local','Local workers only'],['connected','Workers and connected models']]) {
+    for(const [key,name] of [['workers','Studio workers'],['local','Local workers only'],['connected','Workers + providers']]) {
       const item=node('option',null,name);item.value=key;scope.append(item);
     }
     if(ctx.privacy==='local')scope.value='local';
@@ -102,6 +102,7 @@
               if(key===revision&&input.value.trim()===draft)choose(profile);
             }));
           }else {
+            if(option.input_mime)item.append(text('Sending this draft would share the attached image with this provider.'));
             const info=text(option.maximum_usd?'Paid use needs your approval. The provider can receive context, tools and connections from Work.':
               'Review this provider before sending. Your draft will stay in the composer.');
             const use=button('Review model','st-button',()=>{
@@ -147,7 +148,7 @@
     submit.type='button';
     const clear=()=>{revision++;status.textContent='';results.replaceChildren();submit.disabled=false;};
     for(const el of [input,cap,scope])el.addEventListener('input',clear);
-    details.append(controls,text('A $0 limit excludes paid routes. Checking connected models sends no draft to providers.'),submit,status,results);
+    details.append(controls,text('A $0 limit excludes paid routes. Comparing models sends no draft or file to providers.'),submit,status,results);
     panel.append(details);
     if(ctx.compare){
       const review=ctx.compare;
