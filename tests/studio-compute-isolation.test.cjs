@@ -52,6 +52,33 @@ test('a lost isolation guarantee between approval and execution cannot reach the
 if(process.env.STUDIO_DOCKER_TEST==='1')test('host inspection either proves limits inside the guest or explicitly rejects the daemon',async t=>{
   const report=await inspect();
   t.diagnostic(JSON.stringify(report));
-  if(report.ready)assert.equal((await exercise()).network,'loopback');
-  else await assert.rejects(guard(spec)(),{workerCode:'ISOLATION_UNAVAILABLE'});
+  if(!report.ready)return assert.rejects(guard(spec)(),{workerCode:'ISOLATION_UNAVAILABLE'});
+  assert.equal((await exercise()).network,'loopback');
+  // Reach the same in-guest limits through Work approval, the signed broker
+  // and the production host checker. No feature overrides on this path.
+  const config=require('../scripts/studio-worker/cpu.cjs').assemble({
+    worker:'sandbox',server,sandbox:['python']
+  },[],true);
+  const f=await fixture(t,config,{inspectHost:inspect});
+  const request=await f.start([
+    'import os',
+    'assert os.getuid() == 65534',
+    'assert os.listdir("/sys/class/net") == ["lo"]',
+    'assert os.statvfs("/").f_flag & os.ST_RDONLY',
+    'assert not os.path.exists("/var/run/docker.sock")',
+    'assert "STUDIO_COMPUTE_SECRET" not in os.environ',
+    'assert open("/sys/fs/cgroup/memory.max").read().strip() == "268435456"',
+    'assert open("/sys/fs/cgroup/memory.swap.max").read().strip() == "0"',
+    'assert open("/sys/fs/cgroup/pids.max").read().strip() == "48"',
+    'quota, period = map(int, open("/sys/fs/cgroup/cpu.max").read().split())',
+    'assert 2 * quota == period',
+    'print(6 * 7)'
+  ].join('\n'),{id:'python'});
+  const {job,run,output}=await request.execute();
+  assert.equal(job.state,'completed');
+  assert.equal(run.status,'completed');
+  assert.equal(run.spent_usd,0);
+  assert.equal(run.model_calls,0);
+  assert.equal(output.trim(),'42');
+  t.diagnostic(JSON.stringify({status:job.state,answer:output.trim(),metrics:job.metrics}));
 });
