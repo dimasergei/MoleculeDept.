@@ -42,7 +42,7 @@ function settings(video){
   const audio={probe:async()=>true,run:async({input,args})=>{
     if(args.task==='audio-classification'){
       assert(input.equals(tone(330)));
-      return {state:'completed',text:JSON.stringify({signal:'audible'})};
+      return {state:'completed',text:JSON.stringify({signal:'audible',seconds:1,rms:0.1,clipping_fraction:0})};
     }
     assert(input.equals(tone(440)));
     return {state:'completed',artifact:{data:tone(330),mime:'audio/wav'}};
@@ -126,7 +126,7 @@ async function review(browser,width,video=false,painting=null){
     await picker.setFiles({name,mimeType:mime,buffer:source});
     await page.locator('#st-attachments').getByText('Ready for workers',{exact:false}).waitFor();
     assert.equal(uploaded,1);
-    const draft=video?'Resize this video.':sequence?'Enhance this audio, then classify the sound.':'Enhance this audio.';
+    const draft=video?'Resize this video.':sequence?'Enhance this audio, then classify the audio signal.':'Enhance this audio.';
     await page.locator('#st-input').fill(draft);
     await page.locator('#st-send').click();
     const approve=page.getByRole('button',{name:sequence?'Approve workflow':'Approve job',exact:true});
@@ -135,8 +135,9 @@ async function review(browser,width,video=false,painting=null){
       const cards=page.locator('.st-specialist-review');
       assert.equal(await cards.count(),2);
       await cards.last().locator('summary').click();
-      await cards.last().getByText('Read verified audio from step1.',{exact:true}).waitFor();
-      await cards.last().getByText('classify the sound.',{exact:true}).waitFor();
+      assert.equal(await cards.last().locator('summary').textContent(),'Step 2 · Signal analysis');
+      await cards.last().getByText('Read the verified audio file from step 1.',{exact:true}).waitFor();
+      await cards.last().getByText('classify the audio signal.',{exact:true}).waitFor();
       await cards.last().scrollIntoViewIfNeeded();
     }
     const start=host.api.calls.find(c=>c.action==='run_start').body;
@@ -169,7 +170,8 @@ async function review(browser,width,video=false,painting=null){
       const {run,checkpoint}=await f.store.getRun({runId:receipt.run_id});
       assert.equal(run.status,'completed');
       assert.equal(run.tool_calls,1);
-      assert.match(checkpoint.output_text,/audible/);
+      assert.match(checkpoint.output_text,/1\. Audio enhancement · Verified audio file/);
+      assert.match(checkpoint.output_text,/2\. Sound analysis · Signal is audible/);
       const {jobs}=await f.store.computeOverview();
       assert.equal(jobs.length,2);
       assert.ok(jobs.every(j=>j.state==='completed'&&j.run_id===receipt.run_id));

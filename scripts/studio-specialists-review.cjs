@@ -74,7 +74,7 @@ async function review(browser,width) {
     assert.deepEqual(start.body.enabled_connection_ids,[]);
     const last=page.locator('.st-specialist-review').last();
     await last.locator('summary').click();
-    await last.getByText('Read text from step1, step2',{exact:false}).waitFor();
+    await last.getByText('Read text from step 1, step 2',{exact:false}).waitFor();
     await last.scrollIntoViewIfNeeded();
     assert.equal(await last.locator('img').count(),0);
     const dims=await page.locator('.st-run-confirmation').evaluate(x=>[x.clientWidth,x.scrollWidth,document.documentElement.scrollWidth]);

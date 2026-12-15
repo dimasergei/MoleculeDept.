@@ -229,16 +229,21 @@
 
   modules.reviewSpecialists=(node,review,route)=>{
     review.append(node('p',null,route.reason));
+    const numbered=route.nodes.every((entry,i)=>entry.id==='step'+(i+1));
+    const name=id=>numbered?'step '+id.slice(4):id;
     for(const entry of route.nodes) {
       const {id,role,after,read,file_from,expect,args,route:p}=entry;
       const card=node('details','st-specialist-review');
-      card.append(node('summary',null,[id,roles[role],p.operation].join(' · ')),
-        node('p',null,[p.worker,p.profile,p.model,p.workflow,p.version,p.seconds+' s'].filter(Boolean).join(' · ')));
+      const title=p.workflow==='sound-events-v1'?'Sound recognition':p.model==='signal-analysis'?'Signal analysis':
+        p.operation.charAt(0).toUpperCase()+p.operation.slice(1).replaceAll('-',' ');
+      card.append(node('summary',null,[numbered?'Step '+id.slice(4):id,title].join(' · ')),
+        node('p',null,[roles[role],p.worker,p.profile,p.model,p.workflow,p.version,p.seconds+' s'].filter(Boolean).join(' · ')));
       if(p.reason)card.append(node('p',null,p.reason));
       if(p.input)card.append(node('p',null,'Uses '+p.input.name+' ('+p.input.bytes+' bytes).'));
-      if(after.length)card.append(node('p',null,'Wait for '+after.join(', ')+'.'));
-      if(read.length)card.append(node('p',null,'Read text from '+read.join(', ')+' up to '+entry.max_bytes+' bytes.'));
-      if(file_from)card.append(node('p',null,'Read verified '+entry.input_type+' from '+file_from+'.'));
+      const wait=after.filter(key=>key!==file_from&&!read.includes(key));
+      if(wait.length)card.append(node('p',null,'Wait for '+wait.map(name).join(', ')+'.'));
+      if(read.length)card.append(node('p',null,'Read text from '+read.map(name).join(', ')+' up to '+entry.max_bytes+' bytes.'));
+      if(file_from)card.append(node('p',null,'Read the verified '+entry.input_type+' file from '+name(file_from)+'.'));
       if(expect)card.append(node('p',null,'Required result '+JSON.stringify(expect)));
       if(args.seed!=null)card.append(node('p',null,'Seed '+args.seed));
       if(args.text)card.append(node('pre','st-setup-code',args.text));
