@@ -85,7 +85,13 @@
         behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     };
     if (window.ResizeObserver) {
-      const sizes = new ResizeObserver(refreshJump);
+      // Let layout settle before updating controls in the observed hierarchy.
+      let scheduled = false;
+      const sizes = new ResizeObserver(() => {
+        if (scheduled) return;
+        scheduled = true;
+        requestAnimationFrame(() => { scheduled = false; refreshJump(); });
+      });
       for (const part of [transcriptView, $('messages'), $('run'), $('artifacts')]) if (part) sizes.observe(part);
     }
   }
@@ -2905,8 +2911,15 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') voice?.stop(); else refreshSavedWork(); });
   window.addEventListener('resize', () => resizeComposer(true));
   if (window.ResizeObserver) {
-    let width = null;
-    new ResizeObserver(entries => { const next = entries[0]?.contentRect.width; if (next > 0 && next !== width) { width = next; resizeComposer(true); } }).observe($('composer'));
+    let width = null, scheduled = false;
+    new ResizeObserver(entries => {
+      const next = entries[0]?.contentRect.width;
+      if (!(next > 0) || next === width) return;
+      width = next;
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(() => { scheduled = false; resizeComposer(true); });
+    }).observe($('composer'));
   }
   document.fonts?.ready.then(() => resizeComposer(true));
   $('add-open').onpointerdown = event => { if (event.pointerType === 'touch' && document.activeElement === $('input')) event.preventDefault(); };
