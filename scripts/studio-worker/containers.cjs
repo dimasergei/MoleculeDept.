@@ -29,8 +29,15 @@ async function cleanup(name) {
 }
 
 // An operator-reviewed image reads one payload on stdin. Only the Docker CLI
-// contacts the daemon. There are no host mounts, inherited env or published ports.
-async function execute({image,command=[],input,signal,seconds=10,maxBuffer=65536,memory=256,cpus=0.5,entrypoint}) {
+// contacts the daemon. No inherited env or published ports. Generic jobs
+// cannot supply mounts. The dedicated voice engine may read locked weights.
+const execute=options=>launch(options,[]);
+async function executeVoice({image,input,signal,seconds,directory}) {
+  await inspect(image);
+  const mounts=await require('./voice/mounts.cjs').mounts(directory,signal);
+  return launch({image,input,signal,seconds,cpus:2,memory:6144,maxBuffer:2*1024*1024},mounts);
+}
+async function launch({image,command=[],input,signal,seconds=10,maxBuffer=65536,memory=256,cpus=0.5,entrypoint},mounts) {
   signal?.throwIfAborted();
   if (!localImage(image)||!Number.isInteger(seconds)||seconds<1||seconds>3600||
       !Number.isInteger(memory)||memory<64||memory>8192||!Number.isFinite(cpus)||cpus<0.1||cpus>4||
@@ -41,7 +48,7 @@ async function execute({image,command=[],input,signal,seconds=10,maxBuffer=65536
     '--user=65534:65534','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=48',
     '--memory='+memory+'m','--memory-swap='+memory+'m','--cpus='+cpus,'--ulimit=nofile=128:128',
     '--log-driver=none','--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777','--workdir=/tmp','-i',
-    ...(entrypoint?['--entrypoint='+entrypoint]:[]),image,...command];
+    ...mounts,...(entrypoint?['--entrypoint='+entrypoint]:[]),image,...command];
   let child;
   try {
     const result=await new Promise((resolve,reject)=>{
@@ -71,4 +78,4 @@ const sandbox={
       text:text||'Process exited with status '+exitCode+'.',metrics:{exit_code:exitCode}};
   }
 };
-module.exports={inspect,execute,sandbox,pinned,localImage};
+module.exports={inspect,execute,executeVoice,sandbox,pinned,localImage};

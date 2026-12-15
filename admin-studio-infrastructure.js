@@ -98,12 +98,17 @@
       label.append(select);
       const input=node('textarea');Object.assign(input,{rows:3,maxLength:16000,value:ctx.draft,required:true,placeholder:'Describe the task or enter source for a code worker.'});
       const title=node('label','st-field','Task');title.append(input);
-      const note=text(''),specific=text('');
+      const note=text(''),specific=text(''),help=text('');
       const submit=button('Review in Work');submit.type='submit';
       function selection() {
         const p=rows.find(item=>'profile/'+item.id===select.value);
         const management=p&&['model-install','model-remove','capability-test'].includes(p.task);
         title.hidden=!!management;input.disabled=!!management;
+        const hint=p?.task==='voice-cloning'?'Use the authorized 3–10 second mono PCM WAV and enter only the English script, up to 160 characters. The output starts with a spoken AI disclosure.':
+          p?.model.id==='score-synth'?'Enter a score such as {"tempo":120,"instrument":"bell","notes":[[69,1],[0,0.5],[72,2]]}. Each pair gives a MIDI note and its length in beats. Zero is a rest.':
+          p?.model.id==='stereo-ica'?'Attach a stereo recording with two distinct microphone mixes. Mono audio cannot be separated with this worker.':
+          p?.model.id==='pitch-shift'?'Shift the pitch by three semitones while keeping the original duration. This changes pitch only.':'';
+        help.hidden=!hint;help.textContent=hint;
         const cost=p?.max_usd?'Estimated '+usd(p.estimate_usd)+' · maximum '+usd(p.max_usd)+' on '+p.account:'No provider charge';
         specific.textContent=p?line(cost,p.seconds+' s limit',p.workflow,p.version,p.requires_voice_consent?'Voice consent required':null,
           p.weights?(p.task==='model-remove'?'Remove this version':p.storage_bytes?'Download '+size(p.storage_bytes):'Verify existing files'):null,p.model.license):'Studio will select a compatible worker with no provider charge. Review the route before it starts.';
@@ -122,7 +127,7 @@
           allow_paid:!!p?.max_usd,budget_usd:p?.max_usd||0});
       };
       input.oninput=selection;
-      form.append(label,specific,title,note,submit);panel.append(form);
+      form.append(label,specific,help,title,note,submit);panel.append(form);
       if(!rows.length) {
         label.hidden=specific.hidden=submit.hidden=note.hidden=true;
         form.onsubmit=e=>e.preventDefault();

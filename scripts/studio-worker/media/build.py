@@ -33,10 +33,10 @@ def verify(path, expected):
             raise ValueError("Checksum mismatch for " + path.name)
 
 
-def prepare(cache, fetch):
+def prepare(cache, fetch, manifest=ROOT / "pins.json"):
     cache.mkdir(mode=0o700, exist_ok=True, parents=True)
     opener = urllib.request.build_opener(Redirect())
-    for name, url, digest in json.loads((ROOT / "pins.json").read_text()):
+    for name, url, digest in json.loads(manifest.read_text()):
         dest = cache / name
         if not dest.exists() and fetch:
             # Fail closed on interrupted downloads. Never execute a wheel on the host.

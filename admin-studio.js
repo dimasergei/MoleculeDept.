@@ -2146,9 +2146,10 @@
         } else if (route.sha256) review.append(node('pre','st-setup-code','SHA-256 ' + route.sha256));
         if(team&&window.PureStudioModules.reviewSpecialists)window.PureStudioModules.reviewSpecialists(node,review,route);
         else review.append(node('pre', 'st-setup-code', JSON.stringify(team?route:run.approval.args, null, 2)));
+        if (route.voice) review.append(node('p',null,'This local worker will synthesize a voice from the enrolled sample. The WAV begins with an AI disclosure. Authorization scope '+route.voice.scope+' · expires '+new Date(route.voice.expires_at).toLocaleString()+'.'));
         if (route.requires_voice_consent) {
           consent=node('input'); consent.type='checkbox';
-          const permission=node('label'); permission.append(consent, document.createTextNode(' I have permission to use this voice and recording for this job.'));
+          const permission=node('label'); permission.append(consent, document.createTextNode(route.voice?' I am authorized to clone this particular voice for this exact script and will retain the disclosure.':' I have permission to use this voice and recording for this job.'));
           review.append(permission);
         }
       } else if (run.approval.kind === 'browser' || run.approval.name === 'browser_action') {

@@ -58,6 +58,10 @@ function configure(config) {
         projected.packages=binding.packages;
       }
       projected.binding_hash=digest(binding);
+      if(engine==='voice') {
+        require('./studio-worker/voice/index.cjs').check(binding);
+        Object.assign(projected,require('../lib/studio-compute/voice').project(projected,binding));
+      }
     }
     if (seen.has(id)||row.worker&&row.worker!==config.worker) throw Error('Check profile identifiers.');
     seen.add(id);
@@ -69,7 +73,7 @@ function configure(config) {
 
 function build(config,options={}) {
   const local=inference({fetchImpl:options.inferenceFetch,env:options.env});
-  const engines={sandbox,extension:extensions(config.model_directory,options.extensionFetch),comfy:comfy(options.comfyOptions),container:adapter,audio:adapter,ollama:local,compatible:local,cache:library(config.model_directory,options.modelFetch),...options.engines};
+  const engines={sandbox,voice:require('./studio-worker/voice/index.cjs').voice,extension:extensions(config.model_directory,options.extensionFetch),comfy:comfy(options.comfyOptions),container:adapter,audio:adapter,ollama:local,compatible:local,cache:library(config.model_directory,options.modelFetch),...options.engines};
   const health=config.model_directory?async()=>{
     const state=await inventory(config.model_directory);
     const profiles=config.profiles.filter(p=>p.engine==='cache').map(profile);
