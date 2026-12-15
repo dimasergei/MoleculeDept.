@@ -6,6 +6,7 @@ const {profile,digest,ID}=require('../lib/studio-compute/profiles');
 const {createWorker}=require('./studio-worker/runner.cjs');
 const {inference}=require('./studio-worker/inference.cjs');
 const {runpod}=require('./studio-worker/runpod.cjs');
+const {extensions,reviewed}=require('./studio-worker/extensions.cjs');
 const {comfy}=require('./studio-worker/comfy.cjs');
 const {adapter}=require('./studio-worker/adapter.cjs');
 const {sandbox}=require('./studio-worker/containers.cjs');
@@ -42,6 +43,10 @@ function configure(config) {
           }
         }
       }
+      if(engine==='extension') {
+        if(!reviewed(binding))throw Error('Review the approved package names.');
+        projected.packages=binding.packages;
+      }
       projected.binding_hash=digest(binding);
     }
     if (seen.has(id)||row.worker&&row.worker!==config.worker) throw Error('Check profile identifiers.');
@@ -54,7 +59,7 @@ function configure(config) {
 
 function build(config,options={}) {
   const local=inference({fetchImpl:options.inferenceFetch,env:options.env});
-  const engines={sandbox,comfy:comfy(options.comfyOptions),container:adapter,audio:adapter,ollama:local,compatible:local,cache:library(config.model_directory),...options.engines};
+  const engines={sandbox,extension:extensions(config.model_directory,options.extensionFetch),comfy:comfy(options.comfyOptions),container:adapter,audio:adapter,ollama:local,compatible:local,cache:library(config.model_directory),...options.engines};
   const health=config.model_directory?()=>inventory(config.model_directory):undefined;
   if (config.profiles.some(p=>p.engine==='runpod')&&!engines.runpod) engines.runpod=runpod(config,{
     secret:options.secret,env:options.env,fetchImpl:options.runpodFetch,telemetry:options.telemetry,...options.runpodOptions});

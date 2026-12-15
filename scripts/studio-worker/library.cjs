@@ -8,17 +8,19 @@ const cache=require('../studio-model-cache.cjs');
 async function inventory(directory) {
   const root=await fs.realpath(directory);
   const files=await fs.readdir(root,{withFileTypes:true});
-  const installed=[];
+  const installed=[],packages=[];
   let used=0;
   for (const f of files) {
     if (!f.isFile()) continue;
     const stat=await fs.lstat(path.join(root,f.name));
     used+=stat.size;
+    const extension=/^\.studio-package-([0-9a-f]{64})$/.exec(f.name);
+    if(extension&&packages.length<200)packages.push(extension[1]);
     const match=/^([0-9a-f]{64})\.(gguf|safetensors)$/.exec(f.name);
     if (match&&installed.length<100) installed.push({sha256:match[1],format:match[2],bytes:stat.size});
   }
   const disk=await fs.statfs(root);
-  return {storage_bytes:used,available_bytes:disk.bavail*disk.bsize,installed};
+  return {storage_bytes:used,available_bytes:disk.bavail*disk.bsize,installed,packages};
 }
 function manifest(p,binding) {
   cache.validate(binding);

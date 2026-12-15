@@ -269,12 +269,12 @@ begin
       raise exception using errcode='PT409',message='Invalid worker receipt';
     end if;
     update pure_admin.studio_compute_jobs set state=p_payload->>'state',result=p_payload,
-      updated_at=now(),finished_at=now(),lease_until=null where id=job.id;
+      updated_at=now(),finished_at=now(),lease_until=null where id=job.id returning * into job;
     if r.status='cancelled' and p_payload->>'basis'='provider' and jsonb_typeof(p_payload->'cost_usd')='number' then
       update pure_admin.studio_usage set booked_usd=(p_payload->>'cost_usd')::numeric,basis='provider',finished_at=now()
         where step_id=s.id and basis='unresolved';
     end if;
-    return jsonb_build_object('state',p_payload->>'state','stop',true);
+    return jsonb_build_object('state',job.state,'stop',true);
   end if;
   if stopped then return jsonb_build_object('state',job.state,'stop',true,'route',job.route); end if;
   if p_action='start' and job.state='claimed' then
@@ -289,7 +289,7 @@ begin
   elsif p_action is distinct from 'inspect' or job.state<>'running' then
     raise exception using errcode='PT409',message='Invalid compute transition';
   end if;
-  return jsonb_build_object('state',job.state,'stop',false,'deadline',job.deadline,'route',job.route,
+  return jsonb_build_object('state',job.state,'stop',job.state<>'running','deadline',job.deadline,'route',job.route,
     'args',s.request->'args','run_id',r.id,'thread_id',r.thread_id,'project_id',r.project_id,
     'attachment_ids',r.attachment_ids);
 end; $$;
