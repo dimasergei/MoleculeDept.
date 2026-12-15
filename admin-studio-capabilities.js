@@ -39,10 +39,11 @@
       return ctx.run(task,{model_id:'studio-compute/profile/'+(test?v.test_profile:v.run_profile)+'/'+v.id,
         mode:'fixed_free',allow_paid:false,budget_usd:0});
     }
-    const versions=registry?.versions||[];
+    const versions=registry?.versions||[],cards=new Map();
     for(const v of versions){
       const {plan}=v;
       const card=node('details','st-package');
+      cards.set(v.id,card);
       const state=v.operational?'Ready to use':v.state==='enabled'?v.current?'Enabled · unavailable':'Test expired':v.state;
       card.append(node('summary',null,line(plan.id,plan.version,state)));
       card.append(text(line(plan.key,plan.license,v.worker_id,plan.permission)),
@@ -67,6 +68,8 @@
         card.append(request,check);
       }
       if(v.operational) {
+        card.append(text('Use this command in Work with local workers selected. Replace the example with your text.'),
+          node('pre','st-setup-code','Use adapter '+plan.key+': '+plan.example.input));
         const form=node('form'),input=field(form,'Text for the offline adapter',ctx.draft,'textarea');
         input.maxLength=16000;
         const action=button('Review adapter job','st-button');action.type='submit';form.append(action);
@@ -91,6 +94,7 @@
         seed?.entry||(item.source==='pypi'?item.id.replaceAll('-','_')+':':'default'));
       const sample=field(form,'Example input',seed?.sample),expected=field(form,'Expected text',seed?.expected);
       entry.maxLength=160;sample.maxLength=500;expected.maxLength=500;
+      if(seed?.template)entry.readOnly=true;
       const make=button('Review adapter','st-button');make.type='submit';
       form.append(make);
       let revision=0;
@@ -98,14 +102,20 @@
       form.onsubmit=async e=>{
         e.preventDefault();
         const key=++revision;
-        const body={source:item.source,id:item.id,version:info.version,entry:entry.value.trim(),sample:sample.value,expected:expected.value};
+        const body={source:item.source,id:item.id,version:info.version,entry:entry.value.trim(),sample:sample.value,expected:expected.value,
+          ...(seed?.template?{template:seed.template}:{})};
         make.disabled=true;result.replaceChildren(text('Checking the archive and advisories…'));
         try {
           const data=await api('capability_plan',body);
           if(!form.isConnected||key!==revision)return;
           result.replaceChildren(text(line(data.plan.key,data.plan.version,data.plan.license,size(data.plan.archive.max_bytes)+' maximum download')),
             text(data.steps.join(' → ')),text('Archive '+data.plan.archive.algorithm+' '+data.plan.archive.checksum));
-          if(seed&&data.digest!==seed.digest)result.prepend(text('This plan differs from the Work draft. Review the current source, example and checksum before saving.'));
+          if(/^https:\/\/(?:www\.npmjs\.com|pypi\.org)\//.test(data.plan.link)){
+            const source=node('a','st-text-button','View package version');
+            source.href=data.plan.link;source.target='_blank';source.rel='noreferrer noopener';
+            result.append(source);
+          }
+          if(seed?.digest&&data.digest!==seed.digest)result.prepend(text('This plan differs from the Work draft. Review the current source, example and checksum before saving.'));
           if(!data.workers.length){
             result.append(text('No local worker permits this package. Review the worker allowlist before staging it.'));
             return;
@@ -118,8 +128,9 @@
             if(!consent.checked||key!==revision||!form.isConnected||stage.disabled)return;
             stage.disabled=true;
             try {
-              await api('capability_stage',{...body,worker:worker.value,digest:data.digest,confirm:true,license_reviewed:true});
-              await load('Saved for testing. Open the version to test it in Work. ');
+              const saved=await api('capability_stage',{...body,worker:worker.value,digest:data.digest,confirm:true,license_reviewed:true});
+              await load('Saved for testing. Review the version before running the test in Work. ');
+              if(seed?.template&&saved?.id)ctx.reviewAdapter?.(null,saved.id);
             } catch(err){warn(err);stage.disabled=false;}
           });
           stage.disabled=true;consent.onchange=()=>{stage.disabled=!consent.checked;};
@@ -191,6 +202,27 @@
       input.focus();
     }
     function start(){space.replaceChildren(button('Discover capabilities','st-button',()=>search()));}
+    function draft(proposed){
+      const box=node('div','st-package');
+      box.append(node('strong',null,line(proposed.title||'Work draft',proposed.source,proposed.id,proposed.version)),
+        text('Choose Review adapter to check public package metadata and security advisories. Your example stays in Studio.'));
+      space.replaceChildren(box);
+      setup(proposed,proposed,box,proposed);
+      box.append(button('Discard draft','st-text-button',start));
+      panel.parentElement.open=true;
+      requestAnimationFrame(()=>{if(box.isConnected)box.querySelector('input')?.focus();});
+    }
+    ctx.reviewAdapter=(suggestion,id)=>{
+      if(!panel.isConnected)return;
+      if(id){
+        panel.parentElement.open=true;
+        const card=cards.get(id);
+        if(!card){note.textContent='Refresh the catalogue to check this adapter.';return;}
+        card.open=true;
+        card.querySelector('summary')?.focus();
+        card.scrollIntoView?.({block:'center'});
+      }else if(suggestion?.key)draft({...suggestion,template:suggestion.key});
+    };
     if(ctx.adapter?.source==='huggingface'){
       const proposed=ctx.adapter;
       ctx.adapter=null;
@@ -200,16 +232,8 @@
       space.append(button('Discard suggestion','st-text-button',start));
       requestAnimationFrame(()=>{if(inspect.isConnected)inspect.focus();});
     }else if(ctx.adapter){
-      const proposed=ctx.adapter;
+      draft(ctx.adapter);
       ctx.adapter=null;
-      const box=node('div','st-package');
-      box.append(node('strong',null,line('Work draft',proposed.source,proposed.id,proposed.version)),
-        text('Check the example before continuing. Review adapter requests the public package metadata and a new advisory check. The example stays in Studio.'));
-      space.append(box);
-      setup(proposed,proposed,box,proposed);
-      box.append(button('Discard draft','st-text-button',start));
-      panel.parentElement.open=true;
-      requestAnimationFrame(()=>{if(box.isConnected)box.querySelector('input')?.focus();});
     }else start();
     return suggestion=>{panel.parentElement.open=true;search(suggestion);};
   };

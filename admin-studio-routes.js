@@ -11,9 +11,11 @@
       text('Only the new task and one optional attachment go to the worker. Studio saves the conversation. History, memory and connected accounts stay out of the job.'),
       hint,options,button('Manage infrastructure','st-text-button',manage));
     try{
-      const {profiles}=await api('compute_overview');
+      const {profiles,capabilities}=await api('compute_overview');
       if(!active())return;
-      const ready=profiles.filter(p=>p.state==='ready'&&p.max_usd===0&&!['cache','extension','voice'].includes(p.engine)&&
+      const activeAdapters=(capabilities?.versions||[]).filter(v=>v.operational);
+      const ready=profiles.filter(p=>p.state==='ready'&&p.max_usd===0&&!['cache','voice'].includes(p.engine)&&
+        (p.engine!=='extension'||activeAdapters.some(v=>v.run_profile===p.id))&&
         !['model-install','model-remove','capability-test'].includes(p.task));
       const local=ready.filter(p=>p.location==='local');
       function add(id,title,rows){
@@ -21,7 +23,7 @@
         const route='studio-compute/'+id;
         const select=button(title,'st-button',()=>{if(active())choose(route);});
         select.setAttribute('aria-pressed',String(current===route));
-        const names=[...new Set(rows.map(p=>p.task.replaceAll('-',' ')))].sort();
+        const names=[...new Set(rows.map(p=>p.engine==='extension'?'offline text adapters':p.task.replaceAll('-',' ')))].sort();
         options.append(select,text(names.join(' · ')));
       }
       hint.textContent=ready.length?'This choice applies to Work in this conversation.':'No compatible workers are ready. Check worker health and limits in Infrastructure.';
@@ -60,8 +62,10 @@
       try {
         const data=known||await api('compute_advice',{text:draft,privacy,ceiling_usd:limit,mime:ctx.files[0]?.mime||null});
         if(revision!==key||!details.isConnected||input.value.trim()!==draft)return;
-        const task=data.task==='specialists'?line('Local workflow',data.step?'Step '+data.step:null,data.missing_task?.replaceAll('-',' ')):data.task.replaceAll('-',' ');
-        const problem={attachment_required:'Attach a '+data.source+' file first.',
+        const task=data.task==='custom'?'Offline text adapter':data.task==='specialists'?line('Local workflow',data.step?'Step '+data.step:null,data.missing_task?.replaceAll('-',' ')):data.task.replaceAll('-',' ');
+        const problem={invalid_adapter:'Enter the adapter name and one text input. See the example in the capability catalogue.',
+          adapter_required:'No matching adapter is ready. Review the package or check its local worker.',
+          attachment_required:'Attach a '+data.source+' file first.',
           attachment_mismatch:'The selected file does not match this task.',
           invalid_sequence:'Use two to six short tasks. Review complex requests in Specialist workflows.',
           unsupported_handoff:'This step cannot use the previous result. Check the inputs in Specialist workflows.',no_match:'No compatible route is ready within these limits.'};
@@ -72,7 +76,16 @@
           const item=row(line(i===0?'Suggested':null,option.model),line(option.provider,option.location,cost));
           item.append(text(line(option.reason,time,option.queue?option.queue+' queued or active':null,
             option.successes?option.successes+' successful calls':null,option.verified_at?'Last success '+when(option.verified_at):null)));
-          if(option.kind==='specialists'){
+          if(option.kind==='adapter'){
+            const use=button('Review adapter job','st-button',async()=>{
+              if(key!==revision||input.value.trim()!==draft||!ctx.canRun()||ctx.files.length)return;
+              use.disabled=true;
+              try{await ctx.run(draft,{mode:'fixed_free',model_id:'studio-compute/local',allow_paid:false,budget_usd:0});}
+              finally{use.disabled=false;}
+            });
+            use.type='button';
+            item.append(text('Version '+option.version),use);
+          }else if(option.kind==='specialists'){
             const tasks=node('ol');
             for(const step of option.steps)tasks.append(node('li',null,line(step.task.replaceAll('-',' '),step.profile,
               step.requires_voice_consent?'Voice consent required':null)));
@@ -103,6 +116,13 @@
           const install=rows.find(p=>p.id===id);
           if(install)results.append(button('Review installation of '+install.model.id,'st-button',()=>{
             if(revision===key)choose(install);
+          }));
+        }
+        if(data.issue==='adapter_required'&&(data.adapter||data.review_id)&&ctx.reviewAdapter){
+          if(data.adapter)results.append(text(line(data.adapter.title,data.adapter.source,data.adapter.id,data.adapter.version)),
+            text('Review the example before checking public metadata. Your text stays in Studio.'));
+          results.append(button(data.review_id?'Check adapter status':'Review suggested adapter','st-button',()=>{
+            if(key===revision&&input.value.trim()===draft)ctx.reviewAdapter(data.adapter,data.review_id);
           }));
         }
         if(data.issue==='no_match') {
