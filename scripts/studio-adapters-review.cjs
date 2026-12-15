@@ -70,6 +70,21 @@ async function review(browser,width) {
       const approve=page.getByRole('button',{name:'Approve job',exact:true});
       await approve.waitFor();
       assert.equal(await f.worker.poll(),null);
+      const card=page.locator('.st-run-confirmation');
+      assert.doesNotMatch(await page.locator('#st-run').innerText(),/approval_required/);
+      if(index===1){
+        await card.getByText('Review offline adapter test',{exact:true}).waitFor();
+        await card.getByText('StudioWork',{exact:true}).waitFor();
+        await card.getByText('studio_work',{exact:true}).waitFor();
+      }else{
+        await card.getByText('Review offline text adapter',{exact:true}).waitFor();
+        await card.getByText('PrivateOrderID',{exact:true}).waitFor();
+        assert.ok(!(await card.innerText()).includes('Convert to snake case'));
+      }
+      const details=card.locator('summary').filter({hasText:'Technical details'});
+      await details.click();
+      assert.ok((await card.innerText()).includes(pin));
+      await details.click();
       await shot('approve-'+profile);
       await Promise.all([page.waitForResponse(r=>r.url().includes('studio=run_continue')),approve.click()]);
       const jobs=(await f.store.computeOverview()).jobs;

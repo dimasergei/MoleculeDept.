@@ -2159,8 +2159,9 @@
       if (reconnecting) updates.append(node('p', 'st-progress-update is-current', 'The live connection was interrupted. Checking the saved task automatically.'));
       disclosure.append(updates);
     }
-    if ((run.reason || run.error) && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff'].includes(run.wait_reason)) {
-      (autoRetry ? disclosure : activity).append(node('p', 'st-run-status', run.reason || run.error));
+    const explanation=run.reason==='approval_required'&&run.approval?run.error:run.reason||run.error;
+    if (explanation && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff'].includes(run.wait_reason)) {
+      (autoRetry ? disclosure : activity).append(node('p', 'st-run-status', explanation));
     }
     positionBrowserActivity(cloudBrowser?.render(run), activity);
     if (run.approval?.kind === 'provider') {
@@ -2176,16 +2177,26 @@
         const team=route.operation==='specialists'&&Array.isArray(route.nodes);
         approveLabel = team ? 'Approve workflow' : paid ? 'Approve up to $' + route.max_usd : route.operation==='model-remove' ? 'Remove this model' : 'Approve job';
         const modelAction=route.operation==='model-install'?'Review model installation':route.operation==='model-remove'?'Review model removal':null;
-        review.append(node('strong', null, team?'Review '+route.nodes.length+' local tasks':modelAction?modelAction+' on '+route.worker:'Review ' + route.operation + ' on ' + (route.acquisition?route.worker:route.profile)),
-          node('p', null, team?'Review each task, input and handoff.':[route.location,route.engine,route.account,route.model,route.workflow,route.version].filter(Boolean).join(' · ')),
+        const testAdapter=route.extension&&route.operation==='capability-test';
+        const operation=route.extension?(testAdapter?'offline adapter test':'offline text adapter'):
+          route.workflow==='sound-events-v1'?'sound recognition':route.model==='signal-analysis'?'signal analysis':
+          String(route.operation).replaceAll('-',' ');
+        const title=team?'Review '+route.nodes.length+' local tasks':modelAction?modelAction+' on '+route.worker:'Review '+operation;
+        const identity=route.extension?[route.worker,route.extension.plan.key,route.extension.plan.version,route.extension.plan.license]:
+          [route.location,route.engine,route.worker,route.profile,route.account,route.model,route.workflow,route.version];
+        review.append(node('strong', null,title),
+          node('p', null, team?'Review each task, input and handoff.':identity.filter(Boolean).join(' · ')),
           node('p', null, (paid ? 'Estimate $' + route.estimate_usd + ' · Maximum $' + route.max_usd : 'No provider charge') +
             ' · Up to ' + route.seconds + ' seconds'));
-        if (!team && route.reason) review.append(node('p',null,route.reason));
+        if (!team && !route.extension && route.reason) review.append(node('p',null,route.reason));
         if(route.extension){
-          const {plan,digest}=route.extension;
-          review.append(node('p',null,[plan.key,plan.version,plan.license,'Offline execution',digest].join(' · ')));
-          if(route.operation==='capability-test')review.append(node('p',null,
-            'Check public security advisories, inspect the package and test twice. Example '+JSON.stringify(plan.example)));
+          const {plan}=route.extension;
+          if(testAdapter){
+            review.append(node('p',null,'Check public security advisories and download up to '+plan.archive.max_bytes.toLocaleString('en-US')+
+              ' bytes if needed. Inspect the package and run the example twice offline. Activation needs a separate review.'),
+              node('p',null,'Test input'),node('pre','st-setup-code',plan.example.input),
+              node('p',null,'Expected output'),node('pre','st-setup-code',plan.example.expected));
+          }else review.append(node('p',null,'Run this function once on the local worker. The adapter has no network access.'));
         }
         if (route.quote) {
           const q=route.quote;
@@ -2210,11 +2221,20 @@
           }
         } else if (route.sha256) review.append(node('pre','st-setup-code','SHA-256 ' + route.sha256));
         if(team&&window.PureStudioModules.reviewSpecialists)window.PureStudioModules.reviewSpecialists(node,review,route);
-        else if(modelAction){
+        else if(!team){
+          const args=run.approval.args||{};
+          if(typeof args.text==='string'&&args.text){
+            const field=route.engine==='sandbox'?'Code to execute':route.extension?'Text for the adapter':'Worker input';
+            review.append(node('p',null,field),node('pre','st-setup-code',args.text));
+          }
+          if(Number.isInteger(args.seed))review.append(node('p',null,'Seed '+args.seed));
           const request=node('details','st-specialist-review');
-          request.append(node('summary',null,'Technical details'),node('pre','st-setup-code',JSON.stringify(run.approval.args,null,2)));
+          request.append(node('summary',null,'Technical details'));
+          if(route.extension)request.append(node('pre','st-setup-code','Plan SHA-256 '+route.extension.digest),
+            node('pre','st-setup-code','Archive '+route.extension.plan.archive.algorithm+' '+route.extension.plan.archive.checksum));
+          request.append(node('pre','st-setup-code',JSON.stringify(args,null,2)));
           review.append(request);
-        }else review.append(node('pre', 'st-setup-code', JSON.stringify(team?route:run.approval.args, null, 2)));
+        }else review.append(node('pre','st-setup-code',JSON.stringify(route,null,2)));
         if (route.voice) review.append(node('p',null,'This local worker will synthesize a voice from the enrolled sample. The WAV begins with an AI disclosure. Authorization scope '+route.voice.scope+' · expires '+new Date(route.voice.expires_at).toLocaleString()+'.'));
         if(route.operation==='lora-to-image')review.append(node('p',null,'Use this Studio adapter only for the approved render. Temporary storage '+route.storage_bytes+' bytes.'));
         if (route.requires_training_rights) {
