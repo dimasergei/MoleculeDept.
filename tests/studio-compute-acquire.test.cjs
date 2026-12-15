@@ -4,7 +4,8 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const os=require('node:os');
 const fs=require('node:fs/promises');
-const {fixture,ownerSession}=require('./helpers/studio-worker.cjs');
+const {fixture,ownerSession,server}=require('./helpers/studio-worker.cjs');
+const {assemble}=require('../scripts/studio-worker/cpu.cjs');
 const {policy,plans}=require('./helpers/studio-models.cjs');
 const {overview}=require('../lib/studio-compute/work');
 const {publishedFile}=require('../lib/studio-compute/weights');
@@ -46,7 +47,8 @@ async function setup(t,cpu=false) {
     async probe(){return seen.probe;},
     async run(ctx){assert.equal(ctx.args.text,question);seen.runs++;return {state:'completed',text:'42'};}
   };
-  const f=await fixture(t,{worker,model_directory:directory,profiles:[],model_library:p},{
+  const config=assemble({worker,server,model_directory:directory,model_library:p},[],true);
+  const f=await fixture(t,config,{
     telemetry:event=>{if(cpu)t.diagnostic(JSON.stringify(event));},
     inferenceFetch:assert.fail,modelFetch,...(!cpu?{engines:{compatible},libraryImageCheck:async image=>assert.equal(image,p.image)}:{})
   });

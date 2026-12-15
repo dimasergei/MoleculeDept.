@@ -10,7 +10,8 @@ const {digest}=require('../lib/studio-compute/profiles');
 const {hash}=require('../lib/studio-compute/protocol');
 const {overview}=require('../lib/studio-compute/work');
 const {defaults}=require('../lib/studio-compute/policy');
-const {fixture,ownerSession}=require('./helpers/studio-worker.cjs');
+const {fixture,ownerSession,server}=require('./helpers/studio-worker.cjs');
+const {assemble}=require('../scripts/studio-worker/cpu.cjs');
 const library=require('../lib/studio-compute/library-policy');
 const {slot}=require('../lib/studio-compute/creative-library');
 const {compile}=require('../lib/studio-compute/model-library');
@@ -123,7 +124,8 @@ test('the SQL-backed owner API and Work require an installed set, successful pro
   const {media_image:decoder,...one}=p;
   one.rules=[base];
   const state={downloads:0,runs:0,probe:false,license};
-  const f=await fixture(t,{worker,model_library:one,profiles:[],model_directory:directory},{
+  const config=assemble({worker,server,model_directory:directory,model_library:one},[],true);
+  const f=await fixture(t,config,{
     libraryImageCheck:async digest=>assert.equal(digest,p.image),inferenceFetch:assert.fail,
     modelFetch:async url=>{
       assert.equal(String(url),'https://huggingface.co/'+repository+'/resolve/'+revision+'/'+file);

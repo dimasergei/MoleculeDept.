@@ -160,3 +160,29 @@ test('operator compiler requires an explicit package list and a private serial c
     ['pypi:hello/../file'],['npm:bad.'],['npm:hello:1'],['npm:sk-'+'a'.repeat(23)],Array.from({length:65},(_,i)=>'npm:t'+i)
   ].map(packages=>({packages}))])assert.throws(()=>assemble({...spec,...patch},[],true));
 });
+
+test('an operator can build a library-only worker or combine it with offline jobs without editing generated configuration',()=>{
+  const {worker,...policy}=require('./helpers/studio-models.cjs').policy();
+  const spec={worker,server,model_directory:'/srv/models',model_library:policy};
+  const creative={engine:'comfy',memory_mb:6144,max_bytes:2*1024**3,image,seconds:300,slots:1,
+    rules:[{repository:'Example/Matte',file:'model.safetensors',license:'mit',task:'background-removal',recipe:'matte-v1',settings:{}}]};
+  for(const library of [policy,creative]){
+    for(const sandbox of [[],['node']]){
+      const built=assemble({...spec,model_library:library,sandbox},[],true);
+      assert.deepEqual(built.model_library,{worker,...library});
+      assert.equal(built.profiles.length,sandbox.length);
+      assert.notEqual(built.model_library.rules||built.model_library.tasks,library.rules||library.tasks);
+      const {env,report}=require('../scripts/studio-worker/catalogue.cjs').compile([built]);
+      const result=configuration({...env,STUDIO_COMPUTE_WORKERS:JSON.stringify({[worker]:randomBytes(32).toString('base64url')})});
+      assert.equal(report.slots,library.slots);
+      assert.deepEqual(result.libraries,[built.model_library]);
+      assert.equal(result.profiles.length,sandbox.length);
+    }
+  }
+  assert.throws(()=>assemble(spec));
+  for(const patch of [{parallel:2},{model_directory:undefined},{model_directory:'/proc'},...[
+    null,[],{...policy,worker:'another'},{...policy,image:'examples:latest'},{...policy,licenses:['unknown']},
+    {...creative,command:'extra'},{...creative,rules:[{...creative.rules[0],file:'../private'}]},
+    {...policy,slots:9},{...policy,price:1}
+  ].map(model_library=>({model_library}))])assert.throws(()=>assemble({...spec,...patch},[],true));
+});

@@ -76,7 +76,7 @@ function sandbox(tasks){
   return {profiles:tasks.map(task=>({id:task,task,engine:'sandbox',location:'local',version:'v1',max_usd:0,seconds:30})),bindings:{}};
 }
 function assemble(review,fragments=[],approved=false){
-  keys(review,['worker','server','storage_origin','parallel','model_directory','images','speech','sandbox','packages']);
+  keys(review,['worker','server','storage_origin','parallel','model_directory','images','speech','sandbox','packages','model_library']);
   const {worker,server,storage_origin,model_directory,parallel=1,images={},sandbox:tasks=[]}=review;
   check(approved===true&&typeof worker==='string'&&ID.test(worker)&&Number.isSafeInteger(parallel)&&parallel>=1&&parallel<=16);
   check(model_directory===undefined||validPath(model_directory));
@@ -85,6 +85,14 @@ function assemble(review,fragments=[],approved=false){
   const result={worker,server:origin(server),parallel,profiles,bindings,
     ...(storage_origin!==undefined?{storage_origin:origin(storage_origin)}:{}),
     ...(model_directory!==undefined?{model_directory}:{})};
+  if(review.model_library!==undefined){
+    const p=review.model_library;
+    check(p&&typeof p==='object'&&!Array.isArray(p)&&parallel===1&&model_directory);
+    // Apply the same source, license, size and slot policy on the worker
+    // and in the server catalogue. A library alone grants no execution.
+    result.model_library=structuredClone(require('../../lib/studio-compute/library-policy').policy({worker,...p}));
+    check(result.model_library.worker===worker);
+  }
   function append(part,external=false){
     keys(part,['profiles','bindings']);
     check(Array.isArray(part.profiles)&&part.profiles.length<=80);
