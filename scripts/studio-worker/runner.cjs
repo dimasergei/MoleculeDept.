@@ -60,7 +60,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
     for (const {profile:p,engine,binding} of entries.values()) {
       signal?.throwIfAborted();
       try {
-        const timeout=AbortSignal.timeout(p.engine==='comfy'?300000:p.engine==='voice'||p.engine==='audio'||TASKS[p.task].includes('video')?60000:(require('../../lib/studio-compute/gguf').known(p.workflow)||p.task==='browser-automation'||p.model.id==='studio-tabular'||require('../../lib/studio-compute/visual').known(p.model.id))?120000:15000);
+        const timeout=AbortSignal.timeout(p.engine==='comfy'?binding.registry?p.seconds*1000:300000:p.engine==='voice'||p.engine==='audio'||TASKS[p.task].includes('video')?60000:(require('../../lib/studio-compute/gguf').known(p.workflow)||p.task==='browser-automation'||p.model.id==='studio-tabular'||require('../../lib/studio-compute/visual').known(p.model.id))?120000:15000);
         const deadline=signal?AbortSignal.any([signal,timeout]):timeout;
         if(TASKS[p.task].includes('video')||p.engine==='comfy'&&p.task==='text-to-audio') {
           const timing=require('./video.cjs').known.has(p.workflow),key=binding.media_image+':'+timing;

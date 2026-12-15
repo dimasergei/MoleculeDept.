@@ -38,7 +38,8 @@ function configure(config) {
       if (!Object.hasOwn(config.bindings||{},id)||!config.bindings[id]||typeof config.bindings[id]!=='object')
         throw Error('Missing binding.');
       const binding=config.bindings[id];
-      if(engine==='compatible'&&(Object.hasOwn(binding,'library')||config.model_library&&Object.hasOwn(binding,'shared_recipe')))
+      if(engine==='comfy'&&Object.hasOwn(binding,'registry')||
+          engine==='compatible'&&(Object.hasOwn(binding,'library')||config.model_library&&Object.hasOwn(binding,'shared_recipe')))
         throw Error('Configure a model library separately.');
       if((['comfy','audio','container','runpod'].includes(engine)||engine==='compatible'&&require('../lib/studio-compute/gguf').known(binding.workflow))&&ID.test(binding.workflow||'')) {
         projected.workflow=binding.workflow;

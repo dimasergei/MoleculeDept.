@@ -37,11 +37,18 @@ function configs(spec,files,image,media,memory=8192,id='creative'){
   profile({...primary,worker:'offline',binding_hash:digest(binding)});
   return {profiles:[primary,...(cache?.profiles||[])],bindings:{[id]:binding,...cache?.bindings}};
 }
-function check(p,b,directory){
+function resolve(p,b,directory){
   const {primary,binding,set}=configuration(b.spec,b.files,b.image,b.media_image,b.memory_mb,p.id);
-  const approved=profile({...primary,worker:p.worker,binding_hash:digest(binding)});
+  // A signed library plan specifies the interpreter and exact recipe.
+  // The private worker additionally derives the gateway's manifest pin.
+  const {manifest_sha256,...config}=binding;
+  const locked=b.registry===true?{...config,registry:true}:binding;
+  const approved=profile({...primary,worker:p.worker,binding_hash:digest(locked)});
   ensure(p.fingerprint===approved.fingerprint&&digest(b)===approved.binding_hash&&(!set||validPath(directory)));
-  return set;
+  return {set,binding};
+}
+function check(p,b,directory){
+  return resolve(p,b,directory).set;
 }
 function localComfy(directory,dedicated){
   const verified=new Map();
@@ -54,11 +61,21 @@ function localComfy(directory,dedicated){
   }
   async function probe(p,b,signal){
     if(!b.isolated)return dedicated.probe(p,b,signal);
-    const set=check(p,b,directory);
+    const {set,binding}=resolve(p,b,directory);
     await verify(marker,b.image);
     const state=set&&await current(directory,set);
     const prior=verified.get(p.fingerprint);
     if(prior?.expires>Date.now()&&prior.at===state?.verified_at)return prior.evidence;
+    if(b.registry){
+      const at=state.verified_at;
+      // Cache failures briefly as well. Reinstalling or explicitly
+      // re-verifying the same files changes the signed receipt timestamp.
+      verified.set(p.fingerprint,{expires:Date.now()+900000,at,evidence:false});
+      const evidence=await require('./creative-check.cjs').exercise(p,binding,signal,ctx=>render(ctx,set));
+      ensure((await current(directory,set)).verified_at===at);
+      verified.set(p.fingerprint,{expires:Infinity,at,evidence});
+      return evidence;
+    }
     const reply=await invoke(p,b,signal,set);
     ensure(reply?.state==='ready'&&reply.schema===1&&reply.manifest_sha256===b.manifest_sha256&&reply.volume_set===b.volume_set&&
       reply.model===p.model.id&&reply.task===p.task&&reply.workflow===b.workflow&&reply.version===p.version&&
@@ -66,17 +83,24 @@ function localComfy(directory,dedicated){
     verified.set(p.fingerprint,{expires:Date.now()+600000,at:state?.verified_at,evidence:reply.evidence});
     return reply.evidence;
   }
+  async function render(ctx,set){
+    await ctx.report({stage:'loading'});
+    const reply=await invoke(ctx.profile,ctx.binding,ctx.signal,set,packet(ctx));
+    await ctx.report({stage:'checking'});
+    return unpack(ctx,reply);
+  }
   return {
     probe,
     async run(ctx){
-      const {profile:p,binding:b,signal}=ctx;
+      const {profile:p,binding:b}=ctx;
       if(!b.isolated)return dedicated.run(ctx);
-      const set=check(p,b,directory);
+      const {set,binding}=resolve(p,b,directory);
       await verify(marker,b.image);
-      await ctx.report({stage:'loading'});
-      const reply=await invoke(p,b,signal,set,packet(ctx));
-      await ctx.report({stage:'checking'});
-      return unpack(ctx,reply);
+      if(b.registry){
+        const prior=verified.get(p.fingerprint);
+        ensure(prior?.evidence&&prior.at===(await current(directory,set)).verified_at);
+      }
+      return render({...ctx,binding},set);
     }
   };
 }

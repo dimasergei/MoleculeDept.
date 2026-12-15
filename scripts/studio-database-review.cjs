@@ -205,6 +205,54 @@ async function workerRace() {
   console.log('Two concurrent worker polls · one lease, one attempt, one idle response');
 }
 
+async function modelRace() {
+  const { actor, id, params } = await createRun('f');
+  const { digest } = require('../lib/studio-compute/profiles');
+  const { compile } = require('../lib/studio-compute/model-library');
+  const rule = { task: 'text-to-image', recipe: 'sd-v1', settings: { width: 256, height: 160, steps: 4 },
+    repository: 'Test/Example', file: 'model.safetensors', license: 'mit' };
+  const policy = { worker: 'creative', engine: 'comfy', image: 'sha256:' + 'a'.repeat(64),
+    slots: 1, seconds: 300, memory_mb: 4096, max_bytes: 1024 ** 3, rules: [rule] };
+  const { task, recipe, settings, ...source } = rule;
+  const stage = letter => compile(policy, { schema: 2, worker: policy.worker, policy: digest(policy),
+    document_sha256: '1'.repeat(64), task, recipe, context_length: null, max_output: null, settings,
+    files: [{ ...source, slot: 'checkpoint', revision: letter.repeat(40), sha256: letter.repeat(64), size: 1000 }] });
+  const model = stage('a');
+  const insert = m => `select public.pure_admin_studio_model_stage(${actor},'creative','${m.digest}',
+    '${JSON.stringify(m.plan)}','${JSON.stringify(m.contract)}',1,0)->>'id';`;
+  const { a, b } = await race(insert(model), insert(stage('b')));
+  assert.match(b.errors, /54000/);
+  const [version] = a;
+  assert.equal((await query(role + insert(model)))[0], version);
+  const { profile, run, set } = model.contract;
+  const health = JSON.stringify({ ready: { [profile]: run }, sets: [{ id: set, current: true }],
+    library: digest(policy), library_profiles: { [profile]: model.digest } });
+  const poll = claim => `select public.pure_admin_studio_compute_poll(${actor},'creative','${health}',${claim});`;
+  const change = (revision, state) => `select public.pure_admin_studio_model_change(${actor},'${version}',${revision},'${state}')->>'state';`;
+  const ready = await query(role + poll('null') + change(1, 'enabled'));
+  assert.equal(ready.at(-1), 'enabled');
+  const hash = '4'.repeat(64);
+  const request = JSON.stringify({ args_hash: hash, args: { task, text: 'circle' }, compute: { profile, operation: task,
+    worker: 'creative', engine: 'comfy', workflow: recipe, location: 'local', fingerprint: run, sha256: 'a'.repeat(64),
+    seconds: 300, max_usd: 0, policy_version: 1, acquisition: { id: version, state: 'enabled', version: 2, digest: model.digest } } });
+  const data = await query(`${role}
+    select public.pure_admin_studio_step_begin(${params},'tool:0:0','tool','compute_run','${request}','idempotent',0)->'step' as step \\gset
+    select public.pure_admin_studio_run_checkpoint(${params},'running','{"approved_steps":{"tool:0:0":"${hash}"}}','[]','[]');
+    select public.pure_admin_studio_compute_enqueue(${actor},'${id}',(:'step'::jsonb->>'id')::uuid,
+      (:'step'::jsonb->>'idempotency_key')::uuid);`);
+  const job = JSON.parse(data.at(-1));
+  assert.equal(job.state, 'queued');
+  const conflict = await race(change(2, 'disabled'), poll("repeat('8',64)"));
+  assert.deepEqual(conflict.a, ['disabled']);
+  checked(conflict.b);
+  const results = await query(role + `select public.pure_admin_studio_compute_update(${actor},'creative','${job.id}',repeat('8',64),'start');
+    select state,result->>'code',started_at is null from pure_admin.studio_compute_jobs where id='${job.id}';
+    select count(*) from pure_admin.studio_model_events where model_id='${version}';`);
+  assert.deepEqual(JSON.parse(results[0]), { state: 'cancelled', stop: true });
+  assert.deepEqual(results.slice(1), ['cancelled|MODEL_DISABLED|t', '3']);
+  console.log('Creative model races · one slot, one immutable plan, no execution after revocation');
+}
+
 async function main() {
   const container = (await docker('run', '--detach', '--rm', '--pull=never', '--name', name,
     '--network=none', '--cpus=2', '--memory=900m', '--pids-limit=100', '--user=1000:1000', '--cap-drop=ALL',
@@ -223,6 +271,7 @@ async function main() {
     await budgetRace('c', 'voice', false);
     await chatRace();
     await workerRace();
+    await modelRace();
   } finally {
     await docker('stop', '-t', '4', container);
   }
