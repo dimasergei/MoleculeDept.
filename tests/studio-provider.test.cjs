@@ -61,3 +61,62 @@ test('text completion routes distinguish vision input from media generation on f
     assert.throws(()=>route({},[{...model,architecture:{...model.architecture,output_modalities:['video']}}]));
   }
 });
+
+test('hosted context replaces only the provisional output, preserving media, tools and all prompt tokens',()=>{
+  const tools=[{type:'function',function:{name:'read_table',description:'Read approved data.'}}];
+  const chat=[{role:'user',content:'Use the attached observations. '.repeat(36)}];
+  const requirements={tools:true,output_tokens:8192,context_tokens:provider.estimateContextTokens(chat,tools)};
+  const input=requirements.context_tokens-requirements.output_tokens;
+  const cap=256;
+  for(const mode of ['auto_free','fixed_free','auto_paid','fixed_paid']){
+    const id='fixture-'+mode;
+    const paid=mode.endsWith('paid');
+    const routing={mode,...(paid?{allow_paid:true,budget_usd:1}:{}),...(mode.startsWith('fixed')?{model_id:id}:{})};
+    const candidate=free(id,{maxCompletionTokens:cap,availableContextTokens:input+cap,
+      ...(paid?{pricing:{input:{usd:1,diem:1},output:{usd:2,diem:2}}}:{})});
+    const models=[candidate];
+    const route=provider.selectRoute({models,requirements,routing});
+    assert.equal(route.model_id,id);
+    assert.equal(route.max_tokens,cap);
+    assert.equal(provider.requestBody({route,messages:chat,tools}).max_completion_tokens,cap);
+    for(const patch of [{context_tokens:requirements.context_tokens+1},{context_tokens:20},
+      {output_tokens:Infinity},{output_tokens:-1},{context_tokens:NaN},{output_tokens:undefined}])
+      assert.throws(()=>provider.selectRoute({models,requirements:{...requirements,...patch},routing}));
+  }
+  const image=[{role:'user',content:[{type:'image_url',image_url:{url:'https://example.invalid/fixture'}}]}];
+  const vision=free('vision',{capabilities:{supportsVision:true},availableContextTokens:8192,maxCompletionTokens:cap});
+  assert.throws(()=>provider.selectRoute({models:[vision],requirements:{image:true,output_tokens:8192,
+    context_tokens:provider.estimateContextTokens(image)}}),{code:'FREE_CAPACITY_UNAVAILABLE'});
+});
+
+test('automatic choices preserve provider consent even if a mixed catalogue marks another provider free',()=>{
+  const model=free('known');
+  for(const candidate of [{...model,provider:'third-party'},{...model,provider:'venice',id:'openai/known'},
+    {...model,provider:'openai',id:'openai/known'},{...model,pricing_bounds:{...model.pricing_bounds,request:.01}},
+    {...model,provider:'openai',id:'known'}]){
+    assert.throws(()=>provider.selectRoute({models:[candidate],routing:{mode:'auto_free'}}),{code:'FREE_CAPACITY_UNAVAILABLE'});
+    assert.throws(()=>provider.selectRoute({models:[candidate],routing:{mode:'auto_paid',allow_paid:true,budget_usd:1}}),
+      {code:'BUDGET_EXCEEDED'});
+  }
+  assert.throws(()=>provider.selectRoute({models:[{...model,provider:'unreviewed'}],
+    routing:{mode:'auto_paid',provider_scope:'both',allow_paid:true,budget_usd:1}}));
+  assert.equal(provider.selectRoute({models:[model]}).provider,'venice');
+});
+
+test('paid candidate filtering uses the same price ceiling as reservation and only the unspent amount',()=>{
+  const messages=[{role:'user',content:'private draft'}],tools=[{type:'function',function:{name:'example'}}];
+  const inputBounds=provider.costInputBounds(messages,tools);
+  assert.doesNotMatch(JSON.stringify(inputBounds),/private|example/);
+  const fixed=provider.selectRoute({models:[paid],routing:{mode:'fixed_paid',allow_paid:true,model_id:paid.id,budget_usd:1}});
+  const maximum=provider.estimateCost(fixed,messages,tools);
+  const expensive={...paid,id:'higher-scoring',optimized_for_code:true,pricing_bounds:{...paid.pricing_bounds,request:.5}};
+  const unknown={...expensive,id:'unpriced-extra',pricing_bounds:{...paid.pricing_bounds,unclassified:.01}};
+  const options={models:[expensive,unknown,paid],inputBounds,remainingUsd:maximum,task:'Write code',
+    routing:{mode:'auto_paid',allow_paid:true,budget_usd:1}};
+  const chosen=provider.selectRoute(options);
+  assert.equal(chosen.model_id,paid.id);
+  assert.equal(provider.estimateCost(chosen,messages,tools),maximum);
+  assert.throws(()=>provider.selectRoute({...options,remainingUsd:maximum-.000001}),{code:'BUDGET_EXCEEDED'});
+  const costlier={...paid,id:'reasoning',pricing_bounds:{...paid.pricing_bounds,internal_reasoning:0.1}};
+  assert.throws(()=>provider.selectRoute({...options,models:[costlier]}),{code:'BUDGET_EXCEEDED'});
+});
