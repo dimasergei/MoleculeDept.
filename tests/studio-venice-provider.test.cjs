@@ -287,3 +287,18 @@ test('aborting within one transport chunk stops after the first text event', asy
   });
   assert.deepEqual(events, [{ type: 'text_delta', text: 'First saved text.' }]); assert.equal(cancelled, true);
 });
+
+test('a conflicting catalogue ID cannot select a price, account or task by row order',async()=>{
+  const good=raw('viable',{pricing:prices(0,0)});
+  const free=raw('collision',{pricing:prices(0,0)}),paid=raw('collision');
+  for(const data of [[free,paid,good],[paid,free,good,free],[raw('collision',{offline:true}),free,good]]){
+    const rows=await provider.catalog({env,fetchImpl:async()=>json({data})});
+    assert.deepEqual(rows.map(r=>r.id),[good.id]);
+  }
+  const models=[freeModel('collision'),model('collision')];
+  for(const routing of [{mode:'fixed_free',model_id:'collision'},{...paidPolicy,mode:'fixed_paid',model_id:'collision'},
+      {mode:'auto_free'},paidPolicy]){
+    assert.throws(()=>provider.selectRoute({models,routing}));
+  }
+  assert.equal(provider.selectRoute({models:[...models,freeModel('trusted')],routing:{mode:'auto_free'}}).model_id,'trusted');
+});
