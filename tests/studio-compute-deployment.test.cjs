@@ -261,3 +261,37 @@ test('RunPod sizing covers the real image defaults and the decoder rejects a val
     else assert.deepEqual((await unpack(ctx,reply)).artifact.data,data);
   }
 });
+
+test('Wan 2.1 video keeps the exact three public dependency pins and blocks missing rights, VRAM or frame allowances',()=>{
+  const source=require('../scripts/studio-worker/gateway/example.wan.json');
+  const publicFiles=require('../scripts/studio-worker/gateway/example.wan.files.json');
+  const spec=reviewed(source);
+  const files=publicFiles.map(row=>({...row,license_reviewed:true}));
+  assert.equal(source.license_reviewed,false);
+  assert.equal(source.profile.required_vram_mb,undefined);
+  assert.throws(()=>prepare(source,files));
+  assert.throws(()=>prepare({...spec,profile:source.profile},files));
+  assert.throws(()=>prepare(spec,publicFiles));
+  for(let index=0;index<files.length;index++){
+    assert.throws(()=>prepare(spec,files.filter((_,i)=>i!==index)));
+    const changed=structuredClone(files);changed[index].revision='0'.repeat(40);
+    assert.throws(()=>prepare(spec,changed));
+  }
+  const plan=prepare(spec,files);
+  assert.deepEqual(plan.set.files.map(f=>f.slot),['unet','clip','vae']);
+  assert.equal(plan.set.bytes,9828025775);
+  const limits=policy(spec,files);
+  limits.media_image='sha256:'+'6'.repeat(64);
+  // Synthetic memory for policy tests. This is not a measurement.
+  limits.workload.minimumMiB=24576;
+  assert.throws(()=>link(spec,limits,files));
+  Object.assign(limits.workload,{width:832,height:480,frames:81});
+  const linked=link(spec,limits,files);
+  assert.deepEqual(linked.bindings.compute.video,{width:832,height:480,frames:81,fps:16});
+  assert.equal(linked.bindings.compute.volume_set,plan.set.id);
+  assert.equal(linked.bindings.compute.manifest_sha256,plan.manifest);
+  for(const field of ['width','height','frames','weightBytes']){
+    const policy=structuredClone(limits);policy.workload[field]--;
+    assert.throws(()=>link(spec,policy,files));
+  }
+});
