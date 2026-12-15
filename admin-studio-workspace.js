@@ -291,8 +291,12 @@
           const existingClientId = item.endpoint?.match(/^https:\/\/chitchats\.com\/api\/v1\/clients\/(\d{6})\/$/)?.[1];
           const clientId = plugin.id === 'chit-chats' ? field(form,'Chit Chats client ID','client_id',existingClientId || '') : null;
           if (clientId) { clientId.inputMode = 'numeric'; clientId.pattern = '[0-9]{6}'; clientId.maxLength = 6; clientId.required = true; clientId.readOnly = !!item.id; }
-          const token = field(form,'API token','bearer_token',''); token.type = 'password'; token.maxLength = 16000;
-          token.autocomplete = 'new-password'; token.required = !item.id; token.placeholder = item.id ? 'Leave blank to keep the existing token' : 'Stored securely on the server';
+          const authType = plugin.auth_type || 'bearer';
+          const token = authType === 'bearer' ? field(form,'API token','bearer_token','') : null;
+          if (token) {
+            token.type = 'password'; token.maxLength = 16000;
+            token.autocomplete = 'new-password'; token.required = !item.id; token.placeholder = item.id ? 'Leave blank to keep the existing token' : 'Stored securely on the server';
+          }
           form.append(node('p','st-form-help','This integration uses read-only actions.'));
           const permissions = permissionFields(form, item);
           const save = button('Save and test connection','st-button st-primary'); save.type = 'submit'; formActions(form, save);
@@ -300,9 +304,9 @@
             event.preventDefault(); if (!form.reportValidity()) return;
             const policy = permissions(); if (!policy) return;
             const endpoint = clientId ? `https://chitchats.com/api/v1/clients/${clientId.value}/` : plugin.endpoint;
-            const payload = { id:item.id || null, version:item.version || null, name:name.value.trim(), endpoint, auth_type:'bearer', cost_kind:'free', allow_writes:false, ...policy };
-            if (token.value) payload.bearer_token = token.value;
-            token.value = '';
+            const payload = { id:item.id || null, version:item.version || null, name:name.value.trim(), endpoint, auth_type:authType, cost_kind:'free', allow_writes:false, ...policy };
+            if (token?.value) payload.bearer_token = token.value;
+            if (token) token.value = '';
             const result = await perform('connection_save',payload);
             if (result?.connection) open('connections',trigger);
           };

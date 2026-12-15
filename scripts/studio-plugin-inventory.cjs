@@ -44,7 +44,8 @@ async function nativeActions(plugin) {
   const endpoint = plugin.endpoint || 'https://chitchats.com/api/v1/clients/000000/';
   const adapter = rest.byEndpoint(endpoint) ? rest : shipping;
   if (adapter.byEndpoint(endpoint)?.id !== plugin.native_provider) throw Error('Missing adapter for ' + plugin.id);
-  const { tools } = await adapter.listTools({ endpoint, access_token: 'catalogue-audit-placeholder' });
+  const config = plugin.auth_type === 'none' ? { endpoint } : { endpoint, access_token: 'catalogue-audit-placeholder' };
+  const { tools } = await adapter.listTools(config);
   return tools.map(tool => ({ name: tool.name, read_only: tool.read_only === true }));
 }
 

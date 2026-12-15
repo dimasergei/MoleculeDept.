@@ -66,6 +66,30 @@ test('bearer credentials are encrypted and owner-scoped; public forms use CAS wi
   const listed = await http('connections'); assert.equal(listed.statusCode, 200); safePublic(listed.body);
 });
 
+test('public native connectors save without a key and reject writes or credentialed modes', async () => {
+  const publicConfig = config({ name: 'Docker Hub', endpoint: 'https://hub.docker.com/v2/namespaces/' });
+  const requests = [];
+  const deps = { ...ctx(), request: async (url, options) => {
+    assert.deepEqual(options.headers, {});
+    requests.push(url);
+    return { status: 200, text: JSON.stringify({ name: 'alpine' }) };
+  } };
+  for (const change of [{ allow_writes: true }, { auth_type: 'bearer', bearer_token: 'a-token' }, { cost_kind: 'paid' }]) {
+    await assert.rejects(connections.save({ ...publicConfig, ...change }, deps), { code: 'INVALID_CONNECTION' });
+  }
+  assert.deepEqual(requests, []);
+  const connection = await connections.save(publicConfig, deps);
+  assert.equal(connection.transport, 'rest');
+  assert.equal(connection.provider_id, 'docker-hub');
+  assert.equal(connection.state, 'connected');
+  assert.equal(connection.tool_count, 2);
+  assert.equal((await store.recordGet({ namespace: 'connection', key: connection.id })).value.secret, null);
+  await assert.rejects(connections.save(publicConfig, deps), { code: 'CONNECTION_EXISTS' });
+  const result = await connections.invoke(connection.id, 'get_repository', { repository: 'alpine' }, deps);
+  assert.deepEqual(result.content.structuredContent, { name: 'alpine' });
+  assert.deepEqual(requests, [publicConfig.endpoint + 'library/repositories/alpine', publicConfig.endpoint + 'library/repositories/alpine']);
+});
+
 test('plugin action allowlists and confirmation bind writes to the reviewed grant', async () => {
   const saved = await connections.save(config({ allow_writes: true, confirm_writes: true, allowed_tools: [writeTool.name] }), ctx());
   assert.deepEqual(saved.allowed_tools, [writeTool.name]);
