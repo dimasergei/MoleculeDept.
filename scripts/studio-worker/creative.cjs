@@ -8,6 +8,7 @@ const {SHA}=require('../../lib/studio-compute/profiles');
 
 const templates=Object.freeze({
   'train-sd-v1':['lora-training'],
+  'render-lora-v1':['lora-to-image'],
   'sd-v1':['text-to-image','image-to-image'],
   'sdxl-v1':['text-to-image','image-to-image'],
   'flux-v1':['text-to-image','image-to-image'],
@@ -163,7 +164,12 @@ function recipe(task,b,{text='',seed,id,input}={}) {
     } else {
       const base=add('CheckpointLoaderSimple',{ckpt_name:load('checkpoint')});
       model=base;clip=slot(base,1);vae=slot(base,2);
-      if(b.assets.lora||workflow==='character-v1') {
+      if(workflow==='render-lora-v1') {
+        // The runner derives this relative name from the immutable job id.
+        if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id))fail();
+        model=add('LoraLoaderModelOnly',{model,lora_name:'studio-jobs/'+id+'.safetensors',
+          strength_model:number('lora_strength',0.8,0.05,1.5,0)});
+      } else if(b.assets.lora||workflow==='character-v1') {
         const strength=number('lora_strength',0.8,-2,2,0);
         model=add('LoraLoader',{model,clip,lora_name:load('lora'),strength_model:strength,strength_clip:strength});
         clip=slot(model,1);

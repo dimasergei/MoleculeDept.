@@ -29,7 +29,7 @@ function options(spec) {
   if(kind==='COMFY_DYNAMICCOMBO_V3')return settings.options.map(o=>o.key);
   return null;
 }
-function validateGraph(graph,schemas) {
+function validateGraph(graph,schemas,{deferAdapter=false}={}) {
   for(const [index,{class_type,inputs}] of Object.entries(graph)) {
     const schema=schemas.get(class_type);
     const required=schema?.input?.required;
@@ -45,6 +45,8 @@ function validateGraph(graph,schemas) {
       }
       if(['LoadVideo','LoadImage'].includes(class_type))continue;
       const choices=options(spec);
+      if(deferAdapter&&class_type==='LoraLoaderModelOnly'&&name==='lora_name'&&
+        value==='studio-jobs/00000000-0000-0000-0000-000000000000.safetensors'&&choices)continue;
       if(choices&&!choices.includes(value))fail('MISSING_NODE_OPTION');
       if(['INT','FLOAT'].includes(spec[0])&&(!Number.isFinite(value)||value<spec[1]?.min||value>spec[1]?.max||
         spec[0]==='INT'&&!Number.isInteger(value)))fail('INVALID_NODE_INPUT');
@@ -70,9 +72,9 @@ function verifier() {
     if(before!==await stamp())fail('MODEL_CHANGED');
     verified.set(target,before);
   }
-  return async function inspect(p,b,io,signal) {
+  return async function inspect(p,b,io,signal,jobId) {
     if(!p.model.license)fail('LICENSE_REVIEW_REQUIRED');
-    const workflow=recipe(p.task,b,{id:'00000000-0000-0000-0000-000000000000'});
+    const workflow=recipe(p.task,b,{id:jobId||'00000000-0000-0000-0000-000000000000'});
     const stats=await io.get('/system_stats',signal);
     const argv=stats?.system?.argv;
     if(stats?.system?.comfyui_version!==b.comfy_version||!Array.isArray(argv)||
@@ -95,7 +97,7 @@ function verifier() {
         schemas.set(name,schema);
       }));
     }
-    validateGraph(workflow.graph,schemas);
+    validateGraph(workflow.graph,schemas,{deferAdapter:!jobId&&p.task==='lora-to-image'});
     return {workflow:b.workflow,version:p.version,nodes:names,dependencies:workflow.dependencies.map(
       ({key,sha256,size,license,source})=>({key,sha256,size,license,source}))};
   };

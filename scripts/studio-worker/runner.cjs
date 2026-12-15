@@ -21,7 +21,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
   if (!entries.size||entries.size>80) throw Error('Expected 1 to 80 worker profiles.');
   const slots=config.parallel??1;
   if(!Number.isSafeInteger(slots)||slots<1||slots>16||
-      (slots>1&&[...entries.values()].some(e=>e.profile.location!=='local'||['cache','extension'].includes(e.profile.engine))))
+      (slots>1&&[...entries.values()].some(e=>e.profile.location!=='local'||e.profile.task==='lora-to-image'||['cache','extension'].includes(e.profile.engine))))
     throw Error('Parallel slots require dedicated local execution profiles.');
   let lastHealth=0,ready={},quotes={},checking;
   function probe(force=false) {
@@ -39,6 +39,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
           if(!decoders.has(binding.media_image))decoders.set(binding.media_image,await media.ready(binding.media_image,deadline));
           if(!decoders.get(binding.media_image)) continue;
         }
+        if(p.task==='lora-to-image')await require('./trained.cjs').recover(config,binding);
         const value=await engine.probe(p,binding,deadline);
         if (value) {
           if (p.engine==='runpod') offers[p.id]=value;
@@ -89,7 +90,8 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
         await media.video(binding.media_image,input,stop);
       }
       state={stage:'running'};
-      const output=await engine.run({id:ticket.id,profile:p,binding,route,args,input,signal:stop,report,deadline,telemetry});
+      const ctx={id:ticket.id,profile:p,binding,route,args,input,signal:stop,report,deadline,telemetry};
+      const output=p.task==='lora-to-image'?await require('./trained.cjs').render(config,ctx,()=>engine.run(ctx)):await engine.run(ctx);
       stop.throwIfAborted();
       if (!output || !['completed','failed','uncertain'].includes(output.state)) throw Error('Missing execution evidence.');
       result={state:output.state,metrics:{...output.metrics}};

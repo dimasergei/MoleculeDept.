@@ -35,6 +35,7 @@ function configure(config) {
       if(['comfy','audio','container','runpod'].includes(engine)&&ID.test(binding.workflow||'')) {
         projected.workflow=binding.workflow;
         if(engine==='comfy'){
+          if(task==='lora-to-image')require('./studio-worker/trained.cjs').binding(config,binding);
           const main=binding.assets?.checkpoint||binding.assets?.unet||binding.assets?.matte||
             binding.assets?.upscale||binding.assets?.interpolation;
           if(main) {

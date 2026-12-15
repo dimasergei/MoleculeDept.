@@ -2147,6 +2147,7 @@
         if(team&&window.PureStudioModules.reviewSpecialists)window.PureStudioModules.reviewSpecialists(node,review,route);
         else review.append(node('pre', 'st-setup-code', JSON.stringify(team?route:run.approval.args, null, 2)));
         if (route.voice) review.append(node('p',null,'This local worker will synthesize a voice from the enrolled sample. The WAV begins with an AI disclosure. Authorization scope '+route.voice.scope+' · expires '+new Date(route.voice.expires_at).toLocaleString()+'.'));
+        if(route.operation==='lora-to-image')review.append(node('p',null,'Use this Studio adapter only for the approved render. Temporary storage '+route.storage_bytes+' bytes.'));
         if (route.requires_training_rights) {
           consent=node('input'); consent.type='checkbox';
           const permission=node('label');

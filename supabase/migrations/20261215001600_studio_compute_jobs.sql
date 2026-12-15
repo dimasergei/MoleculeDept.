@@ -330,8 +330,15 @@ declare info jsonb;
 begin
   perform pure_admin.studio_assert_admin(p_actor_owner_hash);
   select jsonb_build_object('id',f.id,'name',f.name,'size',f.size,'mime',f.mime,'status',f.status,
-    'kind',f.kind,'run_id',f.run_id,'sha256',f.sha256) into info
+    'kind',f.kind,'run_id',f.run_id,'sha256',f.sha256,
+    'trained_on',case when trained.id is not null then trained.route->>'sha256' end) into info
     from pure_admin.studio_files f join pure_admin.studio_runs r on r.owner_hash=f.owner_hash
+    left join pure_admin.studio_compute_jobs trained
+      on f.kind='artifact' and f.mime='application/x-safetensors' and trained.id=f.request_id
+      and trained.owner_hash=f.owner_hash and trained.run_id=f.run_id and trained.state='completed'
+      and trained.route->>'operation'='lora-training' and trained.route->>'workflow'='train-sd-v1'
+      and trained.route->>'requires_training_rights'='true'
+      and trained.result->'artifact_ids' @> jsonb_build_array(f.id)
     where r.owner_hash=p_actor_owner_hash and r.id=p_run_id and f.id=p_file_id
       and f.status='ready' and (f.id=any(r.attachment_ids) or (f.kind='artifact' and f.run_id=r.id));
   if info is null then raise exception using errcode='P0002',message='File unavailable'; end if;

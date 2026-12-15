@@ -74,3 +74,59 @@ if(trained)test('the actual SD 1.x adapter is fully checked, including nonfinite
   const empty=Buffer.from(data);empty.fill(0,offset);
   assert.throws(()=>inspect(empty));
 });
+
+async function local(t,base) {
+  const fs=require('node:fs/promises'),path=require('node:path');
+  const root=await fs.mkdtemp(path.join(require('node:os').tmpdir(),'studio-adapter-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const model_directory=path.join(root,'models'),folder=path.join(model_directory,'loras','studio-jobs');
+  await fs.mkdir(folder,{recursive:true,mode:0o700});
+  const assets={checkpoint:{...checkpoint,sha256:base}};
+  const render={...binding,workflow:'render-lora-v1',assets,model_directory,dedicated:true,retention:'ephemeral',temporary_loras:true};
+  const c={...config,model_directory:root,profiles:[...config.profiles,{...config.profiles[0],id:'render',task:'lora-to-image'}],
+    bindings:{train:{...binding,assets},render}};
+  return {fs,path,root,folder,c};
+}
+test('crash recovery clears only the private alias owned by the same lock and preserves foreign files',async t=>{
+  const {fs,path,folder,c}=await local(t,checkpoint.sha256);
+  const {recover}=require('../scripts/studio-worker/trained.cjs');
+  const id=randomUUID(),source=path.join(folder,'.'+id+'.'+hash('x')+'.tmp'),target=path.join(folder,id+'.safetensors');
+  await fs.writeFile(source,'x',{mode:0o400});
+  await fs.link(source,target);
+  await recover(c,c.bindings.render);
+  assert.deepEqual(await fs.readdir(folder),[]);
+  await fs.writeFile(source,'x',{mode:0o400});
+  await fs.writeFile(target,'unrelated',{mode:0o400});
+  await assert.rejects(recover(c,c.bindings.render));
+  assert.equal(await fs.readFile(target,'utf8'),'unrelated');
+  await assert.rejects(recover(c,{...c.bindings.render,temporary_loras:false}));
+});
+if(trained)test('signed Work checks the training receipt, matches the base, accounts for temporary space and removes the file on failure',async t=>{
+  const adapter=readFileSync(trained);
+  const {info}=inspect(adapter);
+  const {fs,path,folder,c}=await local(t,info.studio_base);
+  let observed=0;
+  const f=await fixture(t,c,{engines:{comfy:{probe:async()=>true,async run({profile,id}) {
+    if(profile.task==='lora-training')return {state:'completed',artifact:{data:adapter,mime}};
+    const dest=path.join(folder,id+'.safetensors');
+    if(hash(await fs.readFile(dest))===hash(adapter))observed++;
+    throw Object.assign(Error('Failed render fixture.'),{workerCode:'EXPECTED_FAILURE'});
+  }}}});
+  const {plan}=require('../lib/studio-compute/work');
+  await f.store.resourceSettings({version:0,limits:{...require('../lib/studio-compute/policy').defaults,storage_bytes:adapter.length*2}});
+  const image=await require('sharp')({create:{width:16,height:16,channels:3,background:'blue'}}).png().toBuffer();
+  const source=await f.attachment('ref.png','image/png',image);
+  const {job}=await (await f.start(text,{file:source})).execute({training_rights:true});
+  const file={id:job.artifact_ids[0]};
+  const proposal=await f.start('Draw a vase',{auto:'local',file});
+  assert.equal(proposal.pending.route.profile,'render');
+  assert.equal(proposal.pending.route.storage_bytes,adapter.length);
+  const unverified=await f.attachment('copy.safetensors',mime,adapter);
+  const run=await f.run({text,routing:proposal.run.routing,attachmentIds:[unverified.id]});
+  await assert.rejects(plan('compute_run',{task:'lora-to-image',text,file_id:unverified.id},
+    {env:f.env,run,store:f.store}),{code:'ADAPTER_MISMATCH'});
+  const bad=await proposal.execute();
+  assert.equal(bad.job.code,'EXPECTED_FAILURE');
+  assert.equal(observed,1);
+  assert.deepEqual(await fs.readdir(folder),[]);
+});

@@ -14,7 +14,7 @@ const {transport,validateGraph}=require('../scripts/studio-worker/comfy-dependen
 const {fixture,server}=require('./helpers/studio-worker.cjs');
 
 const assetsFor={
-  'train-sd-v1':['checkpoint'],'sd-v1':['checkpoint'],'sdxl-v1':['checkpoint'],'flux-v1':['clip','clip2','unet','vae'],
+  'render-lora-v1':['checkpoint'],'train-sd-v1':['checkpoint'],'sd-v1':['checkpoint'],'sdxl-v1':['checkpoint'],'flux-v1':['clip','clip2','unet','vae'],
   'character-v1':['checkpoint','lora'],'product-v1':['checkpoint'],'inpaint-v1':['checkpoint'],
   'matte-v1':['matte'],'interpolate-v1':['interpolation'],'stable-audio-v1':['checkpoint','clip'],
   'wan-v1':['unet','vae','clip'],'upscale-v1':['upscale']

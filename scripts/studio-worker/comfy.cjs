@@ -88,11 +88,11 @@ function comfy({fetchImpl=fetch,Socket=globalThis.WebSocket,pause=delay,decoder=
       if(!UUID.test(id))fail();
       const io=transport(b,fetchImpl);
       await report({stage:'validating'});
-      await inspect(p,b,io,signal);
+      await inspect(p,b,io,signal,p.task==='lora-to-image'?id:null);
       const previous=await io.request('/api/jobs/'+id,signal);
       await previous.body?.cancel();
       if(previous.status!==404)fail('PROMPT_ALREADY_EXISTS');
-      const name=input?await upload(io,ctx):null;
+      const name=input&&p.task!=='lora-to-image'?await upload(io,ctx):null;
       const plan=recipe(p.task,b,{id,input:name,text:args.text,seed:args.seed});
       const client=randomUUID();
       const monitor=progress(io.base,client,id,Socket);
