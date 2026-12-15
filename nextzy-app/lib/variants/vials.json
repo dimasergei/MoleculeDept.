@@ -1,0 +1,767 @@
+[
+  {
+    "name": "Retatrutide (Reta, GLP-3)",
+    "variants": [
+      "10mg / 1 Vial",
+      "20mg / 1 Vial",
+      "30mg / 1 Vial",
+      "40mg / 1 Vial",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "20mg / 3 Vials",
+      "20mg / 10 Pack",
+      "30mg / 3 Vials",
+      "30mg / 10 Pack",
+      "40mg / 3 Vials",
+      "40mg / 10 Pack",
+      "40mg / 5 Vials",
+      "30mg / 5 Vials",
+      "20mg / 5 Vials",
+      "10mg / 5 Vials"
+    ],
+    "productId": "retatrutide",
+    "sizes": {
+      "10mg / 1 Vial": "10mg",
+      "20mg / 1 Vial": "20mg",
+      "30mg / 1 Vial": "30mg",
+      "40mg / 1 Vial": "40mg"
+    }
+  },
+  {
+    "name": "GHK-Cu",
+    "variants": [
+      "50mg / 1 Vial",
+      "100mg / 1 Vial",
+      "50mg / 10 Pack",
+      "100mg / 10 Pack",
+      "50mg / 3 Vials",
+      "100mg / 3 Vials",
+      "100mg / 5 Vials",
+      "50mg / 5 Vials"
+    ],
+    "productId": "ghk-cu",
+    "sizes": {
+      "50mg / 1 Vial": "50mg",
+      "100mg / 1 Vial": "100mg"
+    }
+  },
+  {
+    "name": "BPC-157",
+    "variants": [
+      "10mg / 1 Vial",
+      "20mg / 1 Vial",
+      "10mg / 10 Pack",
+      "10mg / 3 Vials",
+      "20mg / 3 Vials",
+      "20mg / 10 Pack",
+      "20mg / 5 Vials",
+      "10mg / 5 Vials"
+    ],
+    "productId": "bpc-157",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "CJC-1295 + Ipamorelin (no DAC)",
+    "variants": [
+      "10mg / 1 Vial",
+      "20mg / 1 Vial",
+      "10mg / 10 Pack",
+      "20mg / 10 Pack",
+      "10mg / 3 Vials",
+      "20mg / 3 Vials",
+      "20mg / 5 Vials",
+      "10mg / 5 Vials"
+    ]
+  },
+  {
+    "name": "BPC-157 + TB-500",
+    "variants": [
+      "10mg/10mg / 1 Vial",
+      "10mg/10mg / 10 Pack",
+      "10mg/10mg / 3 Vials",
+      "10mg/10mg / 5 Vials"
+    ],
+    "productId": "bpc-tb-500",
+    "sizes": {
+      "10mg/10mg / 1 Vial": "10mg/10mg"
+    }
+  },
+  {
+    "name": "Tesamorelin",
+    "variants": [
+      "20mg / 5 Vials",
+      "15mg / 5 Vials",
+      "10mg / 5 Vials",
+      "10mg / 1 Vial",
+      "15mg / 1 Vial",
+      "20mg / 1 Vial",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "15mg / 3 Vials",
+      "15mg / 10 Pack",
+      "20mg / 3 Vials",
+      "20mg / 10 Pack"
+    ],
+    "productId": "tesamorelin",
+    "sizes": {
+      "10mg / 1 Vial": "10mg",
+      "20mg / 1 Vial": "20mg"
+    }
+  },
+  {
+    "name": "MOTS-c",
+    "variants": [
+      "20mg / 5 Vials",
+      "40mg / 5 Vials",
+      "10mg / 5 Vials",
+      "10mg / 1 Vial",
+      "40mg / 1 Vial",
+      "10mg / 10 Pack",
+      "40mg / 10 Pack",
+      "10mg / 3 Vials",
+      "40mg / 3 Vials",
+      "20mg / 1 Vial",
+      "20mg / 3 Vials",
+      "20mg / 10 Pack"
+    ],
+    "productId": "mots-c",
+    "sizes": {
+      "10mg / 1 Vial": "10mg",
+      "40mg / 1 Vial": "40mg",
+      "20mg / 1 Vial": "20mg"
+    }
+  },
+  {
+    "name": "Klow",
+    "variants": [
+      "80mg / 3 Vials",
+      "80mg / 10 Pack",
+      "80mg / 5 Vials",
+      "80mg / 1 Vial"
+    ],
+    "productId": "klow",
+    "sizes": {
+      "80mg / 1 Vial": "80mg"
+    }
+  },
+  {
+    "name": "NAD+",
+    "variants": [
+      "500mg / 3 Vials",
+      "500mg / 10 Pack",
+      "600mg / 3 Vials",
+      "1000mg / 3 Vials",
+      "1000mg / 10 Pack",
+      "1000mg / 5 Vials",
+      "600mg / 5 Vials",
+      "500mg / 5 Vials",
+      "500mg / 1 Vial",
+      "600mg / 1 Vial",
+      "1000mg / 1 Vial",
+      "600mg / 10 Pack"
+    ],
+    "productId": "nad",
+    "sizes": {
+      "500mg / 1 Vial": "500mg",
+      "1000mg / 1 Vial": "1000mg"
+    }
+  },
+  {
+    "name": "Tirzepatide",
+    "variants": [
+      "30mg / 5 Vials",
+      "20mg / 5 Vials",
+      "15mg / 5 Vials",
+      "10mg / 5 Vials",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "15mg / 3 Vials",
+      "15mg / 10 Pack",
+      "20mg / 1 Vial",
+      "20mg / 3 Vials",
+      "20mg / 10 Pack",
+      "30mg / 1 Vial",
+      "30mg / 3 Vials",
+      "30mg / 10 Pack",
+      "10mg / 1 Vial",
+      "15mg / 1 Vial"
+    ],
+    "productId": "tirzepatide",
+    "sizes": {
+      "20mg / 1 Vial": "20mg",
+      "30mg / 1 Vial": "30mg",
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "KPV",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 10 Pack",
+      "10mg / 3 Vials",
+      "10mg / 5 Vials"
+    ],
+    "productId": "kpv",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "SS-31",
+    "variants": [
+      "50mg / 5 Vials",
+      "10mg / 5 Vials",
+      "10mg / 1 Vial",
+      "50mg / 1 Vial",
+      "10mg / 10 Pack",
+      "50mg / 10 Pack",
+      "10mg / 3 Vials",
+      "50mg / 3 Vials"
+    ],
+    "productId": "ss-31",
+    "sizes": {
+      "10mg / 1 Vial": "10mg",
+      "50mg / 1 Vial": "50mg"
+    }
+  },
+  {
+    "name": "TB-500",
+    "variants": [
+      "10mg / 1 Vial",
+      "20mg / 1 Vial",
+      "10mg / 10 Pack",
+      "10mg / 3 Vials",
+      "20mg / 3 Vials",
+      "20mg / 10 Pack",
+      "20mg / 5 Vials",
+      "10mg / 5 Vials"
+    ],
+    "productId": "tb-500",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "MT-2 (Melanotan II)",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 10 Pack",
+      "10mg / 3 Vials",
+      "10mg / 5 Vials"
+    ],
+    "productId": "melanotan-ii",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "PT-141 (Bremelanotide)",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "10mg / 5 Vials"
+    ],
+    "productId": "pt-141",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "Glow",
+    "variants": [
+      "70mg / 1 Vial",
+      "70mg / 10 Pack",
+      "70mg / 3 Vials",
+      "70mg / 5 Vials"
+    ],
+    "productId": "glow",
+    "sizes": {
+      "70mg / 1 Vial": "70mg"
+    }
+  },
+  {
+    "name": "ARA-290",
+    "variants": [
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "10mg / 5 Vials",
+      "10mg / 1 Vial"
+    ],
+    "productId": "ara-290",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "Semax",
+    "variants": [
+      "20mg / 5 Vials",
+      "30mg / 5 Vials",
+      "10mg / 5 Vials",
+      "30mg / 1 Vial",
+      "30mg / 10 Pack",
+      "10mg / 1 Vial",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "30mg / 3 Vials",
+      "20mg / 1 Vial",
+      "20mg / 3 Vials",
+      "20mg / 10 Pack"
+    ],
+    "productId": "semax",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "Selank",
+    "variants": [
+      "10mg / 1 Vial",
+      "20mg / 1 Vial",
+      "10mg / 10 Pack",
+      "10mg / 3 Vials",
+      "20mg / 3 Vials",
+      "20mg / 10 Pack",
+      "20mg / 5 Vials",
+      "10mg / 5 Vials"
+    ],
+    "productId": "selank",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "AOD-9604",
+    "variants": [
+      "5mg / 1 Vial",
+      "10mg / 1 Vial",
+      "5mg / 10 Pack",
+      "5mg / 3 Vials",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "10mg / 5 Vials",
+      "5mg / 5 Vials"
+    ],
+    "productId": "aod-9604",
+    "sizes": {
+      "5mg / 1 Vial": "5mg",
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "MT-1 (Melanotan I)",
+    "variants": [
+      "5mg / 5 Vials",
+      "10mg / 5 Vials",
+      "10mg / 1 Vial",
+      "10mg / 10 Pack",
+      "10mg / 3 Vials",
+      "5mg / 1 Vial",
+      "5mg / 3 Vials",
+      "5mg / 10 Pack"
+    ],
+    "productId": "melanotan-1",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "Glutathione",
+    "variants": [
+      "1500mg / 1 Vial",
+      "1500mg / 3 Vials",
+      "1500mg / 10 Pack",
+      "1500mg / 5 Vials"
+    ],
+    "productId": "glutathione",
+    "sizes": {
+      "1500mg / 1 Vial": "1500mg"
+    }
+  },
+  {
+    "name": "Semaglutide",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "10mg / 5 Vials"
+    ],
+    "productId": "semaglutide",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "IGF-1 LR3",
+    "variants": [
+      "1mg / 1 Vial",
+      "1mg / 3 Vials",
+      "1mg / 10 Pack",
+      "1mg / 5 Vials"
+    ]
+  },
+  {
+    "name": "DSIP",
+    "variants": [
+      "5mg / 1 Vial",
+      "10mg / 1 Vial",
+      "15mg / 1 Vial",
+      "5mg / 10 Pack",
+      "5mg / 3 Vials",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "15mg / 3 Vials",
+      "15mg / 10 Pack",
+      "15mg / 5 Vials",
+      "10mg / 5 Vials",
+      "5mg / 5 Vials"
+    ],
+    "productId": "dsip",
+    "sizes": {
+      "5mg / 1 Vial": "5mg",
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "Pinealon",
+    "variants": [
+      "10mg / 1 Vial",
+      "20mg / 1 Vial",
+      "20mg / 10 Pack",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "20mg / 3 Vials",
+      "20mg / 5 Vials",
+      "10mg / 5 Vials"
+    ],
+    "productId": "pinealon",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "Thymosin Alpha-1",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 10 Pack",
+      "10mg / 3 Vials",
+      "10mg / 5 Vials"
+    ],
+    "productId": "thymosin-alpha-1",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "Kisspeptin",
+    "variants": [
+      "5mg / 1 Vial",
+      "10mg / 1 Vial",
+      "10mg / 10 Pack",
+      "5mg / 3 Vials",
+      "5mg / 10 Pack",
+      "10mg / 3 Vials",
+      "10mg / 5 Vials",
+      "5mg / 5 Vials"
+    ],
+    "productId": "kisspeptin",
+    "sizes": {
+      "5mg / 1 Vial": "5mg",
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "Epitalon",
+    "variants": [
+      "10mg / 1 Vial",
+      "50mg / 1 Vial",
+      "10mg / 10 Pack",
+      "50mg / 10 Pack",
+      "10mg / 3 Vials",
+      "50mg / 3 Vials",
+      "50mg / 5 Vials",
+      "10mg / 5 Vials"
+    ],
+    "productId": "epithalon",
+    "sizes": {
+      "10mg / 1 Vial": "10mg",
+      "50mg / 1 Vial": "50mg"
+    }
+  },
+  {
+    "name": "CJC-1295 (w/ DAC)",
+    "variants": [
+      "5mg / 1 Vial",
+      "5mg / 10 Pack",
+      "5mg / 3 Vials",
+      "5mg / 5 Vials"
+    ],
+    "productId": "cjc-1295-dac",
+    "sizes": {
+      "5mg / 1 Vial": "5mg"
+    }
+  },
+  {
+    "name": "5-Amino-1MQ",
+    "variants": [
+      "5mg / 1 Vial",
+      "50mg / 1 Vial",
+      "5mg / 10 Pack",
+      "50mg / 10 Pack",
+      "5mg / 3 Vials",
+      "50mg / 3 Vials"
+    ],
+    "productId": "5-amino-1mq",
+    "sizes": {
+      "50mg / 1 Vial": "50mg"
+    }
+  },
+  {
+    "name": "Ipamorelin",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "10mg / 5 Vials"
+    ],
+    "productId": "ipamorelin",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "Oxytocin",
+    "variants": [
+      "5mg / 1 Vial",
+      "2mg / 1 Vial",
+      "5mg / 3 Vials",
+      "5mg / 10 Pack",
+      "2mg / 3 Vials",
+      "2mg / 10 Pack",
+      "2mg / 5 Vials",
+      "5mg / 5 Vials"
+    ],
+    "productId": "oxytocin",
+    "sizes": {
+      "5mg / 1 Vial": "5mg"
+    }
+  },
+  {
+    "name": "HCG",
+    "variants": [
+      "5000iu / 1 Vial",
+      "5000iu / 3 Vials",
+      "5000iu / 10 Pack",
+      "5000iu / 5 Vials"
+    ]
+  },
+  {
+    "name": "Cerebrolysin",
+    "variants": [
+      "60mg / 5 Vials",
+      "60mg / 1 Vial",
+      "60mg / 3 Vials",
+      "60mg / 10 Pack"
+    ]
+  },
+  {
+    "name": "SLU-PP-332",
+    "variants": [
+      "5mg / 1 Vial",
+      "5mg / 10 Pack",
+      "5mg / 3 Vials",
+      "5mg / 5 Vials"
+    ]
+  },
+  {
+    "name": "AHK-Cu",
+    "variants": [
+      "100mg / 3 Vials",
+      "100mg / 10 Pack",
+      "100mg / 5 Vials",
+      "100mg / 1 Vial"
+    ],
+    "productId": "ahk-cu",
+    "sizes": {
+      "100mg / 1 Vial": "100mg"
+    }
+  },
+  {
+    "name": "VIP",
+    "variants": [
+      "5mg / 1 Vial",
+      "5mg / 10 Pack",
+      "5mg / 3 Vials",
+      "5mg / 5 Vials"
+    ],
+    "productId": "vip",
+    "sizes": {
+      "5mg / 1 Vial": "5mg"
+    }
+  },
+  {
+    "name": "B12 (Cobalamin)",
+    "variants": [
+      "10ml / 3 Bottles",
+      "10ml / 5 Bottles",
+      "10ml / 1 Bottle"
+    ]
+  },
+  {
+    "name": "LL-37",
+    "variants": [
+      "5mg / 1 Vial",
+      "5mg / 10 Pack",
+      "5mg / 3 Vials",
+      "5mg / 5 Vials"
+    ],
+    "productId": "ll-37",
+    "sizes": {
+      "5mg / 1 Vial": "5mg"
+    }
+  },
+  {
+    "name": "Thymalin",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 10 Pack",
+      "10mg / 3 Vials",
+      "10mg / 5 Vials"
+    ]
+  },
+  {
+    "name": "Sermorelin",
+    "variants": [
+      "10mg / 5 Vials",
+      "5mg / 5 Vials",
+      "5mg / 1 Vial",
+      "10mg / 1 Vial",
+      "10mg / 3 Vials",
+      "10mg / 10 Pack",
+      "5mg / 3 Vials",
+      "5mg / 10 Pack"
+    ],
+    "productId": "sermorelin",
+    "sizes": {
+      "5mg / 1 Vial": "5mg",
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "GHRP-6",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 10 Pack",
+      "10mg / 3 Vials",
+      "10mg / 5 Vials"
+    ]
+  },
+  {
+    "name": "Hexarelin",
+    "variants": [
+      "5mg / 1 Vial",
+      "5mg / 10 Pack",
+      "5mg / 3 Vials",
+      "5mg / 5 Vials"
+    ]
+  },
+  {
+    "name": "HMG",
+    "variants": [
+      "75IU / 1 Vial",
+      "75IU / 3 Vials",
+      "75IU / 5 Vials",
+      "75IU / 10 Pack"
+    ]
+  },
+  {
+    "name": "Semax + Selank + Pinealon",
+    "variants": [
+      "20mg + 20mg + 20mg / 1 Stack"
+    ]
+  },
+  {
+    "name": "CJC-1295 + Ipamorelin + Sermorelin",
+    "variants": [
+      "5mg + 10mg + 10mg / 1 Stack"
+    ]
+  },
+  {
+    "name": "BPC-157 + TB-500 + KPV",
+    "variants": [
+      "20mg + 20mg + 10mg / 1 Stack"
+    ]
+  },
+  {
+    "name": "Cagrilintide",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 3 Vials",
+      "10mg / 5 Vials",
+      "10mg / 10 Pack"
+    ],
+    "productId": "cagrilintide",
+    "sizes": {
+      "10mg / 1 Vial": "10mg"
+    }
+  },
+  {
+    "name": "L-Carnitine",
+    "variants": [
+      "20ml (600mg/ml) / 1 Bottle",
+      "20ml (600mg/ml) / 3 Bottles",
+      "20ml (600mg/ml) / 5 Bottles"
+    ]
+  },
+  {
+    "name": "NAD+ + MOTS-c + Tesamorelin",
+    "variants": [
+      "1000mg + 40mg + 20mg / 1 Stack"
+    ]
+  },
+  {
+    "name": "Cartalax",
+    "variants": [
+      "20mg / 1 Vial",
+      "20mg / 3 Vials",
+      "20mg / 5 Vials",
+      "20mg / 10 Pack"
+    ]
+  },
+  {
+    "name": "DSIP + Epitalon + Selank",
+    "variants": [
+      "15mg + 50mg + 20mg / 1 Stack"
+    ]
+  },
+  {
+    "name": "Dihexa",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 3 Vials",
+      "10mg / 5 Vials",
+      "10mg / 10 Pack"
+    ]
+  },
+  {
+    "name": "IGF1-DES",
+    "variants": [
+      "1mg / 1 Vial",
+      "1mg / 3 Vials",
+      "1mg / 5 Vials",
+      "1mg / 10 Pack"
+    ]
+  },
+  {
+    "name": "PNC-27",
+    "variants": [
+      "10mg / 1 Vial",
+      "10mg / 3 Vials",
+      "10mg / 5 Vials",
+      "10mg / 10 Pack"
+    ]
+  }
+]

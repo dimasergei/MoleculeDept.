@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
+const {transformSync} = require('esbuild');
 const {JSDOM} = require('jsdom');
 const {header,footer} = require('../lib/plain-shell.cjs');
 const root = path.resolve(__dirname,'..');
@@ -16,11 +17,18 @@ const htmlFiles = dir => fs.readdirSync(dir,{withFileTypes:true}).flatMap(entry 
   return entry.isDirectory() ? htmlFiles(file) : entry.name.endsWith('.html') ? [file] : [];
 });
 
+// These two standalone scripts bypass the earlier public asset publisher.
+// Preserve classic-script bindings and derive cache keys from the served bytes.
+const compactScript = file => transformSync(read(file), {
+  loader:'js', sourcefile:file, target:'esnext', charset:'utf8', legalComments:'inline',
+  minifyWhitespace:true, minifySyntax:false, minifyIdentifiers:false, treeShaking:false
+}).code;
+
 // The same local stylesheet supplies typography, colours and navigation
 // for both the exported catalog and these static or server-rendered pages.
 function publishAssets() {
   const css = ['plain-store.css','plain-forms.css','plain-query.css'].map(file=>read(path.join(__dirname,file))).join('\n');
-  const js = read(path.join(__dirname,'plain-store.js'));
+  const js = compactScript(path.join(__dirname,'plain-store.js'));
   fs.writeFileSync(path.join(out,'assets/plain-store.css'),css);
   fs.writeFileSync(path.join(out,'assets/plain-store.js'),js);
   return '<link rel="stylesheet" href="/assets/plain-store.css?v='+hash(css)+'"><link rel="stylesheet" href="/assets/pure-light.css"><script defer="" src="/assets/plain-store.js?v='+hash(js)+'"></script>';
@@ -164,8 +172,11 @@ function adapt(html, name, assets, navigation) {
 
 async function build() {
   const assets = publishAssets();
-  const navigation = JSON.parse(read(path.join(root,'redesign/release-manifest.json'))).assets['navigation.js'];
-  if (!navigation || !fs.existsSync(path.join(out,navigation))) throw Error('Missing navigation script');
+  const source = JSON.parse(read(path.join(root,'redesign/release-manifest.json'))).assets['navigation.js'];
+  if (!source || !fs.existsSync(path.join(out,source))) throw Error('Missing navigation script');
+  const code = compactScript(path.join(out,source));
+  const navigation = '/assets/pure-design/navigation.'+hash(code)+'.js';
+  fs.writeFileSync(path.join(out,navigation),code);
   function render(html,name) {
     const result=html.includes('/assets/plain-store.css')
       ? html.replace(/<link rel="stylesheet" href="\/assets\/plain-store\.css[^"]*">(?:<link rel="stylesheet" href="\/assets\/pure-light\.css">)?<script defer(?:="")? src="\/assets\/plain-store\.js[^"]*"><\/script>/,assets)
@@ -173,7 +184,12 @@ async function build() {
     if (!result.includes(assets) || !result.includes('data-plain-bag') || !result.includes('data-plain-back')) {
       throw Error('Incomplete storefront styling on '+name);
     }
-    return result;
+    // Only regional products include the review widget. Change the rating
+    // anchor alone, including on a repeat publish of a previously styled file.
+    const reviewed=result.replace(/(<a\b[^>]*\bdata-product-rating="([a-z0-9-]+)"[^>]*\bhref=")(\/product\/\2#reviews")/g,
+      (tag,prefix,id,href)=>fs.existsSync(path.join(out,'__pure_design','pages','ca','product',id,'index.html'))?prefix+'/ca'+href:tag);
+    // Previously styled pages can also be inputs to a repeat build.
+    return reviewed.replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
   }
   let styled=0,store=0;
   for (const file of htmlFiles(out)) {

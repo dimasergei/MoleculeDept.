@@ -6,6 +6,8 @@ const sharp = require('sharp');
 const { createHash } = require('node:crypto');
 const mono = require('./label-type/storefront.json');
 const {products} = require('../nextzy-app/lib/products.ts');
+const catalog = require('../lib/catalog.json');
+const artwork = require('../assets/products-pure/manifest.json');
 
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'nextzy-app/public/assets/yeezy-products');
@@ -148,6 +150,34 @@ async function powderPairs() {
   return pairs;
 }
 
+// Keep the original twelve studio pairs. Restored vials reuse a matched
+// front/back powder texture, with a stable choice independent of catalog order.
+// The inscription always comes from the grouped product, never the texture.
+function powderPair(product, fills) {
+  const {id, code, variants} = product;
+  if (fills.has(code)) return fills.get(code);
+  const sku = /^PU-(\d+)$/.exec(code);
+  const record = catalog.find(item => item.id === id);
+  if (!sku || record?.sku_code !== code || !variants.every(({size}) =>
+    record.variants.some(variant => variant.size === size) &&
+    artwork.some(view => view.product_id === id && view.size === size && view.contents === 'lyophilized compound')
+  )) throw Error('Unverified vial code, form or strength for ' + id);
+  return Array.from(fills.values())[Number(sku[1]) % fills.size];
+}
+
+function vialFor({id, code, group, variants}, file) {
+  if (id === 'bac-3' || id === 'bac-10') {
+    const volume = id.slice(4);
+    if (group !== 'Supplies' || file !== id || code !== 'RS-' + volume.padStart(2, '0') ||
+        variants.length !== 1 || variants[0].size !== volume + ' mL') {
+      throw Error('Check reconstitution solution artwork and volume for ' + id);
+    }
+    return water;
+  }
+  if (file === 'bac-water') return water;
+  return group === 'Products' ? powder : null;
+}
+
 async function supplyPhotos(file) {
   const pair = sheetPhotos[file];
   if (!pair) {
@@ -172,17 +202,18 @@ async function supplyPhotos(file) {
 
 async function main() {
   fs.mkdirSync(output, {recursive: true});
-  if (products.length !== 20 || new Set(products.map(p => p.image)).size !== products.length) throw Error('Check product artwork mapping.');
+  if (!products.length || ['id', 'code', 'image'].some(key =>
+    new Set(products.map(product => product[key])).size !== products.length
+  )) throw Error('Check product artwork mapping.');
   const fills = await powderPairs();
   const unique = new Set();
   for (const product of products) {
-    const {code, image, group} = product;
+    const {code, image} = product;
     const file = path.basename(image, '.webp');
     let data, back;
-    const vial = group === 'Products' ? powder : file === 'bac-water' ? water : null;
+    const vial = vialFor(product, file);
     if (vial) {
-      const pair = fills.get(code);
-      if (vial === powder && !pair) throw Error('Missing powder pair for ' + code);
+      const pair = vial === powder ? powderPair(product, fills) : null;
       const mask = await printMask(vial, code, pair && lowestStrength(product));
       data = await printVial(vial, mask, false, pair?.front);
       back = await printVial(vial, mask, true, pair?.back);

@@ -4,8 +4,12 @@ import Image from "next/image";
 import {useEffect,useRef,useState} from "react";
 import {ChevronLeft,ChevronRight,X} from "lucide-react";
 import Bag from "./bag";
+import ProductReference from "./product-reference";
+import {catalogPacks} from "@/lib/catalog-packs";
+import PackChoice from "./pack-choice";
 import {addCartLine,cartCount,readCart} from "@/lib/cart";
-import type {Product} from "@/lib/products";
+import {products,type Product} from "@/lib/products";
+import {productMarkup} from "@/lib/product-markup";
 import {useLocaleMoney} from "@/lib/use-locale";
 
 const supplyViews:Record<string,readonly [string,string]>={
@@ -16,11 +20,14 @@ const supplyViews:Record<string,readonly [string,string]>={
  "VC-01":["top","underside"]
 };
 
+// These volumes share a picker, but keep separate images, prices and cart keys.
+// The independently catalogued 30 mL supply does not belong to this pair.
+const solutions=products.filter(item=>item.id==="bac-3"||item.id==="bac-10");
 type PanelMode="closed"|"sizes"|"information";
-type Props={initialSize?:string;product:Product|null;open:boolean;onOpenChange:(open:boolean)=>void};
+type Props={initialSize?:string;product:Product|null;open:boolean;onOpenChange:(open:boolean)=>void;onProductChange?:(id:string)=>void};
 
-export default function ProductDrawer({product,initialSize,open,onOpenChange}:Props){
- const {formatMoney}=useLocaleMoney();
+export default function ProductDrawer({product,initialSize,open,onOpenChange,onProductChange}:Props){
+ const {formatMoney,convertUsdAmount,currency}=useLocaleMoney();
  const [activeSize,setActiveSize]=useState("");
  const [viewIndex,setViewIndex]=useState(0);
  const swipe=useRef<{pointerId:number;x:number;y:number}|null>(null);
@@ -70,15 +77,32 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange}:Pr
  if(!open||!product)return null;
 
  const productId=product.id;
+ const packs=catalogPacks.filter(pack=>pack.id===productId);
+ const isSolution=solutions.some(item=>item.id===productId);
+ const choices=(isSolution?solutions:[product]).flatMap(item=>
+  item.variants.map(entry=>({entry,id:item.id}))
+ );
  const views=supplyViews[product.code]??["front","back"];
  const size=activeSize||initialSize||product.variants[0].size;
  const variant=product.variants.find(entry=>entry.size===size)??product.variants[0];
+ const sizeSummary=choices.map(({entry})=>(entry.sizeLabel??entry.size).replace(/(\d)(mg|mL|mm|mcg|IU)\b/g,"$1 $2")).join(" · ");
  const imageHeight=panel==="closed"?"h-[56vh] min-h-[340px] max-h-[620px]":"h-[42vh] min-h-[280px] max-h-[470px]";
  const productScale=product.group==="Products" ? 0.94 : 1;
 
  function addVariant(nextSize:string){
+  const choice=choices.find(({entry})=>entry.size===nextSize);
+  if(!choice)return;
+  addCartLine(readCart(),choice.id,nextSize,1);
+  if(choice.id!==productId){
+   if(!onProductChange){
+    window.location.replace("/product/"+choice.id);
+    return;
+   }
+   const state=window.history.state?.pureProductOverlay?{pureProductOverlay:true,id:choice.id}:null;
+   window.history.replaceState(state,"","/product/"+choice.id);
+   onProductChange(choice.id);
+  }
   setActiveSize(nextSize);
-  addCartLine(readCart(),productId,nextSize,1);
   setPanel("closed");
  }
 
@@ -88,7 +112,7 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange}:Pr
  }
 
  return <div role="dialog" aria-modal="true" aria-labelledby={`viewer-title-${productId}`} className="pure-viewer fixed inset-0 z-[45] overflow-y-auto bg-white text-black">
-  <h2 id={`viewer-title-${productId}`} className="sr-only">{product.name}</h2>
+  <script type="application/ld+json" dangerouslySetInnerHTML={{__html:productMarkup(product,currency,convertUsdAmount)}}/>
   <p className="sr-only">Full-screen product viewer with image navigation, size selection, information and checkout controls.</p>
 
   <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between bg-white/95 px-4 backdrop-blur-sm sm:px-5">
@@ -133,10 +157,15 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange}:Pr
      </button>)}
     </div>
 
+    <h1 id={`viewer-title-${productId}`} className={panel==="closed"?"pure-viewer-title":"sr-only"}>{product.name}{isSolution?" "+variant.size:""}</h1>
     {panel==="closed"?<>
-     <p className="pure-viewer-title">{product.name}</p>
      <p className="mt-2 text-[17px] font-semibold">{formatMoney(variant.priceUSD)}</p>
      <button type="button" onClick={()=>setPanel("sizes")} aria-label={`Choose ${product.name} option`} className="pure-select-size">Select size</button>
+     <div className="mt-5 max-w-[520px] px-2 text-sm leading-5 text-neutral-700">
+      <p className="font-medium">{sizeSummary}</p>
+      <p className="mt-1">{product.description}</p>
+     </div>
+     <ProductReference product={product}/>
     </>:<div className="w-[min(94vw,660px)]">
      <div className="grid grid-cols-[1fr_auto_1fr] items-center text-[16px] font-semibold tracking-[.03em]">
       <button type="button" onClick={()=>setPanel(panel==="information"?"sizes":"information")} aria-label="Show product information" aria-pressed={panel==="information"} className="justify-self-start px-2 text-[27px] font-normal">?</button>
@@ -147,11 +176,17 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange}:Pr
      {panel==="sizes"&&<>
       <p className="mt-5 text-[17px] font-semibold">{formatMoney(variant.priceUSD)}</p>
       <div className="pure-sizes mx-auto mt-5 flex max-w-[560px] flex-wrap items-center justify-center gap-3 px-2">
-       {product.variants.map(entry=><button key={entry.size} type="button" onClick={()=>addVariant(entry.size)}
+       {choices.map(({entry,id})=><button key={id+":"+entry.size} type="button" onClick={()=>addVariant(entry.size)}
         className={`min-w-20 px-3 py-3 text-[16px] font-semibold tracking-[.03em] underline-offset-4 ${entry.size===size?"underline":""} ${entry.sizeLabel?"normal-case":""}`}>
         {entry.sizeLabel??entry.size}
+        {isSolution&&<span className="ml-2 text-sm font-normal">{formatMoney(entry.priceUSD)}</span>}
        </button>)}
       </div>
+      {packs.length>0&&<details className="mx-auto mt-4 max-w-lg text-left">
+       <summary className="cursor-pointer py-2 text-center font-medium">Pack quantities</summary>
+       <p className="mb-2 text-center text-sm text-neutral-600">Individual PURE units at regular prices.</p>
+       {packs.map(pack=><PackChoice key={pack.label} pack={pack} added={openBag}/>)}
+      </details>}
       <button type="button" onClick={()=>setPanel("information")} className="mt-7 text-[14px] font-semibold tracking-[.04em] underline-offset-4 hover:underline">Information</button>
      </>}
 

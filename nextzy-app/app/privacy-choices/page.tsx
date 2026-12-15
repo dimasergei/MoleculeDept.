@@ -1,7 +1,7 @@
 import type {Metadata} from "next";
 import TextPage from "@/components/text-page";
 
-export const metadata:Metadata={title:"Do Not Sell or Share My Personal Information | PURE",description:"Privacy choices and requests for PURE visitors."};
+export const metadata:Metadata={alternates:{canonical:"/privacy-choices"},title:"Do Not Sell or Share My Personal Information | PURE",description:"Privacy choices and requests for PURE visitors."};
 
 export default function PrivacyChoicesPage(){
  return <TextPage title="Do Not Sell or Share My Personal Information">

@@ -10,7 +10,10 @@ const finalize = process.argv.includes('--finalize');
 // The pricing API and saved carts key variants by their exact size strings.
 // Publish the same options and photos that the storefront exposes.
 const {products} = require('../nextzy-app/lib/products.ts');
-const accessories = products.filter(product => product.group === 'Supplies');
+// The two legacy solutions already have authoritative checkout IDs, bulk prices
+// and product images. Only supplement the catalog with accessory records.
+const existing = new Set(require('../config/catalog-availability-20261209.json').variants.map(v => v.product_id));
+const accessories = products.filter(product => product.group === 'Supplies' && !existing.has(product.id));
 const supplies = accessories.map(({id, code, name, group, variants}) => ({
   id, sku_code: code, name, category: 'supplies', group, form: 'supply',
   blurb: variants[0].size,
