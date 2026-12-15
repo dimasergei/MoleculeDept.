@@ -7,7 +7,7 @@ const knowledge=require('../../lib/studio-knowledge');
 async function workbench(api){
   const callbacks=[],f=await database({after:fn=>callbacks.push(fn)});
   const request=await ownerSession(f),original=api.fetch;
-  const routes=new Set(['memories',...knowledge.actions]);
+  const routes=new Set(['memories','compute_overview',...knowledge.actions,...require('../../lib/studio-research').actions]);
   const dependencies={};
   api.fetch=async(input,options={})=>{
     const action=new URL(input,'https://getpurelabs.com').searchParams.get('studio');

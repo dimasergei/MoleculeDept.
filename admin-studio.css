@@ -1230,3 +1230,14 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
 .st-knowledge summary { cursor:pointer; padding:12px 0; }
 .st-knowledge .st-package { border-top:1px solid var(--st-line, #8884); }
 .st-knowledge .st-package .st-text-button { margin:2px 10px 4px 0; }
+
+.st-research { min-width:0; overflow-wrap:anywhere; }
+.st-research .st-form,.st-research .st-form>div { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+.st-research :is(select,input:not([type=checkbox])) { min-width:0; width:100%; max-width:100%; font-size:16px; box-sizing:border-box; }
+.st-research :is(summary,button) { cursor:pointer; white-space:normal; overflow-wrap:anywhere; }
+.st-research :is(.st-button,.st-text-button) { margin:4px 8px 6px 0; }
+.st-research pre { white-space:pre-wrap; max-height:16rem; overflow:auto; }
+@media(max-width:600px) {
+  .st-infrastructure .st-research .st-button,
+  .st-infrastructure .st-package .st-button { margin-inline:0; }
+}

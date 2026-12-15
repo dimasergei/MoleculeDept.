@@ -386,10 +386,10 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
-    const timeout = operation === 'local_work' ? 125000 : ['status', 'models'].includes(operation) ? 35000 : 20000;
+    const timeout = operation === 'local_work' ? 125000 : operation === 'research_refresh' ? 65000 : ['status', 'models'].includes(operation) ? 35000 : 20000;
     const expired = Object.assign(new Error('Studio did not respond in time. Check the connection and try again.'), { code: 'REQUEST_TIMEOUT', retryable: true });
     let timer = null, timedOut = false;
     const abort = () => controller.abort();
@@ -1619,6 +1619,8 @@
     dialogCleanup=window.PureStudioModules.infrastructure({
       content,node,button,api,back,canRun,draft:localSelection?'':$('input').value,files:localSelection?[]:files?.selected()||[],
       discover:()=>discoveryDialog(reopen),gpu:()=>computeDialog(reopen),
+      projectId:state.thread.project_id||state.projectId||null,threadId:state.thread.id||null,
+      knowledge:()=>workspacePanel('memory',$('workspace-open')),
       connections:()=>workspacePanel('connections',$('workspace-open')),
       run:async (task,routing)=>{
         if (!canRun()) return;

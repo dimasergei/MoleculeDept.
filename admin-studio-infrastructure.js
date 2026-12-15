@@ -166,6 +166,7 @@
         capabilities.append(row(p.task,line(p.id,p.workflow,p.version,clean(p.state),p.model.license)));
       if(!capabilities.childElementCount)capabilities.append(text('No reviewed workflows are registered.'));
       modules.capabilities?.(ctx,section('catalogue','Capability catalogue'),data.capabilities,{text,line,row,size,when,load});
+      modules.research?.(ctx,section('research','Research sources'),{text,line,row,size,when});
       const hardware=section('hardware','GPU resources and storage');
       for(const w of workers)hardware.append(row(w.id,line('Model storage '+size(w.health.storage_bytes),'Free disk '+size(w.health.available_bytes),
         w.health.vram_mb?w.health.vram_mb+' MiB VRAM':null)));

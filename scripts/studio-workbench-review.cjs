@@ -22,7 +22,7 @@ async function review(browser,width) {
   const dialog=page.locator('#st-dialog');
   const button=name=>dialog.getByRole('button',{name,exact:true});
   const check=async name=>{
-    const metrics=await dialog.evaluate(el=>[el,el.querySelector('#st-dialog-content'),el.querySelector('.st-knowledge')]
+    const metrics=await dialog.evaluate(el=>[el,el.querySelector('#st-dialog-content'),el.querySelector('.st-knowledge,.st-research')]
       .filter(Boolean).map(x=>[x.clientWidth,x.scrollWidth]));
     for(const [real,total] of metrics)assert.ok(real>0&&total<=real+1,name+' overflow '+JSON.stringify(metrics));
     await page.screenshot({path:path.join(out,width+'-'+name+'.png')});
@@ -73,8 +73,44 @@ async function review(browser,width) {
     await button('Knowledge library').waitFor();
     assert.equal((await f.store.knowledgeLibrary()).entries.length,0);
     assert.deepEqual(await f.store.knowledgeHistory(entries[0].id),[]);
+    const reads=[];
+    f.dependencies.researchRequest=async url=>{
+      const root='https://observations.example.org';
+      reads.push(url);
+      assert.ok([root+'/robots.txt',root+'/catalog/'].includes(url));
+      const robots=url.endsWith('robots.txt');
+      return {text:robots?'User-agent: *\nDisallow: /hidden/':'<title>Weather observations</title><article>Rainfall in Seattle</article>',
+        status:200,headers:{'content-type':robots?'text/plain':'text/html'}};
+    };
+    f.dependencies.researchWait=async()=>f.pg.query("update pure_admin.studio_research_hosts set available_at=now()");
+    await page.locator('#st-dialog-close').click();
+    await page.locator('#st-model-open').click();
+    await page.locator('#st-model-picker-open').click();
+    await button('Infrastructure').click();
+    await dialog.locator('summary').filter({hasText:'Research sources'}).click();
+    await button('Open research').click();
+    await button('Add source').click();
+    await dialog.getByLabel('Source name').fill('Weather readings');
+    await dialog.getByLabel('Public HTTPS address').fill('https://observations.example.org/catalog/');
+    await dialog.getByText('I have reviewed the source terms',{exact:false}).click();
+    await button('Save source').click();
+    await button('Review collection').click();
+    assert.equal(reads.length,0);
+    await button('Collect now').click();
+    await button('View evidence').click();
+    await dialog.locator('summary').filter({hasText:'Weather observations'}).click();
+    await dialog.getByText('Rainfall in Seattle',{exact:false}).scrollIntoViewIfNeeded();
+    assert.equal(reads.length,2);
+    const pipeline=(await f.store.researchList())[0];
+    assert.equal(pipeline.checks[0].state,'changed');
+    await check('evidence');
+    await button('Delete source').click();
+    assert.equal((await f.store.researchList()).length,1);
+    await button('Confirm removal').click();
+    await dialog.getByText('No sources saved.').waitFor();
+    assert.equal((await f.store.researchList()).length,0);
     assert.deepEqual(host.failures,[]);assert.deepEqual(errors,[]);
-    console.log(engine,width,'SQL-backed knowledge search, review and erasure passed');
+    console.log(engine,width,'SQL-backed knowledge, research review and erasure passed');
   }catch(e){
     console.error('Synthetic failures',host.failures,errors);
     await page.screenshot({path:path.join(out,width+'-failure.png')}).catch(()=>{});
