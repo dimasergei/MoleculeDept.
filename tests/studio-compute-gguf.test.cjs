@@ -131,3 +131,18 @@ if(image)test('Work installs a verified local model version, uses it in a fresh 
   assert.notEqual((await overview(f)).profiles.find(p=>p.id==='llama').state,'ready');
   await assert.rejects(fs.stat(path.join(root,filename)),{code:'ENOENT'});
 });
+
+test('a fixed CPU profile can share the offline binary without giving jobs a model, template or policy selector',()=>{
+  const image='sha256:'+'c'.repeat(64);
+  const fixed=configs(approved(),image,2048,'chat');
+  const shared=configs(approved(),image,2048,'chat',true);
+  const load=setup=>configure({server,worker:'models',...setup,model_directory:'/tmp/models'});
+  const p=load(shared).profiles[0],preset=load(fixed).profiles[0];
+  assert.equal(p.sha256,preset.sha256);
+  assert.notEqual(p.binding_hash,preset.binding_hash);
+  assert.equal(shared.bindings.chat.shared_recipe,'chatml');
+  assert.doesNotMatch(JSON.stringify(p),/chatml|shared_recipe|library|\/tmp/);
+  for(const patch of [{shared_recipe:'guess'},{shared_recipe:null},{shared_recipe:{exec:'bad'}},
+    {library:{recipe:'chatml'}},{template:'unreviewed'},{files:[]}])
+    assert.throws(()=>load({...shared,bindings:{...shared.bindings,chat:{...shared.bindings.chat,...patch}}}));
+});

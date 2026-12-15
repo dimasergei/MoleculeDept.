@@ -28,7 +28,8 @@ test('model examples require review of every file, including the image projector
     assert.throws(()=>manifest(spec));
   }
 });
-async function setup(t,key,image){
+async function setup(t,key,staticImage){
+  const image=staticImage||process.env.STUDIO_SHARED_GGUF_IMAGE;
   const spec=approved(key);
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'studio-semantic-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
@@ -36,7 +37,7 @@ async function setup(t,key,image){
     const {filename}=publishedFile(file);
     await fs.copyFile(path.join(process.env.STUDIO_SEMANTIC_FILES,filename),path.join(root,filename),fs.constants.COPYFILE_EXCL);
   }
-  const f=await fixture(t,{server,worker:'offline',model_directory:root,...configs(spec,image,2048)},
+  const f=await fixture(t,{server,worker:'offline',model_directory:root,...configs(spec,image,2048,'llama',!staticImage)},
     {modelFetch:assert.fail,inferenceFetch:assert.fail,telemetry:m=>t.diagnostic(JSON.stringify(m))});
   await f.store.resourceSettings({version:0,limits:{...defaults,storage_bytes:1024**3,runtime_seconds:900,download_bytes:0}});
   const install=await f.start('Verify the local version.',{id:'llama-install'});
@@ -56,7 +57,7 @@ async function setup(t,key,image){
   return {execute,attachment:f.attachment};
 }
 const {STUDIO_BGE_IMAGE:bge,STUDIO_MS_IMAGE:ms,STUDIO_SMOL_IMAGE:smol}=process.env;
-if(bge)test('signed CPU embeddings are finite, private and place related text closer together',async t=>{
+if(bge||process.env.STUDIO_SHARED_GGUF_IMAGE)test('signed CPU embeddings are finite, private and place related text closer together',async t=>{
   const {execute}=await setup(t,'bge',bge);
   const vectors=[];
   for(const q of ['Which train goes to London?','Take the next train to London.','Strawberries grow on plants.']){
@@ -73,7 +74,7 @@ if(bge)test('signed CPU embeddings are finite, private and place related text cl
   assert.ok(positive>negative+0.1);
   t.diagnostic(JSON.stringify({positive,negative,dimensions:vectors[0].length}));
 });
-if(ms)test('signed CPU cross-encoder ranks an answer ahead of two distractors without echoing document text',async t=>{
+if(ms||process.env.STUDIO_SHARED_GGUF_IMAGE)test('signed CPU cross-encoder ranks an answer ahead of two distractors without echoing document text',async t=>{
   const {execute}=await setup(t,'ms',ms);
   const query='What is the capital of Italy?';
   const documents=['Madrid is in Spain.','Rome is the capital city of Italy.','Rain falls in winter.'];
@@ -85,7 +86,7 @@ if(ms)test('signed CPU cross-encoder ranks an answer ahead of two distractors wi
   assert.doesNotMatch(output,/italy|madrid|winter/i);
   t.diagnostic(JSON.stringify(ranked));
 });
-if(smol)test('signed CPU visual questions load a matching projector and distinguish red from blue pixels',async t=>{
+if(smol||process.env.STUDIO_SHARED_GGUF_IMAGE)test('signed CPU visual questions load a matching projector and distinguish red from blue pixels',async t=>{
   const {execute,attachment}=await setup(t,'smol',smol);
   for(const color of ['blue','red']){
     const buf=await require('sharp')({create:{width:160,height:160,channels:3,background:color}}).png().toBuffer();

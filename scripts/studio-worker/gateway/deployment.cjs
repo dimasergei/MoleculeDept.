@@ -118,13 +118,44 @@ function link(input,policy,files) {
   return {profiles:[raw],bindings:{[id]:binding}};
 }
 
+// Docker may have a registry image and a local-only build. Compare the
+// requested digest, runtime label and entry point without reading Env.
+function imageEvidence(spec,image,info){
+  const hash=digest(manifest(spec));
+  const expected=spec.mode==='offline'?['/usr/local/bin/node','/opt/studio/gateway.cjs','library-queue']:
+    spec.mode==='serverless'?['python','-Bs','/opt/studio/runpod_handler.py']:
+    ['/usr/local/bin/node','/opt/studio/gateway.cjs'];
+  check((spec.mode!=='offline'||spec.workflow==='gguf-library-v1')&&
+    require('../containers.cjs').localImage(image)&&typeof info.id==='string'&&/^sha256:[a-f0-9]{64}$/.test(info.id)&&
+    (image===info.id||Array.isArray(info.digests)&&info.digests.includes(image))&&
+    info.os==='linux'&&info.arch==='amd64'&&info.user==='65534:65534'&&
+    (!info.volumes||!Object.keys(info.volumes).length)&&
+    info.hash===hash&&JSON.stringify(info.entrypoint)===JSON.stringify(expected));
+  return {image,manifest:hash,stack:spec.stack,mode:spec.mode,workflow:spec.workflow};
+}
+async function verify(spec,image){
+  check(require('../containers.cjs').localImage(image));
+  const format=Object.entries({id:'Id',digests:'RepoDigests',os:'Os',arch:'Architecture',
+    user:'Config.User',entrypoint:'Config.Entrypoint'})
+    .map(([k,v])=>'"'+k+'":{{json .'+v+'}}').join(',');
+  const value='{ '+format+',"volumes":{{json (index .Config "Volumes")}},"hash":{{json (index .Config.Labels "studio.runtime.sha256")}} }';
+  const {stdout}=await require('node:util').promisify(require('node:child_process').execFile)(
+    'docker',['image','inspect','--format',value,image],{env:{PATH:process.env.PATH,LANG:'C',HOME:'/nonexistent'},
+      maxBuffer:65536,timeout:10000});
+  return imageEvidence(spec,image,JSON.parse(stdout));
+}
+
 async function read(file){
   check(file&&(await fs.lstat(file)).isFile()&&(await fs.stat(file)).size<=128*1024);
   return JSON.parse(await fs.readFile(file,'utf8'));
 }
 async function main([mode,source,target,descriptors,...extra]) {
-  check(!extra.length&&target&&['prepare','link'].includes(mode));
+  check(!extra.length&&target&&['prepare','link','verify'].includes(mode));
   const spec=await read(source),files=descriptors?await read(descriptors):undefined;
+  if(mode==='verify'){
+    check(!files);
+    return verify(spec,target);
+  }
   if(mode==='link')return link(spec,await read(target),files);
   const {gateway,manifest,set,cache}=prepare(spec,files);
   await fs.mkdir(target,{mode:0o700});
@@ -137,7 +168,7 @@ async function main([mode,source,target,descriptors,...extra]) {
   return {manifest,mode:gateway.mode,stack:gateway.stack,workflow:gateway.workflow,...(set?{set:set.id,bytes:set.bytes}:{})};
 }
 if(require.main===module)main(process.argv.slice(2)).then(result=>console.log(JSON.stringify(result))).catch(()=>{
-  console.error('Review gateway, license, model and policy files. Use prepare SPEC NEW_DIRECTORY [FILES] or link SPEC POLICY [FILES].');
+  console.error('Review gateway, license, model and policy files. Use prepare SPEC NEW_DIRECTORY [FILES], link SPEC POLICY [FILES] or verify GATEWAY_SPEC IMAGE_DIGEST.');
   process.exitCode=1;
 });
-module.exports={prepare,link,main};
+module.exports={prepare,link,main,verify,imageEvidence};

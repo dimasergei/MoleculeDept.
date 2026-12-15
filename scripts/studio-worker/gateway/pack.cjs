@@ -127,10 +127,13 @@ async function pack(spec,cache,directory) {
   await fs.writeFile(to('manifest.json'),JSON.stringify(result));
   // Keep large framework installs in the final filesystem layer. This also
   // bounds disk use on workers using Docker's copy-based vfs driver.
+  // The linked model manifest is tiny. Reuse one native inference layer
+  // across GGUF model versions without reinstalling or republishing CUDA.
+  const separate=result.library||gguf.known(spec.workflow);
   const lines=['FROM '+node+' AS nodebin','FROM '+(spec.base||python),'USER 0:0','WORKDIR /tmp',
     'COPY --from=nodebin /usr/local/bin/node /usr/local/bin/node',
     'COPY --chmod=0555 node_modules /opt/studio/node_modules',
-    'COPY --chmod=0444 gateway.cjs manifest.json audio.py /opt/studio/'];
+    'COPY --chmod=0444 gateway.cjs '+(separate?'':'manifest.json ')+'audio.py /opt/studio/'];
   const mounts=[],install=['node -e "require(\\"/opt/studio/node_modules/studio-sharp\\")"'];
   if(numeric){
     lines.push('COPY --chmod=0444 tabular.py /opt/studio/tabular.py');
@@ -162,7 +165,9 @@ async function pack(spec,cache,directory) {
     mounts.push('--mount=type=bind,source=sdk,target=/sdk');
     install.push('python -m pip --isolated install --target=/opt/sdk --no-index --no-deps --no-compile --no-cache-dir --disable-pip-version-check /sdk/*.whl');
   }
-  lines.push(['RUN',...mounts,install.join(' && ')].join(' '),'USER 65534:65534',
+  lines.push(['RUN',...mounts,install.join(' && ')].join(' '));
+  if(separate)lines.push('COPY --link --chmod=0444 manifest.json /opt/studio/manifest.json');
+  lines.push('LABEL studio.runtime.sha256="'+digest(result)+'"','USER 65534:65534',
     ...(result.library?['ENTRYPOINT ["/usr/local/bin/node","/opt/studio/gateway.cjs","library-queue"]']:
       spec.mode==='serverless'?['ENTRYPOINT ["python","-Bs","/opt/studio/runpod_handler.py"]']:
       ['EXPOSE 8188','ENTRYPOINT ["/usr/local/bin/node","/opt/studio/gateway.cjs"]']));

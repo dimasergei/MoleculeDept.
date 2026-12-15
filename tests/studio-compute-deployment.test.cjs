@@ -164,3 +164,31 @@ test('ComfyUI runs against private checked files even if another process changes
   await copy.clear();
   await assert.rejects(fs.stat(target),{code:'ENOENT'});
 });
+
+test('image verification binds the actual digest, architecture, non-root user, launch command and runtime label',()=>{
+  const {imageEvidence}=require('../scripts/studio-worker/gateway/deployment.cjs');
+  const spec=reviewed(),hash=digest(manifest(spec));
+  const image='sha256:'+'1'.repeat(64),registry='repo/name@sha256:'+'2'.repeat(64);
+  const info={id:image,digests:[registry],os:'linux',arch:'amd64',user:'65534:65534',hash,
+    volumes:null,entrypoint:['/usr/local/bin/node','/opt/studio/gateway.cjs']};
+  assert.equal(imageEvidence(spec,image,info).manifest,hash);
+  assert.equal(imageEvidence(spec,registry,info).manifest,hash);
+  for(const patch of [{hash:'3'.repeat(64)},{arch:'arm64'},{os:'other'},{user:'0:0'},
+    {volumes:{'/private':{}}},{entrypoint:['node','app.js']},{digests:[]}]){
+    assert.throws(()=>imageEvidence(spec,registry,{...info,...patch}));
+  }
+  assert.throws(()=>imageEvidence({...spec,mode:'serverless'},image,info));
+  assert.throws(()=>imageEvidence(spec,'repo/name:latest',info));
+});
+if(process.env.STUDIO_GGUF_IMAGE)test('operator CLI verifies the exact built Pod image and rejects a mismatched runtime',async()=>{
+  const {verify}=require('../scripts/studio-worker/gateway/deployment.cjs');
+  const spec={...reviewed(),stack:'cpu'};
+  const value=await verify(spec,process.env.STUDIO_GGUF_IMAGE);
+  assert.equal(value.manifest,digest(manifest(spec)));
+  await assert.rejects(verify({...spec,mode:'serverless'},value.image));
+  if(process.env.STUDIO_LIBRARY_IMAGE){
+    const library=require('../scripts/studio-worker/gateway/library.json');
+    assert.equal((await verify(library,process.env.STUDIO_LIBRARY_IMAGE)).mode,'offline');
+    await assert.rejects(verify(spec,process.env.STUDIO_LIBRARY_IMAGE));
+  }
+});
