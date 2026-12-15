@@ -1,39 +1,15 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {randomUUID,randomBytes,createHmac}=require('node:crypto');
+const {randomUUID,randomBytes}=require('node:crypto');
 const {database}=require('./helpers/studio-compute-db.cjs');
 const agent=require('../lib/studio-agent');
 const tools=require('../lib/studio-tools');
-const studio=require('../lib/admin-studio');
 const {sign}=require('../lib/studio-compute/protocol');
 const {createWorker}=require('../scripts/studio-worker/runner.cjs');
 const {sandbox}=require('../scripts/studio-worker/containers.cjs');
 const profile={id:'python',worker:'studio',engine:'sandbox',location:'local',task:'python',max_usd:0,seconds:30,version:'v1'};
-const server='https://studio.example';
-
-function transport(deps) {
-  return async (endpoint,request)=>{
-    assert.equal(endpoint,server+'/api/customer-config?studio=compute_worker');
-    const res={setHeader(){},status(n){this.statusCode=n;return this;},json(data){this.data=data;return this;}};
-    const headers=Object.fromEntries(new Headers(request.headers));
-    await studio.handle({...request,headers,url:endpoint},res,new URL(endpoint).searchParams,deps);
-    return Response.json(res.data,{status:res.statusCode});
-  };
-}
-async function ownerSession({env,owner,pg,db}) {
-  const token=randomBytes(32).toString('base64url');
-  const signing=createHmac('sha256',env.ADMIN_AUTH_SIGNING_SECRET).update('PURE admin authentication v1').digest();
-  const sessionHash=createHmac('sha256',signing).update('session-v2\n'+token).digest('hex');
-  const csrf=createHmac('sha256',signing).update('csrf\n'+token).digest('base64url');
-  await pg.query("insert into pure_admin.sessions(session_hash,owner_hash,expires_at) values($1,$2,now()+interval '1 hour')",[sessionHash,owner]);
-  return async body=>{
-    const headers={cookie:'__Host-pure_admin='+token,origin:env.SITE_URL,'sec-fetch-site':'same-origin','content-type':'application/json','x-pure-admin-csrf':csrf};
-    const res={setHeader(){},status(code){this.code=code;return this;},json(data){this.data=data;return this;}};
-    await agent.handle({method:'POST',url:'/api/customer-config?studio=run_approve',headers,body},res,new URLSearchParams({studio:'run_approve'}),{env,db});
-    return res;
-  };
-}
+const {server,transport,ownerSession}=require('./helpers/studio-worker.cjs');
 
 test('a signed worker cannot use stale, modified, replayed or browser-originated requests',async t=>{
   const deps=await database(t);
@@ -104,4 +80,42 @@ test('Work reviews the exact job, persists the queue, runs one sandbox and resum
   assert.equal(current.run.spent_usd,0);
   assert.equal(turns,2);
   assert.doesNotMatch(JSON.stringify(await store.listEvents({runId:run.id})),new RegExp(secret+'|claim_hash'));
+});
+
+test('direct Work uses a single approved worker action without a hosted call or past context',async t=>{
+  const deps=await database(t);
+  const {env,db,actor,store}=deps;
+  const approve=await ownerSession(deps);
+  const secret=randomBytes(32).toString('base64url');
+  env.STUDIO_COMPUTE_PROFILES=JSON.stringify([profile]);
+  env.STUDIO_COMPUTE_WORKERS=JSON.stringify({studio:secret});
+  let calls=0;
+  const engine={probe:async()=>true,run:async({args})=>{
+    calls++;assert.deepEqual(args,{profile:'python',task:'python',text:'print(6 * 7)'});
+    return {state:'completed',text:'42'};
+  }};
+  const worker=createWorker({server,worker:'studio',profiles:[profile]},{secret,fetchImpl:transport(deps),engines:{sandbox:engine}});
+  await worker.poll({claim:false});
+  for (const decision of ['deny','approve']) {
+    const routing={provider:'venice',mode:'fixed_free',model_id:'studio-compute/profile/python',allow_paid:false,budget_usd:0};
+    const run=await deps.run({text:'print(6 * 7)',routing});
+    const slice=()=>agent.executeSlice({run_id:run.id,actor},{env,db,provider:{catalog:assert.fail},toolRegistry:{...tools,prepareContext:assert.fail}});
+    const start=await slice();
+    assert.equal(start.run.status,'waiting',JSON.stringify(start.error));
+    const {checkpoint}=await store.getRun({runId:run.id});
+    const res=await approve({decision,step_key:checkpoint.pending_approval.review_key,request_id:randomUUID(),run_id:run.id});
+    assert.equal(res.code,200,JSON.stringify(res.data));
+    if(decision==='deny'){
+      assert.equal(res.data.run.status,'completed');
+      assert.equal(await worker.poll(),null);continue;
+    }
+    const waiting=await slice();
+    assert.equal(waiting.run.status,'waiting',JSON.stringify(waiting.error));
+    assert.equal((await worker.poll()).state,'completed');
+    const completed=await slice();
+    assert.equal(completed.run.status,'completed',JSON.stringify(completed.error));
+    assert.equal(completed.run.model_calls,0);
+    assert.equal((await store.getRun({runId:run.id})).checkpoint.output_text,'42');
+  }
+  assert.equal(calls,1);
 });

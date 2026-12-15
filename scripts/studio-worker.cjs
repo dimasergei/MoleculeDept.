@@ -4,6 +4,7 @@
 const fs=require('node:fs/promises');
 const {profile,digest,ID}=require('../lib/studio-compute/profiles');
 const {createWorker}=require('./studio-worker/runner.cjs');
+const {inference}=require('./studio-worker/inference.cjs');
 const {sandbox}=require('./studio-worker/containers.cjs');
 const {library,inventory}=require('./studio-worker/library.cjs');
 const {origin}=require('./studio-worker/client.cjs');
@@ -37,7 +38,8 @@ function configure(config) {
 }
 
 function build(config,options={}) {
-  const engines={sandbox,cache:library(config.model_directory),...options.engines};
+  const local=inference({fetchImpl:options.inferenceFetch,env:options.env});
+  const engines={sandbox,ollama:local,compatible:local,cache:library(config.model_directory),...options.engines};
   const health=config.model_directory?()=>inventory(config.model_directory):undefined;
   return createWorker(config,{health,...options,engines});
 }
@@ -49,7 +51,7 @@ async function main([mode,file],env=process.env) {
   const control=new AbortController();
   for (const name of ['SIGINT','SIGTERM']) process.once(name,()=>control.abort());
   const telemetry=({id,profile,state,code,status})=>console.error(JSON.stringify({time:new Date().toISOString(),id,profile,state,code,status}));
-  const worker=build(config,{signal:control.signal,secret:env.STUDIO_COMPUTE_SECRET,telemetry});
+  const worker=build(config,{signal:control.signal,secret:env.STUDIO_COMPUTE_SECRET,telemetry,env});
   if (mode==='check') {
     const ready=Object.keys(await worker.probe(true));
     console.log(JSON.stringify({ready,configured:config.profiles.length}));
