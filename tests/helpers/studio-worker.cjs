@@ -25,9 +25,13 @@ async function ownerSession({env,owner,pg,db}) {
   await pg.query("insert into pure_admin.sessions(session_hash,owner_hash,expires_at) values($1,$2,now()+interval '1 hour')",[sessionHash,owner]);
   return async (body,action='run_approve',method='POST',wrongCsrf=false,deps={})=>{
     const headers={cookie:'__Host-pure_admin='+token,origin:env.SITE_URL,'sec-fetch-site':'same-origin','content-type':'application/json','x-pure-admin-csrf':csrf};
-    const res={setHeader(){},status(code){this.code=code;return this;},json(data){this.data=data;return this;}};
+    const res=Object.assign(new (require('node:events').EventEmitter)(),{
+      frames:[],code:200,setHeader(){},status(code){this.code=code;return this;},json(data){this.data=data;return this;},
+      flushHeaders(){this.headersSent=true;},write(frame){this.frames.push(frame);return true;},end(){this.writableEnded=true;this.emit('finish');}
+    });
     if(wrongCsrf)delete headers['x-pure-admin-csrf'];
-    await studio.handle({method,url:'/api/customer-config?studio='+action,headers,body},res,new URLSearchParams({studio:action}),{...deps,env,db});
+    const params=action instanceof URLSearchParams?action:new URLSearchParams({studio:action});
+    await studio.handle({method,url:'/api/customer-config?'+params,headers,body},res,params,{...deps,env,db});
     return res;
   };
 }

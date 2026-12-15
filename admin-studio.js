@@ -526,11 +526,13 @@
     $('model-open').disabled = busy;
     $('thread-title').textContent = state.thread.title;
     $('thread-title').title = state.thread.title;
-    $('model-label').textContent = modern ? compactModelName(state.routing.model_id) : compactModelName(model);
+    const directId=responding&&(state.preparing?.worker_id||runs?.snapshot()?.routing?.model_id);
+    const direct=typeof directId==='string'&&directId.startsWith('studio-compute/');
+    $('model-label').textContent = direct?(directId==='studio-compute/team'?'Specialists':'Worker'):modern ? compactModelName(state.routing.model_id) : compactModelName(model);
     $('model-open').title = routingDescription(); $('model-open').setAttribute('aria-label', 'Models and routing. Current: ' + routingDescription());
     $('send').title = 'Send with ' + routingDescription();
     $('mode').hidden = !modern;
-    for (const item of $('mode').querySelectorAll('button')) { item.setAttribute('aria-pressed', String(item.dataset.mode === state.mode)); item.disabled = busy; }
+    for (const item of $('mode').querySelectorAll('button')) { item.setAttribute('aria-pressed', String(item.dataset.mode === (direct?'work':state.mode))); item.disabled = busy; }
     const textOnly = freeSelected();
     $('add-open').disabled = textOnly;
     $('add-open').title = textOnly ? 'Free models accept text only' : 'Add attachments';
@@ -758,6 +760,10 @@
     if (locked()) return;
     const index = state.thread.messages.indexOf(message), previous = state.thread.messages.slice(0, index + 1).reverse().find(item => item.role === 'user');
     if (!previous) return;
+    if (previous.model?.startsWith('studio-compute/')||message.model?.startsWith('studio-compute/')) {
+      notice('Open Infrastructure to review a new worker request. This result stays out of automatic model context.');
+      return;
+    }
     if (state.mode !== 'work' && !freeSelected()) { void send(previous.content); return; }
     if ($('input').value.trim()) { notice('Keep or clear the current draft before retrying.'); return; }
     $('input').value = previous.content; controls(); $('input').focus();
@@ -873,7 +879,9 @@
       if (message.request_id) article.dataset.requestId = message.request_id;
       const waitingForText = message.role === 'assistant' && message.status === 'pending' && !message.content && enhanced();
       article.hidden = waitingForText;
-      if (message.role === 'user') content.textContent = message.content; else markdown(content, message.content || (message.status === 'pending' && !enhanced() ? 'Thinking…' : ''));
+      if (message.role === 'user') {
+        if(message.model!=='studio-compute/team'||!window.PureStudioModules?.specialistPrompt?.(node,content,message.content))content.textContent=message.content;
+      } else markdown(content, message.content || (message.status === 'pending' && !enhanced() ? 'Thinking…' : ''));
       article.append(content);
       if (['failed', 'error', 'stopped', 'interrupted'].includes(message.status)) {
         article.append(node('p', 'st-message-note', message.status === 'stopped' ? 'Response stopped. Any partial response has been kept.' : message.error_message || 'The response was interrupted. You can try again.'));
@@ -2012,7 +2020,8 @@
       else if (run.response_started) label = 'Writing';
       else if (run.status === 'waiting' || run.progress?.phase === 'resuming') label = 'Resuming';
       else if (run.progress?.phase === 'preparing' && !route) label = 'Preparing';
-      if (run.wait_reason === 'awaiting_tool') label = 'Waiting for ' + (window.PureStudioModules.apps?.get(liveStep?.app || run.device_wait?.app)?.name || 'the computer');
+      if (run.wait_reason === 'awaiting_tool') label = liveStep?.name==='delegate_work'?'Coordinating specialists':
+        ['compute_run','compute_run_paid'].includes(liveStep?.name)?'Waiting for the worker':'Waiting for ' + (window.PureStudioModules.apps?.get(liveStep?.app || run.device_wait?.app)?.name || 'the computer');
     }
     if (run.status === 'waiting' && run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) label = 'Waiting for the provider';
     if (switching) label = 'Switching free models…';
@@ -2077,9 +2086,10 @@
       let consent = null, approveLabel = 'Approve action';
       if (run.approval.kind === 'compute' && run.approval.route) {
         const route = run.approval.route, paid = route.max_usd > 0;
-        approveLabel = paid ? 'Approve up to $' + route.max_usd : route.operation==='model-remove' ? 'Remove this model' : 'Approve job';
-        review.append(node('strong', null, 'Review ' + route.operation + ' on ' + route.profile),
-          node('p', null, [route.location,route.engine,route.account,route.model,route.workflow,route.version].filter(Boolean).join(' · ')),
+        const team=route.operation==='specialists'&&Array.isArray(route.nodes);
+        approveLabel = team ? 'Approve workflow' : paid ? 'Approve up to $' + route.max_usd : route.operation==='model-remove' ? 'Remove this model' : 'Approve job';
+        review.append(node('strong', null, team?'Review '+route.nodes.length+' local tasks':'Review ' + route.operation + ' on ' + route.profile),
+          node('p', null, team?'Review each task, input and handoff.':[route.location,route.engine,route.account,route.model,route.workflow,route.version].filter(Boolean).join(' · ')),
           node('p', null, (paid ? 'Estimate $' + route.estimate_usd + ' · Maximum $' + route.max_usd : 'No provider charge') +
             ' · Up to ' + route.seconds + ' seconds'));
         if(route.extension){
@@ -2100,7 +2110,8 @@
         if (route.download_bytes) review.append(node('p',null,'Download ' + route.download_bytes + ' bytes from ' + route.source + ' under ' + route.license + '.'));
         if (route.operation==='model-remove') review.append(node('p',null,'This deletes the selected cached weight file.'));
         if (route.sha256) review.append(node('pre','st-setup-code','SHA-256 ' + route.sha256));
-        review.append(node('pre', 'st-setup-code', JSON.stringify(run.approval.args, null, 2)));
+        if(team&&window.PureStudioModules.reviewSpecialists)window.PureStudioModules.reviewSpecialists(node,review,route);
+        else review.append(node('pre', 'st-setup-code', JSON.stringify(team?route:run.approval.args, null, 2)));
         if (route.requires_voice_consent) {
           consent=node('input'); consent.type='checkbox';
           const permission=node('label'); permission.append(consent, document.createTextNode(' I have permission to use this voice and recording for this job.'));
@@ -2199,7 +2210,7 @@
     if (isolated && context === undefined) { confirmRestoredFree(retryText, options); return false; }
     const epoch = state.epoch, selection = state.selection, mode = workerRoute?'work':state.mode, revision = ++state.runRevision, current = () => alive(epoch, selection) && state.runRevision === revision;
     let workContext = null;
-    state.preparing = { id: '', status: 'starting', mode, progress: { phase: 'preparing' } };
+    state.preparing = { id: '', status: 'starting', mode, ...(workerRoute?{worker_id:workerRoute.model_id}:{}), progress: { phase: 'preparing' } };
     state.busy = true; notice(); controls(); renderRun();
     try {
       if (mode === 'work' && !isolated && !workerRoute) {
@@ -2208,7 +2219,7 @@
         if (!current()) return false;
       }
       if (options.signal?.aborted || options.dispatchSignal?.aborted) { state.preparing = null; state.busy = false; controls(); renderRun(); return false; }
-      if (!state.thread.id || state.thread.title === 'New conversation') await persist({ title: (message || attachments[0].name).replace(/\s+/g, ' ').slice(0, 72) });
+      if (!state.thread.id || state.thread.title === 'New conversation') await persist({ title: workerRoute?.model_id==='studio-compute/team'?'Specialist workflow':workerRoute?'Worker request':(message || attachments[0].name).replace(/\s+/g, ' ').slice(0, 72) });
     }
     catch (error) { if (current()) { state.preparing = null; state.busy = false; notice(failure(error) + (error.code === 'REQUEST_TIMEOUT' ? ' Your message was not submitted; your draft is still here.' : ''), true); controls(); renderRun(); } return false; }
     if (!current()) return false;
@@ -2217,7 +2228,7 @@
     if (isolated) body.routing.free_context = context;
     const project = isolated ? null : mode === 'work' && !workerRoute ? workContext.project : workspace?.project(); if (project) { body.project_id = project.id; body.project_version = project.version; }
     state.preparing = null; state.busy = false; $('input').value = ''; drafts.delete(currentDraftKey()); files?.clearSelection();
-    state.thread.messages.push({ role: 'user', content: message || 'Attached: ' + attachments.map(file => file.name).join(', '), request_id: requestId, status: 'completed' }, { role: 'assistant', content: '', status: 'pending', request_id: requestId });
+    state.thread.messages.push({ role: 'user', ...(workerRoute?{model:workerRoute.model_id}:{}), content: message || 'Attached: ' + attachments.map(file => file.name).join(', '), request_id: requestId, status: 'completed' }, { role: 'assistant', content: '', status: 'pending', request_id: requestId });
     if (options.turnId) receiveVoiceTranscript('', { turnId: options.turnId }); render(true);
     const execution = runs.start(body); options.onAccepted?.({ accepted: true, requestId });
     await execution; return true;

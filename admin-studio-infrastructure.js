@@ -131,6 +131,7 @@
       const ready=profiles.filter(p=>p.state==='ready');
       const runners=ready.filter(p=>p.engine!=='extension');
       if(runners.length) launch(runners);
+      if(runners.some(p=>p.specialists?.length))modules.specialists?.(ctx,section('team','Specialist workflows'),runners,{text,line});
       const models=section('models','Models and workers · '+ready.length+' ready',!ready.length);
       if(!profiles.length) models.append(text(data.invalid?'Worker configuration could not be validated.':'No workers configured. An operator can connect the signed Studio worker using a reviewed profile.'));
       for(const w of workers) models.append(row(w.id,line(w.online?'Online':'Offline','Last seen '+when(w.seen_at))));
@@ -150,7 +151,7 @@
       if(!jobs.length)activity.append(text('No worker jobs yet.'));
       for(const j of jobs){
         const m=j.metrics||{};
-        const card=row(line(j.route.operation,clean(j.state)),line(j.worker_id,j.route.profile,j.route.workflow,j.route.version,when(j.updated_at)));
+        const card=row(line(j.route.specialist,j.route.operation,clean(j.state)),line(j.route.role,j.worker_id,j.route.profile,j.route.workflow,j.route.version,when(j.updated_at)));
         card.append(text(line(j.progress?.stage&&clean(j.progress.stage),Number.isInteger(j.progress?.percent)?j.progress.percent+'%':null,
           m.runtime_ms!=null?(m.runtime_ms/1000).toFixed(1)+' s':null,j.code&&clean(j.code),
           j.cost_usd!=null?usd(j.cost_usd)+' '+clean(j.basis):'Ceiling '+usd(j.route.max_usd))));

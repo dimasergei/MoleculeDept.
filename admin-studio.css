@@ -1241,3 +1241,15 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
   .st-infrastructure .st-research .st-button,
   .st-infrastructure .st-package .st-button { margin-inline:0; }
 }
+
+.st-infrastructure .st-specialist { min-width:0; margin:12px 0; padding:8px 14px; border:1px solid var(--st-line); border-radius:var(--st-radius,14px); }
+.st-specialist legend { padding:0 6px; font-weight:600; font-size:14px; }
+.st-specialists [hidden] { display:none; }
+.st-specialist .st-field :is(input,select,textarea) { min-width:0; max-width:100%; }
+.st-run-confirmation .st-specialist-review { min-width:0; border-top:1px solid var(--st-line); padding:8px 0; overflow-wrap:anywhere; }
+.st-run-confirmation .st-specialist-review summary { font-weight:600; cursor:pointer; }
+.st-run-confirmation .st-specialist-review pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:32vh; overflow:auto; }
+
+.st-specialist-prompt summary { cursor:pointer; }
+.st-specialist-prompt strong { display:block; margin-top:12px; font-size:14px; }
+.st-specialist-prompt :is(p,pre) { font-size:14px; white-space:pre-wrap; overflow-wrap:anywhere; margin-block:4px; }

@@ -117,7 +117,8 @@
       } else if (type === 'waiting') {
         current.status = 'waiting'; current.wait_reason = data.reason; current.reason = waitingMessage(data); current.retryable = data.retryable === true; current.approval = data.approval || null;
         const waitingStep = typeof data.step_id === 'string' ? data.step_id : current.steps.findLast(step => step.status === 'running')?.id || null;
-        current.device_wait = data.reason === 'awaiting_tool' ? { step_id: waitingStep, connection_state: ['online', 'offline'].includes(data.connection_state) ? data.connection_state : null, name: cleanProgress(data.device_name).slice(0, 120), status: ['queued', 'claimed', 'running'].includes(data.status) ? data.status : null, app: apps.has(data.app) ? data.app : null } : null;
+        current.device_wait = data.reason === 'awaiting_tool' ? { step_id: waitingStep,
+          ...(['compute_run','compute_run_paid','delegate_work'].includes(data.name)?{compute:true}:{}), connection_state: ['online', 'offline'].includes(data.connection_state) ? data.connection_state : null, name: cleanProgress(data.device_name).slice(0, 120), status: ['queued', 'claimed', 'running'].includes(data.status) ? data.status : null, app: apps.has(data.app) ? data.app : null } : null;
         if (data.reason === 'awaiting_tool' && cleanProgress(data.message)) progress({ key: 'waiting:' + (data.job_id || '') + ':' + (data.connection_state || ''), kind: 'progress', seq: value.seq, phase: 'waiting', step_id: waitingStep, message: cleanProgress(data.message), app: apps.has(data.app) ? data.app : null });
       }
       else if (type === 'tool_approval' && current.approval?.step_key === data.step_key) { current.approval = null; current.status = 'queued'; current.reason = ''; current.wait_reason = null; }
@@ -186,13 +187,29 @@
       } catch (error) { if (live(ticket) && current) { pollFailures++; current.connection_state = 'reconnecting'; notify(); } }
       if (live(ticket) && current && !pending && (current.seq < (current.advertised_seq || 0) || !terminal(current.status))) {
         if (timer) clearTimeout(timer);
+        // The broker wakes the run on a durable receipt. An attached owner
+        // can consume it immediately between background scheduler invocations.
+        // The server lease fences concurrent tabs, workers and replay.
+        if (!pollFailures && current.status==='queued' && current.device_wait?.compute && !current.approval &&
+            !current.cancel_requested && !current.cancelling && current.seq>=(current.advertised_seq||0) &&
+            current.resumed_receipt!==current.seq) {
+          current.resumed_receipt=current.seq;
+          timer=setTimeout(()=>{
+            timer=null;
+            if(live(ticket)&&!pending&&current?.status==='queued'&&current.device_wait?.compute&&
+                !current.cancelling&&!current.cancel_requested&&!current.approval)
+              void execute('run_continue',{run_id:current.id,request_id:crypto.randomUUID(),after_seq:current.seq});
+            else if(live(ticket)&&!pending&&current&&!terminal(current.status))void updates(ticket);
+          },30);
+          return;
+        }
         const delay = pollFailures ? Math.min(15000, 1800 * 2 ** Math.min(pollFailures, 4)) : document.visibilityState === 'hidden' ? 10000 : current.status === 'waiting' && !['awaiting_tool','execution_window','SLICE_LIMIT'].includes(current.wait_reason) ? 5000 : 1800;
         timer = setTimeout(() => { timer = null; void updates(ticket); }, delay);
       }
     }
     async function execute(action, body) {
       if (pending || !ctx.allowed()) return;
-      if (action === 'run_start') { detach(); current = { id: null, thread_id: body.thread_id, request_id: body.request_id, mode: body.mode, status: 'starting', seq: 0, text: '', steps: [], artifacts: [], progress_updates: [] }; }
+      if (action === 'run_start') { detach(); current = { id: null, thread_id: body.thread_id, request_id: body.request_id, mode: body.mode, routing:body.routing, status: 'starting', seq: 0, text: '', steps: [], artifacts: [], progress_updates: [] }; }
       const ticket = generation; pending = true; controller = new AbortController(); if (current && action !== 'run_start') current.status = 'running'; notify();
       try {
         const response = await ctx.api(action, body, { stream: true, signal: controller.signal });
