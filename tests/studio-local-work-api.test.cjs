@@ -340,7 +340,7 @@ test('external image opt-in rejects paid-only catalogues and never uses a fabric
     requests.push(options.method);
     const model = { id: 'fixture-image', type: 'image', model_spec: { pricing: { generation: { usd: price, diem: price } },
       constraints: { promptCharacterLimit: 7500, widthHeightDivisor: 8, steps: { default: 8, max: 8 } } } };
-    return Response.json(url.endsWith('?type=image') ? { data: [model] } : { images: ['iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aEr8AAAAASUVORK5CYII='] });
+    return Response.json(url.endsWith('?type=image') ? { data: [model] } : { images: ['iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWMI7VyKFTEMLQkAufNgwa30TwoAAAAASUVORK5CYII='] });
   };
   f.deps.files = { async createArtifact(file) { files.push(file); return { file: { id, mime: file.mime } }; } };
   assert.equal((await f.send('generate_image', args)).statusCode, 403);

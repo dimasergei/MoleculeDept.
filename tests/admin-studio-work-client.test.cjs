@@ -2553,3 +2553,31 @@ test('an automatic paid schedule rejects stale offers, incomplete scopes and unc
     budget_usd:1.000001,scope_lock:quote.scope_lock});
   assert.equal(calls(api,'run_start').length,0);
 });
+
+for(const [kind,name,args,review,label,details] of [
+  ['image','generate_image_paid',{prompt:'<script>blue</script>'},{model_id:'test-image',maximum_usd:0.025,options:{width:512}},'Generate up to $0.025',/test-image.*<script>blue/],
+  ['schedule','schedule_task',{prompt:'<script>private</script>',name:'Sample'},
+    {scope:'both',maximum_usd:0.35,start:'2030-01-02T10:00:00Z',interval_minutes:60,plugins:['Sample plugin'],
+      groups:[{provider:'openai',min_usd:0.01,max_usd:0.05},{provider:'venice',min_usd:0.03,max_usd:0.04}]},
+    'Schedule up to $0.35 per run',/Every 60 minutes.*OpenAI or Venice.*\$0.35.*Sample plugin/],
+  ['schedule_delete','cancel_scheduled_task',{id:id(12),version:1},{name:'<script>old task</script>'},'Delete scheduled task',/old task.*future runs/]
+])test('model action review shows the actual '+kind+' terms with an explicit owner choice',async t=>{
+  const api=fixture();api.mode='hold';
+  const h=await harness(t,api);
+  h.doc.querySelector('[data-mode=work]').click();
+  await h.send('Review a synthetic request.');
+  const key='tool:0:0:'+'a'.repeat(32);
+  api.wait(api.runs[0],{kind,step_key:key,name,args,review});
+  await paintActivity();
+  const root=h.$('run');
+  assert.equal(root.querySelector('script'),null);
+  assert.match(root.textContent,details);
+  assert.equal(calls(api,'run_approve').length,0);
+  const approve=root.querySelector('[data-run-action=approve]');
+  assert.equal(approve.textContent,label);
+  approve.click();await settle();
+  const [{body}]=calls(api,'run_approve');
+  assert.equal(body.decision,'approve');
+  assert.equal(body.step_key,key);
+  assert.ok(!Object.hasOwn(body,'args')&&!Object.hasOwn(body,'review'));
+});

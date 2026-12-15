@@ -2339,6 +2339,33 @@
         review.append(node('strong', null, run.approval.review?.label || 'Continue this website action?'));
         let host = ''; try { host = new URL(run.approval.review?.url || '').hostname; } catch {}
         if (host) review.append(node('p', 'st-muted', host));
+      } else if (run.approval.kind === 'image' && run.approval.review) {
+        const {model_id,maximum_usd,options}=run.approval.review;
+        approveLabel=maximum_usd>0?'Generate up to $'+maximum_usd:'Generate free image';
+        review.append(node('strong',null,'Generate one image with Venice?'),
+          node('p','st-muted',model_id+' · '+(maximum_usd>0?'Up to $'+maximum_usd+' from this run’s budget':'Verified zero price')),
+          node('pre','st-setup-code',run.approval.args.prompt),
+          node('p','st-muted','Venice receives this prompt. Studio saves the result privately.'),
+          node('pre','st-setup-code',JSON.stringify(options,null,2)));
+      } else if (run.approval.kind === 'schedule' && run.approval.review) {
+        const {scope,model,maximum_usd,context_usd,start,interval_minutes,plugins,groups}=run.approval.review;
+        const provider=scope==='both'?'OpenAI or Venice':scope==='openai'?'OpenAI':'Venice';
+        approveLabel=maximum_usd>0?'Schedule up to $'+maximum_usd+' per run':'Schedule free task';
+        review.append(node('strong',null,'Schedule “'+run.approval.args.name+'”?'),
+          node('p','st-muted',new Date(start).toLocaleString()+' · '+(interval_minutes?'Every '+interval_minutes+' minutes':'One time')),
+          node('pre','st-setup-code',run.approval.args.prompt),
+          node('p','st-muted',provider+' · '+(model||'Automatic model selection')+' · '+
+            (maximum_usd>0?'Limit of $'+maximum_usd+' each run':'Free only')));
+        if(groups)for(const group of groups)review.append(node('p','st-muted',
+          (group.provider==='openai'?'OpenAI':'Venice')+' · Estimated call $'+group.min_usd+' to $'+group.max_usd));
+        else if(context_usd)review.append(node('p','st-muted','Estimated model call $'+context_usd));
+        if(plugins.length)review.append(node('p','st-muted','Enabled plugins · '+plugins.join(', ')));
+        review.append(node('p','st-muted','This task can run while Studio is closed. Each run can share task context with '+provider+
+          (maximum_usd>0?' and use credits up to the limit.':' without using credits.')));
+      } else if (run.approval.kind === 'schedule_delete' && run.approval.review) {
+        approveLabel='Delete scheduled task';
+        review.append(node('strong',null,'Delete “'+run.approval.review.name+'”?'),
+          node('p','st-muted','This removes future runs. Any current run continues.'));
       } else if (run.approval.kind === 'openapi' && run.approval.review) {
         const op = run.approval.review;
         approveLabel='Allow one GET';
