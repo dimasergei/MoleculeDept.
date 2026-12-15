@@ -39,7 +39,7 @@ async function unpack(ctx,reply) {
     const data=decode(reply.artifact.base64);
     if (hash(data)!==sha256) throw Error('Output changed.');
     info(id,profile.task,{mime,size:data.length,sha256});
-    await validate(data,mime,profile.task);
+    await validate(data,mime,profile.task,{model:profile.model.id,text:ctx.args?.text});
     await require('../../lib/studio-compute/image-size').verifyOutput(ctx,data,mime);
     result.artifact={data,mime};
   }

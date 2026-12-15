@@ -17,7 +17,9 @@ function setup(){
 }
 
 async function review({width,engine,page,host,f,dialog,close,shot,stats,corrupt}){
-  const draft=width===320?'Create a blue 3D vase.':width===390?'Create a gold 3D torus.':'Make a teal 3D bottle.';
+  const [draft,dimensions]=width===320?['Create a blue 3D vase 8 cm wide and 180 mm tall.','80 × 180 × 80 mm']:
+    width===390?['Create a gold 3D torus 3 inches in diameter.','76.2 × 19.05 × 76.2 mm']:
+    ['Make a teal 3D bottle with a height of 21 cm and a radius of 4 cm.','80 × 210 × 80 mm'];
   const format=width===320?'Vase':width===390?'Torus':'Bottle';
   const action=name=>dialog.getByRole('button',{name,exact:true});
   await page.locator('#st-input').fill(draft);
@@ -26,6 +28,7 @@ async function review({width,engine,page,host,f,dialog,close,shot,stats,corrupt}
   await approve.waitFor();
   const card=page.locator('.st-run-confirmation');
   assert.ok((await card.innerText()).includes(draft));
+  assert.ok((await card.innerText()).includes(dimensions),'The user must see the interpreted dimensions before approval.');
   assert.doesNotMatch(await page.locator('#st-run').innerText(),/approval_required/);
   const start=host.api.calls.find(c=>c.action==='run_start');
   assert.equal(start.body.routing.model_id,'studio-compute/local');
@@ -53,7 +56,7 @@ async function review({width,engine,page,host,f,dialog,close,shot,stats,corrupt}
   assert.equal(stats().uploaded,0);
   await dialog.getByText(format+' · ',{exact:false}).waitFor();
   const description=await dialog.locator('.st-mesh-preview').innerText();
-  assert.match(description,/mm/);
+  assert.ok(description.includes(dimensions),'Measured dimensions differ from the approved size.');
   assert.ok(description.includes(triangles.toLocaleString()));
   const snapshot=async()=>canvas.evaluate(c=>{
     const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;

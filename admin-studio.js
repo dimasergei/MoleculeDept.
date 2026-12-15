@@ -2179,6 +2179,7 @@
         const modelAction=route.operation==='model-install'?'Review model installation':route.operation==='model-remove'?'Review model removal':null;
         const testAdapter=route.extension&&route.operation==='capability-test';
         const operation=route.extension?(testAdapter?'offline adapter test':'offline text adapter'):
+          route.operation==='text-to-3d'?'3D model':route.operation==='image-to-3d'?'image to 3D model':
           route.workflow==='sound-events-v1'?'sound recognition':route.model==='signal-analysis'?'signal analysis':
           String(route.operation).replaceAll('-',' ');
         const title=team?'Review '+route.nodes.length+' local tasks':modelAction?modelAction+' on '+route.worker:'Review '+operation;

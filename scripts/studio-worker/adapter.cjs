@@ -74,6 +74,11 @@ const adapter={
     if(!require('../../lib/studio-compute/visual').accepts(p,ctx.route.input,ctx.args.text))fail('INVALID_VISUAL_INPUT');
     await ctx.report({stage:'running'});
     const message=packet(ctx);
+    const mesh=require('../../lib/studio-compute/mesh');
+    if(p.model.id===mesh.model){
+      if(!mesh.accepts(p,ctx.route.input,message.text))fail('INVALID_MESH_INPUT');
+      message.text=mesh.canonical(message.text);
+    }
     if(require('../../lib/studio-compute/sound').known(b)){
       delete message.text; // The classifier needs only the approved recording.
       if(message.seed!==undefined)fail('INVALID_SOUND_INPUT');
