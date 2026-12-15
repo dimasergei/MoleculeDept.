@@ -9,7 +9,7 @@ test('the complete plugin catalogue distinguishes native adapters, remote endpoi
   assert.equal(entries.length, 175);
   assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
   assert.equal(new Set(entries.map(entry => entry.category)).size, 14);
-  assert.equal(counts.native, 10);
+  assert.equal(counts.native, 12);
   assert.equal(counts.total, counts.native + counts.remote_mcp + counts.custom_mcp + counts.provider_support);
   for (const entry of entries) {
     assert.equal(new URL(entry.guide).protocol, 'https:');
