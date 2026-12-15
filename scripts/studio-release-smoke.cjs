@@ -62,12 +62,15 @@ async function verify({origin,expected,baseline=false,fetchImpl=fetch}){
     if(!baseline){
       const record=expected.assets[extension];
       ensure(record?.file===file&&record.sha256===sha256&&record.bytes===content.length,'WRONG_RELEASE');
-      if(extension==='js')for(const name of ['routes','infrastructure','library','workflows','specialists','knowledge','research'])
+      if(extension==='js')for(const name of ['routes','registry','infrastructure','library','workflows','specialists','knowledge','research',
+        'capabilities','data','mesh','files','openapi','activity','confirmation','ollama','local-work','runs','voice'])
         ensure(content.includes('/* admin-studio-'+name+'.js */'),'MISSING_WORKER_MODULE');
     }
     result.assets[extension]={file,bytes:content.length,sha256};
   }
-  for(const action of ['status','compute_overview','compute_worker']){
+  const protectedReads=['status','compute_overview','compute_models','compute_usage','model_discovery','gpu_quote',
+    'workflow_catalog','knowledge_library','research_list','compute_worker'];
+  for(const action of protectedReads){
     const res=await get('/api/customer-config?studio='+action);
     ensure(res.status===401&&directive(res,'private')&&directive(res,'no-store')&&
       /^application\/json\b/i.test(res.headers.get('content-type')),'PRIVATE_API_GATE');

@@ -15,7 +15,9 @@ test('release smoke exercises compiled Studio assets and the anonymous gates on 
   const result=await local(out,manifest);
   assert.equal(result.check,'release');
   for(const [ext,item] of Object.entries(result.assets))assert.equal(item.sha256,manifest.assets[ext].sha256);
-  assert.equal(result.signed_out.status.status,401);
+  for(const action of ['status','compute_overview','compute_models','compute_usage','model_discovery','gpu_quote',
+    'workflow_catalog','knowledge_library','research_list','compute_worker'])
+    assert.equal(result.signed_out[action].status,401);
   assert.equal(result.signed_out.compute_worker.code,'WORKER_AUTH_REQUIRED');
   const stale=structuredClone(manifest);stale.assets.js.sha256='0'.repeat(64);
   await assert.rejects(local(out,stale),{smoke:'WRONG_RELEASE'});
