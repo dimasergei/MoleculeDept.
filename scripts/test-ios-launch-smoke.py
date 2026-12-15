@@ -110,7 +110,7 @@ class NativeSmokeTests(unittest.TestCase):
             self.assertEqual(launch.call_args.args[0]["udid"], saved["udid"])
             readiness = [call for call in run.call_args_list if "bootstatus" in call.args[0]]
             self.assertEqual([call.args[0][3] for call in readiness], [saved["udid"], saved["udid"]])
-            self.assertEqual([call.kwargs["timeout"] for call in readiness], [300, 60])
+            self.assertEqual([call.kwargs["timeout"] for call in readiness], [900, 60])
 
     def test_changed_sdk_after_preparation_fails_before_launch(self):
         patch.object(smoke.sys, "platform", "darwin").start()
@@ -124,7 +124,7 @@ class NativeSmokeTests(unittest.TestCase):
         patch.object(smoke.sys, "platform", "darwin").start()
         def commands(arguments, **kwargs):
             if "bootstatus" in arguments:
-                raise subprocess.TimeoutExpired(arguments, 300, output="Waiting on System App")
+                raise subprocess.TimeoutExpired(arguments, kwargs["timeout"], output="Waiting on System App")
             if kwargs.get("label", "").startswith("diagnostic-"):
                 raise RuntimeError("diagnostics unavailable")
             return self.native_commands(arguments, **kwargs)
@@ -132,6 +132,12 @@ class NativeSmokeTests(unittest.TestCase):
             with self.assertRaises(subprocess.TimeoutExpired):
                 smoke.main([])
             launch.assert_not_called()
+
+    def test_only_simulator_boot_gets_the_extended_deadline(self):
+        for command, timeout in [(["xcrun", "simctl", "bootstatus", "id", "-b"], 901),
+                                 (["xcrun", "simctl", "install"], 301)]:
+            with self.assertRaises(ValueError):
+                smoke.run(command, timeout=timeout)
 
     def test_install_timeout_never_reaches_launch(self):
         self.app()
