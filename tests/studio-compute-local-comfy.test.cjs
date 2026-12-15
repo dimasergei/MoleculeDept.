@@ -40,7 +40,9 @@ test('a shared offline creative image checks the reviewed workflow, exact file s
   assert.throws(()=>configs(spec,files,pinned,decoder));
   assert.throws(()=>configs(spec,undefined,pinned,decoder));
   for(const [image,media,mb] of [['runtime:latest',decoder,4096],[pinned,'media',4096],[pinned,null,4096],
-    [pinned,decoder,8193],[pinned,decoder,1024]])assert.throws(()=>configs(spec,set,image,media,mb));
+    [pinned,decoder,65537],[pinned,decoder,1024]])assert.throws(()=>configs(spec,set,image,media,mb));
+  assert.equal(configs(spec,set,pinned,decoder,16384).bindings.creative.memory_mb,16384);
+  assert.throws(()=>configs(pan,undefined,pinned,decoder,16384));
   for(const patch of [{slot:'checkpoint'},{license:'unknown'},{revision:'b'.repeat(40)},{sha256:'1'.repeat(64)},
     {size:1},{path:'/tmp/model'},{license_reviewed:false}])
     assert.throws(()=>configs(spec,[{...set[0],...patch}],pinned,decoder));

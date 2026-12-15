@@ -82,3 +82,17 @@ if(process.env.STUDIO_DOCKER_TEST==='1')test('host inspection either proves limi
   assert.equal(output.trim(),'42');
   t.diagnostic(JSON.stringify({status:job.state,answer:output.trim(),metrics:job.metrics}));
 });
+
+test('large model slots require verified daemon capacity with room for simultaneous snapshots',async()=>{
+  const run=(config,memory)=>guard(config,async()=>evaluate({...supported,MemTotal:memory*1024**2}))();
+  for(const engine of ['compatible','comfy']){
+    const config={profiles:[{id:'big',engine}],bindings:{big:{isolated:true,workflow:'gguf-chat-v1',memory_mb:16384}},parallel:2};
+    for(const memory of [undefined,8192,32768,33791])await assert.rejects(run(config,memory),{workerCode:'HOST_CAPACITY'});
+    await run(config,33792);
+  }
+  const shared={profiles:[],model_library:{memory_mb:49152}};
+  await assert.rejects(run(shared,49152),{workerCode:'HOST_CAPACITY'});
+  await run(shared,50176);
+  await assert.rejects(require('../scripts/studio-worker/containers.cjs').execute({
+    image:'sha256:'+'0'.repeat(64),input:'test',memory:16384,lockedModel:true}),/Invalid worker limits/);
+});

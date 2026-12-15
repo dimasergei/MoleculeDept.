@@ -211,7 +211,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
         errors=0;
       } catch(error) {
         errors++;
-        telemetry({state:'unavailable',status:error.status||null,...(error.workerCode==='ISOLATION_UNAVAILABLE'?{code:error.workerCode}:{})});
+        telemetry({state:'unavailable',status:error.status||null,...(['ISOLATION_UNAVAILABLE','HOST_CAPACITY'].includes(error.workerCode)?{code:error.workerCode}:{})});
       }
       await delay(Math.min(30000,5000*2**Math.min(errors,3)),null,{signal}).catch(()=>{});
     }

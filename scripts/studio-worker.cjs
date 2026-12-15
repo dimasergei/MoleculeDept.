@@ -195,7 +195,9 @@ async function main([mode,file],env=process.env) {
   return worker.work();
 }
 if (require.main===module) main(process.argv.slice(2)).catch(error=>{
-  console.error(error.workerCode==='ISOLATION_UNAVAILABLE'?
+  console.error(error.workerCode==='HOST_CAPACITY'?
+    'Check Docker memory capacity for every model slot and allow at least 1024 MiB for the host.':
+    error.workerCode==='ISOLATION_UNAVAILABLE'?
     'Docker must enforce memory, swap, CPU and process limits with seccomp. Run node scripts/studio-worker/isolation.cjs.':
     'Worker unavailable. Verify configuration, credentials, runtimes and connectivity.');
   process.exitCode=1;

@@ -1,4 +1,5 @@
 'use strict';
+const {maxModelMiB}=require('../../lib/studio-compute/weights');
 
 // A dedicated ComfyUI server is still supported. A local operator may
 // instead pin one networkless interpreter and lock each profile to one
@@ -16,12 +17,12 @@ const {packet,unpack}=require('./job-format.cjs');
 function ensure(ok){if(!ok)throw Error('Review the offline creative profile, models and memory.');}
 function configuration(spec,files,image,media,memory,id) {
   ensure(spec.mode==='offline'&&spec.profile?.engine==='comfy'&&spec.stack==='cpu'&&ID.test(id)&&
-    typeof id==='string'&&localImage(image)&&Number.isSafeInteger(memory)&&memory>=2048&&memory<=8192);
+    typeof id==='string'&&localImage(image)&&Number.isSafeInteger(memory)&&memory>=2048&&memory<=maxModelMiB);
   const {gateway,manifest,set,cache}=prepare(spec,files);
   const row=gateway.profile;
   const needsMedia=TASKS[row.task].includes('video')||row.task==='text-to-audio';
   ensure(needsMedia?localImage(media):media===undefined);
-  ensure(Math.ceil((set?.bytes||0)/1024**2)+512<=memory/2);
+  ensure((set||memory<=8192)&&Math.ceil((set?.bytes||0)/1024**2)+512<=memory/2);
   const first=set?.files[0];
   const primary={id,model:row.model,version:row.version,license:row.license,engine:'comfy',task:row.task,
     location:'local',workflow:gateway.workflow,seconds:row.seconds,max_usd:0,

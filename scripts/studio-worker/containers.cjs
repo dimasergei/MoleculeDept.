@@ -1,4 +1,5 @@
 'use strict';
+const {maxModelMiB}=require('../../lib/studio-compute/weights');
 
 const { randomUUID }=require('node:crypto');
 const { execFile }=require('node:child_process');
@@ -54,25 +55,25 @@ async function executeGGUF({image,input,signal,seconds,directory,set,memory,chec
   if(size>memory/2)throw Error('Insufficient memory for isolated GGUF inference.');
   return require('./gguf-mounts.cjs').withFiles(directory,set,signal,mounts=>
     launch({image,input,signal,seconds,cpus:2,memory,maxBuffer:2*1024*1024,entrypoint:'/usr/local/bin/node',
-      command:['/opt/studio/gateway.cjs',(library?'library-':'')+(check?'verify':'queue')]},mounts,{uid:process.geteuid(),tmp:size}));
+      command:['/opt/studio/gateway.cjs',(library?'library-':'')+(check?'verify':'queue')]},mounts,{uid:process.geteuid(),tmp:size,lockedModel:true}));
 }
 async function executeCreative({image,input,signal,seconds,directory,set,memory,check=false}){
   await inspect(image);
-  if(!Number.isSafeInteger(memory)||memory<2048||memory>8192||
+  if(!Number.isSafeInteger(memory)||memory<2048||memory>(set?maxModelMiB:8192)||
       !Number.isSafeInteger(seconds)||seconds<60||seconds>3600||typeof check!=='boolean')
     throw Error('Invalid creative container limits.');
   const tmp=Math.ceil((set?.bytes||0)/1024**2)+512;
   if(tmp>memory/2)throw Error('Insufficient memory for the private model snapshot.');
   const invoke=mounts=>launch({image,input,signal,seconds,cpus:2,memory,maxBuffer:30*1024*1024,
     entrypoint:'/usr/local/bin/node',command:['/opt/studio/gateway.cjs',check?'comfy-verify':'comfy-queue']},
-    mounts,{uid:set?process.geteuid():65534,tmp});
+    mounts,{uid:set?process.geteuid():65534,tmp,lockedModel:!!set});
   if(!set)return invoke([]);
   return require('./gguf-mounts.cjs').withCreativeFiles(directory,set,signal,invoke);
 }
-async function launch({image,command=[],input,signal,seconds=10,maxBuffer=65536,memory=256,cpus=0.5,entrypoint},mounts,{uid=65534,tmp=32}={}) {
+async function launch({image,command=[],input,signal,seconds=10,maxBuffer=65536,memory=256,cpus=0.5,entrypoint},mounts,{uid=65534,tmp=32,lockedModel=false}={}) {
   signal?.throwIfAborted();
   if (!localImage(image)||!Number.isInteger(seconds)||seconds<1||seconds>3600||
-      !Number.isInteger(memory)||memory<64||memory>8192||!Number.isFinite(cpus)||cpus<0.1||cpus>4||
+      !Number.isInteger(memory)||memory<64||memory>(lockedModel?maxModelMiB:8192)||!Number.isFinite(cpus)||cpus<0.1||cpus>4||
       !Number.isSafeInteger(maxBuffer)||maxBuffer<1||maxBuffer>32*1024*1024||
       Buffer.byteLength(input)>30*1024*1024) throw Error('Invalid worker limits');
   const name='studio-'+randomUUID();

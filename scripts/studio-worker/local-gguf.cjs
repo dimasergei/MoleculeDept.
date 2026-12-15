@@ -1,4 +1,5 @@
 'use strict';
+const {maxModelMiB}=require('../../lib/studio-compute/weights');
 
 const {profile}=require('../../lib/studio-compute/profiles');
 const gguf=require('../../lib/studio-compute/gguf');
@@ -27,7 +28,7 @@ function check(p,b,root){
     gguf.known(p.workflow)&&p.workflow===b.workflow&&b.license_reviewed===true&&localImage(b.image)&&validPath(root)&&
     Object.keys(b).every(k=>['workflow','image','files','license_reviewed','memory_mb','volume_set','library','shared_recipe'].includes(k))&&
     !(b.library&&Object.hasOwn(b,'shared_recipe'))&&
-    Number.isSafeInteger(b.memory_mb)&&b.memory_mb>=1024&&b.memory_mb<=8192);
+    Number.isSafeInteger(b.memory_mb)&&b.memory_mb>=1024&&b.memory_mb<=maxModelMiB);
   const set=gguf.deployment({model:p.model.id,task:p.task,version:p.version,license:p.model.license,
     sha256:p.model.sha256},b.files);
   ensure(set.id===b.volume_set&&set.files[0].size===p.model.bytes&&

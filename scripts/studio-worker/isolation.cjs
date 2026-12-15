@@ -6,7 +6,7 @@
 const {execFile}=require('node:child_process');
 const {promisify}=require('node:util');
 const run=promisify(execFile);
-const fields=['OSType','CgroupDriver','CgroupVersion','MemoryLimit','SwapLimit','CPUCfsPeriod','CPUCfsQuota','PidsLimit','SecurityOptions'];
+const fields=['OSType','MemTotal','CgroupDriver','CgroupVersion','MemoryLimit','SwapLimit','CPUCfsPeriod','CPUCfsQuota','PidsLimit','SecurityOptions'];
 const format='{'+fields.map(k=>'"'+k+'":{{json .'+k+'}}').join(',')+'}';
 const invalid=()=>Object.assign(Error('Docker cannot verify Studio resource isolation.'),{workerCode:'ISOLATION_UNAVAILABLE'});
 function evaluate(info){
@@ -19,7 +19,8 @@ function evaluate(info){
     seccomp:Array.isArray(info?.SecurityOptions)&&info.SecurityOptions.some(value=>
       typeof value==='string'&&/^name=seccomp(?:,|$)/.test(value)&&!value.includes('unconfined'))
   };
-  return {ready:Object.values(supported).every(Boolean),supported};
+  const memory_mib=Number.isSafeInteger(info?.MemTotal)&&info.MemTotal>0?Math.floor(info.MemTotal/1024**2):0;
+  return {ready:Object.values(supported).every(Boolean),supported,memory_mib};
 }
 async function inspect(signal){
   const {stdout}=await run('docker',['info','--format',format],{signal,timeout:8000,maxBuffer:16384,
@@ -35,6 +36,15 @@ function required(config){
 }
 function guard(config,probe=inspect) {
   if(!required(config))return async()=>{};
+  // Large local models need a dedicated host with room for every approved
+  // slot plus the daemon and launcher. MemTotal is a capacity check. The
+  // private job cgroup still sets the actual hard limit with no extra swap.
+  const slots=config.parallel??1;
+  const allocation=Math.max(config.model_library?.memory_mb||0,...config.profiles.map(p=>{
+    const b=config.bindings?.[p.id];
+    return p.engine==='compatible'&&require('../../lib/studio-compute/gguf').known(b?.workflow)||
+      p.engine==='comfy'&&b?.isolated?b.memory_mb||0:0;
+  }));
   let expires=0;
   return async(signal,force=false)=>{
     signal?.throwIfAborted();
@@ -43,6 +53,8 @@ function guard(config,probe=inspect) {
       let result;
       try{result=await probe(signal);}catch{throw invalid();}
       if(!result?.ready)throw invalid();
+      if(allocation>8192&&(!Number.isSafeInteger(result.memory_mib)||result.memory_mib<allocation*slots+1024))
+        throw Object.assign(Error('Insufficient host capacity for the reviewed model limits.'),{workerCode:'HOST_CAPACITY'});
       expires=Date.now()+15000;
     }
   };
