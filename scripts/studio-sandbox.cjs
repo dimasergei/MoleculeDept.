@@ -17,25 +17,32 @@ function execute(runtime, source) {
     throw Error('Expected python, node or shell and up to 64 KiB of source');
   const name = 'studio-' + randomUUID();
   const [image,...command] = target;
-  const args = ['run','--rm','--pull=never','--name',name,'--network=none','--read-only',
+  const args = ['create','--rm','--pull=never','--name',name,'--network=none','--read-only',
     '--user=65534:65534','--cap-drop=ALL','--security-opt=no-new-privileges',
     '--pids-limit=32','--memory=256m','--memory-swap=256m','--cpus=0.5',
     '--ulimit=nofile=128:128','--log-driver=none','--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777',
     '--workdir=/tmp','-i','--entrypoint=/bin/busybox',image,'timeout','-s','KILL','10',...command];
-  const result = spawnSync('docker',args,{input:source,encoding:'utf8',timeout:15000,
+  const env={PATH:process.env.PATH,LANG:'C',HOME:'/nonexistent'};
+  const created=spawnSync('docker',args,{env,timeout:120000,killSignal:'SIGKILL',encoding:'utf8',maxBuffer:65536});
+  const id=created.stdout?.trim();
+  if(created.status!==0||!/^[a-f0-9]{64}$/.test(id||'')){
+    if(created.error||created.status===null||created.status===0)throw Error('Check sandbox cleanup for '+name);
+    throw Error('Docker could not create the pinned sandbox');
+  }
+  const result = spawnSync('docker',['start','--attach','--interactive',id],{env,input:source,encoding:'utf8',timeout:15000,
     killSignal:'SIGKILL',maxBuffer:65536});
-  if (result.error || result.status === null) {
-    const cleanup = spawnSync('docker',['rm','-f',name],{timeout:5000,encoding:'utf8'});
+  if (result.error || result.status !== 0) {
+    const cleanup = spawnSync('docker',['rm','-f',name],{env,timeout:15000,encoding:'utf8'});
     if (cleanup.status !== 0) {
       // --rm can race the forced removal. Verify the named container is gone.
       for (let attempt = 0; attempt < 10; attempt++) {
-        const check = spawnSync('docker',['ps','-aq','--filter','name=^/' + name + '$'],{timeout:2000,encoding:'utf8'});
+        const check = spawnSync('docker',['ps','-aq','--filter','name=^/' + name + '$'],{env,timeout:2000,encoding:'utf8'});
         if (check.status === 0 && !check.stdout.trim()) break;
         if (check.status !== 0 || attempt === 9) throw Error('Check sandbox cleanup for ' + name);
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,100);
       }
     }
-    throw Error('Sandbox failed or exceeded its limits');
+    if(result.error||result.status===null)throw Error('Sandbox failed or exceeded its limits');
   }
   if (result.status === 125) throw Error('Docker could not start the pinned sandbox');
   return {runtime,image,exitCode:result.status,stdout:result.stdout,stderr:result.stderr};

@@ -8,7 +8,7 @@ const {acquire}=require('./library-lock.cjs');
 const {readSet}=require('./library.cjs');
 const {recordBytes,recordKey,publishedFile}=require('../../lib/studio-compute/weights');
 
-function check(ok){if(!ok)throw Error('Use a verified local GGUF library.');}
+function check(ok){if(!ok)throw Error('Use a verified local model library.');}
 
 async function current(root,set){
   check(validPath(root)&&process.geteuid()>0&&await fs.realpath(root)===root);
@@ -18,7 +18,7 @@ async function current(root,set){
   check(version.current&&recordBytes(version).equals(recordBytes(set)));
   return version;
 }
-async function withFiles(root,set,signal,run){
+async function withMounts(root,set,signal,run,creative){
   const mount=(source,key)=>'--mount=type=bind,source='+source+',target=/runpod-volume/'+key+',readonly';
   await current(root,set);
   const release=await acquire(root);
@@ -28,7 +28,7 @@ async function withFiles(root,set,signal,run){
     await current(root,set);
     const mounts=[];
     for(const file of set.files){
-      check(['gguf','projector'].includes(file.slot));
+      check(creative?!['gguf','projector','weights'].includes(file.slot):['gguf','projector'].includes(file.slot));
       const {key}=publishedFile(file);
       const source=path.join(root,key);
       const stat=await fs.lstat(source);
@@ -49,4 +49,6 @@ async function withFiles(root,set,signal,run){
     try{if(dir)await fs.rm(dir,{recursive:true,force:true});}finally{await release();}
   }
 }
-module.exports={current,withFiles};
+const withFiles=(root,set,signal,run)=>withMounts(root,set,signal,run,false);
+const withCreativeFiles=(root,set,signal,run)=>withMounts(root,set,signal,run,true);
+module.exports={current,withFiles,withCreativeFiles};
