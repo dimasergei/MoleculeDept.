@@ -11,7 +11,7 @@ async function run(job){
   const shape={schema:1,task,model,version,workflow:workflows[task]};
   check(Object.hasOwn(workflows,task)&&Object.keys(shape).every(k=>shape[k]===job[k]));
   if(job.action==='describe'){
-    check(require('sharp').versions.sharp==='0.34.5'&&inspect(await build(parse('a 3D sphere'))).triangles>0);
+    check(require('studio-sharp').versions.sharp==='0.35.6'&&inspect(await build(parse('a 3D sphere'))).triangles>0);
     return {...shape,state:'ready'};
   }
   const item=job.attachment;

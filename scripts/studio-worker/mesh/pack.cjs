@@ -15,7 +15,7 @@ async function pack(directory){
     'COPY --chmod=0555 node_modules ./node_modules',
     'COPY --chmod=0444 worker.cjs ./worker.cjs',
     'USER 65534:65534',
-    'RUN node -e "require(\\"sharp\\")"',
+    'RUN node -e "require(\\"studio-sharp\\")"',
     'ENTRYPOINT ["node","--disable-proto=throw","--max-old-space-size=256","/opt/studio/worker.cjs"]'
   ].join('\n')+'\n');
 }

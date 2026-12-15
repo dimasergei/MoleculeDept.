@@ -30,6 +30,7 @@
     "saxes": "6.0.0",
     "sharp": "0.34.5",
     "stripe": "18.5.0",
+    "studio-sharp": "npm:sharp@0.35.6",
     "ws": "8.22.2"
   },
   "devDependencies": {

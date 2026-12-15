@@ -83,7 +83,7 @@ async function exercise(p,b,signal) {
   }else{
     let content='Say OK.';
     if(p.task==='vision'){
-      const sample=await require('sharp')({create:{width:128,height:128,channels:3,background:'#ca3131'}}).png().toBuffer();
+      const sample=await require('studio-sharp')({create:{width:128,height:128,channels:3,background:'#ca3131'}}).png().toBuffer();
       content=[{type:'image_url',image_url:{url:'data:image/png;base64,'+sample.toString('base64')}},{type:'text',text:'Name the color.'}];
     }
     const row=await request('/v1/chat/completions',{model,stream:false,max_tokens:Math.min(12,p.model.max_output),

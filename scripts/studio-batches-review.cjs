@@ -21,7 +21,7 @@ async function review(browser,width) {
     probe:async()=>true,async run({args}){
       assert.equal(args.task,'text-to-image');
       seeds.push(args.seed);
-      const data=await require('sharp')({create:{width:32,height:32,channels:3,
+      const data=await require('studio-sharp')({create:{width:32,height:32,channels:3,
         background:args.seed===100?'blue':'green'}}).png().toBuffer();
       return {state:'completed',artifact:{mime:'image/png',data}};
     }

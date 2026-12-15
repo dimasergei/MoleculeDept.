@@ -84,7 +84,7 @@ async function main([approval,key,image,...other]){
     if(key==='ms')body=JSON.stringify({query:'What is the capital of Italy?',documents:['Madrid is in Spain.','Rome is in Italy.']});
     if(key==='bge')body='Find a train to London.';
     if(key==='smol'){
-      const source=await require('sharp')({create:{width:160,height:160,channels:3,background:'blue'}}).png().toBuffer();
+      const source=await require('studio-sharp')({create:{width:160,height:160,channels:3,background:'blue'}}).png().toBuffer();
       input=await f.attachment('example.png','image/png',source);
       body='What is the solid color of this image? Answer with one word.';
     }

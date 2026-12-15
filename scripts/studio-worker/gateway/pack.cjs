@@ -127,7 +127,7 @@ async function pack(spec,cache,directory) {
     'COPY --from=nodebin /usr/local/bin/node /usr/local/bin/node',
     'COPY --chmod=0555 node_modules /opt/studio/node_modules',
     'COPY --chmod=0444 gateway.cjs manifest.json audio.py /opt/studio/'];
-  const mounts=[],install=['node -e "require(\\"/opt/studio/node_modules/sharp\\")"'];
+  const mounts=[],install=['node -e "require(\\"/opt/studio/node_modules/studio-sharp\\")"'];
   if(numeric){
     lines.push('COPY --chmod=0444 tabular.py /opt/studio/tabular.py');
     await slimWheels();

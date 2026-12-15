@@ -43,8 +43,8 @@ async function run({checkpoint,prompt,seed=0,approved=false},fetchImpl=fetch) {
       if (job.status?.status_str!=='success' || job.status.completed!==true || image?.type!=='output' ||
           image.subfolder!=='' || !/^Studio_[a-zA-Z0-9_-]+\.png$/.test(image.filename)) throw Error();
       const data = await bytes(await request('view?type=output&filename='+encodeURIComponent(image.filename)), 16*1024*1024);
-      const {info} = await require('sharp')(data,{limitInputPixels:1024*1024,failOn:'warning'}).raw().toBuffer({resolveWithObject:true});
-      if (data.subarray(0,8).toString('hex')!=='89504e470d0a1a0a' || info.width!==1024 || info.height!==1024) throw Error();
+      const {info} = await require('../lib/studio-compute/raster').image(data,'image/png',1024*1024).raw().toBuffer({resolveWithObject:true});
+      if (info.width!==1024 || info.height!==1024) throw Error();
       return {id,data,sha256:createHash('sha256').update(data).digest('hex')};
     }
   } catch { /* Never resubmit an uncertain job or interrupt another owner's queue. */ }

@@ -62,7 +62,7 @@ function box({width,height,depth}){
   return {points,faces};
 }
 async function relief({width,height,invert},input,mime){
-  const pipeline=require('sharp')(input,{limitInputPixels:16777216,failOn:'warning'});
+  const pipeline=require('../../../lib/studio-compute/raster').image(input,mime);
   const meta=await pipeline.metadata();
   if(!['png','jpeg','webp'].includes(meta.format)||mime!=='image/'+meta.format||(meta.pages??1)!==1||
      Math.min(meta.width,meta.height)<8||Math.max(meta.width,meta.height)>8192)throw Error('Unsupported image.');
