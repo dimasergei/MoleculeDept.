@@ -7,9 +7,10 @@ const {TASKS}=require('../../lib/studio-compute/registry');
 const {media}=require('./adapter.cjs');
 const {client}=require('./client.cjs');
 
-function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImageCheck,telemetry=()=>{}}={}) {
+function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImageCheck,inspectHost,telemetry=()=>{}}={}) {
   const api=client(config,secret,fetchImpl);
   const worker=config.worker;
+  const host=require('./isolation.cjs').guard(config,inspectHost);
   const sync=config.model_library?require('./model-sync.cjs').synchronizer(config,api,secret,engines,libraryImageCheck):null;
   let entries=new Map();
   for (const raw of config.profiles) {
@@ -53,6 +54,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
     return checking;
   }
   async function refresh(force) {
+    await host(signal,force);
     if (!force&&Date.now()-lastHealth<30000) return ready;
     const checked={},offers={},decoders=new Map();
     for (const {profile:p,engine,binding} of entries.values()) {
@@ -106,6 +108,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
     },8000);
     try {
       validateInput(args);
+      await host(stop,true);
       const input=route.input?await api.download(ticket,route.input,stop):null;
       stop.throwIfAborted();
       if(input&&TASKS[p.task][0]==='video') {
@@ -113,6 +116,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
         if(route.input.mime!=='video/mp4')throw Error('Video format unavailable.');
         await media.video(binding.media_image,input,stop);
       }
+      await host(stop);
       state={stage:'running'};
       const ctx={id:ticket.id,profile:p,binding,route,args,input,signal:stop,report,deadline,telemetry};
       handedOff=true;
@@ -153,6 +157,9 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
   }
 
   async function poll({claim=true}={}) {
+    // Sync can itself execute a model. Verify the daemon before exchanging
+    // a catalogue or claiming work, even for a previously healthy worker.
+    await host(signal);
     const token=claim?randomBytes(32).toString('base64url'):null;
     const {owner,active,profiles}=await synchronize();
     const data={...(health?await health(profiles):{}),ready:await probe(),quotes,...(owner?{library:owner,library_profiles:active}:{})};
@@ -179,7 +186,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
         errors=0;
       } catch(error) {
         errors++;
-        telemetry({state:'unavailable',status:error.status||null});
+        telemetry({state:'unavailable',status:error.status||null,...(error.workerCode==='ISOLATION_UNAVAILABLE'?{code:error.workerCode}:{})});
       }
       await delay(Math.min(30000,5000*2**Math.min(errors,3)),null,{signal}).catch(()=>{});
     }

@@ -17,7 +17,7 @@ function execute(runtime, source) {
     throw Error('Expected python, node or shell and up to 64 KiB of source');
   const name = 'studio-' + randomUUID();
   const [image,...command] = target;
-  const args = ['create','--rm','--pull=never','--name',name,'--network=none','--read-only',
+  const args = ['create','--rm','--pull=never','--name',name,'--network=none','--cgroupns=private','--read-only',
     '--user=65534:65534','--cap-drop=ALL','--security-opt=no-new-privileges',
     '--pids-limit=32','--memory=256m','--memory-swap=256m','--cpus=0.5',
     '--ulimit=nofile=128:128','--log-driver=none','--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777',
@@ -48,7 +48,8 @@ function execute(runtime, source) {
   return {runtime,image,exitCode:result.status,stdout:result.stdout,stderr:result.stderr};
 }
 
-if (require.main === module) {
+async function main() {
+  await require('./studio-worker/isolation.cjs').guard({profiles:[{engine:'sandbox'}]})();
   const chunks = [];
   let bytes = 0;
   process.stdin.on('data',chunk => {
@@ -63,4 +64,8 @@ if (require.main === module) {
     process.exitCode = receipt.exitCode;
   });
 }
+if(require.main===module)main().catch(()=>{
+  console.error('Sandbox unavailable. Run node scripts/studio-worker/isolation.cjs to check Docker limits.');
+  process.exitCode=1;
+});
 module.exports = {execute,runtimes};

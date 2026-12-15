@@ -108,6 +108,7 @@ async function main([mode,file],env=process.env) {
   if (mode==='profiles') return console.log(JSON.stringify(config.profiles));
   if(mode==='libraries')return console.log(JSON.stringify(config.model_library?[config.model_library]:[]));
   if(mode==='workflows') {
+    await require('./studio-worker/isolation.cjs').guard(config)();
     const engine=comfy();
     const list=[];
     for (const raw of config.profiles.filter(row=>row.engine==='comfy')) {
@@ -167,8 +168,10 @@ async function main([mode,file],env=process.env) {
   }
   return worker.work();
 }
-if (require.main===module) main(process.argv.slice(2)).catch(()=>{
-  console.error('Worker unavailable. Verify configuration, credentials, runtimes and connectivity.');
+if (require.main===module) main(process.argv.slice(2)).catch(error=>{
+  console.error(error.workerCode==='ISOLATION_UNAVAILABLE'?
+    'Docker must enforce memory, swap, CPU and process limits with seccomp. Run node scripts/studio-worker/isolation.cjs.':
+    'Worker unavailable. Verify configuration, credentials, runtimes and connectivity.');
   process.exitCode=1;
 });
 module.exports={configure,build};

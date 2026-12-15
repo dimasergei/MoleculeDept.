@@ -7,6 +7,10 @@ const agent=require('../../lib/studio-agent');
 const {createStudioFiles}=require('../../lib/studio-files');
 const {configure,build}=require('../../scripts/studio-worker.cjs');
 const server='https://studio.example';
+// The in-process broker has no live workspace or unreviewed input.
+// Simulate the daemon feature flags for functional tests only. Separate
+// isolation tests exercise the actual host check and a rejected worker.
+const simulatedHost=async()=>({ready:true});
 
 function transport(deps) {
   return async (endpoint,request)=>{
@@ -81,7 +85,7 @@ async function fixture(t,input,options={}) {
   if(config.model_library)env.STUDIO_COMPUTE_LIBRARIES=JSON.stringify([config.model_library]);
   env.STUDIO_COMPUTE_WORKERS=JSON.stringify({[config.worker]:secret});
   const post=transport(deps);
-  const worker=build(config,{secret,...options,fetchImpl:(url,init)=>url.startsWith(storage_origin+'/')?storage.request(url,init):post(url,init)});
+  const worker=build(config,{secret,inspectHost:simulatedHost,...options,fetchImpl:(url,init)=>url.startsWith(storage_origin+'/')?storage.request(url,init):post(url,init)});
   const attachment=async(name,mime,data)=>{
     const {upload,file}=await files.beginUpload({name,mime,size:data.length});
     storage.objects.set(upload.path,data);
@@ -114,4 +118,4 @@ async function fixture(t,input,options={}) {
   }
   return {...deps,config,worker,storage,files,start,attachment};
 }
-module.exports={server,storage_origin,transport,ownerSession,fixture,privateStorage};
+module.exports={server,simulatedHost,storage_origin,transport,ownerSession,fixture,privateStorage};

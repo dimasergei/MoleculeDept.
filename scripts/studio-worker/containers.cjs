@@ -76,7 +76,7 @@ async function launch({image,command=[],input,signal,seconds=10,maxBuffer=65536,
       !Number.isSafeInteger(maxBuffer)||maxBuffer<1||maxBuffer>32*1024*1024||
       Buffer.byteLength(input)>30*1024*1024) throw Error('Invalid worker limits');
   const name='studio-'+randomUUID();
-  const args=['create','--rm','--pull=never','--name',name,'--network=none','--read-only',
+  const args=['create','--rm','--pull=never','--name',name,'--network=none','--cgroupns=private','--read-only',
     '--user='+uid+':65534','--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=48',
     '--memory='+memory+'m','--memory-swap='+memory+'m','--cpus='+cpus,'--ulimit=nofile=128:128',
     '--log-driver=none','--tmpfs=/tmp:rw,noexec,nosuid,nodev,size='+tmp+'m,mode=1777','--workdir=/tmp','-i',

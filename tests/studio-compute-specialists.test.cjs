@@ -222,7 +222,7 @@ test('parallel worker mode is opt-in and limited to local execution',async t=>{
   assert.throws(()=>worker(2,[config.profiles[2]]));
   const stop=new AbortController();
   let polls=0,probes=0;
-  const queue=worker(2,undefined,{signal:stop.signal,engines:{sandbox:{async probe(){probes++;return true;}}},
+  const queue=worker(2,undefined,{signal:stop.signal,inspectHost:require('./helpers/studio-worker.cjs').simulatedHost,engines:{sandbox:{async probe(){probes++;return true;}}},
     fetchImpl:async()=>{if(++polls===2)stop.abort();return Response.json({job:null});}});
   const timer=setTimeout(()=>stop.abort(),1000);
   t.after(()=>clearTimeout(timer));

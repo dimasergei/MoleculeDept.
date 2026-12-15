@@ -9,7 +9,7 @@ const {sign}=require('../lib/studio-compute/protocol');
 const {createWorker}=require('../scripts/studio-worker/runner.cjs');
 const {sandbox}=require('../scripts/studio-worker/containers.cjs');
 const profile={id:'python',worker:'studio',engine:'sandbox',location:'local',task:'python',max_usd:0,seconds:30,version:'v1'};
-const {server,transport,ownerSession}=require('./helpers/studio-worker.cjs');
+const {server,simulatedHost,transport,ownerSession}=require('./helpers/studio-worker.cjs');
 
 test('a signed worker cannot use stale, modified, replayed or browser-originated requests',async t=>{
   const deps=await database(t);
@@ -35,7 +35,7 @@ test('Work reviews the exact job, persists the queue, runs one sandbox and resum
   env.STUDIO_COMPUTE_WORKERS=JSON.stringify({studio:secret});
   let calls=0;
   const engine=process.env.STUDIO_DOCKER_TEST==='1'?sandbox:{probe:async()=>true,run:async()=>({state:'completed',text:'42'})};
-  const worker=createWorker({server,worker:'studio',profiles:[profile]},{secret,fetchImpl:transport(deps),engines:{
+  const worker=createWorker({server,worker:'studio',profiles:[profile]},{secret,inspectHost:simulatedHost,fetchImpl:transport(deps),engines:{
     sandbox:{probe:engine.probe,run:async ctx=>{calls++;return engine.run(ctx);}}
   }});
   assert.equal(await worker.poll({claim:false}),null);
@@ -94,7 +94,7 @@ test('direct Work uses a single approved worker action without a hosted call or 
     calls++;assert.deepEqual(args,{profile:'python',task:'python',text:'print(6 * 7)'});
     return {state:'completed',text:'42'};
   }};
-  const worker=createWorker({server,worker:'studio',profiles:[profile]},{secret,fetchImpl:transport(deps),engines:{sandbox:engine}});
+  const worker=createWorker({server,worker:'studio',profiles:[profile]},{secret,inspectHost:simulatedHost,fetchImpl:transport(deps),engines:{sandbox:engine}});
   await worker.poll({claim:false});
   for (const decision of ['deny','approve']) {
     const routing={provider:'venice',mode:'fixed_free',model_id:'studio-compute/profile/python',allow_paid:false,budget_usd:0};
