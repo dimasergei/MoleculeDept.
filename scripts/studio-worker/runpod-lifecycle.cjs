@@ -4,6 +4,7 @@ const {slug,failure}=require('../../lib/studio-compute/runpod-api');
 const {micros}=require('../../lib/studio-compute/hardware');
 const {identity,api}=require('./runpod-plan.cjs');
 const {bytes}=require('../../lib/studio-response-limit');
+const {digest}=require('../../lib/studio-compute/profiles');
 const {unpack}=require('./job-format.cjs');
 const completed=new Set(['COMPLETED','FAILED','CANCELLED','TIMED_OUT']);
 function uncertain() {throw failure('CLEANUP_UNCONFIRMED',null,true);}
@@ -100,8 +101,8 @@ async function podJob(ctx,client,record,input,token,save,deps,signal) {
     dataCenterIds:[q.region],disk:b.disk_gb,startSsh:false,startJupyter:false,globalNetworking:false,
     ports:['8188/http'],mounts:{network:q.volume?[{volumeId:q.volume,path:'/runpod-volume'}]:[]},
     stopAt:record.stopAt,restarts:{policy:'NEVER',terminateOnExit:true},
-    env:{STUDIO_EPHEMERAL_TOKEN:token,STUDIO_JOB_ID:ctx.id,STUDIO_JOB_EXPIRES:record.stopAt,
-      STUDIO_IDLE_SECONDS:String(b.idle_seconds),STUDIO_JOB_WORKFLOW:b.workflow}};
+    env:{STUDIO_EPHEMERAL_TOKEN:token,STUDIO_INPUT_SHA256:digest(input),STUDIO_JOB_ID:ctx.id,STUDIO_JOB_EXPIRES:record.stopAt,
+      STUDIO_STARTUP_SECONDS:String(b.startup_seconds),STUDIO_IDLE_SECONDS:String(b.idle_seconds),STUDIO_JOB_WORKFLOW:b.workflow}};
   const created=await client.createPod(body,signal);
   if(!slug(created?.id)||created.name!==record.name)uncertain();
   record.pod=created.id;

@@ -1,0 +1,135 @@
+'use strict';
+
+// Build a minimal offline Docker context from a single non-secret image spec.
+// No provider keys, Studio config, prompts, credentials or production modules.
+const fs=require('node:fs/promises');
+const {createReadStream}=require('node:fs');
+const path=require('node:path');
+const {createHash}=require('node:crypto');
+const {build}=require('esbuild');
+const {profile,digest,ID,SHA}=require('../../../lib/studio-compute/profiles');
+const {SECRET}=require('../../../lib/studio-compute/payload');
+const {recipe}=require('../creative.cjs');
+const {pinned}=require('../containers.cjs');
+
+const node='node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070';
+const python='python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016';
+function ensure(ok) {if(!ok)throw Error('Invalid runtime manifest.');}
+function select(data,names) {
+  const pairs=Object.entries(data);
+  ensure(pairs.every(([key])=>names.includes(key)));
+  return Object.fromEntries(pairs);
+}
+function manifest(spec) {
+  const {stack,mode,base,profile:row,workflow,recipe:options={}}=select(spec,
+    ['stack','mode','base','profile','workflow','recipe','license_reviewed']);
+  ensure(spec.license_reviewed===true&&['pod','serverless'].includes(mode)&&ID.test(workflow||'')&&
+    ['cpu','cu128','custom'].includes(stack)&&!SECRET.test(JSON.stringify(spec)));
+  const safe=select(row,['model','version','license','seconds','engine','task','context_length','max_output','sha256','required_vram_mb']);
+  for(const k of ['model','license','version','engine','task'])
+    ensure(typeof safe[k]==='string'&&safe[k].length>0&&safe[k].length<=128);
+  const {context_length,max_output,required_vram_mb,...rest}=safe;
+  const profileRow={...rest,id:'image',worker:'gateway',location:'local',max_usd:0,workflow,
+    metadata:{context_length,max_output,hardware:{required_vram_mb}}};
+  const binding={workflow,license_reviewed:spec.license_reviewed};
+  if(stack==='custom')ensure(pinned.test(base||''));
+  else ensure(!base&&row.engine==='comfy');
+  if(row.engine==='comfy'){
+    const settings=select(options,['width','height','steps','cfg','denoise','frames','fps','shift','guidance','scale',
+      'lora_strength','duration','multiplier','assets','storage']);
+    const {storage,assets,...numeric}=settings;
+    ensure(['volume','image'].includes(storage)&&Object.values(numeric).every(Number.isFinite));
+    ensure(storage!=='image'||stack==='custom'||!Object.keys(assets).length);
+    for(const spec of Object.values(assets))select(spec,['sha256','size','source','filename','license','license_reviewed']);
+    Object.assign(binding,numeric,{assets,dedicated:true,retention:'ephemeral',comfy_version:'0.49.0',
+      model_directory:storage==='volume'?'/runpod-volume/models':'/opt/models',origin:'http://127.0.0.1:8189'});
+    const graph=recipe(row.task,binding,{id:'00000000-0000-0000-0000-000000000000'});
+    if(row.sha256)ensure(graph.dependencies[0]?.sha256===row.sha256);
+  } else if(['compatible','ollama'].includes(row.engine)) {
+    select(options,['test_sha256']);
+    ensure(SHA.test((row.engine==='ollama'?row.sha256:options.test_sha256)||''));
+    Object.assign(binding,{origin:'http://127.0.0.1:8189',verified_task:row.task,test_sha256:options.test_sha256,
+      self_hosted:true,no_provider_charge:true});
+  } else ensure(['container','audio'].includes(row.engine)&&!Object.keys(options).length);
+  const p=profile({...profileRow,binding_hash:digest(binding)});
+  ensure(p.model.license===row.license&&p.model.id===row.model);
+  return {profile:profileRow,binding,cpu:stack==='cpu'};
+}
+
+async function stage(cache,directory,name,checksum) {
+  ensure(/^[\w.+-]+$/.test(name)&&SHA.test(checksum));
+  const file=path.join(cache,name);
+  ensure((await fs.lstat(file)).isFile());
+  const target=path.join(directory,name);
+  await fs.copyFile(file,target,fs.constants.COPYFILE_EXCL);
+  const hash=createHash('SHA256');
+  for await(const part of createReadStream(target))hash.update(part);
+  ensure(hash.digest('hex')===checksum);
+}
+async function wheels(cache,out,stacks) {
+  await fs.mkdir(out);
+  for(const key of stacks) {
+    const lines=(await fs.readFile(path.join(__dirname,key+'.lock'),'utf8')).trim().split('\n');
+    for(const line of lines){
+      const [digest,url]=line.split(' ');
+      const name=decodeURIComponent(new URL(url).pathname.split('/').pop());
+      ensure(name.endsWith('.whl'));
+      await stage(cache,out,name,digest);
+    }
+  }
+}
+
+async function pack(spec,cache,directory) {
+  const result=manifest(spec);
+  await fs.mkdir(directory,{mode:0o700});
+  const to=name=>path.join(directory,name);
+  const runtime=await build({entryPoints:[path.join(__dirname,'runtime.cjs')],bundle:true,
+    platform:'node',format:'cjs',target:'node22',external:['sharp'],outfile:to('gateway.cjs'),metafile:true});
+  // Guard against inadvertently pulling in app clients or account stores.
+  ensure(!Object.keys(runtime.metafile.inputs).some(name=>/admin-auth|studio-store|studio-connections|node_modules/.test(name)));
+  const modules=['sharp','@img/colour','@img/sharp-linux-x64','@img/sharp-libvips-linux-x64','detect-libc','semver'];
+  for(const name of modules) {
+    const source=path.resolve(__dirname,'../../../node_modules',name);
+    await fs.cp(source,to('node_modules/'+name),{recursive:true,filter:async file=>{
+      const item=await fs.lstat(file);
+      ensure(item.isFile()||item.isDirectory());
+      return true;
+    }});
+  }
+  await fs.copyFile(path.join(__dirname,'../media/worker.py'),to('audio.py'));
+  await fs.writeFile(to('manifest.json'),JSON.stringify(result));
+  // Keep large framework installs in the final filesystem layer. This also
+  // bounds disk use on workers using Docker's copy-based vfs driver.
+  const lines=['FROM '+node+' AS nodebin','FROM '+(spec.base||python),'USER 0:0','WORKDIR /tmp',
+    'COPY --from=nodebin /usr/local/bin/node /usr/local/bin/node',
+    'COPY --chmod=0555 node_modules /opt/studio/node_modules',
+    'COPY --chmod=0444 gateway.cjs manifest.json audio.py /opt/studio/'];
+  const mounts=[],install=['node -e "require(\\"/opt/studio/node_modules/sharp\\")"'];
+  if(spec.stack!=='custom'){
+    await stage(cache,directory,'comfy.tar.gz','0ac4575f58f26ae2243329e38cc03bb96fbbbe27e3ad7c8e51a5ba2ead459aba');
+    await wheels(cache,to('wheels'),['comfy',spec.stack]);
+    mounts.push('--mount=type=bind,source=wheels,target=/wheels','--mount=type=bind,source=comfy.tar.gz,target=/comfy.tar.gz');
+    install.push('mkdir -p /opt/comfy /opt/models','tar -xzf /comfy.tar.gz -C /opt/comfy --strip-components=1 --no-same-owner',
+      'python -m pip --isolated install --no-index --no-deps --no-compile --no-cache-dir --disable-pip-version-check /wheels/*.whl');
+  }
+  if(spec.mode==='serverless') {
+    await wheels(cache,to('sdk'),['queue']);
+    await fs.copyFile(path.join(__dirname,'runpod_handler.py'),to('runpod_handler.py'));
+    lines.push('COPY --chmod=0444 runpod_handler.py /opt/studio/runpod_handler.py','ENV PYTHONPATH=/opt/sdk');
+    mounts.push('--mount=type=bind,source=sdk,target=/sdk');
+    install.push('python -m pip --isolated install --target=/opt/sdk --no-index --no-deps --no-compile --no-cache-dir --disable-pip-version-check /sdk/*.whl');
+  }
+  lines.push(['RUN',...mounts,install.join(' && ')].join(' '),'USER 65534:65534',
+    ...(spec.mode==='serverless'?['ENTRYPOINT ["python","-Bs","/opt/studio/runpod_handler.py"]']:
+      ['EXPOSE 8188','ENTRYPOINT ["/usr/local/bin/node","/opt/studio/gateway.cjs"]']));
+  await fs.writeFile(to('Dockerfile'),lines.join('\n')+'\n');
+  return {stack:spec.stack,mode:spec.mode,workflow:result.binding.workflow,manifest:digest(result)};
+}
+if(require.main===module) {
+  const [spec,cache,dir]=process.argv.slice(2);
+  fs.readFile(spec,'utf8').then(raw=>pack(JSON.parse(raw),cache,dir)).then(console.log).catch(error=>{
+    console.error('Could not prepare the pinned gateway build.',error.code||'Check image spec and verified inputs.');
+    process.exitCode=1;
+  });
+}
+module.exports={manifest,pack};

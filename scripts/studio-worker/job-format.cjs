@@ -3,7 +3,7 @@
 const {hash,UUID}=require('../../lib/studio-compute/protocol');
 const {info,limit,validate}=require('../../lib/studio-compute/artifacts');
 const {TASKS}=require('../../lib/studio-compute/registry');
-const {SECRET}=require('../../lib/studio-compute/work');
+const {SECRET}=require('../../lib/studio-compute/payload');
 
 function packet({id,profile,args,input,route,binding}) {
   if(!UUID.test(id)||!profile||profile.task!==args.task||route.operation!==profile.task||route.model!==profile.model.id)throw Error('Invalid worker job.');

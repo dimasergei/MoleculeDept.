@@ -1,0 +1,90 @@
+'use strict';
+
+// Run only the reviewed CPU smoke image. No GPU, outside network, provider
+// credentials, Docker socket inside the guest, or write access to the model.
+const {randomBytes,randomUUID}=require('node:crypto');
+const {execFile}=require('node:child_process');
+const {promisify}=require('node:util');
+const {setTimeout:delay}=require('node:timers/promises');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {digest}=require('../../../lib/studio-compute/profiles');
+const {inspect}=require('../containers.cjs');
+const {verifyPath}=require('../library.cjs');
+const {unpack}=require('../job-format.cjs');
+const {manifest}=require('./pack.cjs');
+const run=promisify(execFile);
+
+async function smoke(image,model,spec) {
+  assert.match(image,/^sha256:[a-f0-9]{64}$/);
+  assert.equal(spec.stack,'cpu');
+  assert.equal(spec.mode,'pod');
+  assert.equal(spec.workflow,'sd-v1');
+  assert.equal(spec.profile.task,'text-to-image');
+  const {profile,binding}=manifest(spec);
+  const checkpoint=binding.assets.checkpoint;
+  const source=await fs.realpath(model);
+  assert.ok(!source.includes(',')&&!source.includes('"'));
+  await verifyPath(source,checkpoint,AbortSignal.timeout(120000));
+  await inspect(image);
+  const packet={schema:1,id:randomUUID(),workflow:spec.workflow,task:profile.task,model:profile.model,
+    version:profile.version,text:'A blue porcelain tea cup in a clean modern kitchen, product photograph.',seed:57};
+  const env={STUDIO_JOB_ID:packet.id,STUDIO_EPHEMERAL_TOKEN:randomBytes(32).toString('base64url'),
+    STUDIO_JOB_EXPIRES:new Date(Date.now()+420000).toISOString(),STUDIO_IDLE_SECONDS:'15',STUDIO_STARTUP_SECONDS:'180',
+    STUDIO_JOB_WORKFLOW:packet.workflow,STUDIO_INPUT_SHA256:digest(packet)};
+  const name='studio-smoke-'+packet.id;
+  async function docker(...args) {
+    const {stdout}=await run('docker',args,{timeout:120000,maxBuffer:30*1024*1024,env:{PATH:process.env.PATH,HOME:'/nonexistent',...env}});
+    return stdout.trim();
+  }
+  async function probe(route,body,authorized=true) {
+    const client='(async()=>{const res=await fetch("http://127.0.0.1:8188/studio/v1/"+process.argv[1],'+
+      '{method:process.argv[2]?"POST":"GET",headers:{"Content-Type":"application/json","Authorization":"Bearer "+'+
+      (authorized?'process.env.STUDIO_EPHEMERAL_TOKEN':'"other"')+'},body:process.argv[2]||undefined});'+
+      ' console.log(JSON.stringify({status:res.status,value:await res.json()}))})().catch(()=>console.log(JSON.stringify({status:503})))';
+    return JSON.parse(await docker('exec',name,'node','-e',client,route,body?JSON.stringify(body):''));
+  }
+  const start=Date.now();
+  const target='/runpod-volume/models/checkpoints/'+(checkpoint.filename||checkpoint.sha256+'.safetensors');
+  try {
+    const uid=process.getuid()||65534;
+    await docker('run','--pull=never','-d','--name',name,'--network=none','--read-only','--user='+uid+':65534',
+      '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs=/tmp:rw,nosuid,nodev,size=512m,mode=1777',
+      '--memory=7g','--memory-swap=7g','--cpus=2','--pids-limit=128','--mount=type=bind,source='+source+',target='+target+',readonly',
+      ...Object.keys(env).map(key=>'--env='+key),image);
+    let submitted=false;
+    while(Date.now()-start<390000) {
+      assert.equal(await docker('inspect','--format={{.State.Status}}',name),'running');
+      const {value,status}=await probe(submitted?'result':'ready');
+      if(status===200&&value?.state==='ready'&&!submitted){
+        assert.equal((await probe('ready',null,false)).status,403);
+        assert.equal((await probe('run',{...packet,seed:56})).status,400);
+        assert.equal((await probe('run',packet)).status,202);
+        assert.equal((await probe('run',packet)).status,409);
+        submitted=true;
+      } else if(submitted&&value?.state==='completed') {
+        const {artifact}=await unpack({id:packet.id,profile:{task:packet.task,model:{id:packet.model},version:packet.version},binding},value);
+        const received=Date.now();
+        assert.equal(await docker('wait',name),'0');
+        const idle=Date.now()-received;
+        assert.ok(idle>=12000&&idle<=25000);
+        return {image,mode:'cpu',elapsed_ms:received-start,idle_ms:idle,
+          bytes:artifact.data.length,sha256:value.artifact.sha256,mime:artifact.mime};
+      } else assert.notEqual(value?.state,'failed');
+      await delay(1500);
+    }
+    throw Error('Timed out.');
+  } finally {
+    await docker('rm','-f',name).catch(()=>{});
+    assert.equal(await docker('ps','-aq','--filter','name=^/'+name+'$'),'');
+  }
+}
+if(require.main===module) {
+  const [image,model,file]=process.argv.slice(2);
+  fs.readFile(file,'utf8').then(json=>smoke(image,model,JSON.parse(json))).then(console.log).catch(()=>{
+    console.error('CPU smoke failed. Verify image, license, model file and Docker resource limits.');
+    process.exitCode=1;
+  });
+}
+module.exports={smoke};

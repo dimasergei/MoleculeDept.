@@ -1,0 +1,138 @@
+'use strict';
+
+const {spawn,execFile}=require('node:child_process');
+const {readFile}=require('node:fs/promises');
+const {setTimeout:delay}=require('node:timers/promises');
+const {comfy}=require('../comfy.cjs');
+const {inference}=require('../inference.cjs');
+const {packet,unpack,decode}=require('../job-format.cjs');
+const {hash}=require('../../../lib/studio-compute/protocol');
+const {profile,digest}=require('../../../lib/studio-compute/profiles');
+const {gateway,context,execute,receive,contract}=require('./server.cjs');
+
+// Only fixed executables from the pinned image. No account credentials,
+// callback token, proxy settings or model-generated arguments in child env.
+function environment() {
+  const result={
+    PATH:'/usr/local/bin:/opt/conda/bin:/usr/bin:/bin',
+    HOME:'/tmp',LANG:'C.UTF-8',TMPDIR:'/tmp',HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1',
+    HF_DATASETS_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',DO_NOT_TRACK:'1',OPENBLAS_NUM_THREADS:'1',
+    OMP_NUM_THREADS:'2',PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1'
+  };
+  for(const key of ['CUDA_VISIBLE_DEVICES','NVIDIA_VISIBLE_DEVICES','NVIDIA_DRIVER_CAPABILITIES','LD_LIBRARY_PATH']) {
+    if(process.env[key])result[key]=process.env[key];
+  }
+  return result;
+}
+function local(command,argv,input,signal) {
+  return new Promise((resolve,reject)=>{
+    const child=execFile(command,argv,{signal,env:environment(),cwd:'/tmp',maxBuffer:30*1024*1024,killSignal:'SIGKILL'},
+      (error,out)=>{
+        if(!error)try{return resolve(JSON.parse(out));}catch{ /* Invalid job protocol. */ }
+        reject(Error('Model adapter failed.'));
+      });
+    child.stdin.on('error',()=>{});
+    child.stdin.end(JSON.stringify(input));
+  });
+}
+const audio=(input,signal)=>local('python',['-IB','/opt/studio/audio.py'],input,signal);
+const decoder={
+  async wav(_image,data,signal) {
+    const {artifact}=await audio({schema:1,action:'decode-flac',attachment:{mime:'audio/flac',sha256:hash(data),
+      base64:data.toString('base64')}},signal);
+    const result=decode(artifact?.base64);
+    if(artifact.mime!=='audio/wav'||artifact.sha256!==hash(result))throw Error('Invalid audio.');
+    return result;
+  }
+};
+
+function singleProcess(invoke) {
+  return {
+    async probe(p,b,signal) {
+      const fields=contract(p,b);
+      const reply=await invoke({...fields,action:'describe'},signal);
+      return reply?.state==='ready'&&Object.keys(fields).every(key=>reply[key]===fields[key]);
+    },
+    async run(ctx) {
+      return unpack(ctx,await invoke(packet(ctx),ctx.signal));
+    }
+  };
+}
+
+function runtime(manifest) {
+  const b=manifest.binding;
+  const p=profile({...manifest.profile,binding_hash:digest(b)});
+  if(!p.model.license||!b.license_reviewed||p.location!=='local'||p.max_usd!==0)throw Error('Unreviewed engine.');
+  let engine,program,args=[],child,exited=false;
+  if(p.engine==='comfy') {
+    engine=comfy({decoder});
+    program='python';
+    args=['-Bs','/opt/comfy/main.py','--listen','127.0.0.1','--port','8189',
+      '--base-directory','/tmp/studio','--models-directory',b.model_directory,'--database-url','sqlite:///:memory:',
+      '--disable-assets','--disable-metadata','--disable-auto-launch','--disable-all-custom-nodes','--offline','--cache-none',
+      ...(manifest.cpu?['--cpu']:[])];
+  } else if(['compatible','ollama'].includes(p.engine)) {
+    engine=inference({env:{}});
+    program='/opt/studio/serve-model';
+  } else if(p.engine==='audio')engine=singleProcess(audio);
+  else if(p.engine==='container')engine=singleProcess((job,signal)=>local('/opt/studio/job',[],job,signal));
+  else throw Error('Unsupported runtime.');
+  return {
+    profile:p,binding:b,
+    engine:{
+      async probe(profile,binding,signal) {
+        if(!program)return engine.probe(profile,binding,signal);
+        if(child||binding.origin!=='http://127.0.0.1:8189')throw Error('Invalid runtime.');
+        child=spawn(program,args,{cwd:'/tmp',env:environment(),stdio:'ignore',detached:true});
+        child.on('error',()=>{exited=true;});
+        child.on('exit',()=>{exited=true;});
+        for(;;) {
+          signal.throwIfAborted();
+          if(exited)throw Error('Runtime stopped.');
+          try {
+            const path=p.engine==='comfy'?'/system_stats':p.engine==='ollama'?'/api/tags':'/v1/models';
+            const response=await fetch(binding.origin+path,{redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(2500)])});
+            await response.body?.cancel();
+            if(response.ok)break;
+          }catch { /* The isolated server is starting. */ }
+          await delay(500,undefined,{signal});
+        }
+        return engine.probe(profile,binding,signal);
+      },
+      run:ctx=>engine.run(ctx)
+    },
+    stop() {
+      if(child?.pid&&!exited)try{process.kill(-child.pid,'SIGKILL');}catch { /* PID has exited. */ }
+    }
+  };
+}
+
+async function main() {
+  const manifest=JSON.parse(await readFile('/opt/studio/manifest.json','utf8'));
+  const service=runtime(manifest);
+  if(process.argv[2]==='queue') {
+    const abort=new AbortController();
+    for (const name of ['SIGTERM','SIGINT'])process.once(name,()=>abort.abort());
+    const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(service.profile.seconds*1000)]);
+    try {
+      const ctx=context(service.profile,service.binding,await receive(process.stdin));
+      if(!await service.engine.probe(service.profile,service.binding,signal))throw Error('Model unavailable.');
+      const result=await execute(service.engine,ctx,signal,async()=>{});
+      process.stdout.write(JSON.stringify(result));
+    } finally {service.stop();}
+    return;
+  }
+  const api=gateway({...service,env:process.env,onClose:()=>{
+    service.stop();
+    setTimeout(()=>process.exit(0),1000).unref();
+  }});
+  for(const name of ['SIGINT','SIGTERM'])process.once(name,api.stop);
+  api.server.listen(8188,'0.0.0.0');
+  try{await api.prepare();}
+  catch {api.stop();throw Error('Startup failed.');}
+}
+if(require.main===module)main().catch(()=>{
+  console.error('Studio gateway stopped. Check the pinned image, input and runtime.');
+  process.exitCode=1;
+});
+module.exports={runtime,environment,singleProcess};
