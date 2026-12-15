@@ -2223,3 +2223,30 @@ test('one-off Work requests keep private results away from the previously select
   assert.equal(calls(api,'voice_speech').length,0);
   assert.match(h.$('model-label').textContent,/GPT/);
 });
+
+test('a saved worker scope excludes connected plugins from scheduled job reviews',async t=>{
+  const api=fixture();
+  require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  api.connections=[{id:id(81),name:'Free research',state:'connected',cost_kind:'free'}];
+  api.settings={value:{enabled_connection_ids:[id(81)]},version:1};
+  const h=await harness(t,api);
+  h.$('model-open').click();
+  [...h.$('model-popover').querySelectorAll('button')].find(b=>b.textContent==='Use workers in Work').click();
+  await settle();h.click('Use local workers only');await settle();
+  await h.panel('Tasks');h.click('New task');
+  const form=h.$('dialog-content').querySelector('form');
+  const select=form.elements.routing;
+  assert.match(select.selectedOptions[0].textContent,/Local workers/);
+  const options=form.querySelector('.st-task-connections');
+  assert.equal(options.hidden,true);
+  assert.match(form.textContent,/waits for your approval/);
+  for(const value of ['auto_free','selected']){
+    select.value=value;select.dispatchEvent(new h.window.Event('change'));
+    assert.equal(options.hidden,value==='selected');
+  }
+  form.elements.name.value='Synthetic review';form.elements.prompt.value='Review a task.';
+  submit(h,form);await settle();
+  const request=calls(api,'schedule_save').at(-1).body;
+  assert.deepEqual(request.enabled_connection_ids,[]);
+  assert.deepEqual(request.routing,{mode:'fixed_free',model_id:'studio-compute/local',allow_paid:false,budget_usd:0});
+});
