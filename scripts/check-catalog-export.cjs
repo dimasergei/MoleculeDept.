@@ -57,6 +57,23 @@ function check(out, products) {
       }
     }
   }
+  const {catalogPacks} = require('../nextzy-app/lib/catalog-packs.ts');
+  const {itemsFromCatalog,priceLines} = require('../lib/manual-commerce.js');
+  const catalog = require('../lib/catalog.json');
+  const seen = new Set();
+  for (const {id,size,qty} of catalogPacks) {
+    const key = JSON.stringify([id,size,qty]);
+    assert(!seen.has(key) && qty > 1 && qty <= 100, 'Invalid pack ' + key);
+    seen.add(key);
+    const variant = products.find(item => item.id === id)?.variants.find(v => v.size === size);
+    assert(variant, 'Missing pack unit ' + key);
+    const lines = itemsFromCatalog([{id,size,qty}],catalog);
+    const cents = Math.round(variant.priceUSD * 100);
+    assert.equal(priceLines(lines).subtotal_cents, cents * qty);
+    const rate = 1426200;
+    assert.equal(priceLines(lines,'member','CAD',rate).subtotal_cents, Math.round(cents * rate / 1000000) * qty);
+  }
+  console.log('Verified ' + seen.size + ' whole-unit pack selections against regular checkout in both currencies.');
   console.log('Verified '+urls.size+' sitemap URLs, '+titles.size+' product titles, '+skus.size+' SKUs and '+count+' reference variants with '+matches+' matching local labels.');
 }
 module.exports = {check};

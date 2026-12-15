@@ -184,8 +184,12 @@ async function build() {
     if (!result.includes(assets) || !result.includes('data-plain-bag') || !result.includes('data-plain-back')) {
       throw Error('Incomplete storefront styling on '+name);
     }
+    // Only regional products include the review widget. Change the rating
+    // anchor alone, including on a repeat publish of a previously styled file.
+    const reviewed=result.replace(/(<a\b[^>]*\bdata-product-rating="([a-z0-9-]+)"[^>]*\bhref=")(\/product\/\2#reviews")/g,
+      (tag,prefix,id,href)=>fs.existsSync(path.join(out,'__pure_design','pages','ca','product',id,'index.html'))?prefix+'/ca'+href:tag);
     // Previously styled pages can also be inputs to a repeat build.
-    return result.replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
+    return reviewed.replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
   }
   let styled=0,store=0;
   for (const file of htmlFiles(out)) {

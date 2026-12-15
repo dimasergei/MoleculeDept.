@@ -5,6 +5,8 @@ import {useEffect,useRef,useState} from "react";
 import {ChevronLeft,ChevronRight,X} from "lucide-react";
 import Bag from "./bag";
 import ProductReference from "./product-reference";
+import {catalogPacks} from "@/lib/catalog-packs";
+import PackChoice from "./pack-choice";
 import {addCartLine,cartCount,readCart} from "@/lib/cart";
 import {products,type Product} from "@/lib/products";
 import {productMarkup} from "@/lib/product-markup";
@@ -75,6 +77,7 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
  if(!open||!product)return null;
 
  const productId=product.id;
+ const packs=catalogPacks.filter(pack=>pack.id===productId);
  const isSolution=solutions.some(item=>item.id===productId);
  const choices=(isSolution?solutions:[product]).flatMap(item=>
   item.variants.map(entry=>({entry,id:item.id}))
@@ -179,6 +182,11 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
         {isSolution&&<span className="ml-2 text-sm font-normal">{formatMoney(entry.priceUSD)}</span>}
        </button>)}
       </div>
+      {packs.length>0&&<details className="mx-auto mt-4 max-w-lg text-left">
+       <summary className="cursor-pointer py-2 text-center font-medium">Pack quantities</summary>
+       <p className="mb-2 text-center text-sm text-neutral-600">Individual PURE units at regular prices.</p>
+       {packs.map(pack=><PackChoice key={pack.label} pack={pack} added={openBag}/>)}
+      </details>}
       <button type="button" onClick={()=>setPanel("information")} className="mt-7 text-[14px] font-semibold tracking-[.04em] underline-offset-4 hover:underline">Information</button>
      </>}
 

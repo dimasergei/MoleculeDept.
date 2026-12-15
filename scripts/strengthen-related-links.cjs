@@ -20,7 +20,11 @@ const related = {
   '/shop/tissue-research': [
     ['/collections/tb500-identity', 'Check the identity of a TB-500 sample']
   ],
+  '/collections/cellular-ageing-research': [
+    ['/ca/product/b-12', 'B-12 sizes and Canadian pricing']
+  ],
   '/shop/supplies': [
+    ['/ca/product/bac-10', '10 mL reconstitution solution in Canada'],
     ['/collections/solution-formats', 'Compare reconstitution solution volumes']
   ],
   '/shop/blends': [
