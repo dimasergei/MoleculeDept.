@@ -101,3 +101,35 @@ if(image) test('offline CPU audio through signed Work, private storage, cleanup,
   }
   assert.equal(await media.ready(image,AbortSignal.timeout(15000)),true);
 });
+
+test('specialists require voice confirmation, transfer the verified WAV privately and report the transcription',async t=>{
+  let received=null;
+  const f=await fixture(t,config,image?{}:{engines:{audio:{probe:async()=>true,async run({input,args}) {
+    if(args.task==='text-to-speech') return {state:'completed',artifact:{mime:'audio/wav',data:wav()}};
+    received=input;
+    return {state:'completed',text:'Welcome to the studio.'};
+  }}}});
+  const request=await f.start(JSON.stringify({steps:[
+    {id:'read',role:'audio',task:'text-to-speech',text:'Hello, and welcome to the studio. This is a test of the sound system. The quick brown fox jumps over the lazy dog.'},
+    {id:'listen',role:'audio',task:'transcription',text:'Transcribe.',file_from:'read'}
+  ]}),{auto:'team'});
+  assert.equal(request.pending.route.requires_voice_consent,true);
+  assert.equal((await request.confirm()).code,400);
+  assert.equal(await f.worker.poll(),null);
+  assert.equal((await request.confirm({voice_consent:true})).code,200);
+  for(const task of ['text-to-speech','transcription']) {
+    const wait=await request.slice();
+    assert.equal(wait.run.status,'waiting',JSON.stringify(wait.error));
+    const job=(await f.store.computeOverview()).jobs[0];
+    assert.equal(job.route.operation,task);
+    assert.equal((await f.worker.poll()).state,'completed');
+  }
+  assert.equal((await request.slice()).run.status,'completed');
+  const {checkpoint}=await f.store.getRun({runId:request.run.id});
+  assert.match(checkpoint.output_text,/welcome to the studio/i);
+  const [listener,speaker]=(await f.store.computeOverview()).jobs;
+  assert.equal(listener.route.input.id,speaker.artifact_ids[0]);
+  assert.equal(listener.route.input.sha256,hash([...f.storage.objects.values()][0]));
+  assert.equal(listener.metrics.input_bytes,speaker.metrics.uploaded_bytes);
+  if(!image) assert.deepEqual(received,wav());
+});

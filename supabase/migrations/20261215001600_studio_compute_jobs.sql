@@ -17,7 +17,17 @@ create table pure_admin.studio_compute_jobs(
   id uuid primary key,
   owner_hash text not null references pure_admin.accounts(owner_hash) on delete cascade,
   run_id uuid not null references pure_admin.studio_runs(id) on delete cascade,
-  step_id uuid unique not null references pure_admin.studio_run_steps(id) on delete cascade,
+  step_id uuid not null references pure_admin.studio_run_steps(id) on delete cascade,
+  -- A reviewed specialist group shares one Work effect. Paid jobs are always
+  -- standalone and retain the step's unique billing identity.
+  specialist text not null default '',
+  parent_job uuid,
+  delegated_args jsonb,
+  unique(step_id,specialist),
+  check ((specialist='' and parent_job is null and delegated_args is null) or
+    (specialist ~ '^[a-z][a-z0-9_-]{0,23}$' and parent_job is not null and delegated_args is not null and
+     jsonb_typeof(delegated_args)='object' and octet_length(delegated_args::text)<=65536 and
+     route->'max_usd'='0'::jsonb and route->>'location'='local')),
   worker_id text not null,
   route jsonb not null check(jsonb_typeof(route)='object' and octet_length(route::text)<=16384),
   state text not null default 'queued' check(state in ('queued','claimed','running','completed','failed','cancelled','uncertain')),
@@ -66,7 +76,7 @@ begin
     if new.state in ('completed','failed','cancelled','uncertain') then
       update pure_admin.studio_runs set status='queued',version=version+1,updated_at=now()
         where id=new.run_id and owner_hash=new.owner_hash and status='waiting' and not cancel_requested
-          and checkpoint#>>'{pending_tool,job_id}'=new.id::text
+          and checkpoint#>>'{pending_tool,job_id}'=coalesce(new.parent_job,new.id)::text
           and not (checkpoint ? 'pending_approval') and not coalesce((checkpoint->>'reconciliation_required')::boolean,false);
     end if;
   end if;
@@ -136,11 +146,34 @@ begin
   return jsonb_build_object('workers',workers,'jobs',jobs,'events',events);
 end; $$;
 
+create function pure_admin.studio_compute_check(p_actor_owner_hash text,plan jsonb) returns void
+language plpgsql security invoker set search_path=pg_catalog,pg_temp as $$
+declare limits pure_admin.studio_resource_policy;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('studio-resource:'||p_actor_owner_hash,0));
+  select * into limits from pure_admin.studio_resource_policy where owner_hash=p_actor_owner_hash;
+  if ((plan->>'max_usd')::numeric>0 and not coalesce(limits.gpu_enabled,false)) or
+     coalesce((plan->>'seconds')::integer,0) not between 1 and coalesce(limits.runtime_seconds,600) or
+     coalesce((plan->>'download_bytes')::bigint,0)>coalesce(limits.download_bytes,0) or
+     coalesce((plan->>'storage_bytes')::bigint,0)>coalesce(limits.storage_bytes,0) or
+     coalesce((plan->>'policy_version')::int,-1)<>coalesce(limits.version,0) then
+    raise exception using errcode='PST01',message='Policy changed';
+  end if;
+  if not exists(select 1 from pure_admin.studio_compute_workers where owner_hash=p_actor_owner_hash
+    and worker_id=plan->>'worker' and seen_at>now()-interval '60 seconds'
+    and health->'ready'->>(plan->>'profile')=plan->>'fingerprint') then
+    raise exception using errcode='PST02',message='Compute worker offline';
+  end if;
+  if (select count(*) from pure_admin.studio_compute_jobs where owner_hash=p_actor_owner_hash and state='queued')>=50 then
+    raise exception using errcode='54000',message='Compute queue full';
+  end if;
+end; $$;
+
 create function public.pure_admin_studio_compute_enqueue(p_actor_owner_hash text,p_run_id uuid,p_step_id uuid,p_job_id uuid)
 returns jsonb language plpgsql security invoker set search_path=pg_catalog,pg_temp as $$
 declare
   r pure_admin.studio_runs; s pure_admin.studio_run_steps; job pure_admin.studio_compute_jobs;
-  plan jsonb; limits pure_admin.studio_resource_policy;
+  plan jsonb;
 begin
   r:=pure_admin.work_run_lock(p_actor_owner_hash,p_run_id);
   if r.mode<>'work' or r.status<>'running' or r.cancel_requested or r.lease_expires_at<=now() then
@@ -165,23 +198,7 @@ begin
        or (s.reserved_usd>0 and r.routing->'allow_paid' is distinct from 'true'::jsonb) then
       raise exception using errcode='22023',message='Invalid compute route';
     end if;
-    perform pg_advisory_xact_lock(hashtextextended('studio-resource:'||p_actor_owner_hash,0));
-    select * into limits from pure_admin.studio_resource_policy where owner_hash=p_actor_owner_hash;
-    if (s.reserved_usd>0 and not coalesce(limits.gpu_enabled,false)) or
-       coalesce((plan->>'seconds')::integer,0) not between 1 and coalesce(limits.runtime_seconds,600) or
-       coalesce((plan->>'download_bytes')::bigint,0)>coalesce(limits.download_bytes,0) or
-       coalesce((plan->>'storage_bytes')::bigint,0)>coalesce(limits.storage_bytes,0) or
-       coalesce((plan->>'policy_version')::int,-1)<>coalesce(limits.version,0) then
-      raise exception using errcode='PST01',message='Policy changed';
-    end if;
-    if not exists(select 1 from pure_admin.studio_compute_workers where owner_hash=p_actor_owner_hash
-      and worker_id=plan->>'worker' and seen_at>now()-interval '60 seconds'
-      and health->'ready'->>(plan->>'profile')=plan->>'fingerprint') then
-      raise exception using errcode='PST02',message='Compute worker offline';
-    end if;
-    if (select count(*) from pure_admin.studio_compute_jobs where owner_hash=p_actor_owner_hash and state='queued')>=50 then
-      raise exception using errcode='54000',message='Compute queue full';
-    end if;
+    perform pure_admin.studio_compute_check(p_actor_owner_hash,plan);
     insert into pure_admin.studio_compute_jobs(id,owner_hash,run_id,step_id,worker_id,route,start_by)
       values(p_job_id,p_actor_owner_hash,r.id,s.id,plan->>'worker',plan,now()+interval '10 minutes') returning * into job;
   end if;
@@ -290,17 +307,17 @@ begin
     raise exception using errcode='PT409',message='Invalid compute transition';
   end if;
   return jsonb_build_object('state',job.state,'stop',job.state<>'running','deadline',job.deadline,'route',job.route,
-    'args',s.request->'args','run_id',r.id,'thread_id',r.thread_id,'project_id',r.project_id,
+    'args',coalesce(job.delegated_args,s.request->'args'),'run_id',r.id,'thread_id',r.thread_id,'project_id',r.project_id,
     'attachment_ids',r.attachment_ids);
 end; $$;
 
 revoke all on function pure_admin.studio_compute_transition(),pure_admin.studio_compute_stop(),
-  pure_admin.studio_compute_expire(text),public.pure_admin_studio_compute_overview(text),
+  pure_admin.studio_compute_check(text,jsonb),pure_admin.studio_compute_expire(text),public.pure_admin_studio_compute_overview(text),
   public.pure_admin_studio_compute_enqueue(text,uuid,uuid,uuid),public.pure_admin_studio_compute_nonce(text,uuid),
   public.pure_admin_studio_compute_poll(text,text,jsonb,text),public.pure_admin_studio_compute_update(text,text,uuid,text,text,jsonb)
   from public,anon,authenticated;
 grant execute on function pure_admin.studio_compute_transition(),pure_admin.studio_compute_stop(),
-  pure_admin.studio_compute_expire(text),public.pure_admin_studio_compute_overview(text),
+  pure_admin.studio_compute_check(text,jsonb),pure_admin.studio_compute_expire(text),public.pure_admin_studio_compute_overview(text),
   public.pure_admin_studio_compute_enqueue(text,uuid,uuid,uuid),public.pure_admin_studio_compute_nonce(text,uuid),
   public.pure_admin_studio_compute_poll(text,text,jsonb,text),public.pure_admin_studio_compute_update(text,text,uuid,text,text,jsonb)
   to service_role;

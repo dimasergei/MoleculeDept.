@@ -19,8 +19,16 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
     entries.set(p.id,{profile:p,binding,engine:engines[p.engine]});
   }
   if (!entries.size||entries.size>80) throw Error('Expected 1 to 80 worker profiles.');
-  let lastHealth=0, ready={},quotes={};
-  async function probe(force=false) {
+  const slots=config.parallel??1;
+  if(!Number.isSafeInteger(slots)||slots<1||slots>16||
+      (slots>1&&[...entries.values()].some(e=>e.profile.location!=='local'||['cache','extension'].includes(e.profile.engine))))
+    throw Error('Parallel slots require dedicated local execution profiles.');
+  let lastHealth=0,ready={},quotes={},checking;
+  function probe(force=false) {
+    if(!checking)checking=refresh(force).finally(()=>{checking=null;});
+    return checking;
+  }
+  async function refresh(force) {
     if (!force&&Date.now()-lastHealth<30000) return ready;
     const checked={},offers={},decoders=new Map();
     for (const {profile:p,engine,binding} of entries.values()) {
@@ -121,7 +129,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
     if (!claim||!entry||entry.profile.fingerprint!==job.route.fingerprint) throw Error('Profile mismatch.');
     return runJob({id:job.id,claim:token},entry);
   }
-  async function work() {
+  async function loop() {
     let errors=0;
     while (!signal?.aborted) {
       try {
@@ -134,6 +142,8 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
       await delay(Math.min(30000,5000*2**Math.min(errors,3)),null,{signal}).catch(()=>{});
     }
   }
+  // The database also enforces the owner-wide policy across every worker.
+  const work=()=>Promise.all(Array.from({length:slots},loop));
   return {poll,probe,work};
 }
 module.exports={createWorker};
