@@ -42,6 +42,8 @@ function configure(config) {
         throw Error('Configure a model library separately.');
       if((['comfy','audio','container','runpod'].includes(engine)||engine==='compatible'&&require('../lib/studio-compute/gguf').known(binding.workflow))&&ID.test(binding.workflow||'')) {
         projected.workflow=binding.workflow;
+        if(['comfy','runpod'].includes(engine)&&binding.workflow==='interpolate-v2')
+          projected.frame_multiplier=(binding.isolated?binding.spec?.recipe?.multiplier:binding.multiplier)??2;
         if(engine==='comfy'){
           if(task==='lora-to-image')require('./studio-worker/trained.cjs').binding(config,binding);
           const main=binding.assets?.checkpoint||binding.assets?.unet||binding.assets?.matte||

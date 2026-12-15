@@ -9,7 +9,7 @@ const {origin}=require('./client.cjs');
 const {ID,digest,profile}=require('../../lib/studio-compute/profiles');
 const tables=require('../../lib/studio-compute/tables');
 const {validPath}=require('./voice/mounts.cjs');
-const speech=new Set('en-us en-gb de es fr-fr it pt-br pl nl uk ru hi cmn ja ko ar sv tr'.split(' '));
+const speech=new Set(Object.keys(require('../../lib/studio-compute/media-intent').voices));
 
 function check(ok){if(!ok)throw Error('Check the offline worker manifest and reviewed profile IDs.');}
 function keys(value,list) {

@@ -46,7 +46,13 @@ const adapter={
     if(!require('../../lib/studio-compute/browser').accepts(p,ctx.route.input,ctx.args.text))fail('INVALID_BROWSER_INPUT');
     if(!require('../../lib/studio-compute/visual').accepts(p,ctx.route.input,ctx.args.text))fail('INVALID_VISUAL_INPUT');
     await ctx.report({stage:'running'});
-    const reply=await exchange(b.image,packet(ctx),signal,
+    const message=packet(ctx);
+    if(p.engine==='audio'&&p.task==='text-to-speech'){
+      const intent=require('../../lib/studio-compute/media-intent');
+      if(!intent.accepts(p,null,message.text,true))fail('INVALID_SPEECH_INPUT');
+      message.text=intent.spoken(p,message.text);
+    }
+    const reply=await exchange(b.image,message,signal,
       {seconds:p.seconds,memory:b.memory_mb,cpus:b.cpus,large:true});
     const output=await unpack(ctx,reply);
     if (output.artifact?.mime==='audio/wav') {

@@ -70,7 +70,7 @@ test('the same reviewed cache may support two creative recipes while different a
   const parts=fragments(),base={...review,model_directory:'/opt/models'};
   const rows=verify(assemble(base,parts,true));
   assert.equal(rows.filter(r=>r.engine==='cache').length,4);
-  assert.equal(rows.filter(r=>r.task==='frame-interpolation').length,2);
+  assert.deepEqual(rows.filter(r=>r.task==='frame-interpolation').map(p=>p.frame_multiplier),[2,3]);
   assert.ok(rows.some(r=>r.engine==='compatible'&&r.model.id==='studio-qwen'));
   assert.throws(()=>assemble(review,parts,true));
   assert.throws(()=>assemble({...base,parallel:2},parts,true));
@@ -118,4 +118,9 @@ if(process.env.STUDIO_MEDIA_IMAGE)test('the assembled offline worker advertises 
   const wav=[...f.storage.objects.values()].at(-1);
   assert.equal(wav.toString('ascii',0,4),'RIFF');
   assert.ok(wav.length>4096);
+  const request=await f.start('Narrate in Spanish: Buenos días.',{auto:'local'});
+  assert.equal(request.pending.route.profile,'speak-es');
+  assert.match(request.pending.route.reason,/spanish/);
+  assert.equal((await request.execute({voice_consent:true})).job.state,'completed');
+  assert.deepEqual([...f.storage.objects.values()].at(-1),wav);
 });
