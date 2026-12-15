@@ -20,6 +20,7 @@ const templates=Object.freeze({
   'pan-v1':['image-to-video'],
   'upscale-v1':['video-upscale'],
   'interpolate-v1':['frame-interpolation'],
+  'interpolate-v2':['frame-interpolation'],
   'reframe-v1':['video-to-video'],
   'stable-audio-v1':['text-to-audio']
 });
@@ -38,7 +39,28 @@ function asset(key,value) {
   if(!/^[\w-][\w.-]{0,150}\.safetensors$/.test(filename))fail();
   return {...value,key,folder:folders[key],filename};
 }
-function recipe(task,b,{text='',seed,id,input}={}) {
+// Measurements come from decoding the private file. They never come from
+// a model, filename, optional request argument or a container header alone.
+function interpolate(video,multiplier=2) {
+  bounded(multiplier,2,4,1);
+  if(!video||video.constant_rate!==true)fail();
+  const {width,height,frames,fps,audio_streams}=video;
+  bounded(width,16,4096,2);
+  bounded(height,16,4096,2);
+  bounded(frames,2,3600/multiplier,1);
+  bounded(audio_streams,0,1,1);
+  bounded(fps,1,120/multiplier);
+  if(width*height*frames*multiplier>100000000)fail();
+  return {width,height,frames:frames*multiplier,fps:fps*multiplier,audio_streams};
+}
+function verifyInterpolation(expected,actual) {
+  // The pinned ComfyUI MP4 writer rounds the rate to 1/1000 fps.
+  if(!expected||actual?.constant_rate!==true||!Number.isFinite(actual.fps)||
+    Math.abs(expected.fps-actual.fps)>0.000501||
+    ['width','height','frames','audio_streams'].some(key=>actual[key]!==expected[key]))
+    throw Object.assign(Error('Unexpected video duration or format.'),{workerCode:'INVALID_RENDER'});
+}
+function recipe(task,b,{text='',seed,id,input,video}={}) {
   const workflow=b.workflow;
   if(!Object.hasOwn(templates,workflow)||!templates[workflow].includes(task)||!b.assets||
     typeof b.assets!=='object'||Array.isArray(b.assets)||typeof text!=='string'||text.length>12000)fail();
@@ -121,10 +143,22 @@ function recipe(task,b,{text='',seed,id,input}={}) {
         const upscale_model=add('UpscaleModelLoader',{model_name:load('upscale')});
         images=add('ImageUpscaleWithModel',{upscale_model,image:images});
       } else images=add('ImageScaleBy',{image:images,upscale_method:'lanczos',scale_by:number('scale',2,1.1,4,0)});
-    } else if(workflow==='interpolate-v1') {
+    } else if(workflow==='interpolate-v1'||workflow==='interpolate-v2') {
       const interp_model=add('FrameInterpolationModelLoader',{model_name:load('interpolation')});
-      images=add('FrameInterpolate',{images,interp_model,multiplier:number('multiplier',2,2,4)});
+      const multiplier=number('multiplier',2,2,4);
+      images=add('FrameInterpolate',{images,interp_model,multiplier});
       rate=fps;
+      if(workflow==='interpolate-v2'){
+        if(b.fps!==undefined)fail();
+        // Only the schema discovery graph has no source. A submitted
+        // graph always uses the decoder's measurements.
+        rate=input||video?interpolate(video,multiplier).fps:multiplier;
+        // RIFE emits (frames - 1) * multiplier + 1. Hold the last source
+        // frame for its original interval so video and sound stay in sync.
+        const last=add('ImageFromBatch',{image:components,batch_index:-1,length:1});
+        const tail=multiplier===2?last:add('RepeatImageBatch',{image:last,amount:multiplier-1});
+        images=add('ImageBatch',{image1:images,image2:tail});
+      }
     } else images=resize(images);
     output=saveVideo(images,rate,slot(components,1));
   } else if(workflow==='wan-v1') {
@@ -186,4 +220,4 @@ function recipe(task,b,{text='',seed,id,input}={}) {
   if(dependencies.size!==Object.keys(b.assets).length)fail();
   return {graph,output:output[0],prefix,dependencies:[...dependencies.values()],target,seed:sampleSeed};
 }
-module.exports={recipe,templates,folders,asset};
+module.exports={recipe,templates,folders,asset,interpolate,verifyInterpolation};

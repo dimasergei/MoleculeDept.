@@ -58,12 +58,29 @@ def verify_video(job):
         require(0 < stream.width * stream.height <= 4096 * 2160)
         require(stream.codec_context.name in {"h264", "hevc", "mpeg4", "av1", "vp9"})
         stream.thread_count = 2
+        rate = stream.average_rate
+        start = previous = None
+        regular = bool(rate and rate > 0 and stream.time_base and stream.time_base > 0)
         for frame in container.decode(stream):
             count += 1
+            if regular:
+                if count == 1:
+                    start = frame.pts
+                regular = frame.pts is not None and (previous is None or frame.pts > previous)
+                if regular:
+                    # Allow at most one time-base tick of rounding, and
+                    # never accept a missing or doubled frame interval.
+                    step = stream.time_base * rate
+                    regular = abs((frame.pts - start) * step - (count - 1)) <= min(step, 0.125)
+                    previous = frame.pts
             require(not frame.is_corrupt and (frame.width, frame.height) == (stream.width, stream.height))
             require(count <= 3600 and count * stream.width * stream.height <= 2_000_000_000)
         require(count and (not stream.frames or count == stream.frames))
-        return {"frames": count, "width": stream.width, "height": stream.height}
+        if regular and stream.duration is not None:
+            regular = abs(stream.duration * step - count) <= min(step, 0.125)
+        return {"frames": count, "width": stream.width, "height": stream.height,
+                "fps": float(rate or 0), "constant_rate": bool(regular),
+                "audio_streams": len(container.streams.audio)}
 
 
 def samples(job, stereo=False):
@@ -307,7 +324,7 @@ def main(job):
         require(job["attachment"]["mime"] == "audio/flac")
         return {"artifact": render(samples(job))}
     if job.get("action") == "decoder":
-        return {"schema": 1, "decoder": "pyav", "version": av.__version__}
+        return {"schema": 1, "decoder": "pyav", "version": av.__version__, "video_timing": 1}
     kind = job["task"]
     require((job["model"], job["version"]) == MODELS[kind])
     profile = {key: job[key] for key in ("schema", "task", "model", "version", "workflow")}

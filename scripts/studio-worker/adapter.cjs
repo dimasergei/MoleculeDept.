@@ -30,7 +30,7 @@ const probes=new Map();
 const adapter={
   async probe(p,b,signal) {
     const identity=describe(p,b);
-    const modelProbe=p.task==='browser-automation'||p.model.id===require('../../lib/studio-compute/tables').model||require('../../lib/studio-compute/visual').known(p.model.id);
+    const modelProbe=p.engine==='audio'||p.task==='browser-automation'||p.model.id===require('../../lib/studio-compute/tables').model||require('../../lib/studio-compute/visual').known(p.model.id);
     // Starting a tensor runtime can take seconds even on an idle CPU. Cache
     // the exact offline image / binding self-test and re-inspect the digest.
     if(modelProbe&&probes.get(p.fingerprint)>Date.now())return inspect(b.image);
@@ -59,10 +59,18 @@ const adapter={
 };
 
 const attachment=(data,mime)=>({mime,sha256:hash(data),base64:data.toString('base64')});
+const decoders=new Map();
 const media={
-  async ready(image,signal) {
-    const result=await exchange(image,{schema:1,action:'decoder'},signal);
-    return result?.schema===1&&result.decoder==='pyav'&&!!result.version;
+  async ready(image,signal,timing=false) {
+    let result=decoders.get(image);
+    if(result?.expires>Date.now())await inspect(image);
+    else {
+      const check=await exchange(image,{schema:1,action:'decoder'},signal,{seconds:45});
+      if(check?.schema!==1||check.decoder!=='pyav'||!check.version)return false;
+      result={expires:Date.now()+600000,timing:check.video_timing===1};
+      decoders.set(image,result);
+    }
+    return !timing||result.timing;
   },
   async video(image,data,signal) {
     await validate(data,'video/mp4');

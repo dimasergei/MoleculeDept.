@@ -76,6 +76,8 @@ function configure(config) {
     seen.add(id);
     require('../lib/studio-compute/tables').profile(projected);
     const verified=profile(projected);
+    if(engine==='comfy'&&config.bindings[id].isolated!==undefined)
+      require('./studio-worker/local-comfy.cjs').check(verified,config.bindings[id],config.model_directory);
     if(engine==='compatible'&&require('../lib/studio-compute/gguf').known(verified.workflow))
       require('./studio-worker/local-gguf.cjs').check(verified,config.bindings[id],config.model_directory);
     return projected;
@@ -85,7 +87,7 @@ function configure(config) {
 
 function build(config,options={}) {
   const local=inference({fetchImpl:options.inferenceFetch,env:options.env});
-  const engines={sandbox,voice:require('./studio-worker/voice/index.cjs').voice,extension:extensions(config.model_directory,options.extensionFetch),comfy:comfy(options.comfyOptions),container:adapter,audio:adapter,ollama:local,compatible:require('./studio-worker/local-gguf.cjs').localGGUF(config.model_directory,local),cache:library(config.model_directory,options.modelFetch),...options.engines};
+  const engines={sandbox,voice:require('./studio-worker/voice/index.cjs').voice,extension:extensions(config.model_directory,options.extensionFetch),comfy:require('./studio-worker/local-comfy.cjs').localComfy(config.model_directory,comfy(options.comfyOptions)),container:adapter,audio:adapter,ollama:local,compatible:require('./studio-worker/local-gguf.cjs').localGGUF(config.model_directory,local),cache:library(config.model_directory,options.modelFetch),...options.engines};
   const health=config.model_directory?async(extra=[])=>{
     const state=await inventory(config.model_directory);
     const profiles=[...config.profiles.filter(p=>p.engine==='cache').map(profile),...extra.filter(p=>p.engine==='cache')];
@@ -109,10 +111,15 @@ async function main([mode,file],env=process.env) {
   if(mode==='libraries')return console.log(JSON.stringify(config.model_library?[config.model_library]:[]));
   if(mode==='workflows') {
     await require('./studio-worker/isolation.cjs').guard(config)();
-    const engine=comfy();
+    const engine=comfy(),offline=require('./studio-worker/local-comfy.cjs').localComfy(config.model_directory,engine);
     const list=[];
     for (const raw of config.profiles.filter(row=>row.engine==='comfy')) {
       const p=profile(raw),b=config.bindings[p.id],signal=AbortSignal.timeout(300000);
+      if(b.isolated){
+        const evidence=await offline.probe(p,b,signal).catch(()=>null);
+        list.push({id:p.id,isolated:true,installed:evidence?.dependencies??null,evidence});
+        continue;
+      }
       const installed=await engine.discover(b,signal);
       const evidence=await engine.probe(p,b,signal).catch(()=>null);
       list.push({id:p.id,installed,evidence});

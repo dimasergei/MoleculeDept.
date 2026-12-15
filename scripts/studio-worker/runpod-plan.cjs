@@ -11,6 +11,8 @@ const fail=code=>{throw failure(code);};
 const reserveSeconds=b=>b.mode==='pod'?120:b.idle_seconds+30;
 function contract(p,b) {
   if (p.engine!=='runpod'||!p.max_usd||p.location!=='cloud'||!p.model.license||b.license_reviewed!==true||
+      (b.workflow==='interpolate-v2'&&(p.task!=='frame-interpolation'||!validInt(b.multiplier,2,4)||
+        !['width','height','frames'].every(k=>validInt(b.workload?.[k],1,1048576))))||
       (p.task==='lora-training'&&(b.mode!=='pod'||b.workflow!=='train-sd-v1'||!p.model.sha256))||
       !slug(p.account)||!slug(b.region)||!pinned.test(b.image)||!ID.test(b.workflow||'')||
       !validInt(b.disk_gb,1,1024)||!validInt(b.idle_seconds,5,120)||!validInt(p.seconds,reserveSeconds(b)+30,86400)||

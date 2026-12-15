@@ -60,10 +60,12 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
     for (const {profile:p,engine,binding} of entries.values()) {
       signal?.throwIfAborted();
       try {
-        const deadline=AbortSignal.timeout(p.engine==='comfy'?300000:p.engine==='voice'?60000:(require('../../lib/studio-compute/gguf').known(p.workflow)||p.task==='browser-automation'||p.model.id==='studio-tabular'||require('../../lib/studio-compute/visual').known(p.model.id))?120000:15000);
+        const timeout=AbortSignal.timeout(p.engine==='comfy'?300000:p.engine==='voice'||p.engine==='audio'||TASKS[p.task].includes('video')?60000:(require('../../lib/studio-compute/gguf').known(p.workflow)||p.task==='browser-automation'||p.model.id==='studio-tabular'||require('../../lib/studio-compute/visual').known(p.model.id))?120000:15000);
+        const deadline=signal?AbortSignal.any([signal,timeout]):timeout;
         if(TASKS[p.task].includes('video')||p.engine==='comfy'&&p.task==='text-to-audio') {
-          if(!decoders.has(binding.media_image))decoders.set(binding.media_image,await media.ready(binding.media_image,deadline));
-          if(!decoders.get(binding.media_image)) continue;
+          const timing=p.workflow==='interpolate-v2',key=binding.media_image+':'+timing;
+          if(!decoders.has(key))decoders.set(key,await media.ready(binding.media_image,deadline,timing));
+          if(!decoders.get(key)) continue;
         }
         if(p.task==='lora-to-image')await require('./trained.cjs').recover(config,binding);
         const value=await engine.probe(p,binding,deadline);
@@ -111,14 +113,20 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
       await host(stop,true);
       const input=route.input?await api.download(ticket,route.input,stop):null;
       stop.throwIfAborted();
+      let video,expected;
       if(input&&TASKS[p.task][0]==='video') {
         await report({stage:'validating'});
         if(route.input.mime!=='video/mp4')throw Error('Video format unavailable.');
-        await media.video(binding.media_image,input,stop);
+        video=await media.video(binding.media_image,input,stop);
+        if(p.workflow==='interpolate-v2'){
+          expected=require('./creative.cjs').interpolate(video,binding.isolated?binding.spec.recipe.multiplier:binding.multiplier);
+          if(p.engine==='runpod'&&['width','height','frames'].some(k=>!(expected[k]<=binding.workload[k])))
+            throw Error('Video exceeds approved GPU sizing.');
+        }
       }
       await host(stop);
       state={stage:'running'};
-      const ctx={id:ticket.id,profile:p,binding,route,args,input,signal:stop,report,deadline,telemetry};
+      const ctx={id:ticket.id,profile:p,binding,route,args,input,video,signal:stop,report,deadline,telemetry};
       handedOff=true;
       const output=p.task==='lora-to-image'?await require('./trained.cjs').render(config,ctx,()=>engine.run(ctx)):await engine.run(ctx);
       stop.throwIfAborted();
@@ -133,7 +141,9 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
       if (output.artifact) {
         if(output.artifact.mime==='video/mp4') {
           await report({stage:'checking'});
-          result.metrics.frames=(await media.video(binding.media_image,output.artifact.data,stop)).frames;
+          const actual=await media.video(binding.media_image,output.artifact.data,stop);
+          if(expected)require('./creative.cjs').verifyInterpolation(expected,actual);
+          result.metrics.frames=actual.frames;
         }
         await report({stage:'uploading'});
         result.artifact=await api.upload(ticket,route,output.artifact,stop);

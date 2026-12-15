@@ -1,0 +1,12 @@
+[
+  {
+    "slot": "interpolation",
+    "repository": "Comfy-Org/Frame-Interpolation",
+    "revision": "aa7009be4d1471ea0bac91d6fe4d7e4b637cbbfc",
+    "file": "frame_interpolation/rife_v4.26.safetensors",
+    "sha256": "151874592c877740e5db11522f4514df569eeafb0a0fcb2696f16e9e8d317c94",
+    "size": 22674688,
+    "license": "MIT",
+    "license_reviewed": false
+  }
+]

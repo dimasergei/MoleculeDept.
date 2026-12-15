@@ -8,7 +8,7 @@ const {ID,SHA,digest,profile}=require('../../../lib/studio-compute/profiles');
 const {bundle,publishedFile,recordBytes}=require('../../../lib/studio-compute/weights');
 const {memory,micros}=require('../../../lib/studio-compute/hardware');
 const gguf=require('../../../lib/studio-compute/gguf');
-const {manifest}=require('./pack.cjs');
+const {manifest}=require('./manifest.cjs');
 const {contract}=require('../runpod-plan.cjs');
 const {recipe}=require('../creative.cjs');
 
@@ -29,7 +29,7 @@ function version(spec,files) {
 }
 function prepare(input,files) {
   const spec=structuredClone(input);
-  check(['pod','serverless'].includes(spec.mode)&&['cu128','cu129','cpu'].includes(spec.stack));
+  check((['pod','serverless'].includes(spec.mode)||spec.mode==='offline'&&spec.profile?.engine==='comfy'&&spec.stack==='cpu')&&['cu128','cu129','cpu'].includes(spec.stack));
   const {profile:row,recipe:options,workflow}=spec;
   let set;
   if(gguf.known(workflow)){
@@ -84,7 +84,8 @@ function link(input,policy,files) {
     check(require('../containers.cjs').localImage(options.media_image));
   else check(options.media_image===undefined);
   const binding={...options,image,mode:spec.mode,workflow:spec.workflow,license_reviewed:true,manifest_sha256:expected,
-    ...(set?{volume_set:set.id}:{}),...(runtime.gguf?{files:spec.recipe.files}:{})};
+    ...(set?{volume_set:set.id}:{}),...(runtime.gguf?{files:spec.recipe.files}:{}),
+    ...(spec.workflow==='interpolate-v2'?{multiplier:runtime.multiplier??2}:{})};
   const first=set?.files[0];
   const raw={...base,id,engine:'runpod',account,location:'cloud',max_usd,estimate_usd,
     ...(first?{bytes:first.size,source:'https://huggingface.co/'+first.repository+'/tree/'+first.revision}:{})};
@@ -122,10 +123,10 @@ function link(input,policy,files) {
 // requested digest, runtime label and entry point without reading Env.
 function imageEvidence(spec,image,info){
   const hash=digest(manifest(spec));
-  const expected=spec.mode==='offline'?['/usr/local/bin/node','/opt/studio/gateway.cjs','library-queue']:
+  const expected=spec.mode==='offline'?['/usr/local/bin/node','/opt/studio/gateway.cjs',spec.workflow==='comfy-library-v1'?'comfy-queue':'library-queue']:
     spec.mode==='serverless'?['python','-Bs','/opt/studio/runpod_handler.py']:
     ['/usr/local/bin/node','/opt/studio/gateway.cjs'];
-  check((spec.mode!=='offline'||spec.workflow==='gguf-library-v1')&&
+  check((spec.mode!=='offline'||['gguf-library-v1','comfy-library-v1'].includes(spec.workflow))&&
     require('../containers.cjs').localImage(image)&&typeof info.id==='string'&&/^sha256:[a-f0-9]{64}$/.test(info.id)&&
     (image===info.id||Array.isArray(info.digests)&&info.digests.includes(image))&&
     info.os==='linux'&&info.arch==='amd64'&&info.user==='65534:65534'&&

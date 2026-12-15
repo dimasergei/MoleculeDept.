@@ -192,3 +192,24 @@ if(process.env.STUDIO_GGUF_IMAGE)test('operator CLI verifies the exact built Pod
     await assert.rejects(verify(spec,process.env.STUDIO_LIBRARY_IMAGE));
   }
 });
+
+test('GPU interpolation requires the reviewed multiplier, media image and bounded output dimensions before dispatch',()=>{
+  const spec=reviewed(require('../scripts/studio-worker/gateway/example.rife.json'));
+  spec.mode='pod';
+  const files=require('../scripts/studio-worker/gateway/example.rife.files.json').map(f=>({...f,license_reviewed:true}));
+  const limits=policy(spec,files);
+  limits.workload.frames=24;
+  assert.throws(()=>link(spec,limits,files));
+  limits.media_image='sha256:'+'7'.repeat(64);
+  const config=link(spec,limits,files);
+  assert.equal(config.bindings.compute.multiplier,2);
+  for(const field of ['frames','width','height']){
+    const unsafe=structuredClone(limits);
+    delete unsafe.workload[field];
+    assert.throws(()=>link(spec,unsafe,files));
+  }
+  const {contract}=require('../scripts/studio-worker/runpod-plan.cjs');
+  const row=profile(configure({worker:'remote',server:'https://studio.example',...config}).profiles[0]);
+  for(const multiplier of [0,1,2.5,5,undefined])
+    assert.throws(()=>contract(row,{...config.bindings.compute,multiplier}));
+});

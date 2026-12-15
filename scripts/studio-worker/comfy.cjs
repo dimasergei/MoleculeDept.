@@ -5,7 +5,7 @@ const {setTimeout:delay}=require('node:timers/promises');
 const {bytes,metadata}=require('../../lib/studio-response-limit');
 const {validate,limit}=require('../../lib/studio-compute/artifacts');
 const {UUID}=require('../../lib/studio-compute/protocol');
-const {recipe}=require('./creative.cjs');
+const {recipe,interpolate,verifyInterpolation}=require('./creative.cjs');
 const {transport,fail,verifier,discover}=require('./comfy-dependencies.cjs');
 const {media}=require('./adapter.cjs');
 
@@ -92,8 +92,11 @@ function comfy({fetchImpl=fetch,Socket=globalThis.WebSocket,pause=delay,decoder=
       const previous=await io.request('/api/jobs/'+id,signal);
       await previous.body?.cancel();
       if(previous.status!==404)fail('PROMPT_ALREADY_EXISTS');
+      const smooth=b.workflow==='interpolate-v2';
+      const video=smooth?(ctx.video||await decoder.video(b.media_image,input,signal)):null;
+      const expected=smooth?interpolate(video,b.multiplier):null;
       const name=input&&p.task!=='lora-to-image'?await upload(io,ctx):null;
-      const plan=recipe(p.task,b,{id,input:name,text:args.text,seed:args.seed});
+      const plan=recipe(p.task,b,{id,input:name,text:args.text,seed:args.seed,video});
       const client=randomUUID();
       const monitor=progress(io.base,client,id,Socket);
       let submitted=false,terminal=false;
@@ -114,6 +117,7 @@ function comfy({fetchImpl=fetch,Socket=globalThis.WebSocket,pause=delay,decoder=
             terminal=true;
             if(job.status?.status_str!=='success'||job.status.completed!==true)fail('RENDER_FAILED');
             const artifact=await retrieve(io,job,plan,ctx,decoder);
+            if(expected)verifyInterpolation(expected,await decoder.video(b.media_image,artifact.data,signal));
             if(p.task==='lora-training'){
               const {rank,active,info}=require('../../lib/studio-compute/lora').inspect(artifact.data,{base:p.model.sha256});
               return {state:'completed',artifact,text:'Saved a rank '+rank+' LoRA after '+info.studio_steps+

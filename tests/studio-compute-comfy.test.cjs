@@ -16,7 +16,7 @@ const {fixture,server}=require('./helpers/studio-worker.cjs');
 const assetsFor={
   'render-lora-v1':['checkpoint'],'train-sd-v1':['checkpoint'],'sd-v1':['checkpoint'],'sdxl-v1':['checkpoint'],'flux-v1':['clip','clip2','unet','vae'],
   'character-v1':['checkpoint','lora'],'product-v1':['checkpoint'],'inpaint-v1':['checkpoint'],
-  'matte-v1':['matte'],'interpolate-v1':['interpolation'],'stable-audio-v1':['checkpoint','clip'],
+  'matte-v1':['matte'],'interpolate-v1':['interpolation'],'interpolate-v2':['interpolation'],'stable-audio-v1':['checkpoint','clip'],
   'wan-v1':['unet','vae','clip'],'upscale-v1':['upscale']
 };
 const file=Buffer.from('model weights for transport tests only');
@@ -31,7 +31,7 @@ test('creative templates bind typed values, require the exact dependencies and p
   for(const [workflow,tasks] of Object.entries(templates))for(const task of tasks) {
     const keys=[...(assetsFor[workflow]||[]),...(workflow==='wan-v1'&&task==='image-to-video'?['vision']:[])];
     const assets=Object.fromEntries(keys.map((key,i)=>[key,{...checkpoint,sha256:hash(String(i))}]));
-    const opts={id,text,seed:13,input:'Studio_input.png'};
+    const opts={id,text,seed:13,input:'Studio_input.png',video:{width:128,height:64,frames:8,fps:5,constant_rate:true,audio_streams:0}};
     const plan=recipe(task,{workflow,assets},opts);
     const nodes=Object.values(plan.graph);
     assert.deepEqual(plan,recipe(task,{workflow,assets},opts));

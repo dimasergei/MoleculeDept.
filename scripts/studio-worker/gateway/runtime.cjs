@@ -39,6 +39,10 @@ function local(command,argv,input,signal) {
 }
 const audio=(input,signal)=>local('python',['-IB','/opt/studio/audio.py'],input,signal);
 const decoder={
+  video(_image,data,signal) {
+    return audio({schema:1,action:'verify-video',attachment:{mime:'video/mp4',sha256:hash(data),
+      base64:data.toString('base64')}},signal);
+  },
   async wav(_image,data,signal) {
     const {artifact}=await audio({schema:1,action:'decode-flac',attachment:{mime:'audio/flac',sha256:hash(data),
       base64:data.toString('base64')}},signal);
@@ -134,32 +138,45 @@ function runtime(manifest) {
   };
 }
 
+function creativeManifest(packet){
+  const {spec,job,manifest_sha256}=packet;
+  if(spec?.mode!=='offline'||spec.stack!=='cpu'||spec.profile?.engine!=='comfy'||
+    Object.keys(packet).some(key=>!['spec','job','manifest_sha256'].includes(key)))throw Error('Invalid creative task.');
+  const value=require('./manifest.cjs').manifest(spec);
+  if(!value.binding||value.binding.origin!=='http://127.0.0.1:8189'||value.binding.model_directory!=='/runpod-volume/models'||
+    value.profile.engine!=='comfy'||digest(value)!==manifest_sha256||job&&job.manifest_sha256!==manifest_sha256)
+    throw Error('Creative task changed.');
+  return value;
+}
+
 async function main() {
   const marker=JSON.parse(await readFile('/opt/studio/manifest.json','utf8'));
   const mode=process.argv[2];
-  const library=marker.library===true;
+  const library=marker.library===true,creative=marker.creative===true;
+  if(creative!==['comfy-queue','comfy-verify'].includes(mode))throw Error('Wrong creative runtime.');
   if(library&&mode==='library-check'){
     process.stdout.write(JSON.stringify({schema:1,engine:'gguf-library-v1',device:'cpu'}));
     return;
   }
   if(library!==['library-queue','library-verify'].includes(mode))throw Error('Wrong execution mode.');
-  const packet=library?await receive(process.stdin):null;
-  const manifest=library?require('./library.cjs').manifest(packet):marker;
+  const packet=library||creative?await receive(process.stdin):null;
+  const manifest=creative?creativeManifest(packet):library?require('./library.cjs').manifest(packet):marker;
   const service=runtime(manifest);
-  if((mode==='verify'||mode==='library-verify')&&service.binding.gguf&&manifest.cpu){
+  if(((mode==='verify'||mode==='library-verify')&&service.binding.gguf||mode==='comfy-verify')&&manifest.cpu){
     try{
       const {profile:p,binding:b,engine}=service;
-      if(!await engine.probe(p,b,AbortSignal.timeout(Math.min(120,p.seconds)*1000)))throw Error('Unavailable.');
-      process.stdout.write(JSON.stringify({...contract(p,b),state:'ready'}));
+      const evidence=await engine.probe(p,b,AbortSignal.timeout(Math.min(creative?300:120,p.seconds)*1000));
+      if(!evidence)throw Error('Unavailable.');
+      process.stdout.write(JSON.stringify({...contract(p,b),state:'ready',...(creative?{manifest_sha256:service.manifestHash,evidence}:{})}));
     }finally{service.stop();}
     return;
   }
-  if(mode==='queue'||mode==='library-queue') {
+  if(mode==='queue'||mode==='library-queue'||mode==='comfy-queue') {
     const abort=new AbortController();
     for (const name of ['SIGTERM','SIGINT'])process.once(name,()=>abort.abort());
     const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(service.profile.seconds*1000)]);
     try {
-      const ctx=context(service.profile,service.binding,library?packet.job:await receive(process.stdin),service.manifestHash);
+      const ctx=context(service.profile,service.binding,library||creative?packet.job:await receive(process.stdin),service.manifestHash);
       if(!await service.engine.probe(service.profile,service.binding,signal))throw Error('Model unavailable.');
       const result=await execute(service.engine,ctx,signal,async()=>{});
       process.stdout.write(JSON.stringify(result));
@@ -179,4 +196,4 @@ if(require.main===module)main().catch(()=>{
   console.error('Studio gateway stopped. Check the pinned image, input and runtime.');
   process.exitCode=1;
 });
-module.exports={runtime,environment,singleProcess};
+module.exports={runtime,environment,singleProcess,creativeManifest};
