@@ -22,10 +22,15 @@ async function samples(){
       await client.billing(resource,undefined,{resourceId,from:0,to:3600000});
     }
     await provider({key:queue.key,fetchImpl:queue.fetchImpl}).cancel('myendpoint','myjob');
-    const records=[...pod.calls,...queue.calls];
+    const setup=await require('../tests/helpers/studio-runpod-queue.cjs').queue(t);
+    const review=await setup.run('review-create');
+    const receipt=await setup.run('create-approved',review.approval);
+    assert.equal(receipt.workers,0);
+    assert.deepEqual(await setup.run('recover'),receipt);
+    const records=[...pod.calls,...queue.calls,...setup.s.calls];
     const control=records.filter(r=>r.host==='api.runpod.io').map(({method,url,body})=>{
       // Do not export even a mock one-job token.
-      if(body?.env)body.env.STUDIO_EPHEMERAL_TOKEN='test-only';
+      if(body?.env?.STUDIO_EPHEMERAL_TOKEN)body.env.STUDIO_EPHEMERAL_TOKEN='test-only';
       return {method,url,body};
     });
     const jobs=records.filter(r=>r.host==='api.runpod.ai');

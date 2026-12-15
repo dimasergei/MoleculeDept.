@@ -21,15 +21,35 @@ async function read(file){
   check(stat.isFile()&&stat.size>0&&stat.size<=128*1024);
   return JSON.parse(await fs.readFile(file,'utf8'));
 }
-async function verifyJournal(directory,profiles,secret){
+async function readDeployment(file,deployment){
+  fields(deployment,['gateway','policy','files']);
+  const source=name=>{
+    check(typeof name==='string'&&name&&name.length<=4096);
+    return read(path.resolve(path.dirname(file),name));
+  };
+  const spec=await source(deployment.gateway);
+  const limits=await source(deployment.policy);
+  const files=deployment.files===undefined?undefined:await source(deployment.files);
+  return {spec,limits,files};
+}
+async function attest(spec,limits,inspect=verify){
+  const proof=await inspect(spec,limits.image);
+  check(proof.image===limits.image&&proof.manifest===limits.manifest&&proof.mode===spec.mode&&
+    proof.stack===spec.stack&&proof.workflow===spec.workflow);
+}
+async function privateDirectory(directory){
   const stat=await fs.lstat(directory);
   check(path.isAbsolute(directory)&&stat.isDirectory()&&stat.uid===process.getuid()&&
     (stat.mode&0o777)===0o700&&await fs.realpath(directory)===directory);
+}
+async function verifyJournal(directory,profiles,secret){
+  await privateDirectory(directory);
   if(!(await fs.readdir(directory)).some(name=>name.endsWith('.json')))return;
   const active=new Map(profiles.map(p=>[p.id,p]));
   for await(const row of journal(directory,secret).entries()){
     // A deleted Pod may still need an account-scoped bill. Do not orphan
     // that duty by silently replacing its signer, worker or binding.
+    check(row.kind===undefined);
     if(row.closed&&(!row.pod||row.settled))continue;
     const p=active.get(row.profile);
     check(p&&row.account===p.account&&row.fingerprint===p.fingerprint);
@@ -43,21 +63,12 @@ async function prepare(file,{inspect=verify,secret}={}){
     typeof journal_directory==='string'&&Array.isArray(deployments)&&deployments.length>0&&deployments.length<=80);
   const config={worker,server:origin(review.server),journal_directory,profiles:[],bindings:{}};
   if(review.storage_origin!==undefined)config.storage_origin=origin(review.storage_origin);
-  const source=name=>{
-    check(typeof name==='string'&&name&&name.length<=4096);
-    return read(path.resolve(path.dirname(file),name));
-  };
   for(const deployment of deployments){
-    fields(deployment,['gateway','policy','files']);
-    const spec=await source(deployment.gateway);
-    const limits=await source(deployment.policy);
-    const files=deployment.files===undefined?undefined:await source(deployment.files);
+    const {spec,limits,files}=await readDeployment(file,deployment);
     const linked=link(spec,limits,files);
     const id=limits.id;
     check(!Object.hasOwn(config.bindings,id));
-    const proof=await inspect(spec,limits.image);
-    check(proof.image===limits.image&&proof.manifest===limits.manifest&&proof.mode===spec.mode&&
-      proof.stack===spec.stack&&proof.workflow===spec.workflow);
+    await attest(spec,limits,inspect);
     config.profiles.push(...linked.profiles);
     config.bindings[id]=linked.bindings[id];
   }
@@ -86,4 +97,4 @@ if(require.main===module)main(process.argv.slice(2),{secret:process.env.STUDIO_C
     console.error('Use REVIEW.json NEW_WORKER.json. Check the reviewed images, policy, storage and journal. Preserve unresolved workers and their original signing keys.');
     process.exitCode=1;
   });
-module.exports={prepare,main,verifyJournal};
+module.exports={prepare,main,verifyJournal,read,readDeployment,attest,privateDirectory};

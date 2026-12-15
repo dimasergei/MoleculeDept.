@@ -72,7 +72,7 @@ function link(input,policy,files) {
   const {profile:base,binding:runtime,cpu}=manifest(spec);
   fields(policy,['id','account','image','manifest','key_sha256','key_env','billing_mode','region','volume','volume_gb','volume_tier',
     'monitor_storage','monitor_endpoint','volume_guard','verify_at_mount','media_image','disk_gb','idle_seconds','startup_seconds','storage_usd','other_usd','max_usd','estimate_usd',
-    'endpoint','endpoint_version','authorized','workload','license_reviewed_for_cloud']);
+    'endpoint','endpoint_version','queue_sha256','authorized','workload','license_reviewed_for_cloud']);
   const {id,account,image,manifest:expected,max_usd,estimate_usd,license_reviewed_for_cloud,verify_at_mount,...options}=policy;
   check(!cpu&&ID.test(id)&&typeof id==='string'&&expected===plan.manifest&&license_reviewed_for_cloud===true);
   check(SHA.test(policy.key_sha256||'')&&typeof policy.key_sha256==='string');

@@ -11,9 +11,9 @@ from jsonschema import Draft202012Validator, FormatChecker
 REVISION = "8724599f240610fae001fb2ef851a7174041b84a"
 SHA = "b08f86769ca23c1574e27dd2c33e222a07e4e535b65ea9f311c4956f62d7c177"
 GET = {"account", "billing/balance", "billing/pods", "billing/serverless", "billing/network-volumes",
-       "catalog/gpus", "pods", "pods/{id}", "serverless/{id}", "serverless/{id}/workers", "network-volumes/{id}"}
+       "catalog/gpus", "pods", "pods/{id}", "serverless", "serverless/{id}", "serverless/{id}/workers", "network-volumes/{id}"}
 EXPECTED = {("GET", "/v2/" + path) for path in GET} | {
-    ("POST", "/v2/pods"), ("POST", "/v2/pods/{id}/action"), ("DELETE", "/v2/pods/{id}")}
+    ("POST", "/v2/pods"), ("POST", "/v2/serverless"), ("POST", "/v2/pods/{id}/action"), ("DELETE", "/v2/pods/{id}")}
 
 
 def check(ok):

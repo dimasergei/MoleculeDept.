@@ -5,7 +5,7 @@ const {quote,micros}=require('../../lib/studio-compute/hardware');
 const {validated}=require('../../lib/studio-compute/quote');
 const {hash}=require('../../lib/studio-compute/protocol');
 const {pinned}=require('./containers.cjs');
-const {ID,SHA}=require('../../lib/studio-compute/profiles');
+const {ID,SHA,digest}=require('../../lib/studio-compute/profiles');
 const validInt=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
 const fail=code=>{throw failure(code);};
 const reserveSeconds=b=>b.mode==='pod'?120:b.idle_seconds+30;
@@ -35,6 +35,7 @@ function contract(p,b) {
       (b.volume_set!=null&&(!b.volume||typeof b.volume_set!=='string'||!SHA.test(b.volume_set)))||
       (b.volume_guard!==undefined&&!require('./storage/guard.cjs').matches(p,b))||
       (b.monitor_endpoint!=null&&(typeof b.monitor_endpoint!=='boolean'||b.mode!=='serverless'))||
+      (b.queue_sha256!==undefined&&(b.mode!=='serverless'||typeof b.queue_sha256!=='string'||!SHA.test(b.queue_sha256)))||
       (b.mode==='serverless'&&(!slug(b.endpoint)||!validInt(b.endpoint_version,0,1e9)||b.authorized.length!==1))||
       (b.mode==='pod'&&(b.endpoint!=null||!validInt(b.startup_seconds,10,p.seconds-reserveSeconds(b)))))fail('INVALID_DEPLOYMENT');
   if(p.model.id===require('../../lib/studio-compute/tables').model){
@@ -85,6 +86,18 @@ function idlePool(response,b,allowed){
   return rows.every(row=>slug(row?.id)&&row.status==='IDLE'&&row.isStale===false&&
     row.image===b.image&&row.gpuTypeId===allowed.id&&row.gpuCount===allowed.count&&row.dataCenterId===b.region);
 }
+// Materialize exactly the operator-approved creation fields. RunPod
+// updates to timeouts and worker scaling do not increment the version.
+function queueDigest(ep){
+  const {name,type,image,disk,flashboot,timeout,dataCenterIds}=ep;
+  const {min,max,idleTimeout,initTimeout}=ep.workers;
+  const {pools,count,minCudaVersion,excludedTypes=[]}=ep.gpu;
+  return digest({name,type,image,disk,flashboot,timeout,dataCenterIds,env:{},ports:[],
+    workers:{min,max,idleTimeout,initTimeout},
+    scaling:{type:ep.scaling.type,queueDelay:ep.scaling.queueDelay},
+    gpu:{pools,count,minCudaVersion,excludedTypes:excludedTypes.slice().sort()},
+    mounts:{network:ep.mounts.network.map(m=>({volumeId:m.volumeId}))}});
+}
 async function endpoint(client,p,b,all,signal) {
   const ep=await client.endpoint(b.endpoint,signal);
   const allowed=b.authorized[0];
@@ -110,10 +123,16 @@ async function endpoint(client,p,b,all,signal) {
   // Reject a pool expansion unless all other types are explicitly excluded.
   const compatible=all.filter(r=>r.pool===ep.gpu.pools[0]&&!ep.gpu.excludedTypes?.includes(r.id));
   if (compatible.length!==1||compatible[0].id!==allowed.id)fail('ENDPOINT_CHANGED');
-  if(!idlePool(await client.endpointWorkers(b.endpoint,signal),b,allowed))fail('ENDPOINT_WORKERS_UNVERIFIED');
+  if(b.queue_sha256&&(ep.registry!=null||queueDigest(ep)!==b.queue_sha256))fail('ENDPOINT_CHANGED');
+  const pool=await client.endpointWorkers(b.endpoint,signal);
+  if(!idlePool(pool,b,allowed))fail('ENDPOINT_WORKERS_UNVERIFIED');
+  return {workers:pool.workers.length,createdAt:ep.createdAt};
+
 }
 
-async function review(p,b,deps,signal) {
+// Preparation may inspect account, volume and capacity before an endpoint
+// exists. Only review() can issue a validated live quote for Studio Work.
+async function survey(p,b,deps,signal) {
   const client=api(p,b,deps);
   await identity(client,p,signal);
   const balance=await client.balance(signal);
@@ -131,10 +150,13 @@ async function review(p,b,deps,signal) {
     catch{fail('VOLUME_UNVERIFIED');}
   }
   const offers=[];
+  let queueCards;
   for (const count of new Set(b.authorized.map(r=>r.count))) {
     const serverless=b.mode==='serverless';
     const rows=await client.cards(count,serverless?'SERVERLESS':'POD',signal,b.min_cuda);
-    if(serverless)await endpoint(client,p,b,rows,signal);
+    if(rows.some(row=>typeof row?.id!=='string')||new Set(rows.map(row=>row.id)).size!==rows.length)
+      fail('INVALID_CATALOGUE');
+    if(serverless)queueCards=rows;
     for (const row of rows) {
       const rule=b.authorized.find(r=>r.id===row.id&&r.count===count);
       if(!rule||row.secure!==true||!(row.maxCount?.secure>=count)||!Number.isInteger(row.memory))continue;
@@ -150,6 +172,11 @@ async function review(p,b,deps,signal) {
   const choice=quote(offers,b.workload,{authorized:b.authorized,region:b.region,budgetMicros:micros(p.max_usd),
     maxSeconds:p.seconds,diskMicros:micros(b.storage_usd),extraMicros:micros(b.other_usd)});
   if(!choice)fail('NO_CAPACITY');
+  return {client,choice,inventory_verified_at,queueCards};
+}
+async function review(p,b,deps,signal) {
+  const {client,choice,inventory_verified_at,queueCards}=await survey(p,b,deps,signal);
+  if(b.mode==='serverless')await endpoint(client,p,b,queueCards,signal);
   const result=validated(p,{mode:b.mode,gpu:choice.id,count:choice.count,region:b.region,volume:b.volume,
     volume_gb:b.volume_gb||0,volume_tier:b.volume_tier,volume_set:b.volume_set,inventory_verified_at,endpoint:b.endpoint,memory_mib:choice.memoryMiB,minimum_mib:choice.requiredMiB,
     hourly_micros:choice.hourlyMicros,expected_seconds:choice.expectedSeconds,estimate_micros:choice.estimatedMicros,
@@ -157,4 +184,4 @@ async function review(p,b,deps,signal) {
   if(!result)fail('INVALID_QUOTE');
   return result;
 }
-module.exports={contract,api,review,identity,reserveSeconds,imageDefaults};
+module.exports={contract,api,review,identity,reserveSeconds,imageDefaults,queueDigest,survey,endpoint};
