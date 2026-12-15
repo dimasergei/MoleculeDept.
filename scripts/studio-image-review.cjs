@@ -38,7 +38,10 @@ async function setup(root,image,sample){
     spec.profile.task=task;
     spec.profile.seconds=600;
     spec.license_reviewed=spec.recipe.assets.checkpoint.license_reviewed=true;
-    if(task==='image-to-image')spec.recipe.denoise=0.55;
+    // The five-step dependency smoke preset is inadequate for a style
+    // transfer. Exercise the classifier with a meaningful sampling budget.
+    spec.recipe.steps=task==='image-to-image'?20:14;
+    if(task==='image-to-image')spec.recipe.denoise=0.68;
     return configs(spec,files,image,undefined,8192,task);
   });
   const config=assemble({worker:'paint',server,model_directory:root},parts,true);
@@ -56,7 +59,9 @@ async function setup(root,image,sample){
 async function paint({page,host,f,dialog,shot,close,engine,prefix,stats,real}){
   let last;
   for(const [index,task] of operations.entries()){
-    const text=index?'Restyle this image in blue ink, 384 × 256 pixels.':'Create a 384 x 256 image of an orange teapot on green glass.';
+    const text=index?
+      'Restyle this image as a cobalt blue ink drawing of a teapot on white paper. Monochrome blue pen and ink illustration, fine blue crosshatching.':
+      'Create a 384 x 256 image of a single orange ceramic teapot on a tea table, white background. Studio still life photograph.';
     await page.locator('#st-input').fill(text);
     await page.locator('#st-send').click();
     const approve=page.getByRole('button',{name:'Approve job',exact:true});
@@ -103,7 +108,17 @@ async function paint({page,host,f,dialog,shot,close,engine,prefix,stats,real}){
       await card.getByRole('button',{name:'Attach '+saved.name,exact:true}).click();
       await page.locator('#st-attachments').getByText('Image · PNG',{exact:false}).waitFor();
     }
-    console.log(engine,prefix,real?'CPU':'fixture',task,JSON.stringify({...size,sha256:saved.sha256,bytes:bytes.length,
+    const pixels=await require('studio-sharp')(bytes).removeAlpha().raw().toBuffer();
+    let blue=0,light=0,orange=0;
+    for(let i=0;i<pixels.length;i+=3){
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      if(b>=r+28&&b>=g+12)blue++;
+      if(Math.min(r,g,b)>=190)light++;
+      if(r>g+18&&g>b+18)orange++;
+    }
+    const total=size.width*size.height;
+    const coverage={blue:blue/total,light:light/total,orange:orange/total};
+    console.log(engine,prefix,real?'CPU':'fixture',task,JSON.stringify({...size,coverage,sha256:saved.sha256,bytes:bytes.length,
       elapsed_ms:receipt.metrics.runtime_ms,spent_usd:run.spent_usd}));
     last=saved;
   }
