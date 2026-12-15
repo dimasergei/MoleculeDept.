@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+'use strict';
+
+// Full Studio schema and true concurrent sessions against an ephemeral
+// PostgreSQL 17. No DATABASE_URL, published ports or live Supabase access.
+// Pull the pinned official image separately before the first offline run.
+const assert = require('node:assert/strict');
+const { execFile, spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { createInterface } = require('node:readline');
+const { setTimeout: delay } = require('node:timers/promises');
+const { promisify } = require('node:util');
+const { migrations, directory, bootstrap } = require('../tests/helpers/studio-compute-migrations.cjs');
+
+const image = 'postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9';
+const name = 'studio-db-' + randomUUID();
+const docker = (...args) => promisify(execFile)('docker', args, { timeout: 60000 });
+const connection = ['-h', '127.0.0.1', '-U', 'postgres', '-d', 'postgres'];
+const role = "set role service_role; set statement_timeout='18s'; set idle_in_transaction_session_timeout='20s';";
+const owner = letter => `repeat('${letter}',64)`;
+
+function session() {
+  const child = spawn('docker', ['exec', '-i', name, 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', ...connection],
+    { timeout: 45000 });
+  const output = [];
+  let errors = '';
+  child.stderr.on('data', data => { errors += data; });
+  child.stdin.on('error', error => { errors += String(error); });
+  const lines = createInterface({ input: child.stdout });
+  let ready;
+  const locked = new Promise(resolve => { ready = resolve; });
+  lines.on('line', line => {
+    if (line === 'transaction-visible') ready(true);
+    else if (line) output.push(line);
+  });
+  const closed = new Promise((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', code => {
+      ready(false);
+      resolve({ code, output, errors });
+    });
+  });
+  return { request: sql => child.stdin.write(sql + '\n'), end: sql => child.stdin.end(sql + '\n'), locked, closed };
+}
+function checked(result) {
+  if (result.code !== 0) throw new Error('PostgreSQL test failed\n' + result.errors.slice(-3000));
+  return result.output;
+}
+async function query(sql) {
+  const client = session();
+  client.end(sql);
+  return checked(await client.closed);
+}
+
+// The observer proves the second transaction was actually blocked by the
+// first. Slow CI runners cannot turn a sequential test into a false pass.
+async function race(first, second, commit = true) {
+  const left = session();
+  left.request(role + '\nbegin;\n' + first + '\n\\echo transaction-visible');
+  if (!await left.locked) {
+    checked(await left.closed);
+    assert.fail('Missing transaction boundary');
+  }
+  const right = session();
+  right.end("\\set VERBOSITY verbose\n" + role + " set application_name='studio-blocked';\n" + second);
+  let waited = false;
+  try {
+    const until = Date.now() + 9000;
+    do {
+      const [blocked] = await query(`select exists(select from pg_stat_activity where application_name='studio-blocked'
+        and wait_event_type='Lock' and cardinality(pg_blocking_pids(pid)) > 0);`);
+      if (blocked === 't') { waited = true; break; }
+      await delay(50);
+    } while (Date.now() < until);
+  } finally {
+    left.end(waited && commit ? 'commit;' : 'rollback;');
+  }
+  const a = checked(await left.closed), b = await right.closed;
+  assert.ok(waited, 'The requests did not contend. ' + b.errors);
+  return { a, b };
+}
+
+async function schema() {
+  const files = migrations();
+  const entries = files.map(file => '\\i /migrations/' + file).join('\n');
+  const results = await query(`${bootstrap}
+${entries}
+do $$ begin
+  if exists (select from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='pure_admin' and c.relkind in ('r','p') and c.relname like 'studio_%'
+      and (not c.relrowsecurity or has_table_privilege('authenticated',c.oid,'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+        or has_table_privilege('anon',c.oid,'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')))
+    then raise exception 'Studio tables exposed'; end if;
+  if exists (select from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public' and p.proname like 'pure_admin_studio_%'
+      and (has_function_privilege('anon',p.oid,'EXECUTE') or has_function_privilege('authenticated',p.oid,'EXECUTE')))
+    then raise exception 'Studio RPC exposed'; end if;
+end $$;
+select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+  where n.nspname='pure_admin' and c.relkind in ('r','p') and c.relname like 'studio_%' and c.relrowsecurity;
+select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  where n.nspname='public' and p.proname like 'pure_admin_studio_%';
+select current_setting('server_version_num');`);
+  const [tables, rpcs, version] = results.slice(-3).map(Number);
+  assert.equal(Math.floor(version / 10000), 17);
+  assert.ok(tables >= 34 && rpcs > 50);
+  console.log(`PostgreSQL ${version} · ${files.length} migrations, ${tables} RLS tables, ${rpcs} restricted Studio RPCs`);
+}
+
+async function createRun(letter) {
+  const actor = owner(letter);
+  const results = await query(`
+    insert into pure_admin.accounts (owner_hash,username,role,email) values (${actor},'studio_${letter}','ADMIN',null);
+    ${role}
+    insert into pure_admin.studio_resource_policy (owner_hash,daily_usd) values (${actor},0.25);
+    select public.pure_admin_studio_save_thread(${actor},null,null,'Budget race','general','fixture','')->>'id' as thread \\gset
+    select public.pure_admin_studio_run_start(${actor},:'thread',1,gen_random_uuid(),'work','Review this file.','{}',
+      '{"mode":"fixed_paid","model_id":"test-paid","provider":"venice","allow_paid":true,"budget_usd":10}',null,null,'{}')#>>'{run,id}' as run \\gset
+    select public.pure_admin_studio_run_claim(${actor},:'run',gen_random_uuid());`);
+  const lease = JSON.parse(results.at(-1));
+  assert.equal(lease.claimed, true);
+  const id = lease.run.id;
+  const params = `${actor},'${id}','${lease.lease_token}',${lease.lease_epoch}`;
+  const work = `select public.pure_admin_studio_step_begin(${params},'paid','model','test-paid','{}','read_only',0.10);`;
+  const request = randomUUID();
+  const voice = `select public.pure_admin_studio_service_begin(${actor},'voice','${request}',gen_random_uuid(),'gpt-realtime-2.1-mini',0.16,0.80);`;
+  return { actor, id, params, work, voice, request };
+}
+
+async function chatRace() {
+  const {actor, work, voice} = await createRun('e');
+  const request = randomUUID();
+  const [started] = await query(role + `
+    select public.pure_admin_studio_save_thread(${actor},null,null,'Streaming','general','fixture','')->>'id' as thread \\gset
+    select public.pure_admin_studio_begin_turn(${actor},:'thread',1,'${request}','Check this note.','test-paid')->>'started';`);
+  assert.equal(started, 'true');
+  const chat = `select public.pure_admin_studio_service_begin(${actor},'chat','${request}','${request}','test-paid',0.16,0.16);`;
+  const { a, b } = await race(chat, voice);
+  assert.notEqual(b.code, 0);
+  assert.match(b.errors, /\bPST01\b/);
+  const charge = JSON.parse(a.at(-1));
+  const retry = session();
+  retry.end("\\set VERBOSITY verbose\n" + role + chat);
+  const duplicate = await retry.closed;
+  assert.notEqual(duplicate.code, 0);
+  assert.match(duplicate.errors, /\bPT409\b/);
+  const receipt = `select public.pure_admin_studio_service_end(${actor},'${charge.id}','${request}','provider',0.02,'{"output_tokens":42}');`;
+  const after = await race(receipt, work);
+  assert.equal(JSON.parse(checked(after.b).at(-1)).execute, true);
+  assert.deepEqual(await query(role + `select count(*),sum(coalesce(booked_usd,reserved_usd))=0.12
+    from pure_admin.studio_usage where owner_hash=${actor};`), ['2|t']);
+  console.log('Legacy Chat holds the voice budget and releases the unused amount to concurrent Work');
+}
+
+async function budgetRace(letter, first, commit) {
+  const run = await createRun(letter), second = first === 'voice' ? 'work' : 'voice';
+  const { a, b } = await race(run[first], run[second], commit);
+  if (commit) {
+    assert.notEqual(b.code, 0);
+    assert.match(b.errors, /\bPST01\b/);
+  } else {
+    checked(b);
+  }
+  const winner = commit ? first : second;
+  const [amount] = await query(role + ` select sum(reserved_usd),count(*) from pure_admin.studio_usage where owner_hash=${run.actor};`);
+  assert.equal(amount, (winner === 'voice' ? '0.16' : '0.10') + '|1');
+  const result = JSON.parse((commit ? a : b.output).at(-1));
+  if (winner === 'work') {
+    assert.equal(result.execute, true);
+    const [retry] = await query(role + run.work);
+    assert.equal(JSON.parse(retry).execute, false);
+  } else {
+    assert.equal(result.basis, 'reserved');
+    const receipt = `select public.pure_admin_studio_service_end(${run.actor},'${result.id}','${run.request}','estimate',0.04,'{"input_tokens":8}');`;
+    const [x, y, resumed] = await query(role + receipt + receipt + run.work);
+    assert.equal(x, y);
+    assert.equal(JSON.parse(x).accepted, true);
+    assert.equal(JSON.parse(resumed).execute, true);
+    const [booked] = await query(role + `select sum(coalesce(booked_usd,reserved_usd))=0.14 from pure_admin.studio_usage where owner_hash=${run.actor};`);
+    assert.equal(booked, 't');
+  }
+  console.log(`${first} then ${second} · ${commit ? 'commit fences competitor' : 'rollback releases hold'}, replay verified`);
+}
+
+async function workerRace() {
+  const { actor, id, params } = await createRun('d');
+  const fingerprint = 'a'.repeat(64), digest = 'b'.repeat(64);
+  const health = JSON.stringify({ ready: { offline: fingerprint } });
+  const request = JSON.stringify({ args_hash: digest, args: { source: 'print(42)' },
+    compute: { profile: 'offline', operation: 'python', worker: 'studio', fingerprint, seconds: 30, max_usd: 0, policy_version: 1 } });
+  const poll = claim => `select coalesce(public.pure_admin_studio_compute_poll(${actor},'studio','${health}',${claim})->>'id','idle');`;
+  const data = await query(`${role}
+    ${poll('null')}
+    select public.pure_admin_studio_step_begin(${params},'tool:0:0','tool','compute_run','${request}','idempotent',0)->'step' as step \\gset
+    select public.pure_admin_studio_run_checkpoint(${params},'running','{"approved_steps":{"tool:0:0":"${digest}"}}','[]','[]');
+    select public.pure_admin_studio_compute_enqueue(${actor},'${id}',(:'step'::jsonb->>'id')::uuid,
+      (:'step'::jsonb->>'idempotency_key')::uuid);`);
+  const job = JSON.parse(data.at(-1));
+  assert.equal(job.state, 'queued');
+  const { a, b } = await race(poll("repeat('1',64)"), poll("repeat('2',64)"));
+  assert.deepEqual(a, [job.id]);
+  assert.deepEqual(checked(b), ['idle']);
+  assert.deepEqual(await query(role + `select state,attempts,claim_hash=repeat('1',64)
+    from pure_admin.studio_compute_jobs where owner_hash=${actor};`), ['claimed|1|t']);
+  console.log('Two concurrent worker polls · one lease, one attempt, one idle response');
+}
+
+async function main() {
+  const container = (await docker('run', '--detach', '--rm', '--pull=never', '--name', name,
+    '--network=none', '--cpus=2', '--memory=900m', '--pids-limit=100', '--user=1000:1000', '--cap-drop=ALL',
+    '--security-opt=no-new-privileges', '--tmpfs', '/tmp:rw,mode=1777,size=400m',
+    '--tmpfs', '/var/run/postgresql:rw,mode=1777,size=8m', '--mount', 'type=bind,src=' + directory + ',dst=/migrations,readonly',
+    '-e', 'PGDATA=/tmp/data', '-e', 'POSTGRES_PASSWORD=test-only', '-e', 'PGPASSWORD=test-only', image)).stdout.trim();
+  assert.match(container, /^[a-f0-9]{64}$/);
+  try {
+    for (let i = 0; ; i++) {
+      try { await docker('exec', name, 'pg_isready', '-q', ...connection); break; }
+      catch (error) { if (i >= 45) throw error; await delay(400); }
+    }
+    await schema();
+    await budgetRace('a', 'voice', true);
+    await budgetRace('b', 'work', true);
+    await budgetRace('c', 'voice', false);
+    await chatRace();
+    await workerRace();
+  } finally {
+    await docker('stop', '-t', '4', container);
+  }
+}
+
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });

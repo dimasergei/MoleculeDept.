@@ -1,6 +1,7 @@
 'use strict';
 const { PGlite } = require('@electric-sql/pglite');
-const { readFileSync, readdirSync } = require('node:fs');
+const { readFileSync } = require('node:fs');
+const { migrations, directory:dir, bootstrap } = require('./studio-compute-migrations.cjs');
 const path = require('node:path');
 const { randomUUID, createHash } = require('node:crypto');
 const { ownerHash } = require('../../lib/admin-auth');
@@ -16,15 +17,8 @@ const team = createHash('sha256').update('team').digest('hex');
 async function database(t) {
   const pg = new PGlite();
   t.after(()=>pg.close());
-  await pg.exec('create role anon; create role authenticated; create role service_role bypassrls; alter default privileges in schema public grant execute on functions to anon,authenticated;');
-  const dir = path.join(__dirname,'../../supabase/migrations');
-  const names = readdirSync(dir).sort();
-  const base = ['pure_passwordless_admin_sessions','pure_admin_password_setup','pure_admin_team_accounts','pure_admin_team_management','pure_admin_studio',
-    'pure_studio_workbench','pure_studio_worker_dispatcher','pure_studio_run_queue_fairness','pure_studio_venice_provider','pure_studio_optional_budget',
-    'studio_reply_branches','studio_conversation_organize','studio_no_model_call_cap','studio_remove_computer_job_record_cap',
-    'studio_remove_cumulative_transcript_event_caps','studio_steering','studio_pending_device_jobs','studio_receipt_wake_stop','studio_steering_wake',
-    'studio_http_conflict_codes','studio_steering_tool_boundaries','studio_unassign_project','studio_admin_mcp'];
-  for(const file of names.filter(n=>base.includes(n.slice(15,-4)) || /^20261215\d{6}_studio_.*\.sql$/.test(n))) {
+  await pg.exec(bootstrap);
+  for(const file of migrations()) {
     try { await pg.exec(readFileSync(path.join(dir,file),'utf8')); }
     catch (e) { throw new Error(file+' at '+e.position+' '+e.message+' '+(e.detail||'')); }
   }
