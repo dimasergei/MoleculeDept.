@@ -53,7 +53,12 @@ function privateStorage(db) {
   const bucket={
     async createSignedUrl(path,seconds){assert.equal(seconds,60);return issue(path,'GET');},
     async createSignedUploadUrl(path,{upsert}){assert.equal(upsert,false);return issue(path,'PUT');},
-    async info(path){return {data:{size:objects.get(path)?.length}};},
+    async info(path){return objects.has(path)?{data:{size:objects.get(path).length}}:{error:{status:404}};},
+    async upload(path,data,options){
+      assert.equal(options.upsert,false);
+      if(objects.has(path))return {error:{status:409}};
+      objects.set(path,Buffer.from(data));return {data:{path}};
+    },
     async download(path){return {data:new Blob([objects.get(path)])};}
   };
   db.storage={async getBucket(){return {data:{public:false,file_size_limit:20971520}};},
