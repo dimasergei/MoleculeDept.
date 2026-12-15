@@ -482,6 +482,10 @@ test('model discovery is task-scoped, revision-pinned and never installs candida
   assert.equal(requests.length,1);
   assert.equal(requests[0].init.redirect,'error');
   assert.doesNotMatch(requests[0].url,/private/);
+  assert.equal(res.body.models[0].version,row.sha);
+  assert.equal(res.body.models[0].available,false);
+  assert.equal(res.body.models[0].status,'catalogue');
+  assert.deepEqual(res.body.models[0].tasks,['text-to-video']);
   assert.deepEqual(res.body.candidates,[{id:row.id,task:row.pipeline_tag,revision:row.sha,license:'mit',
     provider:'huggingface',source:'https://huggingface.co/org/video/tree/'+row.sha}]);
 });
@@ -498,4 +502,22 @@ test('resource limits are owner-only and require CSRF, confirmation, full limits
   assert.equal((await call(f,action,{...body,limits:{...defaults,daily_usd:-1}})).res.statusCode,400);
   assert.equal((await call(f,action,body)).res.statusCode,200);
   assert.deepEqual(writes,[{version:0,limits:defaults}]);
+});
+
+test('the Infrastructure registry is owner-only, read-only and shows connected models separately from verified jobs', async()=>{
+  const f=fixture({deps:{store:{routeHealth:async()=>({[modelId]:{verified_at:'2025-01-01T00:00:00Z',successes:4,mean_ms:126}})}}});
+  f.state.acting=true;
+  assert.equal((await call(f,'compute_models')).res.statusCode,403);
+  f.state.acting=false;
+  assert.equal((await call(f,'compute_models',{})).res.statusCode,405);
+  assert.equal(f.state.network.length,0);
+  const {res}=await call(f,'compute_models');
+  assert.equal(res.statusCode,200);
+  const row=res.body.models.find(r=>r.model.id===modelId);
+  assert.equal(row.state,'connected');
+  assert.equal(row.model.benchmark.mean_ms,126);
+  assert.equal(row.model.benchmark.successes,4);
+  assert.equal(row.model.provider,'venice');
+  assert.doesNotMatch(JSON.stringify(res.body),/synthetic-venice-studio-secret|owner_hash|key_saved|signing-secret/);
+  assert.equal(paidCalls(f).length,0);
 });
