@@ -1686,6 +1686,21 @@
       projectId:state.thread.project_id||state.projectId||null,threadId:state.thread.id||null,
       knowledge:()=>workspacePanel('memory',$('workspace-open')),
       connections:()=>workspacePanel('connections',$('workspace-open')),
+      useResearchTable:async file=>{
+        const epoch=state.epoch, selection=state.selection;
+        if(!canRun()||files?.selected().length||!content.isConnected||
+            file?.project_id!==(state.thread.project_id||state.projectId||null))return false;
+        const route=workerRouting('studio-compute/local');
+        await chooseRouting(route);
+        if(!alive(epoch,selection)||state.routing!==route||!canRun()||localSelection||$('dialog').open)return false;
+        if(!files?.attachResearch?.(file)){
+          notice('The table is in Files. Select it from the workspace to use it in Work.',true);
+          return false;
+        }
+        notice('Research table attached. Describe the table operation, then review the local worker before it runs.');
+        $('input').focus();
+        return true;
+      },
       selectHosted:(option,draft)=>{
         const model=state.models.find(m=>m.id===option.id);
         if(!canRun()||files?.selected().length||!model||!modelRunnable(model)||!supportsWork(model)||

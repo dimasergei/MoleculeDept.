@@ -97,8 +97,15 @@
       return describe(new TextDecoder('utf-8',{fatal:true}).decode(buffer),mime);
     }catch{check(false);}
   }
-  function preview({content,node,button,buffer,mime}){
-    const data=inspect(buffer,mime);
+  function observation(ctx,d){
+    check(Array.isArray(d.values)&&d.values.length<=40&&Array.isArray(d.fields)&&d.fields.length<=8);
+    const rows=d.values.map(item=>d.fields.map(k=>Object.hasOwn(item,k)?item[k]:undefined));
+    render(ctx,table('Observed rows',d.fields,rows));
+  }
+  function preview(ctx){
+    render(ctx,inspect(ctx.buffer,ctx.mime));
+  }
+  function render({content,node,button},data){
     const root=node('section','st-table-preview');
     if(data.literal!==undefined){
       root.append(node('p','st-muted',data.short?'First 16,000 characters · Download for the full result.':'JSON result'),
@@ -168,5 +175,5 @@
     paint();
     content.append(root);
   }
-  modules.dataPreview={preview,inspect};
+  modules.dataPreview={preview,inspect,observation};
 })();

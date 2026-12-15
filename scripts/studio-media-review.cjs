@@ -116,9 +116,11 @@ async function review(browser,width,video=false,painting=null){
   };
   try{
     await page.goto(host.origin+'/admin-studio.html');
-    await page.getByRole('button',{name:'Choose workers',exact:true}).click();
-    await dialog.getByRole('button',{name:'Use local workers only'}).click();
-    await dialog.waitFor({state:'hidden'});
+    if(!tables||process.env.PURE_UI_RESEARCH!=='1'){
+      await page.getByRole('button',{name:'Choose workers',exact:true}).click();
+      await dialog.getByRole('button',{name:'Use local workers only'}).click();
+      await dialog.waitFor({state:'hidden'});
+    }
     if(custom){
       await custom.review({width,page,host,f,dialog,shot,close,engine,source,mime,
         corrupt:()=>{corrupt=true;},stats:()=>({uploaded,fetched,checksum})});

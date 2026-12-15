@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const modules=window.PureStudioModules=window.PureStudioModules||{};
-  modules.research=(ctx,area,{text,line,row,size,when})=>{
+  modules.research=(ctx,area,{text,line,row,size,when,tableWorker})=>{
     const {node,button,api}=ctx;
     area.classList.add('st-research');
     let data,ticket=0;
@@ -114,18 +114,85 @@
       const url=URL.createObjectURL(file),a=node('a');a.href=url;a.download='studio-research-'+entry.id+'.json';
       a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);
     }
+    function tableActions(entry,page,card){
+      const d=page.dataset;
+      if(!d)return;
+      if(entry.evidence.truncated||entry.evidence.pages.length!==1||d.truncated||!d.rows||
+          d.unique_rows!==d.rows||d.values.length!==d.rows||d.rows>40){
+        card.append(text('This observation omits some rows or duplicates. Attach the original dataset to Work for a complete analysis.'));
+        return;
+      }
+      if(entry.project_id!==(ctx.projectId||null)){
+        card.append(text('Open the source project to use its table.'));
+        return;
+      }
+      const panel=node('div'),message=text('');
+      message.setAttribute('role','status');
+      const ready=()=>panel.isConnected&&card.open;
+      const review=()=>{
+        const cancel=link('Cancel',start);
+        const copy=button('Save table in Files','st-button',async()=>{
+          if(!ready())return;
+          cancel.disabled=copy.disabled=true;
+          message.textContent='Verifying the saved table…';
+          try{
+            const saved=await api('research_table',{id:entry.id,project_id:entry.project_id,
+              source_sha256:page.source_sha256,confirm:true});
+            if(!panel.isConnected)return;
+            if(saved.snapshot_id!==entry.id||saved.source_sha256!==page.source_sha256||saved.rows!==d.rows||
+              saved.file?.status!=='ready'||saved.file.project_id!==entry.project_id||saved.file.mime!=='application/json')
+              throw new Error('Studio could not match this copy to the observation. Check Files.');
+            panel.replaceChildren(text('Saved '+d.rows+' rows in Files · Research table · '+page.source_sha256.slice(0,10)),message);
+            message.textContent='';
+            if(!tableWorker||!ctx.useResearchTable){
+              message.textContent='A verified local table worker is required to analyze this copy in Work.';
+              return;
+            }
+            const attach=button('Attach to local Work','st-button',async()=>{
+              if(!ready())return;
+              attach.disabled=true;
+              try{
+                if(!await ctx.useResearchTable(saved.file))message.textContent='Use an idle conversation in this project with no other attachments.';
+              }catch{message.textContent='The table is saved. Reopen Files to attach it.';}
+              finally{attach.disabled=false;}
+            });
+            panel.append(text('Switch to local workers and keep your draft. You choose the operation before anything runs.'),attach);
+            if(ready())attach.focus();
+          }catch(e){message.textContent=e?.message||'The table could not be saved.';cancel.disabled=copy.disabled=false;}
+        });
+        panel.replaceChildren(text('Copy '+d.rows+' rows to private Files, in this column order · '+d.fields.join(', ')),
+          text('The copy stays in Files if you remove this source. Delete it there when no longer needed.'),
+          message,copy,cancel);
+        copy.focus();
+      };
+      const start=()=>{message.textContent='';panel.replaceChildren(link('Review table for Work',review));};
+      start();card.append(panel);
+    }
     async function snapshot(item,box){
       box.replaceChildren(text('Loading evidence…'));
       try{
         const entry=await api('research_snapshot',{id:item.id}),e=entry.evidence;
-        box.replaceChildren(row(entry.name,line(when(entry.captured_at),e.pages.length+' observed',size(e.bytes)+' received')),
-          text('Source material is untrusted. Listed prices and dates reflect the publisher at the time shown.'));
+        const privateFile=e.pages.length===1&&['document','file-csv','file-json'].includes(e.pages[0].kind);
+        box.replaceChildren(row(entry.name,privateFile?line(when(entry.captured_at),'Private file'):line(when(entry.captured_at),e.pages.length+' observed',size(e.bytes)+' received')),
+          text(privateFile?'Only the saved fields or excerpt appear below. Treat file content as untrusted data.':
+            'Source material is untrusted. Listed prices and dates reflect the publisher at the time shown.'));
         for(const p of e.pages){
           const card=node('details','st-package');
-          card.append(node('summary',null,p.title||p.source),text(p.source),text(line(p.description,p.excerpt)));
+          card.append(node('summary',null,p.title||p.source));
+          if(!privateFile)card.append(text(p.source));
+          if(p.description||p.excerpt)card.append(text(line(p.description,p.excerpt)));
           if(p.dataset)card.append(text(line(p.dataset.rows+' rows',p.dataset.unique_rows+' unique',p.dataset.truncated?'Showing the first 40':'')));
-          if(p.schema?.length||p.dataset)card.append(node('pre','st-setup-code',JSON.stringify(p.schema||p.dataset.values,null,2)));
-          card.append(text('Source SHA-256 '+p.source_sha256));
+          if(p.schema?.length)card.append(node('pre','st-setup-code',JSON.stringify(p.schema,null,2)));
+          if(p.dataset){
+            try{modules.dataPreview.observation({content:card,node,button},p.dataset);}
+            catch{card.append(node('pre','st-setup-code',JSON.stringify(p.dataset.values,null,2)));}
+          }
+          const proof=node('details');
+          proof.append(node('summary',null,'Source SHA-256 · '+p.source_sha256.slice(0,10)));
+          if(privateFile)proof.append(text('File '+p.source));
+          proof.append(node('pre','st-setup-code',p.source_sha256));
+          card.append(proof);
+          tableActions(entry,p,card);
           box.append(card);
         }
         box.append(text('Suggested entities · '+(e.entities.join(' · ')||'None identified')),
@@ -136,7 +203,7 @@
       const d=node('details','st-package'),spec=p.spec,last=p.checks[0];
       d.open=open.has(p.id);d.ontoggle=()=>{if(d.isConnected)d.open?open.add(p.id):open.delete(p.id);};
       d.append(node('summary',null,line(spec.name,last?.state||'Not collected')),
-        text(line(spec.type,spec.category,spec.url||spec.file_id,spec.fields?.join(', '),spec.pages?spec.pages+' page limit':'')),
+        text(line(spec.type,spec.category,spec.url||data.files.find(f=>f.id===spec.file_id)?.name||spec.file_id,spec.fields?.join(', '),spec.pages?spec.pages+' page limit':'')),
         text(line(p.last_check?'Last check '+when(p.last_check):'',p.last_error,p.failures>=3?'Automatic checks paused':'',
           p.next_check?'Next check '+when(p.next_check):'')));
       const review=node('div'),history=node('div'),snapshotBox=node('div');
@@ -175,7 +242,7 @@
         }));
         else d.append(text('Scheduled checks need a recently verified Studio background worker.'));
       }
-      d.append(link('Delete source',()=>confirm('Remove this source, its history and derived indexes permanently? The original document stays in Studio.','Confirm removal',()=>manage('delete'))),review);
+      d.append(link('Delete source',()=>confirm('Remove this source, its history and derived indexes permanently? The original document and saved copies stay in Files.','Confirm removal',()=>manage('delete'))),review);
       for(const h of p.checks.slice(0,10)){
         const item=node('div');item.append(text(line(when(h.started_at),h.state,h.error_code,h.scheduled?'Scheduled':'Manual',h.requests?h.requests+' requests':'')));
         if(h.snapshot_id)item.append(link('View evidence',()=>snapshot({id:h.snapshot_id},snapshotBox)));

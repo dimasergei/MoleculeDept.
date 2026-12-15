@@ -46,7 +46,10 @@
       /^studio-[0-9a-f-]{36}\.[a-z0-9]+$/i.test(file.name);
     const results = { ridge: 'Regression model', logistic: 'Binary classifier', predictions: 'Predictions',
       statistics: 'Column statistics', table: 'Table', observations: 'Page results' };
+    const researchTable = file => file?.kind === 'artifact' && !file.run_id && !file.thread_id &&
+      file.mime === 'application/json' && /^Research-[0-9a-f-]{36}-[0-9a-f]{10}\.json$/.test(file.name);
     function fileTitle(file) {
+      if (researchTable(file)) return 'Research table · ' + file.name.slice(-15, -5);
       if (!workerOutput(file)) return file.name;
       const format = file.name.split('.').pop().toUpperCase();
       if (format === 'SAFETENSORS') return 'Studio LoRA';
@@ -387,7 +390,14 @@
       refreshDialog = results; ctx.setDialogCleanup(() => { refreshDialog = null; }); results(); void load();
     }
     function addArtifact(file) { if (file?.id) { if (!file.status || !file.name) { void load(); return; } const existing = records.findIndex(item => item.id === file.id); const value = { ...file, kind: 'artifact', thread_id: file.thread_id || ctx.thread().id }; if (existing < 0) records.push(value); else records[existing] = value; render(); } }
-    return { load, open, pick, reset, clearSelection, addArtifact, selected: () => [...picked.values()].filter(attachable), requiresWorker: () => [...picked.values()].some(workerOnly),
+    function attachResearch(file) {
+      if (!researchTable(file) || !readable(file) || ctx.locked() || uploading || picked.size ||
+        file.project_id !== (ctx.thread().project_id || ctx.projectId() || null)) return false;
+      picked.set(file.id, file);
+      render();
+      return true;
+    }
+    return { load, open, pick, reset, clearSelection, addArtifact, attachResearch, selected: () => [...picked.values()].filter(attachable), requiresWorker: () => [...picked.values()].some(workerOnly),
       busy: () => uploading > 0 || [...picked.values()].some(file => !attachable(file)), download };
   };
 })();

@@ -282,7 +282,9 @@
       const save=modules.workflowLibrary?.(ctx,capabilities,{text,line,row,usd,clean,when});
       if(save)for(const [id,card] of reusable)card.append(button('Save as workflow','st-text-button',()=>save(id)));
       ctx.discoverCapability=modules.capabilities?.(ctx,section('catalogue','Capability catalogue'),data.capabilities,{text,line,row,size,when,load});
-      modules.research?.(ctx,section('research','Research sources'),{text,line,row,size,when});
+      const tableWorker=runners.some(p=>p.task==='data-processing'&&p.workflow==='rows-v1'&&p.model.id==='studio-rows'&&
+        p.engine==='container'&&p.location==='local'&&p.max_usd===0);
+      modules.research?.(ctx,section('research','Research sources'),{text,line,row,size,when,tableWorker});
       const hardware=section('hardware','GPU resources and storage');
       for(const w of workers)hardware.append(row(w.id,line('Model storage '+size(w.health.storage_bytes),'Free disk '+size(w.health.available_bytes),
         w.health.vram_mb?w.health.vram_mb+' MiB VRAM':null)));

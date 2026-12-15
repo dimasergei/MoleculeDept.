@@ -16,14 +16,59 @@ function setup(width){
   return {config,options:image?{}:{engines:{container}},source,mime:width===390?'text/csv':'application/json'};
 }
 async function review({width,page,host,f,dialog,shot,close,engine,mime,stats,corrupt}){
-  await page.locator('#st-add-open').click();
-  const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#st-attach-open').click()]);
-  await picker.setFiles({name:'visits.csv',mimeType:'text/csv',buffer:source});
-  await page.locator('#st-attachments').getByText('Ready',{exact:false}).waitFor();
-  assert.equal(stats().uploaded,1);
+  const research=process.env.PURE_UI_RESEARCH==='1';
   const format=mime==='text/csv'?'CSV':'JSON';
-  const draft='Group this CSV by District and sum Visits then sort by sum_Visits descending as '+format;
-  await page.locator('#st-input').fill(draft);
+  const draft=(research?'Group':'Group this CSV')+' by District and sum Visits then sort by sum_Visits descending as '+format;
+  if(research){
+    const result=await f.attachment('visits.csv','text/csv',source);
+    const input=await f.request({id:require('node:crypto').randomUUID(),spec:{type:'file-csv',name:'Visits by district',
+      category:'business',fields:['District','Visits'],file_id:result.id},rights_confirmed:true,confirm:true},'research_register');
+    assert.equal(input.code,200,JSON.stringify(input.data));
+    await page.locator('#st-input').fill(draft);
+    const button=name=>dialog.getByRole('button',{name,exact:true});
+    await page.getByRole('button',{name:'Choose workers',exact:true}).click();
+    await button('Manage infrastructure').click();
+    await dialog.locator('summary').filter({hasText:'Research sources'}).click();
+    await button('Open research').click();
+    await dialog.locator('summary').filter({hasText:'Visits by district'}).click();
+    await button('Review collection').click();
+    await button('Collect now').click();
+    await button('View evidence').click();
+    await dialog.locator('summary').filter({hasText:'visits.csv'}).click();
+    const verified=dialog.getByRole('table',{name:'Observed rows'});
+    assert.deepEqual(await verified.locator('th').allTextContents(),['District','Visits']);
+    assert.equal(await verified.locator('tbody tr').count(),10);
+    assert.equal(await verified.locator('img,iframe,script,a').count(),0);
+    await verified.locator('tbody tr').nth(2).scrollIntoViewIfNeeded();
+    await shot('observations');
+    await button('Review table for Work').click();
+    await dialog.getByText('Copy 24 rows to private Files',{exact:false}).waitFor();
+    await shot('source');
+    await button('Cancel').click();
+    assert.equal(host.api.calls.filter(c=>c.action==='research_table').length,0);
+    await button('Review table for Work').click();
+    await button('Save table in Files').click();
+    await button('Attach to local Work').waitFor();
+    await shot('copy');
+    assert.equal(host.api.calls.filter(c=>c.action==='research_table').length,1);
+    const payload=host.api.calls.find(c=>c.action==='research_table').body;
+    assert.deepEqual(Object.keys(payload).sort(),['confirm','id','project_id','source_sha256']);
+    assert.equal((await f.store.computeOverview()).jobs.length,0);
+    await button('Attach to local Work').click();
+    await dialog.waitFor({state:'hidden'});
+    await page.locator('#st-attachments').getByText('Research table',{exact:false}).waitFor();
+    assert.equal(await page.locator('#st-input').inputValue(),draft);
+    assert.equal(host.api.calls.filter(c=>c.action==='run_start').length,0);
+    assert.equal(stats().uploaded,0);
+    await shot('ready');
+  }else{
+    await page.locator('#st-add-open').click();
+    const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#st-attach-open').click()]);
+    await picker.setFiles({name:'visits.csv',mimeType:'text/csv',buffer:source});
+    await page.locator('#st-attachments').getByText('Ready',{exact:false}).waitFor();
+    assert.equal(stats().uploaded,1);
+    await page.locator('#st-input').fill(draft);
+  }
   await page.locator('#st-send').click();
   const approve=page.getByRole('button',{name:'Approve job',exact:true});
   await approve.waitFor();
@@ -78,10 +123,10 @@ async function review({width,page,host,f,dialog,shot,close,engine,mime,stats,cor
   await row.getByRole('button',{name:/^Attach /}).click();
   await page.locator('#st-attachments').getByText('Ready',{exact:false}).waitFor();
   assert.equal(stats().fetched,2);
-  assert.equal(stats().uploaded,1);
+  assert.equal(stats().uploaded,research?0:1);
   const {run}=await f.store.getRun({runId:job.run_id});
   assert.equal(run.model_calls,0);
   assert.equal(run.spent_usd,0);
-  console.log(engine,width,image?'CPU worker':'in-process table',format,'24 rows → 12 totals, preview, paging, search, tamper and reuse passed',job.metrics.runtime_ms);
+  console.log(engine,width,research?'Research observation':'Upload',image?'CPU worker':'in-process table',format,'24 rows → 12 totals, preview, paging, search, tamper and reuse passed',job.metrics.runtime_ms);
 }
 module.exports={setup,review};
