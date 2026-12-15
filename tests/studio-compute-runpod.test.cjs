@@ -227,3 +227,58 @@ test('one damaged journal entry blocks spending without stranding another recove
   await assert.rejects(s.ready(),/Untrusted/);
   assert.equal(starts(s).length,1);
 });
+
+test('a queue must serve the approved image defaults without extra processes, data, mounts or unbounded startup',async t=>{
+  for(const change of [{args:'run-another-command'},{cmd:['other']},{entrypoint:['other']},{env:{EXTRA:'blocked'}},
+    {args:'{"cmd":["other"]}'},{ports:['1888/http']},{ports:null},{scaling:{type:'REQUEST_COUNT'}},
+    {workers:{min:0,max:1,idleTimeout:5,initTimeout:null}},{workers:{min:0,max:1,idleTimeout:5,initTimeout:610}},
+    {networkVolumes:['different']},{mounts:{network:[{volumeId:'my-volume'}],global:[],external:[{}]}},
+    {gpu:{count:1,pools:['AMPERE48'],excludedTypes:'other'}}]){
+    const s=await simulation(t,'serverless',{endpoint:change});
+    await assert.rejects(s.ready);assert.deepEqual(writes(s),[]);
+  }
+});
+test('a warm queue must have no stale, mismatched, busy or unknown workers on both probe and dispatch',async t=>{
+  const opt={pool:{},endpoint:{args:'{"entrypoint":[],"cmd":[]}'}};
+  const s=await simulation(t,'serverless',opt);
+  const idle={id:'worker-a',status:'IDLE',isStale:false,image:s.binding.image,gpuCount:1,gpuTypeId:'NVIDIA A40',
+    dataCenterId:s.binding.region};
+  const summary={idle:1,running:0,initializing:0,unhealthy:0,throttled:0,total:1};
+  opt.pool={summary,workers:[idle]};
+  const ctx=await s.context();
+  for(const patch of [{endpointVersion:null},{endpointVersion:3},{summary:{...summary,unhealthy:1}},
+    {workers:[idle,idle]},{workers:[]},...[{status:'RUNNING'},{isStale:true},{isStale:undefined},{image:'different'},
+      {gpuTypeId:'different'},{gpuCount:2},{dataCenterId:null},{dataCenterId:'another'}].map(v=>({workers:[{...idle,...v}]}))]){
+    opt.pool={summary,workers:[idle],...patch};
+    await assert.rejects(s.ready,{workerCode:'ENDPOINT_WORKERS_UNVERIFIED'});
+  }
+  opt.pool={summary,workers:[{...idle,isStale:true}]};
+  const aborted=await s.engine.run(ctx);
+  assert.equal(aborted.basis,'not_started');
+  assert.deepEqual(writes(s),[]);
+  opt.pool={summary,workers:[idle]};
+  assert.equal((await s.engine.run(await s.context())).state,'completed');
+  assert.equal(starts(s).length,1);
+  assert.ok(s.calls.filter(c=>c.path==='serverless/myendpoint/workers').every(c=>c.method==='GET'));
+});
+test('ephemeral Pod verifies the actual configuration and complete placement before passing a task',async t=>{
+  for(const change of [{cmd:['other']},{args:'other'},{env:{}},{globalNetworking:{enabled:true}},
+    {dataCenterId:null},{status:'UNKNOWN'},{entrypoint:['other']}]) {
+    const s=await simulation(t,'pod',{handle:(r,{pod})=>{
+      if(r.method==='GET'&&r.path==='pods/pod123'&&pod)return Response.json({...pod,...change});
+    }});
+    assert.equal((await s.engine.run(await s.context())).code,'DEPLOYMENT_CHANGED');
+    assert.equal(s.pod,null);
+    assert.ok(!s.calls.some(c=>c.host.endsWith('.proxy.runpod.net')));
+  }
+  let waiting=true;
+  const s=await simulation(t,'pod',{handle:(r,{pod})=>{
+    if(r.method==='GET'&&r.path==='pods/pod123'&&pod&&waiting){
+      waiting=false;
+      return Response.json({...pod,status:'PROVISIONING',dataCenterId:null,runtime:null});
+    }
+  }});
+  assert.equal((await s.engine.run(await s.context())).state,'completed');
+  assert.equal(starts(s).length,1);
+  assert.equal(s.calls.filter(c=>c.url.endsWith('/run')).length,1);
+});

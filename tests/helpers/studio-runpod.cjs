@@ -76,13 +76,16 @@ async function simulation(t,mode='pod',opt={}) {
           dataCenters:[{id:binding.region,availability:opt.stock||'HIGH'}],price:{secure:opt.rate||0.8,serverless:1}},
           ...opt.extraGpus||[]]});
       case 'serverless/myendpoint':return json({id:'myendpoint',userId:'owner',type:'QUEUE',version:2,image:binding.image,
-        disk:20,workers:{min:0,max:1,idleTimeout:5},mounts:{network:[{volumeId:binding.volume}]},
+        disk:20,workers:{min:0,max:1,idleTimeout:5,initTimeout:90},scaling:{type:'QUEUE_DELAY',queueDelay:2},
+        args:'',cmd:[],entrypoint:[],env:{},ports:[],mounts:{network:binding.volume?[{volumeId:binding.volume}]:[],global:[],external:[]},
         gpu:{pools:['AMPERE48'],count:1},dataCenterIds:[binding.region],...opt.endpoint});
+      case 'serverless/myendpoint/workers':return json({endpointVersion:2,workers:[],
+        summary:{running:0,idle:0,initializing:0,throttled:0,unhealthy:0,total:0},...opt.pool});
       case 'pods':
         if(method==='GET')return json({pods:pod?[pod]:[],pagination:{hasNextPage:false}});
         assert.equal(method,'POST');
         pod={...body,id:'pod123',locked:false,cost:opt.cost||0.8,dataCenterId:binding.region,status:'RUNNING',
-          runtime:{gpus:[{util:41}],uptime:18}};
+          args:'',entrypoint:[],cmd:[],globalNetworking:{enabled:false},runtime:{gpus:[{util:41}],uptime:18}};
         token=pod.env.STUDIO_EPHEMERAL_TOKEN;
         if(opt.lost)throw Error('Ambiguous response.');
         return json(pod,{status:201});

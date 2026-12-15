@@ -58,20 +58,54 @@ async function identity(client,p,signal) {
   const actor=await client.account(signal);
   if(actor?.id!==p.account)fail('ACCOUNT_CHANGED');
 }
+// Both command representations can override a verified image entry point.
+// Only the image defaults are reviewed. Provider-managed runtime variables
+// are separate from the user-configured env map in REST v2.
+function imageDefaults(spec,env){
+  const empty=value=>value===undefined||Array.isArray(value)&&value.length===0;
+  if(!empty(spec?.entrypoint)||!empty(spec?.cmd)||typeof spec.args!=='string'||
+      !spec.env||typeof spec.env!=='object'||Array.isArray(spec.env)||
+      Object.keys(spec.env).length!==Object.keys(env).length||
+      !Object.entries(env).every(([k,v])=>Object.hasOwn(spec.env,k)&&spec.env[k]===v))return false;
+  if(!spec.args.trim())return true;
+  try {
+    const args=JSON.parse(spec.args);
+    return args&&typeof args==='object'&&!Array.isArray(args)&&Object.keys(args).every(k=>
+      ['cmd','entrypoint'].includes(k)&&empty(args[k]));
+  } catch {return false;}
+}
+function idlePool(response,b,allowed){
+  const rows=response?.workers,s=response?.summary;
+  if(response?.endpointVersion!==b.endpoint_version||!Array.isArray(rows)||rows.length>1||
+      s?.total!==rows.length||s.idle!==rows.length||
+      ['running','initializing','throttled','unhealthy'].some(k=>s[k]!==0))return false;
+  // Runpod documents isStale as authoritative, including legacy endpoints
+  // where comparing version numbers directly can give the wrong answer.
+  return rows.every(row=>slug(row?.id)&&row.status==='IDLE'&&row.isStale===false&&
+    row.image===b.image&&row.gpuTypeId===allowed.id&&row.gpuCount===allowed.count&&row.dataCenterId===b.region);
+}
 async function endpoint(client,p,b,all,signal) {
   const ep=await client.endpoint(b.endpoint,signal);
   const allowed=b.authorized[0];
   if (ep?.id!==b.endpoint||ep.type!=='QUEUE'||ep.version!==b.endpoint_version||ep.userId!==p.account||
-      ep.image!==b.image||ep.disk!==b.disk_gb||ep.workers?.min!==0||ep.workers.max!==1||
+      ep.image!==b.image||ep.disk!==b.disk_gb||!imageDefaults(ep,{})||!Array.isArray(ep.ports)||ep.ports.length!==0||
+      ep.scaling?.type!=='QUEUE_DELAY'||!validInt(ep.workers?.initTimeout,60,p.seconds-reserveSeconds(b))||
+      ep.workers.min!==0||ep.workers.max!==1||
       !validInt(ep.workers.idleTimeout,1,b.idle_seconds)||ep.gpu?.count!==allowed.count||
-      ep.gpu.pools?.length!==1||ep.dataCenterIds?.length!==1||ep.dataCenterIds[0]!==b.region||
-      ep.mounts?.global?.length||ep.mounts?.external?.length) fail('ENDPOINT_CHANGED');
-  const mounted=ep.mounts?.network?.map(v=>v.volumeId)||ep.networkVolumes||[];
-  if (mounted.length!==(b.volume?1:0)||b.volume&&mounted[0]!==b.volume)fail('VOLUME_CHANGED');
+      !Array.isArray(ep.gpu.pools)||ep.gpu.pools.length!==1||!slug(ep.gpu.pools[0])||
+      ep.gpu.excludedTypes!==undefined&&(!Array.isArray(ep.gpu.excludedTypes)||ep.gpu.excludedTypes.some(v=>typeof v!=='string'))||
+      !Array.isArray(ep.dataCenterIds)||ep.dataCenterIds.length!==1||ep.dataCenterIds[0]!==b.region||
+      !['network','global','external'].every(k=>Array.isArray(ep.mounts?.[k]))||
+      ep.mounts.global.length||ep.mounts.external.length) fail('ENDPOINT_CHANGED');
+  const mounted=ep.mounts.network.map(v=>v?.volumeId);
+  if (mounted.length!==(b.volume?1:0)||b.volume&&mounted[0]!==b.volume||
+      ep.networkVolumes!==undefined&&(!Array.isArray(ep.networkVolumes)||ep.networkVolumes.length!==mounted.length||
+      ep.networkVolumes.some((v,i)=>v!==mounted[i])))fail('VOLUME_CHANGED');
   // A serverless pool may include cards with different memory or prices.
   // Reject a pool expansion unless all other types are explicitly excluded.
   const compatible=all.filter(r=>r.pool===ep.gpu.pools[0]&&!ep.gpu.excludedTypes?.includes(r.id));
   if (compatible.length!==1||compatible[0].id!==allowed.id)fail('ENDPOINT_CHANGED');
+  if(!idlePool(await client.endpointWorkers(b.endpoint,signal),b,allowed))fail('ENDPOINT_WORKERS_UNVERIFIED');
 }
 
 async function review(p,b,deps,signal) {
@@ -116,4 +150,4 @@ async function review(p,b,deps,signal) {
   if(!result)fail('INVALID_QUOTE');
   return result;
 }
-module.exports={contract,api,review,identity,reserveSeconds};
+module.exports={contract,api,review,identity,reserveSeconds,imageDefaults};

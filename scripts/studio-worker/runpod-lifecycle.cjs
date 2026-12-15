@@ -2,7 +2,7 @@
 
 const {slug,failure}=require('../../lib/studio-compute/runpod-api');
 const {micros}=require('../../lib/studio-compute/hardware');
-const {identity,api}=require('./runpod-plan.cjs');
+const {identity,api,imageDefaults}=require('./runpod-plan.cjs');
 const {bytes}=require('../../lib/studio-response-limit');
 const {digest}=require('../../lib/studio-compute/profiles');
 const {unpack}=require('./job-format.cjs');
@@ -15,11 +15,15 @@ function owned(pod,record,b) {
      pod.image!==b.image||pod.locked!==false||pod.cluster||pod.mounts?.persistent) uncertain();
   return true;
 }
-function verifyPod(pod,record,b,q) {
+function verifyPod(pod,record,b,q,env) {
   owned(pod,record,b);
   const mounts=pod.mounts?.network||[];
-  if(pod.status==='ERROR'||pod.status==='TERMINATED'||pod.status==='EXITED'||
-    pod.cloud!=='SECURE'||pod.dataCenterId!==q.region||pod.gpu?.id!==q.gpu||pod.gpu.count!==q.count||
+  // REST v2 can omit the scheduler assignment while provisioning. A
+  // running pod must match all placement details before seeing any input.
+  if(!['PROVISIONING','STARTING','RUNNING'].includes(pod.status)||
+    !imageDefaults(pod,env)||pod.globalNetworking?.enabled!==false||
+    pod.cloud!=='SECURE'||(pod.dataCenterId!=null||pod.status==='RUNNING')&&pod.dataCenterId!==q.region||
+    pod.gpu?.id!==q.gpu||pod.gpu.count!==q.count||
     !Number.isFinite(pod.cost)||pod.cost<=0||micros(pod.cost)>q.hourly_micros||
     pod.restarts?.policy!=='NEVER'||pod.restarts.terminateOnExit!==true||
     Date.parse(pod.stopAt)!==Date.parse(record.stopAt)||pod.disk!==b.disk_gb||
@@ -119,7 +123,7 @@ async function podJob(ctx,client,record,input,token,save,deps,signal) {
   while(!signal.aborted) {
     await save(true);
     const pod=await client.pod(record.pod,signal);
-    verifyPod(pod,record,b,q);
+    verifyPod(pod,record,b,q,body.env);
     for(const gpu of pod.runtime?.gpus||[]){
       if(Number.isFinite(gpu.util)&&gpu.util>=0&&gpu.util<=100){utilization+=gpu.util;samples++;}
     }
