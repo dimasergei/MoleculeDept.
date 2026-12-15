@@ -28,25 +28,49 @@ function target(p,b,env) {
   return {host,headers};
 }
 
+const remote=row=>Boolean(row?.remote_model||row?.remote_host||row?.cloud||row?.remote||row?.signin_url);
+function localName(id){
+  return typeof id==='string'&&id.length<=128&&/^[a-z0-9][a-z0-9_.\/-]*:[a-z0-9][a-z0-9_.-]*$/i.test(id)&&
+    !/\.\.|\/\/|(?:-cloud|:cloud|:remote)(?:$|:)/i.test(id);
+}
+async function localInventory(request){
+  // A loopback socket alone does not guarantee local inference. Ollama can
+  // forward a request upstream, including through a renamed cloud model.
+  const status=await request('/api/status');
+  if(status?.cloud?.disabled!==true||status.error)fail('OLLAMA_CLOUD_ENABLED');
+  const tags=await request('/api/tags');
+  if(!Array.isArray(tags?.models)||tags.error||tags.models.length>5000)fail();
+  const entries=new Map();
+  for(const row of tags.models){
+    const id=row?.name??row?.model;
+    if(!localName(id))continue;
+    const key=id.toLowerCase();
+    const allowed=!entries.has(key)&&!remote(row)&&(!row.model||row.model===id)&&
+      typeof row.digest==='string'&&SHA.test(row.digest)&&Number.isSafeInteger(row.size)&&row.size>0;
+    entries.set(key,allowed?{id,digest:row.digest,bytes:row.size,quantization:row.details?.quantization_level}:null);
+  }
+  return [...entries.values()].filter(Boolean);
+}
+
 async function inspectModel(p,b,request) {
   const model=p.model.id;
   if (p.engine==='ollama') {
-    if (!SHA.test(p.model.sha256||'')||/(?:-cloud|:cloud)(?:$|:)/i.test(model)) fail();
-    const row=(await request('/api/tags')).models?.find(m=>m.name===model);
-    if (!row||row.remote_model||row.remote_host||row.digest!==p.model.sha256) fail('MODEL_CHANGED');
+    if (!SHA.test(p.model.sha256||'')||!localName(model))fail();
+    const row=(await localInventory(request)).find(m=>m.id===model);
+    if (!row||row.digest!==p.model.sha256||p.model.bytes&&row.bytes!==p.model.bytes)fail('MODEL_CHANGED');
     const info=await request('/api/show',{model});
     const caps=info.capabilities||[];
     const details=info.model_info||{};
     const family=details['general.architecture'];
     const max=details[family+'.context_length'];
-    if (info.remote_model||info.remote_host||!Array.isArray(caps)||
+    if (remote(info)||!Array.isArray(caps)||
         !caps.includes(p.task==='embeddings'?'embedding':'completion') || (p.task==='vision'&&!caps.includes('vision'))||
         !Number.isSafeInteger(max)||p.model.context_length>max||
         (info.serving_context_length>0&&info.serving_context_length<p.model.context_length)) fail();
-    return installedOllama({id:model,digest:row.digest,bytes:row.size,available:true,family,
+    return installedOllama({id:model,digest:row.digest,bytes:row.bytes,available:true,family,
       context_length:Math.min(max,info.serving_context_length||max),parameters:details['general.parameter_count'],
       inputs:caps.includes('vision')?['text','image']:['text'],outputs:p.task==='embeddings'?['embedding']:['text'],
-      quantization:row.details?.quantization_level,capabilities:{tools:caps.includes('tools')},verified_at:new Date().toISOString()});
+      quantization:row.quantization,capabilities:{tools:caps.includes('tools')},verified_at:new Date().toISOString()});
   }
   // OpenAI-compatible self-hosted servers do not standardize a capability
   // catalogue. Require both a live listing and a reviewed compatibility test.
@@ -65,7 +89,7 @@ function inference({fetchImpl=fetch,env=process.env}={}) {
         ...(body?{method:'POST',body:JSON.stringify(body)}:{})});
       if (!res.ok) {await res.body?.cancel();fail();}
       const result=await metadata(res);
-      if (!result||typeof result!=='object'||result.error) fail();
+      if (!result||typeof result!=='object'||result.error||p.engine==='ollama'&&path!=='/api/status'&&remote(result)) fail();
       return result;
     };
   }
@@ -112,7 +136,8 @@ function inference({fetchImpl=fetch,env=process.env}={}) {
         ...(ollama?{options:{num_predict:p.model.max_output,num_ctx:p.model.context_length,temperature:0}}:{max_tokens:p.model.max_output})});
       if (row.model!==model|| (ollama?row.done!==true:!Array.isArray(row.choices))) fail('MODEL_CHANGED');
       const answer=ollama?row.message:row.choices[0]?.message;
-      if (typeof answer?.content!=='string'||!answer.content.trim()||answer.tool_calls?.length) fail();
+      if (typeof answer?.content!=='string'||!answer.content.trim()||answer.tool_calls?.length||answer.images?.length||
+          ollama&&(answer.role!=='assistant'||row.done_reason==='length')) fail();
       const metrics={};
       const count=ollama?row.prompt_eval_count:row.usage?.prompt_tokens;
       const generated=ollama?row.eval_count:row.usage?.completion_tokens;
@@ -122,4 +147,4 @@ function inference({fetchImpl=fetch,env=process.env}={}) {
     }
   };
 }
-module.exports={inference};
+module.exports={inference,localInventory,localName};

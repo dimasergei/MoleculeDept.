@@ -17,12 +17,13 @@ function local(options={},capture=[]) {
     assert.equal(init.redirect,'error');
     assert.equal(new URL(url).origin,settings.bindings.test.origin);
     switch(new URL(url).pathname) {
-      case '/api/tags':return Response.json({models:[{name:'test:latest',size:1024,digest:sha256,...options.tag}]});
+      case '/api/status':return Response.json(options.status||{cloud:{disabled:true}});
+      case '/api/tags':return Response.json({models:[{name:'test:latest',size:1024,digest:sha256,...options.tag},...(options.more||[])]});
       case '/api/show':return Response.json({capabilities:options.caps||['completion'],
-        model_info:{'general.architecture':'qwen2','qwen2.context_length':2048}});
+        model_info:{'general.architecture':'qwen2','qwen2.context_length':2048},...options.info});
       case '/api/chat':
         assert.deepEqual(JSON.parse(init.body).messages,[{role:'user',content:'Answer briefly.'}]);
-        return Response.json({model:'test:latest',message:{content:'42'},done:true,eval_count:3,prompt_eval_count:10});
+        return Response.json({model:'test:latest',message:{role:'assistant',content:'42'},done:true,eval_count:3,prompt_eval_count:10,...options.chat});
       case '/api/embed':return Response.json({embeddings:[[0.05,0.022,-0.1]]});
       default:assert.fail('unexpected endpoint');
     }
@@ -95,4 +96,21 @@ test('embedding receipt persists only a verified private file under the active r
   assert.equal(storage.objects.size,1);
   assert.deepEqual(JSON.parse([...storage.objects.values()][0].toString()).vector,[0.05,0.022,-0.1]);
   await assert.rejects(store.computeFile((await newRun()).id,id));
+});
+
+test('Ollama cloud settings, duplicate aliases and private model flags fail closed before submitting content',async()=>{
+  const p=profile(configure(settings).profiles[0]),binding=settings.bindings.test;
+  for(const opts of [{status:{}},{status:{cloud:{disabled:false}}},{tag:{model:'different:latest'}},
+    {tag:{size:0}},{more:[{name:'TEST:latest'}]},{more:[{name:'test:latest',size:1,digest:sha256}]},
+    ...['cloud','remote','remote_host','remote_model','signin_url'].flatMap(key=>[{tag:{[key]:true}},{info:{[key]:'remote'}}])]){
+    const calls=[];
+    await assert.rejects(inference({fetchImpl:local(opts,calls)}).run({profile:p,binding,signal,
+      args:{text:'Answer briefly.'},report:async()=>{}}));
+    assert.ok(!calls.some(url=>url.endsWith('/api/chat')));
+    if(opts.status)assert.deepEqual(calls,[binding.origin+'/api/status']);
+  }
+  for(const chat of [{cloud:true},{remote_host:'other'},{done_reason:'length'},{message:{role:'tool',content:'42'}}]){
+    await assert.rejects(inference({fetchImpl:local({chat})}).run({profile:p,binding,signal,
+      args:{text:'Answer briefly.'},report:async()=>{}}));
+  }
 });

@@ -92,6 +92,7 @@ function runtime(manifest) {
         if(!program)return engine.probe(profile,binding,signal);
         if(child||binding.origin!=='http://127.0.0.1:8189')throw Error('Invalid runtime.');
         const env=environment();
+        if(p.engine==='ollama')env.OLLAMA_NO_CLOUD='1';
         const placement=llama.placement();
         if(p.engine==='comfy'&&binding.model_directory==='/runpod-volume/models'){
           plan=await require('./volume.cjs').comfyModels(profile,binding,signal);
@@ -111,7 +112,7 @@ function runtime(manifest) {
           signal.throwIfAborted();
           if(exited)throw Error('Runtime stopped.');
           try {
-            const path=p.engine==='comfy'?'/system_stats':p.engine==='ollama'?'/api/tags':'/v1/models';
+            const path=p.engine==='comfy'?'/system_stats':p.engine==='ollama'?'/api/status':'/v1/models';
             const response=await fetch(binding.origin+path,{redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(2500)])});
             await response.body?.cancel();
             if(response.ok)break;

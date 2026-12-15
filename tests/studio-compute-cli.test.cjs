@@ -47,6 +47,7 @@ test('independent worker CLI verifies TLS, joins Work, retries a lost acknowledg
     try{
       assert.equal(req.headers.authorization,undefined);
       const send=value=>res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(value));
+      if(req.url==='/api/status')return send({cloud:{disabled:true}});
       if(req.url==='/api/tags')return send({models:[{name:model,size:1024,digest:sha256}]});
       const data=await body(req);
       assert.equal(data.model,model);
@@ -54,7 +55,7 @@ test('independent worker CLI verifies TLS, joins Work, retries a lost acknowledg
       assert.equal(req.url,'/api/chat');
       assert.deepEqual(data.messages,[{role:'user',content:question}]);
       completions++;
-      return send({model,message:{content:'42'},done:true,eval_count:1,prompt_eval_count:15});
+      return send({model,message:{role:'assistant',content:'42'},done:true,eval_count:1,prompt_eval_count:15});
     }catch(error){issues.push(error);res.writeHead(400).end();}
   }),'http');
   // Preserve the production API dispatch, envelope verifier, SQL grants and
