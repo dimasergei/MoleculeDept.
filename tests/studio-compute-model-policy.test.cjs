@@ -18,9 +18,13 @@ test('a model policy cannot grant arbitrary images, publishers, commands, credit
   assert.deepEqual(configure(config).model_library,p);
   assert.equal(policy.choices(p).image,undefined);
   assert.equal(policy.choices(p).policy,digest(p));
+  const large={...p,memory_mb:65536,max_bytes:16*1024**3};
+  assert.equal(policy.policy(large).memory_mb,65536);
+  assert.throws(()=>policy.policy({...p,memory_mb:1025,max_bytes:448*1024**2+1}));
+  assert.throws(()=>policy.policy({...large,max_bytes:32*1024**3}));
   for(const patch of [{image:'latest'},{worker:'../bad'},{repositories:['*']},{repositories:['../source']},
     {licenses:['unknown']},{licenses:[]},{tasks:['voice-cloning']},{tasks:['shell']},{tasks:['text-generation','text-generation']},
-    {seconds:0},{memory_mb:65536},{max_bytes:8*1024**3},{max_output:p.max_context},
+    {seconds:0},{memory_mb:65537},{max_bytes:8*1024**3},{max_output:p.max_context},
     {price:1},{command:'run'},{origin:'https://evil.invalid'},{slots:9}])assert.throws(()=>policy.policy({...p,...patch}));
   for(const patch of [{parallel:2},{worker:'another'},{model_directory:'/proc'},{model_library:undefined}])
     assert.throws(()=>configure({...config,...patch}));

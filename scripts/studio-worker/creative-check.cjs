@@ -36,7 +36,7 @@ async function sample(p,b){
 async function exercise(profile,binding,signal,run,decoder=media){
   const {task,workflow,version}=profile;
   const {input,mime}=await sample(profile,binding);
-  const args={task,seed:17,text:'A red circle on a white background.'};
+  const args={task,seed:17,text:task==='text-to-audio'?'A clear bell rings.':'A red circle on a white background.'};
   const route={operation:task,model:profile.model.id};
   if(input)route.input={mime,bytes:input.length,sha256:hash(input)};
   const video=mime==='video/mp4'?await decoder.video(binding.media_image,input,signal):undefined;
@@ -50,6 +50,16 @@ async function exercise(profile,binding,signal,run,decoder=media){
   if(expected){
     check(artifact.mime==='video/mp4');
     timeline.verifyInterpolation(expected,await decoder.video(binding.media_image,artifact.data,signal));
+  }else if(task==='text-to-audio'){
+    check(artifact.mime==='audio/wav'&&workflow==='stable-audio-v1');
+    const {channels,bits,rate,offset,size}=require('../../lib/studio-compute/artifacts').wav(artifact.data);
+    check(channels===1&&bits===16&&rate===16000&&Math.abs(size/2/rate-binding.spec.recipe.duration)<0.5);
+    let low=32767,high=-32768;
+    for(let n=offset;n<offset+size;n+=2){
+      const sample=artifact.data.readInt16LE(n);
+      low=Math.min(low,sample);high=Math.max(high,sample);
+    }
+    check(high-low>20);
   }else{
     check(artifact.mime==='image/png');
     const raster=image(artifact.data,artifact.mime);
