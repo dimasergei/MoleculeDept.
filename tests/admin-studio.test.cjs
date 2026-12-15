@@ -434,12 +434,11 @@ test('GPU quotes are owner-only, read-only and redact partial provider failures'
   const requests = [];
   f.deps.fetchImpl = async (url, init) => {
     requests.push({url,init});
-    if (url.includes('graphql')) return json({data:{gpuTypes:[{
-      id:'A40',memoryInGb:48,secret:'test-secret',
-      lowestPrice:{stockStatus:'High',availableGpuCounts:[1],uninterruptablePrice:0.8}
-    }]}});
+    if (url.includes('/catalog/gpus')) return json({gpus:[{
+      id:'A40',memory:48,secret:'test-secret',secure:true,availability:'HIGH',maxCount:{secure:1},price:{secure:0.8}
+    }]});
     if (url.includes('/pods')) throw Error('test-secret');
-    return json([{amount:0.25,podId:'test-secret'}]);
+    return json({records:[{totalAmount:0.25,podId:'test-secret'}]});
   };
   const denied = await call(f,action,undefined,{headers:{cookie:''}});
   assert.ok([401,403].includes(denied.res.statusCode));
@@ -448,10 +447,12 @@ test('GPU quotes are owner-only, read-only and redact partial provider failures'
   assert.equal(res.body.offer.estimatedCents,40);
   assert.deepEqual(res.body.billed,{pods:null,endpoints:0.25,volumes:0.25});
   assert.doesNotMatch(JSON.stringify(res.body),/test-secret/);
-  assert.equal(requests.length,4);
+  assert.equal(requests.length,6);
+  assert.equal(requests.filter(r=>r.url.includes('/billing/pods?')).length,3);
   assert.ok(requests.every(r=>r.init.redirect==='error'));
-  assert.doesNotMatch(requests[0].init.body,/mutation|test-secret/);
-  assert.ok(requests.slice(1).every(r=>!r.init.method && r.url.startsWith('https://rest.runpod.io/v1/billing/')));
+  assert.ok(requests.every(r=>r.init.method==='GET'&&!r.init.body && !r.url.includes('test-secret') &&
+    r.url.startsWith('https://api.runpod.io/v2/')&&r.init.headers.Authorization==='Bearer test-secret'));
+  assert.ok(requests.slice(1).every(r=>r.url.includes('/billing/')));
 });
 
 test('GPU selection rejects unknown stock, pooled VRAM and over-budget rates', () => {
