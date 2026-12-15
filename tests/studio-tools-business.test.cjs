@@ -113,6 +113,10 @@ const listed=(await execute('list_scheduled_tasks')).content;assert.deepEqual(li
 });
 test('project memory never silently becomes workspace memory; expected input errors remain actionable',async()=>{
 await assert.rejects(execute('remember',{title:'Fixture',content:'Remember the synthetic preference.',scope:'project'}),{code:'PROJECT_REQUIRED'});
-const saved=await execute('remember',{title:'Fixture',content:'Remember the synthetic preference.',scope:'workspace'});assert.equal(saved.content.project_id,null);
+const preference={title:'Fixture',content:'Remember the synthetic preference.',scope:'workspace'};
+await assert.rejects(execute('remember',preference),{code:'APPROVAL_REQUIRED'});
+await assert.rejects(execute('remember',{...preference,content:'password = hide-this-value'},{approved:true}),{code:'SENSITIVE_CONTENT'});
+assert.deepEqual(await f.store.listMemories(),[]);
+const saved=await execute('remember',preference,{approved:true});assert.equal(saved.content.project_id,null);
 const invalid=await execute('inventory_command',{action:'create',reason:'Fixture',item:{sku:'bad sku',product_name:'Invalid'}});assert.equal(invalid.content.error.code,'INVALID_INPUT');assert.equal(invalid.side_effect,false);
 });
