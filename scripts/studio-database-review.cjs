@@ -12,6 +12,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { promisify } = require('node:util');
 const { migrations, directory, bootstrap } = require('../tests/helpers/studio-compute-migrations.cjs');
 
+const review = require('./studio-schema-review.cjs');
 const image = 'postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9';
 const name = 'studio-db-' + randomUUID();
 const docker = (...args) => promisify(execFile)('docker', args, { timeout: 60000 });
@@ -80,11 +81,14 @@ async function race(first, second, commit = true) {
   return { a, b };
 }
 
-async function schema() {
+async function schema(metadata) {
   const files = migrations();
-  const entries = files.map(file => '\\i /migrations/' + file).join('\n');
-  const results = await query(`${bootstrap}
-${entries}
+  const { before, release } = review.split();
+  const entries = list => list.map(file => '\\i /migrations/' + file).join('\n');
+  await query(bootstrap + '\n' + entries(before));
+  const inspect = async () => JSON.parse((await query(await review.query())).at(-1));
+  const prior = metadata ? await inspect() : null;
+  const results = await query(`${entries(release)}
 do $$ begin
   if exists (select from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where n.nspname='pure_admin' and c.relkind in ('r','p') and c.relname like 'studio_%'
@@ -105,6 +109,7 @@ select current_setting('server_version_num');`);
   assert.equal(Math.floor(version / 10000), 17);
   assert.ok(tables >= 34 && rpcs > 50);
   console.log(`PostgreSQL ${version} · ${files.length} migrations, ${tables} RLS tables, ${rpcs} restricted Studio RPCs`);
+  if (metadata) return { prior, current: await inspect() };
 }
 
 async function createRun(letter) {
@@ -335,6 +340,9 @@ async function modelRace() {
 }
 
 async function main() {
+  const [flag, folder, ...extra] = process.argv.slice(2);
+  if (flag !== undefined && (flag !== '--metadata' || !folder || extra.length))
+    throw Error('Use --metadata NEW_PRIVATE_DIRECTORY or omit both arguments.');
   const container = (await docker('run', '--detach', '--rm', '--pull=never', '--name', name,
     '--network=none', '--cpus=2', '--memory=900m', '--pids-limit=100', '--user=1000:1000', '--cap-drop=ALL',
     '--security-opt=no-new-privileges', '--tmpfs', '/tmp:rw,mode=1777,size=400m',
@@ -346,7 +354,7 @@ async function main() {
       try { await docker('exec', name, 'pg_isready', '-q', ...connection); break; }
       catch (error) { if (i >= 45) throw error; await delay(400); }
     }
-    await schema();
+    const snapshots = await schema(!!folder);
     await budgetRace('a', 'voice', true);
     await budgetRace('b', 'work', true);
     await budgetRace('c', 'voice', false);
@@ -356,6 +364,7 @@ async function main() {
     await specialistRace('2', true);
     await specialistRace('3', false);
     await modelRace();
+    if (folder) await review.save(folder, snapshots.prior, snapshots.current);
   } finally {
     await docker('stop', '-t', '4', container);
   }
