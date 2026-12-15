@@ -63,7 +63,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
         const timeout=AbortSignal.timeout(p.engine==='comfy'?300000:p.engine==='voice'||p.engine==='audio'||TASKS[p.task].includes('video')?60000:(require('../../lib/studio-compute/gguf').known(p.workflow)||p.task==='browser-automation'||p.model.id==='studio-tabular'||require('../../lib/studio-compute/visual').known(p.model.id))?120000:15000);
         const deadline=signal?AbortSignal.any([signal,timeout]):timeout;
         if(TASKS[p.task].includes('video')||p.engine==='comfy'&&p.task==='text-to-audio') {
-          const timing=p.workflow==='interpolate-v2',key=binding.media_image+':'+timing;
+          const timing=require('./video.cjs').known.has(p.workflow),key=binding.media_image+':'+timing;
           if(!decoders.has(key))decoders.set(key,await media.ready(binding.media_image,deadline,timing));
           if(!decoders.get(key)) continue;
         }
@@ -118,12 +118,8 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
         await report({stage:'validating'});
         if(route.input.mime!=='video/mp4')throw Error('Video format unavailable.');
         video=await media.video(binding.media_image,input,stop);
-        if(p.workflow==='interpolate-v2'){
-          expected=require('./creative.cjs').interpolate(video,binding.isolated?binding.spec.recipe.multiplier:binding.multiplier);
-          if(p.engine==='runpod'&&['width','height','frames'].some(k=>!(expected[k]<=binding.workload[k])))
-            throw Error('Video exceeds approved GPU sizing.');
-        }
       }
+      expected=require('./video.cjs').plan(p,binding,video);
       await host(stop);
       state={stage:'running'};
       const ctx={id:ticket.id,profile:p,binding,route,args,input,video,signal:stop,report,deadline,telemetry};

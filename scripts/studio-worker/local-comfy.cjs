@@ -89,7 +89,7 @@ async function main([id,recipe,files,image,media,mb,...extra]){
   };
   const payload=configs(await read(recipe),files==='-'?undefined:await read(files),image,media==='-'?undefined:media,Number(mb),id);
   await verify(marker,image);
-  if(media!=='-')ensure(await require('./adapter.cjs').media.ready(media,AbortSignal.timeout(60000),payload.profiles[0].workflow==='interpolate-v2'));
+  if(media!=='-')ensure(await require('./adapter.cjs').media.ready(media,AbortSignal.timeout(60000),require('./video.cjs').known.has(payload.profiles[0].workflow)));
   console.log(JSON.stringify(payload,null,2));
 }
 if(require.main===module)main(process.argv.slice(2)).catch(()=>{

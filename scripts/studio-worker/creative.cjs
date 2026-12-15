@@ -17,6 +17,8 @@ const templates=Object.freeze({
   'inpaint-v1':['image-to-image'],
   'matte-v1':['background-removal'],
   'wan-v1':['text-to-video','image-to-video'],
+  'sd-loop-v1':['text-to-video'],
+  'sd-restyle-v1':['video-to-video'],
   'pan-v1':['image-to-video'],
   'upscale-v1':['video-upscale'],
   'interpolate-v1':['frame-interpolation'],
@@ -39,27 +41,8 @@ function asset(key,value) {
   if(!/^[\w-][\w.-]{0,150}\.safetensors$/.test(filename))fail();
   return {...value,key,folder:folders[key],filename};
 }
-// Measurements come from decoding the private file. They never come from
-// a model, filename, optional request argument or a container header alone.
-function interpolate(video,multiplier=2) {
-  bounded(multiplier,2,4,1);
-  if(!video||video.constant_rate!==true)fail();
-  const {width,height,frames,fps,audio_streams}=video;
-  bounded(width,16,4096,2);
-  bounded(height,16,4096,2);
-  bounded(frames,2,3600/multiplier,1);
-  bounded(audio_streams,0,1,1);
-  bounded(fps,1,120/multiplier);
-  if(width*height*frames*multiplier>100000000)fail();
-  return {width,height,frames:frames*multiplier,fps:fps*multiplier,audio_streams};
-}
-function verifyInterpolation(expected,actual) {
-  // The pinned ComfyUI MP4 writer rounds the rate to 1/1000 fps.
-  if(!expected||actual?.constant_rate!==true||!Number.isFinite(actual.fps)||
-    Math.abs(expected.fps-actual.fps)>0.000501||
-    ['width','height','frames','audio_streams'].some(key=>actual[key]!==expected[key]))
-    throw Object.assign(Error('Unexpected video duration or format.'),{workerCode:'INVALID_RENDER'});
-}
+const timeline=require('./video.cjs');
+const {interpolate,verifyInterpolation}=timeline;
 function recipe(task,b,{text='',seed,id,input,video}={}) {
   const workflow=b.workflow;
   if(!Object.hasOwn(templates,workflow)||!templates[workflow].includes(task)||!b.assets||
@@ -79,9 +62,10 @@ function recipe(task,b,{text='',seed,id,input,video}={}) {
   const slot=([n],i)=>[n,i];
   const number=(key,defaultValue,min,max,step=1)=>bounded(b[key]??defaultValue,min,max,step);
   const training=workflow==='train-sd-v1';
-  const width=number('width',training?512:workflow==='wan-v1'?832:1024,training?128:64,training?768:2048,16);
-  const height=number('height',training?512:workflow==='wan-v1'?480:1024,training?128:64,training?768:2048,16);
-  const fps=number('fps',16,1,60);
+  const clip=timeline.settings(workflow,b);
+  const width=number('width',training?512:clip?.width??1024,training?128:64,training?768:2048,16);
+  const height=number('height',training?512:clip?.height??1024,training?128:64,training?768:2048,16);
+  const fps=number('fps',clip?.fps??16,1,60);
   const [source,target]=TASKS[task];
   const prefix='Studio_'+id.replaceAll('-','');
   const saveImage=images=>add('SaveImage',{images,filename_prefix:prefix});
@@ -121,6 +105,25 @@ function recipe(task,b,{text='',seed,id,input,video}={}) {
     const bg_removal_model=add('LoadBackgroundRemovalModel',{bg_removal_name:load('matte')});
     const mask=add('RemoveBackground',{image,bg_removal_model});
     output=saveImage(add('JoinImageWithAlpha',{image,alpha:add('InvertMask',{mask})}));
+  } else if(workflow==='sd-loop-v1') {
+    // Three jointly sampled keyframes. Interpolate their latent directions
+    // and lengths along a closed path, then decode every frame. The last
+    // transition ends one frame before the first to avoid a playback pause.
+    const base=add('CheckpointLoaderSimple',{ckpt_name:load('checkpoint')});
+    const [positive,negative]=condition(slot(base,1));
+    const keys=sample(lora(base),positive,negative,add('EmptyLatentImage',{width,height,batch_size:3}),{steps:12});
+    const anchors=[0,1,2].map(batch_index=>add('LatentFromBatch',{samples:keys,batch_index,length:1}));
+    const period=clip.frames/3;
+    const series=Array.from({length:clip.frames},(_,i)=>{
+      const k=Math.floor(i/period),phase=(i%period)/period;
+      return phase===0?anchors[k]:add('LatentInterpolate',{samples1:anchors[k],samples2:anchors[(k+1)%3],ratio:0.5+0.5*Math.cos(Math.PI*phase)});
+    });
+    while(series.length>1){
+      const next=[];
+      for(let i=0;i<series.length;i+=2)next.push(series[i+1]?add('LatentBatch',{samples1:series[i],samples2:series[i+1]}):series[i]);
+      series.splice(0,series.length,...next);
+    }
+    output=saveVideo(add('VAEDecode',{samples:series[0],vae:slot(base,2)}),fps);
   } else if(workflow==='pan-v1') {
     // A deterministic camera pan for a supplied still. No generative model.
     const frames=number('frames',24,2,60);
@@ -138,7 +141,17 @@ function recipe(task,b,{text='',seed,id,input,video}={}) {
   } else if(source==='video') {
     const components=add('GetVideoComponents',{video:add('LoadVideo',{file:input||'Studio_input.mp4'})});
     let images=components,rate=slot(components,2);
-    if(workflow==='upscale-v1') {
+    if(workflow==='sd-restyle-v1'){
+      if(input||video)timeline.expected(workflow,b,video);
+      const base=add('CheckpointLoaderSimple',{ckpt_name:load('checkpoint')});
+      const [positive,negative]=condition(slot(base,1)),vae=slot(base,2);
+      // Keep the same noise field across frames. Motion still comes from
+      // the uploaded video. This is frame-wise diffusion, not a temporal UNet.
+      const latent=add('VAEEncode',{pixels:resize(images),vae});
+      const fixed=add('LatentBatchSeedBehavior',{samples:latent,seed_behavior:'fixed'});
+      const styled=sample(lora(base),positive,negative,fixed,{steps:8,denoise:0.5});
+      images=add('VAEDecode',{samples:styled,vae});
+    } else if(workflow==='upscale-v1') {
       if(b.assets.upscale) {
         const upscale_model=add('UpscaleModelLoader',{model_name:load('upscale')});
         images=add('ImageUpscaleWithModel',{upscale_model,image:images});

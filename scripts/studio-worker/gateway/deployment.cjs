@@ -83,9 +83,10 @@ function link(input,policy,files) {
   if(require('../../../lib/studio-compute/registry').TASKS[base.task].includes('video'))
     check(require('../containers.cjs').localImage(options.media_image));
   else check(options.media_image===undefined);
+  const video=base.engine==='comfy'?require('../video.cjs').settings(spec.workflow,runtime):undefined;
   const binding={...options,image,mode:spec.mode,workflow:spec.workflow,license_reviewed:true,manifest_sha256:expected,
     ...(set?{volume_set:set.id}:{}),...(runtime.gguf?{files:spec.recipe.files}:{}),
-    ...(spec.workflow==='interpolate-v2'?{multiplier:runtime.multiplier??2}:{})};
+    ...(spec.workflow==='interpolate-v2'?{multiplier:video.multiplier}:video?{video}:{})};
   const first=set?.files[0];
   const raw={...base,id,engine:'runpod',account,location:'cloud',max_usd,estimate_usd,
     ...(first?{bytes:first.size,source:'https://huggingface.co/'+first.repository+'/tree/'+first.revision}:{})};

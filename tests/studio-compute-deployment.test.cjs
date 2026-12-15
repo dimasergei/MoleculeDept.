@@ -213,3 +213,22 @@ test('GPU interpolation requires the reviewed multiplier, media image and bounde
   for(const multiplier of [0,1,2.5,5,undefined])
     assert.throws(()=>contract(row,{...config.bindings.compute,multiplier}));
 });
+
+test('cloud diffusion loops and clip restyling sign the frame limits and require a local video decoder',()=>{
+  const files=dependencies.map(f=>({...f,license_reviewed:true}));
+  for(const [workflow,task] of [['sd-loop-v1','text-to-video'],['sd-restyle-v1','video-to-video']]){
+    const spec=reviewed(sd);
+    spec.workflow=workflow;
+    spec.profile.task=task;
+    spec.recipe.frames=6;
+    const limits=policy(spec,files);
+    limits.workload.frames=6;
+    assert.throws(()=>link(spec,limits,files));
+    limits.media_image='sha256:'+'7'.repeat(64);
+    const config=link(spec,limits,files);
+    const {video}=config.bindings.compute;
+    assert.deepEqual(video,{width:384,height:256,frames:6,...(workflow==='sd-loop-v1'?{fps:6}:{})});
+    for(const [key,limit] of [['frames',5],['width',undefined],['height',240]])
+      assert.throws(()=>link(spec,{...limits,workload:{...limits.workload,[key]:limit}},files));
+  }
+});

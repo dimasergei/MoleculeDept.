@@ -5,7 +5,8 @@ const {setTimeout:delay}=require('node:timers/promises');
 const {bytes,metadata}=require('../../lib/studio-response-limit');
 const {validate,limit}=require('../../lib/studio-compute/artifacts');
 const {UUID}=require('../../lib/studio-compute/protocol');
-const {recipe,interpolate,verifyInterpolation}=require('./creative.cjs');
+const {recipe,verifyInterpolation}=require('./creative.cjs');
+const timeline=require('./video.cjs');
 const {transport,fail,verifier,discover}=require('./comfy-dependencies.cjs');
 const {media}=require('./adapter.cjs');
 
@@ -93,9 +94,8 @@ function comfy({fetchImpl=fetch,Socket=globalThis.WebSocket,pause=delay,decoder=
       const previous=await io.request('/api/jobs/'+id,signal);
       await previous.body?.cancel();
       if(previous.status!==404)fail('PROMPT_ALREADY_EXISTS');
-      const smooth=b.workflow==='interpolate-v2';
-      const video=smooth?(ctx.video||await decoder.video(b.media_image,input,signal)):null;
-      const expected=smooth?interpolate(video,b.multiplier):null;
+      const video=timeline.transform.has(b.workflow)?ctx.video||await decoder.video(b.media_image,input,signal):null;
+      const expected=timeline.expected(b.workflow,b,video);
       const name=input&&p.task!=='lora-to-image'?await upload(io,ctx):null;
       const plan=recipe(p.task,b,{id,input:name,text:args.text,seed:args.seed,video});
       const client=randomUUID();
