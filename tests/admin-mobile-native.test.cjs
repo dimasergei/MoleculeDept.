@@ -32,18 +32,19 @@ function harness(t, url = 'https://getpurelabs.com/admin-mobile-home.html') {
   return { window: dom.window, document: dom.window.document, messages, events, flushFrames };
 }
 
-test('native document keeps its black canvas before and after the installed-app stylesheet loads', t => {
+test('native document keeps its light canvas before and after the installed-app stylesheet loads', t => {
   const h = harness(t);
   assert.equal(h.document.documentElement.dataset.pureNative, 'ios');
-  assert.equal(h.window.getComputedStyle(h.document.documentElement).backgroundColor, 'rgb(0, 0, 0)');
-  assert.equal(h.window.getComputedStyle(h.document.body).backgroundColor, 'rgb(0, 0, 0)');
+  assert.equal(h.window.getComputedStyle(h.document.documentElement).backgroundColor, 'rgb(245, 246, 252)');
+  assert.equal(h.window.getComputedStyle(h.document.body).backgroundColor, 'rgb(245, 246, 252)');
   assert.equal(h.document.querySelector('#pure-native-style').getAttribute('href'), '/admin-mobile-app.css');
   assert.equal(h.document.querySelectorAll('#pure-native-canvas').length, 1);
+  assert.equal(h.window.getComputedStyle(h.document.documentElement).colorScheme, 'light');
   const installedStyle = h.document.createElement('style');
   installedStyle.textContent = fs.readFileSync(path.join(root, 'admin-mobile-app.css'), 'utf8');
   h.document.head.appendChild(installedStyle);
-  assert.equal(h.window.getComputedStyle(h.document.documentElement).backgroundColor, 'rgb(0, 0, 0)');
-  assert.equal(h.window.getComputedStyle(h.document.body).backgroundColor, 'rgb(0, 0, 0)');
+  assert.equal(h.window.getComputedStyle(h.document.documentElement).backgroundColor, 'rgb(245, 246, 252)');
+  assert.equal(h.window.getComputedStyle(h.document.body).backgroundColor, 'rgb(245, 246, 252)');
 });
 
 test('native foreground coalesces session validation and emits one checked event after it completes', async t => {

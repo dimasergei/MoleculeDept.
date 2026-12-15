@@ -2,9 +2,9 @@ import SwiftUI
 import WebKit
 
 enum BusinessTab: String, CaseIterable, Identifiable {
-    case home = "Home", orders = "Orders", products = "Products", menu = "Menu"
+    case home = "Home", orders = "Orders", products = "Inventory", menu = "Menu"
     var id: String { rawValue }
-    var icon: String { switch self { case .home: return "house"; case .orders: return "tray"; case .products: return "tag"; case .menu: return "line.3.horizontal" } }
+    var icon: String { switch self { case .home: return "house"; case .orders: return "tray"; case .products: return "shippingbox"; case .menu: return "line.3.horizontal" } }
     var path: String { switch self { case .home: return "/admin-mobile-home.html"; case .orders: return "/admin-orders.html"; case .products: return "/admin-inventory.html"; case .menu: return "/admin-mobile-menu.html" } }
 }
 
@@ -71,7 +71,7 @@ enum BusinessTab: String, CaseIterable, Identifiable {
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
-            PureRootView(model: model).preferredColorScheme(.dark)
+            PureRootView(model: model).preferredColorScheme(.light)
                 .onChange(of: phase) { _, value in
                     if value == .active { model.foreground(revalidate: true) }
                     else if value == .background { model.background() }
@@ -90,23 +90,23 @@ struct PureRootView: View {
                         if model.studioAllowed {
                             Button { model.studioPresented = true } label: {
                                 HStack(spacing: 11) {
-                                    Image("PureMark").resizable().scaledToFit().frame(width: 23, height: 23)
-                                    Text("Ask Studio").font(.system(size: 15, weight: .medium))
+                                    Image(systemName: "bubble.left").font(.system(size: 18))
+                                    Text("Ask Studio").font(.subheadline.weight(.medium))
                                     Spacer()
-                                    Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 18))
-                                }.foregroundStyle(.white).padding(.horizontal, 17).padding(.vertical, 14)
-                                    .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 23))
-                                    .overlay(RoundedRectangle(cornerRadius: 23).stroke(Color(white: 0.28), lineWidth: 1))
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.medium))
+                                }.foregroundStyle(.primary).padding(.horizontal, 17).frame(minHeight: 48)
+                                    .background(.regularMaterial, in: Capsule())
+                                    .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 1))
                             }.buttonStyle(.plain).accessibilityLabel("Open Studio assistant")
-                                .padding(.horizontal, 14).padding(.vertical, 8).background(Color.black)
+                                .padding(.horizontal, 14).padding(.vertical, 8).background(Color("LaunchBackground"))
                         }
                     }
                     .toolbar(model.signedIn ? .visible : .hidden, for: .tabBar)
                     .tabItem { Label(tab.rawValue, systemImage: tab.icon) }.tag(tab)
             }
         }
-        .tint(.white)
-        .toolbarBackground(Color.black, for: .tabBar)
+        .tint(.black)
+        .toolbarBackground(.regularMaterial, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .onChange(of: model.selected) { previous, _ in model.pages[previous]?.background(); model.foreground() }
         .fullScreenCover(isPresented: $model.studioPresented, onDismiss: {
@@ -115,7 +115,7 @@ struct PureRootView: View {
             // Studio owns a single toolbar. Keep the WebView inside the system
             // safe area so its composer also follows the keyboard.
             StudioPage(session: model.studio)
-                .presentationBackground(Color.black)
+                .presentationBackground(Color("LaunchBackground"))
                 .accessibilityAction(.escape) { model.studio.onCloseStudio?() }
                 .onAppear { model.pages[model.selected]?.background() }
         }

@@ -16,23 +16,14 @@ const htmlFiles = dir => fs.readdirSync(dir,{withFileTypes:true}).flatMap(entry 
   return entry.isDirectory() ? htmlFiles(file) : entry.name.endsWith('.html') ? [file] : [];
 });
 
-// Use the actual exported font files and unicode subsets. Their names change
-// with Next's font loader. Do not ship an extra font or contact a font CDN.
+// The same local stylesheet supplies typography, colours and navigation
+// for both the exported catalog and these static or server-rendered pages.
 function publishAssets() {
-  const home = read(path.join(out,'index.html'));
-  const sheets = [...home.matchAll(/href="(\/_next\/static\/css\/[\w.-]+\.css)"/g)];
-  const faces = sheets.flatMap(([,url]) =>
-    read(path.join(out,url)).match(/@font-face\{font-family:["']?JetBrains Mono["']?;[^}]*\}/g) || []);
-  if (!faces.length) throw Error('Missing storefront JetBrains Mono font');
-  for (const face of faces) {
-    const file = face.match(/url\(["']?(\/_next\/static\/media\/[\w.-]+\.woff2)/)?.[1];
-    if (!file || !fs.existsSync(path.join(out,file))) throw Error('Missing text page font: '+file);
-  }
-  const css = [...new Set(faces),...['plain-store.css','plain-forms.css','plain-query.css'].map(file=>read(path.join(__dirname,file)))].join('\n');
+  const css = ['plain-store.css','plain-forms.css','plain-query.css'].map(file=>read(path.join(__dirname,file))).join('\n');
   const js = read(path.join(__dirname,'plain-store.js'));
   fs.writeFileSync(path.join(out,'assets/plain-store.css'),css);
   fs.writeFileSync(path.join(out,'assets/plain-store.js'),js);
-  return '<link rel="stylesheet" href="/assets/plain-store.css?v='+hash(css)+'"><script defer="" src="/assets/plain-store.js?v='+hash(js)+'"></script>';
+  return '<link rel="stylesheet" href="/assets/plain-store.css?v='+hash(css)+'"><link rel="stylesheet" href="/assets/pure-light.css"><script defer="" src="/assets/plain-store.js?v='+hash(js)+'"></script>';
 }
 
 // Retain the layout rules for stateful account, order and planner components.
@@ -134,12 +125,27 @@ function adapt(html, name, assets, navigation) {
     removePhotos(doc);
     const theme=doc.querySelector('meta[name="theme-color"]') || doc.createElement('meta');
     theme.name='theme-color';
-    theme.content='#ffffff';
+    theme.content='#f6f7fc';
     doc.head.append(theme);
     doc.head.insertAdjacentHTML('beforeend',assets);
     main.insertAdjacentHTML('beforebegin',header);
+    // The subscription planner opens its persisted cart via this button after
+    // adding a plan. Keep its native dialog trigger on the restyled header.
+    if (name==='subscribe-and-save.html' && doc.querySelector('#ap-cart-dialog')) {
+      const bag=doc.querySelector('.plain-top [data-plain-bag]');
+      const button=doc.createElement('button');
+      button.type='button';
+      button.dataset.action='cart';
+      button.dataset.plainBag='';
+      button.setAttribute('aria-label',bag.getAttribute('aria-label'));
+      button.setAttribute('aria-haspopup','dialog');
+      button.setAttribute('aria-controls','ap-cart-dialog');
+      button.append(...bag.childNodes);
+      bag.replaceWith(button);
+      doc.querySelector('.plain-top').classList.add('ap-header');
+    }
     const skip=doc.createElement('a');
-    skip.className='plain-skip';
+    skip.className='plain-skip ap-skip';
     skip.href='#'+main.id;
     skip.textContent='Skip to content';
     doc.body.prepend(skip);
@@ -149,7 +155,7 @@ function adapt(html, name, assets, navigation) {
     if (doc.documentElement.lang.startsWith('fr')) {
       skip.textContent='Aller au contenu';
       doc.querySelector('[data-plain-back]').setAttribute('aria-label','Retour');
-      doc.querySelector('[data-plain-bag]').setAttribute('aria-label','Ouvrir le panier');
+      for (const bag of doc.querySelectorAll('[data-plain-bag]')) bag.setAttribute('aria-label','Ouvrir le panier');
     }
     if (!doc.querySelector('meta[name="viewport"]')) doc.head.insertAdjacentHTML('afterbegin','<meta name="viewport" content="width=device-width, initial-scale=1">');
     return dom.serialize();
@@ -162,7 +168,7 @@ async function build() {
   if (!navigation || !fs.existsSync(path.join(out,navigation))) throw Error('Missing navigation script');
   function render(html,name) {
     const result=html.includes('/assets/plain-store.css')
-      ? html.replace(/<link rel="stylesheet" href="\/assets\/plain-store\.css[^"]*"><script defer(?:="")? src="\/assets\/plain-store\.js[^"]*"><\/script>/,assets)
+      ? html.replace(/<link rel="stylesheet" href="\/assets\/plain-store\.css[^"]*">(?:<link rel="stylesheet" href="\/assets\/pure-light\.css">)?<script defer(?:="")? src="\/assets\/plain-store\.js[^"]*"><\/script>/,assets)
       : adapt(html,name,assets,navigation);
     if (!result.includes(assets) || !result.includes('data-plain-bag') || !result.includes('data-plain-back')) {
       throw Error('Incomplete storefront styling on '+name);

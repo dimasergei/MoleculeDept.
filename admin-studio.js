@@ -8,11 +8,9 @@
   }
   const endpoint = '/api/customer-config?studio=';
   const focuses = { general: 'General', suppliers: 'Suppliers', logistics: 'Logistics', fulfillment: 'Fulfillment', strategy: 'Strategy' };
-  const defaultModels = Object.freeze({
-    chat: { id: 'openai/gpt-6.2-astra', name: 'GPT-6.2 Astra' },
-    work: { id: 'deepseek-v4-1-flash-uncensored', name: 'DeepSeek V4.1 Flash Uncensored' }
-  });
-  const defaultRouting = mode => ({ mode: 'fixed_paid', model_id: defaultModels[mode === 'work' ? 'work' : 'chat'].id, allow_paid: true });
+  // Keep the existing start model. Work enables tools, never a provider switch.
+  const defaultModel = { id: 'openai/gpt-6.2-astra', name: 'GPT-6.2 Astra' };
+  const defaultRouting = () => ({ mode: 'fixed_paid', model_id: defaultModel.id, allow_paid: true });
   const isFreeCatalogId = id => typeof id === 'string' && id.startsWith('free/');
   const workerId = id => typeof id === 'string' && id.startsWith('studio-compute/');
   const workerScope = id => id==='studio-compute/local'?'local':id==='studio-compute/auto'?'workers':null;
@@ -22,11 +20,11 @@
   const autoScope = id => /^free\/auto\/(all|standard|modified)$/.exec(id)?.[1];
   const autoName = scope => scope === 'standard' ? 'Auto · Standard' : scope === 'modified' ? 'Auto · Modified' : 'Auto';
   const modelCategory = id => isLocalModelId(id) ? 'local' : isFreeCatalogId(id) ? 'free' : id?.startsWith('openai/') ? 'openai' : 'venice';
-  // A saved Free choice belongs to this conversation. Mode changes must never turn it into a paid request.
-  const threadRouting = (mode, id) => workerId(id) ? workerRouting(id) : isFreeCatalogId(id) ? { mode: 'fixed_free', model_id: id } : defaultRouting(mode);
+  // Free and worker choices belong to the conversation and must never become paid requests.
+  const threadRouting = id => workerId(id) ? workerRouting(id) : isFreeCatalogId(id) ? { mode: 'fixed_free', model_id: id } : defaultRouting();
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const blank = () => ({ id: null, version: null, title: 'New conversation', focus: 'general', model: '', context: '', messages: [], active_request: null });
-  const state = { mode: 'chat', modeRevision: 0, runRevision: 0, preparing: null, routing: defaultRouting('chat'), projectId: null, epoch: 0, selection: 0, identity: '', thread: blank(), threads: [], models: [], status: null, modelError: '', busy: false, loading: false, streaming: null, search: '', modal: 0, limits: { title: 120, context: 12000, message: 16000, assistant: 64000 } };
+  const state = { mode: 'work', modeRevision: 0, runRevision: 0, preparing: null, routing: defaultRouting(), projectId: null, epoch: 0, selection: 0, identity: '', thread: blank(), threads: [], models: [], status: null, modelError: '', busy: false, loading: false, streaming: null, search: '', modal: 0, limits: { title: 120, context: 12000, message: 16000, assistant: 64000 } };
   const controllers = new Set(), drafts = new Map(), steeringReceipts = new Map();
   let dialogTrigger = null, modelsUpdated = '', modelsConfigured = null, modelsLoading = false, modelsRevision = 0, historyLoaded = false, modelDialogRefresh = null, dialogCleanup = null;
   let voice = null, runs = null, files = null, workspace = null, cloudBrowser = null;
@@ -36,7 +34,7 @@
   const voiceReplacedRuns = new Set();
   let pendingWorkspaceRoute = ['#plugins', '#connections'].includes(location.hash) ? 'connections' : null;
   let composerValue = null, composerLayout = '', replyPaint = null, replyFrame = null, thinkHarder = false, addMenuAnimation = null;
-  let reasoningEffort = 'high', modelPopoverAnimation = null, workerOption = null, workerShortcut = null;
+  let reasoningEffort = 'high', workerShortcut = null;
   const reasoningLevels = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
   const reasoningLabels = Object.freeze({ none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum' });
   const enhanced = () => ['ready', 'needs_connection', 'error'].includes(state.status?.capabilities?.agent?.state);
@@ -57,7 +55,7 @@
   const reconcilingRun = () => Boolean(runReconciliation && !runReconciliation.done && runReconciliation.epoch === state.epoch && runReconciliation.selection === state.selection && runReconciliation.threadId === state.thread.id);
   const locked = () => Boolean(localBusy || state.busy || state.loading || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun());
   const currentDraftKey = () => state.thread.id || 'new';
-  const modelName = id => workerId(id)?workerName(id):isLocalModelId(id) ? window.PureStudioLocalModels?.find(model => model.id === id.slice(6))?.name || id.slice(6) : autoScope(id) ? autoName(autoScope(id)) : state.models.find(model => model.id === id)?.name || Object.values(defaultModels).find(model => model.id === id)?.name || id || 'Choose a model';
+  const modelName = id => workerId(id)?workerName(id):isLocalModelId(id) ? window.PureStudioLocalModels?.find(model => model.id === id.slice(6))?.name || id.slice(6) : autoScope(id) ? autoName(autoScope(id)) : state.models.find(model => model.id === id)?.name || (id === defaultModel.id && defaultModel.name) || id || 'Choose a model';
   const displayModelName = name => name.replace(/^[^/:]+\/(?=[^/]+$)/, '').replace(/^[^:]{1,32}:\s+/, '').replace(/\s*(?:\(free\)|:free)$/i, '').replace(/\s+/g, ' ').trim();
   function compactModelName(id) {
     const text = (isFreeCatalogId(id) ? 'Free · ' : '') + displayModelName(modelName(id));
@@ -66,7 +64,7 @@
   function routingDescription() {
     const id = enhanced() ? state.routing.model_id : state.thread.model, name = modelName(id);
     if (workerId(id)) return name+' · Work · No provider charge · Approval required';
-    if (isLocalModelId(id)) return name + ' · Local on your Mac' + (state.mode === 'work' ? ' · Work tools' : '');
+    if (isLocalModelId(id)) return name + ' · Local on your Mac' + ' · Work tools';
     if (isFreeCatalogId(id)) return [name, state.models.find(model => model.id === id)?.provider, 'Free', 'Text only'].filter(Boolean).join(' · ');
     return name + (id && id !== name ? ' · ' + id : '') + (enhanced() ? paidRouting() ? ' · ' + creditLabel() : ' · Free' : '');
   }
@@ -126,7 +124,7 @@
   let panelPrefs = {}, historyVisible = false, historyPreview = false, summaryVisible = false, summaryFingerprint = '';
   let previewTimer = null, pointerInSidebar = false, suppressPreviewFocus = false;
   try { const value = JSON.parse(localStorage.getItem(panelKey) || '{}'); if (value && typeof value === 'object') panelPrefs = value; } catch {}
-  if (!panelMedia?.matches) { historyVisible = panelPrefs.history === true; summaryVisible = panelPrefs.summary === true; }
+  if (!panelMedia?.matches) { historyVisible = panelPrefs.history !== false; summaryVisible = panelPrefs.summary === true; }
   const panelMobile = () => Boolean(panelMedia?.matches);
   function savePanels() { if (!panelMobile()) { panelPrefs = { history: historyVisible, summary: summaryVisible }; try { localStorage.setItem(panelKey, JSON.stringify(panelPrefs)); } catch {} } }
   function closeAddMenu(restore = false) {
@@ -140,7 +138,6 @@
     if (restore) $('add-open').focus();
   }
   function openAddMenu(focus = false) {
-    closeModelPopover();
     const menu = $('add-menu'); addMenuAnimation?.cancel(); addMenuAnimation = null;
     menu.hidden = false; menu.inert = false; $('add-open').setAttribute('aria-expanded', 'true');
     if (typeof menu.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) addMenuAnimation = menu.animate([{ opacity: 0, transform: 'translateY(10px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 210, easing: 'cubic-bezier(.16,1,.3,1)' });
@@ -158,34 +155,18 @@
   const activePrice=()=>priceGrant?.key===priceKey()?priceGrant:null;
   const requestRouting = () => ({ ...state.routing, ...(thinkHarder && supportedReasoningLevels().includes(reasoningEffort) ? { reasoning_effort: reasoningEffort } : {}) });
   function selectionHaptic() { try { window.PureNative?.haptic?.('selection'); } catch {} }
-  function closeModelPopover(restore = false, immediate = false) {
-    const popover = $('model-popover'); if (!popover) return;
-    const wasOpen = $('model-open').getAttribute('aria-expanded') === 'true';
-    $('model-open').setAttribute('aria-expanded', 'false'); popover.inert = true;
-    modelPopoverAnimation?.cancel(); modelPopoverAnimation = null;
-    if (wasOpen && !immediate && typeof popover.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      const animation = modelPopoverAnimation = popover.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(6px) scale(.97)' }], { duration: 140, easing: 'ease-in', fill: 'forwards' });
-      animation.finished.then(() => { if (modelPopoverAnimation === animation) { popover.hidden = true; animation.cancel(); modelPopoverAnimation = null; } }).catch(() => {});
-    } else popover.hidden = true;
-    if (restore && !$('model-open').disabled) $('model-open').focus();
-  }
   function renderModelControls() {
     const options = supportedReasoningLevels(), available = supportsThinkHarder(), busy = locked();
-    if(workerOption){
-      workerOption.hidden=!enhanced()||Boolean(localSelection);
-      workerOption.disabled=busy;
-      workerShortcut.disabled=busy;
-    }
+    if (workerShortcut) workerShortcut.disabled = busy;
     if (!available) thinkHarder = false;
     if (!options.includes(reasoningEffort)) reasoningEffort = options.includes('high') ? 'high' : options.filter(value => value !== 'none').at(-1) || 'high';
     $('think-harder').hidden = !available; $('think-harder').disabled = busy; $('think-harder').setAttribute('aria-checked', String(thinkHarder));
     $('composer').classList.toggle('st-thinking-enabled', thinkHarder);
-    $('model-label').hidden = thinkHarder;
+    $('model-label').hidden = false;
     // SVGElement does not reflect HTMLElement.hidden; update the attribute that CSS reads.
     $('model-gauge').toggleAttribute('hidden', !thinkHarder); $('model-chevron').hidden = thinkHarder;
     const current = enhanced() ? state.routing.model_id : state.thread.model;
-    $('model-picker-label').textContent = isFreeCatalogId(current) ? routingDescription() : displayModelName(modelName(current)); $('model-picker-open').disabled = busy;
-    $('model-open').setAttribute('aria-label', (thinkHarder ? 'Reasoning: ' + reasoningLabels[reasoningEffort] + '. ' : '') + 'Model settings. Current: ' + (isFreeCatalogId(current) ? routingDescription() : modelName(current)));
+    $('model-open').setAttribute('aria-label', (thinkHarder ? 'Reasoning: ' + reasoningLabels[reasoningEffort] + '. ' : '') + 'Choose a model. Current: ' + (isFreeCatalogId(current) ? routingDescription() : modelName(current)));
     const section = $('reasoning-control'), slider = $('reasoning-slider'), stops = $('reasoning-stops');
     section.hidden = !thinkHarder || !available;
     const signature = options.join(',');
@@ -198,15 +179,6 @@
     $('reasoning-output').textContent = reasoningLabels[reasoningEffort];
     section.style.setProperty('--st-reasoning-position', String(position));
     $('model-gauge').style.setProperty('--st-gauge-angle', (-120 + 240 * position) + 'deg');
-    if (busy || !allowed()) closeModelPopover(false, true);
-  }
-  function openModelPopover(focus = false) {
-    if (locked() || !allowed()) return;
-    closeAddMenu(); renderModelControls();
-    const popover = $('model-popover'); modelPopoverAnimation?.cancel(); modelPopoverAnimation = null;
-    popover.hidden = false; popover.inert = false; $('model-open').setAttribute('aria-expanded', 'true');
-    if (typeof popover.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) modelPopoverAnimation = popover.animate([{ opacity: 0, transform: 'translateY(8px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.16,1,.3,1)' });
-    if (focus) $('model-picker-open').focus();
   }
   function applyPanels() {
     const mobile = panelMobile(), historyOpen = historyVisible || (!mobile && historyPreview), overlay = mobile && (historyOpen || summaryVisible);
@@ -266,7 +238,10 @@
     $('rail-search').onclick = () => { setPanel('history', true, false); toggleHistorySearch(true); };
     $('rail-files').onclick = () => filesPanel($('rail-files'));
     for (const tab of ['projects', 'tasks', 'connections']) $('rail-' + tab).onclick = () => workspacePanel(tab, $('rail-' + tab));
-    $('rail-settings').onclick = settingsDialog;
+    $('rail-settings').onclick = $('header-settings').onclick = settingsDialog;
+    $('mobile-chat').onclick = () => setPanel('history', false);
+    $('mobile-projects').onclick = event => workspacePanel('projects', event.currentTarget);
+    $('mobile-files').onclick = event => filesPanel(event.currentTarget);
     $('rail-account').onclick = () => { setPanel('history', true, false); const menu = history.querySelector('.st-sidebar-account,.st-sidebar-administration'); if (menu) { menu.open = true; (menu.querySelector('.admin-nav-link') || menu.querySelector('summary'))?.focus(); } };
     const containsFocus = () => history.contains(document.activeElement) || (rail.contains(document.activeElement) && document.activeElement.matches(':focus-visible'));
     const preview = () => { if (panelMobile() || suppressPreviewFocus || !allowed()) return; if (previewTimer) clearTimeout(previewTimer); historyPreview = true; applyPanels(); };
@@ -297,7 +272,7 @@
     const fingerprint = JSON.stringify(data); if (fingerprint === summaryFingerprint) return; summaryFingerprint = fingerprint;
     const target = $('summary-content'); target.replaceChildren();
     const details = node('dl', 'st-summary-list');
-    details.append(summaryRow('Project', data.project), summaryRow('Mode', data.mode === 'work' ? 'Work · connected tools' : 'Chat'), summaryRow('Model', data.model), summaryRow('Cost policy', data.paid ? creditLabel() + (data.budget?' · $'+data.budget+' per run':state.status?.capabilities?.hosted_review?' · Review before sending':' · provider billing') : 'Free models only'), summaryRow('Focus', data.focus), summaryRow('Messages', String(data.messages)), summaryRow('Enabled connections', String(data.connections)));
+    details.append(summaryRow('Project', data.project), summaryRow('Mode', freeSelected() ? (freeToolsAvailable(state.routing.model_id) ? 'Work · public tools' : 'Work · text only') : 'Work · connected tools'), summaryRow('Model', data.model), summaryRow('Cost policy', data.paid ? creditLabel() + (data.budget?' · $'+data.budget+' per run':state.status?.capabilities?.hosted_review?' · Review before sending':' · provider billing') : 'Free models only'), summaryRow('Focus', data.focus), summaryRow('Messages', String(data.messages)), summaryRow('Enabled connections', String(data.connections)));
     target.append(details);
     if(data.budget)target.append(button('Review price on next send','st-text-button',()=>{
       priceGrant=null;
@@ -366,8 +341,33 @@
     const workspaceOptions = node('section', 'st-settings-section'); workspaceOptions.append(node('h3', null, 'Workspace'));
     const options = node('div', 'st-options');
     for (const [tab, label] of [['projects', 'Projects and instructions'], ['tasks', 'Scheduled tasks'], ['connections', 'Plugins'], ['computer', 'Computer access']]) { const item = button(label, 'st-button', () => workspacePanel(tab, $('workspace-open'))); item.disabled = !enhanced(); options.append(item); }
-    if (enhanced()&&window.PureStudioModules?.infrastructure) options.append(button('Infrastructure','st-button',()=>infrastructureDialog(settingsDialog)));
     workspaceOptions.append(options); content.append(workspaceOptions);
+    const compute = node('section', 'st-settings-section st-options');
+    compute.append(node('h3', null, 'Models and compute'));
+    if (supportsThinkHarder() && !localSelection) {
+      const reasoning = $('reasoning-control');
+      const toggle = button('Think harder', 'st-button', () => {
+        if (locked() || !supportsThinkHarder()) return;
+        $('think-harder').click();
+        toggle.setAttribute('aria-pressed', String(thinkHarder));
+      });
+      toggle.disabled = locked();
+      toggle.setAttribute('aria-pressed', String(thinkHarder));
+      compute.append(toggle, reasoning);
+      dialogCleanup = () => $('reasoning-home').append(reasoning);
+    }
+    if (enhanced()) {
+      if (window.PureStudioModules?.infrastructure) compute.append(button('Infrastructure', 'st-button', () => infrastructureDialog(settingsDialog)));
+      if (window.PureStudioModules?.workerPicker && !localSelection) {
+        const workers = button('Choose workers', 'st-button', workerDialog);
+        workers.disabled = locked();
+        compute.append(workers);
+      }
+      compute.append(button('API keys', 'st-button', providerSettings));
+    }
+    compute.append(button('Discover', 'st-button', () => discoveryDialog(settingsDialog)),
+      button('GPU', 'st-button', () => computeDialog(settingsDialog)));
+    content.append(compute);
     content.append(button('Conversation tools','st-button',optionsDialog));
 
   }
@@ -499,34 +499,28 @@
   function controls() {
     if (localSelection) {
       voice?.activityChanged?.();
-      const busy = localBusy || state.busy || state.loading, work = state.mode === 'work';
+      const busy = localBusy || state.busy || state.loading;
       $('connection').hidden = true; $('conversation').setAttribute('aria-busy', String(busy));
-      $('model-open').disabled = busy; $('model-picker-open').disabled = busy;
+      $('model-open').disabled = busy;
       $('new').disabled = busy; $('new-top').disabled = busy;
       $('model-label').textContent = compactModelName('local/' + localSelection.model.id);
-      $('model-picker-label').textContent = modelName('local/' + localSelection.model.id) + ' · Local';
       $('model-open').title = routingDescription() + (localSession?.snapshot()?.temporary ? ' · Temporary chat' : '');
       $('model-open').setAttribute('aria-label', 'Models and routing. Current: ' + $('model-open').title);
       $('send').title = 'Send to ' + modelName('local/' + localSelection.model.id);
-      $('mode').hidden = false;
-      for (const item of $('mode').querySelectorAll('button')) {
-        item.setAttribute('aria-pressed', String(item.dataset.mode === state.mode));
-        item.disabled = busy;
-      }
       $('think-harder').hidden = true; $('reasoning-control').hidden = true;
       $('model-label').hidden = false; $('model-gauge').toggleAttribute('hidden', true); $('model-chevron').hidden = false;
       $('composer').classList.remove('st-thinking-enabled', 'st-steering');
 
-      const attach = work && enhanced() && !!files && !localSession?.snapshot().temporary;
+      const attach = enhanced() && !!files && !localSession?.snapshot().temporary;
       $('add-open').disabled = busy || !attach;
-      $('add-open').title = attach ? 'Attach files' : work ? 'Files require a saved conversation' : 'Switch to Work to attach documents';
+      $('add-open').title = attach ? 'Attach files' : 'Files require a saved conversation';
       for (const id of ['camera-open', 'photos-open', 'attach-open']) {
         $(id).hidden = !attach; $(id).disabled = busy || !attach;
       }
       for (const item of $('add-menu').querySelectorAll('[data-st-files],[data-st-workspace]')) item.hidden = !attach;
       $('stop').disabled = false;
       $('workspace-open').hidden = false; $('workspace-links').hidden = !enhanced();
-      $('input-help').textContent = files?.requiresWorker?.() ? 'Choose a worker in Work to use this file.' : '';
+      $('input-help').textContent = files?.requiresWorker?.() ? 'Choose a worker in Settings to use this file.' : '';
       historyControls(busy);
       localSession?.refresh();
       if (files?.busy() || files?.requiresWorker?.()) $('send').disabled = true;
@@ -572,8 +566,6 @@
     $('model-label').textContent = direct?(specialistRoute(directId)?'Specialists':'Worker'):modern ? compactModelName(state.routing.model_id) : compactModelName(model);
     $('model-open').title = routingDescription(); $('model-open').setAttribute('aria-label', 'Models and routing. Current: ' + routingDescription());
     $('send').title = 'Send with ' + routingDescription();
-    $('mode').hidden = !modern;
-    for (const item of $('mode').querySelectorAll('button')) { item.setAttribute('aria-pressed', String(item.dataset.mode === (direct?'work':state.mode))); item.disabled = busy; }
     const textOnly = freeSelected();
     $('add-open').disabled = textOnly;
     $('add-open').title = textOnly ? 'Free models accept text only' : 'Add attachments';
@@ -677,7 +669,7 @@
       return;
     }
     const active = state.threads.filter(t => !t.archived);
-    for (const [key, name] of [['pinned', 'Pinned'], ['recents', 'Recents']]) {
+    for (const [key, name] of [['pinned', 'Pinned'], ['recents', 'Chats']]) {
       const chats = active.filter(t => !!t.pinned === (key === 'pinned'));
       const group = historyGroup(container, key, name, chats.length > 0);
       group.append(...chats.map(threadRow));
@@ -805,21 +797,21 @@
       notice('Open Infrastructure to review a new worker request. This result stays out of automatic model context.');
       return;
     }
-    if (state.mode !== 'work' && !freeSelected()) { void send(previous.content); return; }
+    if (!enhanced() && !freeSelected()) { void send(previous.content); return; }
     if ($('input').value.trim()) { notice('Keep or clear the current draft before retrying.'); return; }
     $('input').value = previous.content; controls(); $('input').focus();
     notice(freeSelected() ? 'Review this message before sharing it with the Free provider.' : 'Review the prompt before sending. Earlier tool actions have not been repeated.');
   }
-  async function branchReply(index, mode) {
+  async function branchReply(index) {
     if (locked() || !state.thread.id) return;
     const epoch = state.epoch, selection = state.selection;
     state.busy = true; controls();
     try {
-      const { thread } = await api('thread_branch', { thread_id: state.thread.id, version: state.thread.version, index, mode });
+      const { thread } = await api('thread_branch', { thread_id: state.thread.id, version: state.thread.version, index, mode: state.mode });
       if (!alive(epoch, selection)) return;
       checkedThread(thread); preserveDraft(); voice?.stop(); runs?.detach(); files?.clearSelection();
       const model = freeSelected()||workerSelected() ? state.routing.model_id : thread.model;
-      state.selection++; state.modeRevision++; state.mode = mode; state.routing = threadRouting(mode, model); thinkHarder = false;
+      state.selection++; state.modeRevision++; state.routing = threadRouting(model); thinkHarder = false;
       accept(thread); workspace?.useProject(thread.project_id || null,false); files?.load(); $('input').value = ''; notice(); streamStatus();
       // Branches can start with a blank model. A failed save leaves sending blocked until the owner chooses again.
       if ((isFreeCatalogId(model)||workerScope(model)) && thread.model !== model) await persist({ model });
@@ -861,8 +853,7 @@
       const group=node('div','st-branch-group'), sub=node('div','st-branch-submenu'), branch=button('Branch conversation ›','st-branch-trigger'); sub.hidden=true;
       const reveal = show => { sub.hidden=!show; branch.setAttribute('aria-expanded',String(show)); }; reveal(false);
       branch.disabled=locked() || !state.thread.id; branch.onclick=()=>reveal(true); group.onpointerenter=e=>{ if(e.pointerType==='mouse' && !branch.disabled) reveal(true); }; group.onpointerleave=e=>{ if(e.pointerType==='mouse' && !group.contains(document.activeElement)) reveal(false); };
-      if (enhanced() && state.mode==='chat') sub.append(button('Branch into Work mode','',()=>void branchReply(index,'work')));
-      sub.append(button('Branch in new chat','',()=>void branchReply(index,'chat'))); group.append(branch,sub); menu.append(retry,group);
+      sub.append(button('Branch in new chat','',()=>void branchReply(index))); group.append(branch,sub); menu.append(retry,group);
       more.setAttribute('aria-expanded','false'); more.onclick=()=>{ const show=menu.hidden; closeReplyMenus(); menu.hidden=!show; more.setAttribute('aria-expanded',String(show)); if(show) menu.scrollIntoView?.({block:'nearest'}); }; bar.append(more,menu);
     }
     if(bar.childElementCount) article.append(bar);
@@ -941,13 +932,11 @@
   function render(scroll = false) { connection(); controls(); renderHistory(); renderMessages(scroll); renderRun(); }
 
   function closeDialog(restore = true) {
-    closeModelPopover(false, true);
     const cleanup = dialogCleanup; dialogCleanup = null; cleanup?.();
     state.modal++; modelDialogRefresh = null; if ($('dialog').open) $('dialog').close(); $('dialog-content').replaceChildren(); $('app').inert = false;
     if (restore && allowed()) { if (dialogTrigger?.isConnected && !dialogTrigger.closest('[hidden],[inert]')) dialogTrigger.focus(); else { suppressPreviewFocus = true; (panelMobile() ? $('history-open') : $('rail-toggle') || $('history-open')).focus(); suppressPreviewFocus = false; } } dialogTrigger = null;
   }
   function openDialog(title, trigger) {
-    closeModelPopover(false, true);
     closeAddMenu();
     const candidate = trigger || document.activeElement;
     const returnFocus = candidate && $('dialog').contains(candidate) ? dialogTrigger : candidate;
@@ -985,14 +974,14 @@
     }
     if (localSelection) releaseLocal(true);
     voice?.stop(); cloudBrowser?.reset(); preserveDraft(); runs?.detach(); files?.clearSelection(); const epoch = state.epoch, selection = ++state.selection;
-    state.loading = true; state.thread = blank(); state.routing = defaultRouting(state.mode); state.thread.id = id; state.thread.title = state.threads.find(item => item.id === id)?.title || 'Conversation'; $('input').value = ''; notice(); streamStatus(); render();
+    state.loading = true; state.thread = blank(); state.routing = defaultRouting(); state.thread.id = id; state.thread.title = state.threads.find(item => item.id === id)?.title || 'Conversation'; $('input').value = ''; notice(); streamStatus(); render();
     try { const data = await api('thread&id=' + encodeURIComponent(id)); if (!alive(epoch, selection)) return;
       if (data.thread?.model?.startsWith('local/')) {
         state.thread = blank(); state.loading = false;
         openSavedLocal(data.thread);
         return;
       }
-      accept(data.thread); if(workerId(state.thread.model))state.mode='work';else if(state.thread.branch_info) state.mode=state.thread.branch_info.mode; $('input').value = drafts.get(id) || ''; state.routing = threadRouting(state.mode, state.thread.model); thinkHarder = false; if (enhanced()) { if (workspace) workspace.useProject(state.thread.project_id || null, false); else void files?.load(); void restoreRun(id); } }
+      accept(data.thread); $('input').value = drafts.get(id) || ''; state.routing = threadRouting(state.thread.model); thinkHarder = false; if (enhanced()) { if (workspace) workspace.useProject(state.thread.project_id || null, false); else void files?.load(); void restoreRun(id); } }
     catch (error) { if (alive(epoch, selection)) { notice(failure(error), true); state.thread = blank(); } }
     finally { if (alive(epoch, selection)) { state.loading = false; render(true); if (state.thread.active_request) showRemoteRequest(); } }
   }
@@ -1002,7 +991,7 @@
     if (state.busy || state.streaming) return;
     state.search = ''; $('history-search').value = '';
     $('thread-list').parentElement.scrollTop = 0;
-    voice?.stop(); cloudBrowser?.reset(); closeMobilePanels(); preserveDraft(); closeDialog(); runs?.detach(); files?.clearSelection(); state.routing = defaultRouting(state.mode); thinkHarder = false; state.selection++; state.loading = false; state.thread = blank(); $('input').value = ''; notice(); streamStatus();
+    voice?.stop(); cloudBrowser?.reset(); closeMobilePanels(); preserveDraft(); closeDialog(); runs?.detach(); files?.clearSelection(); state.routing = defaultRouting(); thinkHarder = false; state.selection++; state.loading = false; state.thread = blank(); $('input').value = ''; notice(); streamStatus();
     const epoch = state.epoch, selection = state.selection; let created = false; state.busy = true; render();
     try { await persist(); created = alive(epoch, selection); }
     catch (error) { if (alive(epoch, selection)) notice(failure(error), true); }
@@ -1062,7 +1051,6 @@
     if (state.modelError || !model || model.free_catalog !== true || model.free_eligible !== true || model.cost_kind !== 'free' || !model.privacy_notice) return 'Free model unavailable. Refresh the catalogue.';
     if (model.available !== true) return model.availability_label || 'Unavailable';
     if (!modelConnectionReady() || !providerReady('free')) return 'Free provider unavailable';
-    if (state.mode === 'work' && !supportsWork(model)) return 'Switch to Chat';
     return '';
   }
   function modelRunnable(model) {
@@ -1078,7 +1066,7 @@
     if (isFreeCatalogId(model.id)) {
       const status = freeModelProblem(model) || (uncertainAccess(model) ? 'Access unverified' :
         model.standard && standardPicks.includes(model.id) ? 'Suggested' : model.availability_label || 'Ready');
-      meta.textContent = ['Free', model.provider, status, supportsWork(model) ? 'Tools' : 'Chat only', model.standard ? 'Standard' : '', model.free_limit].filter(Boolean).join(' · ');
+      meta.textContent = ['Free', model.provider, status, supportsWork(model) ? 'Tools' : 'Text only', model.standard ? 'Standard' : '', model.free_limit].filter(Boolean).join(' · ');
       item.title = model.privacy_notice || status;
     } else if (!runnable) {
       const id = modelCategory(model.id);
@@ -1116,7 +1104,7 @@
     const retainedClose = options.close || (oldLocal?.service === service ? oldLocal?.close : null);
     if (oldLocal?.service === service) oldLocal.close = null;
     releaseLocal(); closeDialog(false); closeMobilePanels(); clearReplyPaint();
-    state.selection++; state.modeRevision++; state.mode = options.mode || state.mode; state.loading = false; thinkHarder = false;
+    state.selection++; state.modeRevision++; state.loading = false; thinkHarder = false;
     state.thread = { ...blank(), model: 'local/' + record.id };
     state.routing = { mode: 'local', model_id: 'local/' + record.id, allow_paid: false };
     localSelection = { model: record, service, phone: options.phone === true, close: retainedClose };
@@ -1129,14 +1117,14 @@
     try {
       localSession = window.PureStudioLocalChat.open({ container: localPanel, model: record, api, service,
         phone: options.phone === true, identity: state.identity, threadId,
-        workOptions: () => state.mode === 'work' ? {
-          blocked: files?.requiresWorker?.() ? 'Choose a worker in Work to use this file.' : '',
+        workOptions: () => ({
+          blocked: files?.requiresWorker?.() ? 'Choose a worker in Settings to use this file.' : '',
           files: files?.selected() || [], plugins: !!workspace?.enabledConnections?.().length,
           onHandoff: () => { if (current()) return cloudBrowser?.open(); },
           onSessionClosed: () => { if (current()) cloudBrowser?.reset(); },
           onArtifacts: () => { if (current()) void files?.load(); },
           complete: () => { if (current() && files?.selected().length) { files.clearSelection(); void files.load(); } }
-        } : null,
+        }),
         search: async (query, signal) => (await api('local_search', { query }, { signal })).sources,
         clock: (timeZone, signal) => api('local_clock', { time_zone: timeZone }, { signal }),
         renderMarkdown: markdown,
@@ -1181,14 +1169,13 @@
     try { saved = JSON.parse(localStorage.getItem(localPreferenceKey()) || 'null'); } catch { return; }
     const model = window.PureStudioLocalModels?.find(row => row.id === saved?.model);
     if (saved?.phone || window.PureStudioLocal?.isPhone?.()) return;
-    if (model) { selectLocalModel(model, { mode: saved.mode === 'work' ? 'work' : 'chat',
+    if (model) { selectLocalModel(model, {
       threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined }); return; }
     // A custom installed model can restore without an entry in the pinned download catalog.
     void window.PureStudioLocal?.installed?.().then(installed => {
       const found = installed.find(row => row.id === saved?.model);
       if (!found || localSelection || locked() || $('dialog').open) return;
       selectLocalModel(window.PureStudioLocal.asInstalledModel(found), {
-        mode: saved.mode === 'work' ? 'work' : 'chat',
         threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined
       });
     }).catch(() => {});
@@ -1212,7 +1199,7 @@
     const content = openDialog('Models', $('model-open')), modal = state.modal, epoch = state.epoch;
     $('dialog').classList.add('st-model-dialog');
     const label = node('label', 'st-search'), search = node('input'); search.type = 'search'; search.placeholder = 'Search models'; search.setAttribute('aria-label', 'Search models'); label.append(search);
-    const summary = node('div', 'st-model-summary'), count = node('span'), refresh = button('Refresh', 'st-text-button'); summary.style.flexWrap = 'wrap'; summary.append(count, ...modelActions(modelDialog), refresh);
+    const summary = node('div', 'st-model-summary'), count = node('span'), refresh = button('Refresh', 'st-text-button'); summary.style.flexWrap = 'wrap'; summary.append(count, refresh);
     const list = node('div', 'st-model-list'); content.append(label, summary, list);
     function results() {
       refresh.disabled = modelsLoading || locked(); refresh.textContent = modelsLoading ? 'Refreshing…' : 'Refresh';
@@ -1296,7 +1283,7 @@
         state.threads = state.threads.filter(t => t.id !== id); drafts.delete(id);
         if (state.thread.id === id) {
           if (localSelection) { await localSession.fresh(); saveLocalPreference(); }
-          else { state.selection++; state.thread = blank(); state.routing = defaultRouting(state.mode); $('input').value = ''; }
+          else { state.selection++; state.thread = blank(); state.routing = defaultRouting(); $('input').value = ''; }
         }
       } else {
         const result = operation === 'rename'
@@ -1452,11 +1439,10 @@
     if (workerSelected()){
       const id=state.routing.model_id;
       if(!enhanced()||!workerScope(id)||id!==state.thread.model||state.routing.allow_paid!==false||state.routing.budget_usd!==0)
-        return 'Choose an available worker scope in model settings.';
-      if(state.mode!=='work')return 'Switch to Work to use workers or choose a chat model.';
+        return 'Choose an available worker in Settings.';
       return files?.selected().length>1?'Use at most one attachment per worker task.':'';
     }
-    if (files?.requiresWorker?.()) return 'Choose a worker in Work to use this file, or remove it to send to this model.';
+    if (files?.requiresWorker?.()) return 'Choose a worker in Settings to use this file, or remove it to send to this model.';
     if (!enhanced()) return isFreeCatalogId(state.thread.model) ? 'Open Studio and choose an available model.' : '';
     const id = state.routing.model_id;
     if (isFreeCatalogId(id)) {
@@ -1498,7 +1484,7 @@
   }
   function freeContextNotice(recipient, work) {
     return node('p', 'st-dialog-description', recipient + ' can see your current message.' +
-      (work ? ' Work also shares public web results, calculations, time and task progress.' : ' This model supports Chat only.') +
+      (work ? ' Work also shares public web results, calculations, time and task progress.' : ' This selection supports text only, without tools.') +
       ' With context on, recent Free messages and final replies in this conversation can go to the provider, even across Free models. Other conversations, paid chats, saved memory, files and connected accounts stay private.');
   }
   async function chooseRouting(routing, context) {
@@ -1528,7 +1514,7 @@
       await persist({ model: routing.model_id || '' });
       if (!alive(epoch, selection)) return;
       state.routing = routing;
-      if (workerId(routing.model_id)) { state.mode='work';thinkHarder=false;voice?.stop(); }
+      if (workerId(routing.model_id)) { thinkHarder=false;voice?.stop(); }
       if (freeSelected()) { freeContext(routing.model_id, context); voice?.stop(); }
       state.modeRevision++;
       if (previousModel !== routing.model_id) selectionHaptic();
@@ -1549,11 +1535,18 @@
       m.id.startsWith('free/' + m.provider_id + '/') && !autoScope(m.id) &&
       (scope === 'all' || (m.standard === true) === (scope === 'standard')));
   }
+  // Work is always enabled. The server's isolated text path is required for
+  // Free providers that cannot receive tool definitions, including Auto pools
+  // without an available tool model. It never receives workspace connections.
+  function freeToolsAvailable(id) {
+    const scope = autoScope(id);
+    if (scope) return autoMembers(scope).some(model => modelRunnable(model) && supportsWork(model));
+    return supportsWork(state.models.find(model => model.id === id) || {});
+  }
   function autoProblem(members) {
     if (modelsLoading) return 'Checking free models…';
     if (state.modelError || !modelConnectionReady() || !providerReady('free')) return 'Free Auto unavailable. Refresh models.';
     if (members.some(modelRunnable)) return '';
-    if (state.mode === 'work' && members.some(m => m.available === true)) return 'Switch to Chat or choose a model with tools.';
     return 'No Auto models available. Refresh or choose another model.';
   }
   function freeAutoHosts(members) {
@@ -1578,7 +1571,7 @@
     actions.append(cancel, use);
     content.append(
       node('p', 'st-dialog-description', 'Auto picks from ' + pool + ' models per message. If a model is busy, another free provider may receive the same request.'),
-      freeAutoHosts(members), context.row, freeContextNotice('Each selected provider', true),
+      freeAutoHosts(members), context.row, freeContextNotice('Each selected provider', freeToolsAvailable(id)),
       node('p', 'st-form-help', 'Use non-sensitive text only. There is no paid fallback.'),
       actions
     );
@@ -1677,7 +1670,6 @@
 
   function workerDialog(){
     if(!enhanced()||localSelection||locked()||!window.PureStudioModules?.workerPicker)return;
-    closeModelPopover(false,true);
     const content=openDialog('Workers in Work',$('model-open'));
     const epoch=state.epoch,selection=state.selection,modal=state.modal;
     const active=()=>alive(epoch,selection)&&state.modal===modal&&content.isConnected&&!localSelection&&!locked();
@@ -1764,7 +1756,6 @@
           const routing={mode:paid?'fixed_paid':'fixed_free',model_id:model.id,allow_paid:paid,budget_usd:option.maximum_usd};
           await chooseRouting(routing,check?.input.checked);
           if(state.routing!==routing||localSelection)return;
-          state.mode='work';
           if(paid&&/^[a-f0-9]{64}$/.test(option.price_lock||''))priceGrant={key:priceKey(),price_lock:option.price_lock,budget_usd:option.maximum_usd};
           $('input').value=draft;drafts.set(currentDraftKey(),draft);render();$('input').focus();
         }));
@@ -1783,10 +1774,25 @@
     });
   }
 
-  function modelActions(back) {
-    return [...(enhanced()&&window.PureStudioModules?.infrastructure?[button('Infrastructure','st-text-button',()=>infrastructureDialog(back))]:[]),
-      button('Discover', 'st-text-button', () => discoveryDialog(back)),
-      button('GPU', 'st-text-button', () => computeDialog(back))];
+  function providerSettings() {
+    const content = openDialog('API keys', document.activeElement);
+    const list = node('div', 'st-options');
+    function renderProviders() {
+      list.replaceChildren();
+      const providers = new Map();
+      for (const model of state.models) {
+        if (model.provider_id && model.free_catalog && (model.key_required || model.key_saved)) providers.set(model.provider_id, model);
+      }
+      for (const model of providers.values()) {
+        const manage = button((model.key_saved ? 'Disconnect ' : 'Connect ') + model.provider, 'st-button', () => freeProviderDialog(model, providerSettings));
+        manage.disabled = locked() || modelsLoading;
+        list.append(manage);
+      }
+      if (!providers.size) list.append(node('p', 'st-muted', modelsLoading ? 'Checking providers…' : state.modelError || 'No providers require a key.'));
+    }
+    modelDialogRefresh = renderProviders;
+    renderProviders();
+    content.append(list, button('Back to settings', 'st-text-button', settingsDialog));
   }
 
   const discoveryTasks={
@@ -1796,15 +1802,33 @@
     'audio-classification':'Audio classification', 'feature-extraction':'Embeddings', 'image-classification':'Image classification'
   };
 
+  // Remember inputs for this account on this device. Never cache a quote,
+  // credentials or permission to start a paid worker.
+  function computeDefaults(section) {
+    const key = 'pure-studio-' + section + '-v1:' + state.identity;
+    return {
+      read() {
+        try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+      },
+      save(values) {
+        if (!state.identity) return;
+        try { localStorage.setItem(key, JSON.stringify(values)); } catch {}
+      }
+    };
+  }
+
   function discoveryDialog(back) {
     const content = openDialog('Discover models', $('model-open'));
     const label = node('label','st-field','Capability'), task = node('select');
     for (const [id,title] of Object.entries(discoveryTasks)) {
       const option = node('option',null,title); option.value = id; task.append(option);
     }
+    const defaults = computeDefaults('discovery'), saved = defaults.read();
+    if (typeof saved.task === 'string' && Object.hasOwn(discoveryTasks, saved.task)) task.value = saved.task;
     label.append(task);
     const results = node('div'); results.setAttribute('aria-live','polite');
     const search = button('Search Hugging Face','st-button',async () => {
+      defaults.save({ task: task.value });
       search.disabled = task.disabled = true;
       results.textContent = 'Checking public model metadata…';
       try {
@@ -1821,12 +1845,13 @@
       finally { search.disabled = task.disabled = false; }
     });
     content.append(node('p',null,'Only the selected capability is sent to Hugging Face. Results are unverified candidates. Check licensing and hardware requirements before use. Nothing is installed.'),
-      label,search,button('Back to models','st-text-button',back),results);
+      label,search,button(back === settingsDialog ? 'Back to settings' : 'Back to infrastructure','st-text-button',back),results);
   }
 
   function computeDialog(back) {
     const content = openDialog('RunPod GPU estimate', $('model-open'));
     const form = node('form'), output = node('div');
+    const defaults = computeDefaults('gpu'), saved = defaults.read();
     output.setAttribute('role', 'status');
     form.append(node('p', null, 'Check one Secure Cloud GPU and account billing. No resources will start. Storage and other fees are excluded from the estimate.'));
     for (const [name, title, value, max] of [
@@ -1835,15 +1860,17 @@
     ]) {
       const label = node('label','st-field',title), input = node('input');
       Object.assign(input, { name, type:'number', min:1, max, required:true, value });
+      if (Number.isInteger(saved[name]) && saved[name] >= 1 && saved[name] <= max) input.value = saved[name];
       label.append(input); form.append(label);
     }
     const submit = button('Check RunPod'); submit.type = 'submit';
-    form.append(submit, button('Back to models','st-text-button',back), output);
+    form.append(submit, button(back === settingsDialog ? 'Back to settings' : 'Back to infrastructure','st-text-button',back), output);
     content.append(form);
     form.onsubmit = async event => {
       event.preventDefault();
       if (submit.disabled || !form.reportValidity()) return;
       const params = new URLSearchParams(new FormData(form));
+      defaults.save(Object.fromEntries(['memory', 'minutes', 'cents'].map(key => [key, Number(params.get(key))])));
       submit.disabled = true;
       output.textContent = 'Checking availability…';
       try {
@@ -1895,7 +1922,7 @@
     }
     filter.append(category);
     const refresh = button('Refresh', 'st-text-button', () => { void loadModels(true); void refreshLocalModels(); });
-    const toolbar = node('div', 'st-model-toolbar'); toolbar.style.flexWrap = 'wrap'; toolbar.append(filter, ...modelActions(() => back()), refresh);
+    const toolbar = node('div', 'st-model-toolbar'); toolbar.style.flexWrap = 'wrap'; toolbar.append(filter, refresh);
     const kinds = node('div', 'st-free-kinds');
     kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', 'Free model type');
     for (const [value, label] of [['all','All free'],['standard','Standard'],['modified','Modified']]) {
@@ -1905,7 +1932,6 @@
     }
     const list = node('div', 'st-model-list'); content.append(label, toolbar, kinds, list);
     category.value = categoryId; search.value = query;
-    let keysOpen = false;
     const back = () => routingDialog(category.value, search.value, freeType);
     function results() {
       list.replaceChildren();
@@ -1915,8 +1941,9 @@
       for (const item of kinds.children) item.setAttribute('aria-pressed', String(item.dataset.kind === freeType));
       const matchesType = model => kinds.hidden || freeType === 'all' || (model.standard === true) === (freeType === 'standard');
       const choices = orderedModels().filter(model => matchesType(model) && (category.value === 'all' || category.value === modelCategory(model.id)) && [model.id, model.name, model.provider, model.free_limit, capabilities(model)].join(' ').toLowerCase().includes(term));
-      const showAuto = category.value === 'free' && state.models.some(m => m.auto_eligible === true && isFreeCatalogId(m.id)) &&
-        ('free ' + autoName(freeType).toLowerCase()).includes(term);
+      const showAuto = ['all', 'free'].includes(category.value) && state.models.some(m => m.auto_eligible === true && isFreeCatalogId(m.id)) &&
+        ('free ' + autoName(kinds.hidden ? 'all' : freeType).toLowerCase()).includes(term);
+      if (showAuto) list.append(freeAutoOption(kinds.hidden ? 'all' : freeType, back));
       let localCount = 0;
       if (['all', 'free', 'local'].includes(category.value) && window.PureStudioLocalModels?.length) {
         const visible = localRows.filter(model => matchesType(model) && [model.id, model.name, 'local mac'].join(' ').toLowerCase().includes(term));
@@ -1926,55 +1953,20 @@
             close: phone ? localSelection?.close : null }));
           option.dataset.localModel = model.id; option.disabled = busy;
           option.setAttribute('aria-pressed', String(localSelection?.model.id === model.id));
-          option.append(node('strong', '', model.name), node('small', '', 'Local · Chat and Work · Installed on your Mac'));
+          option.append(node('strong', '', model.name), node('small', '', 'Local · Installed on your Mac'));
           list.append(option);
         }
         if (category.value === 'local') {
-          const setup = button(phone ? 'Pair or manage Mac models' : 'Set up or download local models', 'st-text-button',
-            () => localDialog(window.PureStudioLocalModels, back));
-          setup.disabled = busy; list.append(setup);
-          const status = node('p', 'st-history-empty', localChecking ? 'Checking installed models…' : localError || (!localRows.length ? phone ? 'Pair your Mac to select an installed model.' : 'No local models found.' : ''));
+          const status = node('p', 'st-history-empty', localChecking ? 'Checking installed models…' : localError || (!localRows.length ? phone ? 'Pair your Mac in Settings → Local models.' : 'No installed models. Open Settings → Local models.' : ''));
           if (status.textContent) { status.setAttribute('role', 'status'); list.append(status); }
         }
       }
       if (category.value === 'free') {
-        if (showAuto) list.append(freeAutoOption(freeType, back));
-        // Local downloads are passive. A phone can use an explicitly shared Mac.
-        const models = window.PureStudioLocalModels?.filter(matchesType);
-        if (models?.length && window.PureStudioLocal && window.PureStudioOllama) {
-          const phone = window.PureStudioLocal.isPhone?.() === true;
-          const title = phone ? 'Mac models' : 'On this Mac';
-          const local = button(title + ' · ' + models.length + ' builds', 'st-button st-local-open', () => localDialog(models, back));
-          local.disabled = busy;
-          list.append(local);
-        }
-        const providers = new Map();
-        for (const model of choices) {
-          if (model.provider_id && model.free_catalog && (model.key_required || model.key_saved)) providers.set(model.provider_id, model);
-        }
         const summary = node('div', 'st-free-summary');
         const ready = choices.filter(modelRunnable).length;
         const count = node('span', null, modelsLoading ? 'Checking hosted models…' : ready + ' of ' + choices.length + ' hosted routes selectable');
         count.setAttribute('role', 'status');
         summary.append(count); list.append(summary);
-        if (providers.size) {
-          const links = node('div', 'st-free-providers');
-          if (providers.size > 2) {
-            const toggle = button('API keys', 'st-text-button', () => {
-              keysOpen = !keysOpen;
-              links.hidden = !keysOpen;
-              toggle.setAttribute('aria-expanded', String(keysOpen));
-            });
-            links.hidden = !keysOpen;
-            toggle.setAttribute('aria-expanded', String(keysOpen));
-            summary.append(toggle);
-          }
-          for (const model of providers.values()) {
-            const manage = button((model.key_saved ? 'Disconnect ' : 'Connect ') + model.provider, 'st-text-button', () => freeProviderDialog(model, back));
-            manage.disabled = busy || modelsLoading; links.append(manage);
-          }
-          list.append(links);
-        }
       }
       if (!choices.length && !showAuto && !localCount && category.value !== 'local') {
         const empty = node('p', 'st-history-empty', modelsLoading ? 'The model catalogue is loading.' : state.modelError ? 'Could not load the model catalogue.' : term ? 'No models match this search.' : 'No models in this category.');
@@ -2422,12 +2414,12 @@
         details.append(node('p', null, description));
         const adapter=window.PureStudioModules.adapterDraft?.(step)||window.PureStudioModules.modelDraft?.(step);
         if(adapter && enhanced() && window.PureStudioModules.infrastructure)
-          details.append(button(adapter.source==='huggingface'?'Review model in Infrastructure':'Review draft in Infrastructure','st-text-button',()=>infrastructureDialog(modelDialog,adapter)));
+          details.append(button(adapter.source==='huggingface'?'Review model in Infrastructure':'Review draft in Infrastructure','st-text-button',()=>infrastructureDialog(settingsDialog,adapter)));
         if(enhanced()&&window.PureStudioModules.infrastructure&&window.PureStudioModules.completedModelChange?.(step))
-          details.append(button('Open local model library','st-text-button',()=>infrastructureDialog(modelDialog,null,true)));
+          details.append(button('Open local model library','st-text-button',()=>infrastructureDialog(settingsDialog,null,true)));
         const workflowJob=window.PureStudioModules.workflowJob?.(step);
         if(workflowJob&&run.status==='completed'&&enhanced()&&window.PureStudioModules.infrastructure)
-          details.append(button('Save as workflow','st-text-button',()=>infrastructureDialog(modelDialog,null,false,null,workflowJob)));
+          details.append(button('Save as workflow','st-text-button',()=>infrastructureDialog(settingsDialog,null,false,null,workflowJob)));
         row.append(summary, details); steps.append(row);
         animateDisclosure(row, summary);
       }
@@ -2440,9 +2432,9 @@
   }
   async function restoreRun(threadId) {
     if (!enhanced() || !runs) return;
-    const epoch = state.epoch, selection = state.selection, modeRevision = state.modeRevision, runRevision = state.runRevision;
+    const epoch = state.epoch, selection = state.selection, runRevision = state.runRevision;
     const current = () => alive(epoch, selection) && state.runRevision === runRevision;
-    try { const result = await api('runs&thread_id=' + encodeURIComponent(threadId)); if (!current()) return; const list = result.runs || []; const run = list.find(item => !['completed', 'failed', 'cancelled'].includes(item.status)) || list[0]; if (run) { if (state.modeRevision === modeRevision && ['chat', 'work'].includes(run.mode) && state.mode !== run.mode) { state.mode = run.mode; state.routing = threadRouting(run.mode, state.thread.model); thinkHarder = false; } await runs.load(run.id); } else renderRun(); }
+    try { const result = await api('runs&thread_id=' + encodeURIComponent(threadId)); if (!current()) return; const list = result.runs || []; const run = list.find(item => !['completed', 'failed', 'cancelled'].includes(item.status)) || list[0]; if (run) await runs.load(run.id); else renderRun(); }
     catch (error) { if (current()) notice('Saved work activity could not be loaded. ' + failure(error), true); }
   }
   // A restored selection may predate conversation context. Keep the draft
@@ -2464,7 +2456,7 @@
     actions.append(single, use);
     if (scope) content.append(node('p', 'st-dialog-description', autoName(scope) + ' can switch providers within your Free selection.'), freeAutoHosts(autoMembers(scope)));
     else content.append(node('p', 'st-dialog-description', model.privacy_notice));
-    content.append(freeContextNotice(scope ? 'Each selected provider' : model.provider, scope || supportsWork(model)),
+    content.append(freeContextNotice(scope ? 'Each selected provider' : model.provider, freeToolsAvailable(id)),
       node('p', 'st-form-help', 'Either choice sends your message and applies to this selection in this conversation on this device. Reselect the model to change it.'),
       actions);
     modelDialogRefresh = () => { use.disabled = single.disabled = locked() || Boolean(routingProblem()); };
@@ -2482,7 +2474,7 @@
     const isolated = !workerRoute && freeSelected();
     const context = isolated ? freeContext(state.routing.model_id) : undefined;
     if (isolated && context === undefined) { confirmRestoredFree(retryText, options); return false; }
-    const epoch = state.epoch, selection = state.selection, mode = workerRoute?'work':state.mode, revision = ++state.runRevision, current = () => alive(epoch, selection) && state.runRevision === revision;
+    const epoch = state.epoch, selection = state.selection, mode = isolated && !freeToolsAvailable(state.routing.model_id) ? 'chat' : state.mode, revision = ++state.runRevision, current = () => alive(epoch, selection) && state.runRevision === revision;
     let workContext = null, pricedRoute=null;
     if(!workerRoute&&paidRouting()&&state.status?.capabilities?.hosted_review){
       const review=window.PureStudioModules?.hostedReview;
@@ -2638,8 +2630,8 @@
   async function send(retryText, options = {}) {
     if (localSelection) {
       if (!allowed() || !localSession || state.busy || state.loading || localBusy || files?.busy()) return false;
-      if (files?.requiresWorker?.()) { notice('Choose a worker in Work to use this file.', true); return false; }
-      if (files?.selected().length && (state.mode !== 'work' || localSession.snapshot().temporary)) {
+      if (files?.requiresWorker?.()) { notice('Choose a worker in Settings to use this file.', true); return false; }
+      if (files?.selected().length && localSession.snapshot().temporary) {
         notice('Use a saved local Work chat for attachments, or remove the files.', true); return false;
       }
       const session = localSession;
@@ -2650,7 +2642,7 @@
       return Boolean(answer);
     }
     if (files?.requiresWorker?.() && !workerSelected() && !workerId(options.compute?.model_id)) {
-      notice('Choose a worker in Work to use this file.', true); return false;
+      notice('Choose a worker in Settings to use this file.', true); return false;
     }
     const liveRun=steerable(), text=$('input').value.trim(), retry = unresolvedSteering(text);
     if((liveRun||retry)&&text&&typeof retryText!=='string'){
@@ -2872,7 +2864,7 @@
     window.PureStudioLocal?.stop?.();
     window.PureStudioLocalChat?.reset();
     if (runPaint) clearTimeout(runPaint); runPaint = null; spokenRuns.clear(); $('run').replaceChildren(); $('run').hidden = true;
-    state.epoch++; state.selection++; voice?.reset(); voiceState = { conversation: false, listening: false, speaking: false }; cloudBrowser?.reset(); runs?.reset(); files?.reset(); workspace?.reset(); state.routing = defaultRouting('chat'); state.mode = 'chat'; thinkHarder = false; state.projectId = null; state.streaming?.controller.abort(); state.streaming = null;
+    state.epoch++; state.selection++; voice?.reset(); voiceState = { conversation: false, listening: false, speaking: false }; cloudBrowser?.reset(); runs?.reset(); files?.reset(); workspace?.reset(); state.routing = defaultRouting(); thinkHarder = false; state.projectId = null; state.streaming?.controller.abort(); state.streaming = null;
     for (const controller of controllers) controller.abort(); controllers.clear(); drafts.clear(); steeringReceipts.clear(); freeContextFallback.clear(); closeDialog(false);
     state.identity = ''; state.thread = blank(); state.threads = []; state.models = []; state.status = null; state.modelError = ''; state.busy = false; state.preparing = null; state.loading = false; state.search = ''; historyLoaded = false; modelsUpdated = ''; modelsConfigured = null; modelsLoading = false; modelsRevision++;
     resetHistoryView(); closeMobilePanels(); summaryFingerprint = ''; $('summary-content').replaceChildren(); $('input').value = ''; $('history-search').value = ''; $('messages').replaceChildren(); $('thread-list').replaceChildren(); $('notice').textContent = ''; notice(); streamStatus(); $('app').hidden = true; $('login').hidden = false; render();
@@ -2962,15 +2954,6 @@
   $('workspace-open').onclick = settingsDialog;
   for (const item of document.querySelectorAll('[data-st-workspace]')) item.onclick = () => workspacePanel(item.dataset.stWorkspace, item);
   for (const item of document.querySelectorAll('[data-st-files]')) item.onclick = () => filesPanel(item);
-  for (const item of $('mode').querySelectorAll('button')) item.onclick = () => { if (!locked() && state.mode !== item.dataset.mode) {
-    if (localSelection && (files?.busy() || (item.dataset.mode === 'chat' && files?.selected().length))) {
-      notice('Send or remove the attached documents before changing modes.', true); return;
-    }
-    closeAddMenu(); state.modeRevision++; state.mode = item.dataset.mode; thinkHarder = false;
-    if (localSelection) { notice(); saveLocalPreference(); }
-    else state.routing = threadRouting(state.mode, state.routing.model_id);
-    controls(); } };
-
   $('search-toggle').onclick = () => toggleHistorySearch($('search-field').hidden);
   $('history-search').oninput = () => {
     archiveView = false; projectFilter = null;
@@ -2982,28 +2965,17 @@
   $('summary-open').onclick = () => setPanel('summary', !summaryVisible); $('summary-close').onclick = () => setPanel('summary', false);
   $('panel-backdrop').onclick = () => setPanel(historyVisible ? 'history' : 'summary', false);
   $('new').onclick = $('new-top').onclick = () => void newThread();
-  $('model-open').onclick = event => { if ($('model-open').getAttribute('aria-expanded') === 'true') closeModelPopover(); else openModelPopover(event.detail === 0); };
+  $('model-open').onclick = modelDialog;
   $('model-open').onpointerdown = event => { if (event.pointerType === 'touch' && document.activeElement === $('input')) event.preventDefault(); };
-  $('model-picker-open').onclick = modelDialog;
   if(window.PureStudioModules?.workerPicker){
-    workerOption=button('Use workers in Work','st-model-picker-open',workerDialog);
-    workerOption.setAttribute('aria-haspopup','dialog');
-    workerOption.hidden=true;
-    $('model-picker-open').after(workerOption);
     workerShortcut=button('Choose workers','st-text-button',()=>{
       if(!enhanced()||locked()||localSelection||state.status?.capabilities?.workers?.state!=='ready')return;
       if(state.status.capabilities.workers.free>0)workerDialog();
-      else infrastructureDialog(modelDialog);
+      else infrastructureDialog(settingsDialog);
     });
     workerShortcut.setAttribute('aria-haspopup','dialog');
     workerShortcut.hidden=true;
     $('connection-detail').after(workerShortcut);
-  }
-  if (window.PureStudioLocalModels?.length && window.PureStudioLocal && window.PureStudioOllama) {
-    const local = button(window.PureStudioLocal.isPhone() ? 'Mac models' : 'On this Mac', 'st-model-picker-open',
-      () => localDialog(window.PureStudioLocalModels, () => routingDialog('local')));
-    local.setAttribute('aria-haspopup', 'dialog');
-    $('model-picker-open').after(local);
   }
   $('reasoning-slider').oninput = () => {
     if (locked() || !thinkHarder) { renderModelControls(); return; }
@@ -3012,9 +2984,6 @@
   };
   $('reasoning-slider').onchange = $('reasoning-slider').oninput;
   $('reasoning-slider').onkeydown = event => { if (event.key === 'Enter') event.preventDefault(); };
-  $('model-popover').addEventListener('focusout', event => { if (event.relatedTarget && !$('model-popover').contains(event.relatedTarget) && event.relatedTarget !== $('model-open')) closeModelPopover(); });
-  document.addEventListener('pointerdown', event => { if (!$('model-popover').contains(event.target) && !$('model-open').contains(event.target)) closeModelPopover(); });
-  document.addEventListener('click', event => { if (!$('model-popover').contains(event.target) && !$('model-open').contains(event.target)) closeModelPopover(); });
   $('connect-retry').onclick = () => void Promise.allSettled([loadStatus(), loadModels(), loadThreads()]);
   $('dialog-close').onclick = () => closeDialog(); $('dialog').addEventListener('cancel', event => { event.preventDefault(); closeDialog(); });
   let backdropPress = false;
@@ -3060,11 +3029,9 @@
   $('add-open').onclick = event => { if ($('add-open').getAttribute('aria-expanded') === 'true') closeAddMenu(); else openAddMenu(event.detail === 0); };
   $('add-open').addEventListener('keydown', event => { if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); if ($('add-open').getAttribute('aria-expanded') !== 'true') openAddMenu(true); if (event.key === 'ArrowUp') [...$('add-menu').querySelectorAll('button:not([hidden]):not(:disabled)')].at(-1)?.focus(); } });
   $('add-menu').addEventListener('keydown', event => { const items = [...$('add-menu').querySelectorAll('button:not([hidden]):not(:disabled)')]; if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) { event.preventDefault(); const current = items.indexOf(document.activeElement), index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items[index]?.focus(); } else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeAddMenu(true); } else if (event.key === 'Tab') { event.preventDefault(); closeAddMenu(); (event.shiftKey ? $('add-open') : $('input')).focus(); } });
-  $('mode').addEventListener('keydown', event => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) || locked()) return; const items = [...$('mode').querySelectorAll('button:not(:disabled)')], current = items.indexOf(document.activeElement); if (current < 0) return; event.preventDefault(); const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (current + (event.key === 'ArrowRight' ? 1 : -1) + items.length) % items.length; items[index]?.click(); items[index]?.focus(); });
   document.addEventListener('pointerdown', event => { if (!event.target.closest('.st-add-container')) closeAddMenu(); });
   document.addEventListener('keydown', event => {
     if (!allowed() || $('dialog').open) return;
-    if (event.key === 'Escape' && $('model-open').getAttribute('aria-expanded') === 'true') { event.preventDefault(); closeModelPopover(true); return; }
     if (event.key === 'Escape' && !$('add-menu').hidden) { event.preventDefault(); closeAddMenu(true); return; }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setPanel('history', true, false); toggleHistorySearch(true); return; }
     if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'o') { event.preventDefault(); void newThread(); return; }
@@ -3074,8 +3041,8 @@
     if (event.key === 'Escape') { event.preventDefault(); setPanel(panel, false); }
     if (event.key === 'Tab') { const items = [...$(panel).querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href],summary')].filter(item => !item.closest('[hidden]') && item.getClientRects().length), first = items[0], last = items.at(-1); if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); } }
   });
-  panelMedia?.addEventListener('change', () => { historyPreview = false; pointerInSidebar = false; historyVisible = panelMobile() ? false : panelPrefs.history === true; summaryVisible = !panelMobile() && panelPrefs.summary === true; applyPanels(); });
-  window.addEventListener('storage', event => { if (event.key !== panelKey || panelMobile()) return; try { const parsed = JSON.parse(event.newValue || '{}'); panelPrefs = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? { history: parsed.history === true, summary: parsed.summary === true } : {}; historyVisible = panelPrefs.history === true; summaryVisible = panelPrefs.summary === true; applyPanels(); } catch {} });
+  panelMedia?.addEventListener('change', () => { historyPreview = false; pointerInSidebar = false; historyVisible = panelMobile() ? false : panelPrefs.history !== false; summaryVisible = !panelMobile() && panelPrefs.summary === true; applyPanels(); });
+  window.addEventListener('storage', event => { if (event.key !== panelKey || panelMobile()) return; try { const parsed = JSON.parse(event.newValue || '{}'); panelPrefs = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? { history: parsed.history !== false, summary: parsed.summary === true } : {}; historyVisible = panelPrefs.history !== false; summaryVisible = panelPrefs.summary === true; applyPanels(); } catch {} });
   installStudioNavigation();
   applyPanels();
 

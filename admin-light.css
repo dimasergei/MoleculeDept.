@@ -1,0 +1,246 @@
+/* Admin surfaces share the light storefront palette. Explicit web dark preferences
+   continue to use the existing theme. Studio has its own isolated stylesheet. */
+:root {
+  --pure-admin-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --pure-admin-shadow: 0 1px 2px #2428680d, 0 5px 14px #282d7007;
+}
+html:root[data-admin-theme="light"] {
+  --ap-bg: #f5f6fc;
+  --ap-panel: #fcfcff;
+  --ap-panel-muted: #f0f1fa;
+  --ap-text: #16171b;
+  --ap-muted: #555968;
+  --ap-border: #e3e5f1;
+  --ap-sidebar: #f0f1fa;
+  --ap-sidebar-text: var(--ap-text);
+  --ap-hover: #ebedfa;
+  --ap-selected: #e1e2ff;
+  --ap-focus: #332bd1;
+  --ap-success: #08712b;
+}
+html:root[data-admin-theme="light"] .home-body {
+  --home-teal: #3626fc;
+  --home-teal-soft: #e1e2ff;
+  --home-chart-previous: #9397ac;
+}
+html[data-admin-theme] body { -webkit-font-smoothing: antialiased; }
+html[data-admin-theme="light"] body .admin-page {
+  background-image: radial-gradient(ellipse at 30% 0, #fff9, transparent 65%) !important;
+}
+
+/* A single workspace title, five role-authorized links and a Settings disclosure. */
+html .ap-workspace-sidebar :is(.ap-sidebar-eyebrow,.ap-sidebar-footer),
+html body .ap-workspace-sidebar .admin-brand img.ap-brand-symbol { display: none !important; }
+html body .ap-workspace-sidebar .ap-sidebar-brand {
+  border: 0 !important;
+  margin: 0 0 34px !important;
+  padding: 0 14px !important;
+}
+html body .ap-workspace-sidebar .ap-primary-nav { gap: 3px !important; }
+html[data-admin-theme] :is(#home-app,#orders-view,#iv-app,#mk-app) .ap-primary-nav .admin-nav-link {
+  font-size: 16px !important;
+  font-weight: 450 !important;
+  letter-spacing: -.02em !important;
+  border-radius: 14px !important;
+  min-height: 46px !important;
+  padding: 10px 16px !important;
+  gap: 14px !important;
+}
+html[data-admin-theme] .ap-workspace .ap-primary-nav .admin-nav-link[hidden] { display: none !important; }
+html[data-admin-theme="light"] body .ap-workspace .ap-primary-nav .admin-nav-link:is(.is-active,[aria-current="page"]) {
+  color: #2015cd !important;
+  background-color: #e1e2ff !important;
+  background-image: linear-gradient(115deg,#e9e9ff,#deddff) !important;
+}
+html[data-admin-theme] body .ap-workspace :is(.admin-brand-copy,.ap-workspace-context) {
+  display: inline-flex;
+  flex-flow: row nowrap;
+  align-items: baseline;
+  gap: .18em;
+  font-size: 28px;
+}
+html[data-admin-theme] body :is(#home-app,#orders-view,#iv-app,#mk-app) :is(.admin-brand-name,.ap-top-wordmark,.admin-brand-label,.ap-top-admin-label) {
+  display: inline-block;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--ap-text) !important;
+  font-size: inherit !important;
+  font-weight: 700 !important;
+  line-height: 1.1 !important;
+  letter-spacing: -.05em !important;
+  text-transform: none !important;
+}
+html[data-admin-theme] body :is(#home-app,#orders-view,#iv-app,#mk-app) :is(.admin-brand-label,.ap-top-admin-label) {
+  font-weight: 400 !important;
+  text-transform: lowercase !important;
+}
+.ap-workspace :is(.admin-brand-label,.ap-top-admin-label)::first-letter { text-transform: uppercase; }
+html body .ap-workspace-sidebar .ap-account {
+  margin: auto 0 0;
+  padding-top: 20px;
+  background: transparent;
+  border: 0;
+}
+.ap-account .ap-account-identity { padding: 11px 16px; }
+.ap-settings-label { display: inline-flex; gap: 14px; align-items: center; font-size: 16px; font-weight: 450; letter-spacing: -.02em; }
+.ap-settings-label svg { width: 20px; height: 20px; }
+.ap-account:not([open]) .ap-account-identity :is(.ap-account-name,.ap-account-role),
+.ap-account:not([open]) .ap-account-identity::after,
+.ap-account[open] .ap-settings-label { display: none; }
+.ap-account-actions .ap-appearance { padding: 8px 0 0; margin: 0; }
+html body .ap-account .ap-sidebar-tools { padding-inline: 0 !important; margin-bottom: 0 !important; }
+
+@media (min-width: 841px) {
+  html[data-admin-theme] body .ap-workspace .ap-workspace-topbar { display: none; }
+  html[data-admin-theme] :is(#home-app,#orders-view,#iv-app,#mk-app).ap-workspace .ap-workspace-body {
+    padding: 30px clamp(22px, 2.7vw, 46px) 56px !important;
+  }
+}
+@media (max-width: 840px) {
+  html[data-admin-theme] body .ap-workspace :is(.admin-brand-copy,.ap-workspace-context) { font-size: 26px; }
+  html[data-admin-theme] body :is(#home-app,#orders-view,#iv-app,#mk-app) .ap-workspace-topbar {
+    border: 0;
+    margin-bottom: 18px !important;
+    min-height: 60px;
+  }
+  html body .ap-workspace-sidebar .ap-sidebar-brand { margin-bottom: 20px !important; }
+}
+
+/* Preserve the working report filters, export and ledger under the overview. */
+html[data-admin-theme] body :is(#home-app,#orders-view,#iv-app,#mk-app) .ap-page-intro h1 {
+  font-weight: 700 !important;
+  letter-spacing: -.045em !important;
+  text-transform: none !important;
+}
+html[data-admin-theme] body #home-app .home-title {
+  position: relative;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 10px !important;
+  margin: 0 0 30px !important;
+}
+html body #home-app .home-title h1 { margin: 0 auto 0 0 !important; }
+#home-app .home-period-field { flex: 0 1 auto; border-radius: 99px; padding: 0 12px; box-shadow: var(--pure-admin-shadow); }
+#home-app .home-period-field svg { display: none; }
+html body #home-app .home-period-field select {
+  padding: 8px 5px;
+  width: auto;
+  font-size: 14px;
+  min-height: 40px;
+  appearance: auto;
+  background-image: none !important;
+}
+.home-report-options { position: relative; }
+.home-report-options > summary {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  min-height: 42px;
+  border: 1px solid var(--ap-border);
+  box-shadow: var(--pure-admin-shadow);
+  border-radius: 50%;
+  background: var(--ap-panel);
+  list-style: none;
+  cursor: pointer;
+}
+.home-report-options > summary::-webkit-details-marker { display: none; }
+.home-options-sheet {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 12;
+  display: grid;
+  width: min(318px,calc(100vw - 32px));
+  padding: 18px;
+  gap: 12px;
+  border: 1px solid var(--ap-border);
+  border-radius: 20px;
+  background: var(--ap-panel);
+  box-shadow: var(--ap-shadow);
+}
+body #home-app .home-options-sheet :is(.home-filters,.home-report-meta) { margin: 0; flex-wrap: wrap; }
+.home-options-sheet .home-compare-field { justify-content: space-between; width: 100%; }
+.home-options-sheet .home-compare-field select { min-width: 0; }
+.home-options-sheet .home-timezone { display: block; }
+.home-options-sheet .home-title-actions button { flex: 1; }
+.home-options-sheet .home-report-meta p { font-size: 12px !important; }
+.home-custom-dates { margin-bottom: 18px; }
+html[data-admin-theme="light"] body :is(#home-app,#iv-app,#mk-app,#orders-view) :is(.home-card,.home-metric,.iv-panel,.iv-stats article,.ap-metric,.mk-panel,.uc-order-row,.ap-disclosure) {
+  border-color: #e8e9f4 !important;
+  box-shadow: var(--pure-admin-shadow) !important;
+  border-radius: 16px !important;
+}
+html[data-admin-theme="light"] #home-app :is(.home-card,.home-metric) {
+  background-color: #fcfcff;
+  background-image: linear-gradient(115deg,#ffffffcf,#f9faffcf);
+}
+#home-app .home-metrics-grid { gap: clamp(10px,1.3vw,20px); }
+.home-metric-label { font-size: 15px; font-weight: 450; letter-spacing: -.02em; margin: 0 0 8px; }
+.home-metric-label abbr { border: 0; }
+.home-metric-value { font-weight: 650; letter-spacing: -.045em; font-variant-numeric: normal; font-size: clamp(22px, 2.1vw, 34px); }
+.home-metric-bottom { margin-top: 7px; }
+.home-change-badge { font-size: 14px; background: transparent !important; padding: 0; }
+html[data-admin-theme] body #home-app .home-card h2 { font-size: 18px; font-weight: 650; letter-spacing: -.032em; line-height: 1.3; }
+.home-primary-grid { grid-template-columns: minmax(0,1.6fr) minmax(285px,1fr); }
+.home-chart-grid { stroke-dasharray: none; }
+.home-chart-line { stroke-width: 1.9; }
+.home-chart-point { stroke-width: 0; }
+.home-chart-axis { font-size: 13px; }
+.home-chart-data > summary { font-size: 13px; }
+.home-chart-legend { font-size: 12px; }
+.home-chart-headline { margin-top: 8px; }
+.home-trend-card .home-card-header { margin-bottom: 12px; flex-wrap: wrap; }
+.home-leaders { display: flex; flex-direction: column; }
+#home-leaders { display: grid; flex: 1; align-content: stretch; }
+.home-leader { display: flex; align-items: center; gap: 14px; padding: 14px 0; }
+.home-leader + .home-leader { border-top: 1px solid var(--ap-border); }
+.home-leader > strong { margin-left: auto; font-size: 17px; letter-spacing: -.025em; }
+.home-leader .home-product-copy strong { font-size: 16px; letter-spacing: -.025em; }
+.home-leader .home-product-copy small { font-size: 14px; }
+.home-product-image { object-fit: contain; flex: none; }
+.home-leaders > a { align-self: flex-start; margin-top: 18px; font-size: 13px; }
+.home-secondary-grid .home-audience-card { grid-column: 1/-1; }
+.home-secondary-grid .home-audience { grid-template-columns: repeat(4,minmax(0,1fr)); }
+@media (max-width: 1050px) {
+  .home-primary-grid { grid-template-columns: minmax(0,1fr); }
+  #home-app .home-metrics-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 680px) {
+  .home-secondary-grid .home-audience { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  html body #home-app .home-title { gap: 6px !important; margin-bottom: 18px !important; }
+  #home-app .home-period-field { padding: 0 6px; }
+  html body #home-app .home-period-field select { font-size: 13px; }
+  #home-app .home-title-actions #home-refresh span { display: inline; }
+  .home-chart-axis { font-size: 11px; }
+  .home-chart-legend { font-size: 10px; }
+  .home-chart, .home-chart svg { min-height: 0; }
+  #home-app .home-metric-value { font-size: clamp(18px,5.5vw,27px); }
+  .home-metric-label { font-size: 13px; }
+}
+@media (max-width: 385px) {
+  html[data-admin-theme] body #home-app .home-title h1 { font-size: 22px !important; }
+  #home-app .home-period-field { min-width: 0; }
+  html body #home-app .home-period-field select { max-width: 106px; font-size: 12px; }
+}
+
+/* Standalone operations and payment screens. */
+html body.ops-page { background: #f5f6fc !important; color: #16171b !important; }
+html body.ops-page, html body.ops-page :is(h1,h2,h3,a,p,label,input,select,button,textarea,table,summary) {
+  font-family: var(--pure-admin-font) !important;
+}
+html body.ops-page :is(.ops-card,.ops-table-wrap,.ops-panel,dialog,.ap-request-card,.metric,.note) {
+  background: #fcfcff !important;
+  border: 1px solid #e3e5f1 !important;
+  border-radius: 16px !important;
+  box-shadow: var(--pure-admin-shadow) !important;
+}
+html body.ops-page button {
+  border-radius: 24px !important;
+  letter-spacing: -.01em !important;
+  text-transform: none !important;
+  font-weight: 550 !important;
+}
+html body.ops-page :is(input,textarea,select) { border-radius: 12px; border-color: #d9dbe6; }

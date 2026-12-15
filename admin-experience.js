@@ -260,7 +260,7 @@
       panel.hidden=!auth?.authenticated;
       name.textContent=auth?.username||'';
       role.textContent=auth?.role||'';
-      identity.setAttribute('aria-label',auth?.authenticated?auth.username+' '+auth.role+' account options':'Account options');
+      identity.setAttribute('aria-label',auth?.authenticated?(isStudio?'':'Settings, ')+auth.username+' '+auth.role+' account options':'Account options');
       manage.hidden=!auth?.canManageTeam;
       // Home is an owner workspace. Re-evaluate injected and existing links
       // after every sign-in, sign-out, and effective-role/account transition.
@@ -357,7 +357,7 @@
     section.append(group);
     const utilities=sidebar.querySelector('.ap-sidebar-tools');
     if(utilities)utilities.before(section);else sidebar.append(section);
-    function render(){const theme=window.PureAdminTheme?.get()||document.documentElement.dataset.adminTheme||'dark';for(const control of group.children)control.setAttribute('aria-pressed',String(control.dataset.adminThemeOption===theme));}
+    function render(){const theme=window.PureAdminTheme?.get()||document.documentElement.dataset.adminTheme||'light';for(const control of group.children)control.setAttribute('aria-pressed',String(control.dataset.adminThemeOption===theme));}
     window.addEventListener('pure-admin-theme-change',render);render();
   }
 
@@ -375,6 +375,13 @@
       home.hidden=true;
       if(isHome)home.setAttribute('aria-current','page');
       workspaceNav.prepend(home);
+    }
+    if(!isStudio && workspaceNav){
+      const inventory=workspaceNav.querySelector('[data-admin-workspace="inventory"]');
+      const marketing=workspaceNav.querySelector('[data-admin-workspace="marketing"]');
+      if(inventory && marketing)marketing.before(inventory);
+      const name=sidebar.querySelector('.admin-brand-name');
+      if(name){name.classList.remove('pure-wordmark');name.textContent='Pure';}
     }
     const prebuilt=isInventory||isStudio;
     const body=prebuilt?root.querySelector('.ap-workspace-body'):el('div','ap-workspace-body');
@@ -425,7 +432,7 @@
     }
     const top=el('div','ap-workspace-topbar');
     const context=el('div','ap-workspace-context');
-    const logo=el('span','ap-top-wordmark pure-wordmark','PURE');
+    const logo=isStudio?el('span','ap-top-wordmark pure-wordmark','PURE'):el('span','ap-top-wordmark','Pure');
     context.append(logo,el('span','ap-top-admin-label','Admin'));
     const site=el('a','ap-workspace-store-link','Storefront');
     site.href='/';
@@ -442,6 +449,14 @@
     if(isStudio){const slot=root.querySelector('#st-admin-toggle-slot');if(slot){slot.append(toggle);top.hidden=true;}}
     accountPanel(sidebar,root,navigation);
     appearanceControls(sidebar);
+    if(!isStudio){
+      // Keep authenticated workspace actions and their original event handlers together.
+      const identity=sidebar.querySelector('.ap-account-identity');
+      const settings=el('span','ap-settings-label','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l.6 2.8 1.8 1.1 2.8-.9 2 3.5-2.1 2v3l2.1 2-2 3.5-2.8-.9-1.8 1.1L14 22h-4l-.6-2.8-1.8-1.1-2.8.9-2-3.5 2.1-2v-3l-2.1-2 2-3.5 2.8.9 1.8-1.1z"/><circle cx="12" cy="12" r="3.3"/></svg>Settings');
+      identity.prepend(settings);
+      const actions=sidebar.querySelector('.ap-account-actions');
+      actions.append(...sidebar.querySelectorAll('.ap-appearance,.ap-sidebar-tools'));
+    }
     teamViewBanner(body,top);
     const pageHead=body.querySelector(isHome?'.home-title':isOrders?'.admin-section-heading':isMarketing?'.mk-title':isStudio?'.st-title':'.iv-title');
     if(pageHead){

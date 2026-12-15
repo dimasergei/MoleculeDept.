@@ -59,7 +59,10 @@ test('owner deep link, one-time setup, verified download, private query routing 
       if(url.pathname==='/api/pull'){assert.equal(body.model,model);downloaded=true;return Response.json({status:'success'});}
       if(url.pathname==='/api/chat'){
         assert.equal(body.model,model);
-        const content=body.format ? JSON.stringify({query:'Toronto forecast'}) : 'Sunshine [1]';
+        const decision = searches.length
+          ? {action:'finish', arguments:'{}'}
+          : {action:'web_search', arguments:JSON.stringify({query:'Toronto forecast'})};
+        const content=body.format ? JSON.stringify(decision) : 'Sunshine [1]';
         return Response.json({model,done:true,message:{role:'assistant',content}});
       }
       assert.fail('unexpected local action');
@@ -103,8 +106,13 @@ test('owner deep link, one-time setup, verified download, private query routing 
   assert.equal(d.querySelector('#st-messages .st-local-sources a').href,'https://weather.gc.ca/');
   assert.equal(d.querySelector('#st-messages .st-local-source-details').open,false);
   assert.equal(local(),null);
-  d.getElementById('st-model-open').click();
-  d.getElementById('st-model-picker-open').click();await settle();
+  d.getElementById('st-workspace-open').click();
+  btn('Local models').click(); await settle();
+  assert.equal(d.getElementById('st-dialog-title').textContent,'On this Mac');
+  d.getElementById('st-dialog-close').click();
+  d.getElementById('st-model-open').click(); await settle();
+  assert.equal(d.getElementById('st-dialog-title').textContent,'Models');
+  assert.equal(d.querySelector('.st-local-open'),null);
   d.querySelector('[data-local-model="'+model+'"]').click();await settle();
   assert.equal(d.getElementById('st-dialog').open,false);
   assert.ok(d.getElementById('st-input'));

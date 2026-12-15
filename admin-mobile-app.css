@@ -1,27 +1,27 @@
 /* Only the installed app sets this attribute. Desktop layouts are unchanged. */
 html:root[data-pure-native="ios"]{
-  color-scheme:dark!important;background:#000!important;color:#f7f7f7!important;
-  --ap-bg:#000!important;--ap-panel:#171717!important;--ap-panel-muted:#222!important;
-  --ap-text:#f7f7f7!important;--ap-muted:#aaa!important;--ap-border:#353535!important;
-  --ap-input:#191919!important;--ap-accent:#f7f7f7!important;--ap-accent-text:#111!important;
-  --ap-sidebar:#000!important;--ap-sidebar-text:#eee!important;--ap-hover:#292929!important;
-  --ap-selected:#333!important;--ap-focus:#8196b5!important;--ap-shadow:0 16px 54px #0006!important;
-  --ap-success:#a3d8b8!important;--ap-success-bg:#20362b!important;
-  --ap-warning:#e8cc94!important;--ap-warning-bg:#3c3221!important;
-  --ap-danger:#f0a5a5!important;--ap-danger-bg:#3d2528!important;
+  color-scheme:light!important;background:#f5f6fc!important;color:#16171b!important;
+  --ap-bg:#f5f6fc!important;--ap-panel:#fcfcff!important;--ap-panel-muted:#f0f1fa!important;
+  --ap-text:#16171b!important;--ap-muted:#555968!important;--ap-border:#e3e5f1!important;
+  --ap-input:#fff!important;--ap-accent:#16171b!important;--ap-accent-text:#fff!important;
+  --ap-sidebar:#f0f1fa!important;--ap-sidebar-text:#16171b!important;--ap-hover:#ebedfa!important;
+  --ap-selected:#e1e2ff!important;--ap-focus:#332bd1!important;--ap-shadow:0 5px 14px #282d7007!important;
+  --ap-success:#08712b!important;--ap-success-bg:#e6f7eb!important;
+  --ap-warning:#7c4b0c!important;--ap-warning-bg:#fff3de!important;
+  --ap-danger:#a32230!important;--ap-danger-bg:#ffecef!important;
   -webkit-text-size-adjust:100%;text-size-adjust:100%;
 }
-html[data-pure-native="ios"] body{background:#000!important;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif!important;-webkit-font-smoothing:antialiased}
-html[data-pure-native="ios"] body :is(.admin-page,.shell){background:#000!important;color:var(--ap-text)!important}
-html[data-pure-native="ios"] body :is(#orders-view,#iv-app,#mk-app).ap-workspace{background:#000!important}
+html:root[data-pure-native="ios"] body{background:#f5f6fc!important;color:#16171b!important;color-scheme:light!important;font-family:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif!important;-webkit-font-smoothing:antialiased}
+html[data-pure-native="ios"] body :is(.admin-page,.shell){background:#f5f6fc!important;color:var(--ap-text)!important}
+html[data-pure-native="ios"] body :is(#orders-view,#iv-app,#mk-app).ap-workspace{background:#f5f6fc!important}
 html[data-pure-native="ios"] body[data-mobile-page="home"] .pm-section[data-admin-workspace="studio"]{display:none!important}
 html[data-pure-native="ios"] body :is(#orders-view,#iv-app,#mk-app,#st-app).ap-workspace :is(.ap-workspace-sidebar,.ap-mobile-menu-toggle,.ap-nav-backdrop,.ap-sidebar-backdrop,[data-ap-menu-toggle],.ap-sidebar-toggle){display:none!important}
 html[data-pure-native="ios"] body :is(#orders-view,#iv-app,#mk-app,#st-app).ap-workspace{grid-template-columns:minmax(0,1fr)!important}
 html[data-pure-native="ios"] body :is(#orders-view,#iv-app,#mk-app,#st-app).ap-workspace .ap-workspace-body{width:100%!important;margin-left:0!important}
 html[data-pure-native="ios"] body:not(.st-body) .admin-page{padding-top:10px!important}
-html[data-pure-native="ios"] input,html[data-pure-native="ios"] textarea,html[data-pure-native="ios"] select{font-size:16px!important;color-scheme:dark}
-html[data-pure-native="ios"] input:-webkit-autofill,html[data-pure-native="ios"] textarea:-webkit-autofill{caret-color:#f7f7f7;-webkit-text-fill-color:#f7f7f7;-webkit-box-shadow:0 0 0 1000px #191919 inset}
+html[data-pure-native="ios"] input,html[data-pure-native="ios"] textarea,html[data-pure-native="ios"] select{font-size:16px!important;color-scheme:light}
+html[data-pure-native="ios"] input:-webkit-autofill,html[data-pure-native="ios"] textarea:-webkit-autofill{caret-color:var(--ap-text);-webkit-text-fill-color:var(--ap-text);-webkit-box-shadow:0 0 0 1000px var(--ap-input) inset}
 html[data-pure-native="ios"] :is(button,a,input,select,textarea){-webkit-tap-highlight-color:transparent}
-html[data-pure-native="ios"] dialog::backdrop{background:#0009}
-html[data-pure-native="ios"][data-admin-theme] body :is(.admin-brand,.admin-login-brand) img.ap-brand-symbol{filter:none!important}
+html[data-pure-native="ios"] dialog::backdrop{background:#22254e2e}
+html[data-pure-native="ios"][data-admin-theme] body :is(.admin-brand,.admin-login-brand) img.ap-brand-symbol{filter:brightness(0)!important}
 html[data-pure-native="ios"] .st-composer-dock{padding-bottom:10px!important}

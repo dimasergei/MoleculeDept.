@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <script src="/admin-theme.js?v=20261208-home"></script>
+  <script src="/admin-theme.js?v=20261215-light"></script>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/admin-workspace-shell.css?v=20261208-home">
   <link rel="stylesheet" href="/admin-theme.css?v=20261213-system">
   <link rel="stylesheet" href="/admin-home.css?v=20261208-home">
+  <link rel="stylesheet" href="/admin-light.css?v=20261215">
 </head>
 <body class="mk-body home-body">
 <main class="admin-page">
@@ -52,18 +53,22 @@
       </div>
 
       <header class="home-title">
-        <div><h1>Home</h1><p>Your store at a glance.</p></div>
-        <div class="home-title-actions"><button class="home-button" id="home-refresh" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 7a6.5 6.5 0 1 0 .3 5M16 3v4h-4"/></svg><span>Refresh</span></button><button class="home-button" id="home-export" type="button" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 12v4h12v-4"/></svg><span>Export report</span></button></div>
+        <h1>Dashboard</h1>
+        <label class="home-filter-field home-period-field"><span class="home-sr-only">Date range</span><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M6 3v4m8-4v4M3 9h14"/></svg><select id="home-range" form="home-filters" name="range" aria-label="Date range"><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="7d">Last 7 days</option><option value="30d" selected>Last 30 Days</option><option value="90d">Last 90 days</option><option value="month">This month</option><option value="year">This year</option><option value="custom">Custom dates</option></select></label>
+        <details class="home-report-options">
+          <summary aria-label="Report options" title="Report options"><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg></summary>
+          <div class="home-options-sheet">
+            <div class="home-title-actions"><button class="home-button" id="home-refresh" type="button"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 7a6.5 6.5 0 1 0 .3 5M16 3v4h-4"/></svg><span>Refresh</span></button><button class="home-button" id="home-export" type="button" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 12v4h12v-4"/></svg><span>Export report</span></button></div>
+            <form id="home-filters" class="home-filters" aria-label="Analytics filters">
+              <label class="home-filter-field home-compare-field"><span>Compare to</span><select id="home-compare" aria-label="Comparison period"><option value="previous">Previous period</option><option value="none">No comparison</option></select></label>
+              <label class="home-filter-field home-currency-field"><span class="home-sr-only">Currency</span><select id="home-currency" name="currency" aria-label="Report currency"><option value="USD">USD</option><option value="CAD">CAD</option></select></label>
+              <span class="home-timezone">Toronto time</span>
+            </form>
+            <div class="home-report-meta"><p id="home-period-label">Last 30 days</p><p id="home-updated" aria-live="off"></p></div>
+          </div>
+        </details>
       </header>
-
-      <form id="home-filters" class="home-filters" aria-label="Analytics filters">
-        <label class="home-filter-field home-period-field"><span class="home-sr-only">Date range</span><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="12.5" rx="2"/><path d="M6 3v4m8-4v4M3 9h14"/></svg><select id="home-range" name="range" aria-label="Date range"><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="7d">Last 7 days</option><option value="30d" selected>Last 30 days</option><option value="90d">Last 90 days</option><option value="month">This month</option><option value="year">This year</option><option value="custom">Custom dates</option></select></label>
-        <label class="home-filter-field home-compare-field"><span>Compare to</span><select id="home-compare" aria-label="Comparison period"><option value="previous">Previous period</option><option value="none">No comparison</option></select></label>
-        <label class="home-filter-field home-currency-field"><span class="home-sr-only">Currency</span><select id="home-currency" name="currency" aria-label="Report currency"><option value="USD">USD</option><option value="CAD">CAD</option></select></label>
-        <span class="home-timezone">Toronto time</span>
-        <div id="home-custom-dates" class="home-custom-dates" hidden><label>From<input id="home-start" name="start" type="date"></label><label>To<input id="home-end" name="end" type="date"></label><button class="home-button home-button-primary" type="submit">Apply dates</button></div>
-      </form>
-      <div class="home-report-meta"><p id="home-period-label">Last 30 days</p><p id="home-updated" aria-live="off"></p></div>
+      <div id="home-custom-dates" class="home-custom-dates" hidden><label>From<input form="home-filters" id="home-start" name="start" type="date"></label><label>To<input form="home-filters" id="home-end" name="end" type="date"></label><button form="home-filters" class="home-button home-button-primary" type="submit">Apply dates</button></div>
       <p id="home-status" class="home-sr-only" role="status" aria-live="polite"></p>
       <div id="home-error" class="home-error" role="alert" hidden><div><strong>We couldn’t load your overview.</strong><p id="home-error-message"></p></div><button id="home-retry" class="home-button" type="button">Try again</button></div>
 
@@ -79,20 +84,26 @@
 
         <div class="home-primary-grid">
           <section class="home-card home-trend-card" aria-labelledby="home-trend-title">
-            <header class="home-card-header"><div><h2 id="home-trend-title">Total sales over time</h2><p id="home-chart-period" class="home-muted"></p></div><div class="home-segmented" role="group" aria-label="Chart measure"><button id="home-chart-sales" type="button" aria-pressed="true">Sales</button><button id="home-chart-orders" type="button" aria-pressed="false">Orders</button></div></header>
-            <div class="home-chart-headline"><strong id="home-chart-value">—</strong><span id="home-chart-change" class="home-change"></span></div>
+            <header class="home-card-header"><div><h2 id="home-trend-title">Revenue</h2><p id="home-chart-period" class="home-muted"></p></div><div class="home-segmented" role="group" aria-label="Chart measure"><button id="home-chart-sales" type="button" aria-pressed="true">Sales</button><button id="home-chart-orders" type="button" aria-pressed="false">Orders</button></div></header>
             <div class="home-chart-legend"><span><i class="home-legend-current"></i><span id="home-legend-current">Selected period</span></span><span id="home-previous-legend"><i class="home-legend-previous"></i><span id="home-legend-previous">Previous period</span></span></div>
             <div id="home-chart" class="home-chart"></div>
-            <details class="home-chart-data"><summary>View chart data</summary><div class="home-table-scroll"><table class="home-table"><caption class="home-sr-only">Daily sales and orders</caption><thead><tr><th scope="col">Date</th><th scope="col">Total sales</th><th scope="col">Orders</th><th scope="col">Previous date</th><th scope="col">Previous sales</th></tr></thead><tbody id="home-chart-rows"></tbody></table></div></details>
+            <details class="home-chart-data"><summary>View chart data</summary>
+              <div class="home-chart-headline"><strong id="home-chart-value">—</strong><span id="home-chart-change" class="home-change"></span></div>
+              <div class="home-table-scroll"><table class="home-table"><caption class="home-sr-only">Daily sales and orders</caption><thead><tr><th scope="col">Date</th><th scope="col">Total sales</th><th scope="col">Orders</th><th scope="col">Previous date</th><th scope="col">Previous sales</th></tr></thead><tbody id="home-chart-rows"></tbody></table></div></details>
           </section>
 
-          <section class="home-card home-breakdown-card" aria-labelledby="home-breakdown-title"><header class="home-card-header"><div><h2 id="home-breakdown-title">Sales breakdown</h2><p class="home-muted">From paid orders and recorded refunds</p></div></header><dl id="home-sales-breakdown" class="home-breakdown"></dl><p class="home-card-footnote">Sales are recorded in the selected currency. Payment settlement and bank deposits are tracked separately.</p><a class="home-text-link" href="/admin-payments.html">Open payments <span aria-hidden="true">→</span></a></section>
+          <section class="home-card home-leaders" aria-labelledby="home-leaders-title">
+            <header class="home-card-header"><h2 id="home-leaders-title">Top Products</h2></header>
+            <div id="home-leaders"></div>
+            <a class="home-text-link" href="#home-products-title">View product details <span aria-hidden="true">↓</span></a>
+          </section>
         </div>
 
         <section class="home-card home-tasks-card" aria-labelledby="home-tasks-title"><header class="home-card-header"><div><h2 id="home-tasks-title">Keep things moving</h2><p class="home-muted">Current backlog and paid orders in this report</p></div><a class="home-text-link" href="/admin-orders.html">View orders <span aria-hidden="true">→</span></a></header><div id="home-tasks" class="home-tasks"></div></section>
 
         <div class="home-secondary-grid">
           <section class="home-card home-products-card" aria-labelledby="home-products-title"><header class="home-card-header"><div><h2 id="home-products-title">Top products</h2><p class="home-muted">By recorded item sales</p></div><a class="home-text-link" href="/admin-inventory.html">Inventory <span aria-hidden="true">→</span></a></header><div class="home-table-scroll"><table class="home-table home-products-table"><thead><tr><th scope="col">Product</th><th scope="col">Units</th><th scope="col">Item sales</th></tr></thead><tbody id="home-products"></tbody></table></div></section>
+          <section class="home-card home-breakdown-card" aria-labelledby="home-breakdown-title"><header class="home-card-header"><div><h2 id="home-breakdown-title">Sales breakdown</h2><p class="home-muted">From paid orders and recorded refunds</p></div></header><dl id="home-sales-breakdown" class="home-breakdown"></dl><p class="home-card-footnote">Sales are recorded in the selected currency. Payment settlement and bank deposits are tracked separately.</p><a class="home-text-link" href="/admin-payments.html">Open payments <span aria-hidden="true">→</span></a></section>
           <section class="home-card" aria-labelledby="home-channel-title"><header class="home-card-header"><div><h2 id="home-channel-title">Sales by channel</h2><p class="home-muted">Recorded order source</p></div></header><div id="home-channels" class="home-bar-list"></div><p class="home-card-footnote">Channels describe where orders were created. Marketing attribution is shown only when recorded.</p></section>
           <section class="home-card" aria-labelledby="home-payments-title"><header class="home-card-header"><div><h2 id="home-payments-title">Payment methods</h2><p class="home-muted">Paid order totals by method</p></div></header><div id="home-payment-methods" class="home-bar-list"></div></section>
           <section class="home-card" aria-labelledby="home-orders-title"><header class="home-card-header"><div><h2 id="home-orders-title">Order activity</h2><p class="home-muted">Current unarchived orders · selected currency</p></div></header><div id="home-order-status" class="home-order-status"></div></section>
@@ -122,7 +133,8 @@
   </div>
 </main>
 <script src="/admin-auth.js?v=20261208-home" defer></script>
-<script src="/admin-home.js?v=20261208-home" defer></script>
-<script src="/admin-experience.js?v=20261208-home" defer></script>
+<script src="/product-images.js" defer></script>
+<script src="/admin-home.js?v=20261215-light" defer></script>
+<script src="/admin-experience.js?v=20261215-light" defer></script>
 </body>
 </html>

@@ -283,8 +283,6 @@
   }
 
   function cleanLayout() {
-    const heading = $('#st-empty h2');
-    if (heading && heading.textContent !== 'What’s on your mind today?') heading.textContent = 'What’s on your mind today?';
     const topOptions = $('#st-thread-options');
     if (topOptions && !topOptions.hidden) { topOptions.hidden = true; topOptions.setAttribute('aria-hidden', 'true'); topOptions.tabIndex = -1; }
     const subtext = $('.st-composer-meta'); if (subtext && !subtext.hidden) subtext.hidden = true;

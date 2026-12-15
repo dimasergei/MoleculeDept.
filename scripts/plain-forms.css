@@ -10,7 +10,6 @@
 :where(.plain-native) :where(main,dialog) :where(p,span,div,label,li,em,small) { font-weight:inherit }
 :where(.plain-native) :where(main,dialog) :where(strong,b,legend,dt,summary,th) { font-weight:700 }
 .plain-native :is(main,dialog) :is(button,a.ap-button) * { color:inherit; background:transparent }
-.plain-native :is(main,dialog) :is(input,textarea,select,button,a.ap-button) { border-radius:0; box-shadow:none }
 .plain-native :is(main,dialog) .ap-button-secondary { background:white; color:black }
 .plain-native main summary { padding-inline:0; gap:8px }
 .plain-native main summary::after { flex:none; font-size:inherit; transform:none }
@@ -24,7 +23,7 @@
 .plain-native :is(.pure-auth-visual,.monthly-item-placeholder,.nl-bulk-image,.pure-track-help svg,.spin-save-shortcut,.pure-contact-watermark,.pure-contact-chips,.pure-contact-motto,.pure-contact-kicker,.pure-contact-caption,.account-eyebrow,.confirm-eyebrow) { display:none !important }
 .plain-native :is(.ap-dialog,.pss-plan-drawer,.nl-bulk-sheet) {
   box-sizing:border-box; max-width:calc(100vw - 24px); max-height:88dvh;
-  overflow:auto; color:black; background:white; border:1px solid; padding:20px;
+  overflow:auto; color:#141417; background:white; border:1px solid var(--pure-line,#dedfec); border-radius:var(--pure-radius,18px); padding:20px;
 }
 .plain-native dialog::backdrop { background:rgb(0 0 0 / 35%) }
 .plain-native :is(.ap-dialog-head,.pss-summary-header,.monthly-summary-heading) {
@@ -111,7 +110,7 @@
 .plain-native .pgc-mode { grid-template-columns:1fr 1fr }
 .plain-native .pgc-mode label {
   position:relative; display:grid; place-items:center; min-height:44px;
-  border:1px solid; cursor:pointer; text-align:center; padding:8px; margin:0;
+  border:1px solid; border-radius:12px; cursor:pointer; text-align:center; padding:8px; margin:0;
 }
 .plain-native .pgc-mode input { opacity:0; position:absolute }
 .plain-native .pgc-mode label:focus-within { outline:2px solid black; outline-offset:3px }
@@ -119,7 +118,7 @@
 
 /* Distinguish a selected amount, plan, filter or strength from its alternatives. */
 .plain-native :is(main,dialog) :is(button[aria-pressed="false"],button[aria-selected="false"],.pgc-mode label:not(:has(input:checked)),.pss-open-slot button) {
-  background:white !important; color:black !important; border:1px solid #777;
+  background:white !important; color:black !important; border:1px solid #c3c6d6;
 }
 .plain-native :is(main,dialog) :is(button[aria-pressed="true"],button[aria-selected="true"],.pgc-mode label:has(input:checked),.nl-bulk-tier-key [data-tier-active="true"]) {
   background:black !important; color:white !important; border:1px solid black;
@@ -214,3 +213,13 @@
 @media (max-width:1050px) {
   .plain-native:has(.nl-bulk-mobile-bar) .plain-footer { padding-bottom:calc(84px + env(safe-area-inset-bottom)) }
 }
+
+/* Keep signed-in views fluid and the short sign-in form easy to scan. */
+.plain-native :is(.pure-auth-shell:has(.account-form),.pure-track-form,.ae-panel,.confirm-card,.pgc-details,.nl-bulk-product,.pss-card,.mx-card,.nl-builder-product) {
+  padding:clamp(16px,3vw,28px); border-radius:var(--pure-radius,18px); border:1px solid var(--pure-line,#dedfec);
+  background:rgb(255 255 255/.76); box-shadow:var(--pure-shadow);
+}
+.plain-native :is(.nl-bulk-product,.pss-card,.nl-builder-product,.pgc-details) h2 { font-size:20px }
+.plain-native :is(.account-form,.ae-form,.pure-track-form,.pgc-details) label { font-size:14px; font-weight:500 }
+.plain-native .account-form button[type=submit] { width:100% }
+.plain-native .ap-dialog :is(.ap-icon,[data-action="close-dialog"]) { width:44px; min-height:44px; padding:0; border-radius:50% }

@@ -38,7 +38,7 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
     return <li key={line.key} className="pure-line">
      <div className="pure-thumb">{product&&<Image src={product.image} alt={line.name} fill unoptimized className="object-contain"/>}</div>
      <div className="min-w-0">
-      <div><span>{product?.code||line.name}</span><span>{linePrice(line).replace(/\.00$/,"")}</span></div>
+      <div><span>{product?.name||line.name}</span><span>{linePrice(line).replace(/\.00$/,"")}</span></div>
       <div><span>Size</span><span className={sizeLabel?"normal-case":undefined}>{sizeLabel??line.size}</span></div>
       <div><span>Qty</span><div className="pure-qty">
        <button type="button" aria-label={`Increase ${line.name} quantity`} disabled={busy||line.qty>=100} onClick={()=>syncCartLine(lines,line.key,line.qty+1)}><Plus/></button>

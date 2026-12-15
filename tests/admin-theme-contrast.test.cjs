@@ -211,7 +211,7 @@ for (const theme of ['light', 'dark']) test(`Home, Orders and account controls u
   orders.close();
 });
 
-test('Installed Inventory keeps dark controls and shows keyboard focus with a saved light web setting', () => {
+test('Installed Inventory keeps light controls and shows keyboard focus with a saved light web setting', () => {
   const inventory = cascade('inventory', 'light', `
     <main id="iv-app" class="ap-workspace">
       <button id="toggle" class="iv-actions-toggle">More</button>
@@ -221,8 +221,8 @@ test('Installed Inventory keeps dark controls and shows keyboard focus with a sa
   toggle.ownerDocument.documentElement.dataset.adminInputMode = 'keyboard';
   toggle.focus();
   assert.match(inventory.property(toggle, 'outline'), /^2px solid/);
-  assert.equal(inventory.property(inventory.get('status'), 'color-scheme'), 'dark');
-  assert.equal(inventory.background(toggle.ownerDocument.body), '#000');
+  assert.equal(inventory.property(inventory.get('status'), 'color-scheme'), 'light');
+  assert.equal(inventory.background(toggle.ownerDocument.body), '#f5f6fc');
   checkText(inventory, ['status']);
   inventory.close();
 });

@@ -54,11 +54,16 @@ test('mobile history and Summary panels trap focus, dismiss, and make no model r
   }
 });
 
-test('desktop starts with an icon rail and pinning the sidebar restores across viewports', async t => {
-  const h = await harness(t, { width: 1440 }); assert.equal(h.$('history').hidden, true); assert.equal(h.$('summary').hidden, true);
-  h.$('rail-toggle').click(); assert.equal(h.$('history').hidden, false); assert.equal(h.$('app').classList.contains('st-history-pinned'), true);
-  assert.equal(h.$('history').querySelector('.st-sidebar-title').textContent, 'Studio');
-  assert.ok(h.$('rail').querySelector('.st-rail-brand img'));
+test('desktop opens to Pure Studio with a collapsible, persistent sidebar', async t => {
+  const h = await harness(t, { width: 1440 }); assert.equal(h.$('summary').hidden, true);
+  assert.equal(h.$('history').hidden, false); assert.equal(h.$('app').classList.contains('st-history-pinned'), true);
+  assert.equal(h.$('history').querySelector('.st-sidebar-title').textContent, 'Pure Studio');
+  assert.equal(h.$('empty').textContent, 'What are we working on?');
+  assert.equal(h.$('input').placeholder, 'Ask Studio anything');
+  assert.equal(h.$('model-open').closest('.st-app-header') !== null, true);
+  assert.equal(h.$('composer').querySelector('#st-model-open'), null);
+  assert.ok(h.doc.querySelector('.st-back-admin[href="/admin-home.html"]'));
+  h.$('header-settings').click(); assert.equal(h.$('dialog-title').textContent, 'Studio settings'); h.$('dialog-close').click();
   h.$('summary-open').click(); assert.equal(h.$('history').hidden, false); assert.equal(h.$('summary').hidden, false); assert.equal(h.$('conversation').inert, false);
   assert.deepEqual(JSON.parse(h.window.localStorage.getItem('pure-studio-panels-v2')), { history: true, summary: true });
   h.resize(390); assert.equal(h.$('history').hidden, true); assert.equal(h.$('summary').hidden, true); assert.equal(h.$('conversation').inert, false);
@@ -69,13 +74,15 @@ test('desktop starts with an icon rail and pinning the sidebar restores across v
 });
 
 test('hover opens a temporary sidebar and leaving it never overwrites the pin preference', async t => {
-  const h = await harness(t, { width: 1440 });
+  const collapsed = JSON.stringify({ history:false, summary:false });
+  const h = await harness(t, { width: 1440, storage:{ 'pure-studio-panels-v2':collapsed } });
+  assert.equal(h.$('history').hidden, true);
   h.$('rail').dispatchEvent(new h.window.Event('pointerenter'));
   assert.equal(h.$('history').hidden, false); assert.equal(h.$('app').classList.contains('st-history-preview'), true);
-  assert.equal(h.window.localStorage.getItem('pure-studio-panels-v2'), null);
+  assert.equal(h.window.localStorage.getItem('pure-studio-panels-v2'), collapsed);
   h.$('rail').dispatchEvent(new h.window.Event('pointerleave'));
   await new Promise(resolve => setTimeout(resolve, 180));
-  assert.equal(h.$('history').hidden, true); assert.equal(h.window.localStorage.getItem('pure-studio-panels-v2'), null);
+  assert.equal(h.$('history').hidden, true); assert.equal(h.window.localStorage.getItem('pure-studio-panels-v2'), collapsed);
   h.$('rail-toggle').click(); h.$('rail').dispatchEvent(new h.window.Event('pointerleave'));
   await new Promise(resolve => setTimeout(resolve, 180));
   assert.equal(h.$('history').hidden, false); assert.equal(h.$('app').classList.contains('st-history-pinned'), true); assert.equal(modelCalls(h.api).length, 0);
@@ -174,7 +181,7 @@ test('mobile visual viewport changes keep the composer height current without cl
 test('voice pauses when Work connection preparation fails before any task is submitted', async t => {
   const api = fixture(), fetch = api.fetch; let failSettings = false;
   api.fetch = async (input, options) => { if (failSettings && new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'settings') throw Error('Fixture connection settings unavailable.'); return fetch(input, options); };
-  const h = await harness(t, { api, speech: true }); h.doc.querySelector('[data-mode=work]').click(); failSettings = true;
+  const h = await harness(t, { api, speech: true }); failSettings = true;
   h.$('voice-conversation').click();
   const capture = api.recognitions[0]; assert.ok(capture?.started);
   capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'Review the latest order status.' }, isFinal: true }] }); capture.onend(); h.doc.querySelector('.st-voice-orb[aria-label="Send voice message now"]').click(); await settle();
@@ -239,12 +246,12 @@ test('plus-menu boundary keys and Tab restore the intended composer control with
   assert.equal(modelCalls(h.api).length, 0);
 });
 
-test('mode keyboard selection changes the next run without starting work on navigation', async t => {
-  const h = await harness(t), chat = h.doc.querySelector('[data-mode=chat]'), work = h.doc.querySelector('[data-mode=work]');
-  chat.focus(); h.key(chat, 'ArrowRight');
-  assert.equal(h.doc.activeElement, work); assert.equal(work.getAttribute('aria-pressed'), 'true'); assert.equal(chat.getAttribute('aria-pressed'), 'false');
-  h.key(work, 'Home'); assert.equal(h.doc.activeElement, chat); assert.equal(chat.getAttribute('aria-pressed'), 'true');
-  h.key(chat, 'End'); assert.equal(h.doc.activeElement, work); assert.equal(modelCalls(h.api).length, 0);
+test('keyboard navigation cannot turn off Work or start a run', async t => {
+  const h = await harness(t);
+  assert.equal(h.doc.querySelector('#st-mode, [data-mode]'), null);
+  const model = h.$('model-open');
+  model.focus(); h.key(model, 'ArrowRight'); h.key(model, 'Home'); h.key(model, 'End');
+  assert.equal(h.doc.activeElement, model); assert.equal(modelCalls(h.api).length, 0);
   h.$('input').value = 'Review this work item.'; h.$('input').dispatchEvent(new h.window.Event('input', { bubbles: true }));
   h.$('composer').dispatchEvent(new h.window.Event('submit', { bubbles: true, cancelable: true })); await settle();
   assert.equal(h.api.calls.find(call => call.action === 'run_start').body.mode, 'work');
@@ -267,7 +274,7 @@ test('failed model selection remains visible and retry restores focus without ge
     if (failSave && new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'thread_save') return new Response(JSON.stringify({ error: 'Fixture model preference could not be saved.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
     return fetch(input, options);
   };
-  const h = await harness(t, { api }); h.$('model-open').focus(); h.$('model-open').click(); h.$('model-picker-open').click();
+  const h = await harness(t, { api }); h.$('model-open').focus(); h.$('model-open').click();
   h.$('dialog-content').querySelector('[data-model="test/free"]').click(); await settle();
   assert.equal(h.$('dialog').open, true);
   const visibleError = [...h.$('dialog-content').querySelectorAll('.st-notice')].find(item => !item.hidden && /Fixture model preference/.test(item.textContent));
@@ -280,7 +287,7 @@ test('failed model selection remains visible and retry restores focus without ge
 
 test('expanded tool results and keyboard focus survive streaming activity updates', async t => {
   const api = fixture(); api.mode = 'stream'; const h = await harness(t, { api });
-  h.doc.querySelector('[data-mode=work]').click(); h.$('input').value = 'Review the attached work.';
+  h.$('input').value = 'Review the attached work.';
   h.$('input').dispatchEvent(new h.window.Event('input', { bubbles: true })); h.$('composer').dispatchEvent(new h.window.Event('submit', { bubbles: true, cancelable: true }));
   await settle(); await new Promise(resolve => setTimeout(resolve, 100));
   const run = api.runs[0], outer = h.$('run').querySelector('details'), result = h.$('run').querySelector('details[data-step-id]');

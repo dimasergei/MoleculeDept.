@@ -86,7 +86,7 @@ async function harness(t, api = fixture()) {
   window.eval(sources[0]); await window.PureAdminAuth.ready(); window.eval(sources[1]); window.document.dispatchEvent(new window.Event('DOMContentLoaded')); window.eval(sources[2]); await settle();
   t.after(() => { assert.deepEqual(errors, []); window.close(); });
   const doc = window.document, $ = id => doc.getElementById('st-' + id);
-  const openModels = () => { if ($('model-open').getAttribute('aria-expanded') !== 'true') $('model-open').click(); $('model-picker-open').click(); };
+  const openModels = () => $('model-open').click();
   return { window, doc, $, api, openModels, auth: window.PureAdminAuth, async select(id) { doc.querySelector(`[data-thread-id="${id}"]`).click(); await settle(); }, async submit(text) { $('input').value = text; $('input').dispatchEvent(new window.Event('input')); $('composer').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await settle(); }, async choose(id) { openModels(); doc.querySelector(`[data-model="${id}"]`).click(); await settle(); }, async option(label) { $('rail-settings').click(); [...$('dialog-content').querySelectorAll('button')].find(b=>b.textContent==='Conversation tools').click(); [...$('dialog-content').querySelectorAll('button')].find(button => button.textContent === label).click(); await settle(); } };
 }
 const calls = (api, action) => api.calls.filter(call => call.action === action);
@@ -249,7 +249,7 @@ test('inline title commits once on Enter or blur, Escape cancels; branch opens t
  const row=h.doc.querySelector('.is-assistant'); assert.equal(row.querySelector('.st-message-head,.st-message-model'),null); row.querySelector('.st-reply-more').click(); assert.equal(row.querySelector('.st-reply-menu').hidden,false); row.querySelector('.st-branch-trigger').click(); row.querySelector('.st-branch-submenu button').click(); await settle(); assert.equal(h.$('thread-title').textContent,'Branch · Updated'); assert.equal(h.doc.querySelectorAll('.st-message').length,2); assert.equal(calls(api,'chat').length,0); h.doc.querySelector('.st-branch-origin button').click(); await settle(); assert.equal(h.doc.querySelectorAll('.st-message').length,3);
 });
 
-test('Models checks GPU and public candidates only on request without changing selection', async t => {
+test('Settings checks GPU and public candidates only on request without changing selection', async t => {
   const api = fixture(), original = api.fetch, queries = [];
   api.fetch = async (input, options) => {
     const params = new URL(input,'https://getpurelabs.com').searchParams;
@@ -262,15 +262,23 @@ test('Models checks GPU and public candidates only on request without changing s
   const h = await harness(t,api);
   const content = h.$('dialog-content');
   const click = name => [...content.querySelectorAll('button')].find(b => b.textContent === name).click();
-  h.openModels(); click('GPU');
+  h.openModels(); assert.doesNotMatch(content.textContent, /Discover|GPU|Infrastructure/);
+  h.$('dialog-close').click(); h.$('rail-settings').click(); click('GPU');
   assert.equal(queries.length,0);
+  content.querySelector('[name=minutes]').value = '45';
   click('Check RunPod'); await settle();
   assert.equal(queries[0].get('memory'),'24');
+  assert.equal(queries[0].get('minutes'),'45');
   assert.match(content.textContent,/not configured/);
-  click('Back to models'); click('Discover');
+  click('Back to settings'); click('Discover');
   content.querySelector('select').value = 'text-to-video';
   click('Search Hugging Face'); await settle();
   assert.equal(queries[1].get('task'),'text-to-video');
   assert.equal(content.querySelector('a').textContent,'org/video');
+  click('Back to settings'); click('GPU');
+  assert.equal(content.querySelector('[name=minutes]').value, '45');
+  click('Back to settings'); click('Discover');
+  assert.equal(content.querySelector('select').value, 'text-to-video');
+  assert.equal(queries.length, 2, 'Restoring preferences never sends a request');
   assert.equal(calls(api,'thread_save').length,0);
 });

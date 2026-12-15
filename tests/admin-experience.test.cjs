@@ -37,7 +37,7 @@ test('Orders has Orders, Marketing, Inventory and Studio navigation, sidebar, ma
   assert.ok(root.querySelector(':scope > .ap-workspace-sidebar'));
   assert.ok(root.querySelector(':scope > .ap-workspace-body'));
   const links=[...root.querySelectorAll('.ap-primary-nav .admin-nav-link')].map(e=>e.textContent.trim());
-  assert.deepEqual(links,['Home','Orders','Marketing','Inventory','Studio']);
+  assert.deepEqual(links,['Home','Orders','Inventory','Marketing','Studio']);
   assert.equal(root.querySelector('.ap-primary-nav a[href="/admin-inventory.html"]').textContent.trim(),'Inventory');
   assert.ok(d.querySelector('#admin-orders-section .ap-orders-console #fulfillment-hub'));
   for(const id of ['refresh-button','logout-button','admin-batches-section','admin-notifications-section','admin-lotus-section']){

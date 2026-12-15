@@ -90,8 +90,7 @@ async function vision(browser,width,engine,out){
     await page.locator('#st-attachments').getByText('Ready',{exact:false}).waitFor();
     assert.equal(uploads,1);
     await page.locator('#st-input').fill(draft);
-    await page.locator('#st-model-open').click();
-    await page.locator('#st-model-picker-open').click();
+    await page.locator('#st-header-settings').click();
     await button('Infrastructure').click();
     await dialog.locator('summary').filter({hasText:'Compare routes'}).click();
     await dialog.getByLabel('Where to run').selectOption('local');

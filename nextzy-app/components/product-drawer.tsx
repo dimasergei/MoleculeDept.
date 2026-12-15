@@ -17,9 +17,9 @@ const supplyViews:Record<string,readonly [string,string]>={
 };
 
 type PanelMode="closed"|"sizes"|"information";
-type Props={product:Product|null;open:boolean;onOpenChange:(open:boolean)=>void};
+type Props={initialSize?:string;product:Product|null;open:boolean;onOpenChange:(open:boolean)=>void};
 
-export default function ProductDrawer({product,open,onOpenChange}:Props){
+export default function ProductDrawer({product,initialSize,open,onOpenChange}:Props){
  const {formatMoney}=useLocaleMoney();
  const [activeSize,setActiveSize]=useState("");
  const [viewIndex,setViewIndex]=useState(0);
@@ -28,11 +28,11 @@ export default function ProductDrawer({product,open,onOpenChange}:Props){
  const [bagCount,setBagCount]=useState(0);
 
  useEffect(()=>{
-  setActiveSize(product?.variants[0]?.size??"");
+  setActiveSize(product?.variants.find(v=>v.size===initialSize)?.size??product?.variants[0]?.size??"");
   setViewIndex(0);
   swipe.current=null;
   setPanel("closed");
- },[open,product?.id]);
+ },[open,product?.id,initialSize]);
 
  useEffect(()=>{
   const refresh=()=>setBagCount(cartCount(readCart()));
@@ -71,7 +71,7 @@ export default function ProductDrawer({product,open,onOpenChange}:Props){
 
  const productId=product.id;
  const views=supplyViews[product.code]??["front","back"];
- const size=activeSize||product.variants[0].size;
+ const size=activeSize||initialSize||product.variants[0].size;
  const variant=product.variants.find(entry=>entry.size===size)??product.variants[0];
  const imageHeight=panel==="closed"?"h-[56vh] min-h-[340px] max-h-[620px]":"h-[42vh] min-h-[280px] max-h-[470px]";
  const productScale=product.group==="Products" ? 0.94 : 1;
@@ -87,12 +87,13 @@ export default function ProductDrawer({product,open,onOpenChange}:Props){
   window.setTimeout(()=>window.dispatchEvent(new Event("pure:open-cart")),0);
  }
 
- return <div role="dialog" aria-modal="true" aria-labelledby={`viewer-title-${productId}`} className="fixed inset-0 z-[45] overflow-y-auto bg-white text-black">
+ return <div role="dialog" aria-modal="true" aria-labelledby={`viewer-title-${productId}`} className="pure-viewer fixed inset-0 z-[45] overflow-y-auto bg-white text-black">
   <h2 id={`viewer-title-${productId}`} className="sr-only">{product.name}</h2>
   <p className="sr-only">Full-screen product viewer with image navigation, size selection, information and checkout controls.</p>
 
   <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between bg-white/95 px-4 backdrop-blur-sm sm:px-5">
    <button type="button" onClick={()=>onOpenChange(false)} aria-label="Back to catalog" className="grid size-10 place-items-center text-black"><ChevronLeft size={24} strokeWidth={1.8}/></button>
+   <a className="pure-wordmark" href="/">Pure</a>
    <button type="button" onClick={openBag} aria-label={`Open checkout, ${bagCount} item${bagCount===1?"":"s"}`} className="inline-flex h-16 min-w-12 items-center justify-end text-base text-black">
     <Bag count={bagCount}/>
    </button>
@@ -133,10 +134,10 @@ export default function ProductDrawer({product,open,onOpenChange}:Props){
     </div>
 
     {panel==="closed"?<>
-     <p className="font-mono text-[16px] font-semibold uppercase tracking-[.04em]">{product.code}</p>
-     <p className="mt-5 font-mono text-[17px] font-semibold">{formatMoney(variant.priceUSD)}</p>
-     <button type="button" onClick={()=>setPanel("sizes")} aria-label={`Choose ${product.name} option`} className="mt-4 grid size-11 place-items-center text-[34px] font-light leading-none">+</button>
-    </>:<div className="w-[min(94vw,660px)] font-mono uppercase">
+     <p className="pure-viewer-title">{product.name}</p>
+     <p className="mt-2 text-[17px] font-semibold">{formatMoney(variant.priceUSD)}</p>
+     <button type="button" onClick={()=>setPanel("sizes")} aria-label={`Choose ${product.name} option`} className="pure-select-size">Select size</button>
+    </>:<div className="w-[min(94vw,660px)]">
      <div className="grid grid-cols-[1fr_auto_1fr] items-center text-[16px] font-semibold tracking-[.03em]">
       <button type="button" onClick={()=>setPanel(panel==="information"?"sizes":"information")} aria-label="Show product information" aria-pressed={panel==="information"} className="justify-self-start px-2 text-[27px] font-normal">?</button>
       <p>{panel==="information"?"Information":"Select size"}</p>
@@ -145,7 +146,7 @@ export default function ProductDrawer({product,open,onOpenChange}:Props){
 
      {panel==="sizes"&&<>
       <p className="mt-5 text-[17px] font-semibold">{formatMoney(variant.priceUSD)}</p>
-      <div className="mx-auto mt-8 flex max-w-[560px] items-center justify-around gap-5 px-2">
+      <div className="pure-sizes mx-auto mt-5 flex max-w-[560px] flex-wrap items-center justify-center gap-3 px-2">
        {product.variants.map(entry=><button key={entry.size} type="button" onClick={()=>addVariant(entry.size)}
         className={`min-w-20 px-3 py-3 text-[16px] font-semibold tracking-[.03em] underline-offset-4 ${entry.size===size?"underline":""} ${entry.sizeLabel?"normal-case":""}`}>
         {entry.sizeLabel??entry.size}

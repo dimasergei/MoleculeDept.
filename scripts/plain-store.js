@@ -1,8 +1,8 @@
 (() => {
   'use strict';
   const back = document.querySelector('[data-plain-back]');
-  const bag = document.querySelector('[data-plain-bag]');
-  if (!back || !bag) return;
+  const bags = document.querySelectorAll('[data-plain-bag]');
+  if (!back || !bags.length) return;
   back.addEventListener('click', event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (document.referrer.startsWith(location.origin + '/') && history.length > 1) {
@@ -21,11 +21,13 @@
         }
       }
     } catch { /* Allow navigation with storage disabled. */ }
-    bag.querySelector('span').textContent = count ? String(count) : '';
     const french=document.documentElement.lang.startsWith('fr');
     const label=french ? 'Ouvrir le panier, ' + count + (count > 1 ? ' articles' : ' article')
       : 'Open checkout, ' + count + (count === 1 ? ' item' : ' items');
-    bag.setAttribute('aria-label', label);
+    for (const bag of bags) {
+      bag.querySelector('span').textContent = count ? String(count) : '';
+      bag.setAttribute('aria-label', label);
+    }
   }
   for (const event of ['pageshow', 'storage', 'alta:cart', 'pure:cart-change']) {
     window.addEventListener(event, updateCount);

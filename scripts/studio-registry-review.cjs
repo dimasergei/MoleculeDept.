@@ -68,8 +68,7 @@ async function review(browser,width) {
   };
   try {
     await page.goto(host.origin+'/admin-studio.html');
-    await page.locator('#st-model-open').click();
-    await page.locator('#st-model-picker-open').click();
+    await page.locator('#st-header-settings').click();
     await button('Infrastructure').click();
     const expand=async name=>dialog.locator('summary').filter({hasText:name}).click();
     await expand('Models and workers');
