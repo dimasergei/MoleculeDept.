@@ -61,6 +61,10 @@ function configure(config) {
       }
       if(['comfy','compatible','runpod'].includes(engine)&&binding.volume_set!=null)
         projected.model_set=binding.volume_set;
+      if(engine==='runpod'&&binding.volume_guard!==undefined){
+        if(!require('./studio-worker/storage/guard.cjs').matches(projected,binding))throw Error('Check the volume receipt.');
+        projected.inventory_verified_at=binding.volume_guard.verified_at;
+      }
       if(engine==='cache') {
         const weights=require('../lib/studio-compute/weights');
         projected.files=weights.reviewed(binding);

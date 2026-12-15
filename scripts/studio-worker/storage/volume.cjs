@@ -172,8 +172,10 @@ async function manage(root,command,approval,config,client,call,env,signal,now) {
   }
   await requireUnchanged();
   if(used(expected)!==projected)fail('VOLUME_UNCERTAIN');
-  return {action,volume:config.volume,set:set.id,verified_at:new Date(now()).toISOString(),storage_bytes:projected,
-    stored:action!=='retire',...io.usage()};
+  const verified_at=new Date(now()).toISOString();
+  const guard=action!=='retire'?require('./guard.cjs').issue(config,set,expected,verified_at,env):null;
+  return {action,volume:config.volume,set:set.id,verified_at,storage_bytes:projected,
+    stored:action!=='retire',...(guard?{volume_guard:guard}:{}),...io.usage()};
 }
 
 async function operate(config,command,approval,{env=process.env,fetchImpl=fetch,handler,

@@ -32,6 +32,7 @@ function contract(p,b) {
       (b.volume!=null&&(!slug(b.volume)||!validInt(b.volume_gb,10,4096)||!['STANDARD','HIGH_PERFORMANCE'].includes(b.volume_tier)))||
       (b.manifest_sha256!=null&&(typeof b.manifest_sha256!=='string'||!SHA.test(b.manifest_sha256)))||
       (b.volume_set!=null&&(!b.volume||typeof b.volume_set!=='string'||!SHA.test(b.volume_set)))||
+      (b.volume_guard!==undefined&&!require('./storage/guard.cjs').matches(p,b))||
       (b.monitor_endpoint!=null&&(typeof b.monitor_endpoint!=='boolean'||b.mode!=='serverless'))||
       (b.mode==='serverless'&&(!slug(b.endpoint)||!validInt(b.endpoint_version,0,1e9)||b.authorized.length!==1))||
       (b.mode==='pod'&&(b.endpoint!=null||!validInt(b.startup_seconds,10,p.seconds-reserveSeconds(b)))))fail('INVALID_DEPLOYMENT');
@@ -83,6 +84,13 @@ async function review(p,b,deps,signal) {
     const volume=await client.volume(b.volume,signal);
     if(volume?.id!==b.volume||volume.dataCenter!==b.region||volume.size!==b.volume_gb||volume.type!==b.volume_tier)fail('VOLUME_CHANGED');
   }
+  // A missing or changed proof must fail before any paid call. This runs on
+  // discovery and again just before creating a Pod or queuing a request.
+  let inventory_verified_at;
+  if(b.volume_guard){
+    try{inventory_verified_at=await require('./storage/guard.cjs').inspect(p,b,deps,signal);}
+    catch{fail('VOLUME_UNVERIFIED');}
+  }
   const offers=[];
   for (const count of new Set(b.authorized.map(r=>r.count))) {
     const serverless=b.mode==='serverless';
@@ -102,7 +110,7 @@ async function review(p,b,deps,signal) {
     maxSeconds:p.seconds,diskMicros:micros(b.storage_usd),extraMicros:micros(b.other_usd)});
   if(!choice)fail('NO_CAPACITY');
   const result=validated(p,{mode:b.mode,gpu:choice.id,count:choice.count,region:b.region,volume:b.volume,
-    volume_gb:b.volume_gb||0,volume_tier:b.volume_tier,volume_set:b.volume_set,endpoint:b.endpoint,memory_mib:choice.memoryMiB,minimum_mib:choice.requiredMiB,
+    volume_gb:b.volume_gb||0,volume_tier:b.volume_tier,volume_set:b.volume_set,inventory_verified_at,endpoint:b.endpoint,memory_mib:choice.memoryMiB,minimum_mib:choice.requiredMiB,
     hourly_micros:choice.hourlyMicros,expected_seconds:choice.expectedSeconds,estimate_micros:choice.estimatedMicros,
     maximum_micros:choice.maximumMicros,storage_micros:choice.storageMicros,other_micros:choice.otherMicros,idle_seconds:b.idle_seconds});
   if(!result)fail('INVALID_QUOTE');

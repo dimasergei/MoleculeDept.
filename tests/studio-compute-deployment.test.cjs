@@ -28,7 +28,7 @@ function policy(spec,files) {
   const {manifest,set}=prepare(spec,files);
   return {id:'compute',account:'owner',image:'studio/gateway@sha256:'+'a'.repeat(64),manifest,key_sha256:'b'.repeat(64),
     license_reviewed_for_cloud:true,region:'US-CA-2',billing_mode:'PREPAID',disk_gb:20,volume:'my-volume',
-    volume_gb:50,volume_tier:'STANDARD',idle_seconds:10,startup_seconds:90,
+    volume_gb:50,volume_tier:'STANDARD',verify_at_mount:true,idle_seconds:10,startup_seconds:90,
     max_usd:0.25,estimate_usd:0.08,storage_usd:0.01,other_usd:0.001,
     workload:{architectures:['Ampere'],minimumMiB:8000,weightBytes:set.bytes,
       ...(spec.profile.context_length?{context:spec.profile.context_length}:{width:384,height:256,frames:1})},
@@ -81,6 +81,24 @@ test('the offline operator refuses incomplete asset lists, drift, non-CUDA produ
     assert.throws(()=>link(spec,{...limits,...change}),JSON.stringify(change));
   assert.throws(()=>link({...spec,recipe:{...spec.recipe,template:'llama3'}},limits));
 });
+test('new cloud links require a matching signed inventory or explicit verification after startup',()=>{
+  const spec=reviewed(),{set}=prepare(spec);
+  const {verify_at_mount,...base}=policy(spec);
+  const now=new Date().toISOString();
+  const volume_guard={version:1,account:base.account,volume:base.volume,region:base.region,tier:base.volume_tier,
+    volume_gb:base.volume_gb,set:set.id,verified_at:now,inventory:'4'.repeat(64),signature:'5'.repeat(64)};
+  assert.equal(verify_at_mount,true);
+  for(const patch of [{},{verify_at_mount:false},{volume_guard,verify_at_mount},{volume_guard:null},
+    {volume_guard:{...volume_guard,set:'6'.repeat(64)}},{volume_guard:{...volume_guard,volume:'other'}}])
+    assert.throws(()=>link(spec,{...base,...patch}));
+  const result=link(spec,{...base,volume_guard});
+  const config=configure({worker:'gpu',server:'https://studio.example',...result});
+  assert.deepEqual(result.bindings.compute.volume_guard,volume_guard);
+  assert.equal(config.profiles[0].inventory_verified_at,now);
+  for(const secret of [volume_guard.inventory,volume_guard.signature])
+    assert.ok(!JSON.stringify(config.profiles).includes(secret));
+});
+
 test('a linked gateway challenge binds each queued request and response without forwarding the pin to the model',async()=>{
   const spec=reviewed(),limits=policy(spec);
   const {profiles,bindings}=link(spec,limits);

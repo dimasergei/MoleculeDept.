@@ -13,7 +13,12 @@ function fail(workerCode) {
   throw Object.assign(Error('Volume verification failed.'),{workerCode});
 }
 
+const operations=new Set(['ListMultipartUploads','ListObjectsV2','HeadObject','GetObject','PutObject',
+  'CreateMultipartUpload','UploadPart','CompleteMultipartUpload','AbortMultipartUpload','DeleteObject']);
 function signed(config,env,handler) {
+  const review=config.inspection_key;
+  const inspecting=review!==undefined;
+  if(inspecting&&(typeof review!=='string'||!/^studio\/versions\/[a-f0-9]{64}\.json$/.test(review)))fail('INVALID_VOLUME_KEY');
   const {region,volume,access_sha256,secret_sha256}=config;
   const accessKeyId=env.STUDIO_RUNPOD_S3_ACCESS_ID,secretAccessKey=env.STUDIO_RUNPOD_S3_SECRET;
   if(!regions.has(region)||!slug(volume)||typeof accessKeyId!=='string'||!/^user_[A-Za-z0-9_-]{5,120}$/.test(accessKeyId)||
@@ -28,6 +33,7 @@ function signed(config,env,handler) {
     requestHandler:handler||{connectionTimeout:10000,requestTimeout:180000,throwOnRequestTimeout:true}});
   client.middlewareStack.add(next=>async args=>{
     const request=args.request;
+    if(inspecting&&!['GET','HEAD'].includes(request.method))fail('INVALID_VOLUME_OPERATION');
     if(request.hostname!==hostname||request.protocol!=='https:'||request.port&&request.port!==443||
        ![('/'+volume),('/'+volume+'/')].includes(request.path)&&!request.path.startsWith('/'+volume+'/'))
       fail('VOLUME_ADDRESS_CHANGED');
@@ -36,6 +42,8 @@ function signed(config,env,handler) {
   return {
     async call(operation,input,signal) {
       signal.throwIfAborted();
+      if(!operations.has(operation)||inspecting&&!(operation==='ListMultipartUploads'||operation==='HeadObject'||
+         operation==='GetObject'&&input.Key===review))fail('INVALID_VOLUME_OPERATION');
       if(input.Key!==undefined&&!validName(input.Key))fail('INVALID_VOLUME_KEY');
       try{
         const reply=await client.send(new sdk[operation+'Command']({...input,Bucket:volume}),{abortSignal:signal});

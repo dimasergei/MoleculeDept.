@@ -71,14 +71,18 @@ function link(input,policy,files) {
   const {gateway:spec,set}=plan;
   const {profile:base,binding:runtime,cpu}=manifest(spec);
   fields(policy,['id','account','image','manifest','key_sha256','key_env','billing_mode','region','volume','volume_gb','volume_tier',
-    'monitor_storage','monitor_endpoint','media_image','disk_gb','idle_seconds','startup_seconds','storage_usd','other_usd','max_usd','estimate_usd',
+    'monitor_storage','monitor_endpoint','volume_guard','verify_at_mount','media_image','disk_gb','idle_seconds','startup_seconds','storage_usd','other_usd','max_usd','estimate_usd',
     'endpoint','endpoint_version','authorized','workload','license_reviewed_for_cloud']);
-  const {id,account,image,manifest:expected,max_usd,estimate_usd,license_reviewed_for_cloud,...options}=policy;
+  const {id,account,image,manifest:expected,max_usd,estimate_usd,license_reviewed_for_cloud,verify_at_mount,...options}=policy;
   check(!cpu&&ID.test(id)&&typeof id==='string'&&expected===plan.manifest&&license_reviewed_for_cloud===true);
   check(SHA.test(policy.key_sha256||'')&&typeof policy.key_sha256==='string');
   check(!!set===!!options.volume&&
     (set?Number.isSafeInteger(options.volume_gb)&&options.volume_gb*1e9>set.bytes&&options.disk_gb>=Math.ceil(set.bytes/1e9)+5:
       options.volume_gb==null&&options.volume_tier==null&&options.monitor_storage==null));
+  // Existing bindings can still run. New volume links explicitly choose
+  // between a verified inventory receipt and accepting startup charges.
+  check(set?(options.volume_guard!==undefined?verify_at_mount===undefined:verify_at_mount===true):
+    verify_at_mount===undefined&&options.volume_guard===undefined);
   check(options.monitor_storage==null||typeof options.monitor_storage==='boolean');
   if(require('../../../lib/studio-compute/registry').TASKS[base.task].includes('video'))
     check(require('../containers.cjs').localImage(options.media_image));

@@ -14,9 +14,9 @@ const rejected=code=>({state:'failed',code,cost_usd:0,basis:'not_started'});
 const watchdogLease=60000,renewEvery=10000;
 const ambiguous=()=>({state:'uncertain',code:'REVIEW_REQUIRED'});
 
-function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,pause=delay,telemetry=()=>{}}={}) {
+function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,pause=delay,telemetry=()=>{},volumeSession}={}) {
   const jobs=journal(config.journal_directory,secret);
-  const deps={env,fetchImpl,now,pause,telemetry};
+  const deps={env,fetchImpl,now,pause,telemetry,volumeSession};
   const profiles=new Map(config.profiles.filter(p=>p.engine==='runpod').map(raw=>[raw.id,profile(raw)]));
   async function recover() {
     const result={cleaned:0,review:0,active:0};
@@ -70,7 +70,10 @@ function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,paus
       const q=await probe(p,b,signal);
       if(!q||digest(q)!==digest(route.quote))return rejected('OFFER_CHANGED');
       client=api(p,b,deps);
-    } catch {return rejected('PROVIDER_PREFLIGHT');}
+    } catch(error) {
+      return rejected(b.volume_guard&&['VOLUME_CHANGED','VOLUME_UNVERIFIED'].includes(error?.workerCode)?
+        'VOLUME_UNVERIFIED':'PROVIDER_PREFLIGHT');
+    }
     const created=now();
     const stop=Math.floor((Math.min(Date.parse(ctx.deadline),created+p.seconds*1000)-reserveSeconds(b)*1000)/1000)*1000;
     if(!Number.isFinite(stop)||stop-created<Math.max(15000,route.quote.expected_seconds*1000))return rejected('PROVIDER_PREFLIGHT');

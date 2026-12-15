@@ -13,7 +13,7 @@ async function simulation(t,mode='pod',opt={}) {
   const directory=await mkdtemp(join(tmpdir(),'studio-pod-'));
   t.after(()=>rm(directory,{force:true,recursive:true}));
   const secret=randomBytes(32).toString('base64url');
-  const key=randomBytes(24).toString('base64url');
+  const key=opt.storage?.env.RUNPOD_API_KEY||randomBytes(24).toString('base64url');
   let time=Date.now();
   const clock={now:()=>time,advance:n=>{time+=n;}};
   const binding={mode,region:'US-CA-2',volume:'my-volume',volume_gb:50,volume_tier:'STANDARD',...(opt.monitor?{monitor_storage:true}:{}),workflow:'text',license_reviewed:true,
@@ -96,6 +96,10 @@ async function simulation(t,mode='pod',opt={}) {
     }
   };
   const deps={env:{RUNPOD_API_KEY:key},secret,fetchImpl,now:clock.now,pause:async ms=>clock.advance(ms),telemetry:e=>telemetry.push(e)};
+  if(opt.storage){
+    deps.volumeSession=opt.storage.open;
+    Object.assign(deps.env,opt.storage.env);
+  }
   const engine=runpod(config,deps);
   const ready=()=>engine.probe(p,binding,controller.signal);
   async function context() {
