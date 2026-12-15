@@ -18,7 +18,8 @@ async function approvalTicket(input){
   return text.trimEnd();
 }
 async function main([command,file,approval,...extra]) {
-  if(!file||extra.length||command.endsWith('-approved')!==!!approval)throw Error('Invalid arguments.');
+  if(!file||extra.length||(command.endsWith('-approved')?approval!=='--approval-stdin':approval!==undefined))
+    throw Error('Invalid arguments.');
   if(approval==='--approval-stdin')approval=await approvalTicket(process.stdin);
   const controller=new AbortController();
   for(const name of ['SIGTERM','SIGINT'])process.once(name,()=>controller.abort());
@@ -31,4 +32,4 @@ if(require.main===module)main(process.argv.slice(2)).catch(error=>{
   console.error(JSON.stringify({code,message:'Check the dedicated volume, permissions, pending transfers and version records before retrying.'}));
   process.exitCode=1;
 });
-module.exports={approvalTicket};
+module.exports={approvalTicket,main};

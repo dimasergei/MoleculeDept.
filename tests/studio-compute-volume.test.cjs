@@ -361,7 +361,7 @@ test('a zero-start explanation requires the approved inventory and matching work
 });
 
 test('the private CLI accepts one exact approval over a pipe and rejects a review, interactive paste or mixed tickets',async t=>{
-  const {approvalTicket}=require('../scripts/studio-worker/storage/cli.cjs');
+  const {approvalTicket,main}=require('../scripts/studio-worker/storage/cli.cjs');
   const f=await fixture(t);
   const review=await f.doIt('review-publish');
   const {approval}=review;
@@ -371,6 +371,9 @@ test('the private CLI accepts one exact approval over a pipe and rejects a revie
   for(const value of ['',JSON.stringify(review),' '+approval,approval+'\n\n',approval+' '+approval,approval+'\nuser',approval.toUpperCase(),Buffer.alloc(128,255)])
     await assert.rejects(read(value));
   await assert.rejects(approvalTicket({isTTY:true}));
+  for(const args of [['publish-approved','not-read',approval],['retire-approved','not-read',approval],
+    ['publish-approved','not-read'],['review-publish','not-read','--approval-stdin']])
+    await assert.rejects(main(args),/Invalid arguments/);
   const verified=await f.doIt('publish-approved',await read(approval+'\n'));
   assert.equal(verified.stored,true);
 });
