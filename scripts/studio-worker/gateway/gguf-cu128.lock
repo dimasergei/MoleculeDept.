@@ -1,0 +1,4 @@
+4608f69e25a100abf69f96a44d44cbf5adb0fc35ff8af2608d1a48ca75211772 https://github.com/ggml-org/llama.cpp/releases/download/b13304/llama-b13304-bin-ubuntu-cuda-12.8-x64.tar.gz
+31cce14f8f3aa2f7dc7132718cb456acb3845d3e9771482847c13b0c452c5590 https://github.com/ggml-org/llama.cpp/releases/download/b13304/cudart-llama-b13304-bin-ubuntu-cuda-12.8-x64.tar.gz
+72b7a1a33c48f3195efeb044111b34ae684b1e640bb6495c832443b798601cd5 https://deb.debian.org/debian/pool/main/g/gcc-14/libgomp1_14.2.0-19_amd64.deb
+5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 https://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb

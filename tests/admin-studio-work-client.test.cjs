@@ -2,12 +2,12 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const root = path.join(__dirname, '..'), clone = value => JSON.parse(JSON.stringify(value));
-const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
+const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-library.js', 'admin-studio-capabilities.js', 'admin-studio-research.js', 'admin-studio-workflows.js', 'admin-studio-specialists.js', 'admin-studio-price.js', 'admin-studio-routes.js', 'admin-studio-registry.js', 'admin-studio-infrastructure.js', 'admin-studio-data.js', 'admin-studio-mesh.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-knowledge.js', 'admin-studio-openapi.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
 const html = fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8'), tick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
 const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
 const models = [{ id: 'test/free', name: 'Free model', free_eligible: true, cost_kind: 'free', pricing: { prompt: '0', completion: '0' }, context_length: 128000, supported_parameters: ['tools'] }, { id: 'test/paid', name: 'Paid model', free_eligible: false, cost_kind: 'paid', pricing: { prompt: '0.000001', completion: '0.000002' }, context_length: 128000, supported_parameters: ['tools'] }];
-const { fixture, defaultModels } = require('./helpers/admin-studio-work-fixture.cjs');
+const { fixture, defaultModels, voiceCapability, approveConversation } = require('./helpers/admin-studio-work-fixture.cjs');
 const chatRouting = { mode: 'fixed_paid', model_id: 'openai/gpt-6.2-astra', allow_paid: true };
 const workRouting = { mode: 'fixed_paid', model_id: 'deepseek-v4-1-flash-uncensored', allow_paid: true };
 const { modelCatalog } = require('./helpers/studio-model-catalog-fixture.cjs');
@@ -21,6 +21,7 @@ async function harness(t, api = fixture(), speech = false) {
   api.recognitions = []; api.spoken = []; api.speechCancelled = 0;
   api.previewUrls = []; api.revokedUrls = []; window.URL.createObjectURL = value => { api.previewUrls.push(value); return 'blob:fixture-image-' + api.previewUrls.length; }; window.URL.revokeObjectURL = value => api.revokedUrls.push(value);
   if (speech) {
+    api.voice = voiceCapability;
     window.SpeechRecognition = class { constructor() { api.recognitions.push(this); } start() { this.started = true; this.onstart?.(); } stop() { this.onend?.(); } abort() { this.aborted = true; } };
     window.Audio = class { constructor() { this.paused = true; } play() { this.paused = false; if (this.src?.startsWith('blob:')) api.spoken.push(this); this.onplaying?.(); return Promise.resolve(); } pause() { if (!this.paused) api.speechCancelled++; this.paused = true; } load() {} removeAttribute(name) { delete this[name]; } };
     if (speech === 'native') {
@@ -789,7 +790,7 @@ test('Free catalogue keeps a private prompt staged on Retry, branches safely and
   };
   const h = await harness(t, api, true); await h.send('Original private prompt.');
   h.$('voice-open').click(); const readback = h.$('dialog-content').querySelector('input[type=checkbox]');
-  readback.checked = true; readback.dispatchEvent(new h.window.Event('change')); h.$('dialog-close').click();
+  readback.checked = true; readback.dispatchEvent(new h.window.Event('change')); h.click('Approve voice'); h.$('dialog-close').click();
   h.openModels(); catalogOption(h, model).click(); h.click('Use free model'); await settle();
   assert.equal(h.$('voice-conversation').hidden, true);
   h.doc.querySelector('.st-message-retry').click(); await settle();
@@ -938,14 +939,14 @@ test('a late Venice catalogue updates an open picker without approving credit us
 });
 test('voice cannot start inference when the requested model is unavailable', async t => {
   const api = fixture(); api.models = [models[1]]; const h = await harness(t, api, true);
-  h.$('voice-conversation').click(); await settle();
+  approveConversation(h.doc, h.api); await settle();
   assert.ok(h.$('voice-session').querySelector('.st-voice-orb[aria-label="Resume voice"]'), 'the orb itself can resume a recoverable pause');
   assert.equal(h.$('voice-conversation').getAttribute('aria-label'), 'End voice conversation');
   assert.match(h.$('notice').textContent, /GPT-6.2 Astra is unavailable/);
   assert.equal(api.recognitions.length, 0); assert.equal(calls(api, 'run_start').length, 0); assert.equal(calls(api, 'thread_save').length, 0);
 });
 test('voice stays active through model controls and other panels until X or a conversation change', async t => {
-  const h = await harness(t, fixture(), true); h.$('voice-conversation').click(); await settle();
+  const h = await harness(t, fixture(), true); approveConversation(h.doc, h.api); await settle();
   assert.equal(h.$('voice-session').hidden, false); assert.equal(h.$('dialog').open, false); assert.equal(h.$('app').inert, false);
   assert.equal(h.$('voice-session').querySelector('.st-voice-orb').dataset.state, 'listening');
   const capture = h.api.recognitions[0]; assert.ok(capture.started); assert.equal(calls(h.api, 'run_start').length, 0);
@@ -960,7 +961,7 @@ test('voice stays active through model controls and other panels until X or a co
   h.doc.querySelector('[data-mode=work]').click(); listening();
   assert.equal(calls(h.api, 'run_start').length, 0, 'opening controls does not submit a voice turn');
   h.$('voice-conversation').click(); assert.equal(capture.aborted, true); assert.equal(h.$('voice-session').hidden, true);
-  h.$('voice-conversation').click(); await settle(); const nextCapture = h.api.recognitions.at(-1); assert.notEqual(nextCapture, capture);
+  approveConversation(h.doc, h.api); await settle(); const nextCapture = h.api.recognitions.at(-1); assert.notEqual(nextCapture, capture);
   h.$('new-top').click(); await settle(); assert.equal(nextCapture.aborted, true); assert.equal(h.$('voice-session').hidden, true, 'new conversations retain the voice boundary');
 });
 test('project and scoped memory forms persist records and supply the project identity to Work', async t => {
@@ -1032,7 +1033,7 @@ test('logout aborts an upload and late completion cannot restore private file ch
 });
 test('browser speech capture is editable before sending and readback stops on logout', async t => {
   const h = await harness(t, fixture(), true); h.$('voice-open').click(); h.click('Start listening'); const recognition = h.api.recognitions[0]; assert.equal(recognition.started, true); const result = [{ transcript: 'Compare the supplier quotes.' }]; result.isFinal = true; recognition.onresult({ resultIndex: 0, results: [result] }); h.click('Use transcript'); assert.equal(h.$('input').value, 'Compare the supplier quotes.'); assert.equal(calls(h.api, 'run_start').length, 0); assert.equal(recognition.aborted, true);
-  h.$('voice-open').click(); const readback = h.$('dialog-content').querySelector('input[type=checkbox]'); readback.checked = true; readback.dispatchEvent(new h.window.Event('change')); h.$('dialog-close').click(); await h.send('Speak this answer.'); assert.equal(h.api.spoken.length, 1); await h.window.PureAdminAuth.logout(); assert.ok(h.api.speechCancelled > 0);
+  h.$('voice-open').click(); const readback = h.$('dialog-content').querySelector('input[type=checkbox]'); readback.checked = true; readback.dispatchEvent(new h.window.Event('change')); h.click('Approve voice'); h.$('dialog-close').click(); await h.send('Speak this answer.'); assert.equal(h.api.spoken.length, 1); await h.window.PureAdminAuth.logout(); assert.ok(h.api.speechCancelled > 0);
 });
 test('MCP setup probes real endpoints, hides tokens, and pairing never invents an online device', async t => {
   const h = await harness(t); await h.panel('Plugins'); h.click('Add MCP connection'); let form = h.$('dialog-content').querySelector('form'); form.elements.name.value = 'Research'; form.elements.endpoint.value = 'https://tools.example.test/mcp'; form.elements.auth_type.value = 'bearer'; form.elements.auth_type.dispatchEvent(new h.window.Event('change')); form.elements.bearer_token.value = 'fixture-secret-token'; form.elements.cost_kind.value = 'free'; submit(h, form); assert.equal(form.elements.bearer_token.value, ''); await settle(); assert.equal(calls(h.api, 'connection_save')[0].body.bearer_token, 'fixture-secret-token'); assert.doesNotMatch(h.$('dialog-content').textContent, /fixture-secret-token/);
@@ -1533,7 +1534,7 @@ for (const inputMode of ['typed', 'voice']) test(inputMode + ' steering preserve
   };
   const h = await harness(t, api, inputMode === 'voice' ? 'native' : false); h.doc.querySelector('[data-mode=work]').click();
   const initial = 'Compare supplier delivery dates.', followup = 'Keep that comparison and add domestic shipping.';
-  if (inputMode === 'voice') { h.$('voice-conversation').click(); api.spokenTurn(1, initial); await settle(); }
+  if (inputMode === 'voice') { approveConversation(h.doc, h.api); api.spokenTurn(1, initial); await settle(); }
   else await h.send(initial);
   const run = api.runs[0], thread = api.threads[0]; api.delta(run, 'The first supplier ships on Monday.'); await paintActivity();
   if (inputMode === 'voice') { api.spokenTurn(2, followup); await settle(); }
@@ -1625,7 +1626,7 @@ for (const mode of ['typed', 'voice']) test('unconfirmed ' + mode + ' steering s
     return new Response(JSON.stringify({ error: 'The instruction receipt failed.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
   };
   const h = await harness(t, api, mode === 'voice' ? 'native' : false); h.doc.querySelector('[data-mode=work]').click();
-  if (mode === 'voice') { h.$('voice-conversation').click(); api.spokenTurn(1, 'Review the supplier dates.'); await settle(); }
+  if (mode === 'voice') { approveConversation(h.doc, h.api); api.spokenTurn(1, 'Review the supplier dates.'); await settle(); }
   else await h.send('Review the supplier dates.');
   const run = api.runs[0], text = 'Also include the warehouse cutoff time.';
   if (mode === 'voice') { api.spokenTurn(2, text); await settle(); }
@@ -1839,7 +1840,7 @@ test('public commentary uses the normal safe markdown renderer and reasoning-onl
 test('voice uses one centered orb and the primary X remains available while a task runs', async t => {
   const api = fixture(); api.mode = 'hold';
   const h = await harness(t, api, true);
-  h.$('voice-conversation').click(); await settle();
+  approveConversation(h.doc, h.api); await settle();
   assert.equal(h.$('composer').dataset.primaryAction, 'voice-end');
   assert.equal(h.$('voice-conversation').getAttribute('aria-label'), 'End voice conversation');
   assert.deepEqual(['voice-open','voice-stop','send','stop'].filter(name => !h.$(name).hidden), []);
@@ -1858,7 +1859,7 @@ test('voice uses one centered orb and the primary X remains available while a ta
 });
 
 test('continuous voice paints interim user text in chat then the matching spoken assistant reply', async t => {
-  const api = fixture(), h = await harness(t, api, 'native'); h.$('voice-conversation').click();
+  const api = fixture(), h = await harness(t, api, 'native'); approveConversation(h.doc, h.api);
   api.nativeEvent('speechstart'); api.nativeEvent('result', { utterance: 1, text: '<img src=x onerror=alert(1)> Compare the orders', final: false });
   const live = h.$('messages').querySelector('.st-message.is-user.st-voice-transcript');
   assert.ok(live); assert.match(live.textContent, /Compare the orders/); assert.equal(live.querySelector('img'), null);
@@ -1879,7 +1880,7 @@ test('each new spoken turn reveals its live bubble and later partials respect sc
   timeline.getBoundingClientRect = () => ({ top: 0, bottom: 400, height: 400 });
   const bounds = h.window.HTMLElement.prototype.getBoundingClientRect;
   h.window.HTMLElement.prototype.getBoundingClientRect = function () { return this.classList.contains('st-voice-transcript') ? { top: 1500 - top, bottom: 1540 + this.textContent.length - top } : bounds.call(this); };
-  h.$('voice-conversation').click();
+  approveConversation(h.doc, h.api);
   api.nativeEvent('result', { utterance: 1, text: 'Compare the dates', final: false });
   const live = () => h.$('messages').querySelector('.st-voice-transcript');
   assert.equal(live().getBoundingClientRect().bottom, 400, 'The first partial reveals the bubble, even from older history.');
@@ -1902,7 +1903,7 @@ test('continuous voice steers the existing Work task and keeps tool approval exp
     const body = JSON.parse(options.body); api.calls.push({ action: 'run_steer', body });
     return new Response(JSON.stringify({ applied: true, run: clone(api.runs[0]) }), { headers: { 'content-type': 'application/json' } });
   };
-  const h = await harness(t, api, 'native'); h.doc.querySelector('[data-mode=work]').click(); h.$('voice-conversation').click();
+  const h = await harness(t, api, 'native'); h.doc.querySelector('[data-mode=work]').click(); approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'Compare the fulfillment options.'); await settle();
   const run = api.runs[0]; assert.ok(run); assert.equal(run.mode, 'work');
   api.nativeEvent('speechstart'); api.nativeEvent('result', { utterance: 2, text: 'Only include domestic options.', final: false });
@@ -1916,7 +1917,7 @@ test('continuous voice steers the existing Work task and keeps tool approval exp
 });
 
 test('a second voice question cancels and reconciles active Chat before submitting its replacement', async t => {
-  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api, 'native'); h.$('voice-conversation').click();
+  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api, 'native'); approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'Explain the first option.'); await settle(); const first = api.runs[0];
   api.mode = 'complete'; api.nativeEvent('speechstart'); api.spokenTurn(2, 'Actually, explain the second option.');
   await new Promise(resolve => setTimeout(resolve, 160)); await settle();
@@ -1935,7 +1936,7 @@ for (const resumeBeforeRelease of [false, true]) test('paused voice invalidates 
     if (calls(api, 'run_steer').length === 1) return new Promise(resolve => { releaseSteer = () => resolve(new Response(JSON.stringify({ applied:true }), { headers:{ 'content-type':'application/json' } })); });
     return new Response(JSON.stringify({ applied:true }), { headers:{ 'content-type':'application/json' } });
   };
-  const h = await harness(t, api, 'native'); h.doc.querySelector('[data-mode=work]').click(); h.$('voice-conversation').click();
+  const h = await harness(t, api, 'native'); h.doc.querySelector('[data-mode=work]').click(); approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'Review the orders.'); await settle();
   api.spokenTurn(2, 'Only domestic orders.'); await settle(); assert.ok(releaseSteer);
   api.spokenTurn(3, 'Send the selected reports.'); await settle(); assert.equal(calls(api,'run_steer').length,1);
@@ -1958,7 +1959,7 @@ test('new spoken turn awaits production-shaped terminal thread reconciliation be
     if(holdThread&&new URL(input,'https://getpurelabs.com').searchParams.get('studio')==='thread') return new Promise(resolve=>{releaseThread=()=>resolve(response);});
     return response;
   };
-  const h=await harness(t,api,'native'); h.$('voice-conversation').click();
+  const h=await harness(t,api,'native'); approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'Explain the first option.'); await settle();
   const run=api.runs[0], emit=run.emit;
   run.emit=event=>{const copy=clone(event);if(copy.type==='run_completed')delete copy.payload.thread;emit(copy);};
@@ -1974,14 +1975,14 @@ test('new spoken turn awaits production-shaped terminal thread reconciliation be
 
 test('opening voice dismisses the composer keyboard once while ordinary listening does not steal later focus', async t => {
   const h=await harness(t,fixture(),'native'), input=h.$('input'); input.focus(); assert.equal(h.doc.activeElement,input);
-  h.$('voice-conversation').click(); assert.notEqual(h.doc.activeElement,input); assert.equal(h.api.nativeCommands.filter(item=>item.type==='start').length,1);
+  approveConversation(h.doc, h.api); assert.notEqual(h.doc.activeElement,input); assert.equal(h.api.nativeCommands.filter(item=>item.type==='start').length,1);
   input.focus(); h.api.nativeEvent('level',{level:.5}); assert.equal(h.doc.activeElement,input);
 });
 
 test('pause during voice Work preparation prevents both a late thread save and task submission', async t => {
   const api=fixture(), fetch=api.fetch; let holdSettings=false, releaseSettings;
   api.fetch=async(input,options={})=>{const response=await fetch(input,options);if(holdSettings&&new URL(input,'https://getpurelabs.com').searchParams.get('studio')==='settings')return new Promise(resolve=>{releaseSettings=()=>resolve(response);});return response;};
-  const h=await harness(t,api,'native'); h.doc.querySelector('[data-mode=work]').click(); holdSettings=true; h.$('voice-conversation').click();
+  const h=await harness(t,api,'native'); h.doc.querySelector('[data-mode=work]').click(); holdSettings=true; approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'A task that is still preparing.'); await settle(); assert.ok(releaseSettings);
   api.nativeEvent('error',{error:'interrupted'}); h.$('voice-session').querySelector('.st-voice-orb').click(); releaseSettings(); await settle();
   assert.equal(calls(api,'thread_save').length,0); assert.equal(calls(api,'run_start').length,0); assert.equal(api.threads.length,0);
@@ -2093,4 +2094,490 @@ test('an existing account can restrict tools and retain its credential while req
   assert.equal(payload.id,id(96)); assert.equal(payload.version,7);
   assert.deepEqual(payload.allowed_tools,['list_issues','create_issue']);
   assert.equal(payload.confirm_writes,true); assert.equal(payload.bearer_token,undefined);
+});
+
+test('Infrastructure verifies worker availability, holds and policy changes before a direct Work submission',async t=>{
+  const api=fixture();
+  const config=require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  const h=await harness(t,api);
+  assert.ok(!api.calls.some(c=>c.action==='compute_overview'));
+  const original=h.$('model-label').textContent;
+  await h.settings();h.click('Infrastructure');await settle();
+  const panel=h.$('dialog-content');
+  assert.match(panel.textContent,/1 worker online/);
+  assert.match(panel.textContent,/Reserved \$0.25/);
+  assert.match(panel.textContent,/example-reconciliation-id/);
+  assert.doesNotMatch(panel.querySelector('select').textContent,/Video generation/);
+  panel.querySelector('[name="concurrency"]').value='2';
+  h.click('Review limits');
+  assert.equal(config.billing.policy.version,4);
+  h.click('Confirm and save');await settle();
+  assert.equal(config.billing.policy.version,5);
+  assert.equal(config.billing.policy.concurrency,2);
+  assert.equal(config.billing.policy.gpu_enabled,false);
+  const task=panel.querySelector('textarea'),worker=panel.querySelector('select');
+  worker.value='profile/python';
+  task.value='print(42)';task.dispatchEvent(new h.window.Event('input'));
+  h.click('Review in Work');await settle();
+  const request=api.calls.find(c=>c.action==='run_start').body;
+  assert.equal(request.mode,'work');
+  assert.equal(request.message.text,'print(42)');
+  assert.deepEqual(request.routing,{mode:'fixed_free',model_id:'studio-compute/profile/python',allow_paid:false,budget_usd:0});
+  assert.deepEqual(request.enabled_connection_ids,[]);
+  assert.equal(h.$('model-label').textContent,original);
+});
+
+test('route comparison cannot send a draft or enable provider credits before the explicit bounded model choice',async t=>{
+  const api=fixture();
+  require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  const delegate=api.fetch;
+  api.fetch=async(input,opts={})=>{
+    if(new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='compute_advice')return delegate(input,opts);
+    const body=JSON.parse(opts.body);
+    assert.equal(body.privacy,'connected');assert.equal(body.ceiling_usd,0.25);
+    return Response.json({task:'text-generation',blocked:[],install:[],choices:[{kind:'hosted',location:'hosted',provider:'venice',
+      model:'Paid model',id:'test/paid',estimate_usd:0.01,maximum_usd:0.25,reason:'Fits.'}]});
+  };
+  const h=await harness(t,api);
+  await h.settings();h.click('Infrastructure');await settle();
+  const draft='Answer in a sentence.';
+  const panel=h.$('dialog-content'),task=panel.querySelector('textarea');
+  task.value=draft;task.dispatchEvent(new h.window.Event('input'));
+  const scope=panel.querySelector('.st-route-review');
+  scope.open=true;
+  scope.querySelector('select').value='connected';scope.querySelector('input').value='0.25';
+  h.click('Compare options');await settle();
+  h.click('Review model');await settle();
+  assert.match(panel.textContent,/Use credits up to \$0.25/);
+  assert.equal(calls(api,'run_start').length,0);
+  h.click('Use up to $0.25');await settle();
+  assert.equal(calls(api,'run_start').length,0);
+  assert.equal(h.$('input').value,draft);
+  await h.send(draft);
+  const action=calls(api,'run_start').at(-1).body;
+  assert.equal(action.mode,'work');
+  assert.deepEqual(action.routing,{mode:'fixed_paid',model_id:'test/paid',allow_paid:true,budget_usd:0.25});
+});
+
+test('worker privacy choice survives mode changes without a provider, refuses unavailable routes and never uses hosted speech',async t=>{
+  const api=fixture();
+  api.configured=false;api.models=[];
+  const config=require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  let ready=true,checks=0;
+  const original=api.fetch;
+  api.fetch=async(input,options={})=>{
+    if(new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='compute_advice')return original(input,options);
+    checks++;
+    const body=JSON.parse(options.body);
+    assert.equal(body.privacy,'local');assert.equal(body.ceiling_usd,0);
+    return Response.json({task:'python',choices:ready?[{kind:'worker',location:'local',maximum_usd:0}]:[],
+      blocked:[],issue:ready?null:'no_match',install:[]});
+  };
+  const h=await harness(t,api,true);
+  h.window.localStorage.setItem('pure-studio-read-aloud','true');
+  const choose=async()=>{
+    h.$('model-open').click();
+    const entry=[...h.$('model-popover').querySelectorAll('button')].find(b=>b.textContent==='Use workers in Work');
+    assert.equal(entry.hidden,false);
+    entry.click();await settle();
+  };
+  await choose();
+  assert.doesNotMatch(h.$('dialog-content').textContent,/Allow all zero-charge/);
+  h.click('Use local workers only');await settle();
+  assert.equal(h.$('model-label').textContent,'Local workers');
+  assert.equal(h.$('connection').hidden,true);
+  assert.equal(h.$('voice-conversation').hidden,true);
+  h.doc.querySelector('[data-mode=chat]').click();
+  await h.send('print(1)');
+  assert.equal(calls(api,'run_start').length,0);
+  assert.equal(checks,0);
+  h.doc.querySelector('[data-mode=work]').click();
+  await h.send('print(1)');
+  assert.equal(calls(api,'run_start').length,1);
+  const start=calls(api,'run_start')[0].body;
+  assert.equal(start.mode,'work');
+  assert.deepEqual(start.routing,{mode:'fixed_free',model_id:'studio-compute/local',allow_paid:false,budget_usd:0});
+  assert.deepEqual(start.enabled_connection_ids,[]);
+  assert.equal(calls(api,'voice_speech').length,0);
+  assert.equal(h.$('model-label').textContent,'Local workers');
+  ready=false;config.profiles[0].state='offline';
+  await h.send('print(2)');
+  assert.equal(checks,2);
+  assert.equal(calls(api,'run_start').length,1);
+  assert.equal(h.$('input').value,'print(2)');
+  assert.match(h.$('dialog-content').textContent,/No compatible route is ready/);
+  assert.equal(h.$('dialog-content').querySelector('.st-route-review select').value,'local');
+});
+
+test('one-off Work requests keep private results away from the previously selected paid speech provider',async t=>{
+  const api=fixture();
+  require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  const h=await harness(t,api,true);
+  h.window.localStorage.setItem('pure-studio-read-aloud','true');
+  await h.settings();h.click('Infrastructure');await settle();
+  const panel=h.$('dialog-content');
+  panel.querySelector('select').value='profile/python';
+  const task=panel.querySelector('textarea');
+  task.value='print(42)';task.dispatchEvent(new h.window.Event('input'));
+  h.click('Review in Work');await settle();
+  assert.equal(calls(api,'run_start').length,1);
+  assert.equal(calls(api,'voice_speech').length,0);
+  assert.match(h.$('model-label').textContent,/GPT/);
+});
+
+test('a saved worker scope excludes connected plugins from scheduled job reviews',async t=>{
+  const api=fixture();
+  require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  api.connections=[{id:id(81),name:'Free research',state:'connected',cost_kind:'free'}];
+  api.settings={value:{enabled_connection_ids:[id(81)]},version:1};
+  const h=await harness(t,api);
+  h.$('model-open').click();
+  [...h.$('model-popover').querySelectorAll('button')].find(b=>b.textContent==='Use workers in Work').click();
+  await settle();h.click('Use local workers only');await settle();
+  await h.panel('Tasks');h.click('New task');
+  const form=h.$('dialog-content').querySelector('form');
+  const select=form.elements.routing;
+  assert.match(select.selectedOptions[0].textContent,/Local workers/);
+  const options=form.querySelector('.st-task-connections');
+  assert.equal(options.hidden,true);
+  assert.match(form.textContent,/waits for your approval/);
+  for(const value of ['auto_free','selected']){
+    select.value=value;select.dispatchEvent(new h.window.Event('change'));
+    assert.equal(options.hidden,value==='selected');
+  }
+  form.elements.name.value='Synthetic review';form.elements.prompt.value='Review a task.';
+  submit(h,form);await settle();
+  const request=calls(api,'schedule_save').at(-1).body;
+  assert.deepEqual(request.enabled_connection_ids,[]);
+  assert.deepEqual(request.routing,{mode:'fixed_free',model_id:'studio-compute/local',allow_paid:false,budget_usd:0});
+});
+
+test('worker media never falls through to a hosted model, even on keyboard submission',async t=>{
+  const h=await harness(t);
+  await h.upload('audio/wav');
+  h.$('dialog-close').click();
+  assert.match(h.$('attachments').textContent,/Ready for workers/);
+  await h.send('Enhance this audio.');
+  assert.equal(h.$('send').disabled,true);
+  assert.match(h.$('input-help').textContent,/Choose a worker/);
+  submit(h,h.$('composer'));await settle();
+  assert.equal(calls(h.api,'run_start').length,0);
+  assert.equal(calls(h.api,'chat').length,0);
+  assert.equal(calls(h.api,'file_download').length,0);
+  assert.equal(h.$('input').value,'Enhance this audio.');
+  h.$('attachments').querySelector('button').click();await settle();
+  assert.equal(h.$('send').disabled,false);
+});
+
+for(const requirements of [['training_rights'],['voice_consent'],['training_rights','voice_consent']])
+test('Work approval independently confirms '+requirements.join(' and '),async t=>{
+  const api=fixture();api.mode='hold';
+  const h=await harness(t,api);
+  h.doc.querySelector('[data-mode=work]').click();
+  await h.send('Review my workflow.');
+  const flags=Object.fromEntries(requirements.map(key=>['requires_'+key,true]));
+  const route={operation:'specialists',location:'local',engine:'local',nodes:[],max_usd:0,seconds:60,...flags};
+  api.wait(api.runs[0],{kind:'compute',step_key:'tool:0:0',name:'delegate_work',args:{steps:[]},route});
+  await paintActivity();
+  const root=h.$('run'),approve=root.querySelector('[data-run-action=approve]');
+  const checks=[...root.querySelectorAll('input[type=checkbox]')];
+  assert.equal(checks.length,requirements.length);
+  assert.equal(approve.disabled,true);
+  for(const check of checks){
+    assert.equal(approve.disabled,true);
+    approve.click();
+    assert.equal(calls(api,'run_approve').length,0);
+    check.click();
+  }
+  assert.equal(approve.disabled,false);
+  checks[0].click();
+  assert.equal(approve.disabled,true);
+  checks[0].click();
+  approve.click();await settle();
+  const [{body}]=calls(api,'run_approve');
+  assert.equal(body.decision,'approve');
+  for(const key of ['training_rights','voice_consent'])
+    assert.equal(body[key],requirements.includes(key)?true:undefined);
+  assert.ok(!Object.hasOwn(body,'consent'));
+});
+
+test('hosted vision review keeps the exact image in the composer until Send and rejects a changed attachment',async t=>{
+  const api=fixture();
+  api.models=api.models.map(m=>({...m,provider:'Venice AI',
+    architecture:{input_modalities:['text','image'],output_modalities:['text']}}));
+  require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
+  const delegate=api.fetch;
+  const draft='What color is this swatch?';
+  let reply={input_mime:'image/png',provider:'venice'};
+  let checked=0;
+  api.fetch=async(input,opts={})=>{
+    if(new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='compute_advice')return delegate(input,opts);
+    assert.deepEqual(JSON.parse(opts.body),{text:draft,mime:'image/png',privacy:'connected',ceiling_usd:0.25});
+    checked++;
+    return Response.json({task:'vision',blocked:[],install:[],choices:[{kind:'hosted',location:'hosted',
+      model:'Paid model',id:'test/paid',estimate_usd:0.02,maximum_usd:0.25,reason:'Image review.',...reply}]});
+  };
+  const h=await harness(t,api);
+  await h.upload('image/png');h.$('dialog-close').click();
+  const panel=h.$('dialog-content');
+  async function compare(){
+    await h.settings();h.click('Infrastructure');await settle();
+    const task=panel.querySelector('textarea');
+    task.value=draft;task.dispatchEvent(new h.window.Event('input'));
+    const choices=panel.querySelector('.st-route-review');
+    choices.open=true;
+    choices.querySelector('select').value='connected';choices.querySelector('input').value='0.25';
+    h.click('Compare options');await settle();
+  }
+  reply.provider='openai';
+  await compare();
+  h.click('Review model');await settle();
+  assert.match(panel.textContent,/Refresh Models/);
+  reply.provider='venice';
+  h.click('Compare options');await settle();
+  h.click('Review model');await settle();
+  assert.match(panel.textContent,/Venice AI can read the attached image using a temporary link/);
+  assert.match(panel.textContent,/quote\.txt/);
+  h.$('attachments').querySelector('button').click();await settle();
+  h.click('Use up to $0.25');await settle();
+  assert.equal(calls(api,'run_start').length,0);
+  assert.doesNotMatch(h.$('model-label').textContent,/Paid model/);
+  assert.match(panel.textContent,/attachment changed/);
+  h.$('dialog-close').click();
+  await h.upload('image/png');h.$('dialog-close').click();
+  await compare();
+  assert.match(panel.textContent,/share the attached image/);
+  h.click('Review model');await settle();
+  h.click('Use up to $0.25');await settle();
+  assert.equal(checked,3);
+  assert.equal(calls(api,'run_start').length,0);
+  assert.equal(h.$('input').value,draft);
+  assert.equal(h.$('attachments').hidden,false);
+  await h.send(draft);
+  const run=calls(api,'run_start').at(-1).body;
+  assert.deepEqual(run.message.attachment_ids,[api.files.at(-1).id]);
+  assert.equal(run.mode,'work');
+  assert.deepEqual(run.routing,{mode:'fixed_paid',model_id:'test/paid',allow_paid:true,budget_usd:0.25});
+});
+
+function reviewedPrices(){
+  const api=fixture();
+  api.price={estimate_usd:0.025,remaining_usd:0.9,price_lock:'a'.repeat(64)};
+  api.hostedQuote=async body=>({
+    model_id:body.model_id,mode:body.mode,provider:body.model_id.startsWith('openai/')?'openai':'venice',
+    context_usd:api.price.estimate_usd,...api.price,full_window:body.attachments.length>0,output_tokens:1024
+  });
+  return api;
+}
+test('paid defaults need an owner decision before starting, an edit keeps the message and a one-use cap does not persist',async t=>{
+  const api=reviewedPrices(),h=await harness(t,api);
+  const text='Private draft in Chat!';
+  await h.send(text);
+  assert.equal(h.$('dialog-title').textContent,'Review OpenAI credits');
+  const request=calls(api,'hosted_quote')[0].body;
+  assert.deepEqual(request,{mode:'chat',model_id:chatRouting.model_id,draft_bytes:Buffer.byteLength(JSON.stringify(text)),attachments:[]});
+  assert.equal(calls(api,'thread_save').length,0);
+  assert.equal(calls(api,'run_start').length,0);
+  assert.ok(!JSON.stringify(request).includes(text));
+  assert.match(h.$('dialog-content').textContent,/Estimated model call \$0.025/);
+  h.click('Cancel');await settle();
+  assert.equal(h.$('input').value,text);
+  assert.equal(calls(api,'run_start').length,0);
+  await h.send(text);
+  const field=h.$('dialog-content').querySelector('input[type=number]');
+  const change=value=>{field.value=value;field.dispatchEvent(new h.window.Event('input'));};
+  const button=h.$('dialog-content').querySelector('.st-primary');
+  for(const value of ['',0,0.024999,0.91,0.1234567]){change(value);assert.equal(button.disabled,true);}
+  change(0.11);assert.equal(button.disabled,false);
+  h.click('Send up to $0.11');await settle();
+  assert.deepEqual(calls(api,'run_start')[0].body.routing,{...chatRouting,budget_usd:0.11,price_lock:api.price.price_lock});
+  await h.send('A new draft.');
+  assert.equal(h.$('dialog').open,true);
+  assert.equal(calls(api,'run_start').length,1);
+  h.$('dialog-close').click();await settle();
+  assert.equal(h.$('input').value,'A new draft.');
+});
+test('a voluntary per-message cap is scoped to this conversation, mode, account, rates and model',async t=>{
+  const api=reviewedPrices(),h=await harness(t,api);
+  await h.send('First message.');
+  h.$('dialog-content').querySelector('input[type=checkbox]').click();
+  h.click('Send up to $0.03');await settle();
+  await h.send('Second message.');
+  assert.equal(calls(api,'hosted_quote').length,2);
+  assert.equal(calls(api,'run_start').length,2);
+  assert.ok(calls(api,'run_start').every(c=>c.body.routing.budget_usd===0.03));
+  api.price.price_lock='b'.repeat(64);
+  await h.send('After a different rate.');
+  assert.equal(calls(api,'run_start').length,2);
+  assert.match(h.$('dialog-content').textContent,/previous approval/);
+  h.click('Cancel');await settle();
+  h.doc.querySelector('[data-mode=work]').click();
+  await h.send('New work.');
+  assert.equal(h.$('dialog-title').textContent,'Review Venice credits');
+  h.click('Send up to $0.08');await settle();
+  assert.deepEqual(calls(api,'run_start').at(-1).body.routing,{...workRouting,budget_usd:0.08,price_lock:api.price.price_lock});
+  assert.ok(!JSON.stringify(h.window.localStorage).includes(api.price.price_lock));
+});
+test('changed drafts, malformed quotes and exhausted limits leave the hosted request unsent',async t=>{
+  const api=reviewedPrices(),h=await harness(t,api);
+  for(const bad of [{provider:'venice'},{estimate_usd:-1},{remaining_usd:0},{remaining_usd:0.01},{price_lock:'bad'}]){
+    const saved=api.price;api.price={...saved,...bad};
+    await h.send('Do not send.');
+    if(h.$('dialog').open){h.click('Back to draft');await settle();}
+    assert.equal(calls(api,'run_start').length,0);
+    assert.equal(h.$('input').value,'Do not send.');
+    api.price=saved;
+  }
+  await h.send('Original.');
+  h.$('input').value='Changed.';
+  h.click('Send up to $0.03');await settle();
+  assert.equal(calls(api,'run_start').length,0);
+  h.$('dialog-close').click();await settle();
+  assert.equal(h.$('input').value,'Changed.');
+  h.openModels();h.doc.querySelector('[data-model="test/free"]').click();await settle();
+  const count=calls(api,'hosted_quote').length;
+  await h.send('A free question.');
+  assert.equal(calls(api,'hosted_quote').length,count);
+  assert.equal(calls(api,'run_start')[0].body.routing.mode,'fixed_free');
+});
+
+test('voice price review stays separate from speech playback and a stopped conversation cannot submit a stale turn',async t=>{
+  const api=reviewedPrices(),h=await harness(t,api,'native');
+  approveConversation(h.doc,api);await settle();
+  api.spokenTurn(1,'Give a short reply.');await settle();
+  assert.equal(calls(api,'hosted_quote').length,1);
+  assert.equal(calls(api,'run_start').length,0);
+  assert.equal(h.$('dialog-title').textContent,'Review OpenAI credits');
+  const previous=h.$('dialog-content').querySelector('.st-primary');
+  h.$('voice-conversation').click();await settle();
+  previous.click();await settle();
+  assert.equal(calls(api,'run_start').length,0);
+  assert.equal(h.$('dialog').open,false);
+  approveConversation(h.doc,api);await settle();
+  api.spokenTurn(1,'Give another reply.');await settle();
+  h.click('Send up to $0.03');await settle();
+  assert.equal(calls(api,'run_start').length,1);
+  assert.equal(calls(api,'run_start')[0].body.message.text,'Give another reply.');
+  assert.equal(calls(api,'run_start')[0].body.routing.price_lock,api.price.price_lock);
+});
+
+async function newPricedTask(t,api){
+  const h=await harness(t,api);
+  await h.panel('Tasks');h.click('New task');
+  const current=()=>h.$('dialog-content').querySelector('form');
+  const form=current();
+  form.elements.name.value='Check a sample';
+  form.elements.prompt.value='Review private task context.';
+  form.elements.next_run_at.value=new Date(Date.now()+86400000).toISOString().slice(0,16);
+  const change=(field,value,event='change')=>{
+    field.value=value;field.dispatchEvent(new h.window.Event(event,{bubbles:true}));
+  };
+  const save=async()=>{submit(h,current());await settle();};
+  return {h,form,current,change,save};
+}
+test('a paid schedule requires a separate per-run price, limit and consent and can be paused without access',async t=>{
+  const api=reviewedPrices(),{h,form,current,change,save}=await newPricedTask(t,api);
+  const agreed=()=>form.querySelector('.st-schedule-review input[type=checkbox]');
+  const use=async()=>{h.click('Check per-run price');await settle();};
+  await save();
+  assert.equal(calls(api,'schedule_save').length,0);
+  await use();
+  assert.deepEqual(calls(api,'hosted_quote')[0].body,{mode:'work',model_id:chatRouting.model_id,
+    draft_bytes:Buffer.byteLength(JSON.stringify(form.elements.prompt.value)),attachments:[]});
+  assert.match(form.textContent,/Estimated model call on OpenAI/);
+  assert.equal(agreed().checked,false);
+  await save();
+  assert.equal(calls(api,'schedule_save').length,0);
+  agreed().click();
+  change(form.elements.budget_usd,'1.25','input');assert.equal(agreed().checked,false);
+  agreed().click();
+  await save();
+  assert.equal(calls(api,'schedule_save').length,0);
+  change(form.elements.prompt,'Review updated context.','input');
+  assert.equal(agreed(),null);
+  await use();
+  change(form.elements.budget_usd,'0.123456','input');
+  agreed().click();await save();
+  const saved={...chatRouting,budget_usd:0.123456,price_lock:api.price.price_lock};
+  assert.deepEqual(calls(api,'schedule_save')[0].body.routing,saved);
+  h.click('Edit');
+  const toggle=current().querySelector('.st-toggle-row input');
+  assert.equal(toggle.checked,true);toggle.click();
+  assert.equal(current().querySelector('.st-schedule-review').hidden,true);
+  await save();
+  const paused=calls(api,'schedule_save')[1].body;
+  assert.equal(paused.enabled,false);
+  assert.deepEqual(paused.routing,saved);
+  h.click('Edit');
+  current().querySelector('.st-toggle-row input').click();
+  await save();
+  assert.equal(calls(api,'schedule_save').length,2);
+  assert.equal(calls(api,'hosted_quote').length,2);
+  assert.equal(calls(api,'run_start').length,0);
+});
+test('an automatic paid schedule rejects stale offers, incomplete scopes and unchecked price changes',async t=>{
+  const api=reviewedPrices();
+  api.providers=['openai','venice'].map(id=>({id,connected:true,configured:true}));
+  const groups=api.providers.map(({id},i)=>({provider:id,count:i+1,min_usd:0.04,max_usd:0.11,draft:0.025}));
+  let finish;
+  const quote={mode:'work',provider_scope:'both',estimate_usd:0.025,context_usd:0.04,remaining_usd:null,groups,
+    scope_lock:'d'.repeat(64)};
+  api.hostedQuote=async()=>new Promise(resolve=>{finish=resolve;});
+  const {h,form,change,save}=await newPricedTask(t,api);
+  const agree=()=>form.querySelector('.st-schedule-review input[type=checkbox]');
+  const choose=value=>change(form.elements.routing,value);
+  choose('auto_paid:both');
+  h.click('Check per-run price');await settle();
+  assert.deepEqual(calls(api,'hosted_quote')[0].body,{mode:'work',provider_scope:'both',
+    draft_bytes:Buffer.byteLength(JSON.stringify(form.elements.prompt.value)),attachments:[]});
+  choose('auto_free');finish(quote);await settle();
+  assert.equal(agree(),null);
+  assert.equal(form.querySelector('.st-schedule-review').hidden,true);
+  choose('auto_paid:both');
+  for(const bad of [{groups:[groups[0]]},{provider_scope:'openai'},{scope_lock:'broken'},{context_usd:0.03},
+    {groups:[groups[0],groups[0]]},{remaining_usd:0}]){
+    api.hostedQuote=async()=>({...quote,...bad});
+    const button=form.querySelector('.st-schedule-review button');
+    button.click();await settle();await save();
+    assert.equal(agree(),null);assert.equal(calls(api,'schedule_save').length,0);
+  }
+  api.hostedQuote=async()=>quote;
+  form.querySelector('.st-schedule-review button').click();await settle();
+  assert.match(form.textContent,/OpenAI · 1 model · \$0.04 to \$0.11/);
+  assert.match(form.textContent,/Venice · 2 models/);
+  assert.match(form.textContent,/Allow OpenAI or Venice/);
+  agree().click();change(form.elements.budget_usd,'1.000001','input');
+  await save();assert.equal(calls(api,'schedule_save').length,0);
+  agree().click();await save();
+  assert.deepEqual(calls(api,'schedule_save')[0].body.routing,{mode:'auto_paid',allow_paid:true,provider_scope:'both',
+    budget_usd:1.000001,scope_lock:quote.scope_lock});
+  assert.equal(calls(api,'run_start').length,0);
+});
+
+for(const [kind,name,args,review,label,details] of [
+  ['image','generate_image_paid',{prompt:'<script>blue</script>'},{model_id:'test-image',maximum_usd:0.025,options:{width:512}},'Generate up to $0.025',/test-image.*<script>blue/],
+  ['schedule','schedule_task',{prompt:'<script>private</script>',name:'Sample'},
+    {scope:'both',maximum_usd:0.35,start:'2030-01-02T10:00:00Z',interval_minutes:60,plugins:['Sample plugin'],
+      groups:[{provider:'openai',min_usd:0.01,max_usd:0.05},{provider:'venice',min_usd:0.03,max_usd:0.04}]},
+    'Schedule up to $0.35 per run',/Every 60 minutes.*OpenAI or Venice.*\$0.35.*Sample plugin/],
+  ['schedule_delete','cancel_scheduled_task',{id:id(12),version:1},{name:'<script>old task</script>'},'Delete scheduled task',/old task.*future runs/]
+])test('model action review shows the actual '+kind+' terms with an explicit owner choice',async t=>{
+  const api=fixture();api.mode='hold';
+  const h=await harness(t,api);
+  h.doc.querySelector('[data-mode=work]').click();
+  await h.send('Review a synthetic request.');
+  const key='tool:0:0:'+'a'.repeat(32);
+  api.wait(api.runs[0],{kind,step_key:key,name,args,review});
+  await paintActivity();
+  const root=h.$('run');
+  assert.equal(root.querySelector('script'),null);
+  assert.match(root.textContent,details);
+  assert.equal(calls(api,'run_approve').length,0);
+  const approve=root.querySelector('[data-run-action=approve]');
+  assert.equal(approve.textContent,label);
+  approve.click();await settle();
+  const [{body}]=calls(api,'run_approve');
+  assert.equal(body.decision,'approve');
+  assert.equal(body.step_key,key);
+  assert.ok(!Object.hasOwn(body,'args')&&!Object.hasOwn(body,'review'));
 });

@@ -5,7 +5,7 @@ const OWNER='a'.repeat(64),actor={owner_hash:OWNER,role:'ADMIN',actor_role:'ADMI
 const response=data=>new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}});
 const currency=(usd,diem=usd)=>({usd,diem});
 const model=(price=0,overrides={})=>({id:'fixture-image',type:'image',model_spec:{pricing:{generation:currency(price)},constraints:{promptCharacterLimit:7500,widthHeightDivisor:8,steps:{default:8,max:8}},...overrides}});
-const PNG='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aEr8AAAAASUVORK5CYII=';
+const PNG='iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWMI7VyKFTEMLQkAufNgwa30TwoAAAAASUVORK5CYII=';
 function fixture(models,generated={images:[PNG]}){
   const calls=[],stored=[];
   const ctx={actor,env:{VENICE_API_KEY:'test-only'},idempotency_key:'same-step',run_id:id,run:{id,thread_id:id,routing:{mode:'auto_free'}},files:{createArtifact:async value=>{stored.push(value);return {file:{id,name:value.name,mime:value.mime,size:value.content.length}};}},fetchImpl:async(url,options)=>{calls.push({url,options});assert.equal(new URL(url).origin,'https://api.venice.ai');return response(url.endsWith('/models?type=image')?{data:models}:generated);}};
@@ -106,4 +106,39 @@ test('public web reads preserve source URLs and revalidate every redirect',async
   const visited=[],ctx={request:async url=>{visited.push(url);return visited.length===1?{status:302,headers:{location:'https://docs.example.org/page'}}:{status:200,headers:{'content-type':'text/html'},text:'<title>Reference</title><script>hidden secret</script><p>Useful text</p><a href="/more">More</a>'};}};
   const result=await tools.webFetch('https://example.com/start',ctx);assert.equal(result.url,'https://docs.example.org/page');assert.equal(result.title,'Reference');assert.doesNotMatch(result.text,/hidden secret/);assert.equal(result.links[0].url,'https://docs.example.org/more');
   await assert.rejects(tools.webFetch('https://example.com/',{request:async()=>({status:302,headers:{location:'http://127.0.0.1/private'}})}),/HTTPS|public/);
+});
+
+test('a valid PNG header and trailer cannot stand in for a complete decoded Venice image',async()=>{
+  const malformed='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aEr8AAAAASUVORK5CYII=';
+  const {ctx,stored}=fixture([model(0)],{images:[malformed]});
+  await assert.rejects(media.generate({prompt:'test'},ctx),{code:'IMAGE_FORMAT_UNSUPPORTED'});
+  assert.equal(stored.length,0);
+  const duplicate=fixture([model(0),model(.1)]);
+  await assert.rejects(media.generate({prompt:'test'},duplicate.ctx),{code:'IMAGE_MODEL_UNAVAILABLE'});
+  assert.equal(duplicate.calls.length,1);
+});
+test('a durable Work image review cannot be transferred to another account, output setting or quote',async()=>{
+  const image=model(0.0150002),{ctx,calls,stored}=fixture([image]);
+  ctx.run.mode='work';ctx.run.routing.allow_paid=true;
+  const options={prompt:'Sample for isolated tests',allow_paid:true};
+  const proposal=await media.review(options,ctx);
+  assert.equal(calls.length,1);assert.equal(calls[0].options.method,'GET');
+  assert.equal(proposal.review.maximum_usd,0.015001);
+  assert.equal(proposal.review.options.width,1024);
+  assert.ok(!JSON.stringify(proposal).includes(ctx.env.VENICE_API_KEY));
+  ctx.action_plan={media:proposal};
+  await assert.rejects(media.generate(options,ctx),{code:'IMAGE_REVIEW_CHANGED'});
+  ctx.approved=true;
+  await assert.rejects(media.generate({...options,prompt:'Different private text'},ctx),{code:'IMAGE_REVIEW_CHANGED',effect_not_started:true});
+  await assert.rejects(media.generate({...options,aspect_ratio:'9:16'},ctx),{code:'IMAGE_REVIEW_CHANGED'});
+  await assert.rejects(media.generate(options,{...ctx,env:{VENICE_API_KEY:'other-account'}}),{code:'IMAGE_REVIEW_CHANGED'});
+  image.model_spec.pricing.generation=currency(0.0150003);
+  await assert.rejects(media.generate(options,ctx),{code:'IMAGE_REVIEW_CHANGED'});
+  assert.ok(calls.every(x=>x.options.method==='GET'));
+  assert.equal(stored.length,0);
+  ctx.action_plan={media:await media.review(options,ctx)};
+  const saved=await media.generate(options,ctx);
+  assert.ok(!JSON.stringify(saved).includes(ctx.action_plan.media.binding));
+  assert.equal(stored.length,1);
+  assert.equal(calls.filter(x=>x.options.method==='POST').length,1);
 });

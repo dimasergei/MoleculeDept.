@@ -34,6 +34,13 @@
   });
   const apps = Object.freeze({ github: 'GitHub', vercel: 'Vercel', supabase: 'Supabase', gmail: 'Gmail', stripe: 'Stripe', tavily: 'Tavily', chrome: 'Chrome', chromium: 'the browser', venice: 'Venice', openai: 'OpenAI' });
   const nativeCopy = Object.freeze({
+    capability_search: ['Searching a registry','Checked registry search','search the registry','Searching a public registry for a capability.'],
+    capability_inspect: ['Checking compatibility','Reviewed a public listing','check compatibility','Reading public metadata and checking compatibility.'],
+    capability_draft: ['Preparing a draft','Prepared an adapter draft','prepare the adapter','Checking a proposed offline adapter and its example.'],
+    compute_catalog: ['Checking workers','Checked workers','check workers','Checking current worker availability.'],
+    compute_run: ['Running a worker','Received worker result','run the worker','Waiting for the approved worker.'],
+    compute_run_paid: ['Running on a GPU','Received GPU result','run the GPU task','Waiting for the approved GPU worker.'],
+    delegate_work: ['Running specialists','Received specialist results','finish specialist tasks','Waiting for specialist results.'],
     list_orders: ['Checking orders', 'Checked orders', 'check orders', 'Reading the matching orders.'],
     order_details: ['Reading order details', 'Read order details', 'read the order details', 'Reading the selected order and its line items.'],
     list_inventory: ['Checking inventory', 'Checked inventory', 'check inventory', 'Reading current inventory and stock levels.'],
@@ -144,6 +151,27 @@
       const size = Number.isSafeInteger(total) && total >= rows.length && total <= 10000 ? total : rows.length;
       return size ? 'Found ' + noun(size, 'available action') + (app ? ' in ' + app : '') + '.' : 'No matching actions were available' + (app ? ' in ' + app : '') + '.';
     }
+    if (name === 'capability_search' && Array.isArray(own(data,'results'))) {
+      const groups=own(data,'results');
+      if(groups.length!==1 || own(groups[0],'status')!=='checked' || !Array.isArray(own(groups[0],'items')))return 'The registry did not confirm a result.';
+      const found=own(groups[0],'items').length;
+      return found?'Found '+noun(found,'public listing')+'. No software was installed.':'The registry returned no matches.';
+    }
+    if (name === 'capability_inspect' && own(data,'untrusted')===true)
+      return own(data,'state')==='candidate'?'The listing passed preliminary checks. Offline testing is still required.':'Review the public listing before using this capability.';
+    if (name === 'capability_draft' && own(data,'state')==='draft')return 'Prepared a draft for review. No software was installed or activated.';
+    if (name === 'compute_catalog' && Array.isArray(own(data,'profiles'))) {
+      const ready=own(data,'profiles').filter(p=>own(p,'state')==='ready').length;
+      return ready?'Found '+noun(ready,'ready worker profile')+'.':'No matching worker profiles are ready.';
+    }
+    if (name === 'knowledge_search' && Array.isArray(own(data,'matches')))return 'Found '+noun(own(data,'matches').length,'knowledge entry','knowledge entries')+'.';
+    if (name === 'delegate_work' && own(data,'state')==='completed' && Number.isInteger(own(data,'total')) &&
+      own(data,'total')===own(data,'completed') && own(data,'total')>=2 && own(data,'total')<=6)
+      return 'Completed '+noun(own(data,'total'),'specialist task')+'.';
+    if (['compute_run','compute_run_paid'].includes(name) && own(data,'state')==='completed' && Array.isArray(own(data,'artifact_ids'))) {
+      const files=own(data,'artifact_ids').length;
+      return files?'The worker returned '+noun(files,'verified file')+'.':'The worker returned a completed job receipt.';
+    }
     if (kind === 'search' && Array.isArray(own(data, 'results'))) {
       const size = own(data, 'results').length;
       return size ? 'Returned ' + noun(size, 'search result') + '.' : 'No matching results were returned.';
@@ -213,5 +241,44 @@
     if (/No specific outcome could be verified|No verified connection count/.test(value.description)) return value.label + (app ? ' in ' + app : '') + '.';
     return value.description;
   }
-  return Object.freeze({ present, summary, describe: (step, status) => present(step, status).description, label: (step, status) => present(step, status).label });
+  const stageLabels = {
+    starting:'Starting worker', validating:'Checking inputs', downloading:'Downloading', loading:'Loading',
+    running:'Running', rendering:'Rendering', encoding:'Encoding', checking:'Verifying',
+    uploading:'Uploading', cleanup:'Cleaning up', stopping:'Stopping'
+  };
+  function workerStatus(run) {
+    const live=run?.worker_activity;
+    if(run?.status!=='waiting'||run?.wait_reason!=='awaiting_tool'||run?.cancel_requested||
+        !live?.step_id||run.device_wait?.step_id&&run.device_wait.step_id!==live.step_id)return '';
+    const step=run.steps?.find(s=>s.id===live.step_id&&s.status==='running');
+    const items=live.items;
+    if(!step||!['compute_run','compute_run_paid','delegate_work'].includes(step.name)||
+      !Array.isArray(items)||!items.length||items.length>6||(step.name==='delegate_work')!==(items.length>1))return '';
+    const states=['queued','pending','claimed','running','completed','failed','skipped','unresponsive','uncertain','cancelled','verifying'];
+    if(items.some(x=>!states.includes(x?.state)))return '';
+    const tally=state=>items.filter(x=>x.state===state).length;
+    const running=items.filter(x=>x.state==='running');
+    const first=running[0];
+    const progress=first&&known(stageLabels,first.stage);
+    const percent=progress&&Number.isInteger(first.percent)&&first.percent>=0&&first.percent<=100?' '+first.percent+'%':'';
+    let label='';
+    if(tally('unresponsive'))label='Worker heartbeat overdue';
+    else if(running.length>1)label=running.length+' running';
+    else if(first)label=(progress||'Worker running')+percent;
+    else if(tally('verifying'))label='Verifying result';
+    else if(tally('claimed'))label='Worker starting';
+    else if(tally('queued'))label='Queued';
+    else if(tally('failed')||tally('uncertain'))label='Needs review';
+    else if(tally('pending'))label='Waiting';
+    return items.length===1?label:[tally('completed')+' of '+items.length+' done',label].filter(Boolean).join(' · ');
+  }
+  function activityCount(steps){
+    if(steps.length===1&&steps[0].name==='delegate_work'){
+      const result=payload(steps[0]);
+      if(Number.isInteger(result?.total)&&result.total>=2&&result.total<=6&&
+         Array.isArray(result.tasks)&&result.tasks.length===result.total)return result.total+' tasks';
+    }
+    return steps.length+(steps.length===1?' step':' steps');
+  }
+  return Object.freeze({ present, summary, workerStatus, activityCount, describe: (step, status) => present(step, status).description, label: (step, status) => present(step, status).label });
 });

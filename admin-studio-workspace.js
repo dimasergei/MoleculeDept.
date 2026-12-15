@@ -160,7 +160,7 @@
         pendingAction = true; body.setAttribute('aria-busy', 'true');
         const controls = [...body.querySelectorAll('button, input, select, textarea')].map(input => [input, input.disabled]);
         for (const [input] of controls) input.disabled = true;
-        say(action.endsWith('_test') ? 'Checking connection…' : action === 'connection_tools' ? 'Looking up tools…' : action.endsWith('_authorize') ? 'Preparing authorization…' : action.endsWith('_delete') ? 'Removing…' : 'Saving…');
+        say(action === 'openapi_discover' ? 'Checking the specification…' : action.endsWith('_test') ? 'Checking connection…' : action === 'connection_tools' ? 'Looking up tools…' : action.endsWith('_authorize') ? 'Preparing authorization…' : action.endsWith('_delete') ? 'Removing…' : 'Saving…');
         try { const result = await request(action, payload); if (!result) return null; say(success || 'Saved.'); return result; }
         catch (error) { say(error.message, true); return null; }
         finally { pendingAction = false; if (alive()) { body.removeAttribute('aria-busy'); for (const [input, disabled] of controls) if (input.isConnected) input.disabled = disabled; } }
@@ -202,12 +202,15 @@
           form.onsubmit = async event => { event.preventDefault(); if (!form.reportValidity()) return; save.disabled = true; const result = await perform('memory_save', { id: item?.id || null, version: item?.version || null, project_id: scope.value || null, title: title.value.trim(), content: text.value }); if (alive()) { save.disabled = false; if (result) open('memory', trigger); } };
         }
         body.append(button('New memory', 'st-button st-primary', () => edit()));
+        modules.knowledge?.(ctx,body,{projects,request,confirm,perform});
         void request('memories' + (ctx.projectId() ? '&project_id=' + encodeURIComponent(ctx.projectId()) : '')).then(result => { if (!result) return; loaded(list); const entries = result.memories || []; if (!entries.length) list.append(node('p', 'st-muted', 'No saved memory in this scope.')); for (const item of entries) { const row = resource(item.title, item.content); row.actions.append(button('Edit', 'st-text-button', () => edit(item)), button('Delete', 'st-text-button', () => confirm('Delete this saved memory?', () => perform('memory_delete', { id: item.id, version: item.version }, 'Memory deleted.')))); list.append(row.row); } }).catch(error => loadFailed(list, error));
       } else if (tab === 'tasks') {
         body.append(node('p', 'st-dialog-description', 'Schedule one-time or recurring Work tasks. Each run saves a chat and its files.'));
         const readiness = node('p', 'st-notice', 'Checking background execution…'), list = node('div', 'st-resource-list'); body.append(readiness, list); loading(list);
         function localTime(value) { const date = new Date(value || Date.now() + 3600000); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }
+        const workerChoice = route => ['studio-compute/local','studio-compute/auto'].includes(route?.model_id);
         function routeLabel(route) {
+          if(workerChoice(route))return (route.model_id==='studio-compute/local'?'Local workers':'Auto workers')+' · No provider charge · Review each job';
           const paid = ['fixed_paid', 'auto_paid'].includes(route.mode), provider = route.provider_scope === 'both' ? 'OpenAI + Venice' : route.provider_scope === 'openai' || route.model_id?.startsWith('openai/') ? 'OpenAI' : 'Venice';
           const name = route.mode?.startsWith('fixed_') ? (ctx.models?.() || []).find(model => model.id === route.model_id)?.name || route.model_id : 'Auto';
           return name + ' · ' + (paid ? provider + ' credits' + (route.budget_usd != null ? ' · $' + route.budget_usd + ' per run' : '') : 'Free');
@@ -234,7 +237,7 @@
           for (const provider of connectedProviders) if (['venice', 'openai'].includes(provider)) addRoute('auto_paid:' + provider, { mode: 'auto_paid', provider_scope: provider, allow_paid: true });
           if (connectedProviders.includes('venice') && connectedProviders.includes('openai')) addRoute('auto_paid:both', { mode: 'auto_paid', provider_scope: 'both', allow_paid: true });
           for (const model of ctx.models?.() || []) {
-            if (model.free_catalog || model.id.startsWith('free/')) continue;
+            if (model.free_catalog || model.id.startsWith('free/') || model.id.startsWith('studio-compute/')) continue;
             const free = model.free_eligible === true || model.cost_kind === 'free';
             if (!free && model.cost_kind !== 'paid') continue;
             addRoute('model:' + model.id, { mode: free ? 'fixed_free' : 'fixed_paid', model_id: model.id, ...(free ? {} : { allow_paid: true }) });
@@ -244,22 +247,42 @@
             routing.required = true; routing.options[0].disabled = true;
             form.append(node('p', 'st-form-help', 'Free catalogue models are for interactive conversations only. Choose a different model for this task.'));
           }
-          form.append(node('p', 'st-form-help', 'Each occurrence uses this saved routing choice. Credit routes use your provider balance; any saved spending limit applies separately to each run.'));
+          form.append(node('p', 'st-form-help', 'Each occurrence uses this saved routing choice. Credit routes use your provider balance. Each run has its own spending limit.'));
           const selected = new Set(item?.enabled_connection_ids || [...enabled]);
           const connectionFields = node('fieldset', 'st-task-connections'); connectionFields.append(node('legend', null, 'Plugins'));
           const available = connections.filter(value => value.state === 'connected' && value.cost_kind === 'free');
           if (!available.length) connectionFields.append(node('p', 'st-form-help', 'No free plugins are enabled. Built-in free tools remain available.'));
           for (const item of available) { const use = toggle(connectionFields, item.name, selected.has(item.id)); use.onchange = () => { if (use.checked) selected.add(item.id); else selected.delete(item.id); }; }
-          form.append(connectionFields, node('p', 'st-form-help', 'Plugins with paid or unknown charges are excluded. Actions that need approval pause for your review.'));
-          const enabledTask = toggle(form, 'Enable this task', item ? item.enabled === true : true), save = button('Save task', 'st-button st-primary'); save.type = 'submit'; formActions(form, save);
+          const jobHelp=node('p','st-form-help'),route=()=>routes.get(routing.value);
+          const pricing=Boolean(ctx.status()?.capabilities?.hosted_review);
+          let billing=null;
+          const updateRoute=()=>{
+            billing?.reset();
+            const worker=workerChoice(routes.get(routing.value));
+            connectionFields.hidden=connectionFields.disabled=worker;
+            jobHelp.textContent=worker?
+              'Use text or source code only. Each occurrence prepares a Work request without plugins. The worker waits for your approval.':
+              'Plugins with paid or unknown charges are excluded. Actions that need approval pause for your review.';
+          };
+          routing.onchange=updateRoute;updateRoute();
+          form.append(connectionFields,jobHelp);
+          const enabledTask = toggle(form, 'Enable this task', item ? item.enabled === true : true), save = button('Save task', 'st-button st-primary'); save.type = 'submit';
+          if(pricing)billing=modules.schedulePrice?.({form,prompt,enabled:enabledTask,route,request,node,button,field,toggle});
+          formActions(form, save);
           const requestId = crypto.randomUUID();
           form.onsubmit = async event => {
             event.preventDefault(); if (!form.reportValidity() || !routes.has(routing.value)) return;
             const when = new Date(next.value), interval = repeat.value === 'interval' ? Number(hours.value) * 60 : null;
             if (!Number.isFinite(when.valueOf()) || when.valueOf() <= Date.now()) { say('Choose a future run time.', true); return; }
             if (interval !== null && (!Number.isInteger(interval) || interval < 15 || interval > 10080)) { say('Choose an interval from 15 minutes to 168 hours.', true); return; }
+            const needsPrice=pricing&&enabledTask.checked&&['fixed_paid','auto_paid'].includes(route().mode);
+            const reviewed=needsPrice?billing?.reviewed():route();
+            if(!reviewed){
+              say(billing?'Check the price and approve the limit for each run.':'Refresh Studio to review the price before saving.',true);
+              form.querySelector('.st-schedule-review button')?.focus();return;
+            }
             save.disabled = true;
-            const result = await perform('schedule_save', { id: item?.id || null, version: item?.version || null, request_id: requestId, name: name.value.trim(), prompt: prompt.value.trim(), next_run_at: when.toISOString(), interval_minutes: interval, enabled: enabledTask.checked, project_id: scope.value || null, enabled_connection_ids: available.filter(value => selected.has(value.id)).map(value => value.id), routing: { ...routes.get(routing.value) } });
+            const result = await perform('schedule_save', { id: item?.id || null, version: item?.version || null, request_id: requestId, name: name.value.trim(), prompt: prompt.value.trim(), next_run_at: when.toISOString(), interval_minutes: interval, enabled: enabledTask.checked, project_id: scope.value || null, enabled_connection_ids: workerChoice(routes.get(routing.value))?[]:available.filter(value => selected.has(value.id)).map(value => value.id), routing: { ...reviewed } });
             if (alive()) { save.disabled = false; if (result) open('tasks', trigger); }
           };
         }
@@ -399,7 +422,10 @@
           };
         }
         const selected = () => Array.isArray(settings.value?.plugin_ids) ? settings.value.plugin_ids : [];
+        const imported=modules.openapi?.({node,button,body,field,select,toggle,formActions,perform,say,resetScroll,
+          back:()=>open('connections',trigger),confirm});
         refreshPlugins = modules.plugins.mount({
+          importApi:imported?.discover,
           root: body, node, button, edit, selected, resetScroll, guideLink:external,
           connectedAccounts: () => accountsLoaded ? connections : null,
           renderAccount: item => connectionCard(item).row,
@@ -446,10 +472,12 @@
           }
         }
         function connectionCard(item) {
-          const row = connectionResource(item.name,item.error || item.endpoint,item.provider_id || modules.apps?.identify(item.endpoint));
+          const row = connectionResource(item.name,item.error || item.endpoint,item.openapi ? null : item.provider_id || modules.apps?.identify(item.endpoint));
           row.row.dataset.connectionId = item.id;
           const count = Number.isSafeInteger(item.tool_count) ? ` · ${item.tool_count} ${item.tool_count === 1 ? 'tool' : 'tools'}` : '';
-          const status = item.state === 'connected' ? `Connected${count}` : item.state === 'needs_authorization' ? 'Needs authorization' : 'Connection error';
+          const status = item.openapi ? 'OpenAPI · '+(item.openapi.enabled?'Tested and enabled':item.openapi.tested?'Tested · disabled':
+            item.state==='error'?'Needs review':item.last_successful_check_at?'Test expired':'Authorized · untested') :
+            item.state === 'connected' ? `Connected${count}` : item.state === 'needs_authorization' ? 'Needs authorization' : 'Connection error';
           const access = item.authorization_pending ? 'Changes awaiting authorization' : item.allow_writes ? item.confirm_writes ? 'Changes require approval' : 'Changes enabled' : 'Read access';
           row.copy.append(node('span','st-state-tag',status),node('span','st-state-tag',access));
           const checked = item.last_successful_check_at || item.checked_at;
@@ -471,6 +499,7 @@
               syncNativeServices(); preferences({ enabled_connection_ids:[...enabled] });
             };
           }
+          if (item.openapi) return imported?.controls(item,row)||row;
           const rest = item.transport === 'rest' || modules.plugins.catalog.some(plugin => plugin.native_provider && plugin.native_provider === item.provider_id);
           const gmailUpgrade = /^https:\/\/gmailmcp\.googleapis\.com\/mcp\/v1self\/?$/.test(item.endpoint || '');
           if (!rest && (!item.allow_writes || gmailUpgrade) && !item.authorization_pending) {

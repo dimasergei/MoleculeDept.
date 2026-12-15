@@ -453,7 +453,9 @@ test('Chat-to-Work grounds two stale denials with a real runtime connection read
     assert.equal(manifest.mode, 'work'); assert.deepEqual(manifest.tool_names, payload.tools.map(row => row.function.name));
     assert.deepEqual(manifest.enabled_connections, accounts);
     for (const name of ['list_connections', 'find_connection_tools', 'call_connection_tool', 'list_orders', 'computer_action', 'project_reference']) assert.ok(manifest.tool_names.includes(name));
-    assert.equal(manifest.tool_names.length, 29); assert.ok(!manifest.tool_names.includes('generate_image_paid'));
+    assert.equal(manifest.tool_names.length, 34);
+    assert.deepEqual(manifest.tool_names.filter(name=>name.startsWith('capability_')),['capability_search','capability_inspect','capability_draft']);
+    assert.ok(manifest.tool_names.includes('research_sources')); assert.ok(manifest.tool_names.includes('knowledge_search')); assert.ok(!manifest.tool_names.includes('generate_image_paid'));
     assert.match(payload.messages[0].content, /supersede earlier assistant claims/);
     assert.match(payload.messages[0].content, /discover their tools before claiming a service or operation is unavailable/);
     assert.deepEqual(payload.messages.slice(1, 5), originalHistory.map(({role,content})=>({role,content})), 'Earlier conversational content remains unchanged on the sanitized wire');
@@ -1783,4 +1785,60 @@ test('Free Auto rejects paid or ambiguous policies and cannot select paid invent
   }
   assert.throws(() => provider.selectRoute({ models: [model(), { ...model(), provider: 'openai' }], routing }),
     { code: 'FREE_AUTO_EXHAUSTED' });
+});
+
+test('Work saves distinct public discovery approvals and a reproducible offline draft without activating code',async()=>{
+  const ref={source:'pypi',id:'formatter',version:'1.2.3'};
+  const draft={...ref,entry:'formatter:upper',sample:'pure',expected:'PURE'};
+  const sequence=[['capability_search',{source:ref.source,query:ref.id}],['capability_inspect',ref],['capability_draft',draft]];
+  const requests=[],observed=[];
+  const lookup=async(url,opts)=>{
+    assert.equal(opts.credentials,'omit');
+    assert.equal(new Headers(opts.headers).has('authorization'),false);
+    publicSafe([url,opts.headers,opts.body]);
+    assert.doesNotMatch(url+(opts.body||''),/pure|private context|upper/i);
+    requests.push(url);
+    if(url==='https://api.osv.dev/v1/query')return Response.json({});
+    assert.match(url,/^https:\/\/pypi\.org\/pypi\/formatter\/(?:1\.2\.3\/)?json$/);
+    return Response.json({info:{name:ref.id,version:ref.version,license:'MIT'},urls:[{size:432,
+      packagetype:'bdist_wheel',filename:'formatter-1.2.3-py3-none-any.whl',digests:{sha256:'b'.repeat(64)},
+      url:'https://files.pythonhosted.org/packages/00/01/'+'c'.repeat(60)+'/formatter-1.2.3-py3-none-any.whl'}]});
+  };
+  const toolRegistry={...nativeTools,execute:async ctx=>{
+    assert.equal(ctx.approved,true);
+    const answer=await nativeTools.execute({...ctx,fetchImpl:lookup});
+    observed.push(answer.content);
+    return answer;
+  }};
+  generation=async payload=>{
+    publicSafe(payload.messages);
+    if(posts.length>1)assert.equal(JSON.parse(payload.messages.at(-1).content).untrusted,true);
+    const next=sequence[posts.length-1];
+    return next?stream({calls:[callTool(...next,'discover_'+posts.length)]}):stream({content:'A draft is ready for owner review.'});
+  };
+  const {run}=await start({p_text:'Investigate a formatter. Keep private context private.'});
+  const keys=new Set();
+  for(const [name,args] of sequence){
+    assert.equal((await slice(run,{toolRegistry})).run.status,'waiting');
+    assert.equal(requests.length,[0,1,3][keys.size]);
+    const pending=(await store.get(run.id)).checkpoint.pending_approval;
+    assert.equal(pending.name,name);
+    assert.deepEqual(pending.args,args);
+    assert(!keys.has(pending.step_key));
+    const approve=key=>http('run_approve',{run_id:run.id,request_id:randomUUID(),step_key:key,decision:'approve'});
+    for(const stale of keys)assert.equal((await approve(stale)).statusCode,409);
+    keys.add(pending.step_key);
+    assert.equal((await approve(pending.step_key)).statusCode,200);
+  }
+  const final=await slice(run,{toolRegistry});
+  assert.equal(final.run.status,'completed');
+  assert.equal(requests.length,5);
+  assert.equal(observed[1].state,'candidate');
+  assert.equal(observed[2].state,'draft');
+  assert.equal(observed[2].plan.permission,'offline-only');
+  assert.equal(observed[2].plan.example.expected,draft.expected);
+  const calls=(await steps(run.id)).filter(step=>step.kind==='tool');
+  assert.deepEqual(calls.map(step=>step.name),sequence.map(row=>row[0]));
+  assert(calls.every(step=>step.status==='completed'&&Number(step.actual_usd)===0));
+  publicSafe(agent.sanitizedEvents((await store.events(run.id)).events));
 });

@@ -1,0 +1,31 @@
+{
+  "profile": {
+    "engine": "compatible",
+    "task": "reranking",
+    "model": "studio-rank",
+    "version": "q8-r1",
+    "seconds": 300,
+    "license": "Apache-2.0",
+    "context_length": 512,
+    "sha256": "abd9981017b211e954965fd57e5e80fd8c046277c2a5d20f8e302d4082bbf7b7"
+  },
+  "mode": "pod",
+  "license_reviewed": false,
+  "stack": "cpu",
+  "workflow": "gguf-rank-v1",
+  "recipe": {
+    "pooling": "rank",
+    "files": [
+      {
+        "slot": "gguf",
+        "repository": "sinjab/ms-marco-MiniLM-L6-v2-Q8_0-GGUF",
+        "revision": "2a3f821a8e38b56dde4bb81b225269e7895e9cd2",
+        "file": "ms-marco-MiniLM-L6-v2-Q8_0.gguf",
+        "size": 25281216,
+        "sha256": "abd9981017b211e954965fd57e5e80fd8c046277c2a5d20f8e302d4082bbf7b7",
+        "license": "Apache-2.0",
+        "license_reviewed": false
+      }
+    ]
+  }
+}

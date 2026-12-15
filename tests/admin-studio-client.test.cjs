@@ -248,3 +248,29 @@ test('inline title commits once on Enter or blur, Escape cancels; branch opens t
  assert.equal(calls(api,'thread_save').length,2); assert.equal(h.$('thread-title').textContent,'Updated');
  const row=h.doc.querySelector('.is-assistant'); assert.equal(row.querySelector('.st-message-head,.st-message-model'),null); row.querySelector('.st-reply-more').click(); assert.equal(row.querySelector('.st-reply-menu').hidden,false); row.querySelector('.st-branch-trigger').click(); row.querySelector('.st-branch-submenu button').click(); await settle(); assert.equal(h.$('thread-title').textContent,'Branch · Updated'); assert.equal(h.doc.querySelectorAll('.st-message').length,2); assert.equal(calls(api,'chat').length,0); h.doc.querySelector('.st-branch-origin button').click(); await settle(); assert.equal(h.doc.querySelectorAll('.st-message').length,3);
 });
+
+test('Models checks GPU and public candidates only on request without changing selection', async t => {
+  const api = fixture(), original = api.fetch, queries = [];
+  api.fetch = async (input, options) => {
+    const params = new URL(input,'https://getpurelabs.com').searchParams;
+    const action = params.get('studio');
+    if (!['gpu_quote','model_discovery'].includes(action)) return original(input,options);
+    queries.push(params);
+    return Response.json(action === 'gpu_quote' ? {status:'unconfigured'} :
+      {status:'checked',candidates:[{id:'org/video',revision:'a'.repeat(40),source:'https://huggingface.co/org/video'}]});
+  };
+  const h = await harness(t,api);
+  const content = h.$('dialog-content');
+  const click = name => [...content.querySelectorAll('button')].find(b => b.textContent === name).click();
+  h.openModels(); click('GPU');
+  assert.equal(queries.length,0);
+  click('Check RunPod'); await settle();
+  assert.equal(queries[0].get('memory'),'24');
+  assert.match(content.textContent,/not configured/);
+  click('Back to models'); click('Discover');
+  content.querySelector('select').value = 'text-to-video';
+  click('Search Hugging Face'); await settle();
+  assert.equal(queries[1].get('task'),'text-to-video');
+  assert.equal(content.querySelector('a').textContent,'org/video');
+  assert.equal(calls(api,'thread_save').length,0);
+});

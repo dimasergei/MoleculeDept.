@@ -21,10 +21,10 @@ const engine = process.env.PURE_UI_BROWSER || 'chromium';
 const useHTTP2 = process.env.PURE_UI_HTTP2 === '1';
 const output = path.resolve(process.env.PURE_UI_OUTPUT || path.join(root, 'build', 'studio-performance', engine));
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.json': 'application/json' };
-const isolationPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; worker-src 'none'";
+const isolationPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; worker-src 'none'";
 const sseHeaders = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'private, no-store, no-transform', 'x-accel-buffering': 'no' };
-const reads = new Set(['status', 'settings', 'models', 'threads', 'thread', 'projects', 'connections', 'files', 'runs', 'run', 'run_events', 'browser_status', 'browser_frame']);
-const writes = new Set(['local_work', 'local_work_close', 'local_save', 'local_context', 'thread_save', 'run_start', 'run_cancel', 'run_steer', 'run_continue', 'run_approve', 'voice_speech', 'browser_takeover', 'browser_input', 'browser_resume', 'browser_close']);
+const reads = new Set(['schedules','workflow_catalog','research_list', 'knowledge_library', 'memories', 'compute_overview', 'compute_models', 'model_discovery', 'compute_usage', 'status', 'settings', 'models', 'threads', 'thread', 'projects', 'connections', 'files', 'runs', 'run', 'run_events', 'browser_status', 'browser_frame']);
+const writes = new Set(['schedule_save','upload_init','upload_complete','file_download','workflow_preview','workflow_open','workflow_save','workflow_delete','model_plan','model_stage','model_change','capability_change','openapi_discover', 'openapi_authorize', 'openapi_test', 'openapi_enable', 'connection_delete', 'compute_advice', 'hosted_quote', 'research_find', 'research_manage', 'research_refresh', 'research_snapshot','research_table', 'research_register', 'knowledge_preview', 'knowledge_save', 'knowledge_history', 'knowledge_search', 'knowledge_delete', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'resource_limits', 'local_work', 'local_work_close', 'local_save', 'local_context', 'thread_save', 'run_start', 'run_cancel', 'run_steer', 'run_continue', 'run_approve', 'voice_speech', 'browser_takeover', 'browser_input', 'browser_resume', 'browser_close']);
 const clock = () => performance.timeOrigin + performance.now();
 const round = value => Math.round(value * 10) / 10;
 const counts = calls => calls.reduce((out, call) => { const key = call.action || 'session'; out[key] = (out[key] || 0) + 1; return out; }, {});
@@ -86,7 +86,17 @@ async function serve(baselineBundle = null) {
     try {
       if (useHTTP2) { assert.equal(request.httpVersion, '2.0', 'The HTTPS fixture must negotiate HTTP/2.'); assert.equal(request.socket.alpnProtocol, 'h2'); }
       const url = new URL(request.url, 'http://fixture.test');
-      if (url.pathname === '/__studio_smoke__/stream') {
+      if (api.testStorage && url.pathname.startsWith('/test-storage/')) {
+        // WebKit doesn't expose native File uploads to Playwright routing.
+        // Read the actual bytes received on the test server for every browser.
+        const chunks = [];
+        for await (const chunk of request) chunks.push(chunk);
+        const reply = await api.testStorage(url, request, Buffer.concat(chunks));
+        item.bytes = reply.body.length;
+        item.status = reply.status;
+        response.writeHead(reply.status, { 'Content-Type': reply.type, 'Cache-Control': 'no-store' });
+        response.end(reply.body);
+      } else if (url.pathname === '/__studio_smoke__/stream') {
         assert.equal(request.method, 'GET'); item.status = 200; item.stream_frames = [];
         response.writeHead(200, sseHeaders); response.flushHeaders();
         const timers = [0, 100, 250].map((delay, index) => setTimeout(() => {

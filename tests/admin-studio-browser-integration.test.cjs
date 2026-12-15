@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { JSDOM, VirtualConsole } = require('jsdom');
-const { fixture } = require('./helpers/admin-studio-work-fixture.cjs');
+const { fixture, voiceCapability, approveConversation } = require('./helpers/admin-studio-work-fixture.cjs');
 const { browserFixture } = require('./helpers/admin-studio-browser-fixture.cjs');
 const root = path.join(__dirname, '..');
 const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio-browser.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
@@ -10,7 +10,7 @@ const settle = async () => { for (let n = 0; n < 12; n++) await tick(); };
 const paint = async () => { await settle(); await new Promise(resolve => setTimeout(resolve, 85)); await settle(); };
 const calls = (api, action) => api.calls.filter(call => call.action === action);
 async function harness(t) {
-  const api = fixture(); api.mode = 'hold';
+  const api = fixture(); api.mode = 'hold'; api.voice = voiceCapability;
   const browser = browserFixture(api); browser.enabled = true;
   const errors = [], console = new VirtualConsole(); console.on('jsdomError', error => errors.push(error.message));
   const dom = new JSDOM(fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8'), { url: 'https://getpurelabs.com/admin-studio.html', runScripts: 'outside-only', virtualConsole: console }), { window } = dom;
@@ -30,7 +30,7 @@ async function harness(t) {
     async start(voice = false) {
       doc.querySelector('[data-mode="work"]').click();
       const text = 'Check the supplier order in the browser.';
-      if (voice) { $('voice-conversation').click(); const capture = captures.at(-1); capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: text }, isFinal: true }] }); capture.onend(); doc.querySelector('.st-voice-orb[aria-label="Send voice message now"]').click(); }
+      if (voice) { approveConversation(doc, api); const capture = captures.at(-1); capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: text }, isFinal: true }] }); capture.onend(); doc.querySelector('.st-voice-orb[aria-label="Send voice message now"]').click(); }
       else { $('input').value = text; $('input').dispatchEvent(new window.Event('input')); $('composer').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); }
       await paint(); return doc.querySelector('.st-browser-activity');
     },

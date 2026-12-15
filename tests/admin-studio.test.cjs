@@ -36,6 +36,8 @@ function fixture(options = {}) {
     if (name === 'pure_admin_resolve_workspace_session') return { data: args.p_session_hash === sessionHash ? [{ expires_at: new Date(Date.now() + 60000).toISOString(), owner_hash: auth.ownerHash(env),
       username: 'owner_test', role: state.role, ...(state.acting ? { acting_as_id: requestId, acting_as_owner_hash: 'b'.repeat(64), acting_as_username: 'team_test' } : {}) }] : [] };
     if (state.storageError) return { error: state.storageError };
+    if (name.endsWith('_service_begin')) return {data:{id:requestId,basis:'reserved'}};
+    if (name.endsWith('_service_end')) return {data:{accepted:true,overrun:args.p_amount_usd>0}};
     if (name.endsWith('_list_threads')) return { data: [{ ...clone(state.thread), message_count: state.thread.messages.length }] };
     if (name.endsWith('_get_thread')) return { data: clone(state.thread) };
     if (name.endsWith('_save_thread')) { Object.assign(state.thread, { title: args.p_title, focus: args.p_focus, model: args.p_model, context: args.p_context }); return { data: clone(state.thread) }; }
@@ -426,4 +428,96 @@ test('a follow-up can continue a stopped partial answer using its saved prompt a
   assert.deepEqual(sent.messages.slice(1), [{ role: 'user', content: 'Give a detailed dispatch plan.' },
     { role: 'assistant', content: 'First, assign packing stations. Next,' }, { role: 'user', content: 'Continue.' }]);
   assert.equal(sent.max_completion_tokens, 8192);
+});
+
+test('GPU quotes are owner-only, read-only and redact partial provider failures', async () => {
+  const action = 'gpu_quote&memory=24&minutes=30&cents=50';
+  const f = fixture({env:{RUNPOD_API_KEY:'test-secret'}});
+  const requests = [];
+  f.deps.fetchImpl = async (url, init) => {
+    requests.push({url,init});
+    if (url.includes('/catalog/gpus')) return json({gpus:[{
+      id:'A40',memory:48,secret:'test-secret',secure:true,availability:'HIGH',maxCount:{secure:1},price:{secure:0.8}
+    }]});
+    if (url.includes('/pods')) throw Error('test-secret');
+    return json({records:[{totalAmount:0.25,podId:'test-secret'}]});
+  };
+  const denied = await call(f,action,undefined,{headers:{cookie:''}});
+  assert.ok([401,403].includes(denied.res.statusCode));
+  assert.equal(requests.length,0);
+  const {res} = await call(f,action);
+  assert.equal(res.body.offer.estimatedCents,40);
+  assert.deepEqual(res.body.billed,{pods:null,endpoints:0.25,volumes:0.25});
+  assert.doesNotMatch(JSON.stringify(res.body),/test-secret/);
+  assert.equal(requests.length,6);
+  assert.equal(requests.filter(r=>r.url.includes('/billing/pods?')).length,3);
+  assert.ok(requests.every(r=>r.init.redirect==='error'));
+  assert.ok(requests.every(r=>r.init.method==='GET'&&!r.init.body && !r.url.includes('test-secret') &&
+    r.url.startsWith('https://api.runpod.io/v2/')&&r.init.headers.Authorization==='Bearer test-secret'));
+  assert.ok(requests.slice(1).every(r=>r.url.includes('/billing/')));
+});
+
+test('GPU selection rejects unknown stock, pooled VRAM and over-budget rates', () => {
+  const {selectGpu} = require('../lib/studio-runpod');
+  const row = (rate, memory=24, stock='Low', counts=[1]) => ({id:'GPU',memoryInGb:memory,
+    lowestPrice:{stockStatus:stock,availableGpuCounts:counts,uninterruptablePrice:rate}});
+  const limits = {memory:24,minutes:60,cents:100};
+  const rejected = [row(0),row(0.1,12),row(0.2,24,'None'),row(0.3,24,'High',[2]),row(1.001),row(NaN)];
+  assert.equal(selectGpu(rejected,limits),null);
+  assert.equal(selectGpu([...rejected,row(1),row(0.6)],limits).hourly,0.6);
+  assert.throws(()=>selectGpu([],{...limits,minutes:-1}));
+});
+
+test('model discovery is task-scoped, revision-pinned and never installs candidates', async () => {
+  const f = fixture(), requests = [];
+  const row = {id:'org/video',pipeline_tag:'text-to-video',private:false,gated:false,sha:'a'.repeat(40),tags:['license:mit']};
+  f.deps.fetchImpl = async (url,init) => {
+    requests.push({url,init});
+    return json([row,row,{...row,id:'other/audio',pipeline_tag:'text-to-audio'},
+      {...row,id:'org/private',private:true},{...row,id:'org/gated',gated:'auto'},
+      {...row,id:'org/moving',sha:'main'},{...row,id:'../evil'}]);
+  };
+  assert.equal((await call(f,'model_discovery&task=unknown')).res.body.status,'unsupported');
+  const {res} = await call(f,'model_discovery&task=text-to-video&prompt=private');
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].init.redirect,'error');
+  assert.doesNotMatch(requests[0].url,/private/);
+  assert.equal(res.body.models[0].version,row.sha);
+  assert.equal(res.body.models[0].available,false);
+  assert.equal(res.body.models[0].status,'catalogue');
+  assert.deepEqual(res.body.models[0].tasks,['text-to-video']);
+  assert.deepEqual(res.body.candidates,[{id:row.id,task:row.pipeline_tag,revision:row.sha,license:'mit',
+    provider:'huggingface',source:'https://huggingface.co/org/video/tree/'+row.sha}]);
+});
+
+test('resource limits are owner-only and require CSRF, confirmation, full limits and optimistic version', async () => {
+  const {defaults}=require('../lib/studio-compute/policy');
+  const writes=[];
+  const f=fixture({deps:{store:{resourceSettings:async value=>{if(value)writes.push(value);return {};}}}});
+  const action='resource_limits', body={version:0,confirm:true,limits:defaults};
+  assert.equal((await call(f,action)).res.body.policy.version,0);
+  assert.equal((await call(f,action,body,{headers:{'x-pure-admin-csrf':''}})).res.statusCode,403);
+  assert.equal((await call(f,action,{...body,confirm:false})).res.statusCode,400);
+  assert.equal((await call(f,action,{...body,limits:{...defaults,gpu_enabled:true}})).res.statusCode,400);
+  assert.equal((await call(f,action,{...body,limits:{...defaults,daily_usd:-1}})).res.statusCode,400);
+  assert.equal((await call(f,action,body)).res.statusCode,200);
+  assert.deepEqual(writes,[{version:0,limits:defaults}]);
+});
+
+test('the Infrastructure registry is owner-only, read-only and shows connected models separately from verified jobs', async()=>{
+  const f=fixture({deps:{store:{routeHealth:async()=>({[modelId]:{verified_at:'2025-01-01T00:00:00Z',successes:4,mean_ms:126}})}}});
+  f.state.acting=true;
+  assert.equal((await call(f,'compute_models')).res.statusCode,403);
+  f.state.acting=false;
+  assert.equal((await call(f,'compute_models',{})).res.statusCode,405);
+  assert.equal(f.state.network.length,0);
+  const {res}=await call(f,'compute_models');
+  assert.equal(res.statusCode,200);
+  const row=res.body.models.find(r=>r.model.id===modelId);
+  assert.equal(row.state,'connected');
+  assert.equal(row.model.benchmark.mean_ms,126);
+  assert.equal(row.model.benchmark.successes,4);
+  assert.equal(row.model.provider,'venice');
+  assert.doesNotMatch(JSON.stringify(res.body),/synthetic-venice-studio-secret|owner_hash|key_saved|signing-secret/);
+  assert.equal(paidCalls(f).length,0);
 });

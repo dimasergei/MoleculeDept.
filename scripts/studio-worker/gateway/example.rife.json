@@ -1,0 +1,27 @@
+{
+  "mode": "offline",
+  "stack": "cpu",
+  "license_reviewed": false,
+  "workflow": "interpolate-v2",
+  "profile": {
+    "model": "RIFE",
+    "version": "4.26",
+    "engine": "comfy",
+    "task": "frame-interpolation",
+    "seconds": 300,
+    "license": "MIT"
+  },
+  "recipe": {
+    "storage": "volume",
+    "multiplier": 2,
+    "assets": {
+      "interpolation": {
+        "sha256": "151874592c877740e5db11522f4514df569eeafb0a0fcb2696f16e9e8d317c94",
+        "size": 22674688,
+        "license": "MIT",
+        "license_reviewed": false,
+        "source": "Comfy-Org/Frame-Interpolation@aa7009be4d1471ea0bac91d6fe4d7e4b637cbbfc"
+      }
+    }
+  }
+}

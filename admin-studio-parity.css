@@ -229,7 +229,7 @@ body.st-body #st-workspace-panel :is(.st-button,.st-text-button) { font-size:13p
   body.st-body #st-composer:not(.is-expanded):not(:has(.st-attachments:not([hidden]))) > textarea#st-input {
     min-height:40px !important; height:40px !important; max-height:40px !important; padding-inline:3px !important;
   }
-  body.st-body #st-composer #st-model-open { max-width:105px !important; padding-inline:5px !important; }
+  body.st-body #st-composer #st-model-open { max-width:clamp(64px,calc(100vw - 250px),105px) !important; padding-inline:5px !important; }
   body.st-body #st-composer #st-voice-open { width:38px !important; min-width:38px !important; }
   body.st-body .st-chat-row-shell > .st-thread-row { padding-right:75px !important; }
 }

@@ -50,7 +50,7 @@ function fixture(t) {
   f.open = (identity = 'owner', threadId) => {
     f.cleanup?.();
     f.cleanup = w.PureStudioLocalChat.open({ container: f.$('main'), model, api: f.api, service: f.service,
-      identity, threadId, search: async () => [], clock: async () => ({}) });
+      identity, threadId, workOptions: f.workOptions, search: async () => [], clock: async () => ({}) });
   };
   f.send = async text => { f.fill(text); f.button('Send locally').click(); await settle(); };
   t.after(() => { f.cleanup?.(); dom.window.close(); });
@@ -272,4 +272,16 @@ test('live time does not depend on availability of cross-chat recall', async t =
   await f.send('Current time in Toronto?');
   assert.equal(f.calls.some(call => call.name === 'local_context'), false);
   assert.equal(f.threads[0].messages.at(-1).content,'Server time');
+});
+
+test('a worker attachment stops direct desktop submission before the draft or any file leaves the composer',async t=>{
+  const f=fixture(t);await settle();
+  f.workOptions=()=>({blocked:'Choose a worker in Work to use this file.',files:[{mime:'audio/wav'}]});
+  f.open();await settle();
+  const draft='Transcribe this recording.';
+  await f.send(draft);
+  assert.equal(f.$('textarea').value,draft);
+  assert.equal(f.requests.length,0);
+  assert.equal(f.calls.filter(c=>c.name==='thread_save'||c.name==='local_work').length,0);
+  assert.match(f.$('main').textContent,/Choose a worker in Work/);
 });

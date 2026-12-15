@@ -1,0 +1,14 @@
+{
+  "profile": {
+    "engine": "container",
+    "task": "training",
+    "model": "studio-tabular",
+    "version": "torch-2.15.0-cpu",
+    "license": "Reviewed local stack",
+    "seconds": 300
+  },
+  "mode": "offline",
+  "license_reviewed": false,
+  "stack": "cpu",
+  "workflow": "ridge-v1"
+}

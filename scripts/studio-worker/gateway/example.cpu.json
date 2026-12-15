@@ -1,0 +1,29 @@
+{
+  "profile": {
+    "engine": "comfy",
+    "task": "text-to-image",
+    "model": "sd15",
+    "version": "r1",
+    "license": "CreativeML OpenRAIL-M",
+    "seconds": 300
+  },
+  "mode": "pod",
+  "license_reviewed": false,
+  "stack": "cpu",
+  "workflow": "sd-v1",
+  "recipe": {
+    "storage": "volume",
+    "width": 384,
+    "height": 256,
+    "steps": 5,
+    "assets": {
+      "checkpoint": {
+        "sha256": "e9476a13728cd75d8279f6ec8bad753a66a1957ca375a1464dc63b37db6e3916",
+        "size": 2132696762,
+        "source": "Comfy-Org/stable-diffusion-1.5@9cfd069101959ca3828bf9c04a4419870832b74f",
+        "license": "CreativeML OpenRAIL-M",
+        "license_reviewed": false
+      }
+    }
+  }
+}
