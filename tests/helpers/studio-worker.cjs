@@ -78,6 +78,7 @@ async function fixture(t,input,options={}) {
   const config=configure({...input,server,storage_origin});
   const secret=randomBytes(32).toString('base64url');
   env.STUDIO_COMPUTE_PROFILES=JSON.stringify(config.profiles);
+  if(config.model_library)env.STUDIO_COMPUTE_LIBRARIES=JSON.stringify([config.model_library]);
   env.STUDIO_COMPUTE_WORKERS=JSON.stringify({[config.worker]:secret});
   const post=transport(deps);
   const worker=build(config,{secret,...options,fetchImpl:(url,init)=>url.startsWith(storage_origin+'/')?storage.request(url,init):post(url,init)});
@@ -86,7 +87,7 @@ async function fixture(t,input,options={}) {
     storage.objects.set(upload.path,data);
     return (await files.completeUpload({id:file.id})).file;
   };
-  async function start(text,{id=config.profiles[0].id,file,auto,spend=0}={}) {
+  async function start(text,{id=config.profiles[0]?.id,file,auto,spend=0}={}) {
     const routing={provider:'venice',mode:spend?'fixed_paid':'fixed_free',model_id:'studio-compute/'+(auto||'profile/'+id),
       allow_paid:!!spend,budget_usd:spend};
     await worker.poll({claim:false});

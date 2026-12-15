@@ -28,7 +28,17 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
   let lastHealth=0,ready={},quotes={},checking;
   async function synchronize(){
     if(!sync)return {};
-    const {owner,rows}=await sync.sync(signal);
+    let update;
+    try{update=await sync.sync(signal);}
+    catch(error){
+      if(!fixed.size||signal?.aborted)throw error;
+      // A rejected model list cannot be reused. Dedicated static tools on
+      // this worker do not depend on the model catalogue.
+      entries=fixed;lastHealth=0;
+      telemetry({state:'library_unavailable'});
+      return {};
+    }
+    const {owner,rows,active}=update;
     const next=new Map(fixed);
     for(const entry of rows){
       if(next.has(entry.profile.id))throw Error('Duplicate library profile.');
@@ -36,7 +46,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
     }
     if(next.size!==entries.size||rows.some(({profile:p})=>entries.get(p.id)?.profile.fingerprint!==p.fingerprint))lastHealth=0;
     entries=next;
-    return {owner,profiles:rows.map(r=>r.profile)};
+    return {owner,active,profiles:rows.map(r=>r.profile)};
   }
   function probe(force=false) {
     if(!checking)checking=refresh(force).finally(()=>{checking=null;});
@@ -144,8 +154,8 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
 
   async function poll({claim=true}={}) {
     const token=claim?randomBytes(32).toString('base64url'):null;
-    const {owner,profiles}=await synchronize();
-    const data={...(health?await health(profiles):{}),ready:await probe(),quotes,...(owner?{library:owner}:{})};
+    const {owner,active,profiles}=await synchronize();
+    const data={...(health?await health(profiles):{}),ready:await probe(),quotes,...(owner?{library:owner,library_profiles:active}:{})};
     if(engines.runpod?.volumes&&Object.keys(quotes).length)data.volumes=await engines.runpod.volumes(quotes,signal);
     const {job}=await api.request({op:'poll',claim:token,data},signal);
     if (!job) return null;

@@ -26,7 +26,8 @@ function synchronizer(config,api,secret,engines,checkImage=verify){
     const challenge=randomBytes(32).toString('base64url');
     const reply=await api.request({op:'models',data:{challenge,policy:owner}},signal);
     const rows=policy.accept(p,secret,challenge,reply);
-    return {owner,rows:rows.map(({profile,binding})=>{
+    const active=Object.fromEntries(reply.plans.map(plan=>{const {id,digest}=policy.review(p,plan);return [id,digest];}));
+    return {owner,active,rows:rows.map(({profile,binding})=>{
       if(profile.engine==='compatible')require('./local-gguf.cjs').check(profile,binding,config.model_directory);
       return {profile,binding,engine:engines[profile.engine]};
     })};
