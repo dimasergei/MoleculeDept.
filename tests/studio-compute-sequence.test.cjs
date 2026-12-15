@@ -187,3 +187,24 @@ test('one signed Work approval binds a natural sequence to the upload, verified 
   assert.notEqual(second.route.input.id,file.id);
   assert.equal(await f.worker.poll(),null);
 });
+
+test('Work checks each specialist result against the approved order before rendering a file or score',()=>{
+  const {result}=require('../lib/studio-compute/specialists');
+  const nodes=[{id:'step1',role:'audio',route:{operation:'audio-enhancement'}},
+    {id:'step2',role:'audio',route:{operation:'audio-classification',model:'signal-analysis',version:'dsp-v1'}}];
+  const receipt=(t,extra)=>({id:t.id,role:t.role,state:'completed',job_id:randomUUID(),...extra});
+  const file=randomUUID(),key=randomUUID();
+  const first=receipt(nodes[0],{artifact_ids:[file]}),second=receipt(nodes[1],{output:JSON.stringify({
+    signal:'audible',rms:0.25,seconds:2,clipping_fraction:0.0042})});
+  const run=(a,b)=>result(key,[a,b],nodes,true);
+  const outcome=run(first,second);
+  assert.equal(outcome.receipt.state,'completed');
+  assert.deepEqual(outcome.artifact_ids,[file]);
+  assert.equal(outcome.content.output,'1. Audio enhancement · Verified audio file\n\n2. Sound analysis · Signal is audible over 2 s. RMS 0.25, clipping 0.42%.');
+  assert.equal(run(first,{id:'step2',role:'audio',state:'queued'}).pending,true);
+  for(const args of [[second,first],[first,first],[{...first,artifact_ids:[],output:'success'},second],
+    [{...first,job_id:''},second],[{...first,artifact_ids:['x']},second],[first,{...second,role:'testing'}],
+    [first,{...second,output:' '}],[first,{...second,output:{}}]])
+    assert.throws(()=>run(...args),{code:'INVALID_WORKER_RECEIPT'});
+  assert.throws(()=>run(first,{...second,output:'{"signal":"clipped"}'}),{code:'INVALID_SOUND_RESULT'});
+});

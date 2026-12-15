@@ -61,7 +61,8 @@ const adapter={
     // the exact offline image / binding self-test and re-inspect the digest.
     if(modelProbe&&probes.get(p.fingerprint)>Date.now())return inspect(b.image);
     const reply=await exchange(b.image,{...identity,action:'describe'},signal,{memory:b.memory_mb,cpus:b.cpus,seconds:modelProbe?90:9});
-    const ready=reply?.state==='ready'&&Object.keys(identity).every(k=>identity[k]===reply[k]);
+    const sound=require('../../lib/studio-compute/sound');
+    const ready=reply?.state==='ready'&&Object.keys(identity).every(k=>identity[k]===reply[k])&&(!sound.known(identity)||sound.proof(reply));
     if(modelProbe&&ready)probes.set(p.fingerprint,Date.now()+600000);
     return ready;
   },
@@ -73,6 +74,10 @@ const adapter={
     if(!require('../../lib/studio-compute/visual').accepts(p,ctx.route.input,ctx.args.text))fail('INVALID_VISUAL_INPUT');
     await ctx.report({stage:'running'});
     const message=packet(ctx);
+    if(require('../../lib/studio-compute/sound').known(b)){
+      delete message.text; // The classifier needs only the approved recording.
+      if(message.seed!==undefined)fail('INVALID_SOUND_INPUT');
+    }
     if(p.engine==='audio'&&p.task==='text-to-speech'){
       const intent=require('../../lib/studio-compute/media-intent');
       if(!intent.accepts(p,null,message.text,true))fail('INVALID_SPEECH_INPUT');
@@ -81,6 +86,7 @@ const adapter={
     const reply=await exchange(b.image,message,signal,
       {seconds:p.seconds,memory:b.memory_mb,cpus:b.cpus,large:true});
     const output=await unpack(ctx,reply);
+    if(require('../../lib/studio-compute/sound').known(b))output.metrics={sample_rate:16000};
     if (output.artifact?.mime==='audio/wav') {
       const data=output.artifact.data;
       // WAV does not require fmt to be first. Report a rate only for the canonical layout.
