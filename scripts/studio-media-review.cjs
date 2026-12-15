@@ -13,6 +13,7 @@ const engine=process.env.PURE_UI_BROWSER||'chromium';
 const out=path.resolve(process.env.PURE_UI_OUTPUT||'build/studio-media',engine);
 const image=process.env.STUDIO_MEDIA_IMAGE,creative=process.env.STUDIO_CREATIVE_IMAGE;
 
+const train=process.env.PURE_UI_TRAIN==='1';
 const sequence=process.env.PURE_UI_SEQUENCE==='1';
 const mesh=process.env.PURE_UI_MESH==='1',tables=process.env.PURE_UI_ROWS==='1';
 function tone(hz){
@@ -53,16 +54,16 @@ function settings(video){
 async function review(browser,width,video=false,painting=null){
   const host=await serve(),errors=[];
   host.api.configured=false;host.api.models=[];
-  const custom=tables?require('./studio-rows-review.cjs'):mesh?require('./studio-mesh-review.cjs'):null;
+  const custom=train?require('./studio-training-review.cjs'):tables?require('./studio-rows-review.cjs'):mesh?require('./studio-mesh-review.cjs'):null;
   const sample=custom?.setup(width);
   const f=await workbench(host.api,sample||painting||settings(video));
   await painting?.prepare?.(f);
-  const mime=tables?sample.mime:mesh?'model/gltf-binary':painting?'image/png':video?'video/mp4':'audio/wav',kind=painting?'image':video?'video':'audio',prefix=(tables?'rows':mesh?'mesh':sequence?'sequence':kind)+'-'+width;
-  const source=tables?sample.source:video?await fs.readFile(path.join(__dirname,'studio-worker','fixtures','creative-sample.mp4')):tone(440);
+  const mime=train||tables?sample.mime:mesh?'model/gltf-binary':painting?'image/png':video?'video/mp4':'audio/wav',kind=painting?'image':video?'video':'audio',prefix=(train?'training':tables?'rows':mesh?'mesh':sequence?'sequence':kind)+'-'+width;
+  const source=train||tables?sample.source:video?await fs.readFile(path.join(__dirname,'studio-worker','fixtures','creative-sample.mp4')):tone(440);
   const name=video?'square.mp4':'note.wav';
   const status=await f.request(undefined,'status','GET');
   assert.equal(status.code,200);
-  assert.equal(status.data.capabilities.workers.local_free,mesh||painting||sequence?2:1);
+  assert.equal(status.data.capabilities.workers.local_free,train?sample.config.profiles.length:mesh||painting||sequence?2:1);
   for(const action of ['files','upload_init','upload_complete','file_download'])f.routes.add(action);
   const api=host.api.fetch;
   let corrupt=false,checksum,uploaded=0,fetched=0;
@@ -111,7 +112,7 @@ async function review(browser,width,video=false,painting=null){
     const dimensions=await page.evaluate(()=>[document.documentElement,...document.querySelectorAll(
       '#st-dialog[open],#st-artifacts:not([hidden]),.st-run-confirmation,.st-media-preview,.st-mesh-preview,.st-mesh-tools,.st-table-preview,.st-table-pager')].map(n=>[n.clientWidth,n.scrollWidth]));
     assert(dimensions.every(([width,total])=>total<=width+1),step+' overflow '+JSON.stringify(dimensions));
-    await page.screenshot({path:path.join(out,prefix+'-'+step+'.png')});
+    await page.screenshot({path:path.join(out,prefix+'-'+step+'.png'),animations:'disabled'});
   };
   try{
     await page.goto(host.origin+'/admin-studio.html');
@@ -247,8 +248,8 @@ async function review(browser,width,video=false,painting=null){
 async function main(){
   await checkAssets();await fs.mkdir(out,{recursive:true});
   assert(['chromium','webkit'].includes(engine));
-  assert(!tables||!mesh);
-  assert(!(mesh||tables)||!sequence&&!creative&&process.env.PURE_UI_PAINT!=='1');
+  assert([tables,mesh,train].filter(Boolean).length<=1);
+  assert(!(mesh||tables||train)||!sequence&&!creative&&process.env.PURE_UI_PAINT!=='1');
   assert(!sequence||!creative&&process.env.PURE_UI_PAINT!=='1');
   const browser=await require('playwright')[engine].launch({headless:true,...(engine==='chromium'&&process.env.PURE_CHROME_PATH?
     {executablePath:process.env.PURE_CHROME_PATH}:{})});
@@ -260,7 +261,8 @@ async function main(){
         const painting=await require('./studio-image-review.cjs').setup(root,creative,sample);
         await review(browser,390,false,painting);
       }finally{if(root)await fs.rm(root,{recursive:true,force:true});}
-    }else if(creative)await review(browser,390,true);
+    }else if(train&&process.env.STUDIO_TABULAR_IMAGE)await review(browser,390);
+    else if(creative)await review(browser,390,true);
     else for(const width of [320,390,1280])await review(browser,width);
   }finally{await browser.close();}
 }
