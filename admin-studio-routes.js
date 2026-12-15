@@ -88,7 +88,7 @@
           }else if(option.kind==='specialists'){
             const tasks=node('ol');
             for(const step of option.steps)tasks.append(node('li',null,line(step.task.replaceAll('-',' '),step.profile,
-              step.requires_voice_consent?'Voice consent required':null)));
+              step.requires_training_rights?'Training rights required':step.requires_voice_consent?'Voice consent required':null)));
             const use=button('Review workflow in Work','st-button',async()=>{
               if(key!==revision||input.value.trim()!==draft||!ctx.canRun())return;
               use.disabled=true;

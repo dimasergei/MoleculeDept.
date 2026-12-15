@@ -7,6 +7,17 @@
   const output=p=>p.model.outputs?.[0],input=p=>p.model.inputs?.[0];
   const language=p=>['text-generation','coding','reasoning'].includes(p.task);
   const needsFile=p=>['image','video','audio','file'].includes(input(p));
+  function handoff(previous,next){
+    if(input(next)!=='file')return output(previous)===input(next)?'File':null;
+    if(previous.task==='training'&&previous.model.id==='studio-tabular'&&next.workflow==='predict-v1')
+      return 'Fitted model';
+    if(previous.workflow==='saved-html-v1'&&next.workflow==='rows-v1')return 'Extracted table';
+    if(previous.workflow==='rows-v1'){
+      if(next.workflow==='rows-v1')return 'Table';
+      if(next.model.id==='studio-tabular'&&next.task!=='batch-inference')return 'CSV table';
+    }
+    return null;
+  }
   const labelFor=p=>[p.task,p.model.name,p.id].join(' · ');
   modules.creativeBatch=(ctx,profiles,root,update)=>{
     const {node}=ctx;
@@ -142,11 +153,18 @@
           if(needsFile(p)) {
             const choices=[['','Select '+input(p)+' input']];
             if(files.length===1&&(input(p)==='file'||files[0].mime?.startsWith(input(p)+'/')))choices.push(['attachment',files[0].name]);
-            for(let i=0;i<index;i++)if(output(steps[i].profile)===input(p)&&input(p)!=='file')
-              choices.push(['step'+(i+1),'File from task '+(i+1)]);
+            for(let i=0;i<index;i++){
+              const label=handoff(steps[i].profile,p);
+              if(label)choices.push(['step'+(i+1),label+' from task '+(i+1)]);
+            }
             const file=control(item,'Task '+n+' input',select(choices,step.file));
             file.required=true;file.onchange=()=>{step.file=file.value;};
             if(choices.length===1)item.append(text('Attach a compatible file in the conversation or select a compatible earlier task.'));
+            if(choices.some(([,label])=>label.startsWith('CSV table from')))
+              item.append(text('For a table handoff, end the earlier request with “as CSV”. Use numeric columns and put the target last for training.'));
+            if(choices.some(([,label])=>label.startsWith('Extracted table from')))
+              item.append(text('Extract a single table with a header in the earlier saved page task.'));
+            if(p.input_guide)item.append(text(p.input_guide));
           }
           const content=node('textarea');
           Object.assign(content,{required:!needsFile(p),maxLength:8000,rows:3,value:step.text,
@@ -175,7 +193,7 @@
             field.oninput=()=>{step[seed?'seed':'expect']=field.value;};
             control(item,'Task '+n+(seed?' seed (optional)':' expected text (optional)'),field);
           }
-          item.append(text(line(p.version,p.seconds+' s limit',p.requires_voice_consent?'Voice consent required':null)));
+          item.append(text(line(p.version,p.seconds+' s limit',p.task==='training'?'Training rights required':p.requires_voice_consent?'Voice consent required':null)));
           list.append(item);
         });
         remove.disabled=steps.length<=2;add.disabled=duplicate.disabled=steps.length>=6;
@@ -234,7 +252,8 @@
     for(const entry of route.nodes) {
       const {id,role,after,read,file_from,expect,args,route:p}=entry;
       const card=node('details','st-specialist-review');
-      const title=p.workflow==='sound-events-v1'?'Sound recognition':p.model==='signal-analysis'?'Signal analysis':
+      const title=p.workflow==='predict-v1'?'Prediction':p.workflow==='rows-v1'?'Table processing':
+        p.workflow==='saved-html-v1'?'Saved page':p.workflow==='sound-events-v1'?'Sound recognition':p.model==='signal-analysis'?'Signal analysis':
         p.operation.charAt(0).toUpperCase()+p.operation.slice(1).replaceAll('-',' ');
       card.append(node('summary',null,[numbered?'Step '+id.slice(4):id,title].join(' · ')),
         node('p',null,[roles[role],p.worker,p.profile,p.model,p.workflow,p.version,p.seconds+' s'].filter(Boolean).join(' · ')));
@@ -243,7 +262,11 @@
       const wait=after.filter(key=>key!==file_from&&!read.includes(key));
       if(wait.length)card.append(node('p',null,'Wait for '+wait.map(name).join(', ')+'.'));
       if(read.length)card.append(node('p',null,'Read text from '+read.map(name).join(', ')+' up to '+entry.max_bytes+' bytes.'));
-      if(file_from)card.append(node('p',null,'Read the verified '+entry.input_type+' file from '+name(file_from)+'.'));
+      if(file_from){
+        const file=entry.input_type==='fitted'?'fitted model':entry.input_type==='table'?
+          (entry.input_mime==='text/csv'?'CSV':'JSON')+' table':entry.input_type+' file';
+        card.append(node('p',null,'Read the verified '+file+' from '+name(file_from)+'.'));
+      }
       if(expect)card.append(node('p',null,'Required result '+JSON.stringify(expect)));
       if(args.seed!=null)card.append(node('p',null,'Seed '+args.seed));
       if(args.text)card.append(node('pre','st-setup-code',args.text));
