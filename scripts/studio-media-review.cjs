@@ -13,6 +13,7 @@ const engine=process.env.PURE_UI_BROWSER||'chromium';
 const out=path.resolve(process.env.PURE_UI_OUTPUT||'build/studio-media',engine);
 const image=process.env.STUDIO_MEDIA_IMAGE,creative=process.env.STUDIO_CREATIVE_IMAGE;
 
+const sequence=process.env.PURE_UI_SEQUENCE==='1';
 function tone(hz){
   const data=Buffer.alloc(32044);
   data.write('RIFF');data.writeUInt32LE(data.length-8,4);data.write('WAVEfmt ',8);
@@ -34,7 +35,15 @@ function settings(video){
   const config={worker:'media',profiles:[{id:'level',engine:'audio',location:'local',task:'audio-enhancement',
     model:'speech-level',version:'dsp-v1',max_usd:0,seconds:90,license:'Reviewed CPU image'}],
     bindings:{level:{image:image||'sha256:'+'1'.repeat(64),workflow:'audio-enhancement',license_reviewed:true,memory_mb:1280,cpus:2}}};
-  const audio={probe:async()=>true,run:async({input})=>{
+  if(sequence){
+    config.profiles.push({...config.profiles[0],id:'describe',task:'audio-classification',model:'signal-analysis'});
+    config.bindings.describe={...config.bindings.level,workflow:'audio-classification'};
+  }
+  const audio={probe:async()=>true,run:async({input,args})=>{
+    if(args.task==='audio-classification'){
+      assert(input.equals(tone(330)));
+      return {state:'completed',text:JSON.stringify({signal:'audible'})};
+    }
     assert(input.equals(tone(440)));
     return {state:'completed',artifact:{data:tone(330),mime:'audio/wav'}};
   }};
@@ -45,12 +54,12 @@ async function review(browser,width,video=false,painting=null){
   host.api.configured=false;host.api.models=[];
   const f=await workbench(host.api,painting||settings(video));
   await painting?.prepare?.(f);
-  const mime=painting?'image/png':video?'video/mp4':'audio/wav',kind=painting?'image':video?'video':'audio',prefix=kind+'-'+width;
+  const mime=painting?'image/png':video?'video/mp4':'audio/wav',kind=painting?'image':video?'video':'audio',prefix=(sequence?'sequence':kind)+'-'+width;
   const source=video?await fs.readFile(path.join(__dirname,'studio-worker','fixtures','creative-sample.mp4')):tone(440);
   const name=video?'square.mp4':'note.wav';
   const status=await f.request(undefined,'status','GET');
   assert.equal(status.code,200);
-  assert.equal(status.data.capabilities.workers.local_free,painting?2:1);
+  assert.equal(status.data.capabilities.workers.local_free,painting||sequence?2:1);
   for(const action of ['files','upload_init','upload_complete','file_download'])f.routes.add(action);
   const api=host.api.fetch;
   let corrupt=false,checksum,uploaded=0,fetched=0;
@@ -117,11 +126,21 @@ async function review(browser,width,video=false,painting=null){
     await picker.setFiles({name,mimeType:mime,buffer:source});
     await page.locator('#st-attachments').getByText('Ready for workers',{exact:false}).waitFor();
     assert.equal(uploaded,1);
-    await page.locator('#st-input').fill(video?'Resize this video.':'Enhance this audio.');
+    const draft=video?'Resize this video.':sequence?'Enhance this audio, then classify the sound.':'Enhance this audio.';
+    await page.locator('#st-input').fill(draft);
     await page.locator('#st-send').click();
-    const approve=page.getByRole('button',{name:'Approve job',exact:true});
+    const approve=page.getByRole('button',{name:sequence?'Approve workflow':'Approve job',exact:true});
     await approve.waitFor();
+    if(sequence){
+      const cards=page.locator('.st-specialist-review');
+      assert.equal(await cards.count(),2);
+      await cards.last().locator('summary').click();
+      await cards.last().getByText('Read verified audio from step1.',{exact:true}).waitFor();
+      await cards.last().getByText('classify the sound.',{exact:true}).waitFor();
+      await cards.last().scrollIntoViewIfNeeded();
+    }
     const start=host.api.calls.find(c=>c.action==='run_start').body;
+    assert.equal(start.message.text,draft);
     assert.equal(start.message.attachment_ids.length,1);
     assert.equal(start.routing.model_id,'studio-compute/local');
     assert.equal(start.routing.allow_paid,false);
@@ -131,6 +150,28 @@ async function review(browser,width,video=false,painting=null){
     await Promise.all([page.waitForResponse(r=>r.url().includes('studio=run_continue')),approve.click()]);
     assert.equal((await f.worker.poll()).state,'completed');
     const [receipt]=(await f.store.computeOverview()).jobs;
+    if(sequence){
+      assert.equal(receipt.route.profile,'level');
+      const deadline=Date.now()+25000;
+      let second;
+      while(Date.now()<deadline){
+        const {jobs}=await f.store.computeOverview();
+        if((second=jobs.find(j=>j.route.profile==='describe')))break;
+        await page.waitForTimeout(120);
+      }
+      assert.equal(second?.state,'queued');
+      assert.equal(second.route.input.id,receipt.artifact_ids[0]);
+      assert.equal((await f.worker.poll()).state,'completed');
+      await page.getByText('audible',{exact:false}).last().waitFor({timeout:25000});
+      const {run,checkpoint}=await f.store.getRun({runId:receipt.run_id});
+      assert.equal(run.status,'completed');
+      assert.equal(run.tool_calls,1);
+      assert.match(checkpoint.output_text,/audible/);
+      const {jobs}=await f.store.computeOverview();
+      assert.equal(jobs.length,2);
+      assert.ok(jobs.every(j=>j.state==='completed'&&j.run_id===receipt.run_id));
+      console.log(engine,prefix,'one approval, two verified local audio steps',jobs.map(j=>[j.route.profile,j.metrics.runtime_ms]));
+    }
     assert.equal(receipt.route.input.sha256,hash(source));
     assert.equal(receipt.state,'completed');
     const [file]=receipt.artifact_ids;
@@ -192,6 +233,7 @@ async function review(browser,width,video=false,painting=null){
 async function main(){
   await checkAssets();await fs.mkdir(out,{recursive:true});
   assert(['chromium','webkit'].includes(engine));
+  assert(!sequence||!creative&&process.env.PURE_UI_PAINT!=='1');
   const browser=await require('playwright')[engine].launch({headless:true,...(engine==='chromium'&&process.env.PURE_CHROME_PATH?
     {executablePath:process.env.PURE_CHROME_PATH}:{})});
   try{

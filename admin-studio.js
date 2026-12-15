@@ -2350,7 +2350,7 @@
         const privacy=workerScope(workerRoute.model_id);
         const plan=await api('compute_advice',{text:message,mime:attachments[0]?.mime||null,privacy,ceiling_usd:0});
         if(!current())return false;
-        if(plan.issue||!plan.choices?.some(c=>c.kind==='worker'&&c.maximum_usd===0&&(privacy!=='local'||c.location==='local'))){
+        if(plan.issue||!plan.choices?.some(c=>c.maximum_usd===0&&(c.kind==='worker'&&(privacy!=='local'||c.location==='local')||c.kind==='specialists'&&c.location==='local'))){
           state.preparing=null;state.busy=false;controls();renderRun();
           if(!options.signal?.aborted&&!options.dispatchSignal?.aborted)infrastructureDialog(workerDialog,null,false,{privacy,plan,message});
           return false;

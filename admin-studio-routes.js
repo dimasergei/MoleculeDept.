@@ -7,7 +7,7 @@
     const text=value=>node('p','st-dialog-description',value);
     const hint=text('Checking available workers…');hint.setAttribute('role','status');
     const options=node('div','st-options');
-    content.append(text('Studio will match each message to a worker at no provider charge. Review the route before each job.'),
+    content.append(text('Studio matches each task to a worker at no provider charge. Use “then” to connect up to six local tasks. Review the route before work begins.'),
       text('Only the new task and one optional attachment go to the worker. Studio saves the conversation. History, memory and connected accounts stay out of the job.'),
       hint,options,button('Manage infrastructure','st-text-button',manage));
     try{
@@ -60,9 +60,11 @@
       try {
         const data=known||await api('compute_advice',{text:draft,privacy,ceiling_usd:limit,mime:ctx.files[0]?.mime||null});
         if(revision!==key||!details.isConnected||input.value.trim()!==draft)return;
-        const task=data.task.replaceAll('-',' ');
+        const task=data.task==='specialists'?line('Local workflow',data.step?'Step '+data.step:null,data.missing_task?.replaceAll('-',' ')):data.task.replaceAll('-',' ');
         const problem={attachment_required:'Attach a '+data.source+' file first.',
-          attachment_mismatch:'The selected file does not match this task.',no_match:'No compatible route is ready within these limits.'};
+          attachment_mismatch:'The selected file does not match this task.',
+          invalid_sequence:'Use two to six short tasks. Review complex requests in Specialist workflows.',
+          unsupported_handoff:'This step cannot use the previous result. Check the inputs in Specialist workflows.',no_match:'No compatible route is ready within these limits.'};
         status.textContent=line(task,problem[data.issue]||'Choose a route to review',...data.blocked.map(clean));
         for(const [i,option] of data.choices.entries()){
           const cost=option.maximum_usd>0?line('Estimate '+usd(option.estimate_usd),'Up to '+usd(option.maximum_usd)):'No provider charge';
@@ -70,7 +72,18 @@
           const item=row(line(i===0?'Suggested':null,option.model),line(option.provider,option.location,cost));
           item.append(text(line(option.reason,time,option.queue?option.queue+' queued or active':null,
             option.successes?option.successes+' successful calls':null,option.verified_at?'Last success '+when(option.verified_at):null)));
-          if(option.kind==='worker'){
+          if(option.kind==='specialists'){
+            const tasks=node('ol');
+            for(const step of option.steps)tasks.append(node('li',null,line(step.task.replaceAll('-',' '),step.profile,
+              step.requires_voice_consent?'Voice consent required':null)));
+            const use=button('Review workflow in Work','st-button',async()=>{
+              if(key!==revision||input.value.trim()!==draft||!ctx.canRun())return;
+              use.disabled=true;
+              try{await ctx.run(draft,{mode:'fixed_free',model_id:'studio-compute/local',allow_paid:false,budget_usd:0});}
+              finally{use.disabled=false;}
+            });
+            use.type='button';item.append(tasks,use);
+          }else if(option.kind==='worker'){
             const profile=rows.find(p=>p.id===option.id);
             if(profile)item.append(button('Select '+profile.id,'st-button',()=>{
               if(key===revision&&input.value.trim()===draft)choose(profile);
