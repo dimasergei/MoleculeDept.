@@ -116,8 +116,9 @@
           p.weights?(p.task==='model-remove'?'Remove this version':p.storage_bytes?'Download '+size(p.storage_bytes):'Verify existing files'):null,p.model.license):'Studio will select a compatible worker with no provider charge. Review the route before it starts.';
         const plan=batch?.(p,input.value.trim());
         submit.textContent=plan?.graph?'Review batch in Work':'Review in Work';
-        submit.disabled=!ctx.canRun()||ctx.files.length>1||(!management&&!input.value.trim())||!!plan?.error;
+        submit.disabled=!ctx.canRun()||ctx.files.length>1||management&&!!ctx.files.length||(!management&&!input.value.trim())||!!plan?.error;
         note.textContent=!ctx.canRun()?'Open an idle Studio conversation to start a worker.':ctx.files.length>1?'Select at most one attachment.':
+          management&&ctx.files.length?'Clear attachments before managing a model or testing an adapter.':
           'Only this task'+(ctx.files.length?' and '+ctx.files[0].name:'')+' will go to the worker. Work saves the result here. No conversation history or account connections are sent.';
         return p;
       }
@@ -132,7 +133,7 @@
         await ctx.run(task,{mode:p?.max_usd?'fixed_paid':'fixed_free',model_id:'studio-compute/'+select.value,
           allow_paid:!!p?.max_usd,budget_usd:p?.max_usd||0});
       };
-      input.oninput=selection;
+      input.oninput=()=>{ctx.draft=input.value;selection();};
       form.append(label,specific,help,title,variants,note,submit);panel.append(form);
       if(!rows.length) {
         label.hidden=specific.hidden=submit.hidden=note.hidden=true;

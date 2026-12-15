@@ -112,6 +112,14 @@
           }
           results.append(item);
         }
+        for(const version of data.reviews||[]){
+          if(!ctx.reviewVersion)continue;
+          const review=row(line(version.model,version.worker),line('Local library',clean(version.state)));
+          review.append(button('Review model version','st-button',()=>{
+            if(revision===key&&input.value.trim()===draft)ctx.reviewVersion(version.id,version.version);
+          }));
+          results.append(review);
+        }
         for(const id of data.install) {
           const install=rows.find(p=>p.id===id);
           if(install)results.append(button('Review installation of '+install.model.id,'st-button',()=>{

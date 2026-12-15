@@ -23,7 +23,7 @@ async function review(browser,width,creative=false) {
   const p=creative?{worker:'graphics',engine:'comfy',image:gguf.image,memory_mb:4096,max_bytes:1024**3,
     rules:[imageRule,{...imageRule,recipe:'sdxl-v1'}],seconds:300,slots:3}:gguf;
   const body=Buffer.from('Synthetic model'),sha256=hash(body),size=body.length;
-  const question=creative?'A green square.':'What is six times seven?';
+  const question=creative?'Draw a green square.':'What is six times seven?';
   let downloads=0,runs=0;
   const f=await workbench(host.api,{config:{worker:p.worker,profiles:[],model_directory:root,model_library:p},options:{
     libraryImageCheck:async image=>assert.equal(image,p.image),
@@ -157,7 +157,23 @@ async function review(browser,width,creative=false) {
     await page.locator('#st-run .st-activity-toggle').click();
     await page.locator('#st-run .st-step-heading').last().click();
     await page.getByRole('button',{name:'Open local model library'}).click();
-    await summary('Verified · staged').click();
+    if(width===390){
+      const task=dialog.getByLabel('Task',{exact:true});
+      await summary('Compare routes').click();
+      if(creative){
+        await task.fill('A green square.');
+        await button('Compare options').click();
+        await dialog.getByText(/text generation.*No compatible route/).waitFor();
+        assert.equal(await button('Review model version').count(),0);
+      }
+      await task.fill(question);
+      await button('Compare options').click();
+      await button('Review model version').click();
+      assert.equal(await summary('Verified · staged').evaluate(el=>el.parentElement.open),true);
+      assert.equal(downloads,1);
+      assert.equal(runs,0);
+      assert.equal((await f.store.computeOverview()).jobs.length,1);
+    }else await summary('Verified · staged').click();
     assert.equal(await button('Select in Work').count(),0);
     await button('Enable model').click();
     await check('enable');
@@ -178,6 +194,7 @@ async function review(browser,width,creative=false) {
       await button('Review version').click();
       await button('Select in Work').waitFor();
       await button('Choose worker').click();
+      assert.equal(await dialog.getByLabel('Task',{exact:true}).inputValue(),question);
     }else{
       await summary('Ready to use').click();
       await button('Select in Work').click();

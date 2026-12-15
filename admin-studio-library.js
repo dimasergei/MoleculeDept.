@@ -86,9 +86,13 @@
     panel.append(button('Find a public model','st-button',()=>ctx.discoverCapability?.({source:'huggingface',query:''})),
       text('Choose an approved public GGUF or Safetensors file. Review downloads in Work. You can enable a model after the worker tests it.'));
     const versions=new Map();
-    ctx.reviewVersion=id=>{
+    ctx.reviewVersion=(id,expected)=>{
       const card=versions.get(id);
-      if(!card?.isConnected)return;
+      if(!card?.isConnected||expected&&library.versions.find(v=>v.id===id)?.version!==expected){
+        panel.parentElement.open=true;
+        message('Refresh Infrastructure to review the latest model version.');
+        return;
+      }
       panel.parentElement.open=card.open=true;
       card.querySelector('summary')?.focus();
       card.scrollIntoView?.({block:'start'});
