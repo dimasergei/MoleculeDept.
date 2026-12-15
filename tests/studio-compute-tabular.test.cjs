@@ -152,3 +152,35 @@ test('signed paid Work releases the entire hold for a rejected numeric input wit
   const {totals}=await f.store.resourceSettings();
   for(const key of ['booked_usd','estimated_usd','provider_usd','reserved_usd'])assert.equal(totals[key],0,key);
 });
+
+test('one numeric CPU proof must demonstrate all four exact tasks on the reviewed image and limits',()=>{
+  const {key,verify}=require('../scripts/studio-worker/numeric-proof.cjs');
+  const binding={workflow:'ridge-v1',image:'sha256:'+'2'.repeat(64),memory_mb:1800,cpus:2};
+  const p={workflow:binding.workflow,task:'training',version:tables.cpu,model:{id:tables.model},location:'local',engine:'container'};
+  const k=key(p,binding);
+  assert.ok(k);
+  for(const [workflow,task] of Object.entries(tables.workflows))
+    assert.equal(key({...p,workflow,task},{...binding,workflow}),k);
+  for(const more of [{task:'data-processing'},{location:'private'},{workflow:'logistic-v1'},
+    {version:tables.version(1)},{engine:'runpod'},{model:{id:'other'}}])assert.equal(key({...p,...more},binding),undefined);
+  for(const change of [{cpus:1},{memory_mb:2048},{image:'sha256:'+'1'.repeat(64)}])
+    assert.notEqual(key(p,{...binding,...change}),k);
+  const input=binary=>hash('x,y\n'+Array.from({length:20},(_,i)=>[i,binary?Number(i>=10):i*2+3].join(',')).join('\n')+'\n');
+  const model={schema:1,version:tables.cpu,devices:0,kind:'linear-model',rows:20,features:['x'],target:'y',
+    coefficients:[1],bias:3,center:[2],scale:[1]};
+  const pack=body=>{
+    const bytes=Buffer.from(JSON.stringify(body));
+    return {mime:'application/json',base64:bytes.toString('base64'),sha256:hash(bytes)};
+  };
+  const a=pack({...model,workflow:'ridge-v1',source_sha256:input(false),evaluation:{training_rows:16,test_rows:4,rmse:.01,mae:.01}});
+  const b=pack({...model,workflow:'logistic-v1',source_sha256:input(true),evaluation:{training_rows:16,test_rows:4,accuracy:1,log_loss:.04}});
+  const c={schema:1,version:tables.cpu,devices:0,kind:'predictions',rows:2,features:['x'],workflow:'predict-v1',
+    unit:'value',source_sha256:a.sha256,predictions:[7,39]};
+  const d=pack({schema:1,version:tables.cpu,devices:0,kind:'numeric-summary',rows:20,features:['x','y'],
+    workflow:'numeric-summary-v1',source_sha256:input(false),minimum:[0,3],maximum:[19,41],mean:[9.5,22],stddev:[Math.sqrt(33.25),Math.sqrt(133)]});
+  const checks={'ridge-v1':a,'logistic-v1':b,'predict-v1':pack(c),'numeric-summary-v1':d};
+  assert.equal(verify(checks),true);
+  for(const item of [null,{}, {...checks,foo:d},{...checks,'logistic-v1':a},{...checks,'ridge-v1':{...a,sha256:d.sha256}},
+    {...checks,'predict-v1':pack({...c,predictions:[7,7]})},{...checks,'predict-v1':pack({...c,source_sha256:b.sha256})}])
+    assert.throws(()=>verify(item));
+});

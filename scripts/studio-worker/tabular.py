@@ -164,6 +164,26 @@ def predict(data, text, device):
             "Scored %d rows in input order. Open the private JSON for the predictions." % len(rows))
 
 
+def cpu_checks(runtime):
+    # No user data. Exercise the same CSV decoder, model fit, evaluation,
+    # model reload and serialization used by individual Work jobs.
+    def run(kind, data, mime="text/csv", text=""):
+        job = {"schema": 1, "model": "studio-tabular", "version": runtime,
+               "id": "self-test", "workflow": kind, "task": WORKFLOWS[kind],
+               "text": text, "attachment": {"mime": mime,
+                   "sha256": hashlib.sha256(data).hexdigest(),
+                   "base64": base64.b64encode(data).decode()}}
+        return main(job, 0)["artifact"]
+
+    linear = ("x,y\n" + "".join("%d,%d\n" % (i, 2 * i + 3) for i in range(20))).encode()
+    binary = ("x,y\n" + "".join("%d,%d\n" % (i, int(i >= 10)) for i in range(20))).encode()
+    ridge = run("ridge-v1", linear)
+    fitted = base64.b64decode(ridge["base64"], validate=True)
+    return {"ridge-v1": ridge, "logistic-v1": run("logistic-v1", binary),
+            "predict-v1": run("predict-v1", fitted, "application/json", '{"rows":[[2],[18]]}'),
+            "numeric-summary-v1": run("numeric-summary-v1", linear)}
+
+
 def main(job, count):
     require(count in {0, 1, 2, 4, 8} and torch.cuda.device_count() == count)
     torch.set_num_threads(2)
@@ -175,7 +195,10 @@ def main(job, count):
     require(all(job[k] == v for k, v in fields.items()) and (count <= 1 or job["task"] == "training"))
     if job.get("action") == "describe":
         require(all(torch.ones((2, 2), dtype=DTYPE, device=d).square().sum().item() == 4 for d in devices))
-        return {**fields, "state": "ready"}
+        response = {**fields, "state": "ready"}
+        if count == 0 and job.get("checks") == "cpu-v1":
+            response["checks"] = cpu_checks(runtime)
+        return response
     item = job["attachment"]
     data = base64.b64decode(item["base64"], validate=True)
     require(0 < len(data) <= 8 << 20 and hashlib.sha256(data).hexdigest() == item["sha256"])

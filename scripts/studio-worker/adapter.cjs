@@ -26,7 +26,8 @@ function describe(p,b) {
      !Number.isFinite(b.cpus)||b.cpus<0.1||b.cpus>4) fail('INVALID_CONTAINER');
   return {schema:1,task:p.task,model:p.model.id,version:p.version,workflow:b.workflow};
 }
-const probes=new Map(),audioPacks=new Map();
+const probes=new Map(),audioPacks=new Map(),numericPacks=new Map();
+const numeric=require('./numeric-proof.cjs');
 function capabilities(reply){
   const pin=require('./media/pins.json').find(([name])=>name==='ggml-tiny.bin')[2];
   const fields=['schema','task','model','version','workflow'];
@@ -59,11 +60,16 @@ const adapter={
     const modelProbe=p.engine==='audio'||p.task==='browser-automation'||p.model.id===require('../../lib/studio-compute/tables').model||require('../../lib/studio-compute/visual').known(p.model.id);
     // Starting a tensor runtime can take seconds even on an idle CPU. Cache
     // the exact offline image / binding self-test and re-inspect the digest.
+    const group=numeric.key(p,b);
+    if(group&&numericPacks.get(group)>Date.now())return inspect(b.image);
     if(modelProbe&&probes.get(p.fingerprint)>Date.now())return inspect(b.image);
-    const reply=await exchange(b.image,{...identity,action:'describe'},signal,{memory:b.memory_mb,cpus:b.cpus,seconds:modelProbe?90:9});
+    const reply=await exchange(b.image,{...identity,action:'describe',...(group?{checks:'cpu-v1'}:{})},signal,{memory:b.memory_mb,cpus:b.cpus,seconds:modelProbe?90:9});
     const sound=require('../../lib/studio-compute/sound');
     const ready=reply?.state==='ready'&&Object.keys(identity).every(k=>identity[k]===reply[k])&&(!sound.known(identity)||sound.proof(reply));
-    if(modelProbe&&ready)probes.set(p.fingerprint,Date.now()+600000);
+    if(ready&&group&&Object.hasOwn(reply,'checks')){
+      numeric.verify(reply.checks);
+      numericPacks.set(group,Date.now()+600000);
+    }else if(modelProbe&&ready)probes.set(p.fingerprint,Date.now()+600000);
     return ready;
   },
   async run(ctx) {
