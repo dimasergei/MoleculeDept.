@@ -155,6 +155,8 @@
           j.cost_usd!=null?usd(j.cost_usd)+' '+clean(j.basis):'Ceiling '+usd(j.route.max_usd))));
         if(j.remote?.gpu||m.gpu_ms||m.uploaded_bytes||m.download_bytes) card.append(text(line(j.remote?.gpu,m.gpu_ms?m.gpu_ms+' GPU ms':null,
           m.uploaded_bytes?size(m.uploaded_bytes)+' uploaded':null,m.download_bytes?size(m.download_bytes)+' downloaded':null)));
+        if(j.bill) card.append(text(line('Provider GPU '+usd(j.bill.gpu_usd),'Disk '+usd(j.bill.disk_usd),
+          (j.bill.billed_ms/1000).toFixed(1)+' billed seconds',j.bill.total_usd>j.route.max_usd?'Over limit. Paid GPUs paused.':null)));
         if(j.state==='uncertain')card.append(text('Verify this job with the operator before retrying. Job '+j.id));
         activity.append(card);
       }

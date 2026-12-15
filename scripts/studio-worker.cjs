@@ -8,7 +8,7 @@ const {inference}=require('./studio-worker/inference.cjs');
 const {runpod}=require('./studio-worker/runpod.cjs');
 const {sandbox}=require('./studio-worker/containers.cjs');
 const {library,inventory}=require('./studio-worker/library.cjs');
-const {origin}=require('./studio-worker/client.cjs');
+const {origin,client}=require('./studio-worker/client.cjs');
 
 function configure(config) {
   if (!config || typeof config.worker!=='string'||!ID.test(config.worker)||
@@ -44,11 +44,13 @@ function build(config,options={}) {
   const health=config.model_directory?()=>inventory(config.model_directory):undefined;
   if (config.profiles.some(p=>p.engine==='runpod')&&!engines.runpod) engines.runpod=runpod(config,{
     secret:options.secret,env:options.env,fetchImpl:options.runpodFetch,telemetry:options.telemetry,...options.runpodOptions});
-  return {...createWorker(config,{health,...options,engines}),recover:engines.runpod?.recover};
+  const reconcile=engines.runpod?.reconcile?()=>engines.runpod.reconcile(
+    client(config,options.secret,options.fetchImpl).request,options.signal):null;
+  return {...createWorker(config,{health,...options,engines}),recover:engines.runpod?.recover,reconcile};
 }
 
 async function main([mode,file],env=process.env) {
-  if (!file||!['profiles','check','once','serve','recover','watch'].includes(mode)) throw Error('Expected profiles, check, once, serve, recover or watch and a config path.');
+  if (!file||!['profiles','check','once','serve','recover','reconcile','watch'].includes(mode)) throw Error('Expected profiles, check, once, serve, recover, reconcile or watch and a config path.');
   const config=configure(JSON.parse(await fs.readFile(file,'utf8')));
   if (mode==='profiles') return console.log(JSON.stringify(config.profiles));
   const control=new AbortController();
@@ -61,11 +63,22 @@ async function main([mode,file],env=process.env) {
     if (ready.length!==config.profiles.length) process.exitCode=1;
     return;
   }
+  if (mode==='reconcile') {
+    const result=await worker.reconcile();
+    console.log(JSON.stringify(result));
+    if(result.review)process.exitCode=1;
+    return;
+  }
   if (mode==='recover'||mode==='watch') {
+    let nextBill=0;
     if(!worker.recover) throw Error('No RunPod journal.');
     do {
       try {
         const result=await worker.recover();
+        if(mode==='watch'&&Date.now()>=nextBill) {
+          nextBill=Date.now()+300000;
+          await worker.reconcile();
+        }
         if(mode==='recover') {
           console.log(JSON.stringify(result));
           if(result.review)process.exitCode=1;

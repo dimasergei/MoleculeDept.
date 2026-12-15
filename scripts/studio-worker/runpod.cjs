@@ -13,7 +13,7 @@ const ambiguous=()=>({state:'uncertain',code:'REVIEW_REQUIRED'});
 
 function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,pause=delay,telemetry=()=>{}}={}) {
   const jobs=journal(config.journal_directory,secret);
-  const deps={env,fetchImpl,now,pause};
+  const deps={env,fetchImpl,now,pause,telemetry};
   const profiles=new Map(config.profiles.filter(p=>p.engine==='runpod').map(raw=>[raw.id,profile(raw)]));
   async function recover() {
     const result={cleaned:0,review:0,active:0};
@@ -100,6 +100,7 @@ function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,paus
     }
     return result;
   }
-  return {probe,run,recover};
+  const reconcile=(send,signal)=>require('./settlement.cjs').reconcile(config,profiles,jobs,deps,send,signal);
+  return {probe,run,recover,reconcile};
 }
 module.exports={runpod};
