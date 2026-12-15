@@ -92,10 +92,11 @@ function publish(out, products) {
       meta.content = doc.title;
     }
   });
-  // Update both the visible reference and its structured citation.
+  // Cite the publisher's guide page (with the current PDF download), not a
+  // direct PDF endpoint that returned HTTP 429 during the site audit.
   update(file('research-library/measurement'), html => html.replaceAll(
-    'https://www.eurachem.org/index.php/publications/guides/mv',
-    'https://www.eurachem.org/images/stories/Guides/pdf/MV_guide_3rd_ed_V1_EN.pdf'
+    'https://www.eurachem.org/images/stories/Guides/pdf/MV_guide_3rd_ed_V1_EN.pdf',
+    'https://www.eurachem.org/index.php/publications/guides/mv'
   ));
   for (const [slug, lead] of Object.entries(introductions)) {
     edit('research-library/' + slug, doc => {
