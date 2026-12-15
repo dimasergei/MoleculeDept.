@@ -63,7 +63,7 @@ test('the draft estimate discloses no content, honors live limits and locks only
     assert.ok(fresh.estimate_usd>proposal.estimate_usd);
   }
 });
-test('a quote cannot accept a URL, prompt, file identifier, credential, automatic route or arbitrary response limit',async()=>{
+test('a quote cannot accept a URL, prompt, file identifier, credential, ambiguous route or arbitrary response limit',async()=>{
   const {calls,request,model,routing,ctx}=example();
   for(const patch of [{draft_bytes:0},{draft_bytes:128001},{history_bytes:2097153},{history_bytes:'123'},{mode:'other'},{model_id:'studio-compute/auto'},
     {model_id:'local/private'},{model_id:'free/auto/all'},{model_id:'https://example.org?query'},{model_id:42},
@@ -117,4 +117,96 @@ test('owner-only CSRF review and durable Work revalidate a quote before the firs
   assert.notEqual((await submit({...routing(next.data),budget_usd:0.000001,provider:'venice'})).run.status,'completed');
   assert.equal(calls,1);
   assert.equal((await f.store.resourceSettings()).totals.provider_usd,0.00012);
+});
+
+test('automatic scheduled reviews require every selected account and report compatible model ranges with no inference',async()=>{
+  const {ctx,model,request}=example();
+  const openai=example('openai').model;
+  const expensive={...model,id:'bigger',pricing_bounds:{...model.pricing_bounds,prompt:0.00005}};
+  let reads=0;
+  ctx.provider.catalog=async({catalogProvider,requireRunnable})=>{
+    reads++;assert.equal(requireRunnable,true);
+    assert.ok(['both','openai','venice'].includes(catalogProvider));
+    return [model,openai,expensive,{...model,id:'zero',free:true},{...model,id:'unbounded',dynamic:true},
+      {...model,id:'no-tools',supported_parameters:[]},{...model,id:'dup'},{...model,id:'dup'}];
+  };
+  const body={model_id:undefined,provider_scope:'both'};
+  for(const patch of [{provider_scope:'unknown'},{model_id:model.id},{mode:'chat'},{attachments:['image']},
+    {reasoning_effort:'high'},{prompt:'sensitive'}])await assert.rejects(request({...body,...patch}));
+  assert.equal(reads,0);
+  const q=await request(body);
+  assert.equal(reads,1);assert.equal(q.remaining_usd,0.2);assert.match(q.scope_lock,/^[a-f0-9]{64}$/);
+  assert.deepEqual(q.groups.map(g=>[g.provider,g.count]),[['openai',1],['venice',2]]);
+  for(const value of [ctx.actor.owner_hash,...Object.values(ctx.env)])assert.ok(!JSON.stringify(q).includes(value));
+  assert.ok(q.groups[1].max_usd>q.groups[1].min_usd);
+  const routing=normalizeRouting({mode:'auto_paid',allow_paid:true,provider_scope:'both',scope_lock:q.scope_lock,budget_usd:1.000001});
+  assert.equal(routing.budget_usd,1.000001);
+  for(const patch of [{budget_usd:undefined},{mode:'fixed_paid',model_id:model.id},{provider_scope:undefined},
+    {scope_lock:'x'.repeat(64)},{scope_lock:null},{price_lock:q.scope_lock},{allow_paid:false}])
+    assert.throws(()=>normalizeRouting({...routing,...patch}));
+  const run={mode:'work',routing};
+  for(const row of [openai,model]){
+    const chosen=selectRoute({models:[row],routing});
+    verify(run,chosen,ctx);
+    for(const patch of [{mode:'chat'},{routing:{...routing,provider_scope:row.provider}},{routing:{...routing,budget_usd:0}}])
+      assert.throws(()=>verify({...run,...patch},chosen,ctx),{code:'MODEL_PRICE_CHANGED'});
+    assert.throws(()=>verify(run,{...chosen,provider:'third_party'},ctx),{code:'MODEL_PRICE_CHANGED'});
+    for(const k of Object.keys(ctx.env))assert.throws(()=>verify(run,chosen,{...ctx,env:{...ctx.env,[k]:token()}}),
+      {code:'MODEL_PRICE_CHANGED'});
+    assert.throws(()=>verify(run,chosen,{...ctx,actor:{owner_hash:token()}}),{code:'MODEL_PRICE_CHANGED'});
+  }
+  ctx.provider.catalog=async()=>[model];
+  await assert.rejects(request(body),{code:'MODEL_UNAVAILABLE'});
+  const single=await request({...body,provider_scope:'venice'});
+  assert.notEqual(single.scope_lock,q.scope_lock);
+  assert.equal(single.groups.length,1);
+  ctx.env.OPENAI_API_KEY=token();
+  assert.equal((await request({...body,provider_scope:'venice'})).scope_lock,single.scope_lock);
+  delete ctx.env.VENICE_API_KEY;
+  await assert.rejects(request({...body,provider_scope:'venice'}),{code:'NOT_CONFIGURED'});
+});
+test('scheduled Work keeps its ceiling across a tool checkpoint and blocks an account change before the next charge',async t=>{
+  const scheduler=require('../lib/studio-scheduler');
+  const f=await database(t),{ctx,model}=example();
+  Object.assign(f.env,ctx.env);
+  const owner=await ownerSession(f);
+  const deps={provider:ctx.provider,db:f.db,env:f.env};
+  const result=await owner({mode:'work',provider_scope:'venice',draft_bytes:42,attachments:[]},'hosted_quote','POST',false,deps);
+  assert.equal(result.code,200,JSON.stringify(result.data));
+  const routing=normalizeRouting({mode:'auto_paid',allow_paid:true,provider_scope:'venice',scope_lock:result.data.scope_lock,budget_usd:1.000001});
+  let calls=0;
+  deps.provider.streamTurn=async({messages,route})=>{
+    assert.equal(route.provider,'venice');
+    assert.equal(route.model_id,model.id);
+    assert.ok(!JSON.stringify(messages).includes(routing.scope_lock));
+    calls++;
+    if(messages.some(m=>m.role==='tool'))return {assistant:{role:'assistant',content:'42'},usage:{cost:0.00002}};
+    return {assistant:{role:'assistant',content:'',tool_calls:[{id:'call_calc',type:'function',function:{
+      name:'calculate',arguments:JSON.stringify({operation:'product',values:[6,7]})}}]},usage:{cost:0.00012}};
+  };
+  const slice=(id,extra={})=>agent.executeSlice({run_id:id,actor:f.actor},{...deps,...extra});
+  for(const drift of [false,true]){
+    const task={request_id:require('node:crypto').randomUUID(),name:'Synthetic calculation',prompt:'What is six times seven?',
+      next_run_at:new Date(Date.now()-1000).toISOString(),interval_minutes:null,enabled:true,project_id:null,
+      enabled_connection_ids:[],routing};
+    const saved=await scheduler.save(task,f);
+    assert.deepEqual(saved.routing,routing);
+    const row=await f.store.recordGet({namespace:'schedule',key:saved.id});
+    const run=await scheduler.enqueue(row,f);
+    assert.ok(run?.id);
+    assert.deepEqual(run.routing,routing);
+    assert.equal(run.budget_usd,1.000001);
+    const before=calls;
+    const pending=await slice(run.id,{sliceTimeoutMs:12000,minimumStepWindowMs:0});
+    assert.equal(pending.run.status,'queued',JSON.stringify(pending.error));
+    assert.equal((await f.store.getRun({runId:run.id})).checkpoint.selected_model,model.id);
+    assert.equal(calls,before+1);
+    if(drift)f.env.VENICE_API_KEY=token();
+    const final=await slice(run.id);
+    assert.equal(final.run.status,drift?'failed':'completed',JSON.stringify(final.error));
+    assert.equal(calls,before+(drift?1:2));
+    if(drift)assert.equal(final.error.code,'MODEL_PRICE_CHANGED');
+    assert.equal(await scheduler.enqueue(row,f),null);
+  }
+  assert.equal((await f.store.resourceSettings()).totals.provider_usd,0.00026);
 });
