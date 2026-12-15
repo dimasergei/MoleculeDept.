@@ -36,7 +36,7 @@
   const voiceReplacedRuns = new Set();
   let pendingWorkspaceRoute = ['#plugins', '#connections'].includes(location.hash) ? 'connections' : null;
   let composerValue = null, composerLayout = '', replyPaint = null, replyFrame = null, thinkHarder = false, addMenuAnimation = null;
-  let reasoningEffort = 'high', modelPopoverAnimation = null, workerOption = null;
+  let reasoningEffort = 'high', modelPopoverAnimation = null, workerOption = null, workerShortcut = null;
   const reasoningLevels = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
   const reasoningLabels = Object.freeze({ none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum' });
   const enhanced = () => ['ready', 'needs_connection', 'error'].includes(state.status?.capabilities?.agent?.state);
@@ -164,6 +164,7 @@
     if(workerOption){
       workerOption.hidden=!enhanced()||Boolean(localSelection);
       workerOption.disabled=busy;
+      workerShortcut.disabled=busy;
     }
     if (!available) thinkHarder = false;
     if (!options.includes(reasoningEffort)) reasoningEffort = options.includes('high') ? 'high' : options.filter(value => value !== 'none').at(-1) || 'high';
@@ -444,6 +445,18 @@
     const status = state.status;
     $('connection').hidden = composerReady();
     $('connect-retry').hidden = !status;
+    const workers=status?.capabilities?.workers;
+    if(workerShortcut){
+      workerShortcut.hidden=!enhanced()||workers?.state!=='ready'||composerReady();
+      if(!workerShortcut.hidden){
+        const free=workers.free>0;
+        $('connection-title').textContent='Workers are ready';
+        $('connection-detail').textContent=free?'Use Work without a hosted model. Review each job before it starts.':
+          'Review the worker and spending limit in Infrastructure before you run a job.';
+        workerShortcut.textContent=free?'Choose workers':'Review infrastructure';
+        return;
+      }
+    }
     $('connection-title').textContent = !status ? 'Connecting to Studio…' : !status.configured ? 'Connect Venice AI' : 'The model connection needs attention';
     $('connection-detail').textContent = !status ? 'Loading your saved work and model catalogue.' : !status.configured ? 'Venice AI is not connected. You can prepare chats and context.' : status.error?.message || 'The provider could not be reached. Your saved conversations and context are still available.';
   }
@@ -556,7 +569,7 @@
     for (const item of $('add-menu').querySelectorAll('[data-st-files],[data-st-workspace]')) item.hidden = !modern;
     $('save-status').textContent = state.loading ? 'Loading…' : state.busy ? 'Saving…' : state.streaming ? 'Writing…' : state.thread.active_request ? 'Reply running' : state.thread.id ? 'Saved' : 'Draft';
     $('save-status').dataset.state = state.loading || state.busy || state.streaming || state.thread.active_request ? 'busy' : state.thread.id ? 'saved' : 'new';
-    $('input-help').textContent = modern && workspace?.canRun() === false ? 'This project is archived. Choose an active project.' : !composerReady() ? 'Connect a model provider to send.' : routingProblem() || (!modern && !model ? 'Choose a model to send.' : !modern && !state.models.some(item => item.id === model) ? 'Refresh models or choose another model.' : '');
+    $('input-help').textContent = modern && workspace?.canRun() === false ? 'This project is archived. Choose an active project.' : !composerReady() ? (state.status?.capabilities?.workers?.state==='ready'?'Choose a worker or connect a hosted model.':'Connect a model provider to send.') : routingProblem() || (!modern && !model ? 'Choose a model to send.' : !modern && !state.models.some(item => item.id === model) ? 'Refresh models or choose another model.' : '');
     if ($('input-help').textContent) $('send').title = $('input-help').textContent;
     historyControls(Boolean(state.busy || state.streaming));
     resizeComposer(); renderSummary();
@@ -2787,6 +2800,14 @@
     workerOption.setAttribute('aria-haspopup','dialog');
     workerOption.hidden=true;
     $('model-picker-open').after(workerOption);
+    workerShortcut=button('Choose workers','st-text-button',()=>{
+      if(!enhanced()||locked()||localSelection||state.status?.capabilities?.workers?.state!=='ready')return;
+      if(state.status.capabilities.workers.free>0)workerDialog();
+      else infrastructureDialog(modelDialog);
+    });
+    workerShortcut.setAttribute('aria-haspopup','dialog');
+    workerShortcut.hidden=true;
+    $('connection-detail').after(workerShortcut);
   }
   if (window.PureStudioLocalModels?.length && window.PureStudioLocal && window.PureStudioOllama) {
     const local = button(window.PureStudioLocal.isPhone() ? 'Mac models' : 'On this Mac', 'st-model-picker-open',

@@ -25,6 +25,15 @@ async function review(browser,width) {
       return {state:'completed',text:'The verified answer is 42.'};
     }}
   }}});
+  const status=await f.request(undefined,'status','GET');
+  assert.equal(status.code,200);
+  assert.equal(status.data.connected,false);
+  assert.equal(status.data.capabilities.workers.local_free,1);
+  const api=host.api.fetch;
+  host.api.fetch=async(input,opts)=>{
+    if(new URL(input,'https://studio.example').searchParams.get('studio')==='status')return Response.json(status.data);
+    return api(input,opts);
+  };
   const context=await browser.newContext({viewport:{width,height:width<600?700:900},isMobile:width<600,
     hasTouch:width<600,ignoreHTTPSErrors:process.env.PURE_UI_HTTP2==='1',serviceWorkers:'block',colorScheme:width===320?'light':'dark'});
   const page=await context.newPage();
@@ -46,8 +55,16 @@ async function review(browser,width) {
     await page.goto(host.origin+'/admin-studio.html');
     const input=page.locator('#st-input');
     await input.fill('Generate a video from scratch.');
-    await page.locator('#st-model-open').click();
-    await page.getByRole('button',{name:'Use workers in Work'}).click();
+    const shortcut=page.getByRole('button',{name:'Choose workers',exact:true});
+    await shortcut.waitFor();
+    assert.equal(await page.locator('#st-connection-title').innerText(),'Workers are ready');
+    assert.equal(await page.locator('#st-send').isDisabled(),true);
+    assert.ok(await page.locator('#st-connection').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await page.screenshot({path:path.join(out,width+'-available.png')});
+    if(width===390){
+      await page.locator('#st-model-open').click();
+      await page.getByRole('button',{name:'Use workers in Work'}).click();
+    }else await shortcut.click();
     await button('Use local workers only').waitFor();
     assert.equal(await button('Allow all zero-charge workers').count(),0);
     await check('scope');
