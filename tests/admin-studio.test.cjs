@@ -482,3 +482,17 @@ test('model discovery is task-scoped, revision-pinned and never installs candida
   assert.deepEqual(res.body.candidates,[{id:row.id,task:row.pipeline_tag,revision:row.sha,license:'mit',
     provider:'huggingface',source:'https://huggingface.co/org/video/tree/'+row.sha}]);
 });
+
+test('resource limits are owner-only and require CSRF, confirmation, full limits and optimistic version', async () => {
+  const {defaults}=require('../lib/studio-compute/policy');
+  const writes=[];
+  const f=fixture({deps:{store:{resourceSettings:async value=>{if(value)writes.push(value);return {};}}}});
+  const action='resource_limits', body={version:0,confirm:true,limits:defaults};
+  assert.equal((await call(f,action)).res.body.policy.version,0);
+  assert.equal((await call(f,action,body,{headers:{'x-pure-admin-csrf':''}})).res.statusCode,403);
+  assert.equal((await call(f,action,{...body,confirm:false})).res.statusCode,400);
+  assert.equal((await call(f,action,{...body,limits:{...defaults,gpu_enabled:true}})).res.statusCode,400);
+  assert.equal((await call(f,action,{...body,limits:{...defaults,daily_usd:-1}})).res.statusCode,400);
+  assert.equal((await call(f,action,body)).res.statusCode,200);
+  assert.deepEqual(writes,[{version:0,limits:defaults}]);
+});
