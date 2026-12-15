@@ -178,12 +178,24 @@ async function lifecycle(t,live) {
   },{...f,run:{mode:'work',routing:{model_id:'studio-compute/profile/apply/'+id}}}),{code:'INVALID_CAPABILITY'});
   await fs.writeFile(archive,original);
   await f.worker.poll({claim:false});
-  const use=await f.start('another example',{id:'apply/'+id});
+  const {readiness}=require('../lib/studio-compute/work');
+  assert.deepEqual((await readiness(f)).tasks,['custom']);
+  const use=await f.start('Use adapter '+v.plan.key+': another example',{auto:'local'});
+  assert.equal(use.pending.route.profile,'apply');
+  assert.equal(use.pending.route.extension.id,id);
+  assert.equal(use.pending.route.extension.version,approved.version);
+  assert.equal(use.pending.route.extension.digest,v.digest);
+  assert.equal(use.pending.args.text,'another example');
+  assert.equal(await f.worker.poll(),null);
   const result=await use.execute();
   assert.equal(result.job.state,'completed');
   assert.equal(result.output,'ANOTHER EXAMPLE');
   assert.equal(result.run.model_calls,0);
-  const ready=await f.start('do not run',{id:'apply/'+id});
+  if(!live){
+    const explicit=await f.start('plain text',{id:'apply/'+id});
+    assert.equal((await explicit.execute()).output,'PLAIN TEXT');
+  }
+  const ready=await f.start('Use adapter '+v.plan.key+': do not run',{auto:'auto'});
   assert.equal((await ready.confirm()).code,200);
   await ready.slice();
   await change(approved.version,false);
@@ -191,8 +203,9 @@ async function lifecycle(t,live) {
   const current=await overview(f);
   assert.equal(current.jobs.find(j=>j.run_id===ready.run.id).state,'cancelled');
   assert.equal(current.capabilities.versions[0].operational,false);
+  assert.equal((await readiness(f)).state,'needs_connection');
   assert.deepEqual(current.capabilities.events.map(e=>e.state),['disabled','enabled','verified','testing','candidate']);
-  if(!live)assert.equal(f.calls(),2);
+  if(!live)assert.equal(f.calls(),3);
 }
 
 test('registration, explicit activation, RLS, version history and revocation of a queued extension',t=>lifecycle(t,false));
