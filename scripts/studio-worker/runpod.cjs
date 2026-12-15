@@ -48,6 +48,7 @@ function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,paus
         route.account!==p.account||route.max_usd!==p.max_usd||route.seconds!==p.seconds||
         route.operation!==p.task||route.location!=='cloud'||route.worker!==p.worker||route.profile!==p.id||
         route.model!==p.model.id||route.version!==p.version||ctx.args.task!==p.task) return rejected('OFFER_CHANGED');
+    try {await require('./creative-input.cjs').preflight(ctx);} catch {return rejected('INPUT_PREFLIGHT');}
     try {require('./table-preflight.cjs').preflight(ctx);} catch {return rejected('INVALID_DATASET');}
     if(require('../../lib/studio-compute/gguf').known(p.workflow)&&
        !require('../../lib/studio-compute/profiles').fits(p,ctx.args.text))return rejected('INPUT_PREFLIGHT');

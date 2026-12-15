@@ -32,7 +32,7 @@ async function upload(io,{id,input,route,signal}) {
   const mime=route.input.mime;
   const ext={'image/png':'png','image/jpeg':'jpg','video/mp4':'mp4'}[mime];
   if(!ext)fail('INVALID_MEDIA');
-  await validate(input,mime);
+  if(mime==='video/mp4')await validate(input,mime);
   const name='Studio_'+id+'_input.'+ext;
   const form=new FormData();
   form.set('image',new Blob([input],{type:mime}),name);
@@ -88,6 +88,7 @@ function comfy({fetchImpl=fetch,Socket=globalThis.WebSocket,pause=delay,decoder=
       if(!UUID.test(id))fail();
       const io=transport(b,fetchImpl);
       await report({stage:'validating'});
+      await require('./creative-input.cjs').preflight(ctx);
       await inspect(p,b,io,signal,p.task==='lora-to-image'?id:null);
       const previous=await io.request('/api/jobs/'+id,signal);
       await previous.body?.cancel();

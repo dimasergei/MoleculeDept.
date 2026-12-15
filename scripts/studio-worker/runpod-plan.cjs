@@ -11,6 +11,7 @@ const fail=code=>{throw failure(code);};
 const reserveSeconds=b=>b.mode==='pod'?120:b.idle_seconds+30;
 function contract(p,b) {
   if (p.engine!=='runpod'||!p.max_usd||p.location!=='cloud'||!p.model.license||b.license_reviewed!==true||
+      (['inpaint-v1','matte-v1'].includes(b.workflow)&&!['width','height'].every(k=>validInt(b.workload?.[k],1,32768)))||
       (b.workflow==='interpolate-v2'&&(p.task!=='frame-interpolation'||!validInt(b.multiplier,2,4)||(p.frame_multiplier!=null&&b.multiplier!==p.frame_multiplier)||
         !['width','height','frames'].every(k=>validInt(b.workload?.[k],1,1048576))))||
       (p.task==='lora-training'&&(b.mode!=='pod'||b.workflow!=='train-sd-v1'||!p.model.sha256))||
