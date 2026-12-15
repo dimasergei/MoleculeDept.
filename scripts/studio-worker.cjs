@@ -5,6 +5,7 @@ const fs=require('node:fs/promises');
 const {profile,digest,ID}=require('../lib/studio-compute/profiles');
 const {createWorker}=require('./studio-worker/runner.cjs');
 const {inference}=require('./studio-worker/inference.cjs');
+const {runpod}=require('./studio-worker/runpod.cjs');
 const {sandbox}=require('./studio-worker/containers.cjs');
 const {library,inventory}=require('./studio-worker/library.cjs');
 const {origin}=require('./studio-worker/client.cjs');
@@ -41,11 +42,13 @@ function build(config,options={}) {
   const local=inference({fetchImpl:options.inferenceFetch,env:options.env});
   const engines={sandbox,ollama:local,compatible:local,cache:library(config.model_directory),...options.engines};
   const health=config.model_directory?()=>inventory(config.model_directory):undefined;
-  return createWorker(config,{health,...options,engines});
+  if (config.profiles.some(p=>p.engine==='runpod')&&!engines.runpod) engines.runpod=runpod(config,{
+    secret:options.secret,env:options.env,fetchImpl:options.runpodFetch,telemetry:options.telemetry,...options.runpodOptions});
+  return {...createWorker(config,{health,...options,engines}),recover:engines.runpod?.recover};
 }
 
 async function main([mode,file],env=process.env) {
-  if (!file||!['profiles','check','once','serve'].includes(mode)) throw Error('Expected profiles, check, once or serve and a config path.');
+  if (!file||!['profiles','check','once','serve','recover','watch'].includes(mode)) throw Error('Expected profiles, check, once, serve, recover or watch and a config path.');
   const config=configure(JSON.parse(await fs.readFile(file,'utf8')));
   if (mode==='profiles') return console.log(JSON.stringify(config.profiles));
   const control=new AbortController();
@@ -58,6 +61,25 @@ async function main([mode,file],env=process.env) {
     if (ready.length!==config.profiles.length) process.exitCode=1;
     return;
   }
+  if (mode==='recover'||mode==='watch') {
+    if(!worker.recover) throw Error('No RunPod journal.');
+    do {
+      try {
+        const result=await worker.recover();
+        if(mode==='recover') {
+          console.log(JSON.stringify(result));
+          if(result.review)process.exitCode=1;
+          return;
+        }
+      } catch {
+        if(mode==='recover')throw Error('Recovery stopped.');
+        telemetry({state:'review_required',code:'JOURNAL_ERROR'});
+      }
+      await require('node:timers/promises').setTimeout(10000,null,{signal:control.signal}).catch(()=>{});
+    }while(!control.signal.aborted);
+    return;
+  }
+  if(worker.recover)await worker.recover();
   if (mode==='once') {
     const job=await worker.poll();
     console.log(JSON.stringify({state:job?.state||'idle'}));

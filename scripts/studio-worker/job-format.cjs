@@ -1,0 +1,46 @@
+'use strict';
+
+const {hash,UUID}=require('../../lib/studio-compute/protocol');
+const {info,limit,validate}=require('../../lib/studio-compute/artifacts');
+const {TASKS}=require('../../lib/studio-compute/registry');
+const {SECRET}=require('../../lib/studio-compute/work');
+
+function packet({id,profile,args,input,route,binding}) {
+  if(!UUID.test(id)||!profile||profile.task!==args.task||route.operation!==profile.task||route.model!==profile.model.id)throw Error('Invalid worker job.');
+  const result={schema:1,id,task:profile.task,model:profile.model.id,version:profile.version,workflow:binding.workflow};
+  if(args.text)result.text=args.text;
+  if(Number.isInteger(args.seed))result.seed=args.seed;
+  if(input) {
+    if(input.length!==route.input?.bytes||hash(input)!==route.input.sha256) throw Error('Input changed.');
+    result.attachment={mime:route.input.mime,sha256:route.input.sha256,base64:input.toString('base64')};
+  }
+  return result;
+}
+function decode(value) {
+  if (typeof value!=='string'||value.length>Math.ceil(limit/3)*4||value.length%4!==0) throw Error('Invalid output.');
+  const data=Buffer.from(value,'base64');
+  if (!data.length||data.length>limit||value!==data.toString('base64')) throw Error('Invalid output.');
+  return data;
+}
+async function unpack(ctx,reply) {
+  const {id,profile}=ctx;
+  if (reply?.schema!==1||reply.id!==id||reply.model!==profile.model.id||reply.task!==profile.task||
+      reply.version!==profile.version||reply.workflow!==ctx.binding.workflow||reply.state!=='completed') throw Error('Unexpected execution evidence.');
+  const result={state:'completed'};
+  const type=TASKS[profile.task][1];
+  if(reply.text!=null){
+    if (typeof reply.text!=='string'||!reply.text.trim()||Buffer.byteLength(reply.text)>23000||SECRET.test(reply.text))throw Error('Invalid output.');
+    result.text=reply.text;
+  }
+  if (reply.artifact) {
+    const {mime,sha256}=reply.artifact;
+    const data=decode(reply.artifact.base64);
+    if (hash(data)!==sha256) throw Error('Output changed.');
+    info(id,profile.task,{mime,size:data.length,sha256});
+    await validate(data,mime);
+    result.artifact={data,mime};
+  }
+  if(!result.artifact&&(!['text','data'].includes(type)||!result.text))throw Error('Missing output.');
+  return result;
+}
+module.exports={packet,decode,unpack};

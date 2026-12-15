@@ -1,0 +1,105 @@
+'use strict';
+
+const {randomBytes}=require('node:crypto');
+const {setTimeout:delay}=require('node:timers/promises');
+const {journal}=require('./journal.cjs');
+const {api,review,reserveSeconds}=require('./runpod-plan.cjs');
+const {cleanup,podJob,endpointJob}=require('./runpod-lifecycle.cjs');
+const {profile,digest}=require('../../lib/studio-compute/profiles');
+const {packet}=require('./job-format.cjs');
+const {UUID}=require('../../lib/studio-compute/protocol');
+const rejected=code=>({state:'failed',code,cost_usd:0,basis:'not_started'});
+const ambiguous=()=>({state:'uncertain',code:'REVIEW_REQUIRED'});
+
+function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,pause=delay,telemetry=()=>{}}={}) {
+  const jobs=journal(config.journal_directory,secret);
+  const deps={env,fetchImpl,now,pause};
+  const profiles=new Map(config.profiles.filter(p=>p.engine==='runpod').map(raw=>[raw.id,profile(raw)]));
+  async function recover() {
+    const result={cleaned:0,review:0,active:0};
+    for await (const row of jobs.entries()) {
+      if(row.closed)continue;
+      if(row.cleanupAfter>now()){result.active++;continue;}
+      const p=profiles.get(row.profile);
+      const b=config.bindings?.[row.profile];
+      try {
+        if(!p||!b||p.binding_hash!==digest(b)||row.fingerprint!==p.fingerprint)throw Error('Configuration changed.');
+        await cleanup(row,p,b,deps);
+        await jobs.write({...row,closed:now()});
+        result.cleaned++;
+        telemetry({id:row.id,state:'recovered'});
+      } catch {
+        result.review++;
+        telemetry({id:row.id,state:'review_required',code:'CLEANUP_UNCONFIRMED'});
+      }
+    }
+    return result;
+  }
+  async function probe(p,b,signal) {
+    await jobs.check();
+    // Pause paid routing during any unresolved cleanup, including a missing
+    // submission response. Recovery never submits replacement jobs.
+    for await (const row of jobs.entries()) if(!row.closed&&row.cleanupAfter<=now())return false;
+    return review(p,b,deps,signal);
+  }
+  async function run(ctx) {
+    const {profile:p,binding:b,route,signal,id}=ctx;
+    if(!UUID.test(id)||route?.fingerprint!==p.fingerprint||p.binding_hash!==digest(b)||!route.quote||
+        route.account!==p.account||route.max_usd!==p.max_usd||route.seconds!==p.seconds||
+        route.operation!==p.task||route.location!=='cloud'||route.worker!==p.worker||route.profile!==p.id||
+        route.model!==p.model.id||route.version!==p.version||ctx.args.task!==p.task) return rejected('OFFER_CHANGED');
+    const input=packet(ctx);
+    if (Buffer.byteLength(JSON.stringify(input))>(b.mode==='serverless'?9:29)*1024**2)return rejected('INPUT_TOO_LARGE');
+    let client;
+    try {
+      await ctx.report({stage:'validating'});
+      const q=await probe(p,b,signal);
+      if(!q||digest(q)!==digest(route.quote))return rejected('OFFER_CHANGED');
+      client=api(p,b,deps);
+    } catch {return rejected('PROVIDER_PREFLIGHT');}
+    const created=now();
+    const stop=Math.floor((Math.min(Date.parse(ctx.deadline),created+p.seconds*1000)-reserveSeconds(b)*1000)/1000)*1000;
+    if(!Number.isFinite(stop)||stop-created<Math.max(15000,route.quote.expected_seconds*1000))return rejected('PROVIDER_PREFLIGHT');
+    const record={id,profile:p.id,fingerprint:p.fingerprint,account:p.account,created,
+      stopAt:new Date(stop).toISOString(),cleanupAfter:stop,name:'studio-'+randomBytes(15).toString('hex'),
+      endpoint:b.endpoint||null};
+    // Atomic exclusive creation fences repeated delivery even after a machine restart.
+    try {await jobs.write(record,true);} catch {return ambiguous();}
+    const save=()=>jobs.write(record);
+    const token=randomBytes(32).toString('base64url');
+    let result,skipCleanup=false;
+    try {
+      const stopSignal=AbortSignal.any([signal,AbortSignal.timeout(stop-created)]);
+      result=b.mode==='pod'?await podJob(ctx,client,record,input,token,save,deps,stopSignal):
+        await endpointJob(ctx,client,record,input,save,deps,stopSignal);
+    } catch(error) {
+      const absent=!record.job&&!record.pod;
+      if(absent&&error.workerCode==='PROVIDER_REJECTED'&&!error.uncertain) {
+        skipCleanup=true;result=rejected('PROVIDER_REJECTED');
+      }else if(absent||error.uncertain) result=ambiguous();
+      else result={state:'failed',code:error.workerCode||'EXECUTION_FAILED'};
+    } finally {
+      // Cleanup has an independent deadline and never relies on a healthy
+      // Studio connection or on the now-cancelled inference signal.
+      try {
+        if (!skipCleanup) {
+          await ctx.report({stage:'cleanup'}).catch(()=>{});
+          await cleanup(record,p,b,deps);
+        }
+        await jobs.write({...record,closed:now()});
+      }catch{
+        telemetry({id,state:'review_required',code:'CLEANUP_UNCONFIRMED'});
+        result=ambiguous();
+      }
+    }
+    if(result.state==='uncertain')throw Object.assign(Error('Reconciliation required.'),{uncertain:true});
+    if(result.basis!=='not_started') {
+      result.metrics={...result.metrics,gpu_count:route.quote.count};
+      // A provider billing bucket may lag. Reserve the full cap while unpaid
+      // or unverified; never synthesize a receipt from uptime or a list price.
+    }
+    return result;
+  }
+  return {probe,run,recover};
+}
+module.exports={runpod};

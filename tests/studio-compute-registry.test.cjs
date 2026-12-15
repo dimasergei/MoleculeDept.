@@ -40,7 +40,9 @@ test('routing follows classified intent, worker leases, privacy, measured perfor
   const profiles=[row,{...row,id:'near',location:'private'},paid].map(profile);
   const ready=Object.fromEntries(profiles.map(p=>[p.id,p.fingerprint]));
   const now=Date.now(),when=delta=>new Date(now-delta).toISOString();
-  const current={workers:[{id:'studio',online:true,health:{ready},seen_at:when(0)}],jobs:[]};
+  const quote={mode:'pod',gpu:'A40',count:1,region:'US-1',volume_gb:0,memory_mib:48000,minimum_mib:16000,
+    expected_seconds:60,hourly_micros:600000,storage_micros:10000,other_micros:0,estimate_micros:20000,maximum_micros:30000,idle_seconds:10};
+  const current={workers:[{id:'studio',online:true,health:{ready,quotes:{gpu:quote}},seen_at:when(0)}],jobs:[]};
   const list=(policy=defaults)=>instances({profiles},current,policy,now);
   const choice=(criteria={},policy)=>choose(list(policy),{task:'text-to-image',remaining:1,...criteria})?.id;
   assert.equal(choice(),'image');assert.equal(choice({paid:true,profile:'gpu'}),undefined);

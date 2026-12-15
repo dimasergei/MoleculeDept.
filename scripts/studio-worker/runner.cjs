@@ -17,17 +17,21 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
     entries.set(p.id,{profile:p,binding,engine:engines[p.engine]});
   }
   if (!entries.size||entries.size>80) throw Error('Expected 1 to 80 worker profiles.');
-  let lastHealth=0, ready={};
+  let lastHealth=0, ready={},quotes={};
   async function probe(force=false) {
     if (!force&&Date.now()-lastHealth<30000) return ready;
-    const checked={};
+    const checked={},offers={};
     for (const {profile:p,engine,binding} of entries.values()) {
       signal?.throwIfAborted();
       try {
-        if (await engine.probe(p,binding,AbortSignal.timeout(10000))) checked[p.id]=p.fingerprint;
+        const value=await engine.probe(p,binding,AbortSignal.timeout(10000));
+        if (value) {
+          if (p.engine==='runpod') offers[p.id]=value;
+          checked[p.id]=p.fingerprint;
+        }
       } catch { telemetry({profile:p.id,state:'probe_failed'}); }
     }
-    ready=checked;lastHealth=Date.now();
+    ready=checked;quotes=offers;lastHealth=Date.now();
     return checked;
   }
 
@@ -74,7 +78,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
         if (SECRET.test(output.text)) throw Object.assign(Error('Sensitive output.'),{workerCode:'SENSITIVE_OUTPUT'});
         result.text=Buffer.from(output.text).subarray(0,23990).toString('utf8').replaceAll('\0','');
       }
-      if (output.basis==='provider') Object.assign(result,{cost_usd:output.cost_usd,basis:'provider'});
+      if (['provider','not_started'].includes(output.basis)) Object.assign(result,{cost_usd:output.cost_usd,basis:output.basis});
       if (output.artifact) {
         await report({stage:'uploading'});
         result.artifact=await api.upload(ticket,route,output.artifact,stop);
@@ -94,7 +98,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
 
   async function poll({claim=true}={}) {
     const token=claim?randomBytes(32).toString('base64url'):null;
-    const data={...(health?await health():{}),ready:await probe()};
+    const data={...(health?await health():{}),ready:await probe(),quotes};
     const {job}=await api.request({op:'poll',claim:token,data},signal);
     if (!job) return null;
     const entry=entries.get(job.route.profile);

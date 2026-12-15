@@ -2080,6 +2080,14 @@
           node('p', null, [route.location,route.engine,route.account,route.model,route.version].filter(Boolean).join(' · ')),
           node('p', null, (paid ? 'Estimate $' + route.estimate_usd + ' · Maximum $' + route.max_usd : 'No provider charge') +
             ' · Up to ' + route.seconds + ' seconds'));
+        if (route.quote) {
+          const q=route.quote;
+          review.append(node('p',null,[q.mode,q.count+' × '+q.gpu,q.region,'$'+q.hourly_micros/1000000+'/hour'].join(' · ')),
+            node('p',null,'Storage allowance $'+q.storage_micros/1000000+' · Other fees $'+q.other_micros/1000000+' · Idle timeout '+q.idle_seconds+' s'));
+          if(q.volume)review.append(node('p',null,'Mount volume '+q.volume+' ('+q.volume_gb+' GB). The volume remains billable after this job.'));
+          if(q.endpoint)review.append(node('p',null,'Use endpoint '+q.endpoint+'.'));
+          if(q.mode==='pod')review.append(node('p',null,'Create one temporary pod and delete it with its temporary disk after this job.'));
+        }
         if (route.input) review.append(node('p',null,'Share ' + route.input.name + ' (' + route.input.bytes + ' bytes) with this worker.'));
         if (route.download_bytes) review.append(node('p',null,'Download ' + route.download_bytes + ' bytes from ' + route.source + ' under ' + route.license + '.'));
         if (route.operation==='model-remove') review.append(node('p',null,'This deletes the selected cached weight file.'));

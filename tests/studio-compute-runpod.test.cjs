@@ -1,0 +1,144 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const {journal}=require('../scripts/studio-worker/journal.cjs');
+const {runpod}=require('../scripts/studio-worker/runpod.cjs');
+const {fixture}=require('./helpers/studio-worker.cjs');
+const {simulation}=require('./helpers/studio-runpod.cjs');
+const {defaults}=require('../lib/studio-compute/policy');
+const writes=s=>s.calls.filter(r=>r.method!=='GET');
+const starts=s=>writes(s).filter(r=>r.path==='pods'||r.path==='myendpoint/run');
+
+test('mock RunPod pod verifies the account and price, mounts existing storage, returns evidence and cleans up once',async t=>{
+  const s=await simulation(t);
+  const ctx=await s.context();
+  assert.equal(ctx.route.quote.maximum_micros,144334);
+  const output=await s.engine.run(ctx);
+  assert.equal(output.state,'completed',JSON.stringify(output));
+  assert.equal(output.text,'result');assert.equal(output.metrics.utilization_percent,41);
+  assert.equal(output.basis,undefined);
+  const [request]=starts(s);
+  const spec=request.body;
+  assert.equal(spec.gpu.id,'NVIDIA A40');
+  assert.equal(spec.cloud,'SECURE');
+  assert.equal(spec.startSsh,false);assert.equal(spec.startJupyter,false);
+  assert.deepEqual(spec.ports,['8188/http']);
+  assert.deepEqual(spec.mounts,{network:[{volumeId:s.binding.volume,path:'/runpod-volume'}]});
+  assert.deepEqual(spec.restarts,{policy:'NEVER',terminateOnExit:true});
+  assert.ok(Date.parse(spec.stopAt)<=Date.parse(ctx.deadline)-120000);
+  assert.equal(s.pod,null);
+  assert.equal(writes(s).filter(x=>x.method==='DELETE').length,1);
+  assert.equal(writes(s).filter(x=>x.path.includes('volume')).length,0);
+  const data=await fs.readFile(s.directory+'/'+ctx.id+'.json','utf8');
+  for (const secret of [s.secret,s.key,spec.env.STUDIO_EPHEMERAL_TOKEN,ctx.args.text]) {
+    assert.ok(!data.includes(secret));assert.ok(!JSON.stringify([s.progress,s.telemetry]).includes(secret));
+  }
+  assert.ok(JSON.parse(data).record.closed);
+  assert.equal((await s.engine.run(ctx)).state,'uncertain');
+  assert.equal(starts(s).length,1);
+});
+
+test('mock RunPod refuses account, billing, price, capacity, key, endpoint or volume drift before submitting',async t=>{
+  for (const change of [{actor:'someone-else'},{balance:0},{billingMode:'POSTPAID'},{stock:'NONE'},{region:'CA-1'},{rate:1.21}]) {
+    const s=await simulation(t,'pod',change);
+    await assert.rejects(s.ready);assert.deepEqual(writes(s),[]);
+  }
+  const opt={};
+  const s=await simulation(t,'pod',opt),ctx=await s.context();
+  opt.rate=0.85;
+  assert.equal((await s.engine.run(ctx)).code,'OFFER_CHANGED');
+  opt.rate=0.8;
+  s.deps.env.RUNPOD_API_KEY='other-key';
+  await assert.rejects(s.ready,{workerCode:'RUNPOD_CREDENTIALS'});assert.deepEqual(writes(s),[]);
+  for(const patch of [{version:3},{workers:{min:1,max:1,idleTimeout:5}},{gpu:{count:1,pools:['OTHER']}},{image:'untrusted'}]){
+    const cloud=await simulation(t,'serverless',{endpoint:patch});
+    await assert.rejects(cloud.ready);assert.deepEqual(writes(cloud),[]);
+  }
+  const changed=await simulation(t,'serverless',{extraGpus:[{id:'Unexpected',pool:'AMPERE48'}]});
+  await assert.rejects(changed.ready);assert.deepEqual(writes(changed),[]);
+});
+
+test('mock RunPod reclaims an ambiguous create by unique name and never submits a second pod',async t=>{
+  const s=await simulation(t,'pod',{lost:true});
+  const ctx=await s.context();
+  await assert.rejects(s.engine.run(ctx),{uncertain:true});
+  assert.equal(s.pod,null);
+  assert.equal(starts(s).length,1);
+  assert.equal(writes(s).filter(x=>x.method==='DELETE').length,1);
+  assert.deepEqual(await s.engine.recover(),{active:0,review:0,cleaned:0});
+});
+
+test('mock RunPod startup and watchdog only clean the matching transient job, never a renamed or persistent disk pod',async t=>{
+  let offline=true;
+  const opt={handle:({path,method})=>{
+    if(path==='pods/pod123'&&method==='GET'&&offline)throw Error('offline');
+  }};
+  const s=await simulation(t,'pod',opt);
+  const ctx=await s.context();
+  await assert.rejects(s.engine.run(ctx),{uncertain:true});
+  const next=runpod(s.config,s.deps);
+  assert.equal((await next.recover()).active,1);
+  s.clock.advance(700000);offline=false;
+  const name=s.pod.name;
+  s.pod.name='another-user-pod';
+  assert.equal((await next.recover()).review,1);
+  s.pod.name=name;s.pod.mounts.persistent={size:1};
+  assert.equal((await next.recover()).review,1);
+  assert.equal(writes(s).length,1);
+  assert.equal(await s.ready(),false);
+  delete s.pod.mounts.persistent;
+  assert.equal((await next.recover()).cleaned,1);
+  assert.equal(s.pod,null);assert.equal(starts(s).length,1);
+  const store=journal(s.directory,s.secret);
+  const path=s.directory+'/'+ctx.id+'.json';
+  await fs.writeFile(path,(await fs.readFile(path,'utf8')).replace('pod123','pod456'));
+  await assert.rejects(store.read(ctx.id),/Untrusted/);
+  await assert.rejects(next.recover(),/Untrusted/);
+});
+
+test('mock RunPod serverless receives a TTL, returns bounded results and explicitly cancels active jobs',async t=>{
+  const s=await simulation(t,'serverless');
+  const ctx=await s.context(),result=await s.engine.run(ctx);
+  assert.equal(result.state,'completed',JSON.stringify(result));
+  assert.equal(result.metrics.gpu_ms,1400);
+  const policy=starts(s)[0].body.policy;
+  assert.ok(policy.ttl<=560000&&policy.executionTimeout<policy.ttl);
+  assert.equal(writes(s).length,1);
+  const cancelled=await simulation(t,'serverless',{handle:(r,state)=>{
+    if(r.path==='myendpoint/status/myjob'){
+      state.controller.abort();
+      return Response.json({id:'myjob',status:'IN_PROGRESS'});
+    }
+  }});
+  const interrupted=await cancelled.engine.run(await cancelled.context());
+  assert.equal(interrupted.state,'failed');
+  assert.equal(starts(cancelled).length,1);
+  assert.equal(writes(cancelled).at(-1).path,'myendpoint/cancel/myjob');
+});
+
+test('mock RunPod rejects GPU drift after placement and closes the temporary pod before returning',async t=>{
+  const s=await simulation(t,'pod',{cost:1.05});
+  const result=await s.engine.run(await s.context());
+  assert.equal(result.code,'DEPLOYMENT_CHANGED');assert.equal(s.pod,null);
+  assert.ok(!s.calls.some(c=>c.host.endsWith('.proxy.runpod.net')));
+});
+
+test('paid Work approval freezes hardware, limits and provider account and distinguishes a reserved estimate from a bill',async t=>{
+  const s=await simulation(t);
+  const f=await fixture(t,s.config,{env:s.deps.env,runpodFetch:s.fetchImpl,runpodOptions:{pause:async()=>{},now:Date.now}});
+  await f.store.resourceSettings({version:0,limits:{...defaults,lifetime_usd:5,daily_usd:2,monthly_usd:3,job_usd:0.25,gpu_enabled:true}});
+  const {pending,execute}=await f.start('Use this exact worker.',{spend:0.25});
+  assert.equal(pending.route.quote.gpu,'NVIDIA A40');
+  assert.equal(pending.route.account,'owner');
+  assert.equal(pending.route.estimate_usd,0.033223);
+  assert.equal(starts(s).length,0);
+  assert.ok(!JSON.stringify(pending).includes(s.key));
+  const {job,run,output}=await execute();
+  assert.equal(job.state,'completed',JSON.stringify(job));
+  assert.equal(output,'result');assert.equal(run.spent_usd,0.25);
+  const report=await f.store.resourceSettings();
+  assert.equal(report.totals.estimated_usd,0.25);assert.equal(report.totals.provider_usd,0);
+  assert.equal(job.basis,'estimate');assert.equal(starts(s).length,1);
+  assert.equal(s.pod,null);
+});

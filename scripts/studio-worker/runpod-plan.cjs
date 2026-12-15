@@ -1,0 +1,87 @@
+'use strict';
+
+const {provider,failure,slug}=require('../../lib/studio-compute/runpod-api');
+const {quote,micros}=require('../../lib/studio-compute/hardware');
+const {validated}=require('../../lib/studio-compute/quote');
+const {hash}=require('../../lib/studio-compute/protocol');
+const {pinned}=require('./containers.cjs');
+const {ID}=require('../../lib/studio-compute/profiles');
+const validInt=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
+const fail=code=>{throw failure(code);};
+const reserveSeconds=b=>b.mode==='pod'?120:b.idle_seconds+30;
+function api(p,b,deps) {
+  if (p.engine!=='runpod'||!p.max_usd||p.location!=='cloud'||!p.model.license||b.license_reviewed!==true||
+      !slug(p.account)||!slug(b.region)||!pinned.test(b.image)||!ID.test(b.workflow||'')||
+      !validInt(b.disk_gb,1,1024)||!validInt(b.idle_seconds,5,120)||!validInt(p.seconds,reserveSeconds(b)+30,86400)||
+      !Array.isArray(b.authorized)||!b.authorized.length||b.authorized.length>32||
+      !b.authorized.every(r=>validInt(r.count,1,16)&&typeof r.architecture==='string'&&r.architecture.length&&
+        validInt(r.seconds,1,p.seconds-reserveSeconds(b)))||
+      !b.workload?.architectures?.length||!['pod','serverless'].includes(b.mode)||
+      !['PREPAID','POSTPAID'].includes(b.billing_mode)||!Number.isFinite(b.storage_usd)||b.storage_usd<=0||
+      !Number.isFinite(b.other_usd)||b.other_usd<0||
+      (b.volume!=null&&(!slug(b.volume)||!validInt(b.volume_gb,10,4096)))||
+      (b.mode==='serverless'&&(!slug(b.endpoint)||!validInt(b.endpoint_version,0,1e9)||b.authorized.length!==1))||
+      (b.mode==='pod'&&(b.endpoint!=null||!validInt(b.startup_seconds,10,p.seconds-reserveSeconds(b)))))fail('INVALID_DEPLOYMENT');
+  const field=b.key_env||'RUNPOD_API_KEY';
+  if(!/^(RUNPOD_API_KEY|STUDIO_RUNPOD_[A-Z0-9_]{1,40})$/.test(field))fail('RUNPOD_CREDENTIALS');
+  const key=deps.env[field];
+  // Bind the exact scoped key, not just the owner ID shared by some team accounts.
+  if(!key||hash(key)!==b.key_sha256)fail('RUNPOD_CREDENTIALS');
+  return provider({...deps,key});
+}
+async function identity(client,p,signal) {
+  const actor=await client.account(signal);
+  if(actor?.id!==p.account)fail('ACCOUNT_CHANGED');
+}
+async function endpoint(client,p,b,all,signal) {
+  const ep=await client.endpoint(b.endpoint,signal);
+  const allowed=b.authorized[0];
+  if (ep?.id!==b.endpoint||ep.type!=='QUEUE'||ep.version!==b.endpoint_version||ep.userId!==p.account||
+      ep.image!==b.image||ep.disk!==b.disk_gb||ep.workers?.min!==0||ep.workers.max!==1||
+      !validInt(ep.workers.idleTimeout,1,b.idle_seconds)||ep.gpu?.count!==allowed.count||
+      ep.gpu.pools?.length!==1||ep.dataCenterIds?.length!==1||ep.dataCenterIds[0]!==b.region||
+      ep.mounts?.global?.length||ep.mounts?.external?.length) fail('ENDPOINT_CHANGED');
+  const mounted=ep.mounts?.network?.map(v=>v.volumeId)||ep.networkVolumes||[];
+  if (mounted.length!==(b.volume?1:0)||b.volume&&mounted[0]!==b.volume)fail('VOLUME_CHANGED');
+  // A serverless pool may include cards with different memory or prices.
+  // Reject a pool expansion unless all other types are explicitly excluded.
+  const compatible=all.filter(r=>r.pool===ep.gpu.pools[0]&&!ep.gpu.excludedTypes?.includes(r.id));
+  if (compatible.length!==1||compatible[0].id!==allowed.id)fail('ENDPOINT_CHANGED');
+}
+
+async function review(p,b,deps,signal) {
+  const client=api(p,b,deps);
+  await identity(client,p,signal);
+  const balance=await client.balance(signal);
+  if(balance?.billingMode!==b.billing_mode||!Number.isFinite(balance.balanceAmount)||
+      (b.billing_mode==='PREPAID'&&balance.balanceAmount<p.max_usd))fail('BILLING_CHANGED');
+  if(b.volume) {
+    const volume=await client.volume(b.volume,signal);
+    if(volume?.id!==b.volume||volume.dataCenter!==b.region||volume.size!==b.volume_gb)fail('VOLUME_CHANGED');
+  }
+  const offers=[];
+  for (const count of new Set(b.authorized.map(r=>r.count))) {
+    const serverless=b.mode==='serverless';
+    const rows=await client.cards(count,serverless?'SERVERLESS':'POD',signal);
+    if(serverless)await endpoint(client,p,b,rows,signal);
+    for (const row of rows) {
+      const rule=b.authorized.find(r=>r.id===row.id&&r.count===count);
+      if(!rule||row.secure!==true||!(row.maxCount?.secure>=count)||!Number.isInteger(row.memory))continue;
+      const region=row.dataCenters?.find(dc=>dc.id===b.region);
+      if(!region)continue;
+      offers.push({id:row.id,memoryMiB:row.memory*1024,architecture:rule.architecture,count,region:b.region,
+        stock:({LOW:'Low',MEDIUM:'Medium',HIGH:'High'})[region.availability],rateUnit:'per_card',
+        hourly:serverless?row.price?.serverless:row.price?.secure});
+    }
+  }
+  const choice=quote(offers,b.workload,{authorized:b.authorized,region:b.region,budgetMicros:micros(p.max_usd),
+    maxSeconds:p.seconds,diskMicros:micros(b.storage_usd),extraMicros:micros(b.other_usd)});
+  if(!choice)fail('NO_CAPACITY');
+  const result=validated(p,{mode:b.mode,gpu:choice.id,count:choice.count,region:b.region,volume:b.volume,
+    volume_gb:b.volume_gb||0,endpoint:b.endpoint,memory_mib:choice.memoryMiB,minimum_mib:choice.requiredMiB,
+    hourly_micros:choice.hourlyMicros,expected_seconds:choice.expectedSeconds,estimate_micros:choice.estimatedMicros,
+    maximum_micros:choice.maximumMicros,storage_micros:choice.storageMicros,other_micros:choice.otherMicros,idle_seconds:b.idle_seconds});
+  if(!result)fail('INVALID_QUOTE');
+  return result;
+}
+module.exports={api,review,identity,reserveSeconds};
