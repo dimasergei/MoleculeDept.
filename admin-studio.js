@@ -2212,9 +2212,9 @@
         const details = node('div', 'st-step-details');
         const description = presentation?.description || (stepState.state === 'running' ? 'This step is in progress.' : stepState.state === 'completed' ? 'This step finished.' : stepState.state === 'failed' ? 'This step could not be completed.' : 'This step has paused.');
         details.append(node('p', null, description));
-        const adapter=window.PureStudioModules.adapterDraft?.(step);
+        const adapter=window.PureStudioModules.adapterDraft?.(step)||window.PureStudioModules.modelDraft?.(step);
         if(adapter && enhanced() && window.PureStudioModules.infrastructure)
-          details.append(button('Review draft in Infrastructure','st-text-button',()=>infrastructureDialog(modelDialog,adapter)));
+          details.append(button(adapter.source==='huggingface'?'Review model in Infrastructure':'Review draft in Infrastructure','st-text-button',()=>infrastructureDialog(modelDialog,adapter)));
         row.append(summary, details); steps.append(row);
         animateDisclosure(row, summary);
       }

@@ -94,7 +94,7 @@
       const option=(value,title)=>{const item=node('option',null,title);item.value=value;select.append(item);};
       if (rows.some(p=>p.max_usd===0)) option('auto','Automatic · $0');
       if (rows.some(p=>p.location==='local')) option('local','Local only');
-      for (const p of rows) option('profile/'+p.id,line(p.model.name,p.task,p.location,p.max_usd?'up to '+usd(p.max_usd):null));
+      for (const p of rows) option('profile/'+p.id,line(p.model.name,p.task,p.location,p.acquisition?p.version:null,p.max_usd?'up to '+usd(p.max_usd):null));
       select.setAttribute('aria-label','Worker');label.append(select);
       const input=node('textarea');Object.assign(input,{rows:3,maxLength:16000,value:ctx.draft,required:true,placeholder:'Describe the task or enter source for a code worker.'});
       input.setAttribute('aria-label','Task');
@@ -140,6 +140,11 @@
         select.value='profile/'+p.id;selection();clear?.();submit.focus();
       }});
       select.onchange=()=>{clear?.();selection();};
+      ctx.selectWorker=id=>{
+        if(!rows.some(p=>p.id===id))return;
+        panel.parentElement.open=true;
+        select.value='profile/'+id;clear?.();selection();input.focus();
+      };
       selection();
     }
 
@@ -151,9 +156,9 @@
       if(runners.length||modules.routes)launch(runners);
       if(runners.some(p=>p.specialists?.length))modules.specialists?.(ctx,section('team','Specialist workflows'),runners,{text,line});
       const models=section('models','Models and workers · '+ready.length+' ready',!ready.length);
-      if(!profiles.length) models.append(text(data.invalid?'Worker configuration could not be validated.':'No workers configured. An operator can connect the signed Studio worker using a reviewed profile.'));
+      if(!profiles.length&&!data.library) models.append(text(data.invalid?'Worker configuration could not be validated.':'No workers configured. An operator can connect the signed Studio worker using a reviewed profile.'));
       for(const w of workers) models.append(row(w.id,line(w.online?'Online':'Offline','Last seen '+when(w.seen_at))));
-      for(const p of profiles) {
+      for(const p of profiles.filter(r=>!r.acquisition)) {
         const model=p.model;
         const item=row(model.name,line(p.engine,p.task,p.location,clean(p.state)));
         const history=model.benchmark;
@@ -173,6 +178,15 @@
         models.append(item);
       }
       models.append(button('Discover models','st-text-button',ctx.discover));
+      ctx.proposeModel=null;
+      if(data.library&&modules.modelLibrary) {
+        const library=section('library','Local model library',!!ctx.openLibrary);
+        ctx.proposeModel=modules.modelLibrary(ctx,library,data.library,{text,line,row,size,when,load});
+        if(ctx.openLibrary){
+          ctx.openLibrary=false;
+          requestAnimationFrame(()=>{if(library.isConnected)library.parentElement.scrollIntoView({block:'start'});});
+        }
+      }
       const activity=section('jobs','Jobs · '+jobs.filter(j=>['running','claimed','queued'].includes(j.state)).length+' active');
       if(!jobs.length)activity.append(text('No worker jobs yet.'));
       for(const j of jobs){
@@ -189,7 +203,7 @@
         activity.append(card);
       }
       const capabilities=section('workflows','Workflows and capabilities');
-      for(const p of profiles.filter(p=>!['ollama','compatible'].includes(p.engine)))
+      for(const p of profiles.filter(p=>!p.acquisition&&!['ollama','compatible'].includes(p.engine)))
         capabilities.append(row(p.task,line(p.id,p.workflow,p.version,clean(p.state),p.model.license)));
       if(!capabilities.childElementCount)capabilities.append(text('No reviewed workflows are registered.'));
       ctx.discoverCapability=modules.capabilities?.(ctx,section('catalogue','Capability catalogue'),data.capabilities,{text,line,row,size,when,load});

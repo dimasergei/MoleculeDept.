@@ -153,11 +153,13 @@
           for(const s of data.blocked||[])body.append(text(s));
           if(data.alerts?.length)body.append(text(data.alerts.join(' · ')));
           if(data.state==='candidate')setup(item,data,body);
+          if(data.source==='huggingface'&&data.weights?.length&&ctx.proposeModel)ctx.proposeModel(data,body);
         }catch(err){body.replaceChildren(text(err.message));}
         finally{inspect.disabled=false;}
       });
       card.append(text(line(item.description,item.license||'License unverified')),source,inspect,body);
       results.append(card);
+      return {card,inspect};
     }
 
     function search(suggestion) {
@@ -189,7 +191,15 @@
       input.focus();
     }
     function start(){space.replaceChildren(button('Discover capabilities','st-button',()=>search()));}
-    if(ctx.adapter){
+    if(ctx.adapter?.source==='huggingface'){
+      const proposed=ctx.adapter;
+      ctx.adapter=null;
+      panel.parentElement.open=true;
+      const {card,inspect}=candidate(proposed,space);
+      card.open=true;
+      space.append(button('Discard suggestion','st-text-button',start));
+      requestAnimationFrame(()=>{if(inspect.isConnected)inspect.focus();});
+    }else if(ctx.adapter){
       const proposed=ctx.adapter;
       ctx.adapter=null;
       const box=node('div','st-package');
