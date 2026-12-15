@@ -58,14 +58,6 @@ jobs:
             fi
             echo "$sdk SDK: $sdk_version"
           done
-      - name: Check the native launch runner
-        run: python3 scripts/test-ios-launch-smoke.py
-      - name: Prepare the matching iPhone Simulator
-        timeout-minutes: 10
-        run: python3 scripts/ios-launch-smoke.py --prepare
-      - name: Compile the iPhone app for Simulator
-        id: ios_simulator
-        run: xcodebuild -project ios/PureStudio.xcodeproj -scheme PureStudio -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
       - name: Compile the release for iPhone
         id: ios_device
         run: xcodebuild -project ios/PureStudio.xcodeproj -scheme PureStudio -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
@@ -142,11 +134,47 @@ jobs:
           PURE_UI_ROOT: public-build
           PURE_UI_OUTPUT: build/mobile-review/studio-webkit
         run: node scripts/studio-mobile-polish-review.cjs
+      - name: Preserve mobile web screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-web-screens
+          path: build/mobile-review
+          retention-days: 7
+
+  simulator:
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    env:
+      # Pin the Xcode version that matches the iOS 26.2 simulator.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify the App Store-compatible SDKs
+        run: |
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          for sdk in iphoneos iphonesimulator; do
+            sdk_version=$(xcrun --sdk "$sdk" --show-sdk-version)
+            if [[ ! "$sdk_version" =~ ^[0-9]+(\.[0-9]+)*$ ]] || (( ${sdk_version%%.*} < 26 )); then
+              echo "::error::The $sdk SDK must be version 26 or newer; found $sdk_version."
+              exit 1
+            fi
+            echo "$sdk SDK: $sdk_version"
+          done
+      - name: Check the native launch runner
+        run: python3 scripts/test-ios-launch-smoke.py
+      - name: Prepare the matching iPhone Simulator
+        timeout-minutes: 22
+        run: python3 scripts/ios-launch-smoke.py --prepare
+      - name: Compile the iPhone app for Simulator
+        id: ios_simulator
+        run: xcodebuild -project ios/PureStudio.xcodeproj -scheme PureStudio -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
       - name: Launch the native app on an iPhone Simulator
-        if: ${{ !cancelled() && steps.ios_simulator.outcome == 'success' && steps.ios_device.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ios_simulator.outcome == 'success' }}
         timeout-minutes: 8
         run: python3 scripts/ios-launch-smoke.py
-      - name: Preserve native launch diagnostics and phone screens
+      - name: Preserve native launch diagnostics and screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

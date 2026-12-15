@@ -40,8 +40,10 @@ def run(arguments, timeout=30, check=True, label=None, env=None):
     restarting bootstatus every minute and losing its migration diagnostics.
     """
     global COMMAND_NUMBER
-    if not 0 < timeout <= 300:
-        raise ValueError("Native smoke commands need a deadline of at most 300 seconds.")
+    # A fresh Intel host can spend several minutes migrating the simulator image.
+    limit = 900 if arguments[:3] == ["xcrun", "simctl", "bootstatus"] else 300
+    if not 0 < timeout <= limit:
+        raise ValueError(f"Native smoke commands need a deadline of at most {limit} seconds.")
     COMMAND_NUMBER += 1
     label = label or "-".join(arguments[:3])
     stem = f"{LOG_PREFIX}-{COMMAND_NUMBER:02d}-" + re.sub(r"[^a-zA-Z0-9_-]", "-", label)
@@ -219,7 +221,7 @@ def main(argv=None):
         log(run(["xcodebuild", "-version"], label="selected-xcode").stdout.strip())
         sdk = run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"], label="selected-sdk").stdout.strip()
         # The first simctl call mounts the image's runtime disks on a cold VM.
-        inventory = json.loads(run(["xcrun", "simctl", "list", "--json"], timeout=180, label="simulator-inventory").stdout)
+        inventory = json.loads(run(["xcrun", "simctl", "list", "--json"], timeout=300, label="simulator-inventory").stdout)
         selected_path = OUTPUT / "native-simulator.json"
         prepared = json.loads(selected_path.read_text()) if not args.prepare and selected_path.exists() else None
         if prepared and prepared.get("sdk") != sdk:
@@ -227,7 +229,7 @@ def main(argv=None):
         device = choose_iphone(inventory, sdk, prepared.get("udid") if prepared else None)
         selected_path.write_text(json.dumps(device, indent=2) + "\n")
         log(f"Selected {device['name']} / iOS {device['runtime_version']} / SDK {sdk} / {device['udid']}")
-        wait_for_boot(device["udid"], timeout=60 if prepared else 300)
+        wait_for_boot(device["udid"], timeout=60 if prepared else 900)
         if args.prepare:
             log("Prepared Simulator is ready; compilation can begin without competing with cold boot.")
             return
