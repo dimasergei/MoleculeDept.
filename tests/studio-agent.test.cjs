@@ -453,7 +453,7 @@ test('Chat-to-Work grounds two stale denials with a real runtime connection read
     assert.equal(manifest.mode, 'work'); assert.deepEqual(manifest.tool_names, payload.tools.map(row => row.function.name));
     assert.deepEqual(manifest.enabled_connections, accounts);
     for (const name of ['list_connections', 'find_connection_tools', 'call_connection_tool', 'list_orders', 'computer_action', 'project_reference']) assert.ok(manifest.tool_names.includes(name));
-    assert.equal(manifest.tool_names.length, 30); assert.ok(manifest.tool_names.includes('knowledge_search')); assert.ok(!manifest.tool_names.includes('generate_image_paid'));
+    assert.equal(manifest.tool_names.length, 31); assert.ok(manifest.tool_names.includes('research_sources')); assert.ok(manifest.tool_names.includes('knowledge_search')); assert.ok(!manifest.tool_names.includes('generate_image_paid'));
     assert.match(payload.messages[0].content, /supersede earlier assistant claims/);
     assert.match(payload.messages[0].content, /discover their tools before claiming a service or operation is unavailable/);
     assert.deepEqual(payload.messages.slice(1, 5), originalHistory.map(({role,content})=>({role,content})), 'Earlier conversational content remains unchanged on the sanitized wire');

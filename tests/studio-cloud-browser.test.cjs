@@ -175,3 +175,24 @@ test('request guard rejects private endpoints and credential URLs even after a h
   assert.ok(f.commands.some(command => command.method === 'Fetch.continueRequest' && command.params.requestId === 'one'));
   for (const id of ['two', 'three']) assert.ok(f.commands.some(command => command.method === 'Fetch.failRequest' && command.params.requestId === id)); f.dom.window.close();
 });
+
+test('research extraction reads only recent public text in this thread without creating another session',async t=>{
+  const f=fixture({html:'<article>Public trail conditions</article>'});
+  t.after(()=>f.dom.window.close());
+  const result=await f.execute('browser_open',{url:'https://example.org/trail/'});
+  const url=result.content.url;
+  const input={thread_id:THREAD,url};
+  const before=f.requests.length;
+  const observed=await f.service.researchExcerpt(input);
+  assert.equal(observed.text.trim(),'Public trail conditions');
+  assert.deepEqual(Object.keys(observed).sort(),['captured_at','text']);
+  await assert.rejects(f.service.researchExcerpt({...input,url:'https://example.org/elsewhere'}));
+  await assert.rejects(f.service.researchExcerpt({...input,thread_id:randomUUID()}));
+  f.advance(121000);
+  await assert.rejects(f.service.researchExcerpt(input));
+  assert.equal(f.requests.length,before);
+  const privatePage=fixture();
+  t.after(()=>privatePage.dom.window.close());
+  const p=await privatePage.execute('browser_open',{url:'https://example.org/trail/'});
+  await assert.rejects(privatePage.service.researchExcerpt({thread_id:THREAD,url:p.content.url}),{code:'BROWSER_REVIEW_REQUIRED'});
+});
