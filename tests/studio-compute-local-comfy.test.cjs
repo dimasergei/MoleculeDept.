@@ -262,3 +262,64 @@ if(image&&process.env.STUDIO_MATTE_SAMPLE)test('signed Work removes a real backg
   assert.ok(clear>mask.length*0.01&&visible>mask.length*0.01);
   t.diagnostic(JSON.stringify({model:job.route.model,width,height,clear,visible,sha256:saved.sha256,bytes:out.length,ms:job.metrics.runtime_ms}));
 });
+
+if(image&&process.env.STUDIO_FFMPEG_TEST==='1')test('RIFE preserves sound and fractional frame rates and rejects an uneven timeline before rendering',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'studio-timeline-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const [spec,source]=approval();
+  spec.recipe.multiplier=3;
+  const mediaImage=process.env.STUDIO_MEDIA_IMAGE;
+  await fs.copyFile(process.env.STUDIO_RIFE_SAMPLE,path.join(root,publishedFile(source[0]).filename),fs.constants.COPYFILE_EXCL);
+  const setup=configs(spec,source,image,mediaImage,4096,'triple');
+  const f=await fixture(t,{worker:'timing',model_directory:root,...setup},
+    {modelFetch:assert.fail,inferenceFetch:assert.fail,telemetry:m=>t.diagnostic(JSON.stringify(m))});
+  const generate=async irregular=>{
+    const name=path.join(root,irregular?'uneven.mp4':'sound.mp4');
+    require('node:child_process').execFileSync('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i',
+      'testsrc2=size=160x96:rate=24000/1001:duration=0.5','-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=0.5',
+      ...(irregular?['-vf','setpts=if(gte(N\\,5)\\,PTS+3\\,PTS)','-fps_mode','vfr']:[]),
+      '-threads','1','-c:v','libx264','-c:a','aac','-movflags','faststart',name],{timeout:30000});
+    const data=await fs.readFile(name);
+    await fs.unlink(name);
+    const info=await media.video(mediaImage,data,AbortSignal.timeout(90000));
+    assert.equal(info.constant_rate,!irregular);
+    return {info,file:await f.attachment(path.basename(name),'video/mp4',data)};
+  };
+  const even=await generate(false),uneven=await generate(true);
+  assert.equal(even.info.audio_streams,1);
+  assert.equal(even.info.frames,12);
+  await f.store.resourceSettings({version:0,limits:{...defaults,storage_bytes:1024**3,runtime_seconds:3600,download_bytes:0}});
+  const request=await f.start('Install the cached model.',{id:setup.profiles[1].id});
+  assert.equal((await request.execute()).job.state,'completed');
+  const render=async file=>(await f.start('Interpolate frames.',{file,auto:'local'})).execute();
+  const rejected=await render(uneven.file);
+  assert.equal(rejected.job.state,'failed');
+  assert.ok(!rejected.job.artifact_ids?.length);
+  assert.equal(f.storage.objects.size,2);
+  const {run,job}=await render(even.file);
+  assert.equal(job.state,'completed',JSON.stringify(job));
+  assert.equal(run.spent_usd,0);
+  const data=[...f.storage.objects.values()].at(-1);
+  const info=await media.video(mediaImage,data,AbortSignal.timeout(90000));
+  verifyInterpolation(interpolate(even.info,3),info);
+  assert.equal(job.metrics.frames,36);
+  const pcm=require('node:child_process').execFileSync('ffmpeg',['-v','error','-i','pipe:0','-map','0:a:0',
+    '-ac','1','-ar','48000','-f','s16le','pipe:1'],{input:data,timeout:30000});
+  const audioSeconds=pcm.length/96000;
+  assert.ok(audioSeconds>=0.5&&audioSeconds<0.54);
+  // Check every 100 ms window for the original 440 Hz tone, ignoring only AAC
+  // encoder padding. Counting zero crossings is sensitive to near-silent noise.
+  const tone=[];
+  for(let start=0;start<24000;start+=4800){
+    let sin=0,cos=0,power=0;
+    for(let i=start;i<start+4800;i++){
+      const y=pcm.readInt16LE(i*2),phase=2*Math.PI*440*i/48000;
+      sin+=Math.sin(phase)*y;
+      cos+=Math.cos(phase)*y;
+      power+=y*y;
+    }
+    tone.push({fraction:2*(sin*sin+cos*cos)/(4800*power),rms:Math.sqrt(power/4800)});
+  }
+  t.diagnostic(JSON.stringify({input:even.info,output:info,sha256:hash(data),audioSeconds,tone}));
+  assert.ok(tone.every(({fraction,rms})=>fraction>0.9&&rms>1000&&rms<5000),JSON.stringify(tone));
+});
