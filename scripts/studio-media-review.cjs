@@ -40,16 +40,17 @@ function settings(video){
   }};
   return {config,options:image?{}:{engines:{audio}}};
 }
-async function review(browser,width,video=false){
+async function review(browser,width,video=false,painting=null){
   const host=await serve(),errors=[];
   host.api.configured=false;host.api.models=[];
-  const f=await workbench(host.api,settings(video));
-  const mime=video?'video/mp4':'audio/wav',kind=video?'video':'audio',prefix=kind+'-'+width;
+  const f=await workbench(host.api,painting||settings(video));
+  await painting?.prepare?.(f);
+  const mime=painting?'image/png':video?'video/mp4':'audio/wav',kind=painting?'image':video?'video':'audio',prefix=kind+'-'+width;
   const source=video?await fs.readFile(path.join(__dirname,'studio-worker','fixtures','creative-sample.mp4')):tone(440);
   const name=video?'square.mp4':'note.wav';
   const status=await f.request(undefined,'status','GET');
   assert.equal(status.code,200);
-  assert.equal(status.data.capabilities.workers.local_free,1);
+  assert.equal(status.data.capabilities.workers.local_free,painting?2:1);
   for(const action of ['files','upload_init','upload_complete','file_download'])f.routes.add(action);
   const api=host.api.fetch;
   let corrupt=false,checksum,uploaded=0,fetched=0;
@@ -105,6 +106,12 @@ async function review(browser,width,video=false){
     await page.getByRole('button',{name:'Choose workers',exact:true}).click();
     await dialog.getByRole('button',{name:'Use local workers only'}).click();
     await dialog.waitFor({state:'hidden'});
+    if(painting){
+      await require('./studio-image-review.cjs').paint({page,host,f,dialog,shot,close,engine,prefix,
+        stats:()=>({uploaded,fetched,checksum}),real:!!painting.prepare});
+      assert.deepEqual(host.failures,[]);assert.deepEqual(errors,[]);
+      return;
+    }
     await page.locator('#st-add-open').click();
     const [picker]=await Promise.all([page.waitForEvent('filechooser'),page.locator('#st-attach-open').click()]);
     await picker.setFiles({name,mimeType:mime,buffer:source});
@@ -188,7 +195,14 @@ async function main(){
   const browser=await require('playwright')[engine].launch({headless:true,...(engine==='chromium'&&process.env.PURE_CHROME_PATH?
     {executablePath:process.env.PURE_CHROME_PATH}:{})});
   try{
-    if(creative)await review(browser,390,true);
+    if(process.env.PURE_UI_PAINT==='1'){
+      const sample=process.env.STUDIO_CREATIVE_SD_SAMPLE;
+      const root=sample?await fs.mkdtemp(path.join(require('node:os').tmpdir(),'studio-paint-')):null;
+      try{
+        const painting=await require('./studio-image-review.cjs').setup(root,creative,sample);
+        await review(browser,390,false,painting);
+      }finally{if(root)await fs.rm(root,{recursive:true,force:true});}
+    }else if(creative)await review(browser,390,true);
     else for(const width of [320,390,1280])await review(browser,width);
   }finally{await browser.close();}
 }
