@@ -111,3 +111,17 @@ test('Vercel deployment activity reports the verified state without exposing hos
   const step = completed('call_connection_tool', { content: [{ type: 'text', text }] }, { app: 'vercel', activity: 'read_records' });
   assert.equal(activity.describe(step), 'Vercel reported that the production deployment was ready.');
 });
+
+test('worker and registry activity describe only confirmed results, without source-provided display text',()=>{
+  const secret='listing text should not appear';
+  const data=items=>({results:[{source:'npm',status:'checked',items}]});
+  assert.match(activity.describe(completed('capability_search',data([{id:secret},{id:'other'}]))),/two public listings/);
+  assert.match(activity.describe(completed('capability_search',data([]))),/no matches/);
+  assert.match(activity.describe(completed('capability_search',{results:[{status:'unavailable',items:[]}]})),/did not confirm/);
+  assert.match(activity.describe(completed('capability_draft',{state:'draft',description:secret})),/No software was installed/);
+  assert.match(activity.describe(completed('compute_catalog',{profiles:[{state:'ready'},{state:'offline'}]})),/one ready worker profile/);
+  assert.equal(activity.describe(completed('compute_run',{state:'completed',artifact_ids:[secret]})),'The worker returned one verified file.');
+  assert.doesNotMatch(activity.describe(completed('compute_run',{state:'failed',artifact_ids:[secret]})),/verified file/);
+  assert.equal(activity.describe(completed('delegate_work',{state:'completed',total:3,completed:3})),'Completed three specialist tasks.');
+  assert.doesNotMatch(activity.describe(completed('delegate_work',{state:'completed',total:3,completed:2})),/three specialist tasks/);
+});

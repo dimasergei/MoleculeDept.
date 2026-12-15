@@ -192,3 +192,91 @@ if(process.env.STUDIO_DOCKER_TEST==='1'){
     }
   });
 }
+
+test('Work can discover, inspect and draft without any worker, file, account, or write permission',async()=>{
+  const tools=require('../lib/studio-tools');
+  const actor={method:'session',owner_hash:'a'.repeat(64),role:'ADMIN',actor_role:'ADMIN'};
+  const run={mode:'work',routing:{model_id:'authorized'}};
+  const ctx={actor,run,env:{},approved:true};
+  const get=async run=>(await tools.list({...ctx,run})).filter(x=>x.name.startsWith('capability_'));
+  const definitions=await get(run);
+  assert.deepEqual(definitions.map(x=>x.name),['capability_search','capability_inspect','capability_draft']);
+  assert(definitions.every(x=>x.requires_approval&&x.read_only&&x.cost_kind==='free'));
+  assert(!(await tools.list(ctx)).some(x=>x.name.startsWith('compute_')));
+  for(const selected of [{mode:'chat'},{...run,routing:{model_id:'free/a'}},{...run,routing:{model_id:'studio-compute/local'}}])
+    assert.deepEqual(await get(selected),[]);
+  const requests=[];
+  const fake=registry(await wheel());
+  const fetchImpl=async(url,init)=>{
+    requests.push([url,init.body||'']);
+    assert.equal(init.credentials,'omit');
+    assert(!new Headers(init.headers).has('cookie'));
+    if(url==='https://pypi.org/pypi/formatter/json')return Response.json({info:{version:sample.version}});
+    return fake(url,init);
+  };
+  const {source,id,version}=sample;
+  const execute=(tool_id,args,extra)=>tools.execute({...ctx,tool_id,args,fetchImpl,...extra});
+  const query={query:id,source},ref={source,id,version};
+  for(const [name,args] of [['capability_search',query],['capability_inspect',ref],['capability_draft',sample]]){
+    await assert.rejects(execute(name,args,{approved:false}),{code:'APPROVAL_REQUIRED'});
+    await assert.rejects(execute(name,{...args,url:'https://other.test/'}),{code:'APPROVAL_REQUIRED'});
+    await assert.rejects(execute(name,args,{run:{mode:'work',routing:{model_id:'free/a'}}}),{code:'APPROVAL_REQUIRED'});
+    await assert.rejects(execute(name,args,{actor:{method:'anonymous'}}));
+  }
+  for(const q of ['sk-proj-'+('a'.repeat(17)),'AKIA'+'Z'.repeat(16),'password abcdefghij','joe@example.test'])
+    await assert.rejects(execute('capability_search',{...query,query:q}));
+  await assert.rejects(execute('capability_inspect',{...ref,revision:'f'.repeat(40)}));
+  await assert.rejects(execute('capability_draft',{...sample,expected:'do not store this'}));
+  assert.deepEqual(requests,[]);
+  const found=await execute('capability_search',query);
+  assert.equal(found.content.results[0].items[0].id,id);
+  const checked=await execute('capability_inspect',ref);
+  assert.equal(checked.content.proposal.configured_workers,0);
+  assert.equal(checked.content.proposal.download_max_bytes,(await wheel()).length);
+  assert.equal(checked.content.state,'candidate');
+  const draft=await execute('capability_draft',sample);
+  assert.equal(draft.content.state,'draft');
+  assert.equal(draft.content.configured_workers,0);
+  assert.equal(draft.content.digest,(await generate(sample,{fetchImpl:fake})).digest);
+  assert.equal(draft.content.plan.example.expected,sample.expected);
+  for(const result of [found,checked,draft]){
+    assert.equal(result.side_effect,false);
+    assert.equal(result.content.untrusted,true);
+    assert.equal(result.cost_usd,0);
+  }
+  assert.equal(requests.length,5);
+  assert(!requests.some(([url,body])=>url===archiveUrl||body.includes('TEST')||url.includes('upper')));
+});
+
+test('Work inspects an immutable public model card and never marks a matching install or runtime ready',async()=>{
+  const tools=require('../lib/studio-tools');
+  const args={source:'huggingface',id:'org/demo',revision:'f'.repeat(40)};
+  const requests=[];
+  const data={id:args.id,sha:args.revision,private:false,gated:false,tags:['license:mit'],
+    siblings:[{rfilename:'model.gguf',size:1024,lfs:{size:1024,sha256:'3'.repeat(64)}}]};
+  const fetchImpl=async(url,init)=>{
+    requests.push(url);
+    assert.equal(init.credentials,'omit');
+    return url.endsWith('/README.md')?new Response('Unverified model information'):Response.json(data);
+  };
+  const ctx={actor:{method:'session',owner_hash:'a'.repeat(64),role:'ADMIN',actor_role:'ADMIN'},run:{mode:'work',routing:{}},
+    env:{},tool_id:'capability_inspect',args,approved:true,fetchImpl};
+  for(const bad of [{revision:'latest'},{revision:['a'.repeat(40)]},{id:'evil/../other'},{version:'1.0'}])
+    await assert.rejects(tools.execute({...ctx,args:{...args,...bad}}));
+  assert.equal(requests.length,0);
+  const {content}=await tools.execute(ctx);
+  assert.equal(content.state,'review_required');
+  assert.equal(content.untrusted,true);
+  assert.equal(content.proposal.provider_cost_usd,null);
+  assert.equal(content.proposal.hardware_verified,false);
+  assert.deepEqual(content.proposal.configured_install_profiles,[]);
+  const {recommend}=require('../lib/studio-capabilities/planner');
+  const matches=[{id:'verify',task:'model-install',weights:{files:content.weights}},
+    {id:'changed',task:'model-install',weights:{files:[{...content.weights[0],size:5}]}},
+    {id:'remove',task:'model-remove',weights:{files:content.weights}}];
+  assert.deepEqual(recommend(content,matches).configured_install_profiles,['verify']);
+  assert.deepEqual(requests,[
+    'https://huggingface.co/api/models/org/demo/revision/'+args.revision+'?blobs=true',
+    'https://huggingface.co/org/demo/raw/'+args.revision+'/README.md'
+  ]);
+});

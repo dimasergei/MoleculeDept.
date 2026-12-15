@@ -2175,6 +2175,13 @@
         review.append(node('strong', null, 'Review private search'),
           node('p', 'st-muted', 'Work will send matching excerpts from this conversation, the current project and shared knowledge to the selected model.'),
           node('pre', 'st-setup-code', run.approval.args.query));
+      } else if (['capability_inspect','capability_draft'].includes(run.approval.name)) {
+        const draft=run.approval.name==='capability_draft';
+        const pkg=['pypi','npm'].includes(run.approval.args.source);
+        review.append(node('strong', null, draft?'Review adapter draft':'Review public lookup'),
+          node('p','st-muted',pkg?'The public registry and OSV will receive the package name and version.':'Studio will request this public entry and its documentation from the selected registry.'),
+          node('pre','st-setup-code',JSON.stringify(run.approval.args,null,2)),
+          node('p','st-muted',draft?'Studio keeps the test example out of the registry request. Saving, testing and activation each require separate review.':'This checks public information only. It grants no access and installs nothing.'));
       } else if (run.approval.name === 'capability_search') {
         review.append(node('strong', null, 'Review public search'),
           node('p', 'st-muted', 'This search term will be sent to the selected public registry. No installation or account access is included.'),
