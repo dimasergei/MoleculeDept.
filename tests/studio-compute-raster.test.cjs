@@ -35,3 +35,15 @@ test('renaming an SVG, PDF, HEIF or TIFF cannot trigger the native loaders, even
   invalid[invalid.length-16]^=255;
   await assert.rejects(validate(invalid,'image/png'));
 });
+
+test('background removal requires a decoded foreground and transparent area in the same PNG',async()=>{
+  const validateMask=bytes=>validate(bytes,'image/png','background-removal');
+  const rgb=await create().png().toBuffer();
+  await validate(rgb,'image/png','text-to-image');
+  await assert.rejects(validateMask(rgb));
+  await assert.rejects(validate(rgb,'image/jpeg','background-removal'));
+  for(const alpha of [0,0.4,1])await assert.rejects(validateMask(await create().ensureAlpha(alpha).png().toBuffer()));
+  const pixels=Buffer.alloc(32*32*4,255);
+  pixels.fill(0,0,32*16*4);
+  await validateMask(await sharp(pixels,{raw:{width:32,height:32,channels:4}}).png().toBuffer());
+});

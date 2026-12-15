@@ -55,7 +55,7 @@ function client({server,worker,storage_origin},secret,fetchImpl=fetch) {
     const {data,mime}=output;
     const spec={size:data.length,mime,sha256:hash(data)};
     artifacts.info(ticket.id,route.operation,spec);
-    await artifacts.validate(data,mime);
+    await artifacts.validate(data,mime,route.operation);
     const {file_id,url}=await request({...ticket,op:'output',data:spec},signal);
     if (!file_id) throw Error('Output reservation failed.');
     if (url) {
