@@ -31,7 +31,7 @@ async function body(req){
   return JSON.parse(Buffer.concat(data).toString('utf8'));
 }
 
-test('independent worker CLI verifies TLS, joins Work, retries a lost acknowledgement and executes once', {timeout:120000},async t=>{
+test('independent worker CLI verifies TLS, joins Work, retries a lost acknowledgement and executes once', {timeout:200000},async t=>{
   const f=await database(t);
   const owner=await ownerSession(f);
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'studio-worker-'));
@@ -85,11 +85,18 @@ test('independent worker CLI verifies TLS, joins Work, retries a lost acknowledg
       await endpoint(req,res);
     }catch(error){issues.push(error);res.destroy();}
   }),'https');
-  const config={worker:'independent',server,profiles:[
-    {id:'reader',engine:'ollama',task:'text-generation',model,sha256,location:'local',version:'v1',max_usd:0,
-      license:'Apache-2.0',metadata:{context_length:2048,max_output:64},seconds:60}
-  ],bindings:{reader:{origin,self_hosted:true,no_provider_charge:true,license_reviewed:true}}};
-  await fs.writeFile(file,JSON.stringify(config),{mode:0o600});
+  const enrollment=path.resolve(__dirname,'../scripts/studio-worker/ollama.cjs');
+  const installed=JSON.parse((await exec(process.execPath,[enrollment,'discover',origin],{env:{},timeout:20000})).stdout);
+  assert.ok(installed.some(entry=>entry.model===model&&entry.sha256===sha256&&entry.status==='installed'));
+  const review=path.join(dir,'review.json');
+  await fs.writeFile(review,JSON.stringify({worker:'independent',server,origin,profiles:[
+    {id:'reader',task:'text-generation',model,sha256,license:'Apache-2.0',license_reviewed:true,
+      context_length:2048,max_output:64,seconds:60}]}),{mode:0o600});
+  const generated=await exec(process.execPath,[enrollment,'prepare',review],{env:{},timeout:70000});
+  const config=JSON.parse(generated.stdout);
+  assert.match(config.bindings.reader.compatibility.sha256,/^[a-f0-9]{64}$/);
+  if(!actual){assert.equal(completions,1);completions=0;}
+  await fs.writeFile(file,generated.stdout,{mode:0o600});
   const env={NODE_EXTRA_CA_CERTS:cert,STUDIO_COMPUTE_SECRET:secret};
   async function call(mode,override={}){
     const result=await exec(process.execPath,[cli,mode,file],{env:{...env,...override},timeout:80000});
