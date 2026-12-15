@@ -359,3 +359,18 @@ test('a zero-start explanation requires the approved inventory and matching work
     assert.doesNotMatch(result.text,/No GPU job started|PRIVATE_ERROR/);
   }
 });
+
+test('the private CLI accepts one exact approval over a pipe and rejects a review, interactive paste or mixed tickets',async t=>{
+  const {approvalTicket}=require('../scripts/studio-worker/storage/cli.cjs');
+  const f=await fixture(t);
+  const review=await f.doIt('review-publish');
+  const {approval}=review;
+  const read=(...chunks)=>approvalTicket(Readable.from(chunks));
+  assert.equal(await read(approval),approval);
+  assert.equal(await read(approval.slice(0,20),approval.slice(20),'\r\n'),approval);
+  for(const value of ['',JSON.stringify(review),' '+approval,approval+'\n\n',approval+' '+approval,approval+'\nuser',approval.toUpperCase(),Buffer.alloc(128,255)])
+    await assert.rejects(read(value));
+  await assert.rejects(approvalTicket({isTTY:true}));
+  const verified=await f.doIt('publish-approved',await read(approval+'\n'));
+  assert.equal(verified.stored,true);
+});
