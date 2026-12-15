@@ -77,6 +77,44 @@ async function review(browser,width) {
     assert.equal(call.body.routing.budget_usd,0);
     assert.deepEqual(call.body.enabled_connection_ids,[]);
     assert.equal(host.api.runs.length,1);
+    // Complete the synthetic worker run and open a normal Work thread. A
+    // receipt may supply proposed arguments only. It must never decide to
+    // stage, contact a registry on open or restore an earlier approval.
+    const first=host.api.runs[0];
+    await page.waitForFunction(id=>document.querySelector('#st-run').dataset.runId===id,first.id);
+    host.api.delta(first,'42');host.api.finish(first);
+    await page.locator('#st-stop').waitFor({state:'hidden'});
+    await page.locator('[data-mode="work"]').click();
+    await page.locator('#st-input').fill('Propose a text adapter.');
+    await Promise.all([page.waitForResponse(r=>r.url().includes('studio=run_start')),page.locator('#st-send').click()]);
+    const run=host.api.runs[1];
+    await page.waitForFunction(id=>document.querySelector('#st-run').dataset.runId===id,run.id);
+    const plan={schema:1,source:'pypi',id:'example-package',version:'1.0.0',permission:'offline-only',
+      adapter:{module:'example_package',method:'upper'},example:{input:'draft sample',expected:'DRAFT SAMPLE'},
+      archive:{url:'https://untrusted.invalid/never-follow'},worker:'unapproved'};
+    const payload={name:'capability_draft',activity:'tools',step_id:'96134d59-410a-4014-a86b-fcf2dc2cb4ef',
+      content:JSON.stringify({state:'draft',plan,untrusted:true,digest:'a'.repeat(64)})};
+    const event={run_id:run.id,seq:++run.last_seq,type:'tool_result',payload};
+    run.events.push(event);run.emit(event);
+    host.api.delta(run,'The draft is ready.');host.api.finish(run);
+    await page.locator('#st-stop').waitFor({state:'hidden'});
+    await page.locator('#st-run .st-activity-toggle').click();
+    await page.getByLabel('Prepared an adapter draft',{exact:true}).click();
+    const before=host.api.calls.filter(c=>c.action?.startsWith('capability_')).length;
+    await page.getByRole('button',{name:'Review draft in Infrastructure'}).click();
+    await dialog.getByText('Work draft',{exact:false}).first().waitFor();
+    assert.equal(await dialog.getByLabel('Python module and function').inputValue(),'example_package:upper');
+    assert.equal(await dialog.getByLabel('Example input').inputValue(),'draft sample');
+    assert.equal(await dialog.getByLabel('Expected text').inputValue(),'DRAFT SAMPLE');
+    assert.equal(host.api.calls.filter(c=>c.action?.startsWith('capability_')).length,before);
+    await dialog.getByRole('button',{name:'Review adapter',exact:true}).click();
+    await dialog.getByText('This plan differs',{exact:false}).waitFor();
+    assert.equal(await stage.isEnabled(),false);
+    assert.equal(host.api.calls.filter(c=>c.action==='capability_stage').length,1);
+    await stage.scrollIntoViewIfNeeded();
+    await check('handoff');
+    await dialog.getByLabel('Example input').fill('edited');
+    assert.equal(await stage.count(),0);
     assert.deepEqual(host.failures,[]);assert.deepEqual(errors,[]);
     console.log(engine,width,'worker launch, limits and capability review passed');
   } catch(error) {

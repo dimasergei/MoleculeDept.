@@ -63,7 +63,12 @@
             if(revision===key)choose(install);
           }));
         }
-        if(data.issue==='no_match')results.append(button('Discover models','st-text-button',ctx.discover));
+        if(data.issue==='no_match') {
+          if(data.discovery&&ctx.discoverCapability)results.append(button('Review public search','st-button',()=>{
+            if(key===revision&&input.value.trim()===draft)ctx.discoverCapability(data.discovery);
+          }),text('Review the suggested public term before searching. Your draft stays in Studio.'));
+          results.append(button('Discover models','st-text-button',ctx.discover));
+        }
       }catch{
         if(key===revision)status.textContent='Could not compare routes. Check the draft for sensitive information and refresh.';
       }finally{if(key===revision)submit.disabled=false;}

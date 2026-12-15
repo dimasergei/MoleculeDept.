@@ -1,6 +1,24 @@
 (()=>{
   'use strict';
   const modules=window.PureStudioModules=window.PureStudioModules||{};
+  // A receipt can prefill an editable form only. Never restore permissions, an
+  // archive URL, a selected worker or consent from saved activity.
+  modules.adapterDraft=step=>{
+    if(step?.name!=='capability_draft'||step.status!=='completed'||step.error||step.truncated||
+      typeof step.content!=='string'||step.content.length>16000)return null;
+    try {
+      const {state,plan,digest,untrusted}=JSON.parse(step.content);
+      if(state!=='draft'||untrusted!==true||plan.schema!==1||plan.permission!=='offline-only'||
+        !/^[a-f0-9]{64}$/.test(digest)||!['pypi','npm'].includes(plan.source)||
+        !/^[a-z0-9][a-z0-9._-]{0,95}$/.test(plan.id)||!/^\d+(?:\.\d+){1,3}(?:[a-z][a-z0-9.-]{0,18})?$/.test(plan.version))return null;
+      const {source,id,version,adapter,example}=plan;
+      const entry=source==='pypi'?adapter.module+':'+adapter.method:adapter.method;
+      if(![source,id,version,entry,example.input,example.expected].every(v=>typeof v==='string'&&v.length&&v.length<=500&&
+        !/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(v))||entry.length>160||
+        !/^[a-zA-Z][a-zA-Z0-9_.]*(?::[a-zA-Z][a-zA-Z0-9_]*)?$/.test(entry))return null;
+      return {source,id,version,entry,sample:example.input,expected:example.expected,digest};
+    }catch{return null;}
+  };
   modules.capabilities=(ctx,panel,registry,{text,line,row,size,when,load})=>{
     const {api,node,button}=ctx;
     const note=node('p','st-muted');
@@ -65,26 +83,29 @@
     panel.append(note,space);
     const title=(area,label)=>area.append(node('strong',null,label));
 
-    function setup(item,info,box) {
+    function setup(item,info,box,seed) {
       const form=node('form'),result=node('div');
       title(form,'Create an offline text adapter');
       form.append(text('Use a non-sensitive example. A worker will check the source, run the example twice in separate containers and record the result.'));
       const entry=field(form,item.source==='pypi'?'Python module and function':'CommonJS export',
-        item.source==='pypi'?item.id.replaceAll('-','_')+':':'default');
-      const sample=field(form,'Example input'),expected=field(form,'Expected text');
+        seed?.entry||(item.source==='pypi'?item.id.replaceAll('-','_')+':':'default'));
+      const sample=field(form,'Example input',seed?.sample),expected=field(form,'Expected text',seed?.expected);
       entry.maxLength=160;sample.maxLength=500;expected.maxLength=500;
       const make=button('Review adapter','st-button');make.type='submit';
       form.append(make);
-      form.oninput=()=>result.replaceChildren();
+      let revision=0;
+      form.oninput=()=>{revision++;result.replaceChildren();make.disabled=false;};
       form.onsubmit=async e=>{
         e.preventDefault();
+        const key=++revision;
         const body={source:item.source,id:item.id,version:info.version,entry:entry.value.trim(),sample:sample.value,expected:expected.value};
         make.disabled=true;result.replaceChildren(text('Checking the archive and advisories…'));
         try {
           const data=await api('capability_plan',body);
-          if(!form.isConnected)return;
+          if(!form.isConnected||key!==revision)return;
           result.replaceChildren(text(line(data.plan.key,data.plan.version,data.plan.license,size(data.plan.archive.max_bytes)+' maximum download')),
             text(data.steps.join(' → ')),text('Archive '+data.plan.archive.algorithm+' '+data.plan.archive.checksum));
+          if(seed&&data.digest!==seed.digest)result.prepend(text('This plan differs from the Work draft. Review the current source, example and checksum before saving.'));
           if(!data.workers.length){
             result.append(text('No local worker permits this package. Review the worker allowlist before staging it.'));
             return;
@@ -94,7 +115,7 @@
           const label=node('label','st-toggle-row'),consent=node('input');consent.type='checkbox';
           label.append(consent,document.createTextNode(' I reviewed the license, source and this exact adapter.'));
           const stage=button('Save for testing','st-button',async()=>{
-            if(!consent.checked)return;
+            if(!consent.checked||key!==revision||!form.isConnected||stage.disabled)return;
             stage.disabled=true;
             try {
               await api('capability_stage',{...body,worker:worker.value,digest:data.digest,confirm:true,license_reviewed:true});
@@ -103,8 +124,8 @@
           });
           stage.disabled=true;consent.onchange=()=>{stage.disabled=!consent.checked;};
           result.append(label,stage);
-        }catch(err){result.replaceChildren(text(err.message));}
-        finally{make.disabled=false;}
+        }catch(err){if(key===revision)result.replaceChildren(text(err.message));}
+        finally{if(key===revision)make.disabled=false;}
       };
       box.append(form,result);
     }
@@ -125,6 +146,9 @@
             const docs=node('details');docs.append(node('summary',null,'Source excerpt · unverified'),text(data.documentation));body.append(docs);
           }
           if(data.integration)body.append(text(data.integration));
+          if(data.proposal?.kind==='offline_text_adapter')body.append(text(line('CPU only','256 MiB memory','No provider charge',
+            data.proposal.configured_workers?'Matching worker policy':'No matching worker policy')));
+          if(data.proposal?.kind==='model')body.append(text(data.proposal.next));
           for(const w of data.weights||[])body.append(text(line(w.file,size(w.size),'SHA-256 '+w.sha256)));
           for(const s of data.blocked||[])body.append(text(s));
           if(data.alerts?.length)body.append(text(data.alerts.join(' · ')));
@@ -136,7 +160,7 @@
       results.append(card);
     }
 
-    function search() {
+    function search(suggestion) {
       const form=node('form'),results=node('div');
       space.replaceChildren(form,results);
       form.append(text('Search public catalogues by name or topic. Only the search term goes to the selected sources. Listings and documentation are untrusted.'));
@@ -146,6 +170,7 @@
       for(const [value,label] of [['','All catalogues'],['github','GitHub'],['huggingface','Hugging Face'],['pypi','PyPI · exact name'],['npm','npm'],['mcp','MCP Registry']])
         choice(select,value,label);
       const submit=button('Search catalogues','st-button');submit.type='submit';
+      if(suggestion){input.value=suggestion.query;select.value=suggestion.source;}
       form.append(submit,button('Close search','st-text-button',start));
       form.onsubmit=async e=>{
         e.preventDefault();submit.disabled=true;
@@ -163,7 +188,19 @@
       };
       input.focus();
     }
-    function start(){space.replaceChildren(button('Discover capabilities','st-button',search));}
-    start();
+    function start(){space.replaceChildren(button('Discover capabilities','st-button',()=>search()));}
+    if(ctx.adapter){
+      const proposed=ctx.adapter;
+      ctx.adapter=null;
+      const box=node('div','st-package');
+      box.append(node('strong',null,line('Work draft',proposed.source,proposed.id,proposed.version)),
+        text('Check the example before continuing. Review adapter requests the public package metadata and a new advisory check. The example stays in Studio.'));
+      space.append(box);
+      setup(proposed,proposed,box,proposed);
+      box.append(button('Discard draft','st-text-button',start));
+      panel.parentElement.open=true;
+      requestAnimationFrame(()=>{if(box.isConnected)box.querySelector('input')?.focus();});
+    }else start();
+    return suggestion=>{panel.parentElement.open=true;search(suggestion);};
   };
 })();

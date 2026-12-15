@@ -47,6 +47,11 @@ async function review(browser,width) {
     await dialog.getByLabel('Where to run').selectOption('local');
     await button('Compare options').click();
     await dialog.getByText('No compatible route is ready',{exact:false}).waitFor();
+    await button('Review public search').click();
+    assert.equal(await dialog.getByLabel('Public search term').inputValue(),'Wan');
+    assert.equal(await dialog.getByLabel('Where to search').inputValue(),'huggingface');
+    assert.equal(host.api.calls.filter(c=>c.action==='capability_search').length,0);
+    await button('Close search').click();
     await task.fill(question);
     assert.equal(await dialog.getByText('No compatible route is ready',{exact:false}).count(),0);
     await button('Compare options').click();
@@ -57,7 +62,7 @@ async function review(browser,width) {
     assert.equal(host.api.calls.filter(c=>c.action==='run_start').length,0);
     assert.equal(host.api.calls.filter(c=>c.action==='compute_advice').length,2);
     await button('Select reader').click();
-    assert.equal(await form.locator('select').inputValue(),'profile/reader');
+    assert.equal(await form.getByLabel('Worker',{exact:true}).inputValue(),'profile/reader');
     await button('Review in Work').click();
     const approve=page.getByRole('button',{name:'Approve job',exact:true});
     await approve.waitFor();

@@ -137,3 +137,15 @@ test('Work routes only the attached image to the verified worker after a private
   assert.equal(output,'Blue square.');assert.equal(calls,1);
   assert.equal(run.model_calls,0);
 });
+
+test('missing capabilities propose a fixed public topic without forwarding draft content, metadata or authorization',()=>{
+  const empty={profiles:[],billing:{policy:{job_usd:0},totals:{}}};
+  const plan=options({text:'Generate a video for a private campaign',privacy:'local'});
+  const fallback=compare(plan,empty);
+  assert.equal(fallback.issue,'no_match');
+  assert.deepEqual(fallback.discovery,{source:'huggingface',query:'Wan'});
+  assert.doesNotMatch(JSON.stringify(fallback),/campaign|private/);
+  assert.equal(compare({...plan,task:'voice-cloning'},empty).discovery,undefined);
+  assert.equal(compare({...plan,task:'browser-automation'},empty).discovery.source,'github');
+  assert.equal(compare({...plan,issue:'attachment_required'},empty).discovery,undefined);
+});
