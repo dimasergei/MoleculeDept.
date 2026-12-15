@@ -43,6 +43,31 @@ async function review(browser,width) {
     await dialog.getByRole('button',{name:'Confirm and save'}).click();
     await dialog.getByText('Limits saved.',{exact:false}).waitFor();
     assert.equal(config.billing.policy.version,5);
+    await dialog.locator('summary').filter({hasText:'Capability catalogue'}).click();
+    await dialog.getByRole('button',{name:'Discover capabilities'}).click();
+    await dialog.getByLabel('Public search term').fill('example-package');
+    await dialog.getByLabel('Where to search').selectOption('pypi');
+    await dialog.getByRole('button',{name:'Search catalogues'}).click();
+    await dialog.locator('summary').filter({hasText:'example-package'}).click();
+    await dialog.getByText('<img onerror=alert(1)>',{exact:false}).waitFor();
+    assert.equal(await dialog.locator('.st-package img').count(),0);
+    await dialog.getByRole('button',{name:'Check compatibility'}).click();
+    await dialog.getByLabel('Python module and function').fill('example_package:upper');
+    await dialog.getByLabel('Example input').fill('pure');
+    await dialog.getByLabel('Expected text').fill('PURE');
+    await dialog.getByRole('button',{name:'Review adapter'}).click();
+    const stage=dialog.getByRole('button',{name:'Save for testing'});
+    await stage.scrollIntoViewIfNeeded();
+    assert.equal(await stage.isEnabled(),false);
+    assert.equal(config.capabilities.versions.length,0);
+    await check('catalogue');
+    await dialog.getByLabel('I reviewed the license',{exact:false}).check();
+    await stage.click();
+    await dialog.getByText('Saved for testing.',{exact:false}).waitFor();
+    await dialog.locator('summary').filter({hasText:'example-package'}).click();
+    await dialog.getByRole('button',{name:'Test in Work'}).waitFor();
+    assert.equal(host.api.runs.length,0);
+    assert.equal(config.capabilities.versions.length,1);
     await dialog.getByRole('combobox').selectOption('profile/python');
     await dialog.locator('textarea').fill('print(6 * 7)');
     await Promise.all([page.waitForResponse(r=>r.url().includes('studio=run_start')),
@@ -53,8 +78,10 @@ async function review(browser,width) {
     assert.deepEqual(call.body.enabled_connection_ids,[]);
     assert.equal(host.api.runs.length,1);
     assert.deepEqual(host.failures,[]);assert.deepEqual(errors,[]);
-    console.log(engine,width,'worker launch and limits passed');
+    console.log(engine,width,'worker launch, limits and capability review passed');
   } catch(error) {
+    console.error('Synthetic fixture failures',host.failures,errors,host.api.calls.slice(-3).map(c=>c.action),
+      await page.locator('.st-packages').first().textContent({timeout:400}).catch(()=>''));
     await page.screenshot({path:path.join(out,width+'-failure.png')}).catch(()=>{});
     throw error;
   } finally {await context.close();await host.close();}

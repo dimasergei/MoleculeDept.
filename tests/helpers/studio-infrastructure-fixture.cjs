@@ -11,14 +11,37 @@ function infrastructureFixture(api) {
     jobs:[{state:'uncertain',route:{operation:'text-to-video',profile:'video',version:'v2',max_usd:0.25},id:'example-reconciliation-id',
       worker_id:'video',updated_at:'2026-12-15T00:00:00Z',code:'PROVIDER_TIMEOUT'}],events:[],
     billing:{policy:{version:4,...defaults},totals:{booked_usd:0.1,reserved_usd:0.25,estimated_usd:0.1,provider_usd:0,historical_usd:0,day_committed_usd:0.35,month_committed_usd:0.35},last_30_days:[]}};
+  config.capabilities={versions:[],events:[]};
+  const pkg={id:'example-package',source:'pypi',version:'1.0.0',description:'<img onerror=alert(1)>',
+    link:'https://pypi.org/project/example-package/',license:'MIT'};
+  const plan={...pkg,key:'pypi:example-package:example_package.upper',permission:'offline-only',
+    archive:{algorithm:'sha256',checksum:'9'.repeat(64),max_bytes:1234}};
   api.fetch=async(input,options={})=>{
     const action=new URL(input,'https://getpurelabs.com').searchParams.get('studio');
-    if(!['compute_overview','resource_limits'].includes(action))return original(input,options);
+    if(!['compute_overview','resource_limits','capability_search','capability_inspect','capability_plan','capability_stage'].includes(action))return original(input,options);
     api.calls.push({action,body:options.body?JSON.parse(options.body):null});
     if(action==='compute_overview')return Response.json(config);
     const {confirm,limits,version}=JSON.parse(options.body);
     assert.equal(new Headers(options.headers).get('x-pure-admin-csrf'),'fixture');
-    assert.equal(options.method,'POST');assert.equal(confirm,true);
+    assert.equal(options.method,'POST');
+    const body=JSON.parse(options.body);
+    if(action==='capability_search') {
+      assert.deepEqual(body,{query:pkg.id,source:'pypi'});
+      return Response.json({results:[{source:'pypi',items:[pkg],status:'checked'}]});
+    }
+    if(action==='capability_inspect')return Response.json({...pkg,state:'candidate'});
+    if(action==='capability_plan')return Response.json({plan,digest:'4'.repeat(64),workers:['studio'],steps:['Inspect the pinned archive','Run two isolated tests']});
+    assert.equal(confirm,true);
+    if(action==='capability_stage'){
+      assert.equal(body.license_reviewed,true);
+      assert.equal(body.digest,'4'.repeat(64));
+      assert.equal(body.worker,'studio');
+      assert.equal(body.entry,'example_package:upper');
+      assert.equal(body.expected,'PURE');
+      config.capabilities.versions.push({id:'31f651ee-ff7e-4f01-b816-37293a48f277',version:1,worker_id:'studio',
+        plan,digest:body.digest,can_test:true,test_profile:'inspect',state:'candidate'});
+      return Response.json(config.capabilities.versions[0]);
+    }
     if (version!==config.billing.policy.version) return Response.json({error:'Conflict'},{status:409});
     config.billing.policy={...limits,version:version+1};
     return Response.json(config.billing);

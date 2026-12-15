@@ -129,7 +129,8 @@
       sections.replaceChildren();
       const {workers,jobs,events,profiles,billing}=data;
       const ready=profiles.filter(p=>p.state==='ready');
-      if(ready.length) launch(ready);
+      const runners=ready.filter(p=>p.engine!=='extension');
+      if(runners.length) launch(runners);
       const models=section('models','Models and workers · '+ready.length+' ready',!ready.length);
       if(!profiles.length) models.append(text(data.invalid?'Worker configuration could not be validated.':'No workers configured. An operator can connect the signed Studio worker using a reviewed profile.'));
       for(const w of workers) models.append(row(w.id,line(w.online?'Online':'Offline','Last seen '+when(w.seen_at))));
@@ -164,6 +165,7 @@
       for(const p of profiles.filter(p=>!['ollama','compatible'].includes(p.engine)))
         capabilities.append(row(p.task,line(p.id,p.workflow,p.version,clean(p.state),p.model.license)));
       if(!capabilities.childElementCount)capabilities.append(text('No reviewed workflows are registered.'));
+      modules.capabilities?.(ctx,section('catalogue','Capability catalogue'),data.capabilities,{text,line,row,size,when,load});
       const hardware=section('hardware','GPU resources and storage');
       for(const w of workers)hardware.append(row(w.id,line('Model storage '+size(w.health.storage_bytes),'Free disk '+size(w.health.available_bytes),
         w.health.vram_mb?w.health.vram_mb+' MiB VRAM':null)));

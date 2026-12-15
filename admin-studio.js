@@ -386,7 +386,7 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['model_discovery', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
     const timeout = operation === 'local_work' ? 125000 : ['status', 'models'].includes(operation) ? 35000 : 20000;
@@ -2080,6 +2080,12 @@
           node('p', null, [route.location,route.engine,route.account,route.model,route.workflow,route.version].filter(Boolean).join(' · ')),
           node('p', null, (paid ? 'Estimate $' + route.estimate_usd + ' · Maximum $' + route.max_usd : 'No provider charge') +
             ' · Up to ' + route.seconds + ' seconds'));
+        if(route.extension){
+          const {plan,digest}=route.extension;
+          review.append(node('p',null,[plan.key,plan.version,plan.license,'Offline execution',digest].join(' · ')));
+          if(route.operation==='capability-test')review.append(node('p',null,
+            'Check public security advisories, inspect the package and test twice. Example '+JSON.stringify(plan.example)));
+        }
         if (route.quote) {
           const q=route.quote;
           review.append(node('p',null,[q.mode,q.count+' × '+q.gpu,q.region,'$'+q.hourly_micros/1000000+'/hour'].join(' · ')),
@@ -2103,6 +2109,10 @@
         review.append(node('strong', null, run.approval.review?.label || 'Continue this website action?'));
         let host = ''; try { host = new URL(run.approval.review?.url || '').hostname; } catch {}
         if (host) review.append(node('p', 'st-muted', host));
+      } else if (run.approval.name === 'capability_search') {
+        review.append(node('strong', null, 'Review public search'),
+          node('p', 'st-muted', 'This search term will be sent to the selected public registry. No installation or account access is included.'),
+          node('pre','st-setup-code',JSON.stringify(run.approval.args, null, 2)));
       } else review.append(node('strong', null, 'Review action: ' + run.approval.name), node('pre', 'st-setup-code', JSON.stringify(run.approval.args, null, 2)));
       for (const [decision, label] of [['deny', 'Skip action'], ['approve', approveLabel]]) {
         const action = button(label, decision === 'approve' ? 'st-button st-primary' : 'st-button', () => void runs.approve(decision, consent?{consent:consent.checked}:undefined));

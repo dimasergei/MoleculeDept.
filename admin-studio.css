@@ -1212,3 +1212,11 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
   .st-compute-panel .st-button { width:100%; min-height:44px; }
   .st-compute-item { align-items:flex-start; flex-direction:column; }
 }
+
+.st-infrastructure .st-compute-actions[hidden] { display:none; }
+.st-infrastructure .st-package { margin-block:8px; padding-inline:10px; border:1px solid var(--st-line); border-radius:12px; }
+.st-infrastructure .st-package > summary { font-size:14px; padding-block:12px; overflow-wrap:anywhere; }
+.st-infrastructure .st-package > :last-child { margin-bottom:10px; }
+.st-infrastructure .st-package :is(a,button) { display:inline-flex; align-items:center; margin:3px 8px 3px 0; }
+.st-infrastructure .st-packages strong { display:block; margin-top:14px; }
+.st-infrastructure .st-package pre { white-space:pre-wrap; overflow-wrap:anywhere; }
