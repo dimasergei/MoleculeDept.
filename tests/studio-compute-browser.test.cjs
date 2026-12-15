@@ -98,3 +98,16 @@ if(image)test('a signed browser job checks a saved form and extracts a table, wi
   assert.equal(rejected.job.artifact_ids?.length||0,0);
   assert.equal(rejected.run.spent_usd,0);
 });
+
+test('the offline browser bundle contains only its audited worker and validation code',async t=>{
+  const fs=require('node:fs/promises');
+  const {join}=require('node:path');
+  const root=await fs.mkdtemp(join(require('node:os').tmpdir(),'studio-offline-page-'));
+  const target=join(root,'worker.cjs');
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  await require('../scripts/studio-worker/offline-node.cjs').bundle(
+    require.resolve('../scripts/studio-worker/browser/worker.cjs'),target,['playwright-core','parse5']);
+  const body=await fs.readFile(target,'utf8');
+  assert.match(body,/playwright-core/);
+  assert.doesNotMatch(body,/studio-sharp|studio-compute[\\/]registry|voice[\\/]weights|studio-compute[\\/]payload/);
+});
