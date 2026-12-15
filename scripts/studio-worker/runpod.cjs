@@ -49,6 +49,8 @@ function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,paus
         route.operation!==p.task||route.location!=='cloud'||route.worker!==p.worker||route.profile!==p.id||
         route.model!==p.model.id||route.version!==p.version||ctx.args.task!==p.task) return rejected('OFFER_CHANGED');
     try {require('./table-preflight.cjs').preflight(ctx);} catch {return rejected('INVALID_DATASET');}
+    if(require('../../lib/studio-compute/gguf').known(p.workflow)&&
+       !require('../../lib/studio-compute/profiles').fits(p,ctx.args.text))return rejected('INPUT_PREFLIGHT');
     const input=packet(ctx);
     if (Buffer.byteLength(JSON.stringify(input))>(b.mode==='serverless'?9:29)*1024**2)return rejected('INPUT_TOO_LARGE');
     let client;

@@ -42,6 +42,9 @@ async function unpack(ctx,reply) {
     result.artifact={data,mime};
   }
   const route={...ctx.route,model:profile.model.id,operation:profile.task,workflow:ctx.binding.workflow,version:profile.version};
+  const semantic=require('../../lib/studio-compute/semantic');
+  semantic.embedding(route,result.artifact?.data,result.artifact?.mime);
+  semantic.ranked(route,ctx.args?.text,result.text,result.artifact);
   require('../../lib/studio-compute/tables').result(route,result.artifact?.data,result.artifact?.mime);
   require('../../lib/studio-compute/browser').result(route,result.artifact?.data,result.artifact?.mime,ctx.args?.text);
   require('../../lib/studio-compute/visual').result(route,result.artifact?.data,result.artifact?.mime,ctx.args?.text);

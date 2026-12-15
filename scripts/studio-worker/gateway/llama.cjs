@@ -19,7 +19,7 @@ function options(spec) {
     recipe&&Object.keys(recipe).every(k=>['files','template','pooling'].includes(k)));
   const set=gguf.deployment(p,recipe.files);
   const {template,pooling}=recipe;
-  ensure(gguf.chat(p.task)?['chatml','llama3','gemma','mistral-v1'].includes(template)&&pooling===undefined:
+  ensure(gguf.chat(p.task)?(['chatml','llama3','gemma','mistral-v1'].includes(template)||template==='smolvlm'&&p.task==='vision')&&pooling===undefined:
     template===undefined&&(p.task==='embeddings'?['mean','last','cls'].includes(pooling):pooling==='rank'));
   return {origin,self_hosted:true,no_provider_charge:true,volume_set:set.id,
     gguf:{template,pooling,device:stack==='cpu'?'cpu':'CUDA0'}};
@@ -116,7 +116,7 @@ async function exercise(p,b,signal) {
     let content='Say OK.';
     if(p.task==='vision'){
       const sample=await require('sharp')({create:{width:128,height:128,channels:3,background:'#ca3131'}}).png().toBuffer();
-      content=[{type:'text',text:'Name the color.'},{type:'image_url',image_url:{url:'data:image/png;base64,'+sample.toString('base64')}}];
+      content=[{type:'image_url',image_url:{url:'data:image/png;base64,'+sample.toString('base64')}},{type:'text',text:'Name the color.'}];
     }
     const row=await request('/v1/chat/completions',{model,stream:false,max_tokens:Math.min(12,p.model.max_output),
       temperature:0,messages:[{role:'user',content}]});

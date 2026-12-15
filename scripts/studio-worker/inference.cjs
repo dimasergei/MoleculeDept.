@@ -1,6 +1,7 @@
 'use strict';
 
 const {origin}=require('./client.cjs');
+const semantic=require('../../lib/studio-compute/semantic');
 const {metadata}=require('../../lib/studio-response-limit');
 const {installedOllama}=require('../../lib/studio-compute/registry');
 const {validate}=require('../../lib/studio-compute/artifacts');
@@ -78,24 +79,23 @@ function inference({fetchImpl=fetch,env=process.env}={}) {
       const model=p.model.id, ollama=p.engine==='ollama';
       const request=connect(p,b,signal);
       const text=args.text||'Describe the image.';
-      if (Buffer.byteLength(text)+(p.model.max_output||0)+64>p.model.context_length) fail('CONTEXT_LIMIT');
+      if (semantic.context(p.task,text)+(p.model.max_output||0)+64>p.model.context_length) fail('CONTEXT_LIMIT');
       await report({stage:'validating'});
       if (!await inspectModel(p,b,request)) fail();
       await report({stage:'running'});
       if (p.task==='embeddings') {
         const row=await request(ollama?'/api/embed':'/v1/embeddings',{model,input:text,...(ollama?{truncate:false}:{})});
         const vector=ollama?row.embeddings?.[0]:row.data?.[0]?.embedding;
-        if (!Array.isArray(vector)||!vector.length||vector.length>32768||!vector.every(Number.isFinite)) fail();
+        if(row.model!=null&&row.model!==model||!semantic.validVector(vector)||
+           (ollama?row.embeddings.length!==1:row.data.length!==1||row.data[0].index!=null&&row.data[0].index!==0))fail();
         return {state:'completed',artifact:{mime:'application/json',data:Buffer.from(JSON.stringify({model,vector}))}};
       }
       if (p.task==='reranking') {
-        const {query,documents}=JSON.parse(text);
-        if (typeof query!=='string'||!query.trim()||!Array.isArray(documents)||!documents.length||
-            documents.length>50||!documents.every(s=>typeof s==='string'&&s.trim())) fail();
-        const {results}=await request('/v1/rerank',{model,query,documents});
-        if (!Array.isArray(results)||results.length!==documents.length||new Set(results.map(r=>r.index)).size!==results.length||
-            results.some(r=>!Number.isInteger(r.index)||r.index<0||r.index>=documents.length||!Number.isFinite(r.relevance_score))) fail();
-        return {state:'completed',text:JSON.stringify(results.map(({index,relevance_score})=>({index,relevance_score})))};
+        const {query,documents}=semantic.ranking(text);
+        const response=await request('/v1/rerank',{model,query,documents});
+        const rows=semantic.scores(response.results,documents.length);
+        if(!rows||response.model!=null&&response.model!==model)fail();
+        return {state:'completed',text:JSON.stringify(rows)};
       }
       const message={role:'user',content:text};
       if (p.task==='vision') {
@@ -103,7 +103,10 @@ function inference({fetchImpl=fetch,env=process.env}={}) {
         if (!['image/png','image/jpeg'].includes(mime)) fail('INVALID_IMAGE');
         await validate(input,mime);
         if (ollama) message.images=[input.toString('base64')];
-        else message.content=[{type:'text',text},{type:'image_url',image_url:{url:'data:'+mime+';base64,'+input.toString('base64')}}];
+        else {
+          const part={type:'image_url',image_url:{url:'data:'+mime+';base64,'+input.toString('base64')}};
+          message.content=b.gguf?.template==='smolvlm'?[part,{type:'text',text}]:[{type:'text',text},part];
+        }
       }
       const row=await request(ollama?'/api/chat':'/v1/chat/completions',{model,stream:false,messages:[message],
         ...(ollama?{options:{num_predict:p.model.max_output,num_ctx:p.model.context_length,temperature:0}}:{max_tokens:p.model.max_output})});
