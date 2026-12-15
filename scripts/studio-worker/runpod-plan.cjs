@@ -1,6 +1,6 @@
 'use strict';
 
-const {provider,failure,slug}=require('../../lib/studio-compute/runpod-api');
+const {provider,failure,slug,supportsCuda}=require('../../lib/studio-compute/runpod-api');
 const {quote,micros}=require('../../lib/studio-compute/hardware');
 const {validated}=require('../../lib/studio-compute/quote');
 const {hash}=require('../../lib/studio-compute/protocol');
@@ -30,6 +30,7 @@ function contract(p,b) {
       !['PREPAID','POSTPAID'].includes(b.billing_mode)||!Number.isFinite(b.storage_usd)||b.storage_usd<=0||
       !Number.isFinite(b.other_usd)||b.other_usd<0||
       (b.volume!=null&&(!slug(b.volume)||!validInt(b.volume_gb,10,4096)||!['STANDARD','HIGH_PERFORMANCE'].includes(b.volume_tier)))||
+      (b.min_cuda!==undefined&&!['12.8','12.9'].includes(b.min_cuda))||
       (b.manifest_sha256!=null&&(typeof b.manifest_sha256!=='string'||!SHA.test(b.manifest_sha256)))||
       (b.volume_set!=null&&(!b.volume||typeof b.volume_set!=='string'||!SHA.test(b.volume_set)))||
       (b.volume_guard!==undefined&&!require('./storage/guard.cjs').matches(p,b))||
@@ -89,7 +90,11 @@ async function endpoint(client,p,b,all,signal) {
   const allowed=b.authorized[0];
   if (ep?.id!==b.endpoint||ep.type!=='QUEUE'||ep.version!==b.endpoint_version||ep.userId!==p.account||
       ep.image!==b.image||ep.disk!==b.disk_gb||!imageDefaults(ep,{})||!Array.isArray(ep.ports)||ep.ports.length!==0||
-      ep.scaling?.type!=='QUEUE_DELAY'||!validInt(ep.workers?.initTimeout,60,p.seconds-reserveSeconds(b))||
+      ep.cpu!=null||ep.flashboot!=='OFF'||!validInt(ep.timeout,5000,604800000)||
+      ep.scaling?.type!=='QUEUE_DELAY'||!Number.isFinite(ep.scaling.queueDelay)||ep.scaling.queueDelay<0.5||
+      !validInt(ep.workers?.initTimeout,60,Math.min(14400,p.seconds-reserveSeconds(b)))||
+      b.min_cuda&&(ep.gpu?.minCudaVersion!==b.min_cuda||
+        !Array.isArray(ep.gpu.allowedCudaVersions)||ep.gpu.allowedCudaVersions.length!==0)||
       ep.workers.min!==0||ep.workers.max!==1||
       !validInt(ep.workers.idleTimeout,1,b.idle_seconds)||ep.gpu?.count!==allowed.count||
       !Array.isArray(ep.gpu.pools)||ep.gpu.pools.length!==1||!slug(ep.gpu.pools[0])||
@@ -128,11 +133,13 @@ async function review(p,b,deps,signal) {
   const offers=[];
   for (const count of new Set(b.authorized.map(r=>r.count))) {
     const serverless=b.mode==='serverless';
-    const rows=await client.cards(count,serverless?'SERVERLESS':'POD',signal);
+    const rows=await client.cards(count,serverless?'SERVERLESS':'POD',signal,b.min_cuda);
     if(serverless)await endpoint(client,p,b,rows,signal);
     for (const row of rows) {
       const rule=b.authorized.find(r=>r.id===row.id&&r.count===count);
       if(!rule||row.secure!==true||!(row.maxCount?.secure>=count)||!Number.isInteger(row.memory))continue;
+      if(b.min_cuda&&(row.manufacturer!=='NVIDIA'||!Array.isArray(row.cudaVersions)||
+        !row.cudaVersions.some(v=>v?.available===true&&supportsCuda(v.version,b.min_cuda))))continue;
       const region=row.dataCenters?.find(dc=>dc.id===b.region);
       if(!region)continue;
       offers.push({id:row.id,memoryMiB:row.memory*1024,architecture:rule.architecture,count,region:b.region,

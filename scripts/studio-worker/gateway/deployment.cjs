@@ -89,6 +89,7 @@ function link(input,policy,files) {
   else check(options.media_image===undefined);
   const video=base.engine==='comfy'?require('../video.cjs').settings(spec.workflow,runtime):undefined;
   const binding={...options,image,mode:spec.mode,workflow:spec.workflow,license_reviewed:true,manifest_sha256:expected,
+    min_cuda:spec.stack==='cu128'?'12.8':'12.9',
     ...(base.engine==='comfy'?require('../../../lib/studio-compute/image-size').fields(spec.workflow,runtime):{}),
     ...(set?{volume_set:set.id}:{}),...(runtime.gguf?{files:spec.recipe.files}:{}),
     ...(spec.workflow==='interpolate-v2'?{multiplier:video.multiplier}:video?{video}:{})};

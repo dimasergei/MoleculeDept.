@@ -11,10 +11,10 @@ const {provider}=require('../lib/studio-compute/runpod-api');
 async function samples(){
   const cleanup=[],t={after:fn=>cleanup.push(fn)};
   try {
-    const pod=await simulation(t,'pod',{handle(call){
+    const pod=await simulation(t,'pod',{deployment:{binding:{min_cuda:'12.9'}},handle(call){
       if(call.path.startsWith('billing/')&&call.path!=='billing/balance')return Response.json(billReply(call.url,[]));
     }});
-    const queue=await simulation(t,'serverless');
+    const queue=await simulation(t,'serverless',{deployment:{binding:{min_cuda:'12.8'}}});
     for(const s of [pod,queue])assert.equal((await s.engine.run(await s.context())).state,'completed');
     const client=provider({key:pod.key,fetchImpl:pod.fetchImpl});
     await client.find('studio-test');

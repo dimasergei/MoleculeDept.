@@ -229,7 +229,8 @@ test('one damaged journal entry blocks spending without stranding another recove
 });
 
 test('a queue must serve the approved image defaults without extra processes, data, mounts or unbounded startup',async t=>{
-  for(const change of [{args:'run-another-command'},{cmd:['other']},{entrypoint:['other']},{env:{EXTRA:'blocked'}},
+  for(const change of [{flashboot:'PRIORITY_FLASHBOOT'},{timeout:null},{timeout:0},{timeout:604800001},{cpu:[{}]},
+    {scaling:{type:'QUEUE_DELAY',queueDelay:0}},{args:'run-another-command'},{cmd:['other']},{entrypoint:['other']},{env:{EXTRA:'blocked'}},
     {args:'{"cmd":["other"]}'},{ports:['1888/http']},{ports:null},{scaling:{type:'REQUEST_COUNT'}},
     {workers:{min:0,max:1,idleTimeout:5,initTimeout:null}},{workers:{min:0,max:1,idleTimeout:5,initTimeout:610}},
     {networkVolumes:['different']},{mounts:{network:[{volumeId:'my-volume'}],global:[],external:[{}]}},
@@ -281,4 +282,47 @@ test('ephemeral Pod verifies the actual configuration and complete placement bef
   assert.equal((await s.engine.run(await s.context())).state,'completed');
   assert.equal(starts(s).length,1);
   assert.equal(s.calls.filter(c=>c.url.endsWith('/run')).length,1);
+});
+
+test('CUDA images require the matching catalogue filter, live NVIDIA capacity and a compatible host before input',async t=>{
+  const deployment={binding:{min_cuda:'12.9'}};
+  const ok=await simulation(t,'pod',{deployment});
+  assert.equal((await ok.engine.run(await ok.context())).state,'completed');
+  assert.equal(starts(ok)[0].body.gpu.minCudaVersion,'12.9');
+  const reads=ok.calls.filter(c=>c.path==='catalog/gpus');
+  assert.equal(reads.length,2);
+  for(const r of reads)assert.equal(new URL(r.url).searchParams.get('minCudaVersion'),'12.9');
+  for(const card of [{manufacturer:'AMD'},{cudaVersions:undefined},{cudaVersions:[]},
+    {cudaVersions:[{version:'12.8',available:true},{version:'12.9',available:false}]},
+    {cudaVersions:[{version:'13.0',available:1}]},{cudaVersions:[{version:'12.9x',available:true}]}]){
+    const missing=await simulation(t,'pod',{deployment,card});
+    await assert.rejects(missing.ready,{workerCode:'NO_CAPACITY'});
+    assert.deepEqual(writes(missing),[]);
+  }
+  for(const patch of [{cudaVersion:null},{cudaVersion:'12.7'},{cudaVersion:'12.09'},{cpu:{}},{ssh:{direct:{}}}]){
+    const drift=await simulation(t,'pod',{deployment,handle(call,{pod}){
+      if(pod&&call.path==='pods/pod123'&&call.method==='GET')Object.assign(pod,patch);
+    }});
+    const result=await drift.engine.run(await drift.context());
+    assert.equal(result.code,'DEPLOYMENT_CHANGED');
+    assert.equal(drift.pod,null);
+    assert.ok(!drift.calls.some(c=>c.host.includes('proxy')));
+  }
+});
+
+test('a serverless image cannot silently lose its host floor or replace it with a different CUDA constraint',async t=>{
+  const deployment={binding:{min_cuda:'12.8'}};
+  const ok=await simulation(t,'serverless',{deployment});
+  assert.equal((await ok.ready()).gpu,'NVIDIA A40');
+  const base={count:1,pools:['AMPERE48'],allowedCudaVersions:[],minCudaVersion:'12.8'};
+  for(const change of [{minCudaVersion:null},{minCudaVersion:'12.7'},{allowedCudaVersions:['12.8']},{allowedCudaVersions:null}]){
+    const drift=await simulation(t,'serverless',{deployment,endpoint:{gpu:{...base,...change}}});
+    await assert.rejects(drift.ready,{workerCode:'ENDPOINT_CHANGED'});
+    assert.deepEqual(writes(drift),[]);
+  }
+  const {supportsCuda}=require('../lib/studio-compute/runpod-api');
+  assert.ok(supportsCuda('13.0','12.9'));
+  assert.ok(supportsCuda('12.11','12.9'));
+  assert.equal(supportsCuda('12.9','12.11'),false);
+  assert.equal(supportsCuda({},'12.11'),false);
 });

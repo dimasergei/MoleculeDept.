@@ -1,6 +1,6 @@
 'use strict';
 
-const {slug,failure}=require('../../lib/studio-compute/runpod-api');
+const {slug,failure,supportsCuda}=require('../../lib/studio-compute/runpod-api');
 const {micros}=require('../../lib/studio-compute/hardware');
 const {identity,api,imageDefaults}=require('./runpod-plan.cjs');
 const {bytes}=require('../../lib/studio-response-limit');
@@ -23,7 +23,8 @@ function verifyPod(pod,record,b,q,env) {
   if(!['PROVISIONING','STARTING','RUNNING'].includes(pod.status)||
     !imageDefaults(pod,env)||pod.globalNetworking?.enabled!==false||
     pod.cloud!=='SECURE'||(pod.dataCenterId!=null||pod.status==='RUNNING')&&pod.dataCenterId!==q.region||
-    pod.gpu?.id!==q.gpu||pod.gpu.count!==q.count||
+    pod.gpu?.id!==q.gpu||pod.gpu.count!==q.count||pod.cpu!=null||pod.ssh?.direct!=null||
+    b.min_cuda&&(pod.cudaVersion!=null||pod.status==='RUNNING')&&!supportsCuda(pod.cudaVersion,b.min_cuda)||
     !Number.isFinite(pod.cost)||pod.cost<=0||micros(pod.cost)>q.hourly_micros||
     pod.restarts?.policy!=='NEVER'||pod.restarts.terminateOnExit!==true||
     Date.parse(pod.stopAt)!==Date.parse(record.stopAt)||pod.disk!==b.disk_gb||
@@ -105,7 +106,8 @@ function proxy(record,token,deps,signal) {
 }
 async function podJob(ctx,client,record,input,token,save,deps,signal) {
   const b=ctx.binding,q=ctx.route.quote;
-  const body={name:record.name,image:b.image,cloud:'SECURE',gpu:{id:q.gpu,count:q.count},
+  const body={name:record.name,image:b.image,cloud:'SECURE',gpu:{id:q.gpu,count:q.count,
+      ...(b.min_cuda?{minCudaVersion:b.min_cuda}:{})},
     dataCenterIds:[q.region],disk:b.disk_gb,startSsh:false,startJupyter:false,globalNetworking:false,
     ports:['8188/http'],mounts:{network:q.volume?[{volumeId:q.volume,path:'/runpod-volume'}]:[]},
     stopAt:record.stopAt,restarts:{policy:'NEVER',terminateOnExit:true},
