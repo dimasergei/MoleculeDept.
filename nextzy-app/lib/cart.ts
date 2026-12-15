@@ -1,5 +1,6 @@
 "use client";
 
+import {formatSelection} from "./format-options";
 import {getProduct} from "@/lib/products";
 
 export type CartLine={
@@ -7,7 +8,8 @@ export type CartLine={
  id:string;
  name:string;
  size:string;
- price:number;
+ price:number|null;
+ format?:string;
  qty:number;
 };
 
@@ -35,6 +37,10 @@ function normalizeLine(value:unknown):CartLine|null{
  const rawQty=typeof raw.qty==="number"?raw.qty:Number(raw.qty);
  if(!id||!savedSize||!Number.isFinite(rawQty))return null;
  const qty=Math.max(1,Math.min(MAX_QTY,Math.trunc(rawQty)));
+ if(id.startsWith("format-")){
+  const option=formatSelection(id,savedSize);
+  return option?{key:id+":"+savedSize,id,name:option.name,size:savedSize,price:null,format:option.format,qty}:null;
+ }
  const product=getProduct(id);
  const size=product?.variants.length===1&&previousSupplySizes[id]===savedSize
   ?product.variants[0].size:savedSize;
@@ -76,6 +82,17 @@ export function writeCart(lines:CartLine[]):CartLine[]{
  return normalized;
 }
 
+export function addFormatLine(id:string,size:string){
+ const lines=readCart();
+ const addition=normalizeLine({id,size,qty:1});
+ if(!addition||!addition.format)throw Error("Unknown option.");
+ const existing=lines.find(line=>line.key===addition.key);
+ if((!existing&&lines.length>=MAX_LINES)||(existing&&existing.qty>=MAX_QTY))throw Error("Cart limit reached.");
+ const next=existing?lines.map(line=>line.key===existing.key?{...line,qty:line.qty+1}:line):[...lines,addition];
+ writeCart(next);
+ if(readCart().find(line=>line.key===addition.key)?.qty!==(existing?.qty??0)+1)throw Error("Could not save this option. Check your bag.");
+}
+
 export function addCartLine(lines:CartLine[],id:string,size:string,qty=1):CartLine[]{
  const product=getProduct(id);
  const variant=product?.variants.find(item=>item.size===size);
@@ -103,6 +120,11 @@ export function cartCount(lines:CartLine[]):number{
  return normalizeCart(lines).reduce((sum,line)=>sum+line.qty,0);
 }
 
-export function cartSubtotal(lines:CartLine[]):number{
- return normalizeCart(lines).reduce((sum,line)=>sum+line.price*line.qty,0);
+export function cartSubtotal(lines:CartLine[]):number|null{
+ let subtotal=0;
+ for(const line of normalizeCart(lines)){
+  if(line.price===null)return null;
+  subtotal+=Math.round(line.price*100)*line.qty;
+ }
+ return subtotal/100;
 }

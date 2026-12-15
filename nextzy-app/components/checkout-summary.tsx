@@ -21,9 +21,11 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
  const money=(cents:number)=>new Intl.NumberFormat("en-CA",{
   style:"currency",currency:totals?.currency||"CAD",currencyDisplay:"narrowSymbol"
  }).format(cents/100);
- const subtotal=!hasItems?money(0):totals?money(totals.subtotal_cents):formatMoney(cartSubtotal(lines));
+ const cartAmount=cartSubtotal(lines);
+ const subtotal=cartAmount===null?"Pending":!hasItems?money(0):totals?money(totals.subtotal_cents):formatMoney(cartAmount);
  const due=totals?money(totals.total_cents-(showShipping?0:totals.shipping_cents)):subtotal;
  function linePrice(line:CartLine){
+  if(line.price===null)return "Price pending";
   const item=totals?.pricing?.lines?.find(row=>row.id===line.id&&row.size===line.size);
   if(item&&Number.isSafeInteger(item.gross_cents))return money(item.gross_cents);
   if(lines.length===1)return subtotal;
@@ -36,11 +38,11 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
     const product=getProduct(line.id);
     const sizeLabel=product?.variants.find(variant=>variant.size===line.size)?.sizeLabel;
     return <li key={line.key} className="pure-line">
-     <div className="pure-thumb">{product&&<Image src={product.image} alt={line.name} fill unoptimized className="object-contain"/>}</div>
+     <div className="pure-thumb">{line.format?<span className="text-xs text-center">{line.format}</span>:product&&<Image src={product.image} alt={line.name} fill unoptimized className="object-contain"/>}</div>
      <div className="min-w-0">
       <div><span>{product?.name||line.name}</span><span>{linePrice(line).replace(/\.00$/,"")}</span></div>
       <div><span>Size</span><span className={sizeLabel?"normal-case":undefined}>{sizeLabel??line.size}</span></div>
-      <div><span>Qty</span><div className="pure-qty">
+      <div><span>{line.price===null?<button className="underline" type="button" disabled={busy} onClick={()=>syncCartLine(lines,line.key,0)}>Remove</button>:"Qty"}</span><div className="pure-qty">
        <button type="button" aria-label={`Increase ${line.name} quantity`} disabled={busy||line.qty>=100} onClick={()=>syncCartLine(lines,line.key,line.qty+1)}><Plus/></button>
        <span>{line.qty}</span>
        <button type="button" aria-label={`Decrease ${line.name} quantity`} disabled={busy} onClick={()=>syncCartLine(lines,line.key,line.qty-1)}><Minus/></button>
@@ -49,6 +51,7 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
     </li>;
    })}
   </ul>}
+  {cartAmount===null?<p className="pure-note">Total pending. No payment has been taken.</p>:<>
   <dl className="pure-totals" aria-live="polite" aria-busy={hasItems&&!totals&&!error}>
    <div><dt>Subtotal</dt><dd>{subtotal}</dd></div>
    {totals&&totals.discount_cents>0&&<div><dt>Discount</dt><dd>−{money(totals.discount_cents)}</dd></div>}
@@ -76,5 +79,6 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
    </div>:<button type="button" className="pure-link" disabled={busy} onClick={()=>setEditing(true)}>PURE CODE</button>}
    {error&&<p className="pure-note" role="alert">{error} {!coupon&&<button type="button" className="underline" onClick={retry}>Retry</button>}</p>}
   </div>
+  </>}
  </aside>;
 }

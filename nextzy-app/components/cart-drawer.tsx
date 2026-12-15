@@ -45,6 +45,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
  const {country:detectedCountry}=useLocaleMoney();
  const open=controlledOpen??internalOpen;
  const hasItems=lines.length>0;
+ const unpriced=lines.some(line=>line.price===null);
  const setOpen=useCallback((value:boolean)=>{
   if(!value&&submitting.current)return;
   if(controlledOpen===undefined)setInternalOpen(value);
@@ -81,7 +82,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
  },[open,hasItems]);
 
  useEffect(()=>{
-  if(!open||data||recovery)return;
+  if(!open||data||recovery||unpriced)return;
   if(!hasItems){
    const country=detectedCountry==="US"?"US":"CA";
    setBilling(b=>b.line1||b.region||b.city||b.postal?b:{...b,country});
@@ -99,17 +100,17 @@ export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
    setBilling(b=>b.line1||b.region||b.city||b.postal?b:{...b,country});
   }).catch(()=>{if(active)setPriceError("Checkout is unavailable. Please try again.");});
   return()=>{active=false;};
- },[open,data,detectedCountry,refresh,hasItems,recovery]);
+ },[open,data,detectedCountry,refresh,hasItems,recovery,unpriced]);
 
  const countries=data?.config.shipping_countries??["CA","US"];
  const method=data?.methods.find(m=>m.native_provider==="pure_gateway"&&m.payment_kind==="card"&&
   data.guest_methods.includes(m.id)&&m.countries?.includes(address.country)&&/^https:\/\/[a-zA-Z0-9.-]+$/.test(m.gateway_origin||""));
  const items=useMemo(()=>lines.map(({id,size,qty})=>({id,size,qty})),[lines]);
  const key=JSON.stringify([items,method?.id,address.country,coupon,refresh]);
- const totals=summary?.key===key?summary.totals:null;
+ const totals=!unpriced&&summary?.key===key?summary.totals:null;
  useEffect(()=>{
   setSummary(null);
-  if(!open||!data||!items.length||recovery)return;
+  if(!open||!data||!items.length||recovery||unpriced)return;
   if(!method){setPriceError("Card payment is unavailable for this destination.");return;}
   setPriceError("");
   const controller=new AbortController();
@@ -121,16 +122,16 @@ export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
    });
   },225);
   return()=>{clearTimeout(timer);controller.abort();};
- },[address.country,coupon,data,method,items,open,key,recovery]);
+ },[address.country,coupon,data,method,items,open,key,recovery,unpriced]);
 
  const count=cartCount(lines);
  const phoneOK=form.phone?(form.phone.startsWith("+1")?/^\+1\d{10}$/:/^\+[1-9]\d{6,14}$/).test(form.phone):!form.smsOpt;
- const complete=Boolean(hasItems&&method&&totals&&form.email.includes("@")&&form.firstName.trim()&&form.lastName.trim()&&
+ const complete=Boolean(!unpriced&&hasItems&&method&&totals&&form.email.includes("@")&&form.firstName.trim()&&form.lastName.trim()&&
   filled(address)&&(form.same||filled(billing))&&phoneOK&&form.consent);
  function edit(patch:Partial<typeof initial>){setForm(current=>({...current,...patch}));reset();}
  const preferences={contact_phone:form.phone,email_opt_in:form.emailOpt,sms_opt_in:form.smsOpt};
  function begin(){
-  if(!hasItems||submitting.current||!phoneOK)return false;
+  if(unpriced||!hasItems||submitting.current||!phoneOK)return false;
   submitting.current=true;setBusy(true);setError("");return true;
  }
  function end(){submitting.current=false;setBusy(false);}
@@ -202,6 +203,13 @@ export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
     {recovery?<main role="alert" className="mx-auto max-w-xl px-6 py-24 text-center">
      <p>Payment could not be verified. Check the saved order before trying again.</p>
      <a className="mt-5 inline-block underline" href={recovery}>Check order status</a>
+    </main>:unpriced?<main className="pure-grid" data-empty="false">
+     <section id="pure-order">
+      <h2>Price pending</h2>
+      <p role="status">Your bag is saved. Items marked “Price pending” can’t be purchased yet. Remove them to pay for the remaining items.</p>
+      <Dialog.Close className="pure-button mt-5">Continue shopping</Dialog.Close>
+     </section>
+     <CheckoutSummary lines={lines} busy={busy} totals={null} showShipping={false} coupon="" changeCode={()=>{}} error="" retry={()=>{}}/>
     </main>:<main className="pure-grid" data-empty={!hasItems}>
      <form id="pure-order" onSubmit={e=>{e.preventDefault();void submit();}}>
       <fieldset disabled={busy} className="relative min-w-0">
