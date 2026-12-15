@@ -40,7 +40,7 @@ test('mock RunPod pod verifies the account and price, mounts existing storage, r
 });
 
 test('mock RunPod refuses account, billing, price, capacity, key, endpoint or volume drift before submitting',async t=>{
-  for (const change of [{actor:'someone-else'},{balance:0},{billingMode:'POSTPAID'},{stock:'NONE'},{region:'CA-1'},{rate:1.21}]) {
+  for (const change of [{actor:'someone-else'},{balance:0},{billingMode:'POSTPAID'},{stock:'NONE'},{region:'CA-1'},{tier:'HIGH_PERFORMANCE'},{rate:1.21}]) {
     const s=await simulation(t,'pod',change);
     await assert.rejects(s.ready);assert.deepEqual(writes(s),[]);
   }
@@ -141,4 +141,36 @@ test('paid Work approval freezes hardware, limits and provider account and disti
   assert.equal(report.totals.estimated_usd,0.25);assert.equal(report.totals.provider_usd,0);
   assert.equal(job.basis,'estimate');assert.equal(starts(s).length,1);
   assert.equal(s.pod,null);
+});
+
+test('signed storage history is opt-in, cached and isolated from GPU totals and model-facing output',async t=>{
+  const s=await simulation(t,'pod',{monitor:true,handle:({path,url})=>{
+    if(path==='billing/network-volumes') {
+      const query=new URL(url).searchParams;
+      assert.equal(query.get('networkVolumeId'),'my-volume');
+      const start=Date.parse(query.get('startTime'));
+      return Response.json({records:[{networkVolumeId:'my-volume',timeBilledMs:3600000,diskSpaceBilledGb:50,
+        startTime:new Date(start),endTime:new Date(start+3600000),totalAmount:0.005,highPerformanceAmount:0,
+        standardAmount:0.005,otherPrivateInfo:'private'}]});
+    }
+  }});
+  const f=await fixture(t,s.config,{env:s.deps.env,runpodFetch:s.fetchImpl,runpodOptions:{pause:async()=>{},now:s.clock.now}});
+  await f.worker.poll({claim:false});
+  await f.worker.poll({claim:false});
+  assert.equal(s.calls.filter(c=>c.path==='billing/network-volumes').length,1);
+  const {workers}=await f.store.computeOverview();
+  const health=workers[0].health;
+  const report=health.volumes.podtext;
+  assert.equal(report.reported_storage_usd,0.005);
+  assert.equal(report.hourly_records,1);
+  assert.equal(report.complete,false);
+  assert.equal(health.quotes.podtext.volume_tier,'STANDARD');
+  assert.ok(!JSON.stringify(health).includes('private'));
+  assert.equal((await f.store.resourceSettings()).totals.provider_usd,0);
+  assert.equal(starts(s).length,0);
+  const {health:filter}=require('../lib/studio-compute/broker');
+  for(const patch of [{volume:'other'},{tier:'HIGH_PERFORMANCE'},{hourly_records:25},{reported_storage_usd:-1},{to:0}]){
+    const data={...health,volumes:{podtext:{...report,volume:'my-volume',tier:'STANDARD',...patch}}};
+    assert.equal(filter(data,[s.p]).volumes,undefined);
+  }
 });

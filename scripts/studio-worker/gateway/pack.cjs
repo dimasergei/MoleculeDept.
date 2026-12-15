@@ -36,8 +36,12 @@ function manifest(spec) {
   else ensure(!base&&row.engine==='comfy');
   if(row.engine==='comfy'){
     const settings=select(options,['width','height','steps','cfg','denoise','frames','fps','shift','guidance','scale',
-      'lora_strength','duration','multiplier','assets','storage']);
-    const {storage,assets,...numeric}=settings;
+      'lora_strength','duration','multiplier','assets','storage','volume_set']);
+    const {storage,assets,volume_set,...numeric}=settings;
+    if(volume_set!==undefined){
+      ensure(storage==='volume'&&typeof volume_set==='string'&&SHA.test(volume_set));
+      binding.volume_set=volume_set;
+    }
     ensure(['volume','image'].includes(storage)&&Object.values(numeric).every(Number.isFinite));
     ensure(storage!=='image'||stack==='custom'||!Object.keys(assets).length);
     for(const spec of Object.values(assets))select(spec,['sha256','size','source','filename','license','license_reviewed']);

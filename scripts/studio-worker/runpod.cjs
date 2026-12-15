@@ -101,6 +101,33 @@ function runpod(config,{secret,env=process.env,fetchImpl=fetch,now=Date.now,paus
     return result;
   }
   const reconcile=(send,signal)=>require('./settlement.cjs').reconcile(config,profiles,jobs,deps,send,signal);
-  return {probe,run,recover,reconcile};
+  // Volume billing continues between jobs. Keep provider time buckets
+  // separate from per-job estimates. Never attribute the full bill to a job.
+  const history=new Map();
+  async function volumes(offers,signal) {
+    const reports={};
+    for(const [id,q] of Object.entries(offers)){
+      const p=profiles.get(id),b=config.bindings[id];
+      if(!q.volume||!p||!b||b.monitor_storage!==true||q.volume!==b.volume||p.binding_hash!==digest(b))continue;
+      const key=digest([p.account,b.key_sha256,q.volume,q.volume_tier]);
+      const before=history.get(key);
+      if(!before||now()-before.at>=900000){
+        try {
+          const client=api(p,b,deps);
+          const stop=signal?AbortSignal.any([signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000);
+          await require('./runpod-plan.cjs').identity(client,p,stop);
+          const report=await require('./storage/volume.cjs').charges({volume:q.volume,tier:q.volume_tier},client,stop,now());
+          history.set(key,{at:now(),report});
+        } catch {
+          telemetry({profile:id,state:'review_required',code:'VOLUME_BILL_UNAVAILABLE'});
+          history.set(key,{at:now(),report:null});
+        }
+      }
+      const report=history.get(key)?.report;
+      if(report)reports[id]=report;
+    }
+    return reports;
+  }
+  return {probe,run,recover,reconcile,volumes};
 }
 module.exports={runpod};

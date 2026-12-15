@@ -124,6 +124,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,telemetry=(
   async function poll({claim=true}={}) {
     const token=claim?randomBytes(32).toString('base64url'):null;
     const data={...(health?await health():{}),ready:await probe(),quotes};
+    if(engines.runpod?.volumes&&Object.keys(quotes).length)data.volumes=await engines.runpod.volumes(quotes,signal);
     const {job}=await api.request({op:'poll',claim:token,data},signal);
     if (!job) return null;
     const entry=entries.get(job.route.profile);

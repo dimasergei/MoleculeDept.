@@ -268,3 +268,39 @@ if(process.env.STUDIO_S3_TEST==='1')test('pinned SDK signs path-style RunPod req
     assert.ok(!JSON.stringify(r).includes(f.env.STUDIO_RUNPOD_S3_SECRET));
   }
 });
+
+test('gateway accepts the full exact reviewed set and blocks a detached, retiring or changed version',async t=>{
+  const {mounted}=require('../scripts/studio-worker/gateway/volume.cjs');
+  const {packet,unpack}=require('../scripts/studio-worker/job-format.cjs');
+  const {context}=require('../scripts/studio-worker/gateway/server.cjs');
+  const {manifest}=require('../scripts/studio-worker/gateway/pack.cjs');
+  const f=await fixture(t);
+  const root=f.config.model_directory;
+  const set=bundle('Example','v1',[first.files[0]]);
+  const file=set.files[0];
+  const spec={stack:'cpu',mode:'pod',workflow:'sd-v1',license_reviewed:true,
+    profile:{model:'Example',version:'v1',license:'MIT',task:'text-to-image',engine:'comfy',seconds:60},
+    recipe:{storage:'volume',assets:{checkpoint:{sha256:file.sha256,size:file.size,source:file.repository+'@'+file.revision,
+      license:'MIT',license_reviewed:true}},volume_set:set.id}};
+  const {binding}=manifest(spec);
+  const p={engine:'comfy',task:spec.profile.task,model:{id:set.model},version:set.version};
+  const contract={id:require('node:crypto').randomUUID(),profile:p,binding,args:{task:p.task,text:'cat'},
+    route:{operation:p.task,model:p.model.id}};
+  const job=packet(contract);
+  assert.equal(job.volume_set,set.id);
+  assert.equal(context(p,binding,job).id,contract.id);
+  assert.throws(()=>context(p,binding,{...job,volume_set:first.id}));
+  await assert.rejects(unpack(contract,{...job,volume_set:first.id,state:'completed'}),/Unexpected/);
+  await assert.rejects(mounted(p,binding,root));
+  for(const retiring of [false,true])await fs.mkdir(path.dirname(path.join(root,recordKey(set.id,retiring))),{recursive:true});
+  const name=path.join(root,recordKey(set.id));
+  await fs.writeFile(name,recordBytes(set));
+  await mounted(p,binding,root);
+  await assert.rejects(mounted({...p,version:'v2'},binding,root));
+  await assert.rejects(mounted(p,{...binding,assets:{checkpoint:{...binding.assets.checkpoint,source:'wrong/repo@'+file.revision}}},root));
+  await fs.writeFile(name,recordBytes(first));
+  await assert.rejects(mounted(p,binding,root));
+  await fs.writeFile(name,recordBytes(set));
+  await fs.writeFile(path.join(root,recordKey(set.id,true)),recordBytes(set));
+  await assert.rejects(mounted(p,binding,root));
+});

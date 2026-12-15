@@ -5,7 +5,7 @@ const {quote,micros}=require('../../lib/studio-compute/hardware');
 const {validated}=require('../../lib/studio-compute/quote');
 const {hash}=require('../../lib/studio-compute/protocol');
 const {pinned}=require('./containers.cjs');
-const {ID}=require('../../lib/studio-compute/profiles');
+const {ID,SHA}=require('../../lib/studio-compute/profiles');
 const validInt=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
 const fail=code=>{throw failure(code);};
 const reserveSeconds=b=>b.mode==='pod'?120:b.idle_seconds+30;
@@ -19,7 +19,8 @@ function api(p,b,deps) {
       !b.workload?.architectures?.length||!['pod','serverless'].includes(b.mode)||
       !['PREPAID','POSTPAID'].includes(b.billing_mode)||!Number.isFinite(b.storage_usd)||b.storage_usd<=0||
       !Number.isFinite(b.other_usd)||b.other_usd<0||
-      (b.volume!=null&&(!slug(b.volume)||!validInt(b.volume_gb,10,4096)))||
+      (b.volume!=null&&(!slug(b.volume)||!validInt(b.volume_gb,10,4096)||!['STANDARD','HIGH_PERFORMANCE'].includes(b.volume_tier)))||
+      (b.volume_set!=null&&(!b.volume||typeof b.volume_set!=='string'||!SHA.test(b.volume_set)))||
       (b.mode==='serverless'&&(!slug(b.endpoint)||!validInt(b.endpoint_version,0,1e9)||b.authorized.length!==1))||
       (b.mode==='pod'&&(b.endpoint!=null||!validInt(b.startup_seconds,10,p.seconds-reserveSeconds(b)))))fail('INVALID_DEPLOYMENT');
   const field=b.key_env||'RUNPOD_API_KEY';
@@ -57,7 +58,7 @@ async function review(p,b,deps,signal) {
       (b.billing_mode==='PREPAID'&&balance.balanceAmount<p.max_usd))fail('BILLING_CHANGED');
   if(b.volume) {
     const volume=await client.volume(b.volume,signal);
-    if(volume?.id!==b.volume||volume.dataCenter!==b.region||volume.size!==b.volume_gb)fail('VOLUME_CHANGED');
+    if(volume?.id!==b.volume||volume.dataCenter!==b.region||volume.size!==b.volume_gb||volume.type!==b.volume_tier)fail('VOLUME_CHANGED');
   }
   const offers=[];
   for (const count of new Set(b.authorized.map(r=>r.count))) {
@@ -78,7 +79,7 @@ async function review(p,b,deps,signal) {
     maxSeconds:p.seconds,diskMicros:micros(b.storage_usd),extraMicros:micros(b.other_usd)});
   if(!choice)fail('NO_CAPACITY');
   const result=validated(p,{mode:b.mode,gpu:choice.id,count:choice.count,region:b.region,volume:b.volume,
-    volume_gb:b.volume_gb||0,endpoint:b.endpoint,memory_mib:choice.memoryMiB,minimum_mib:choice.requiredMiB,
+    volume_gb:b.volume_gb||0,volume_tier:b.volume_tier,volume_set:b.volume_set,endpoint:b.endpoint,memory_mib:choice.memoryMiB,minimum_mib:choice.requiredMiB,
     hourly_micros:choice.hourlyMicros,expected_seconds:choice.expectedSeconds,estimate_micros:choice.estimatedMicros,
     maximum_micros:choice.maximumMicros,storage_micros:choice.storageMicros,other_micros:choice.otherMicros,idle_seconds:b.idle_seconds});
   if(!result)fail('INVALID_QUOTE');

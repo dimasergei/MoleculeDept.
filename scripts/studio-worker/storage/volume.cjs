@@ -7,14 +7,12 @@ const {createHmac,createHash}=require('node:crypto');
 const {slug,provider}=require('../../../lib/studio-compute/runpod-api');
 const {hash}=require('../../../lib/studio-compute/protocol');
 const {SHA,digest}=require('../../../lib/studio-compute/profiles');
-const {bundle,publishedFile}=require('../../../lib/studio-compute/weights');
+const {bundle,publishedFile,recordKey,recordBytes}=require('../../../lib/studio-compute/weights');
 const {readSet}=require('../library.cjs');
 const {identity,verifyPath}=require('../weights-file.cjs');
 const {acquire}=require('../library-lock.cjs');
 const {signed,fail,listing,transfer,regions}=require('./s3.cjs');
 
-const recordKey=(id,pending=false)=>'studio/'+(pending?'retiring/':'versions/')+id+'.json';
-const recordBytes=set=>Buffer.from(JSON.stringify({schema:1,...bundle(set.model,set.version,set.files)}));
 const sizeOf=files=>files.reduce((n,item)=>n+item.size,0);
 const used=entries=>sizeOf([...entries.values()]);
 const stamp=entries=>digest([...entries.entries()].filter(([k])=>!k.endsWith('/')).sort(([a],[b])=>a.localeCompare(b,'en')));

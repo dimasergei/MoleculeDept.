@@ -81,6 +81,7 @@ function runtime(manifest) {
     profile:p,binding:b,
     engine:{
       async probe(profile,binding,signal) {
+        await require('./volume.cjs').mounted(profile,binding);
         if(!program)return engine.probe(profile,binding,signal);
         if(child||binding.origin!=='http://127.0.0.1:8189')throw Error('Invalid runtime.');
         child=spawn(program,args,{cwd:'/tmp',env:environment(),stdio:'ignore',detached:true});

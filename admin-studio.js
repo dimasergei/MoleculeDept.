@@ -2102,7 +2102,8 @@
           const q=route.quote;
           review.append(node('p',null,[q.mode,q.count+' × '+q.gpu,q.region,'$'+q.hourly_micros/1000000+'/hour'].join(' · ')),
             node('p',null,'Storage allowance $'+q.storage_micros/1000000+' · Other fees $'+q.other_micros/1000000+' · Idle timeout '+q.idle_seconds+' s'));
-          if(q.volume)review.append(node('p',null,'Mount volume '+q.volume+' ('+q.volume_gb+' GB). The volume remains billable after this job.'));
+          if(q.volume)review.append(node('p',null,'Mount volume '+q.volume+' ('+q.volume_gb+' GB, '+String(q.volume_tier||'').toLowerCase().replace('_',' ')+'). The volume remains billable after this job.'));
+          if(q.volume_set)review.append(node('pre','st-setup-code','Model version SHA-256 '+q.volume_set));
           if(q.endpoint)review.append(node('p',null,'Use endpoint '+q.endpoint+'.'));
           if(q.mode==='pod')review.append(node('p',null,'Create one temporary pod and delete it with its temporary disk after this job.'));
         }

@@ -16,7 +16,7 @@ const {unpack}=require('../job-format.cjs');
 const {manifest}=require('./pack.cjs');
 const run=promisify(execFile);
 
-async function smoke(image,model,spec) {
+async function smoke(image,model,spec,receipt) {
   assert.match(image,/^sha256:[a-f0-9]{64}$/);
   assert.equal(spec.stack,'cpu');
   assert.equal(spec.mode,'pod');
@@ -28,7 +28,14 @@ async function smoke(image,model,spec) {
   assert.ok(!source.includes(',')&&!source.includes('"'));
   await verifyPath(source,checkpoint,AbortSignal.timeout(120000));
   await inspect(image);
-  const packet={schema:1,id:randomUUID(),workflow:spec.workflow,task:profile.task,model:profile.model,
+  const mounts=[];
+  if(binding.volume_set){
+    const file=await fs.realpath(receipt);
+    assert.ok(!file.includes(',')&&!file.includes('"')&&(await fs.stat(file)).size<=65536);
+    const key=require('../../../lib/studio-compute/weights').recordKey(binding.volume_set);
+    mounts.push('--mount=type=bind,source='+file+',target=/runpod-volume/'+key+',readonly');
+  }
+  const packet={schema:1,...(binding.volume_set?{volume_set:binding.volume_set}:{}),id:randomUUID(),workflow:spec.workflow,task:profile.task,model:profile.model,
     version:profile.version,text:'A blue porcelain tea cup in a clean modern kitchen, product photograph.',seed:57};
   const env={STUDIO_JOB_ID:packet.id,STUDIO_EPHEMERAL_TOKEN:randomBytes(32).toString('base64url'),
     STUDIO_JOB_EXPIRES:new Date(Date.now()+420000).toISOString(),STUDIO_IDLE_SECONDS:'15',STUDIO_STARTUP_SECONDS:'180',
@@ -52,7 +59,7 @@ async function smoke(image,model,spec) {
     await docker('run','--pull=never','-d','--name',name,'--network=none','--read-only','--user='+uid+':65534',
       '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs=/tmp:rw,nosuid,nodev,size=512m,mode=1777',
       '--memory=7g','--memory-swap=7g','--cpus=2','--pids-limit=128','--mount=type=bind,source='+source+',target='+target+',readonly',
-      ...Object.keys(env).map(key=>'--env='+key),image);
+      ...mounts,...Object.keys(env).map(key=>'--env='+key),image);
     let submitted=false;
     while(Date.now()-start<390000) {
       assert.equal(await docker('inspect','--format={{.State.Status}}',name),'running');
@@ -81,8 +88,8 @@ async function smoke(image,model,spec) {
   }
 }
 if(require.main===module) {
-  const [image,model,file]=process.argv.slice(2);
-  fs.readFile(file,'utf8').then(json=>smoke(image,model,JSON.parse(json))).then(console.log).catch(()=>{
+  const [image,model,file,receipt]=process.argv.slice(2);
+  fs.readFile(file,'utf8').then(json=>smoke(image,model,JSON.parse(json),receipt)).then(console.log).catch(()=>{
     console.error('CPU smoke failed. Verify image, license, model file and Docker resource limits.');
     process.exitCode=1;
   });

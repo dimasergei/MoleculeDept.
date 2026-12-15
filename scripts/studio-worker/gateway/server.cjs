@@ -13,7 +13,8 @@ const ceiling=30*1024*1024;
 function verify(value) {if(!value)throw Error('Job rejected.');}
 function contract(profile,binding) {
   verify(ID.test(binding.workflow||''));
-  return {schema:1,model:profile.model.id,task:profile.task,version:profile.version,workflow:binding.workflow};
+  if(binding.volume_set!=null)verify(SHA.test(binding.volume_set));
+  return {schema:1,...(binding.volume_set?{volume_set:binding.volume_set}:{}),model:profile.model.id,task:profile.task,version:profile.version,workflow:binding.workflow};
 }
 function context(p,b,job) {
   const shape=contract(p,b);

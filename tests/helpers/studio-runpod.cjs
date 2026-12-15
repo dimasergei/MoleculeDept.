@@ -16,7 +16,7 @@ async function simulation(t,mode='pod',opt={}) {
   const key=randomBytes(24).toString('base64url');
   let time=Date.now();
   const clock={now:()=>time,advance:n=>{time+=n;}};
-  const binding={mode,region:'US-CA-2',volume:'my-volume',volume_gb:50,workflow:'text',license_reviewed:true,
+  const binding={mode,region:'US-CA-2',volume:'my-volume',volume_gb:50,volume_tier:'STANDARD',...(opt.monitor?{monitor_storage:true}:{}),workflow:'text',license_reviewed:true,
     disk_gb:20,storage_usd:0.01,other_usd:0.001,key_sha256:hash(key),billing_mode:'PREPAID',
     image:'studio/gateway@sha256:'+'3'.repeat(64),idle_seconds:10,startup_seconds:90,
     workload:{architectures:['Ampere'],minimumMiB:22528,weightBytes:21200000000},
@@ -64,7 +64,7 @@ async function simulation(t,mode='pod',opt={}) {
     switch(path){
       case 'account':return json({id:opt.actor||'owner'});
       case 'billing/balance':return json({billingMode:opt.billingMode||'PREPAID',balanceAmount:opt.balance??20});
-      case 'network-volumes/my-volume':return json({id:'my-volume',dataCenter:opt.region||binding.region,size:50});
+      case 'network-volumes/my-volume':return json({id:'my-volume',dataCenter:opt.region||binding.region,size:50,type:opt.tier||'STANDARD'});
       case 'catalog/gpus':
         assert.equal(parsed.searchParams.get('product'),mode.toUpperCase());
         assert.equal(parsed.searchParams.get('count'),'1');

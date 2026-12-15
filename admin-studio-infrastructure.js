@@ -179,6 +179,20 @@
       const hardware=section('hardware','GPU resources and storage');
       for(const w of workers)hardware.append(row(w.id,line('Model storage '+size(w.health.storage_bytes),'Free disk '+size(w.health.available_bytes),
         w.health.vram_mb?w.health.vram_mb+' MiB VRAM':null)));
+      const mounted=new Set();
+      for(const p of profiles.filter(p=>p.quote)) {
+        const q=p.quote;
+        hardware.append(row(p.model.id,line(q.count+' × '+q.gpu,q.region,usd(q.hourly_micros/1e6)+'/hour',
+          'Expected '+q.expected_seconds+' s',clean(p.state))));
+        if(!q.volume||mounted.has(p.account+'/'+q.volume))continue;
+        mounted.add(p.account+'/'+q.volume);
+        const bill=workers.find(w=>w.id===p.worker)?.health?.volumes?.[p.id];
+        const storage=row(q.volume,line(p.account,q.volume_gb+' GB',clean(q.volume_tier),q.region));
+        storage.append(text(bill?.reported_storage_usd!=null?
+          line('Provider storage '+usd(bill.reported_storage_usd),bill.hourly_records+' of 24 hours ending '+when(bill.to),
+            bill.complete?null:'Partial report','Separate from job charges'):'Storage bill unavailable'));
+        hardware.append(storage);
+      }
       hardware.append(text('Persistent volumes can incur charges while compute is off.'),button('Check RunPod estimates','st-text-button',ctx.gpu));
       const usage=section('usage','Usage and costs');
       const totals=billing.totals;
