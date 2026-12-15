@@ -24,6 +24,7 @@ function contract(p,b) {
       (b.volume!=null&&(!slug(b.volume)||!validInt(b.volume_gb,10,4096)||!['STANDARD','HIGH_PERFORMANCE'].includes(b.volume_tier)))||
       (b.manifest_sha256!=null&&(typeof b.manifest_sha256!=='string'||!SHA.test(b.manifest_sha256)))||
       (b.volume_set!=null&&(!b.volume||typeof b.volume_set!=='string'||!SHA.test(b.volume_set)))||
+      (b.monitor_endpoint!=null&&(typeof b.monitor_endpoint!=='boolean'||b.mode!=='serverless'))||
       (b.mode==='serverless'&&(!slug(b.endpoint)||!validInt(b.endpoint_version,0,1e9)||b.authorized.length!==1))||
       (b.mode==='pod'&&(b.endpoint!=null||!validInt(b.startup_seconds,10,p.seconds-reserveSeconds(b)))))fail('INVALID_DEPLOYMENT');
   if(p.model.id===require('../../lib/studio-compute/tables').model){

@@ -11,6 +11,11 @@ const out=path.resolve(process.env.PURE_UI_OUTPUT||'build/studio-compute',engine
 async function review(browser,width) {
   const host=await serve(),errors=[];
   const config=infrastructureFixture(host.api);
+  Object.assign(config.profiles[1],{worker:'studio',quote:{mode:'serverless',endpoint:'tested-endpoint',region:'us-test',
+    gpu:'Example GPU',count:1,hourly_micros:500000,expected_seconds:60}});
+  config.workers[0].health.endpoints={video:{to:'2026-12-15T05:00:00Z',hourly_records:2,
+    total_usd:0.28,gpu_usd:0.24,cpu_usd:0.02,disk_usd:0.02,billed_ms:244000}};
+  config.jobs[0].metrics={utilization_percent:41,gpu_ms:25000,input_bytes:1024};
   const context=await browser.newContext({viewport:{width,height:width<600?700:900},isMobile:width<600,
     hasTouch:width<600,ignoreHTTPSErrors:process.env.PURE_UI_HTTP2==='1',serviceWorkers:'block',colorScheme:width===320?'light':'dark'});
   const page=await context.newPage();
@@ -33,6 +38,14 @@ async function review(browser,width) {
       await page.screenshot({path:path.join(out,width+'-'+name+'.png')});
     };
     await check('run');
+    await dialog.locator('summary').filter({hasText:'GPU resources and storage'}).click();
+    await dialog.getByText('Provider total $0.28',{exact:false}).waitFor();
+    await dialog.getByText('244.0 billed worker seconds',{exact:false}).waitFor();
+    await dialog.getByText('Partial report',{exact:false}).scrollIntoViewIfNeeded();
+    await check('endpoint');
+    await dialog.locator('summary').filter({hasText:'Jobs ·'}).click();
+    await dialog.getByText('41% sampled GPU utilization',{exact:false}).scrollIntoViewIfNeeded();
+    await check('usage');
     await dialog.locator('summary').filter({hasText:'Spending and resource limits'}).click();
     const jobs=dialog.locator('input[name="concurrency"]');
     await jobs.fill('2');

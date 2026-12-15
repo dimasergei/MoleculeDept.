@@ -71,7 +71,7 @@ function link(input,policy,files) {
   const {gateway:spec,set}=plan;
   const {profile:base,binding:runtime,cpu}=manifest(spec);
   fields(policy,['id','account','image','manifest','key_sha256','key_env','billing_mode','region','volume','volume_gb','volume_tier',
-    'monitor_storage','media_image','disk_gb','idle_seconds','startup_seconds','storage_usd','other_usd','max_usd','estimate_usd',
+    'monitor_storage','monitor_endpoint','media_image','disk_gb','idle_seconds','startup_seconds','storage_usd','other_usd','max_usd','estimate_usd',
     'endpoint','endpoint_version','authorized','workload','license_reviewed_for_cloud']);
   const {id,account,image,manifest:expected,max_usd,estimate_usd,license_reviewed_for_cloud,...options}=policy;
   check(!cpu&&ID.test(id)&&typeof id==='string'&&expected===plan.manifest&&license_reviewed_for_cloud===true);

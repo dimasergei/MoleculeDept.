@@ -156,7 +156,15 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
     const token=claim?randomBytes(32).toString('base64url'):null;
     const {owner,active,profiles}=await synchronize();
     const data={...(health?await health(profiles):{}),ready:await probe(),quotes,...(owner?{library:owner,library_profiles:active}:{})};
-    if(engines.runpod?.volumes&&Object.keys(quotes).length)data.volumes=await engines.runpod.volumes(quotes,signal);
+    if(Object.keys(quotes).length){
+      for(const field of ['volumes','endpoints'])if(engines.runpod?.[field]){
+        const reports=await engines.runpod[field](quotes,signal);
+        if(!Object.keys(reports).length)continue;
+        // Preserve the core heartbeat even with many monitored profiles.
+        if(Buffer.byteLength(JSON.stringify({...data,[field]:reports}))<=52000)data[field]=reports;
+        else telemetry({state:'report_too_large'});
+      }
+    }
     const {job}=await api.request({op:'poll',claim:token,data},signal);
     if (!job) return null;
     const entry=entries.get(job.route.profile);

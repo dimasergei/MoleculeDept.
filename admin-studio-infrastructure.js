@@ -198,8 +198,12 @@
         card.append(text(line(j.progress?.stage&&clean(j.progress.stage),Number.isInteger(j.progress?.percent)?j.progress.percent+'%':null,
           m.runtime_ms!=null?(m.runtime_ms/1000).toFixed(1)+' s':null,j.code&&clean(j.code),
           j.cost_usd!=null?usd(j.cost_usd)+' '+clean(j.basis):'Ceiling '+usd(j.route.max_usd))));
-        if(j.remote?.gpu||m.gpu_ms||m.uploaded_bytes||m.download_bytes) card.append(text(line(j.remote?.gpu,m.gpu_ms?m.gpu_ms+' GPU ms':null,
-          m.frames?m.frames+' frames':null,m.sample_rate?m.sample_rate+' Hz':null,m.uploaded_bytes?size(m.uploaded_bytes)+' uploaded':null,m.download_bytes?size(m.download_bytes)+' downloaded':null)));
+        const usage=line(j.remote?.gpu,m.gpu_ms!=null?(m.gpu_ms/1000).toFixed(2)+' s on GPU':null,
+          Number.isFinite(m.utilization_percent)?m.utilization_percent+'% sampled GPU utilization':null,
+          m.input_tokens!=null?m.input_tokens+' input tokens':null,m.output_tokens!=null?m.output_tokens+' output tokens':null,
+          m.frames?m.frames+' frames':null,m.sample_rate?m.sample_rate+' Hz':null,m.input_bytes?size(m.input_bytes)+' input':null,
+          m.uploaded_bytes?size(m.uploaded_bytes)+' uploaded':null,m.download_bytes?size(m.download_bytes)+' downloaded':null);
+        if(usage)card.append(text(usage));
         if(j.bill) card.append(text(line('Provider GPU '+usd(j.bill.gpu_usd),'Disk '+usd(j.bill.disk_usd),
           (j.bill.billed_ms/1000).toFixed(1)+' billed seconds',j.bill.total_usd>j.route.max_usd?'Over limit. Paid GPUs paused.':null)));
         if(j.state==='uncertain')card.append(text('Verify this job with the operator before retrying. Job '+j.id));
@@ -217,11 +221,18 @@
       const hardware=section('hardware','GPU resources and storage');
       for(const w of workers)hardware.append(row(w.id,line('Model storage '+size(w.health.storage_bytes),'Free disk '+size(w.health.available_bytes),
         w.health.vram_mb?w.health.vram_mb+' MiB VRAM':null)));
-      const mounted=new Set();
+      const mounted=new Set(),endpoints=new Map();
       for(const p of profiles.filter(p=>p.quote)) {
         const q=p.quote;
         hardware.append(row(p.model.id,line(q.count+' × '+q.gpu,q.region,usd(q.hourly_micros/1e6)+'/hour',
           'Expected '+q.expected_seconds+' s',clean(p.state))));
+        if(q.mode==='serverless'&&q.endpoint){
+          const key=p.account+'/'+q.endpoint;
+          const bill=workers.find(w=>w.id===p.worker)?.health?.endpoints?.[p.id];
+          const previous=endpoints.get(key)?.bill;
+          if(!previous||bill&&Date.parse(bill.to)>Date.parse(previous.to))
+            endpoints.set(key,{id:q.endpoint,account:p.account,bill});
+        }
         if(!q.volume||mounted.has(p.account+'/'+q.volume))continue;
         mounted.add(p.account+'/'+q.volume);
         const bill=workers.find(w=>w.id===p.worker)?.health?.volumes?.[p.id];
@@ -231,6 +242,16 @@
             bill.complete?null:'Partial report','Separate from job charges'):'Storage bill unavailable'));
         hardware.append(storage);
       }
+      for(const {id,account,bill} of endpoints.values()){
+        const item=row('Serverless endpoint '+id,line(account,bill?.total_usd!=null?'Provider total '+usd(bill.total_usd):'Endpoint bill unavailable'));
+        if(bill?.total_usd!=null){
+          item.append(text(line('GPU '+usd(bill.gpu_usd),'CPU '+usd(bill.cpu_usd),'Disk '+usd(bill.disk_usd),
+            (bill.billed_ms/1000).toFixed(1)+' billed worker seconds')),
+            text(line(bill.hourly_records+' of 24 hours ending '+when(bill.to),bill.complete?null:'Partial report')));
+        }
+        hardware.append(item);
+      }
+      if(endpoints.size)hardware.append(text('Endpoint totals can include other jobs and idle workers. Studio keeps each job’s estimate until it has a bill for that job.'));
       hardware.append(text('Persistent volumes can incur charges while compute is off.'),button('Check RunPod estimates','st-text-button',ctx.gpu));
       const usage=section('usage','Usage and costs');
       const totals=billing.totals;
