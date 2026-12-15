@@ -33,16 +33,18 @@ def verify(path, expected):
             raise ValueError("Checksum mismatch for " + path.name)
 
 
-def prepare(cache, fetch, manifest=ROOT / "pins.json"):
+def prepare(cache, fetch, manifest=ROOT / "pins.json", source=checked):
     cache.mkdir(mode=0o700, exist_ok=True, parents=True)
     opener = urllib.request.build_opener(Redirect())
     for name, url, digest in json.loads(manifest.read_text()):
+        if not name or Path(name).name != name or name in (".", ".."):
+            raise ValueError("Invalid cache filename")
         dest = cache / name
         if not dest.exists() and fetch:
             # Fail closed on interrupted downloads. Never execute a wheel on the host.
             with tempfile.TemporaryDirectory(dir=cache) as directory:
                 tmp = Path(directory) / name
-                with opener.open(checked(url), timeout=60) as response, tmp.open("xb") as out:
+                with opener.open(source(url), timeout=90) as response, tmp.open("xb") as out:
                     while block := response.read(1 << 20):
                         if out.tell() + len(block) > 100 << 20:
                             raise ValueError("Download limit exceeded")

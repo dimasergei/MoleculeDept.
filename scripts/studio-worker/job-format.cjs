@@ -43,6 +43,7 @@ async function unpack(ctx,reply) {
   }
   require('../../lib/studio-compute/tables').result({...ctx.route,model:profile.model.id,operation:profile.task,
     workflow:ctx.binding.workflow,version:profile.version},result.artifact?.data,result.artifact?.mime);
+  require('../../lib/studio-compute/visual').result(ctx.route,result.artifact?.data,result.artifact?.mime,ctx.args?.text);
   if(profile.task==='lora-training'&&result.artifact)require('../../lib/studio-compute/lora').inspect(result.artifact.data,{base:profile.model.sha256});
   if(!result.artifact&&(!['text','data'].includes(type)||!result.text))throw Error('Missing output.');
   return result;

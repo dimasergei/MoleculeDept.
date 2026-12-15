@@ -107,7 +107,10 @@
         const p=rows.find(item=>'profile/'+item.id===select.value);
         const management=p&&['model-install','model-remove','capability-test'].includes(p.task);
         title.hidden=!!management;input.disabled=!!management;
-        const hint=p?.workflow==='predict-v1'?'Attach the fitted JSON model. Enter rows in feature order, for example {"rows":[[1,4],[2,5]]}.':
+        const hint=p?.workflow==='english-ocr-v1'?'Attach a PNG, JPEG or WebP up to 12 MiB. Review the extracted English text against the original.':
+          p?.workflow==='pdf-extract-v1'?'Attach a PDF up to 12 MiB and 24 pages. Work extracts embedded text and uses English OCR on scanned pages.':
+          p?.workflow==='classify-v1'?'Attach an image and ask to classify it, or provide 2 to 24 candidate labels as {"labels":["a bicycle","a boat"]}. CLIP ranks the labels by similarity.':
+          p?.workflow==='predict-v1'?'Attach the fitted JSON model. Enter rows in feature order, for example {"rows":[[1,4],[2,5]]}.':
           p?.model.id==='studio-tabular'?(p.task==='training'?'Attach at least 10 numeric CSV rows with a header. The last column is the target. '+(p.workflow==='logistic-v1'?'Use zero and one with at least five rows per class.':'The worker fits a ridge regression.'):'Attach a numeric CSV with a header or a JSON table with columns and rows.'):
           p?.task==='lora-to-image'?'Attach the trained adapter from Files and enter an image prompt. The matching local worker deletes its temporary copy after rendering.':
           p?.workflow==='train-sd-v1'?'Attach a licensed PNG or JPEG. Enter a caption describing the example. Work saves the trained adapter as a private Safetensors file.':
