@@ -9,7 +9,7 @@ const {ID,SHA}=require('../../lib/studio-compute/profiles');
 const validInt=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
 const fail=code=>{throw failure(code);};
 const reserveSeconds=b=>b.mode==='pod'?120:b.idle_seconds+30;
-function api(p,b,deps) {
+function contract(p,b) {
   if (p.engine!=='runpod'||!p.max_usd||p.location!=='cloud'||!p.model.license||b.license_reviewed!==true||
       (p.task==='lora-training'&&(b.mode!=='pod'||b.workflow!=='train-sd-v1'||!p.model.sha256))||
       !slug(p.account)||!slug(b.region)||!pinned.test(b.image)||!ID.test(b.workflow||'')||
@@ -21,6 +21,7 @@ function api(p,b,deps) {
       !['PREPAID','POSTPAID'].includes(b.billing_mode)||!Number.isFinite(b.storage_usd)||b.storage_usd<=0||
       !Number.isFinite(b.other_usd)||b.other_usd<0||
       (b.volume!=null&&(!slug(b.volume)||!validInt(b.volume_gb,10,4096)||!['STANDARD','HIGH_PERFORMANCE'].includes(b.volume_tier)))||
+      (b.manifest_sha256!=null&&(typeof b.manifest_sha256!=='string'||!SHA.test(b.manifest_sha256)))||
       (b.volume_set!=null&&(!b.volume||typeof b.volume_set!=='string'||!SHA.test(b.volume_set)))||
       (b.mode==='serverless'&&(!slug(b.endpoint)||!validInt(b.endpoint_version,0,1e9)||b.authorized.length!==1))||
       (b.mode==='pod'&&(b.endpoint!=null||!validInt(b.startup_seconds,10,p.seconds-reserveSeconds(b)))))fail('INVALID_DEPLOYMENT');
@@ -32,6 +33,11 @@ function api(p,b,deps) {
   try{require('../../lib/studio-compute/gguf').remote(p,b);}catch{fail('INVALID_DEPLOYMENT');}
   const field=b.key_env||'RUNPOD_API_KEY';
   if(!/^(RUNPOD_API_KEY|STUDIO_RUNPOD_[A-Z0-9_]{1,40})$/.test(field))fail('RUNPOD_CREDENTIALS');
+  if(!SHA.test(b.key_sha256||''))fail('RUNPOD_CREDENTIALS');
+  return field;
+}
+function api(p,b,deps) {
+  const field=contract(p,b);
   const key=deps.env[field];
   // Bind the exact scoped key, not just the owner ID shared by some team accounts.
   if(!key||hash(key)!==b.key_sha256)fail('RUNPOD_CREDENTIALS');
@@ -92,4 +98,4 @@ async function review(p,b,deps,signal) {
   if(!result)fail('INVALID_QUOTE');
   return result;
 }
-module.exports={api,review,identity,reserveSeconds};
+module.exports={contract,api,review,identity,reserveSeconds};

@@ -101,7 +101,8 @@ async function podJob(ctx,client,record,input,token,save,deps,signal) {
     dataCenterIds:[q.region],disk:b.disk_gb,startSsh:false,startJupyter:false,globalNetworking:false,
     ports:['8188/http'],mounts:{network:q.volume?[{volumeId:q.volume,path:'/runpod-volume'}]:[]},
     stopAt:record.stopAt,restarts:{policy:'NEVER',terminateOnExit:true},
-    env:{STUDIO_EPHEMERAL_TOKEN:token,STUDIO_INPUT_SHA256:digest(input),STUDIO_JOB_ID:ctx.id,STUDIO_JOB_EXPIRES:record.stopAt,
+    env:{...(b.manifest_sha256?{STUDIO_MANIFEST_SHA256:b.manifest_sha256}:{}),
+      STUDIO_EPHEMERAL_TOKEN:token,STUDIO_INPUT_SHA256:digest(input),STUDIO_JOB_ID:ctx.id,STUDIO_JOB_EXPIRES:record.stopAt,
       STUDIO_STARTUP_SECONDS:String(b.startup_seconds),STUDIO_IDLE_SECONDS:String(b.idle_seconds),STUDIO_JOB_WORKFLOW:b.workflow}};
   const created=await client.createPod(body,signal);
   if(!slug(created?.id)||created.name!==record.name)uncertain();
@@ -125,7 +126,7 @@ async function podJob(ctx,client,record,input,token,save,deps,signal) {
           if(deps.now()-record.created>b.startup_seconds*1000)throw failure('START_TIMEOUT');
         }
         if(ready) {
-          if(ready.id!==ctx.id||ready.workflow!==b.workflow||ready.state!=='ready')throw failure('DEPLOYMENT_CHANGED');
+          if(ready.id!==ctx.id||ready.workflow!==b.workflow||ready.manifest_sha256!==b.manifest_sha256||ready.state!=='ready')throw failure('DEPLOYMENT_CHANGED');
           const accepted=await send('run',input);
           if(accepted?.id!==ctx.id||accepted.state!=='running')throw failure('JOB_REJECTED');
           submitted=true;

@@ -81,7 +81,7 @@ function runtime(manifest) {
   else if(p.engine==='container')engine=singleProcess((job,signal)=>local('/opt/studio/job',[],job,signal));
   else throw Error('Unsupported runtime.');
   return {
-    profile:p,binding:b,
+    profile:p,binding:b,manifestHash:digest(manifest),
     engine:{
       async probe(profile,binding,signal) {
         const set=await require('./volume.cjs').mounted(profile,binding);
@@ -150,7 +150,7 @@ async function main() {
     for (const name of ['SIGTERM','SIGINT'])process.once(name,()=>abort.abort());
     const signal=AbortSignal.any([abort.signal,AbortSignal.timeout(service.profile.seconds*1000)]);
     try {
-      const ctx=context(service.profile,service.binding,library?packet.job:await receive(process.stdin));
+      const ctx=context(service.profile,service.binding,library?packet.job:await receive(process.stdin),service.manifestHash);
       if(!await service.engine.probe(service.profile,service.binding,signal))throw Error('Model unavailable.');
       const result=await execute(service.engine,ctx,signal,async()=>{});
       process.stdout.write(JSON.stringify(result));

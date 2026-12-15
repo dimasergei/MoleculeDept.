@@ -1,0 +1,123 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {tmpdir}=require('node:os');
+const {randomUUID}=require('node:crypto');
+const {configure}=require('../scripts/studio-worker.cjs');
+const {simulation}=require('./helpers/studio-runpod.cjs');
+const {profile,digest}=require('../lib/studio-compute/profiles');
+const {recordBytes}=require('../lib/studio-compute/weights');
+const {prepare,link,main}=require('../scripts/studio-worker/gateway/deployment.cjs');
+const {manifest}=require('../scripts/studio-worker/gateway/pack.cjs');
+const {context,execute}=require('../scripts/studio-worker/gateway/server.cjs');
+const {packet,unpack}=require('../scripts/studio-worker/job-format.cjs');
+const example=require('../scripts/studio-worker/gateway/example.gguf.json');
+const sd=require('../scripts/studio-worker/gateway/example.cpu.json');
+const dependencies=require('../scripts/studio-worker/gateway/example.sd-files.json');
+function reviewed(input=example){
+  const spec=structuredClone(input);
+  spec.license_reviewed=true;
+  spec.stack='cu128';
+  for(const file of spec.recipe.files||Object.values(spec.recipe.assets))file.license_reviewed=true;
+  return spec;
+}
+function policy(spec,files) {
+  const {manifest,set}=prepare(spec,files);
+  return {id:'compute',account:'owner',image:'studio/gateway@sha256:'+'a'.repeat(64),manifest,key_sha256:'b'.repeat(64),
+    license_reviewed_for_cloud:true,region:'US-CA-2',billing_mode:'PREPAID',disk_gb:20,volume:'my-volume',
+    volume_gb:50,volume_tier:'STANDARD',idle_seconds:10,startup_seconds:90,
+    max_usd:0.25,estimate_usd:0.08,storage_usd:0.01,other_usd:0.001,
+    workload:{architectures:['Ampere'],minimumMiB:8000,weightBytes:set.bytes,
+      ...(spec.profile.context_length?{context:spec.profile.context_length}:{width:384,height:256,frames:1})},
+    authorized:[{id:'NVIDIA A40',count:1,seconds:100,architecture:'Ampere',maxHourly:1.2}]};
+}
+test('the cache, Pod, model version and serverless queue pin the same dependencies and runtime',()=>{
+  const files=dependencies.map(f=>({...f,license_reviewed:true}));
+  for(const [spec,rows] of [[reviewed(),undefined],[reviewed(sd),files]]){
+    const plan=prepare(spec,rows);
+    assert.equal(plan.gateway.recipe.volume_set||manifest(spec).binding.volume_set,plan.set.id);
+    assert.equal(digest(manifest(plan.gateway)),plan.manifest);
+    assert.equal(plan.set.id,prepare(plan.gateway,rows).set.id);
+    const config=configure({worker:'cache',server:'https://studio.example',...plan.cache});
+    for(const p of config.profiles)assert.deepEqual(profile(p).weights,plan.set);
+    for(const mode of ['pod','serverless']){
+      const model={...spec,mode};
+      const limits=policy(model,rows);
+      if(mode==='serverless')Object.assign(limits,{endpoint:'myendpoint',endpoint_version:2});
+      const linked=link(model,limits,rows);
+      const bound=configure({worker:'remote',server:config.server,...linked});
+      const p=profile(bound.profiles[0]);
+      assert.equal(p.engine,'runpod');
+      assert.equal(p.workflow,model.workflow);
+      assert.equal(p.model.sha256,plan.set.files[0].sha256);
+      assert.equal(p.binding_hash,digest(linked.bindings.compute));
+      assert.equal(linked.bindings.compute.manifest_sha256,plan.manifest);
+      assert.equal(linked.bindings.compute.volume_set,plan.set.id);
+      for(const privateValue of [limits.key_sha256,limits.image,limits.volume])
+        assert.ok(!JSON.stringify(bound.profiles).includes(privateValue));
+    }
+  }
+});
+test('the offline operator refuses incomplete asset lists, drift, non-CUDA production and invalid pricing',()=>{
+  const spec=reviewed(),limits=policy(spec);
+  assert.throws(()=>prepare(example));
+  assert.throws(()=>prepare(reviewed(sd)));
+  assert.throws(()=>prepare(reviewed(sd),dependencies));
+  assert.throws(()=>prepare(reviewed(sd),[{...dependencies[0],license_reviewed:true,revision:'c'.repeat(40)}]));
+  const cpu={...spec,stack:'cpu'};
+  assert.throws(()=>link(cpu,policy(cpu)));
+  for(const change of [{license_reviewed_for_cloud:false},{volume:null},{volume_gb:0},{max_usd:0.001},{disk_gb:1},
+    {key:'secret'},{image:'studio:tag'},{key_sha256:'pwd'},{manifest:'a'.repeat(64)},{authorized:[]},
+    {workload:{...limits.workload,weightBytes:1}},{workload:{...limits.workload,context:1}},
+    {authorized:[{...limits.authorized[0],maxHourly:0}]},{authorized:[...limits.authorized,...limits.authorized]}])
+    assert.throws(()=>link(spec,{...limits,...change}),JSON.stringify(change));
+  assert.throws(()=>link({...spec,recipe:{...spec.recipe,template:'llama3'}},limits));
+});
+test('a linked gateway challenge binds each queued request and response without forwarding the pin to the model',async()=>{
+  const spec=reviewed(),limits=policy(spec);
+  const {profiles,bindings}=link(spec,limits);
+  const binding=bindings.compute;
+  const p=profile({...profiles[0],worker:'gpu',binding_hash:digest(binding)});
+  const job={id:randomUUID(),profile:p,binding,args:{task:p.task,text:'Hello.'},route:{operation:p.task,model:p.model.id}};
+  const request=packet(job);
+  const runtime=manifest(spec),model=profile({...runtime.profile,binding_hash:digest(runtime.binding)});
+  assert.equal(request.manifest_sha256,digest(runtime));
+  for(const pin of [undefined,'2'.repeat(64)])assert.throws(()=>context(model,runtime.binding,request,pin));
+  const ctx=context(model,runtime.binding,request,digest(runtime));
+  const reply=await execute({run:async u=>{
+    assert.ok(!JSON.stringify(packet(u)).includes(limits.manifest));
+    return {state:'completed',text:'Confirmed'};
+  }},ctx,AbortSignal.timeout(5000),async()=>{});
+  assert.equal((await unpack(job,reply)).text,'Confirmed');
+  for(const pin of [undefined,'0'.repeat(64)])await assert.rejects(unpack(job,{...reply,manifest_sha256:pin}));
+});
+test('a changed Pod configuration stops the run before input submission and still performs cleanup',async t=>{
+  const pin='4'.repeat(64);
+  const s=await simulation(t,'pod',{deployment:{binding:{manifest_sha256:pin}},handle:(call,{pod})=>{
+    if(call.url.endsWith('/ready')){
+      assert.equal(pod.env.STUDIO_MANIFEST_SHA256,pin);
+      return Response.json({state:'ready',workflow:'text',id:pod.env.STUDIO_JOB_ID,manifest_sha256:'5'.repeat(64)});
+    }
+  }});
+  assert.equal((await s.engine.run(await s.context())).code,'DEPLOYMENT_CHANGED');
+  assert.ok(!s.calls.some(c=>c.url.endsWith('/run')));
+  assert.equal(s.pod,null);
+});
+test('offline preparation publishes an exact receipt and private cache fragment without overwriting a directory',async t=>{
+  const root=await fs.mkdtemp(path.join(tmpdir(),'studio-local-plan-'));
+  t.after(()=>fs.rm(root,{force:true,recursive:true}));
+  const spec=reviewed(),original=path.join(root,'source.json'),out=path.join(root,'out');
+  await fs.writeFile(original,JSON.stringify(spec));
+  const report=await main(['prepare',original,out]);
+  const plan=prepare(spec);
+  assert.equal(report.set,plan.set.id);
+  assert.deepEqual(await fs.readFile(path.join(out,'version.json')),recordBytes(plan.set));
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(out,'cache.json'))),plan.cache);
+  assert.equal((await fs.stat(out)).mode&0o077,0);
+  await assert.rejects(main(['prepare',original,out]),{code:'EEXIST'});
+  const policyFile=path.join(root,'limits.json');
+  await fs.writeFile(policyFile,JSON.stringify(policy(spec)));
+  assert.deepEqual(await main(['link',path.join(out,'gateway.json'),policyFile]),link(spec,policy(spec)));
+});

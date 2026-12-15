@@ -8,6 +8,7 @@ const {SECRET}=require('../../lib/studio-compute/payload');
 function packet({id,profile,args,input,route,binding}) {
   if(!UUID.test(id)||!profile||profile.task!==args.task||route.operation!==profile.task||route.model!==profile.model.id)throw Error('Invalid worker job.');
   const result={schema:1,id,task:profile.task,model:profile.model.id,version:profile.version,workflow:binding.workflow};
+  if(binding.manifest_sha256)result.manifest_sha256=binding.manifest_sha256;
   if(binding.volume_set)result.volume_set=binding.volume_set;
   if(args.text)result.text=args.text;
   if(Number.isInteger(args.seed))result.seed=args.seed;
@@ -26,7 +27,7 @@ function decode(value) {
 async function unpack(ctx,reply) {
   const {id,profile}=ctx;
   if (reply?.schema!==1||reply.id!==id||reply.model!==profile.model.id||reply.task!==profile.task||
-      reply.volume_set!==ctx.binding.volume_set||reply.version!==profile.version||reply.workflow!==ctx.binding.workflow||reply.state!=='completed') throw Error('Unexpected execution evidence.');
+      reply.manifest_sha256!==ctx.binding.manifest_sha256||reply.volume_set!==ctx.binding.volume_set||reply.version!==profile.version||reply.workflow!==ctx.binding.workflow||reply.state!=='completed') throw Error('Unexpected execution evidence.');
   const result={state:'completed'};
   const type=TASKS[profile.task][1];
   if(reply.text!=null){

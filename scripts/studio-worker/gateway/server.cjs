@@ -16,8 +16,12 @@ function contract(profile,binding) {
   if(binding.volume_set!=null)verify(SHA.test(binding.volume_set));
   return {schema:1,...(binding.volume_set?{volume_set:binding.volume_set}:{}),model:profile.model.id,task:profile.task,version:profile.version,workflow:binding.workflow};
 }
-function context(p,b,job) {
+function context(p,b,job,manifestHash) {
   const shape=contract(p,b);
+  if(job?.manifest_sha256!==undefined){
+    verify(typeof manifestHash==='string'&&SHA.test(manifestHash)&&job.manifest_sha256===manifestHash);
+    shape.manifest_sha256=manifestHash;
+  }
   verify(job&&UUID.test(job.id||'')&&Object.keys(shape).every(key=>shape[key]===job[key])&&
     Object.keys(job).every(k=>Object.hasOwn(shape,k)||['id','text','seed','attachment'].includes(k)));
   verify(job.seed===undefined||(Number.isInteger(job.seed)&&job.seed>=0&&job.seed<=2147483647));
@@ -35,7 +39,7 @@ function context(p,b,job) {
   }
   const kind=validateInput(args);
   if(['audio','image','video'].includes(kind))verify(route.input.mime.startsWith(kind+'/'));
-  return {id:job.id,profile:p,binding:b,input,args,route};
+  return {id:job.id,profile:p,binding:b,input,args,route,verifiedManifest:shape.manifest_sha256};
 }
 
 async function execute(engine,ctx,signal,report) {
@@ -50,6 +54,7 @@ async function execute(engine,ctx,signal,report) {
     packet.artifact={mime,sha256:hash(data),base64:data.toString('base64')};
   }
   await unpack(ctx,packet);
+  if(ctx.verifiedManifest)packet.manifest_sha256=ctx.verifiedManifest;
   verify(Buffer.byteLength(JSON.stringify(packet))<=ceiling);
   return packet;
 }
@@ -75,13 +80,15 @@ function settings(env,now=Date.now()) {
   return {id,workflow,token,input,expires,idle:idle*1000,startup:startup*1000};
 }
 
-function gateway({profile,binding,engine,env,now=Date.now,onClose=()=>{}}) {
+function gateway({profile,binding,engine,env,manifestHash,now=Date.now,onClose=()=>{}}) {
   const control=new AbortController();
   const {id,workflow,token,input,expires,idle,startup}=settings(env,now());
   verify(binding.workflow===workflow);
   const expected=Buffer.from(hash('Bearer '+token));
   const started=now();
-  const common={id,workflow};
+  const pin=env.STUDIO_MANIFEST_SHA256;
+  if(pin!==undefined)verify(typeof pin==='string'&&SHA.test(pin)&&pin===manifestHash);
+  const common={id,workflow,...(pin?{manifest_sha256:pin}:{})};
   let state='starting',last=started,progress={},output,closed=false,pending;
   const authorized=value=>typeof value==='string'&&timingSafeEqual(Buffer.from(hash(value)),expected);
   function reply(res,code,data={}) {
@@ -132,8 +139,8 @@ function gateway({profile,binding,engine,env,now=Date.now,onClose=()=>{}}) {
         !(Number(req.headers['content-length'])<=ceiling))return reply(res,400);
       const job=await receive(req);
       if(expired()||state!=='ready')return reply(res,409);
-      verify(job.id===id&&digest(job)===input);
-      start(context(profile,binding,job));
+      verify(job.id===id&&digest(job)===input&&job.manifest_sha256===pin);
+      start(context(profile,binding,job,manifestHash));
       return reply(res,202,{...common,state:'running'});
     }catch {reply(res,400);}
   });
