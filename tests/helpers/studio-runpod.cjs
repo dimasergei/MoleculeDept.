@@ -107,4 +107,13 @@ async function simulation(t,mode='pod',opt={}) {
   return {directory,key,secret,config,p,binding,progress,telemetry,controller,deps,engine,clock,calls,ready,context,fetchImpl,
     get pod(){return pod;}};
 }
-module.exports={simulation};
+function billReply(url,records){
+  const query=Object.fromEntries(new URL(url).searchParams);
+  const volume=!!query.networkVolumeId,endpoint=!!query.serverlessId;
+  const count=volume?'uniqueNetworkVolumeCount':endpoint?'uniqueServerlessCount':'uniquePodCount';
+  const fields=volume?['totalAmount','highPerformanceAmount','standardAmount']:
+    ['totalAmount','cpuAmount','gpuAmount','diskAmount',...(endpoint?['feeAmount']:[])];
+  const totals=Object.fromEntries(fields.map(field=>[field,records.reduce((sum,r)=>sum+r[field],0)]));
+  return {records,metadata:{query,recordCount:records.length,[count]:records.length?1:0,totals}};
+}
+module.exports={simulation,billReply};

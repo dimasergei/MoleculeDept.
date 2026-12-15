@@ -5,7 +5,7 @@ const fs=require('node:fs/promises');
 const {journal}=require('../scripts/studio-worker/journal.cjs');
 const {runpod}=require('../scripts/studio-worker/runpod.cjs');
 const {fixture}=require('./helpers/studio-worker.cjs');
-const {simulation}=require('./helpers/studio-runpod.cjs');
+const {simulation,billReply}=require('./helpers/studio-runpod.cjs');
 const {defaults}=require('../lib/studio-compute/policy');
 const writes=s=>s.calls.filter(r=>r.method!=='GET');
 const starts=s=>writes(s).filter(r=>r.path==='pods'||r.path==='myendpoint/run');
@@ -151,9 +151,9 @@ test('signed storage history is opt-in, cached and isolated from GPU totals and 
       const query=new URL(url).searchParams;
       assert.equal(query.get('networkVolumeId'),'my-volume');
       const start=Date.parse(query.get('startTime'));
-      return Response.json({records:[{networkVolumeId:'my-volume',timeBilledMs:3600000,diskSpaceBilledGb:50,
+      return Response.json(billReply(url,[{networkVolumeId:'my-volume',timeBilledMs:3600000,diskSpaceBilledGb:50,
         startTime:new Date(start),endTime:new Date(start+3600000),totalAmount:0.005,highPerformanceAmount:0,
-        standardAmount:0.005,otherPrivateInfo:'private'}]});
+        standardAmount:0.005,otherPrivateInfo:'private'}]));
     }
   }});
   const f=await fixture(t,s.config,{env:s.deps.env,runpodFetch:s.fetchImpl,runpodOptions:{pause:async()=>{},now:s.clock.now}});

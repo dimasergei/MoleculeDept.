@@ -74,9 +74,9 @@ async function fixture(t) {
     if(uri.pathname==='/v2/billing/network-volumes'){
       assert.equal(uri.searchParams.get('networkVolumeId'),config.volume);
       const start=Date.parse(uri.searchParams.get('startTime'));
-      return Response.json({records:options.bill===false?[]:[{totalAmount:0.01,standardAmount:0.01,
+      return Response.json(require('./helpers/studio-runpod.cjs').billReply(url,options.bill===false?[]:[{totalAmount:0.01,standardAmount:0.01,
         highPerformanceAmount:0,networkVolumeId:options.billId||config.volume,startTime:new Date(start),
-        endTime:new Date(start+3600000),diskSpaceBilledGb:10,timeBilledMs:3600000}]});
+        endTime:new Date(start+3600000),diskSpaceBilledGb:10,timeBilledMs:3600000}]));
     }
     assert.equal(uri.pathname,'/v2/network-volumes/store1234');
     return Response.json({id:'store1234',size:10,dataCenter:'US-CA-2',type:options.tier||'STANDARD'});

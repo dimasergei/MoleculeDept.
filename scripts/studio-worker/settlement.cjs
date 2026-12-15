@@ -13,7 +13,8 @@ function summarize(rows,pod) {
   let ms=0,gpu=0,disk=0,total=0;
   for(const r of rows) {
     const start=Date.parse(r.startTime),end=Date.parse(r.endTime);
-    if(r.podId!==pod||!(end>start)||seen.has(start)||!Number.isSafeInteger(r.timeBilledMs)||r.timeBilledMs<0||
+    if(r.podId!==pod||!Number.isSafeInteger(start)||start%hour!==0||end!==start+hour||seen.has(start)||
+       !Number.isSafeInteger(r.timeBilledMs)||r.timeBilledMs<0||r.timeBilledMs>hour||
        r.cpuAmount!==0||![r.gpuAmount,r.diskAmount,r.totalAmount].every(n=>Number.isFinite(n)&&n>=0)||
        Math.abs(r.totalAmount-r.diskAmount-r.gpuAmount)>0.000001) return null;
     ms+=r.timeBilledMs;gpu+=r.gpuAmount;disk+=r.diskAmount;total+=r.totalAmount;

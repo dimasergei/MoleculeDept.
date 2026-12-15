@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {simulation}=require('./helpers/studio-runpod.cjs');
+const {simulation,billReply}=require('./helpers/studio-runpod.cjs');
 const {fixture}=require('./helpers/studio-worker.cjs');
 const {charges,validated}=require('../lib/studio-compute/endpoint-billing');
 const {health}=require('../lib/studio-compute/broker');
@@ -18,7 +18,7 @@ test('shared Serverless totals are opt-in, scoped to the verified endpoint and n
       assert.equal(query.get('bucketSize'),'hour');
       const start=Date.parse(query.get('startTime'));
       assert.equal(Date.parse(query.get('endTime'))-start,24*hour);
-      return Response.json({records:[entry(start),entry(start+hour*23)]});
+      return Response.json(billReply(url,[entry(start),entry(start+hour*23)]));
     }
   }});
   const f=await fixture(t,s.config,{env:s.deps.env,runpodFetch:s.fetchImpl,runpodOptions:{pause:async()=>{},now:s.clock.now}});

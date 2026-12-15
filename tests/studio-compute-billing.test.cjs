@@ -1,13 +1,20 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {simulation}=require('./helpers/studio-runpod.cjs');
+const {simulation,billReply}=require('./helpers/studio-runpod.cjs');
 const {fixture}=require('./helpers/studio-worker.cjs');
 const {defaults}=require('../lib/studio-compute/policy');
 const {summarize}=require('../scripts/studio-worker/settlement.cjs');
 const {overview}=require('../lib/studio-compute/work');
 const bill={podId:'pod123',timeBilledMs:42000,totalAmount:0.11,cpuAmount:0,gpuAmount:0.1,diskAmount:0.01,
   startTime:'2026-12-14T12:00:00Z',endTime:'2026-12-14T13:00:00Z'};
+
+function hourly(url,bill){
+  const startTime=new URL(url).searchParams.get('startTime');
+  const endTime=new Date(Date.parse(startTime)+3600000).toISOString();
+  Object.assign(bill,{startTime,endTime});
+  return Response.json(billReply(url,[bill]));
+}
 
 test('provider charges require a nonempty matching dedicated pod record with unique time buckets',()=>{
   const report=summarize([bill],bill.podId);
@@ -19,11 +26,11 @@ test('provider charges require a nonempty matching dedicated pod record with uni
 
 for(const overrun of [false,true])test('repeated provider reads reconcile a pod once and '+(overrun?'freeze further GPU spending after an overrun':'release the unused estimate'),async t=>{
   let now=Date.now(),reads=0;
-  const record=overrun?{...bill,totalAmount:0.35,gpuAmount:0.34}:bill;
+  const record=overrun?{...bill,totalAmount:0.35,gpuAmount:0.34}:{...bill};
   const s=await simulation(t,'pod',{handle({url,path}){
     if(path==='billing/pods'){
       reads++;assert.equal(new URL(url).searchParams.get('podId'),'pod123');
-      return Response.json({records:[record]});
+      return hourly(url,record);
     }
   }});
   const f=await fixture(t,s.config,{env:s.deps.env,runpodFetch:s.fetchImpl,runpodOptions:{pause:async()=>{},now:()=>now}});
@@ -58,8 +65,9 @@ for(const overrun of [false,true])test('repeated provider reads reconcile a pod 
 
 test('a lost Pod response is recovered by its private lease, reconciled once and never re-dispatched',async t=>{
   let now=Date.now(),reads=0;
-  const s=await simulation(t,'pod',{lost:true,handle({path}){
-    if(path==='billing/pods'){reads++;return Response.json({records:[bill]});}
+  const record={...bill};
+  const s=await simulation(t,'pod',{lost:true,handle({path,url}){
+    if(path==='billing/pods'){reads++;return hourly(url,record);}
   }});
   const f=await fixture(t,s.config,{env:s.deps.env,runpodFetch:s.fetchImpl,runpodOptions:{pause:async()=>{},now:()=>now}});
   await f.store.resourceSettings({version:0,limits:{...defaults,lifetime_usd:5,daily_usd:2,monthly_usd:3,job_usd:0.25,gpu_enabled:true}});
@@ -91,13 +99,46 @@ test('a lost Pod response is recovered by its private lease, reconciled once and
   assert.equal((await f.worker.reconcile()).settled,1);
   assert.equal((await f.worker.reconcile()).settled,0);
   assert.equal(reads,2);
+  input.report=summarize([record],record.podId);
   assert.equal((await f.store.computeBill(input)).accepted,true);
   await assert.rejects(f.store.computeBill({...input,pod:'other'}));
   assert.deepEqual(await current(),{state:'uncertain',remote:{pod:bill.podId}});
   assert.equal((await events()).length,1);
   const state=await overview(f);
-  assert.deepEqual(state.jobs[0].bill,report);
+  assert.deepEqual(state.jobs[0].bill,input.report);
   assert.equal(state.billing.totals.provider_usd,bill.totalAmount);
   assert(!JSON.stringify(state).includes(proof));
   assert.equal(s.calls.filter(c=>c.path==='pods'&&c.method==='POST').length,1);
+});
+
+test('account billing cannot substitute a different Pod, interval, breakdown or partial response',async()=>{
+  const {provider}=require('../lib/studio-compute/runpod-api');
+  let modify=null;
+  const client=provider({key:'fixture-value',fetchImpl:async url=>{
+    const reply=billReply(url,[{...bill}]);
+    modify?.(reply);
+    return Response.json(reply);
+  }});
+  const from=Date.parse(bill.startTime),to=Date.parse(bill.endTime)+3600000;
+  const read=()=>client.billing('pods',undefined,{resourceId:bill.podId,from,to});
+  assert.deepEqual(await read(),[bill]);
+  for(modify of [
+    r=>delete r.metadata,
+    r=>r.metadata.query.podId='other',
+    r=>r.metadata.query.gpuTypeId='filtered',
+    r=>r.metadata.query.startTime='wrong',
+    r=>r.metadata.query.endTime=bill.endTime,
+    r=>r.metadata.query.bucketSize='day',
+    r=>r.metadata.uniquePodCount=2,
+    r=>r.metadata.recordCount=0,
+    r=>r.metadata.totals.totalAmount=1,
+    r=>r.metadata.totals.diskAmount=0,
+    r=>r.metadata.totals.gpuAmount=0,
+    r=>r.records[0].podId='other',
+    r=>r.records[0].startTime='2026-12-12T11:00:00Z',
+    r=>r.records[0].endTime='2026-12-14T12:59:59Z',
+    r=>{r.records.push({...bill});r.metadata.recordCount=2;for(const key in r.metadata.totals)r.metadata.totals[key]*=2;}
+  ])await assert.rejects(read(),{workerCode:'INVALID_BILL'});
+  for(const patch of [{timeBilledMs:3600001},{endTime:'2026-12-14T13:00:01Z'},{startTime:'2026-12-14T12:00:01Z'}])
+    assert.equal(summarize([{...bill,...patch}],bill.podId),null);
 });
