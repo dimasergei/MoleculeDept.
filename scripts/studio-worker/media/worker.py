@@ -20,6 +20,9 @@ MODELS = {
     "audio-classification": ("signal-analysis", "dsp-v1"),
     "transcription": ("whisper-tiny", "whispercpp-1.8.5"),
     "text-to-speech": ("espeak-ng", "1.52.0"),
+    "speaker-separation": ("stereo-ica", "dsp-v1"),
+    "voice-conversion": ("pitch-shift", "dsp-v1"),
+    "text-to-audio": ("score-synth", "dsp-v1"),
 }
 LANGUAGES = {"en-us", "en-gb", "de", "es", "fr-fr", "it", "pt-br", "pl", "nl", "uk",
              "ru", "hi", "cmn", "ja", "ko", "ar", "sv", "tr"}
@@ -63,26 +66,27 @@ def verify_video(job):
         return {"frames": count, "width": stream.width, "height": stream.height}
 
 
-def samples(job):
+def samples(job, stereo=False):
     data, mime = attachment(job)
     blocks = []
     count = 0
     with open_media(data, FORMATS[mime]) as container:
         require(len(container.streams.audio) == 1 and not container.streams.video)
-        resampler = av.AudioResampler(format="fltp", layout="mono", rate=RATE)
         stream = container.streams.audio[0]
+        require(not stereo or stream.codec_context.channels == 2)
+        resampler = av.AudioResampler(format="fltp", layout="stereo" if stereo else "mono", rate=RATE)
         stream.thread_count = 1
         for frame in container.decode(stream):
             require(not frame.is_corrupt and 0 < frame.samples <= 1 << 20)
             for out in resampler.resample(frame):
                 count += out.samples
                 require(count <= RATE * MAX_SECONDS)
-                blocks.append(out.to_ndarray().ravel())
+                blocks.append(out.to_ndarray())
         for out in resampler.resample(None):
-            blocks.append(out.to_ndarray().ravel())
-    signal = np.concatenate(blocks)
-    require(np.isfinite(signal).all() and 160 <= signal.size <= RATE * MAX_SECONDS)
-    return signal
+            blocks.append(out.to_ndarray())
+    signal = np.concatenate(blocks, axis=1)
+    require(np.isfinite(signal).all() and 160 <= signal.shape[1] <= RATE * MAX_SECONDS)
+    return signal if stereo else signal.ravel()
 
 
 def clean(signal):
@@ -123,6 +127,110 @@ def classify(signal):
         label = "audible"
     return json.dumps({"signal": label, "seconds": round(signal.size / RATE, 3),
                        "rms": round(rms, 6), "clipping_fraction": round(clipping, 6)})
+
+
+def separate(channels):
+    """Two-source FastICA for synchronous, linearly mixed microphone signals."""
+    require(channels.shape[0] == 2 and RATE <= channels.shape[1] <= RATE * 300)
+    # Estimate the demixing matrix using bounded samples across the recording.
+    # Do not infer identities or silently upmix a mono recording.
+    stride = max(1, (channels.shape[1] + 149999) // 150000)
+    sample = channels[:, ::stride].astype(np.float64)
+    center = sample.mean(axis=1, keepdims=True)
+    sample -= center
+    spectrum, axes = np.linalg.eigh(sample @ sample.T / sample.shape[1])
+    require(spectrum[0] > max(spectrum[1] * 1e-5, 1e-8))
+    whiten = axes.T / np.sqrt(spectrum[:, None])
+    x = whiten @ sample
+    weights = None
+    for start in (0.29, 1.1, 0.0):
+        w = np.array([np.cos(start), np.sin(start)])
+        for _ in range(80):
+            y = np.tanh(w @ x)
+            v = x @ y / y.size - w * (1 - y @ y / y.size)
+            norm = np.linalg.norm(v)
+            if not np.isfinite(norm) or norm < 1e-9:
+                break
+            v /= norm
+            if abs(v @ w) > 1 - 1e-9:
+                weights = np.array([v, [-v[1], v[0]]]) @ whiten
+                break
+            w = v
+        if weights is not None:
+            break
+    require(weights is not None and np.isfinite(weights).all())
+    stems = weights.astype(np.float32) @ (channels - center.astype(np.float32))
+    peaks = np.abs(stems).max(axis=1, keepdims=True)
+    require(np.isfinite(peaks).all() and np.all(peaks > 1e-6))
+    return np.clip(stems * (0.92 / peaks), -1, 1)
+
+
+def pitch(signal, semitones):
+    """Duration-preserving phase vocoder with a fixed, non-identity pitch shift."""
+    require(RATE // 4 <= signal.size <= RATE * 180 and semitones in {-3, 3})
+    factor = 2 ** (semitones / 12)
+    size, hop = 1024, 256
+    window = np.hanning(size)
+    # Center the first frame and pad the final interpolated pair.
+    blocks = np.lib.stride_tricks.sliding_window_view(np.pad(signal, (size // 2, 2 * size)), size)[::hop]
+    positions = np.arange(0, (signal.size + size) / hop, 1 / factor)
+    stretch = np.zeros(positions.size * hop + size)
+    advance = 2 * np.pi * hop * np.fft.rfftfreq(size)
+    phase = np.angle(np.fft.rfft(blocks[0] * window))
+    for start in range(0, len(positions), 128):
+        steps = positions[start:start + 128]
+        offsets = steps.astype(int)
+        alpha = (steps - offsets)[:, None]
+        a = np.fft.rfft(blocks[offsets] * window)
+        b = np.fft.rfft(blocks[offsets + 1] * window)
+        delta = np.angle(b) - np.angle(a) - advance
+        delta -= 2 * np.pi * np.round(delta / (2 * np.pi))
+        phase_block = np.vstack([phase, phase + np.cumsum(delta + advance, axis=0)])
+        magnitude = (1 - alpha) * np.abs(a) + alpha * np.abs(b)
+        if factor > 1:
+            magnitude[:, int((size // 2) / factor):] = 0
+        values = np.fft.irfft(magnitude * np.exp(1j * phase_block[:-1])) * window
+        for i, frame in enumerate(values):
+            pos = (start + i) * hop
+            stretch[pos:pos + size] += frame
+        phase = np.remainder(phase_block[-1], 2 * np.pi)
+    out = np.interp(np.arange(signal.size) * factor + size // 2, np.arange(stretch.size), stretch)
+    energy = float(np.sqrt(np.mean(out ** 2)))
+    require(energy > 1e-6)
+    return out * min(0.97 / np.abs(out).max(), float(np.sqrt(np.mean(signal ** 2))) / energy)
+
+
+def score(text):
+    """Render a bounded numeric note sequence. Never interpret code, paths or markup."""
+    spec = json.loads(text)
+    require(set(spec) == {"tempo", "instrument", "notes"})
+    tempo, tone, notes = spec["tempo"], spec["instrument"], spec["notes"]
+    require(type(tempo) is int and 30 <= tempo <= 240 and tone in {"sine", "bell", "pluck"})
+    require(isinstance(notes, list) and 0 < len(notes) <= 256)
+    for note in notes:
+        require(isinstance(note, list) and len(note) == 2)
+        midi, beats = note
+        require(type(midi) is int and (midi == 0 or 24 <= midi <= 96))
+        require(type(beats) in {float, int} and 0.125 <= beats <= 16)
+    duration = sum(n[1] for n in notes) * 60 / tempo
+    require(duration <= 120 and any(n[0] for n in notes))
+    dest = np.zeros(int((duration + 0.5) * RATE) + len(notes) + 1, dtype=np.float32)
+    position = 0
+    for midi, beats in notes:
+        count = round(beats * 60 * RATE / tempo)
+        release = int(RATE * (0.025 if tone == "sine" else 0.5))
+        if midi:
+            t = np.arange(count + release) / RATE
+            hz = 440 * 2 ** ((midi - 69) / 12)
+            profile = {"sine": ((1, 1, 0),), "bell": ((1, 1, 1.8), (2.71, 0.26, 5), (4.01, 0.115, 8)),
+                       "pluck": ((1, 1, 3), (2, 0.4, 6), (3, 0.19, 11), (4, 0.115, 18))}[tone]
+            wave_data = sum(amp * np.sin(2 * np.pi * hz * multiple * t) * np.exp(-decay * t)
+                            for multiple, amp, decay in profile if hz * multiple < RATE * 0.45)
+            envelope = np.minimum(1, t / 0.008)
+            envelope[-release:] *= np.linspace(1, 0, release) ** 2
+            dest[position:position + len(t)] += wave_data * envelope
+        position += count
+    return 0.82 * dest[:position + release] / np.max(np.abs(dest))
 
 
 def transcribe(signal, language):
@@ -174,10 +282,10 @@ def speak(text, language):
     return bytes(buffer), rate
 
 
-def wav(pcm, rate):
+def wav(pcm, rate, channels=1):
     buf = io.BytesIO()
     with wave.open(buf, "wb") as stream:
-        stream.setnchannels(1)
+        stream.setnchannels(channels)
         stream.setsampwidth(2)
         stream.setframerate(rate)
         stream.writeframes(pcm)
@@ -206,6 +314,8 @@ def main(job):
     flow = job["workflow"]
     if kind == "text-to-speech":
         require(flow.startswith("speak-") and flow[6:] in LANGUAGES)
+    elif kind == "voice-conversion":
+        require(flow in {"pitch-raise-3", "pitch-lower-3"})
     elif kind == "transcription":
         require(flow in {"whisper-auto", "whisper-en", "whisper-es", "whisper-fr",
                          "whisper-it", "whisper-pt", "whisper-de", "whisper-ru", "whisper-zh"})
@@ -216,6 +326,14 @@ def main(job):
     result = {**profile, "id": job["id"], "state": "completed"}
     if kind == "text-to-speech":
         result["artifact"] = wav(*speak(job["text"], flow[6:]))
+    elif kind == "text-to-audio":
+        result["artifact"] = render(score(job["text"]))
+    elif kind == "speaker-separation":
+        stems = separate(samples(job, stereo=True))
+        result["artifact"] = wav((stems.T * 32767).astype("<i2").tobytes(), RATE, 2)
+        result["text"] = "Two estimated sources, one per stereo channel. Channel order does not identify the speakers."
+    elif kind == "voice-conversion":
+        result["artifact"] = render(pitch(samples(job), 3 if flow == "pitch-raise-3" else -3))
     else:
         signal = samples(job)
         if kind == "transcription":
