@@ -92,7 +92,7 @@
       const form=node('form');
       const label=node('label','st-field','Worker'),select=node('select');
       const option=(value,title)=>{const item=node('option',null,title);item.value=value;select.append(item);};
-      if (rows.some(p=>p.max_usd===0)) option('auto','Automatic · no provider charge');
+      if (rows.some(p=>p.max_usd===0)) option('auto','Automatic · $0');
       if (rows.some(p=>p.location==='local')) option('local','Local only');
       for (const p of rows) option('profile/'+p.id,line(p.model.name,p.task,p.location,p.max_usd?'up to '+usd(p.max_usd):null));
       label.append(select);
@@ -106,7 +106,7 @@
         title.hidden=!!management;input.disabled=!!management;
         const cost=p?.max_usd?'Estimated '+usd(p.estimate_usd)+' · maximum '+usd(p.max_usd)+' on '+p.account:'No provider charge';
         specific.textContent=p?line(cost,p.seconds+' s limit',p.version,p.requires_voice_consent?'Voice consent required':null,
-          p.download_bytes?'Download '+size(p.download_bytes):null,p.model.license):'Choose from healthy zero-charge workers. You’ll see the exact route before it starts.';
+          p.download_bytes?'Download '+size(p.download_bytes):null,p.model.license):'Studio will select a compatible worker with no provider charge. Review the route before it starts.';
         submit.disabled=!ctx.canRun()||ctx.files.length>1||(!management&&!input.value.trim());
         note.textContent=!ctx.canRun()?'Open an idle Studio conversation to start a worker.':ctx.files.length>1?'Select at most one attachment.':
           'Only this task'+(ctx.files.length?' and '+ctx.files[0].name:'')+' will go to the worker. Work saves the result here. No conversation history or account connections are sent.';
