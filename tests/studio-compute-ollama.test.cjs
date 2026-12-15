@@ -49,7 +49,9 @@ test('discovery reads only status and tags and exports the safe local digests',a
 test('enrollment checks strict identity and verifies each modality before generating a configuration',async()=>{
   const rows=['text-generation','reasoning','coding','vision','embeddings'].map(task=>
     ({...record,id:task,task,...(task==='embeddings'?{max_output:null}:{})}));
-  const config=await prepare({...review,profiles:rows},{fetchImpl:server()});
+  const config=await prepare({...review,profiles:rows,storage_origin:'https://storage.example/'},{fetchImpl:server()});
+  assert.equal(config.storage_origin,'https://storage.example');
+  assert.ok(!JSON.stringify(configure(config).profiles).includes('storage.example'));
   assert.equal(config.profiles.length,5);
   assert.doesNotMatch(JSON.stringify(config),/private|template|BEGIN|images|message/);
   for(const raw of configure(config).profiles){
@@ -78,5 +80,7 @@ test('invalid reviews, mismatched model digests and incompatible limits cannot i
     assert.equal(calls.includes('/api/chat'),false);
   }
   await assert.rejects(prepare({...review,profiles:[record,record]},{fetchImpl:assert.fail}));
+  for(const storage_origin of ['http://storage.example','https://example.test/path','https://token@storage.example','https://storage.example/?x',null])
+    await assert.rejects(prepare({...review,storage_origin},{fetchImpl:assert.fail}));
   await assert.rejects(prepare({...review,token:'hidden'},{fetchImpl:assert.fail}));
 });

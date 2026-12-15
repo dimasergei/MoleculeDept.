@@ -6,11 +6,13 @@ const {profile,digest,ID}=require('../../lib/studio-compute/profiles');
 const {validateInput,SECRET}=require('../../lib/studio-compute/work');
 const {TASKS}=require('../../lib/studio-compute/registry');
 const {media}=require('./adapter.cjs');
-const {client}=require('./client.cjs');
+const {client,origin}=require('./client.cjs');
+const outputs=require('../../lib/studio-compute/outputs');
 
 function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImageCheck,inspectHost,telemetry=()=>{}}={}) {
   const api=client(config,secret,fetchImpl);
   const worker=config.worker;
+  const destination=config.storage_origin?hash(origin(config.storage_origin)):null;
   const host=require('./isolation.cjs').guard(config,inspectHost);
   const sync=config.model_library?require('./model-sync.cjs').synchronizer(config,api,secret,engines,libraryImageCheck):null;
   let entries=new Map();
@@ -60,6 +62,10 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
     const checked={},offers={},decoders=new Map();
     for (const {profile:p,engine,binding} of entries.values()) {
       signal?.throwIfAborted();
+      if(!destination&&outputs.storage(p)){
+        telemetry({profile:p.id,state:'probe_failed',code:'STORAGE_ORIGIN_REQUIRED'});
+        continue;
+      }
       try {
         const timeout=AbortSignal.timeout(p.engine==='comfy'?binding.registry?p.seconds*1000:300000:p.engine==='voice'||p.engine==='audio'||TASKS[p.task].includes('video')?60000:(require('../../lib/studio-compute/gguf').known(p.workflow)||p.task==='browser-automation'||p.model.id==='studio-tabular'||require('../../lib/studio-compute/visual').known(p.model.id))?120000:15000);
         const deadline=signal?AbortSignal.any([signal,timeout]):timeout;
@@ -82,8 +88,9 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
 
   async function runJob(ticket,entry) {
     const {profile:p,binding,engine}=entry;
-    const start=await api.request({...ticket,op:'start'},signal);
-    if (start.stop) return {state:'stopped'};
+    const data=p.max_usd>0&&outputs.storage(p)?{storage_hash:destination}:null;
+    const start=await api.request({...ticket,op:'start',...(data?{data}:{})},signal);
+    if (start.stop) return {state:start.state==='failed'?'failed':'stopped'};
     const {route,args,deadline}=start;
     if (!route||route.fingerprint!==p.fingerprint||route.worker!==worker||route.operation!==p.task||
         route.max_usd!==p.max_usd||route.seconds!==p.seconds||args.task!==p.task) throw Error('Job authorization changed.');
@@ -111,6 +118,7 @@ function createWorker(config,{secret,fetchImpl,engines,signal,health,libraryImag
     },8000);
     try {
       validateInput(args);
+      if(!destination&&outputs.storage(p))throw Error('Private storage unavailable.');
       await host(stop,true);
       const input=route.input?await api.download(ticket,route.input,stop):null;
       stop.throwIfAborted();

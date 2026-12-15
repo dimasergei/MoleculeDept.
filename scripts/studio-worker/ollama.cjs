@@ -67,12 +67,16 @@ async function exercise(engine,p,binding,signal){
 }
 
 async function prepare(review,{fetchImpl=fetch,signal=AbortSignal.timeout(600000)}={}){
-  fields(review,['origin','worker','server','profiles']);
+  fields(review,['origin','worker','server','profiles','storage_origin']);
   const {worker,server}=review;
   check(label(worker)&&typeof server==='string'&&origin(server)===server.replace(/\/$/,'')&&
     Array.isArray(review.profiles)&&integer(review.profiles.length,1,80));
   const host=local(review.origin);
   const settings={worker,server:origin(server),profiles:[],bindings:{}};
+  if(review.storage_origin!==undefined){
+    check(typeof review.storage_origin==='string'&&origin(review.storage_origin)===review.storage_origin.replace(/\/$/,''));
+    settings.storage_origin=origin(review.storage_origin);
+  }
   for(const row of review.profiles){
     fields(row,['id','model','sha256','task','license','license_reviewed','seconds','context_length','max_output']);
     const {id,model,sha256,task,license,seconds,context_length,max_output}=row;

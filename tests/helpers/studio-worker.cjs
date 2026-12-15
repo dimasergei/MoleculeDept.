@@ -61,6 +61,7 @@ function privateStorage(db) {
     },
     async download(path){return {data:new Blob([objects.get(path)])};}
   };
+  db.storageUrl=new URL(storage_origin+'/storage/v1');
   db.storage={async getBucket(){return {data:{public:false,file_size_limit:20971520}};},
     from(name){assert.equal(name,'pure-studio-private');return bucket;}};
   return {
