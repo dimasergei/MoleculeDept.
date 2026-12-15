@@ -81,7 +81,12 @@ function verifier() {
       !['--offline','--disable-all-custom-nodes','--disable-metadata'].every(k=>argv.includes(k))||
       argv.some(v=>/^--(?:whitelist-custom-nodes|enable-manager|extra-model-paths-config)(?:=|$)/.test(v))) fail('RUNTIME_CHANGED');
     const total=p.model.hardware?.required_vram_mb;
-    if(total&&!stats.devices?.some(d=>d.type!=='cpu'&&d.vram_total>=total*1024**2))fail('HARDWARE_UNAVAILABLE');
+    if(b.require_cuda){
+      const devices=stats.devices?.filter(d=>d.type==='cuda')||[],card=devices[0];
+      if(devices.length!==1||!Number.isSafeInteger(total)||total<=0||
+        !Number.isSafeInteger(card.vram_total)||!Number.isSafeInteger(card.vram_free)||
+        card.vram_free>card.vram_total||card.vram_free<total*1024**2)fail('HARDWARE_UNAVAILABLE');
+    }else if(total&&!stats.devices?.some(d=>d.type!=='cpu'&&d.vram_total>=total*1024**2))fail('HARDWARE_UNAVAILABLE');
     if(workflow.dependencies.length) {
       const root=await fs.realpath(b.model_directory);
       for(const spec of workflow.dependencies)await file(root,spec,signal);

@@ -28,7 +28,7 @@ test('LoRA training uses a bounded typed graph, one verified base and a single-u
   assert.equal(train.steps,2);assert.equal(train.seed,31);
   for(const patch of [{steps:257},{width:1024},{rank:3},{rank:0},{learning_rate:0.1}])
     assert.throws(()=>recipe(row.task,{...binding,...patch},opts));
-  const spec={profile:{...row,sha256:checkpoint.sha256},stack:'cu128',mode:'pod',workflow:binding.workflow,license_reviewed:true,
+  const spec={profile:{...row,sha256:checkpoint.sha256,required_vram_mb:8192},stack:'cu129',mode:'pod',workflow:binding.workflow,license_reviewed:true,
     recipe:{storage:'volume',assets:binding.assets,steps:2,rank:1}};
   assert.equal(manifest(spec).binding.rank,1);
   assert.throws(()=>manifest({...spec,mode:'serverless'}));

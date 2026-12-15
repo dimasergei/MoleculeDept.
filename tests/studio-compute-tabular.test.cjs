@@ -36,7 +36,7 @@ test('typed table contracts enforce backend, model identity, numeric dimensions 
     assert.equal(tables.input({workflow:'predict-v1'},{bytes:100,mime:'application/json'},text),false);
 });
 test('only a reviewed CUDA training image accepts explicit data parallelism and CPU never acquires a GPU',()=>{
-  const base={stack:'cu128',mode:'pod',license_reviewed:true,workflow:'ridge-v1',
+  const base={stack:'cu129',mode:'pod',license_reviewed:true,workflow:'ridge-v1',
     profile:{engine:'container',task:'training',version:tables.version(2),model:tables.model,seconds:300,license:'Reviewed stack'}};
   assert.equal(manifest(base).binding.devices,2);
   const cpu={...base,mode:'offline',stack:'cpu',profile:{...base.profile,version:tables.cpu}};

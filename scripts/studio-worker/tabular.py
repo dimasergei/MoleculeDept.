@@ -168,8 +168,8 @@ def main(job, count):
     require(count in {0, 1, 2, 4, 8} and torch.cuda.device_count() == count)
     torch.set_num_threads(2)
     devices = [torch.device("cuda", i) for i in range(count)] if count else [torch.device("cpu")]
-    runtime = "torch-2.11.0-cu128-x%d" % count if count else "torch-2.15.0-cpu"
-    require(torch.__version__ == ("2.11.0+cu128" if count else "2.15.0+cpu"))
+    runtime = "torch-2.13.0-cu129-x%d" % count if count else "torch-2.15.0-cpu"
+    require(torch.__version__ == ("2.13.0+cu129" if count else "2.15.0+cpu"))
     kind = job["workflow"]
     fields = {"schema": 1, "model": "studio-tabular", "version": runtime, "workflow": kind, "task": WORKFLOWS[kind]}
     require(all(job[k] == v for k, v in fields.items()) and (count <= 1 or job["task"] == "training"))

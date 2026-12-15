@@ -29,7 +29,7 @@ function version(spec,files) {
 }
 function prepare(input,files) {
   const spec=structuredClone(input);
-  check(['pod','serverless'].includes(spec.mode)&&['cu128','cpu'].includes(spec.stack));
+  check(['pod','serverless'].includes(spec.mode)&&['cu128','cu129','cpu'].includes(spec.stack));
   const {profile:row,recipe:options,workflow}=spec;
   let set;
   if(gguf.known(workflow)){

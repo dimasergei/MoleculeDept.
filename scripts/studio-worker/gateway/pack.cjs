@@ -30,7 +30,7 @@ function manifest(spec) {
     ['stack','mode','base','profile','workflow','recipe','license_reviewed']);
   const numeric=row?.model===tables.model;
   ensure(spec.license_reviewed===true&&(['pod','serverless'].includes(mode)||numeric&&mode==='offline'&&stack==='cpu')&&ID.test(workflow||'')&&
-    ['cpu','cu128','custom'].includes(stack)&&!SECRET.test(JSON.stringify(spec)));
+    ['cpu',gguf.known(workflow)?'cu128':'cu129','custom'].includes(stack)&&!SECRET.test(JSON.stringify(spec)));
   const safe=select(row,['model','version','license','seconds','engine','task','context_length','max_output','sha256','required_vram_mb']);
   for(const k of ['model','license','version','engine','task'])
     ensure(typeof safe[k]==='string'&&safe[k].length>0&&safe[k].length<=128);
@@ -45,10 +45,14 @@ function manifest(spec) {
   }else if(numeric){
     const devices=tables.deviceCount(row.version);
     ensure(row.engine==='container'&&Object.hasOwn(tables.workflows,workflow)&&tables.workflows[workflow]===row.task&&
-      !Object.keys(options).length&&(stack==='cpu'?devices===0:stack==='cu128'&&devices>0)&&
+      !Object.keys(options).length&&(stack==='cpu'?devices===0:stack==='cu129'&&devices>0)&&
       (devices<=1||row.task==='training')&&row.seconds>=60&&row.seconds<=3600);
     binding.devices=devices;
   }else if(row.engine==='comfy'){
+    if(stack==='cu129'){
+      ensure(Number.isSafeInteger(required_vram_mb)&&required_vram_mb>0&&required_vram_mb<=1048576);
+      binding.require_cuda=true;
+    }
     const settings=select(options,['width','height','steps','cfg','denoise','frames','fps','shift','guidance','scale',
       'lora_strength','rank','learning_rate','duration','multiplier','assets','storage','volume_set']);
     const {storage,assets,volume_set,...numeric}=settings;

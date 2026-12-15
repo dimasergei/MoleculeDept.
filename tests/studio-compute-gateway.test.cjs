@@ -34,8 +34,8 @@ test('job binding rejects changed workflow, credentials, extra fields and unpinn
     assert.throws(()=>settings({...env,...patch}));
   for(const patch of [{license_reviewed:false},{base:'image:latest'},{stack:'cpu'},{stack:'custom',token:'abc'},{recipe:{env:'unsafe'}}])
     assert.throws(()=>manifest({...spec,...patch}));
-  const image=manifest({stack:'cu128',license_reviewed:true,mode:'pod',workflow:'pan-v1',recipe:{assets:{},storage:'image',frames:24},
-    profile:{...spec.profile,engine:'comfy',task:'image-to-video'}});
+  const image=manifest({stack:'cu129',license_reviewed:true,mode:'pod',workflow:'pan-v1',recipe:{assets:{},storage:'image',frames:24},
+    profile:{...spec.profile,engine:'comfy',task:'image-to-video',required_vram_mb:1024}});
   assert.equal(image.binding.origin,'http://127.0.0.1:8189');
   assert.equal(image.binding.retention,'ephemeral');
   assert.ok(!Object.keys(environment()).some(key=>/STUDIO|SECRET|API_KEY|PROXY|RUNPOD/.test(key)));

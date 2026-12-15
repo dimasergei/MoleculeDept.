@@ -19,7 +19,8 @@ const dependencies=require('../scripts/studio-worker/gateway/example.sd-files.js
 function reviewed(input=example){
   const spec=structuredClone(input);
   spec.license_reviewed=true;
-  spec.stack='cu128';
+  spec.stack=spec.profile.engine==='comfy'?'cu129':'cu128';
+  if(spec.profile.engine==='comfy')spec.profile.required_vram_mb=6144;
   for(const file of spec.recipe.files||Object.values(spec.recipe.assets))file.license_reviewed=true;
   return spec;
 }
@@ -64,8 +65,12 @@ test('the offline operator refuses incomplete asset lists, drift, non-CUDA produ
   const spec=reviewed(),limits=policy(spec);
   assert.throws(()=>prepare(example));
   assert.throws(()=>prepare(reviewed(sd)));
+  assert.throws(()=>prepare({...reviewed(sd),stack:'cu128'},dependencies.map(f=>({...f,license_reviewed:true}))));
   assert.throws(()=>prepare(reviewed(sd),dependencies));
   assert.throws(()=>prepare(reviewed(sd),[{...dependencies[0],license_reviewed:true,revision:'c'.repeat(40)}]));
+  const insufficient=reviewed(sd);
+  delete insufficient.profile.required_vram_mb;
+  assert.throws(()=>prepare(insufficient,dependencies.map(f=>({...f,license_reviewed:true}))));
   const cpu={...spec,stack:'cpu'};
   assert.throws(()=>link(cpu,policy(cpu)));
   for(const change of [{license_reviewed_for_cloud:false},{volume:null},{volume_gb:0},{max_usd:0.001},{disk_gb:1},

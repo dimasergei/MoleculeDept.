@@ -17,6 +17,7 @@ function contract(p,b) {
       !Array.isArray(b.authorized)||!b.authorized.length||b.authorized.length>32||
       !b.authorized.every(r=>validInt(r.count,1,16)&&typeof r.architecture==='string'&&r.architecture.length&&
         validInt(r.seconds,1,p.seconds-reserveSeconds(b)))||
+      (p.model.hardware?.required_vram_mb>0&&!(b.workload?.minimumMiB>=p.model.hardware.required_vram_mb))||
       !b.workload?.architectures?.length||!['pod','serverless'].includes(b.mode)||
       !['PREPAID','POSTPAID'].includes(b.billing_mode)||!Number.isFinite(b.storage_usd)||b.storage_usd<=0||
       !Number.isFinite(b.other_usd)||b.other_usd<0||

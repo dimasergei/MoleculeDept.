@@ -94,7 +94,7 @@ async function environment(t) {
     assert.equal(init.redirect,'error');
     assert.equal(new URL(url).origin,b.origin);
     const path=new URL(url).pathname;
-    if(path==='/system_stats')return Response.json({system:{comfyui_version:'0.49.0',
+    if(path==='/system_stats')return Response.json({devices:ledger.devices,system:{comfyui_version:'0.49.0',
       argv:['--disable-all-custom-nodes','--offline',ledger.mode==='unsafe'?'--enable-manager':'--disable-metadata']}});
     if(path.startsWith('/object_info/'))return Response.json(schemas());
     if(path.endsWith('/cancel')){ledger.cancelled=path;return Response.json({cancelled:true});}
@@ -162,4 +162,20 @@ test('Work transfers only the approved prompt into the reviewed graph and receiv
   assert.deepEqual([...f.storage.objects.values()],[png]);
   assert.equal(ledger.prompts,1);
   assert.equal(ledger.history,1);
+});
+
+test('a CUDA ComfyUI profile requires one actual device with enough free memory before a prompt can be submitted',async t=>{
+  const {engine,ctx,ledger}=await environment(t);
+  const binding={...ctx.binding,require_cuda:true};
+  const model={...ctx.profile.model,hardware:{required_vram_mb:4096}};
+  const p={...ctx.profile,model};
+  const card={type:'cuda',vram_total:8192*1024**2,vram_free:5000*1024**2};
+  for(const devices of [[],[{...card,type:'cpu'}],[{...card,type:'mps'}],[{...card,vram_free:10}],
+    [{...card,vram_free:card.vram_total+1}],[{...card,vram_free:undefined}],[card,card]]){
+    ledger.devices=devices;
+    await assert.rejects(engine.run({...ctx,binding,profile:p}),{workerCode:'HARDWARE_UNAVAILABLE'});
+  }
+  assert.equal(ledger.prompts,0);
+  ledger.devices=[card];
+  assert.ok(await engine.probe(p,binding,ctx.signal));
 });
