@@ -39,7 +39,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 30
     env:
       # Pin the Xcode version that matches the iOS 26.2 simulator.
