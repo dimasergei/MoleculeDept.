@@ -48,7 +48,10 @@ async function inventory(directory) {
       if(!seen.has(stamp(stat))) {used+=Number(stat.size);seen.add(stamp(stat));}
       if(depth)continue;
       const extension=/^\.studio-package-([0-9a-f]{64})$/.exec(f.name);
-      if(extension&&packages.length<200)packages.push(extension[1]);
+      if(extension&&packages.length<200){
+        const proof=await require('./package-cache.cjs').inspect(name,extension[1]);
+        if(proof)packages.push(proof);
+      }
       const match=/^([0-9a-f]{64})\.(gguf|safetensors)$/.exec(f.name);
       if(match)installed.push({sha256:match[1],format:match[2],bytes:Number(stat.size)});
       const id=/^\.studio-set-([0-9a-f]{64})\.json$/.exec(f.name)?.[1];

@@ -164,6 +164,20 @@ async function lifecycle(t,live) {
   await assert.rejects(change(1,true));
   const approved=await change(v.version,true);
   assert.equal((await overview(f)).capabilities.versions[0].operational,true);
+  const archive=path.join(f.model_directory,'.studio-package-'+v.digest);
+  const original=await fs.readFile(archive);
+  const changed=Buffer.from(original);
+  changed[changed.length-1]^=1;
+  await fs.writeFile(archive,changed);
+  await f.worker.poll({claim:false});
+  const damaged=(await overview(f)).capabilities.versions[0];
+  assert.equal(damaged.installed,false);
+  assert.equal(damaged.operational,false);
+  await assert.rejects(require('../lib/studio-compute/work').plan('compute_run',{
+    task:'custom',profile:'apply',capability_id:id,text:'example'
+  },{...f,run:{mode:'work',routing:{model_id:'studio-compute/profile/apply/'+id}}}),{code:'INVALID_CAPABILITY'});
+  await fs.writeFile(archive,original);
+  await f.worker.poll({claim:false});
   const use=await f.start('another example',{id:'apply/'+id});
   const result=await use.execute();
   assert.equal(result.job.state,'completed');
@@ -279,4 +293,30 @@ test('Work inspects an immutable public model card and never marks a matching in
     'https://huggingface.co/api/models/org/demo/revision/'+args.revision+'?blobs=true',
     'https://huggingface.co/org/demo/raw/'+args.revision+'/README.md'
   ]);
+});
+
+test('an adapter inventory is bound to exact wheel or npm bytes, never a filename, oversized entry or link',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'studio-proof-'));
+  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  const {proof}=require('../lib/studio-capabilities/cache');
+  const {inspect,read}=require('../scripts/studio-worker/package-cache.cjs');
+  const {createHash}=require('node:crypto');
+  for(const [algorithm,bytes] of [['sha256',await wheel()],['sha512',require('node:zlib').gzipSync('sample')]]){
+    const digest=hash('approved-'+algorithm),file=path.join(directory,'.studio-package-'+digest);
+    const checksum=createHash(algorithm).update(bytes).digest('hex');
+    await fs.writeFile(file,bytes);
+    const token=await inspect(file,digest);
+    assert.equal(token,proof(digest,algorithm,checksum));
+    assert.notEqual(token,digest);
+    assert.notEqual(token,await inspect(file,hash('replacement')));
+    assert.equal(proof(digest,'unknown',checksum),null);
+    await assert.rejects(read(file,1),{workerCode:'PACKAGE_CHANGED'});
+    await fs.symlink(file,file+'.sym');
+    assert.equal(await inspect(file+'.sym',digest),null);
+    await fs.link(file,file+'.hard');
+    assert.equal(await inspect(file,digest),null);
+  }
+  const file=path.join(directory,'.studio-package-'+hash('oversize'));
+  await fs.writeFile(file,Buffer.alloc(1048577));
+  assert.equal(await inspect(file,hash('oversize')),null);
 });

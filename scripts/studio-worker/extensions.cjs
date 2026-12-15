@@ -43,11 +43,7 @@ function reviewed(binding) {
   return binding?.isolation==='offline-v1'&&Array.isArray(binding.packages)&&binding.packages.length>0&&binding.packages.length<=64&&
     binding.packages.every(item=>typeof item==='string'&&/^(pypi|npm):[a-z0-9][a-z0-9_.-]{0,95}$/.test(item));
 }
-async function cached(file,plan) {
-  const info=await fs.lstat(file);
-  if(!info.isFile()||info.size>plan.archive.max_bytes||info.size<1)fail('PACKAGE_CHANGED');
-  return fs.readFile(file);
-}
+const cached=(file,plan)=>require('./package-cache.cjs').read(file,plan.archive.max_bytes);
 function extensions(directory,fetchImpl=fetch) {
   return {
     async probe(p,b) {
