@@ -95,11 +95,14 @@
       if (rows.some(p=>p.max_usd===0)) option('auto','Automatic · $0');
       if (rows.some(p=>p.location==='local')) option('local','Local only');
       for (const p of rows) option('profile/'+p.id,line(p.model.name,p.task,p.location,p.max_usd?'up to '+usd(p.max_usd):null));
-      label.append(select);
+      select.setAttribute('aria-label','Worker');label.append(select);
       const input=node('textarea');Object.assign(input,{rows:3,maxLength:16000,value:ctx.draft,required:true,placeholder:'Describe the task or enter source for a code worker.'});
+      input.setAttribute('aria-label','Task');
       const title=node('label','st-field','Task');title.append(input);
       const note=text(''),specific=text(''),help=text('');
       const submit=button('Review in Work');submit.type='submit';
+      const variants=node('div');
+      const batch=modules.creativeBatch?.(ctx,rows,variants,()=>selection());
       function selection() {
         const p=rows.find(item=>'profile/'+item.id===select.value);
         const management=p&&['model-install','model-remove','capability-test'].includes(p.task);
@@ -114,7 +117,9 @@
         const cost=p?.max_usd?'Estimated '+usd(p.estimate_usd)+' · maximum '+usd(p.max_usd)+' on '+p.account:'No provider charge';
         specific.textContent=p?line(cost,p.seconds+' s limit',p.workflow,p.version,p.requires_voice_consent?'Voice consent required':null,
           p.weights?(p.task==='model-remove'?'Remove this version':p.storage_bytes?'Download '+size(p.storage_bytes):'Verify existing files'):null,p.model.license):'Studio will select a compatible worker with no provider charge. Review the route before it starts.';
-        submit.disabled=!ctx.canRun()||ctx.files.length>1||(!management&&!input.value.trim());
+        const plan=batch?.(p,input.value.trim());
+        submit.textContent=plan?.graph?'Review batch in Work':'Review in Work';
+        submit.disabled=!ctx.canRun()||ctx.files.length>1||(!management&&!input.value.trim())||!!plan?.error;
         note.textContent=!ctx.canRun()?'Open an idle Studio conversation to start a worker.':ctx.files.length>1?'Select at most one attachment.':
           'Only this task'+(ctx.files.length?' and '+ctx.files[0].name:'')+' will go to the worker. Work saves the result here. No conversation history or account connections are sent.';
         return p;
@@ -125,11 +130,13 @@
         if(revoked||submit.disabled)return;
         submit.disabled=true;
         const task=input.disabled?p.task+' · '+p.model.id+' · '+p.version:input.value.trim();
+        const plan=batch?.(p,task);
+        if(plan?.graph)return ctx.run(plan.graph,{mode:'fixed_free',model_id:'studio-compute/team',allow_paid:false,budget_usd:0});
         await ctx.run(task,{mode:p?.max_usd?'fixed_paid':'fixed_free',model_id:'studio-compute/'+select.value,
           allow_paid:!!p?.max_usd,budget_usd:p?.max_usd||0});
       };
       input.oninput=selection;
-      form.append(label,specific,help,title,note,submit);panel.append(form);
+      form.append(label,specific,help,title,variants,note,submit);panel.append(form);
       if(!rows.length) {
         label.hidden=specific.hidden=submit.hidden=note.hidden=true;
         form.onsubmit=e=>e.preventDefault();

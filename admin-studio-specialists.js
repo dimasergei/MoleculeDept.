@@ -8,6 +8,67 @@
   const language=p=>['text-generation','coding','reasoning'].includes(p.task);
   const needsFile=p=>['image','video','audio','file'].includes(input(p));
   const labelFor=p=>[p.task,p.model.name,p.id].join(' · ');
+  modules.creativeBatch=(ctx,profiles,root,update)=>{
+    const {node}=ctx;
+    const details=node('details','st-package st-variations'),title=node('summary',null,'Variations');
+    const field=(label,element)=>{
+      element.setAttribute('aria-label',label);
+      const line=node('label','st-field',label);line.append(element);details.append(line);return line;
+    };
+    const option=(select,value,label)=>{
+      const item=node('option',null,label);item.value=String(value);select.append(item);
+    };
+    details.append(title);
+    const count=node('select'),seed=node('input'),motion=node('select'),notice=node('p','st-muted');
+    const local=profiles.filter(p=>p.location==='local'&&p.engine==='comfy'&&p.max_usd===0&&p.state==='ready');
+    const animators=local.filter(p=>p.task==='image-to-video'&&p.specialists?.includes('video'));
+    for(let i=1;i<=6;i++)option(count,i,String(i));
+    option(motion,'','Save images only');
+    for(const p of animators)option(motion,p.id,'Animate each using '+labelFor(p));
+    Object.assign(seed,{type:'number',min:'0',max:'2147483642',step:'1',inputMode:'numeric'});
+    field('Number of variations',count);
+    const animate=field('Follow-up videos',motion);
+    const seedField=field('First seed',seed);
+    details.append(notice);
+    root.append(details);
+    let active=null;
+    const eligible=p=>local.includes(p)&&['text-to-image','image-to-image','text-to-video','image-to-video'].includes(p.task)&&
+      ['sd-v1','sdxl-v1','flux-v1','character-v1','product-v1','inpaint-v1','wan-v1'].includes(p.workflow)&&
+      p.specialists?.includes(output(p));
+    function select(p){
+      if(active===p)return;
+      active=p;details.open=false;
+      details.hidden=!eligible(p);
+      count.value='1';motion.value='';
+      animate.hidden=details.hidden||!animators.length||output(p)!=='image';
+      seed.value=String(crypto.getRandomValues(new Uint32Array(1))[0]%2147483643);
+    }
+    function build(p,task){
+      select(p);
+      if(details.hidden)return null;
+      const n=Number(count.value),follow=animators.find(row=>row.id===motion.value);
+      const total=n*(follow?2:1);
+      title.textContent=total===1?'Variations':'Variations · '+total+' tasks';
+      seedField.hidden=total===1;seed.disabled=total===1;
+      const error=message=>{notice.textContent=message;return {error:message};};
+      if(total===1){notice.textContent='Choose two to six outputs to vary the seed.';return null;}
+      if(total>6)return error('Choose up to three images when adding videos.');
+      if(!seed.value||!seed.checkValidity())return error('Choose a whole seed between 0 and 2147483642.');
+      if(ctx.files.length!==(needsFile(p)?1:0))return error(needsFile(p)?'Attach one reference image.':'Remove the attachment for this text prompt.');
+      const steps=Array.from({length:n},(_,i)=>({id:output(p)+(i+1),role:output(p),profile:p.id,
+        task:p.task,text:task,seed:Number(seed.value)+i,...(needsFile(p)?{attachment:true}:{})}));
+      if(follow)steps.push(...steps.map((s,i)=>({id:'video'+(i+1),role:'video',profile:follow.id,task:follow.task,
+        file_from:s.id,text:task,...(follow.workflow==='wan-v1'?{seed:s.seed}:{})})));
+      const graph=JSON.stringify({steps});
+      if(task.length>8000||graph.length>16000||new TextEncoder().encode(graph).length>22000)
+        return error('Shorten the prompt or choose fewer variations.');
+      notice.textContent=total+' local tasks · up to '+(n*(p.seconds+(follow?.seconds||0)))+' seconds of work. Review each seed and handoff before starting.';
+      return {graph};
+    }
+    count.onchange=motion.onchange=seed.oninput=update;
+    return build;
+  };
+
   modules.specialists=(ctx,panel,candidates,{text,line})=>{
     const {button,node,files}=ctx;
     const profiles=candidates.filter(p=>p.specialists?.length);
