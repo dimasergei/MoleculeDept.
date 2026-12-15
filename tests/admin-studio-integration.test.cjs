@@ -31,7 +31,7 @@ const keyedHash = token => createHmac('sha256', signingKey).update('session-v2\n
 const csrf = token => createHmac('sha256', signingKey).update('csrf\n' + token).digest('base64url');
 const usage = { prompt_tokens: 42, completion_tokens: 18, total_tokens: 60, cost: 0 };
 const answer = 'Check supplier lead times. Then confirm the fulfillment schedule.';
-let pg, providerCalls, rpcCalls, generation;
+let pg, providerCalls, rpcCalls, generation, rate;
 
 const db = {
   async rpc(name, args) {
@@ -69,7 +69,7 @@ async function fetchImpl(input, options = {}) {
   if (url.pathname === '/api/v1/models') {
     assert.equal(call.method, 'GET');
     return jsonResponse({ data: [{ id: model, type: 'text', model_spec: { name: 'Fixture planning model', availableContextTokens: 32000,
-      capabilities: {}, pricing: { input: { usd: 0, diem: 0 }, output: { usd: 0, diem: 0 } } } }] });
+      capabilities: {}, pricing: { input: { usd: rate, diem: 0 }, output: { usd: rate, diem: 0 } } } }] });
   }
   assert.equal(url.pathname, '/api/v1/chat/completions');
   assert.equal(call.method, 'POST');
@@ -82,7 +82,8 @@ test.before(async () => {
   await pg.exec('create role anon; create role authenticated; create role service_role bypassrls; alter default privileges in schema public grant execute on functions to anon,authenticated;');
   const directory = path.join(__dirname, '../supabase/migrations');
   for (const suffix of ['_pure_passwordless_admin_sessions.sql', '_pure_admin_password_setup.sql',
-    '_pure_admin_team_accounts.sql', '_pure_admin_team_management.sql', '_pure_admin_studio.sql']) {
+    '_pure_admin_team_accounts.sql', '_pure_admin_team_management.sql', '_pure_admin_studio.sql',
+    '_pure_studio_workbench.sql','_studio_resource_policy.sql','_studio_service_usage.sql']) {
     const files = fs.readdirSync(directory).filter(file => file.endsWith(suffix));
     assert.equal(files.length, 1, suffix);
     await pg.exec(fs.readFileSync(path.join(directory, files[0]), 'utf8'));
@@ -96,7 +97,7 @@ test.beforeEach(async () => {
   await pg.query("insert into pure_admin.sessions (session_hash,owner_hash,expires_at) values ($1,$2,now()+interval '1 hour'),($3,$4,now()+interval '1 hour'),($5,$6,now()+interval '1 hour')",
     [keyedHash(ownerToken), ownerHash, keyedHash(teamToken), teamHash, keyedHash(otherToken), otherHash]);
   await pg.exec('set role service_role');
-  providerCalls = []; rpcCalls = []; generation = async () => providerStream();
+  rate = 0; providerCalls = []; rpcCalls = []; generation = async () => providerStream();
 });
 test.after(async () => { await pg?.close(); });
 
@@ -159,6 +160,36 @@ function generations() { return providerCalls.filter(call => call.method === 'PO
 async function counts() {
   return (await pg.query('select (select count(*)::integer from pure_admin.studio_threads) threads, (select count(*)::integer from pure_admin.studio_requests) requests')).rows[0];
 }
+
+test('legacy Chat reserves the published maximum before paid dispatch, then settles one provider receipt on replay', async () => {
+  rate = 2;
+  generation = async () => providerStream(undefined, { ...usage, cost: 0.00012 });
+  const thread = await create(), consent = { allow_paid: true, budget_usd: 1 };
+  await pg.query('insert into pure_admin.studio_resource_policy(owner_hash,daily_usd) values ($1,0)', [ownerHash]);
+  const blocked = await call('chat', message(thread, consent));
+  status(blocked, 200);
+  assert.equal(events(blocked).at(-1).data.code, 'BUDGET_EXCEEDED');
+  assert.equal(generations().length, 0);
+  await pg.query('update pure_admin.studio_resource_policy set daily_usd=1 where owner_hash=$1', [ownerHash]);
+  const body = message(await reload(thread), consent);
+  for (const replayed of [false, true]) {
+    const res = await call('chat', body); status(res, 200); safePublic(res);
+    const event = events(res).at(-1);
+    assert.equal(event.name, 'done', JSON.stringify(event.data));
+    assert.equal(event.data.replayed, replayed);
+  }
+  assert.equal(generations().length, 1);
+  const result = await pg.query("select * from pure_admin.studio_usage where service='chat' and owner_hash=$1", [ownerHash]);
+  assert.equal(result.rows.length, 1);
+  const [row] = result.rows;
+  assert.equal(row.service_request_id, body.request_id);
+  assert.equal(row.basis, 'provider');
+  assert.equal(Number(row.booked_usd), 0.00012);
+  assert.ok(Number(row.reserved_usd) > Number(row.booked_usd));
+  assert.equal(row.counters.input_tokens, usage.prompt_tokens);
+  assert.equal(row.counters.output_tokens, usage.completion_tokens);
+  assert.ok(!JSON.stringify(row).includes(body.message));
+});
 
 test('Studio requires the real keyed ADMIN owner cookie and cannot inherit legacy or TEAM access', async () => {
   const owner = await call('threads'); status(owner, 200); assert.deepEqual(owner.body.threads, []); safePublic(owner);

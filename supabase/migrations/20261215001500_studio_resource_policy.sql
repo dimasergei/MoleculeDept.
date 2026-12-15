@@ -83,6 +83,9 @@ begin
     basis_name := case
       when new.status='unknown' or new.actual_usd is null then 'unresolved'
       when new.actual_usd=0 then 'free'
+      -- OpenAI's adapter derives an upper bound from tokens and published
+      -- rates. Only the Venice adapter can return a provider dollar cost.
+      when new.kind='model' and new.name like 'openai/%' then 'estimate'
       when new.result->>'billing_source'='provider' or
         (new.kind='model' and jsonb_typeof(new.result#>'{usage,cost}')='number') then 'provider'
       else 'estimate' end;

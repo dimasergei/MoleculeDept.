@@ -36,6 +36,8 @@ function fixture(options = {}) {
     if (name === 'pure_admin_resolve_workspace_session') return { data: args.p_session_hash === sessionHash ? [{ expires_at: new Date(Date.now() + 60000).toISOString(), owner_hash: auth.ownerHash(env),
       username: 'owner_test', role: state.role, ...(state.acting ? { acting_as_id: requestId, acting_as_owner_hash: 'b'.repeat(64), acting_as_username: 'team_test' } : {}) }] : [] };
     if (state.storageError) return { error: state.storageError };
+    if (name.endsWith('_service_begin')) return {data:{id:requestId,basis:'reserved'}};
+    if (name.endsWith('_service_end')) return {data:{accepted:true,overrun:args.p_amount_usd>0}};
     if (name.endsWith('_list_threads')) return { data: [{ ...clone(state.thread), message_count: state.thread.messages.length }] };
     if (name.endsWith('_get_thread')) return { data: clone(state.thread) };
     if (name.endsWith('_save_thread')) { Object.assign(state.thread, { title: args.p_title, focus: args.p_focus, model: args.p_model, context: args.p_context }); return { data: clone(state.thread) }; }
