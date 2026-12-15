@@ -18,22 +18,26 @@ async function review(browser,width,creative=false) {
   const {file,revision,repository}=creative?{file:'models/example.safetensors',repository:'Example/Creative',
     revision:'8'.repeat(40)}:plans(gguf).chat.files[0];
   const search=creative?'Creative':'Qwen';
-  const imageRule={file,repository,task:'text-to-image',recipe:'sd-v1',license:'apache-2.0',
+  const lora='models/identity.safetensors',additional=Buffer.from('Synthetic LoRA accessory');
+  const total=creative?2:1;
+  const imageRule={file,repository,task:'text-to-image',recipe:'character-v1',license:'apache-2.0',
     settings:{width:256,height:160,steps:4}};
   const p=creative?{worker:'graphics',engine:'comfy',image:gguf.image,memory_mb:4096,max_bytes:1024**3,
-    rules:[imageRule,{...imageRule,recipe:'sdxl-v1'}],seconds:300,slots:3}:gguf;
+    rules:[{...imageRule,dependencies:{lora}},{...imageRule,recipe:'sdxl-v1'}],seconds:300,slots:3}:gguf;
   const body=Buffer.from('Synthetic model'),sha256=hash(body),size=body.length;
-  const question=creative?'Draw a green square.':'What is six times seven?';
+  const question=creative?'Draw a green square character.':'What is six times seven?';
   let downloads=0,runs=0;
   const f=await workbench(host.api,{config:{worker:p.worker,profiles:[],model_directory:root,model_library:p},options:{
     libraryImageCheck:async image=>assert.equal(image,p.image),
     modelFetch:async url=>{
-      assert.equal(String(url),'https://huggingface.co/'+repository+'/resolve/'+revision+'/'+file);
+      const origin='https://huggingface.co/'+repository+'/resolve/'+revision+'/';
+      const extra=creative&&String(url)===origin+lora;
+      if(!extra)assert.equal(String(url),origin+file);
       downloads++;
-      return new Response(body);
+      return new Response(extra?additional:body);
     },
     engines:{comfy:{probe:async()=>true,run:async({args,profile})=>{
-      assert(creative);assert.equal(profile.workflow,'sd-v1');assert.equal(args.text,question);runs++;
+      assert(creative);assert.equal(profile.workflow,'character-v1');assert.equal(args.text,question);runs++;
       const data=await require('studio-sharp')({create:{width:256,height:160,channels:3,background:'green'}}).png().toBuffer();
       return {state:'completed',artifact:{mime:'image/png',data}};
     }},compatible:{probe:async()=>true,run:async({args})=>{
@@ -43,7 +47,8 @@ async function review(browser,width,creative=false) {
   }});
   for(const action of ['model_discovery','model_plan','model_stage','model_change','capability_inspect','capability_search'])f.routes.add(action);
   const item={private:false,gated:false,sha:revision,id:repository,tags:['license:apache-2.0'],
-    siblings:[{rfilename:file,size,lfs:{size,sha256}},...(creative?[{rfilename:'unapproved.safetensors',
+    siblings:[{rfilename:file,size,lfs:{size,sha256}},...(creative?[{rfilename:lora,size:additional.length,
+      lfs:{size:additional.length,sha256:hash(additional)}},{rfilename:'unapproved.safetensors',
       size,lfs:{size,sha256}}]:[])]};
   f.dependencies.fetchImpl=async(url,init)=>{
     assert.equal(init.credentials,'omit');assert(!new Headers(init.headers).has('authorization'));
@@ -95,7 +100,7 @@ async function review(browser,width,creative=false) {
     const dims=await page.locator('.st-run-confirmation').evaluate(x=>[x.clientWidth,x.scrollWidth,document.documentElement.scrollWidth]);
     assert.ok(dims[0]>0&&dims[1]<=dims[0]+1&&dims[2]<=width+1,'Approval overflow '+dims);
     await page.screenshot({path:path.join(out,prefix+'-approve-'+expected+'.png')});
-    assert.equal(downloads,expected===1?0:1);assert.equal(runs,0);
+    assert.equal(downloads,expected===1?0:total);assert.equal(runs,0);
     await Promise.all([page.waitForResponse(r=>r.url().includes('studio=run_continue')),approve.click()]);
     const jobs=(await f.store.computeOverview()).jobs;
     assert.equal(jobs.length,expected);
@@ -136,12 +141,19 @@ async function review(browser,width,creative=false) {
     const save=button('Save model plan');
     await save.waitFor();
     assert.equal(await save.isDisabled(),true);
-    if(creative)await dialog.getByLabel('Runtime format').selectOption('sd-v1');
+    if(creative){
+      await dialog.getByLabel('Runtime format').selectOption('character-v1');
+      await dialog.getByText('This version also needs 1 file from the same revision.').waitFor();
+      await dialog.getByText(lora,{exact:true}).last().waitFor();
+    }
     else await dialog.getByLabel('Output tokens').fill('64');
     assert.equal(await save.count(),0);
     await button('Review model plan').click();
     await dialog.getByLabel('I reviewed the pinned model card').check();
-    if(creative)await dialog.getByText('256 × 160 · 4 steps',{exact:false}).last().waitFor();
+    if(creative){
+      await dialog.getByText('256 × 160 · 4 steps',{exact:false}).last().waitFor();
+      await dialog.getByText(hash(additional),{exact:false}).last().waitFor();
+    }
     await check('plan');
     await save.click();
     await summary('Waiting for the worker').waitFor();
@@ -152,8 +164,8 @@ async function review(browser,width,creative=false) {
     await check('review');
     await button('Review download in Work').click();
     await approveJob(1);
-    assert.equal(downloads,1);assert.equal(runs,0);
-    await page.getByText('Installed and verified 1 model file.',{exact:false}).last().waitFor();
+    assert.equal(downloads,total);assert.equal(runs,0);
+    await page.getByText(creative?'Installed and verified 2 model files.':'Installed and verified 1 model file.',{exact:false}).last().waitFor();
     await page.locator('#st-run .st-activity-toggle').click();
     await page.locator('#st-run .st-step-heading').last().click();
     await page.getByRole('button',{name:'Open local model library'}).click();
@@ -165,12 +177,17 @@ async function review(browser,width,creative=false) {
         await button('Compare options').click();
         await dialog.getByText(/text generation.*No compatible route/).waitFor();
         assert.equal(await button('Review model version').count(),0);
+        // A character LoRA is not a general-purpose image model.
+        await task.fill('Draw a green square.');
+        await button('Compare options').click();
+        await dialog.getByText(/text to image.*No compatible route/).waitFor();
+        assert.equal(await button('Review model version').count(),0);
       }
       await task.fill(question);
       await button('Compare options').click();
       await button('Review model version').click();
       assert.equal(await summary('Verified · staged').evaluate(el=>el.parentElement.open),true);
-      assert.equal(downloads,1);
+      assert.equal(downloads,total);
       assert.equal(runs,0);
       assert.equal((await f.store.computeOverview()).jobs.length,1);
     }else await summary('Verified · staged').click();
@@ -203,7 +220,7 @@ async function review(browser,width,creative=false) {
     await button('Review in Work').click();
     await approveJob(2);
     await page.getByText(creative?'The worker returned a verified file.':'The verified answer is 42.',{exact:false}).last().waitFor({timeout:15000});
-    assert.equal(downloads,1);assert.equal(runs,1);
+    assert.equal(downloads,total);assert.equal(runs,1);
     await page.screenshot({path:path.join(out,prefix+'-completed.png')});
     assert.deepEqual(host.failures,[]);assert.deepEqual(errors,[]);
     console.log(engine,prefix,'Search, review, stage, sync, download, verify, enable and run passed');

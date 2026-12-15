@@ -25,12 +25,12 @@
   const name=task=>({'text-generation':'Text','vision':'Image understanding',embeddings:'Embeddings',
     coding:'Coding',reasoning:'Reasoning',reranking:'Reranking','background-removal':'Background removal',
     'text-to-image':'Generate an image','image-to-image':'Edit an image','text-to-video':'Generate a video',
-    'video-to-video':'Restyle a clip','video-upscale':'Upscale a video','frame-interpolation':'Frame interpolation'})[task]||task;
+    'image-to-video':'Animate an image','text-to-audio':'Generate audio','video-to-video':'Restyle a clip','video-upscale':'Upscale a video','frame-interpolation':'Frame interpolation'})[task]||task;
   function format(plan){
     if(plan.schema!==2)return plan.context_length+' token context';
-    const {width,height,frames,fps,steps,scale,multiplier}=plan.settings;
+    const {width,height,frames,fps,steps,scale,multiplier,duration}=plan.settings;
     return [width&&height&&width+' × '+height,frames&&frames+(fps?' frames':' frames maximum'),fps&&fps+' fps',
-      steps&&steps+' steps',scale&&scale+'× size',multiplier&&multiplier+'× frame rate'].filter(Boolean).join(' · ');
+      duration&&duration+' seconds',steps&&steps+' steps',scale&&scale+'× size',multiplier&&multiplier+'× frame rate'].filter(Boolean).join(' · ');
   }
   modules.modelLibrary=(ctx,panel,library,{text,line,row,size,when,load})=>{
     const {api,node,button}=ctx;
@@ -106,7 +106,7 @@
       card.append(node('summary',null,line(first.repository,status)),
         text(line(v.worker_id,name(plan.task),plan.recipe,format(plan),first.license)),
         text(line('Revision',first.revision)));
-      for(const file of plan.files)card.append(row(file.file,line(size(file.size),'SHA-256 '+file.sha256)));
+      for(const file of plan.files)card.append(row(file.file,line(file.slot,size(file.size),'SHA-256 '+file.sha256)));
       if(v.install)card.append(button(v.installed?'Verify again in Work':'Review download in Work','st-button',()=>launch(v,false)));
       if(v.remove)card.append(button('Review removal in Work','st-text-button',()=>launch(v,true)));
       if(v.run)card.append(button('Select in Work','st-button',()=>ctx.selectWorker?.(v.run)));
@@ -122,14 +122,22 @@
 
     function propose(info,box) {
       const license=info.license?.toLowerCase();
-      const matching=(p,file)=>p.rules?.filter(r=>r.license===license&&r.repository===info.id&&r.file===file);
+      const matching=(p,file)=>p.rules?.filter(r=>{
+        if(r.license!==license||r.repository!==info.id||r.file!==file)return false;
+        const paths=[file,...Object.values(r.dependencies||{})];
+        const parts=paths.map(name=>info.weights.filter(f=>f.file===name));
+        return parts.every(rows=>rows.length===1)&&new Set(parts.map(([f])=>f.sha256)).size===paths.length&&
+          parts.reduce((sum,[f])=>sum+f.size,0)<=p.max_bytes;
+      });
       const files=p=>info.weights.filter(f=>f.size<=p.max_bytes&&(p.engine==='comfy'?matching(p,f.file).length:
         f.file.endsWith('.gguf')&&!/-\d{5}-of-\d{5}\.gguf$/i.test(f.file)));
       const choices=library.policies.filter(p=>p.licenses.includes(info.license?.toLowerCase())&&
         (p.repositories.includes(info.id)||p.repositories.includes(info.id.split('/')[0]+'/*'))&&
         files(p).length);
       if(!choices.length){
-        box.append(text('No local library policy covers this source, license, file and size.'));
+        const related=library.policies.some(p=>p.rules?.some(r=>r.repository===info.id&&r.license===license&&r.dependencies));
+        box.append(text(related?'No complete model set fits the local policy. Check every required file and the combined size.':
+          'No local library policy covers this source, license, file and size.'));
         return;
       }
       const form=node('form'),result=node('div');
@@ -137,7 +145,21 @@
       const projector=select(form,'Vision projector'),recipe=select(form,'Runtime format');
       const grid=node('div','st-compute-grid');
       const context=number(grid,'Context tokens'),output=number(grid,'Output tokens');
-      const infoText=text('');
+      const infoText=text(''),dependencies=node('div');
+      function showDependencies(){
+        dependencies.replaceChildren();
+        const p=selected();
+        if(p?.engine!=='comfy')return;
+        const rule=matching(p,primary.value).find(r=>r.task===task.value&&r.recipe===recipe.value);
+        if(!rule?.dependencies)return;
+        const inputs=Object.entries(rule.dependencies);
+        dependencies.append(text('This version also needs '+inputs.length+(inputs.length===1?' file':' files')+' from the same revision.'));
+        for(const [slot,path] of inputs){
+          const item=info.weights.find(f=>f.file===path);
+          dependencies.append(row(path,line(slot,size(item.size))));
+        }
+      }
+      recipe.onchange=showDependencies;
       for(const p of choices)option(worker,p.worker,line(p.worker,p.online?'Online':'Offline'));
       const selected=()=>choices.find(p=>p.worker===worker.value);
       function update(){
@@ -150,6 +172,7 @@
         recipe.replaceChildren();
         if(formats.length>1)option(recipe,'','Choose the documented format');
         for(const value of formats)option(recipe,value,value);
+        showDependencies();
         if(!creative){
           context.min='128';context.max=String(p.max_context);
           context.value=String(Math.min(output.disabled?512:2048,p.max_context));
@@ -178,7 +201,7 @@
       }
       worker.onchange=populate;task.onchange=update;populate();
       const review=button('Review model plan','st-button');review.type='submit';
-      form.append(infoText,grid,review);
+      form.append(infoText,dependencies,grid,review);
       let revision=0;
       const clear=()=>{revision++;result.replaceChildren();review.disabled=false;};
       form.oninput=form.onchange=clear;
@@ -194,7 +217,7 @@
           result.replaceChildren(text(line('No provider charge',size(evidence.storage_bytes)+' total files',
             size(evidence.largest_bytes)+' largest download',evidence.memory_mb+' MiB memory',evidence.seconds+' s limit')),
             text(line(name(plan.task),plan.recipe,format(plan),plan.files[0].license)),text('Card SHA-256 '+plan.document_sha256));
-          for(const f of plan.files)result.append(row(f.file,'SHA-256 '+f.sha256));
+          for(const f of plan.files)result.append(row(f.file,line(f.slot,size(f.size),'SHA-256 '+f.sha256)));
           if(evidence.existing&&evidence.existing!=='archived'){
             result.append(text('Already in the local model library. Open that version to continue.'));return;
           }
