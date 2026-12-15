@@ -46,6 +46,24 @@ async function review(browser,width) {
     await dialog.locator('summary').filter({hasText:'Jobs ·'}).click();
     await dialog.getByText('41% sampled GPU utilization',{exact:false}).scrollIntoViewIfNeeded();
     await check('usage');
+    assert.equal(host.api.calls.some(c=>c.action==='compute_usage'),false);
+    await dialog.locator('summary').filter({hasText:'Usage and costs'}).click();
+    await dialog.getByRole('button',{name:'View usage details'}).click();
+    const usageFilter=dialog.getByRole('combobox',{name:'Show usage'});
+    await dialog.getByText('320 audio tokens',{exact:false}).scrollIntoViewIfNeeded();
+    await check('voice-usage');
+    await dialog.getByRole('button',{name:'Older activity'}).click();
+    await dialog.getByText('Charge unconfirmed.',{exact:false}).waitFor();
+    await dialog.getByRole('button',{name:'Newer activity'}).click();
+    await dialog.getByText('320 audio tokens',{exact:false}).waitFor();
+    await usageFilter.selectOption('held');
+    await dialog.getByText('Charge unconfirmed.',{exact:false}).scrollIntoViewIfNeeded();
+    assert.equal(await dialog.getByText('320 audio tokens',{exact:false}).count(),0);
+    await check('holds');
+    await usageFilter.selectOption('device');
+    await dialog.getByText('No matching usage records.').waitFor();
+    await dialog.getByRole('button',{name:'Hide usage details'}).click();
+    await dialog.locator('summary').filter({hasText:'Usage and costs'}).click();
     await dialog.locator('summary').filter({hasText:'Spending and resource limits'}).click();
     const jobs=dialog.locator('input[name="concurrency"]');
     await jobs.fill('2');
@@ -81,7 +99,7 @@ async function review(browser,width) {
     await dialog.getByRole('button',{name:'Test in Work'}).waitFor();
     assert.equal(host.api.runs.length,0);
     assert.equal(config.capabilities.versions.length,1);
-    await dialog.getByRole('combobox').selectOption('profile/python');
+    await dialog.getByRole('combobox',{name:'Worker',exact:true}).selectOption('profile/python');
     await dialog.locator('textarea').fill('print(6 * 7)');
     await Promise.all([page.waitForResponse(r=>r.url().includes('studio=run_start')),
       dialog.getByRole('button',{name:'Review in Work'}).click()]);
@@ -114,7 +132,14 @@ async function review(browser,width) {
     await page.locator('#st-run .st-activity-toggle').click();
     await page.getByLabel('Prepared an adapter draft',{exact:true}).click();
     const before=host.api.calls.filter(c=>c.action?.startsWith('capability_')).length;
-    await page.getByRole('button',{name:'Review draft in Infrastructure'}).click();
+    const reviewButton=page.getByRole('button',{name:'Review draft in Infrastructure'});
+    await reviewButton.waitFor();
+    const reachable=await reviewButton.evaluate(button=>{
+      const box=button.getBoundingClientRect(),dock=document.querySelector('.st-composer-dock').getBoundingClientRect();
+      return box.bottom<=dock.top+1&&button.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+    });
+    assert.equal(reachable,true,'Draft review must be visible above the composer without manual scrolling');
+    await reviewButton.click();
     await dialog.getByText('Work draft',{exact:false}).first().waitFor();
     assert.equal(await dialog.getByLabel('Python module and function').inputValue(),'example_package:upper');
     assert.equal(await dialog.getByLabel('Example input').inputValue(),'draft sample');

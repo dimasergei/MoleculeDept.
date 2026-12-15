@@ -18,6 +18,18 @@ function infrastructureFixture(api) {
     archive:{algorithm:'sha256',checksum:'9'.repeat(64),max_bytes:1234}};
   api.fetch=async(input,options={})=>{
     const action=new URL(input,'https://getpurelabs.com').searchParams.get('studio');
+    if(action==='compute_usage'){
+      const params=new URL(input,'https://getpurelabs.com').searchParams;
+      const scope=params.get('scope'),before=params.get('before');
+      api.calls.push({action,scope,before});
+      const first={id:'e23562ab-14de-481a-9268-6f4dab771dd6',category:'model',label:'voice/gpt-realtime-2.1-mini',
+        started_at:'2026-12-15T00:00:00Z',finished_at:'2026-12-15T00:00:04Z',service:'voice',basis:'estimate',
+        booked_usd:0.01,reserved_usd:0.16,counters:{input_tokens:103,output_tokens:350,audio_tokens:320}};
+      const second={...first,id:'b51fb535-83bb-4f3d-b3cb-f7bd4cf7a41e',label:'compute_run_paid',service:null,
+        category:'compute',operation:'text-to-video',profile:'video',booked_usd:null,reserved_usd:0.25,review:true,basis:'unresolved',counters:null};
+      if(scope==='all'&&!before)return Response.json({rows:[first],next:first.id});
+      return Response.json({rows:scope==='held'||before===first.id?[second]:[],next:null});
+    }
     if(!['compute_overview','resource_limits','capability_search','capability_inspect','capability_plan','capability_stage'].includes(action))return original(input,options);
     api.calls.push({action,body:options.body?JSON.parse(options.body):null});
     if(action==='compute_overview')return Response.json(config);

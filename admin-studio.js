@@ -401,10 +401,10 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'compute_usage', 'compute_advice', 'workflow_catalog', 'workflow_preview', 'workflow_open', 'model_plan', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
-    const timeout = operation === 'local_work' ? 125000 : operation === 'research_refresh' ? 65000 : ['status', 'models'].includes(operation) ? 35000 : 20000;
+    const timeout = operation === 'local_work' ? 125000 : operation === 'research_refresh' ? 65000 : ['status', 'models', 'compute_advice', 'model_plan'].includes(operation) ? 35000 : 20000;
     const expired = Object.assign(new Error('Studio did not respond in time. Check the connection and try again.'), { code: 'REQUEST_TIMEOUT', retryable: true });
     let timer = null, timedOut = false;
     const abort = () => controller.abort();
@@ -2047,6 +2047,17 @@
   function animateDisclosure(details, toggle) {
     let animation = null, opening = details.open;
     toggle.addEventListener('click', event => {
+      // An expanding ancestor can clip an action and move it between
+      // pointerdown and click on narrow screens. Open actionable receipts
+      // synchronously and reveal the button inside the existing timeline.
+      const action = details.querySelector('.st-step-details > button');
+      if (action) {
+        event.preventDefault();
+        details.open = !details.open;
+        if (details.open && details.classList.contains('st-step'))
+          action.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+        return;
+      }
       if (typeof details.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
       event.preventDefault();
       const start = details.getBoundingClientRect().height;

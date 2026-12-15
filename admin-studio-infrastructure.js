@@ -8,7 +8,7 @@
   const line=(...parts)=>parts.filter(Boolean).join(' · ');
   const fields=[
     ['lifetime_usd','All-time spending (USD)',0,1e6],['monthly_usd','Monthly spending (USD)',0,1e6],
-    ['daily_usd','Daily spending (USD)',0,1e6],['job_usd','Per Work run (USD)',0,100],
+    ['daily_usd','Daily spending (USD)',0,1e6],['job_usd','Per job or voice session (USD)',0,100],
     ['runtime_seconds','Job timeout (seconds)',10,86400],['concurrency','Concurrent jobs',1,16],
     ['download_bytes','Single download (MiB)',0,65536],['storage_bytes','Model storage (MiB)',0,1048576]
   ];
@@ -54,7 +54,7 @@
       }
       const review=node('div');
       const save=button('Review limits');save.type='submit';
-      form.append(grid,text('Money limits cover Studio Work reservations. Enter 0 to prohibit spending. Paid GPU requests require every ceiling and a separate job approval. Policy changes stop active workers at their next check.'),save,review);
+      form.append(grid,text('Spending limits cover Work, Chat and natural voice. Enter 0 to prohibit spending. Paid GPU requests require every ceiling and a separate job approval. Policy changes stop active workers at their next check.'),save,review);
       form.oninput=()=>{changed();review.replaceChildren();save.disabled=false;};
       form.onsubmit=e=>{
         e.preventDefault();
@@ -150,6 +150,71 @@
       selection();
     }
 
+    function usageHistory(panel) {
+      const body=node('div'),label=node('label','st-field','Show usage'),filter=node('select');
+      const names={all:'All activity',held:'Open holds',charged:'Recorded charges',device:'Saved device replies',
+        chat:'Legacy Chat',voice:'Natural voice',compute:'Workers',model:'Model steps',tool:'Other tools'};
+      for(const [key,value] of Object.entries(names)){
+        const item=node('option',null,value);item.value=key;filter.append(item);
+      }
+      label.append(filter);
+      const notice=text(''),list=node('div'),nav=node('div','st-compute-actions');
+      notice.setAttribute('role','status');
+      const basis={free:'No provider charge',provider:'Provider report',estimate:'Estimate',historical:'Historical record',
+        reserved:'Reserved',unresolved:'Unresolved',reconciled:'Verified Pod bill'};
+      function format(r){
+        const c=r.counters||{},held=r.booked_usd==null;
+        const label=({compute_run:'Worker job',compute_run_paid:'Paid worker job',delegate_work:'Specialist workflow',
+          generate_image:'Image generation',generate_image_paid:'Paid image generation'})[r.label];
+        const card=row(typeof label==='string'?label:r.label,line(held?usd(r.reserved_usd)+' held':usd(r.booked_usd),basis[r.basis]||'Unknown'));
+        const timing=r.service==='device'?null:Date.parse(r.finished_at)-Date.parse(r.started_at);
+        const duration=Number.isFinite(c.runtime_ms)?c.runtime_ms:timing;
+        const source=r.service==='device'?'Saved device reply':names[r.service||r.category];
+        card.append(text(line(when(r.started_at),source,
+          Number.isFinite(duration)&&duration>=0?(duration/1000).toFixed(2)+' s'+(r.service==='device'?' reported by device':''):null)));
+        const metrics=line(c.input_tokens!=null?c.input_tokens+' input tokens':null,
+          c.output_tokens!=null?c.output_tokens+' output tokens':null,c.cached_tokens?c.cached_tokens+' cached':null,
+          c.audio_tokens?c.audio_tokens+' audio tokens':null,c.gpu_ms!=null?(c.gpu_ms/1000).toFixed(2)+' GPU s':null,
+          c.input_bytes!=null?size(c.input_bytes)+' in':null,c.output_bytes!=null?size(c.output_bytes)+' out':null,
+          c.uploaded_bytes!=null?size(c.uploaded_bytes)+' uploaded':null,c.download_bytes!=null?size(c.download_bytes)+' downloaded':null);
+        if(metrics)card.append(text(metrics));
+        if(r.operation)card.append(text(line(clean(r.operation).replaceAll('-',' '),r.profile)));
+        if(r.review&&held&&r.reserved_usd>0)card.append(text('Charge unconfirmed. This hold still counts toward spending limits. Check provider usage before retrying.'));
+        if(!held&&r.booked_usd>r.reserved_usd)card.append(text('Above the original reservation of '+usd(r.reserved_usd)+'. Review the provider bill.'));
+        return card;
+      }
+      let ticket=0;
+      const toggle=button('View usage details','st-text-button',()=>{
+        body.hidden=!body.hidden;
+        toggle.textContent=body.hidden?'View usage details':'Hide usage details';
+        toggle.setAttribute('aria-expanded',String(!body.hidden));
+        if(body.hidden){ticket++;list.replaceChildren();nav.replaceChildren();return;}
+        void page([]);
+      });
+      async function page(cursors){
+        const current=++ticket,scope=filter.value,before=cursors.at(-1);
+        const active=()=>!revoked&&current===ticket&&body.isConnected&&!body.hidden;
+        notice.textContent='Checking usage…';
+        list.replaceChildren();nav.replaceChildren();
+        try{
+          const data=await api('compute_usage&scope='+encodeURIComponent(scope)+(before?'&before='+encodeURIComponent(before):''));
+          if(!active())return;
+          list.replaceChildren(...data.rows.map(format));
+          notice.textContent=data.rows.length?'Page '+(cursors.length+1)+' · Latest first':'No matching usage records.';
+          const turn=next=>{filter.focus();void page(next);};
+          if(cursors.length)nav.append(button('Newer activity','st-text-button',()=>turn(cursors.slice(0,-1))));
+          if(data.next)nav.append(button('Older activity','st-text-button',()=>turn([...cursors,data.next])));
+        }catch{
+          if(!active())return;
+          notice.textContent='Usage records could not be loaded.';
+          nav.append(button('Try again','st-text-button',()=>page(cursors)));
+        }
+      }
+      body.hidden=true;toggle.setAttribute('aria-expanded','false');
+      filter.onchange=()=>page([]);
+      body.append(label,notice,list,nav);
+      panel.append(toggle,body);
+    }
     function render(data) {
       sections.replaceChildren();
       const {workers,jobs,events,profiles,billing}=data;
@@ -257,6 +322,7 @@
       const totals=billing.totals;
       usage.append(row('Recorded '+usd(totals.booked_usd),'Provider reports '+usd(totals.provider_usd)+' · estimates '+usd(totals.estimated_usd)+' · historical '+usd(totals.historical_usd)),
         row('Reserved '+usd(totals.reserved_usd),'Committed today '+usd(totals.day_committed_usd)+' · this month '+usd(totals.month_committed_usd)+' · UTC'));
+      usageHistory(usage);
       for(const r of billing.last_30_days) usage.append(row(r.label,line(r.category,r.calls+' calls in 30 days',usd(r.booked_usd)+' recorded',usd(r.held_usd)+' held')));
       limits(section('limits','Spending and resource limits'),billing.policy);
       const logs=section('logs','Activity log');
