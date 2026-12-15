@@ -50,3 +50,14 @@ test('malformed, oversized and stalled error bodies stay bounded and fall back t
     assert.equal(cancelled, true);
   } finally { clearTimeout(keepAlive); }
 });
+
+test('text completion routes distinguish vision input from media generation on fixed and automatic routes', () => {
+  const model = free('vision',{capabilities:{supportsVision:true}});
+  for (const routing of [{mode:'fixed_free',model_id:model.id},{mode:'auto_free'}]) {
+    const route = (requirements, models=[model]) => provider.selectRoute({models,routing,requirements});
+    assert.equal(route({image:true}).model_id,model.id);
+    for (const output_modality of ['video','image','audio']) assert.throws(()=>route({output_modality}));
+    assert.throws(()=>route({structured_output:true}));
+    assert.throws(()=>route({},[{...model,architecture:{...model.architecture,output_modalities:['video']}}]));
+  }
+});
