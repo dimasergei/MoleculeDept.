@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const root = path.join(__dirname, '..'), clone = value => JSON.parse(JSON.stringify(value));
-const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-library.js', 'admin-studio-capabilities.js', 'admin-studio-research.js', 'admin-studio-workflows.js', 'admin-studio-specialists.js', 'admin-studio-routes.js', 'admin-studio-registry.js', 'admin-studio-infrastructure.js', 'admin-studio-data.js', 'admin-studio-mesh.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-knowledge.js', 'admin-studio-openapi.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
+const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-library.js', 'admin-studio-capabilities.js', 'admin-studio-research.js', 'admin-studio-workflows.js', 'admin-studio-specialists.js', 'admin-studio-price.js', 'admin-studio-routes.js', 'admin-studio-registry.js', 'admin-studio-infrastructure.js', 'admin-studio-data.js', 'admin-studio-mesh.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-knowledge.js', 'admin-studio-openapi.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
 const html = fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8'), tick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
 const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
@@ -2358,4 +2358,105 @@ test('hosted vision review keeps the exact image in the composer until Send and 
   assert.deepEqual(run.message.attachment_ids,[api.files.at(-1).id]);
   assert.equal(run.mode,'work');
   assert.deepEqual(run.routing,{mode:'fixed_paid',model_id:'test/paid',allow_paid:true,budget_usd:0.25});
+});
+
+function reviewedPrices(){
+  const api=fixture();
+  api.price={estimate_usd:0.025,remaining_usd:0.9,price_lock:'a'.repeat(64)};
+  api.hostedQuote=async body=>({
+    model_id:body.model_id,mode:body.mode,provider:body.model_id.startsWith('openai/')?'openai':'venice',
+    context_usd:api.price.estimate_usd,...api.price,full_window:body.attachments.length>0,output_tokens:1024
+  });
+  return api;
+}
+test('paid defaults need an owner decision before starting, an edit keeps the message and a one-use cap does not persist',async t=>{
+  const api=reviewedPrices(),h=await harness(t,api);
+  const text='Private draft in Chat!';
+  await h.send(text);
+  assert.equal(h.$('dialog-title').textContent,'Review OpenAI credits');
+  const request=calls(api,'hosted_quote')[0].body;
+  assert.deepEqual(request,{mode:'chat',model_id:chatRouting.model_id,draft_bytes:Buffer.byteLength(JSON.stringify(text)),attachments:[]});
+  assert.equal(calls(api,'thread_save').length,0);
+  assert.equal(calls(api,'run_start').length,0);
+  assert.ok(!JSON.stringify(request).includes(text));
+  assert.match(h.$('dialog-content').textContent,/Estimated model call \$0.025/);
+  h.click('Cancel');await settle();
+  assert.equal(h.$('input').value,text);
+  assert.equal(calls(api,'run_start').length,0);
+  await h.send(text);
+  const field=h.$('dialog-content').querySelector('input[type=number]');
+  const change=value=>{field.value=value;field.dispatchEvent(new h.window.Event('input'));};
+  const button=h.$('dialog-content').querySelector('.st-primary');
+  for(const value of ['',0,0.024999,0.91,0.1234567]){change(value);assert.equal(button.disabled,true);}
+  change(0.11);assert.equal(button.disabled,false);
+  h.click('Send up to $0.11');await settle();
+  assert.deepEqual(calls(api,'run_start')[0].body.routing,{...chatRouting,budget_usd:0.11,price_lock:api.price.price_lock});
+  await h.send('A new draft.');
+  assert.equal(h.$('dialog').open,true);
+  assert.equal(calls(api,'run_start').length,1);
+  h.$('dialog-close').click();await settle();
+  assert.equal(h.$('input').value,'A new draft.');
+});
+test('a voluntary per-message cap is scoped to this conversation, mode, account, rates and model',async t=>{
+  const api=reviewedPrices(),h=await harness(t,api);
+  await h.send('First message.');
+  h.$('dialog-content').querySelector('input[type=checkbox]').click();
+  h.click('Send up to $0.03');await settle();
+  await h.send('Second message.');
+  assert.equal(calls(api,'hosted_quote').length,2);
+  assert.equal(calls(api,'run_start').length,2);
+  assert.ok(calls(api,'run_start').every(c=>c.body.routing.budget_usd===0.03));
+  api.price.price_lock='b'.repeat(64);
+  await h.send('After a different rate.');
+  assert.equal(calls(api,'run_start').length,2);
+  assert.match(h.$('dialog-content').textContent,/previous approval/);
+  h.click('Cancel');await settle();
+  h.doc.querySelector('[data-mode=work]').click();
+  await h.send('New work.');
+  assert.equal(h.$('dialog-title').textContent,'Review Venice credits');
+  h.click('Send up to $0.08');await settle();
+  assert.deepEqual(calls(api,'run_start').at(-1).body.routing,{...workRouting,budget_usd:0.08,price_lock:api.price.price_lock});
+  assert.ok(!JSON.stringify(h.window.localStorage).includes(api.price.price_lock));
+});
+test('changed drafts, malformed quotes and exhausted limits leave the hosted request unsent',async t=>{
+  const api=reviewedPrices(),h=await harness(t,api);
+  for(const bad of [{provider:'venice'},{estimate_usd:-1},{remaining_usd:0},{remaining_usd:0.01},{price_lock:'bad'}]){
+    const saved=api.price;api.price={...saved,...bad};
+    await h.send('Do not send.');
+    if(h.$('dialog').open){h.click('Back to draft');await settle();}
+    assert.equal(calls(api,'run_start').length,0);
+    assert.equal(h.$('input').value,'Do not send.');
+    api.price=saved;
+  }
+  await h.send('Original.');
+  h.$('input').value='Changed.';
+  h.click('Send up to $0.03');await settle();
+  assert.equal(calls(api,'run_start').length,0);
+  h.$('dialog-close').click();await settle();
+  assert.equal(h.$('input').value,'Changed.');
+  h.openModels();h.doc.querySelector('[data-model="test/free"]').click();await settle();
+  const count=calls(api,'hosted_quote').length;
+  await h.send('A free question.');
+  assert.equal(calls(api,'hosted_quote').length,count);
+  assert.equal(calls(api,'run_start')[0].body.routing.mode,'fixed_free');
+});
+
+test('voice price review stays separate from speech playback and a stopped conversation cannot submit a stale turn',async t=>{
+  const api=reviewedPrices(),h=await harness(t,api,'native');
+  approveConversation(h.doc,api);await settle();
+  api.spokenTurn(1,'Give a short reply.');await settle();
+  assert.equal(calls(api,'hosted_quote').length,1);
+  assert.equal(calls(api,'run_start').length,0);
+  assert.equal(h.$('dialog-title').textContent,'Review OpenAI credits');
+  const previous=h.$('dialog-content').querySelector('.st-primary');
+  h.$('voice-conversation').click();await settle();
+  previous.click();await settle();
+  assert.equal(calls(api,'run_start').length,0);
+  assert.equal(h.$('dialog').open,false);
+  approveConversation(h.doc,api);await settle();
+  api.spokenTurn(1,'Give another reply.');await settle();
+  h.click('Send up to $0.03');await settle();
+  assert.equal(calls(api,'run_start').length,1);
+  assert.equal(calls(api,'run_start')[0].body.message.text,'Give another reply.');
+  assert.equal(calls(api,'run_start')[0].body.routing.price_lock,api.price.price_lock);
 });

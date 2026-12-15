@@ -99,6 +99,7 @@ async function main(){
     for(const width of [320,390,1280]){
       await review(browser,width);
       await require('./studio-vision-review.cjs').vision(browser,width,engine,out);
+      await require('./studio-price-review.cjs').price(browser,width,engine,out);
     }
   }finally{await browser.close();}
 }

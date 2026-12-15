@@ -23,7 +23,7 @@ function fixture() {
     if (!action) { if (body?.action === 'logout') api.session = { authenticated: false }; return json(api.session); }
     if (!api.session.authenticated || api.session.role !== 'ADMIN' || api.session.impersonating) return new Response('{"error":"ADMIN required"}', { status: 403 });
     if (body) assert.equal(new Headers(options.headers).get('x-pure-admin-csrf'), 'fixture');
-    if (action === 'status') return json({ configured: api.configured, connected: api.configured, provider: { id: 'venice', name: 'Venice AI' }, providers: api.providers, capabilities: { voice: api.voice, agent: { state: api.configured ? 'ready' : 'needs_connection' } } });
+    if (action === 'status') return json({ configured: api.configured, connected: api.configured, provider: { id: 'venice', name: 'Venice AI' }, providers: api.providers, capabilities: { ...(api.hostedQuote ? {hosted_review:{state:'ready',actions:['hosted_quote']}} : {}), voice: api.voice, agent: { state: api.configured ? 'ready' : 'needs_connection' } } });
     if (action === 'voice_speech') {
       if (api.voice?.pricing) {
         assert.equal(body.allow_paid, true);
@@ -38,6 +38,7 @@ function fixture() {
     }
     if (action === 'settings') return json({ settings: api.settings || { value: {}, version: 0 } });
     if (action === 'settings_save') { assert.ok(Number.isSafeInteger(body.version) && body.version >= 0); api.settings = { value: body.value, version: body.version + 1 }; return json({ settings: api.settings }); }
+    if(action==='hosted_quote'&&typeof api.hostedQuote==='function')return json(await api.hostedQuote(body));
     if (action === 'models') return json({ models: api.models, updated_at: '2026-11-29T00:00:00Z' });
     if (action === 'threads') return json({ threads: api.threads });
     if (action === 'thread') return json({ thread: api.threads.find(item => item.id === url.searchParams.get('id')) });

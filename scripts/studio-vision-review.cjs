@@ -13,6 +13,7 @@ async function vision(browser,width,engine,out){
   const model={...host.api.models.find(m=>m.id==='test/paid'),provider:'Venice AI',
     architecture:{input_modalities:['text','image'],output_modalities:['text']}};
   host.api.models=[model];
+  host.api.hostedQuote=true;
   const f=await workbench(host.api,{config:{worker:'local',profiles:[{id:'reader',task:'text-generation',
     engine:'ollama',location:'local',max_usd:0,version:'v1',seconds:40,
     metadata:{context_length:2048,max_output:128}}],bindings:{reader:{}}},
@@ -46,7 +47,7 @@ async function vision(browser,width,engine,out){
     return new Response(stream.map(frame=>'data: '+JSON.stringify(frame)+'\n\n').join('')+'data: [DONE]\n\n',
       {headers:{'content-type':'text/event-stream'}});
   };
-  for(const action of ['files','upload_init','upload_complete'])f.routes.add(action);
+  for(const action of ['files','upload_init','upload_complete','hosted_quote'])f.routes.add(action);
   const fetchApi=host.api.fetch;
   host.api.fetch=async(input,opts)=>{
     const action=new URL(input,'https://studio.example').searchParams.get('studio');
@@ -118,6 +119,11 @@ async function vision(browser,width,engine,out){
     await page.getByText('The synthetic image is blue.',{exact:false}).last().waitFor({timeout:15000});
     const start=host.api.calls.find(c=>c.action==='run_start').body;
     assert.equal(start.routing.budget_usd,0.25);
+    assert.match(start.routing.price_lock,/^[a-f0-9]{64}$/);
+    const price=host.api.calls.filter(c=>c.action==='hosted_quote');
+    assert.equal(price.length,1);
+    assert.deepEqual(price[0].body.attachments,['image']);
+    assert.ok(!JSON.stringify(price).includes('swatch'));
     assert.equal(start.routing.model_id,model.id);
     assert.equal(start.message.attachment_ids.length,1);
     assert.equal(posts,1);
