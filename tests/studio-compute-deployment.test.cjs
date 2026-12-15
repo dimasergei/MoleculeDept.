@@ -232,3 +232,32 @@ test('cloud diffusion loops and clip restyling sign the frame limits and require
       assert.throws(()=>link(spec,{...limits,workload:{...limits.workload,[key]:limit}},files));
   }
 });
+
+test('RunPod sizing covers the real image defaults and the decoder rejects a valid but wrong-size result',async()=>{
+  const rows=dependencies.map(f=>({...f,license_reviewed:true}));
+  const {contract}=require('../scripts/studio-worker/runpod-plan.cjs');
+  const {hash}=require('../lib/studio-compute/protocol');
+  const spec=reviewed(sd);
+  delete spec.recipe.width;delete spec.recipe.height;
+  const limits=policy(spec,rows);
+  assert.throws(()=>link(spec,limits,rows));
+  limits.workload.width=limits.workload.height=1024;
+  const linked=link(spec,limits,rows);
+  const selection=configure({worker:'remote',server:'https://studio.example',...linked});
+  const p=profile(selection.profiles[0]),binding=linked.bindings.compute;
+  const size={width:1024,height:1024};
+  assert.deepEqual(p.image_size,size);
+  assert.deepEqual(binding.image_size,size);
+  assert.throws(()=>contract(p,{...binding,image_size:undefined}));
+  assert.throws(()=>contract(p,{...binding,image_size:{width:512,height:512}}));
+  assert.throws(()=>contract(p,{...binding,workload:{...limits.workload,height:1000}}));
+  const ctx={id:require('node:crypto').randomUUID(),profile:p,binding,args:{task:p.task,text:'Tangerine'},
+    route:{operation:p.task,model:p.model.id}};
+  const input=packet(ctx);
+  for(const width of [512,1024]){
+    const data=await require('studio-sharp')({create:{width,height:1024,channels:3,background:'orange'}}).png().toBuffer();
+    const reply={...input,state:'completed',artifact:{base64:data.toString('base64'),mime:'image/png',sha256:hash(data)}};
+    if(width===512)await assert.rejects(unpack(ctx,reply),{workerCode:'IMAGE_SIZE_MISMATCH'});
+    else assert.deepEqual((await unpack(ctx,reply)).artifact.data,data);
+  }
+});

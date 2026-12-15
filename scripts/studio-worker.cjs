@@ -43,6 +43,10 @@ function configure(config) {
         throw Error('Configure a model library separately.');
       if((['comfy','audio','container','runpod'].includes(engine)||engine==='compatible'&&require('../lib/studio-compute/gguf').known(binding.workflow))&&ID.test(binding.workflow||'')) {
         projected.workflow=binding.workflow;
+        if(engine==='comfy'||engine==='runpod'){
+          const settings=engine==='runpod'?binding.image_size:binding.isolated?binding.spec?.recipe:binding;
+          Object.assign(projected,require('../lib/studio-compute/image-size').fields(binding.workflow,settings));
+        }
         if(['comfy','runpod'].includes(engine)&&binding.workflow==='interpolate-v2')
           projected.frame_multiplier=(binding.isolated?binding.spec?.recipe?.multiplier:binding.multiplier)??2;
         if(engine==='comfy'){

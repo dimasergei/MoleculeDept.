@@ -234,6 +234,7 @@
       const card=node('details','st-specialist-review');
       card.append(node('summary',null,[id,roles[role],p.operation].join(' · ')),
         node('p',null,[p.worker,p.profile,p.model,p.workflow,p.version,p.seconds+' s'].filter(Boolean).join(' · ')));
+      if(p.reason)card.append(node('p',null,p.reason));
       if(p.input)card.append(node('p',null,'Uses '+p.input.name+' ('+p.input.bytes+' bytes).'));
       if(after.length)card.append(node('p',null,'Wait for '+after.join(', ')+'.'));
       if(read.length)card.append(node('p',null,'Read text from '+read.join(', ')+' up to '+entry.max_bytes+' bytes.'));

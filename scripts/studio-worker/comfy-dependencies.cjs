@@ -108,14 +108,15 @@ function verifier() {
   };
 }
 
-async function discover(io,signal) {
+async function discover(io,signal,only) {
   const result={};
   for(const [node,name] of [['CheckpointLoaderSimple','ckpt_name'],['UNETLoader','unet_name'],['CLIPLoader','clip_name'],
     ['VAELoader','vae_name'],['LoraLoader','lora_name'],['UpscaleModelLoader','model_name'],
     ['FrameInterpolationModelLoader','model_name'],['LoadBackgroundRemovalModel','bg_removal_name'],['CLIPVisionLoader','clip_name']]) {
+    if(only&&node!==only)continue;
     const data=await io.get('/object_info/'+node,signal);
     const input=data[node]?.input?.required?.[name];
-    if(!input)continue;
+    if(!input||data[node].api_node)continue;
     result[node]=(options(input)||[]).filter(s=>typeof s==='string'&&/^[\w-][\w.-]{0,150}\.safetensors$/.test(s)).slice(0,500);
   }
   return result;

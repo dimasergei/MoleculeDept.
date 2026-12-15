@@ -10,7 +10,11 @@ const validInt=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b;
 const fail=code=>{throw failure(code);};
 const reserveSeconds=b=>b.mode==='pod'?120:b.idle_seconds+30;
 function contract(p,b) {
-  try{require('./video.cjs').approved(b.workflow,b);}catch{fail('INVALID_DEPLOYMENT');}
+  try {
+    require('./video.cjs').approved(b.workflow,b);
+    require('../../lib/studio-compute/image-size').remote(b);
+    if(p.image_size&&(p.image_size.width!==b.image_size?.width||p.image_size.height!==b.image_size?.height))fail('INVALID_DEPLOYMENT');
+  } catch {fail('INVALID_DEPLOYMENT');}
   if (p.engine!=='runpod'||!p.max_usd||p.location!=='cloud'||!p.model.license||b.license_reviewed!==true||
       (['inpaint-v1','matte-v1'].includes(b.workflow)&&!['width','height'].every(k=>validInt(b.workload?.[k],1,32768)))||
       (b.workflow==='interpolate-v2'&&(p.task!=='frame-interpolation'||!validInt(b.multiplier,2,4)||(p.frame_multiplier!=null&&b.multiplier!==p.frame_multiplier)||

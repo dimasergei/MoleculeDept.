@@ -25,6 +25,7 @@ function configuration(spec,files,image,media,memory,id) {
   const first=set?.files[0];
   const primary={id,model:row.model,version:row.version,license:row.license,engine:'comfy',task:row.task,
     location:'local',workflow:gateway.workflow,seconds:row.seconds,max_usd:0,
+    ...require('../../lib/studio-compute/image-size').fields(gateway.workflow,gateway.recipe),
     ...(gateway.workflow==='interpolate-v2'?{frame_multiplier:gateway.recipe.multiplier??2}:{}),
     ...(first?{sha256:first.sha256,bytes:first.size,source:'https://huggingface.co/'+first.repository+'/tree/'+first.revision}:{})};
   const binding={isolated:true,workflow:gateway.workflow,image,memory_mb:memory,manifest_sha256:manifest,

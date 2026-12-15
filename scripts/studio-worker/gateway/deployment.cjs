@@ -85,10 +85,12 @@ function link(input,policy,files) {
   else check(options.media_image===undefined);
   const video=base.engine==='comfy'?require('../video.cjs').settings(spec.workflow,runtime):undefined;
   const binding={...options,image,mode:spec.mode,workflow:spec.workflow,license_reviewed:true,manifest_sha256:expected,
+    ...(base.engine==='comfy'?require('../../../lib/studio-compute/image-size').fields(spec.workflow,runtime):{}),
     ...(set?{volume_set:set.id}:{}),...(runtime.gguf?{files:spec.recipe.files}:{}),
     ...(spec.workflow==='interpolate-v2'?{multiplier:video.multiplier}:video?{video}:{})};
   const first=set?.files[0];
   const raw={...base,id,engine:'runpod',account,location:'cloud',max_usd,estimate_usd,
+    ...(binding.image_size?{image_size:binding.image_size}:{}),
     ...(first?{bytes:first.size,source:'https://huggingface.co/'+first.repository+'/tree/'+first.revision}:{})};
   delete raw.worker;
   const p=profile({...raw,worker:'remote',binding_hash:digest(binding)});

@@ -22,7 +22,7 @@ const assetsFor={
 const file=Buffer.from('model weights for transport tests only');
 const checkpoint={sha256:hash(file),size:file.length,source:'org/repo@'+'a'.repeat(40),license:'MIT',license_reviewed:true};
 const id=randomUUID(),text='a "quote" }}\n{"class_type":"Other"}';
-const base={workflow:'sd-v1',origin:'http://127.0.0.1:8188',comfy_version:'0.49.0',dedicated:true,license_reviewed:true,
+const base={workflow:'sd-v1',width:96,height:64,origin:'http://127.0.0.1:8188',comfy_version:'0.49.0',dedicated:true,license_reviewed:true,
   retention:'ephemeral',assets:{checkpoint}};
 const config={server,worker:'creative',profiles:[{id:'photo',engine:'comfy',model:'test',task:'text-to-image',version:'r1',
   license:'MIT',location:'local',max_usd:0,seconds:90}],bindings:{photo:base}};
@@ -78,17 +78,17 @@ test('incompatible nodes, missing weights and renamed required ports stop routin
   assert.throws(check,{workerCode:'MISSING_NODE_INPUT'});
 });
 
-async function environment(t) {
+async function environment(t,width=96,height=64) {
   const root=await fs.mkdtemp(path.join(tmpdir(),'studio-comfy-'));
   const target=path.join(root,'checkpoints',checkpoint.sha256+'.safetensors');
   await fs.mkdir(path.dirname(target));
   await fs.writeFile(target,file);
   t.after(async()=>{await fs.unlink(target);await fs.rmdir(path.dirname(target));await fs.rmdir(root);});
-  const b={...base,model_directory:root};
+  const b={...base,width,height,model_directory:root};
   const ledger={prompts:0,files:0,history:0,mode:'ok'};
   const cfg={...config,bindings:{photo:b}};
   const p=profile(configure(cfg).profiles[0]);
-  const png=await require('sharp')({create:{width:4,height:4,channels:3,background:'teal'}}).png().toBuffer();
+  const png=await require('sharp')({create:{width,height,channels:3,background:'teal'}}).png().toBuffer();
   let key,filename;
   async function request(url,init) {
     assert.equal(init.redirect,'error');
@@ -113,6 +113,7 @@ async function environment(t) {
     assert.equal(path,'/view');
     assert.equal(new URL(url).searchParams.get('filename'),filename);
     ledger.files++;
+    if(ledger.mode==='wrong_size')return new Response(await require('studio-sharp')(png).resize(64,64).png().toBuffer());
     return new Response(ledger.mode==='corrupt'?file:png);
   }
   const opts={fetchImpl:request,pause:async()=>{},Socket:null};
@@ -129,10 +130,12 @@ test('ComfyUI preflight rehashes modified dependencies and rejects unsafe server
   assert.equal(ledger.prompts,3);
   assert.equal(ledger.files,1);
   assert.equal(ledger.cancelled,'/api/jobs/'+id+'/cancel');
+  ledger.mode='wrong_size';
+  await assert.rejects(engine.run(ctx),{workerCode:'IMAGE_SIZE_MISMATCH'});
   ledger.mode='ok';
   await fs.writeFile(target,Buffer.alloc(file.length));
   await assert.rejects(engine.run(ctx));
-  assert.equal(ledger.prompts,3);
+  assert.equal(ledger.prompts,4);
 });
 
 test('ComfyUI cancellation and WebSocket progress remain scoped to one prompt',async()=>{
@@ -155,6 +158,7 @@ test('Work transfers only the approved prompt into the reviewed graph and receiv
   const f=await fixture(t,cfg,{comfyOptions:opts});
   const job=await f.start('Draw an image of a teapot.',{auto:'local'});
   assert.equal(job.pending.route.workflow,'sd-v1');
+  assert.deepEqual(job.pending.route.image_size,{width:96,height:64});
   assert.equal(ledger.prompts,0);
   const result=await job.execute();
   assert.equal(result.run.status,'completed',JSON.stringify(result.job));
@@ -178,4 +182,37 @@ test('a CUDA ComfyUI profile requires one actual device with enough free memory 
   assert.equal(ledger.prompts,0);
   ledger.devices=[card];
   assert.ok(await engine.probe(p,binding,ctx.signal));
+});
+
+test('standalone SDXL shares Work provenance, privacy, prompt identity, cleanup and output checks',async t=>{
+  const {run}=require('../scripts/studio-comfy.cjs');
+  const {ctx,opts,ledger,png,target}=await environment(t,1024,1024);
+  const binding={...ctx.binding,workflow:'sdxl-v1'};
+  const name=path.basename(target);
+  const args={binding,approved:true,checkpoint:name,prompt:'blue'};
+  const execute=patch=>run({...args,...patch},opts.fetchImpl);
+  for(const change of [{checkpoint:'different.safetensors'},{prompt:'password: simulatedcredential'},
+    {seed:2147483648},{binding:{...binding,origin:'https://external.invalid'}},{binding:{...binding,dedicated:false}},
+    {binding:{...binding,license_reviewed:false}},{binding:{...binding,assets:{checkpoint:{...checkpoint,license_reviewed:false}}}},
+    {binding:{...binding,width:768}}])await assert.rejects(execute(change));
+  ledger.mode='unsafe';
+  await assert.rejects(execute());
+  assert.equal(ledger.prompts,0);
+  ledger.mode='ok';
+  const rendered=await execute();
+  assert.deepEqual(rendered.data,png);
+  assert.equal(rendered.model_sha256,checkpoint.sha256);
+  assert.equal(rendered.sha256,hash(png));
+  assert.equal(ledger.prompts,1);
+  assert.equal(ledger.history,1);
+  for(const mode of ['corrupt','wrong_size','lost']){
+    ledger.mode=mode;
+    await assert.rejects(execute(),/Check local ComfyUI job/);
+  }
+  assert.equal(ledger.prompts,4);
+  assert.match(ledger.cancelled,/^\/api\/jobs\/[a-f0-9-]{36}\/cancel$/);
+  ledger.mode='ok';
+  await fs.writeFile(target,Buffer.alloc(file.length));
+  await assert.rejects(execute(),/Check local ComfyUI job/);
+  assert.equal(ledger.prompts,4);
 });

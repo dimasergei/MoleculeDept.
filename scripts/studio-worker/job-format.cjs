@@ -39,7 +39,8 @@ async function unpack(ctx,reply) {
     const data=decode(reply.artifact.base64);
     if (hash(data)!==sha256) throw Error('Output changed.');
     info(id,profile.task,{mime,size:data.length,sha256});
-    await validate(data,mime);
+    await validate(data,mime,profile.task);
+    await require('../../lib/studio-compute/image-size').verifyOutput(ctx,data,mime);
     result.artifact={data,mime};
   }
   const route={...ctx.route,model:profile.model.id,operation:profile.task,workflow:ctx.binding.workflow,version:profile.version};

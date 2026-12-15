@@ -2178,6 +2178,7 @@
           node('p', null, team?'Review each task, input and handoff.':[route.location,route.engine,route.account,route.model,route.workflow,route.version].filter(Boolean).join(' · ')),
           node('p', null, (paid ? 'Estimate $' + route.estimate_usd + ' · Maximum $' + route.max_usd : 'No provider charge') +
             ' · Up to ' + route.seconds + ' seconds'));
+        if (!team && route.reason) review.append(node('p',null,route.reason));
         if(route.extension){
           const {plan,digest}=route.extension;
           review.append(node('p',null,[plan.key,plan.version,plan.license,'Offline execution',digest].join(' · ')));

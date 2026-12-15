@@ -57,7 +57,8 @@ async function retrieve(io,job,plan,ctx,decoder) {
   const data=ext==='flac'?await decoder.wav(ctx.binding.media_image,result,signal):
     ext==='safetensors'?require('../../lib/studio-compute/lora').label(result,{
       base:plan.dependencies[0].sha256,rank:ctx.binding.rank??1,steps:ctx.binding.steps??16}):result;
-  await validate(data,mime);
+  await validate(data,mime,ctx.profile.task);
+  await require('../../lib/studio-compute/image-size').verifyOutput(ctx,data,mime);
   return {data,mime};
 }
 
