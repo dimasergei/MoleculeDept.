@@ -2460,3 +2460,96 @@ test('voice price review stays separate from speech playback and a stopped conve
   assert.equal(calls(api,'run_start')[0].body.message.text,'Give another reply.');
   assert.equal(calls(api,'run_start')[0].body.routing.price_lock,api.price.price_lock);
 });
+
+async function newPricedTask(t,api){
+  const h=await harness(t,api);
+  await h.panel('Tasks');h.click('New task');
+  const current=()=>h.$('dialog-content').querySelector('form');
+  const form=current();
+  form.elements.name.value='Check a sample';
+  form.elements.prompt.value='Review private task context.';
+  form.elements.next_run_at.value=new Date(Date.now()+86400000).toISOString().slice(0,16);
+  const change=(field,value,event='change')=>{
+    field.value=value;field.dispatchEvent(new h.window.Event(event,{bubbles:true}));
+  };
+  const save=async()=>{submit(h,current());await settle();};
+  return {h,form,current,change,save};
+}
+test('a paid schedule requires a separate per-run price, limit and consent and can be paused without access',async t=>{
+  const api=reviewedPrices(),{h,form,current,change,save}=await newPricedTask(t,api);
+  const agreed=()=>form.querySelector('.st-schedule-review input[type=checkbox]');
+  const use=async()=>{h.click('Check per-run price');await settle();};
+  await save();
+  assert.equal(calls(api,'schedule_save').length,0);
+  await use();
+  assert.deepEqual(calls(api,'hosted_quote')[0].body,{mode:'work',model_id:chatRouting.model_id,
+    draft_bytes:Buffer.byteLength(JSON.stringify(form.elements.prompt.value)),attachments:[]});
+  assert.match(form.textContent,/Estimated model call on OpenAI/);
+  assert.equal(agreed().checked,false);
+  await save();
+  assert.equal(calls(api,'schedule_save').length,0);
+  agreed().click();
+  change(form.elements.budget_usd,'1.25','input');assert.equal(agreed().checked,false);
+  agreed().click();
+  await save();
+  assert.equal(calls(api,'schedule_save').length,0);
+  change(form.elements.prompt,'Review updated context.','input');
+  assert.equal(agreed(),null);
+  await use();
+  change(form.elements.budget_usd,'0.123456','input');
+  agreed().click();await save();
+  const saved={...chatRouting,budget_usd:0.123456,price_lock:api.price.price_lock};
+  assert.deepEqual(calls(api,'schedule_save')[0].body.routing,saved);
+  h.click('Edit');
+  const toggle=current().querySelector('.st-toggle-row input');
+  assert.equal(toggle.checked,true);toggle.click();
+  assert.equal(current().querySelector('.st-schedule-review').hidden,true);
+  await save();
+  const paused=calls(api,'schedule_save')[1].body;
+  assert.equal(paused.enabled,false);
+  assert.deepEqual(paused.routing,saved);
+  h.click('Edit');
+  current().querySelector('.st-toggle-row input').click();
+  await save();
+  assert.equal(calls(api,'schedule_save').length,2);
+  assert.equal(calls(api,'hosted_quote').length,2);
+  assert.equal(calls(api,'run_start').length,0);
+});
+test('an automatic paid schedule rejects stale offers, incomplete scopes and unchecked price changes',async t=>{
+  const api=reviewedPrices();
+  api.providers=['openai','venice'].map(id=>({id,connected:true,configured:true}));
+  const groups=api.providers.map(({id},i)=>({provider:id,count:i+1,min_usd:0.04,max_usd:0.11,draft:0.025}));
+  let finish;
+  const quote={mode:'work',provider_scope:'both',estimate_usd:0.025,context_usd:0.04,remaining_usd:null,groups,
+    scope_lock:'d'.repeat(64)};
+  api.hostedQuote=async()=>new Promise(resolve=>{finish=resolve;});
+  const {h,form,change,save}=await newPricedTask(t,api);
+  const agree=()=>form.querySelector('.st-schedule-review input[type=checkbox]');
+  const choose=value=>change(form.elements.routing,value);
+  choose('auto_paid:both');
+  h.click('Check per-run price');await settle();
+  assert.deepEqual(calls(api,'hosted_quote')[0].body,{mode:'work',provider_scope:'both',
+    draft_bytes:Buffer.byteLength(JSON.stringify(form.elements.prompt.value)),attachments:[]});
+  choose('auto_free');finish(quote);await settle();
+  assert.equal(agree(),null);
+  assert.equal(form.querySelector('.st-schedule-review').hidden,true);
+  choose('auto_paid:both');
+  for(const bad of [{groups:[groups[0]]},{provider_scope:'openai'},{scope_lock:'broken'},{context_usd:0.03},
+    {groups:[groups[0],groups[0]]},{remaining_usd:0}]){
+    api.hostedQuote=async()=>({...quote,...bad});
+    const button=form.querySelector('.st-schedule-review button');
+    button.click();await settle();await save();
+    assert.equal(agree(),null);assert.equal(calls(api,'schedule_save').length,0);
+  }
+  api.hostedQuote=async()=>quote;
+  form.querySelector('.st-schedule-review button').click();await settle();
+  assert.match(form.textContent,/OpenAI · 1 model · \$0.04 to \$0.11/);
+  assert.match(form.textContent,/Venice · 2 models/);
+  assert.match(form.textContent,/Allow OpenAI or Venice/);
+  agree().click();change(form.elements.budget_usd,'1.000001','input');
+  await save();assert.equal(calls(api,'schedule_save').length,0);
+  agree().click();await save();
+  assert.deepEqual(calls(api,'schedule_save')[0].body.routing,{mode:'auto_paid',allow_paid:true,provider_scope:'both',
+    budget_usd:1.000001,scope_lock:quote.scope_lock});
+  assert.equal(calls(api,'run_start').length,0);
+});

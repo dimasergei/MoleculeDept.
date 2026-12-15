@@ -14,7 +14,7 @@ async function price(browser,width,engine,out){
   host.api.hostedQuote=true;
   host.api.providers=[{id:'openai',connected:true,configured:true},{id:'venice',connected:true,configured:true}];
   const f=await workbench(host.api);
-  for(const key of ['hosted_quote','threads','thread','thread_save',...require('../lib/studio-agent').ACTIONS])f.routes.add(key);
+  for(const key of ['hosted_quote','threads','thread','thread_save',...require('../lib/studio-agent').ACTIONS,...require('../lib/studio-scheduler').ACTIONS])f.routes.add(key);
   f.env.OPENAI_API_KEY=randomBytes(32).toString('hex');
   const model=modelRecord('gpt-6.2-astra');
   const message='Sample cost check for a private chat.';
@@ -90,8 +90,38 @@ async function price(browser,width,engine,out){
     console.log('Synthetic Chat reservation and limit in USD',billed.rows[0].reserved_usd,suggested);
     assert.equal(totals.reserved_usd,0);
     assert.equal((await f.store.computeOverview()).jobs.length,0);
+    const tasks=page.locator('[data-st-workspace="tasks"]:visible,#st-rail-tasks:visible').first();
+    if(!await tasks.isVisible())await page.locator('#st-history-open').click();
+    await tasks.click();
+    await button('New task').click();
+    await dialog.getByLabel('Task name').fill('Private scheduled sample');
+    await dialog.getByLabel('Task instructions').fill('Only calculate a column total.');
+    await dialog.getByLabel('Model routing').selectOption('auto_paid:openai');
+    await button('Check per-run price').click();
+    const schedule=dialog.locator('.st-schedule-review');
+    await schedule.getByText('OpenAI · 1 model',{exact:false}).waitFor();
+    const check=schedule.getByRole('checkbox');
+    await check.check();
+    await schedule.getByLabel('Limit per run (USD)').fill('3.25');
+    assert.equal(await check.isChecked(),false);
+    await schedule.getByText('This is below the context estimate.',{exact:false}).waitFor();
+    await check.check();
+    const layout=await schedule.evaluate(el=>[el,el.closest('form'),el.closest('#st-dialog-content')]
+      .map(x=>[x.clientWidth,x.scrollWidth]));
+    assert.ok(layout.every(([client,scroll])=>client>0&&scroll<=client+1),JSON.stringify(layout));
+    await page.screenshot({path:path.join(out,width+'-task-price.png')});
+    await button('Save task').click();
+    await dialog.getByText('Private scheduled sample',{exact:true}).waitFor();
+    const saved=calls('schedule_save')[0].body;
+    assert.equal(saved.routing.budget_usd,3.25);
+    assert.equal(saved.routing.provider_scope,'openai');
+    assert.match(saved.routing.scope_lock,/^[a-f0-9]{64}$/);
+    const {value}=await f.store.recordGet({namespace:'schedule',key:saved.request_id});
+    assert.deepEqual(value.routing,saved.routing);
+    assert.equal(posts,1);
+    assert.equal(calls('run_start').length,1);
     assert.deepEqual(host.failures,[]);assert.deepEqual(errors,[]);
-    console.log(engine,width,'Price review, cancellation, bounded Chat and receipt passed');
+    console.log(engine,width,'Price review, cancellation, bounded Chat, receipt and private scheduled terms passed');
   }catch(error){
     console.error('Synthetic failures',host.failures,errors,host.api.calls.slice(-8).map(c=>[c.action,c.error]));
     await page.screenshot({path:path.join(out,width+'-price-failure.png')}).catch(()=>{});

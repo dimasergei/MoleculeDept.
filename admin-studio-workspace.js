@@ -247,14 +247,17 @@
             routing.required = true; routing.options[0].disabled = true;
             form.append(node('p', 'st-form-help', 'Free catalogue models are for interactive conversations only. Choose a different model for this task.'));
           }
-          form.append(node('p', 'st-form-help', 'Each occurrence uses this saved routing choice. Credit routes use your provider balance; any saved spending limit applies separately to each run.'));
+          form.append(node('p', 'st-form-help', 'Each occurrence uses this saved routing choice. Credit routes use your provider balance. Each run has its own spending limit.'));
           const selected = new Set(item?.enabled_connection_ids || [...enabled]);
           const connectionFields = node('fieldset', 'st-task-connections'); connectionFields.append(node('legend', null, 'Plugins'));
           const available = connections.filter(value => value.state === 'connected' && value.cost_kind === 'free');
           if (!available.length) connectionFields.append(node('p', 'st-form-help', 'No free plugins are enabled. Built-in free tools remain available.'));
           for (const item of available) { const use = toggle(connectionFields, item.name, selected.has(item.id)); use.onchange = () => { if (use.checked) selected.add(item.id); else selected.delete(item.id); }; }
-          const jobHelp=node('p','st-form-help');
+          const jobHelp=node('p','st-form-help'),route=()=>routes.get(routing.value);
+          const pricing=Boolean(ctx.status()?.capabilities?.hosted_review);
+          let billing=null;
           const updateRoute=()=>{
+            billing?.reset();
             const worker=workerChoice(routes.get(routing.value));
             connectionFields.hidden=connectionFields.disabled=worker;
             jobHelp.textContent=worker?
@@ -263,15 +266,23 @@
           };
           routing.onchange=updateRoute;updateRoute();
           form.append(connectionFields,jobHelp);
-          const enabledTask = toggle(form, 'Enable this task', item ? item.enabled === true : true), save = button('Save task', 'st-button st-primary'); save.type = 'submit'; formActions(form, save);
+          const enabledTask = toggle(form, 'Enable this task', item ? item.enabled === true : true), save = button('Save task', 'st-button st-primary'); save.type = 'submit';
+          if(pricing)billing=modules.schedulePrice?.({form,prompt,enabled:enabledTask,route,request,node,button,field,toggle});
+          formActions(form, save);
           const requestId = crypto.randomUUID();
           form.onsubmit = async event => {
             event.preventDefault(); if (!form.reportValidity() || !routes.has(routing.value)) return;
             const when = new Date(next.value), interval = repeat.value === 'interval' ? Number(hours.value) * 60 : null;
             if (!Number.isFinite(when.valueOf()) || when.valueOf() <= Date.now()) { say('Choose a future run time.', true); return; }
             if (interval !== null && (!Number.isInteger(interval) || interval < 15 || interval > 10080)) { say('Choose an interval from 15 minutes to 168 hours.', true); return; }
+            const needsPrice=pricing&&enabledTask.checked&&['fixed_paid','auto_paid'].includes(route().mode);
+            const reviewed=needsPrice?billing?.reviewed():route();
+            if(!reviewed){
+              say(billing?'Check the price and approve the limit for each run.':'Refresh Studio to review the price before saving.',true);
+              form.querySelector('.st-schedule-review button')?.focus();return;
+            }
             save.disabled = true;
-            const result = await perform('schedule_save', { id: item?.id || null, version: item?.version || null, request_id: requestId, name: name.value.trim(), prompt: prompt.value.trim(), next_run_at: when.toISOString(), interval_minutes: interval, enabled: enabledTask.checked, project_id: scope.value || null, enabled_connection_ids: workerChoice(routes.get(routing.value))?[]:available.filter(value => selected.has(value.id)).map(value => value.id), routing: { ...routes.get(routing.value) } });
+            const result = await perform('schedule_save', { id: item?.id || null, version: item?.version || null, request_id: requestId, name: name.value.trim(), prompt: prompt.value.trim(), next_run_at: when.toISOString(), interval_minutes: interval, enabled: enabledTask.checked, project_id: scope.value || null, enabled_connection_ids: workerChoice(routes.get(routing.value))?[]:available.filter(value => selected.has(value.id)).map(value => value.id), routing: { ...reviewed } });
             if (alive()) { save.disabled = false; if (result) open('tasks', trigger); }
           };
         }
