@@ -63,7 +63,8 @@ function runtime(manifest) {
   const b=manifest.binding;
   const p=profile({...manifest.profile,binding_hash:digest(b)});
   if(!p.model.license||!b.license_reviewed||p.location!=='local'||p.max_usd!==0)throw Error('Unreviewed engine.');
-  let engine,program,args=[],child,exited=false;
+  let engine,program,args=[],child,exited=false,plan;
+  const llama=require('./llama.cjs');
   if(p.engine==='comfy') {
     engine=comfy({decoder});
     program='python';
@@ -73,7 +74,7 @@ function runtime(manifest) {
       ...(manifest.cpu?['--cpu']:[])];
   } else if(['compatible','ollama'].includes(p.engine)) {
     engine=inference({env:{}});
-    program='/opt/studio/serve-model';
+    program=b.gguf?'/opt/llama/llama-server':'/opt/studio/serve-model';
   } else if(p.engine==='audio')engine=singleProcess(audio);
   else if(p.engine==='container'&&p.model.id===require('../../../lib/studio-compute/tables').model)
     engine=singleProcess((job,signal)=>local('python',['-IB','/opt/studio/tabular.py',String(b.devices)],job,signal));
@@ -83,10 +84,19 @@ function runtime(manifest) {
     profile:p,binding:b,
     engine:{
       async probe(profile,binding,signal) {
-        await require('./volume.cjs').mounted(profile,binding);
+        const set=await require('./volume.cjs').mounted(profile,binding);
         if(!program)return engine.probe(profile,binding,signal);
         if(child||binding.origin!=='http://127.0.0.1:8189')throw Error('Invalid runtime.');
-        child=spawn(program,args,{cwd:'/tmp',env:environment(),stdio:'ignore',detached:true});
+        const env=environment();
+        const placement=llama.placement();
+        if(binding.gguf){
+          plan=await llama.launch(profile,binding,set,signal);
+          args=plan.argv;
+          env.LD_LIBRARY_PATH=['/opt/llama',env.LD_LIBRARY_PATH].filter(Boolean).join(':');
+          signal.throwIfAborted();
+        }
+        child=spawn(program,args,{cwd:'/tmp',env,stdio:plan?.gpu?['ignore','ignore','pipe']:'ignore',detached:true});
+        if(plan?.gpu)child.stderr.on('data',placement.observe);
         child.on('error',()=>{exited=true;});
         child.on('exit',()=>{exited=true;});
         for(;;) {
@@ -100,12 +110,17 @@ function runtime(manifest) {
           }catch { /* The isolated server is starting. */ }
           await delay(500,undefined,{signal});
         }
+        if(binding.gguf){
+          if(plan.gpu&&!placement.ready())throw Error('GPU model placement was not verified.');
+          await llama.exercise(profile,binding,signal);
+        }
         return engine.probe(profile,binding,signal);
       },
       run:ctx=>engine.run(ctx)
     },
     stop() {
       if(child?.pid&&!exited)try{process.kill(-child.pid,'SIGKILL');}catch { /* PID has exited. */ }
+      if(plan)plan.clear().catch(()=>{process.exitCode=1;});
     }
   };
 }
@@ -113,6 +128,14 @@ function runtime(manifest) {
 async function main() {
   const manifest=JSON.parse(await readFile('/opt/studio/manifest.json','utf8'));
   const service=runtime(manifest);
+  if(process.argv[2]==='verify'&&service.binding.gguf&&manifest.cpu){
+    try{
+      const {profile:p,binding:b,engine}=service;
+      if(!await engine.probe(p,b,AbortSignal.timeout(Math.min(120,p.seconds)*1000)))throw Error('Unavailable.');
+      process.stdout.write(JSON.stringify({...contract(p,b),state:'ready'}));
+    }finally{service.stop();}
+    return;
+  }
   if(process.argv[2]==='queue') {
     const abort=new AbortController();
     for (const name of ['SIGTERM','SIGINT'])process.once(name,()=>abort.abort());

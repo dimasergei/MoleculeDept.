@@ -1,4 +1,4 @@
-"""Prepare verified offline inputs for the ComfyUI image and optional queue SDK."""
+"""Verify the selected offline gateway inputs and optional queue SDK."""
 import argparse
 import concurrent.futures
 import hashlib
@@ -16,7 +16,8 @@ COMFY = ("0ac4575f58f26ae2243329e38cc03bb96fbbbe27e3ad7c8e51a5ba2ead459aba",
 def check(url):
     parts = urllib.parse.urlsplit(url)
     if parts.scheme != "https" or parts.netloc not in {
-        "files.pythonhosted.org", "codeload.github.com", "download-r2.pytorch.org", "download.pytorch.org"
+        "files.pythonhosted.org", "codeload.github.com", "download-r2.pytorch.org", "download.pytorch.org",
+        "github.com", "release-assets.githubusercontent.com", "deb.debian.org"
     }:
         raise ValueError("Unexpected source")
     return url
@@ -55,20 +56,21 @@ def fetch(item):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
-    parser.add_argument("stack", choices=["cpu", "cu128", "queue"])
+    parser.add_argument("stack", choices=["cpu", "cu128", "queue", "gguf-cpu", "gguf-cu128"])
     parser.add_argument("--fetch-reviewed", action="store_true")
     options = parser.parse_args()
     stacks = [options.stack]
     inputs = []
-    if options.stack != "queue":
+    if options.stack in {"cpu", "cu128"}:
         stacks.append("comfy")
         inputs.append((options.cache / "comfy.tar.gz", *COMFY, options.fetch_reviewed))
     for stack in stacks:
         for line in (HERE / (stack + ".lock")).read_text().splitlines():
             digest, url = line.split(" ")
             filename = urllib.parse.unquote(url.rsplit("/", 1)[1])
-            if not filename.endswith(".whl") or "/" in filename:
-                raise ValueError("Expected a binary wheel")
+            suffix = (".tar.gz", ".deb") if stack.startswith("gguf-") else (".whl",)
+            if not filename.endswith(suffix) or "/" in filename:
+                raise ValueError("Unexpected package format")
             inputs.append((options.cache / filename, digest, url, options.fetch_reviewed))
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         total = sum(pool.map(fetch, inputs))

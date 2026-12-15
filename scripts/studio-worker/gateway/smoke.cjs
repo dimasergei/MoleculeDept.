@@ -20,10 +20,12 @@ async function smoke(image,model,spec,receipt) {
   assert.match(image,/^sha256:[a-f0-9]{64}$/);
   assert.equal(spec.stack,'cpu');
   assert.equal(spec.mode,'pod');
-  assert.equal(spec.workflow,'sd-v1');
-  assert.equal(spec.profile.task,'text-to-image');
+  const gguf=spec.workflow==='gguf-chat-v1';
+  if(!gguf)assert.equal(spec.workflow,'sd-v1');
+  assert.equal(spec.profile.task,gguf?'text-generation':'text-to-image');
   const {profile,binding}=manifest(spec);
-  const checkpoint=binding.assets.checkpoint;
+  const checkpoint=gguf?spec.recipe.files[0]:binding.assets.checkpoint;
+  assert.ok(!gguf||checkpoint.size<=1024**3);
   const source=await fs.realpath(model);
   assert.ok(!source.includes(',')&&!source.includes('"'));
   await verifyPath(source,checkpoint,AbortSignal.timeout(120000));
@@ -36,7 +38,8 @@ async function smoke(image,model,spec,receipt) {
     mounts.push('--mount=type=bind,source='+file+',target=/runpod-volume/'+key+',readonly');
   }
   const packet={schema:1,...(binding.volume_set?{volume_set:binding.volume_set}:{}),id:randomUUID(),workflow:spec.workflow,task:profile.task,model:profile.model,
-    version:profile.version,text:'A blue porcelain tea cup in a clean modern kitchen, product photograph.',seed:57};
+    version:profile.version,text:gguf?'What is six multiplied by seven? Respond with only the number.':
+      'A blue porcelain tea cup in a clean modern kitchen, product photograph.',...(gguf?{}:{seed:57})};
   const env={STUDIO_JOB_ID:packet.id,STUDIO_EPHEMERAL_TOKEN:randomBytes(32).toString('base64url'),
     STUDIO_JOB_EXPIRES:new Date(Date.now()+420000).toISOString(),STUDIO_IDLE_SECONDS:'15',STUDIO_STARTUP_SECONDS:'180',
     STUDIO_JOB_WORKFLOW:packet.workflow,STUDIO_INPUT_SHA256:digest(packet)};
@@ -53,11 +56,11 @@ async function smoke(image,model,spec,receipt) {
     return JSON.parse(await docker('exec',name,'node','-e',client,route,body?JSON.stringify(body):''));
   }
   const start=Date.now();
-  const target='/runpod-volume/models/checkpoints/'+(checkpoint.filename||checkpoint.sha256+'.safetensors');
+  const target=gguf?'/runpod-volume/models/gguf/'+checkpoint.sha256+'.gguf':'/runpod-volume/models/checkpoints/'+ (checkpoint.filename||checkpoint.sha256+'.safetensors');
   try {
     const uid=process.getuid()||65534;
     await docker('run','--pull=never','-d','--name',name,'--network=none','--read-only','--user='+uid+':65534',
-      '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs=/tmp:rw,nosuid,nodev,size=512m,mode=1777',
+      '--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs=/tmp:rw,nosuid,nodev,size='+(gguf?1100:512)+'m,mode=1777',
       '--memory=7g','--memory-swap=7g','--cpus=2','--pids-limit=128','--mount=type=bind,source='+source+',target='+target+',readonly',
       ...mounts,...Object.keys(env).map(key=>'--env='+key),image);
     let submitted=false;
@@ -71,11 +74,15 @@ async function smoke(image,model,spec,receipt) {
         assert.equal((await probe('run',packet)).status,409);
         submitted=true;
       } else if(submitted&&value?.state==='completed') {
-        const {artifact}=await unpack({id:packet.id,profile:{task:packet.task,model:{id:packet.model},version:packet.version},binding},value);
+        const {artifact,text}=await unpack({id:packet.id,profile:{task:packet.task,model:{id:packet.model},version:packet.version},binding},value);
         const received=Date.now();
         assert.equal(await docker('wait',name),'0');
         const idle=Date.now()-received;
         assert.ok(idle>=12000&&idle<=25000);
+        if(gguf){
+          assert.match(text.trim(),/^42[.!]?$/);
+          return {image,mode:'cpu',model:profile.model,answer:text.trim(),elapsed_ms:received-start,idle_ms:idle,volume:binding.volume_set};
+        }
         return {image,mode:'cpu',elapsed_ms:received-start,idle_ms:idle,
           bytes:artifact.data.length,sha256:value.artifact.sha256,mime:artifact.mime};
       } else assert.notEqual(value?.state,'failed');

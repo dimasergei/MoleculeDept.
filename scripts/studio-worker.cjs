@@ -32,7 +32,7 @@ function configure(config) {
       if (!Object.hasOwn(config.bindings||{},id)||!config.bindings[id]||typeof config.bindings[id]!=='object')
         throw Error('Missing binding.');
       const binding=config.bindings[id];
-      if(['comfy','audio','container','runpod'].includes(engine)&&ID.test(binding.workflow||'')) {
+      if((['comfy','audio','container','runpod'].includes(engine)||engine==='compatible'&&require('../lib/studio-compute/gguf').known(binding.workflow))&&ID.test(binding.workflow||'')) {
         projected.workflow=binding.workflow;
         if(engine==='comfy'){
           if(task==='lora-to-image')require('./studio-worker/trained.cjs').binding(config,binding);
@@ -67,7 +67,9 @@ function configure(config) {
     if (seen.has(id)||row.worker&&row.worker!==config.worker) throw Error('Check profile identifiers.');
     seen.add(id);
     require('../lib/studio-compute/tables').profile(projected);
-    profile(projected);
+    const verified=profile(projected);
+    if(engine==='compatible'&&require('../lib/studio-compute/gguf').known(verified.workflow))
+      require('./studio-worker/local-gguf.cjs').check(verified,config.bindings[id],config.model_directory);
     return projected;
   });
   return {...config,profiles};
@@ -75,7 +77,7 @@ function configure(config) {
 
 function build(config,options={}) {
   const local=inference({fetchImpl:options.inferenceFetch,env:options.env});
-  const engines={sandbox,voice:require('./studio-worker/voice/index.cjs').voice,extension:extensions(config.model_directory,options.extensionFetch),comfy:comfy(options.comfyOptions),container:adapter,audio:adapter,ollama:local,compatible:local,cache:library(config.model_directory,options.modelFetch),...options.engines};
+  const engines={sandbox,voice:require('./studio-worker/voice/index.cjs').voice,extension:extensions(config.model_directory,options.extensionFetch),comfy:comfy(options.comfyOptions),container:adapter,audio:adapter,ollama:local,compatible:require('./studio-worker/local-gguf.cjs').localGGUF(config.model_directory,local),cache:library(config.model_directory,options.modelFetch),...options.engines};
   const health=config.model_directory?async()=>{
     const state=await inventory(config.model_directory);
     const profiles=config.profiles.filter(p=>p.engine==='cache').map(profile);

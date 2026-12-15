@@ -38,6 +38,11 @@ async function mounted(profile,binding,root='/runpod-volume') {
       check(asset&&asset.sha256===file.sha256&&asset.size===file.size&&asset.license===file.license&&
         asset.filename===publishedFile(file).filename&&asset.source===file.repository+'@'+file.revision);
     }
+  }else if(profile.engine==='compatible'&&binding.gguf){
+    check(set.files[0].slot==='gguf'&&set.files[0].sha256===profile.model.sha256&&
+      set.files[0].license===profile.model.license&&
+      (profile.task==='vision'?set.files.length===2&&set.files[1].slot==='projector':set.files.length===1));
+    return set;
   }else throw Error('Unsupported volume runtime.');
 }
 module.exports={mounted};

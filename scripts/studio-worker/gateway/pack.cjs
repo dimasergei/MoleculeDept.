@@ -12,6 +12,7 @@ const {SECRET}=require('../../../lib/studio-compute/payload');
 const {recipe}=require('../creative.cjs');
 const {pinned}=require('../containers.cjs');
 const tables=require('../../../lib/studio-compute/tables');
+const gguf=require('../../../lib/studio-compute/gguf');
 
 const python='python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016';
 function ensure(ok) {if(!ok)throw Error('Invalid runtime manifest.');}
@@ -34,8 +35,10 @@ function manifest(spec) {
     metadata:{context_length,max_output,hardware:{required_vram_mb}}};
   const binding={workflow,license_reviewed:spec.license_reviewed};
   if(stack==='custom')ensure(pinned.test(base||''));
-  else ensure(!base&&(row.engine==='comfy'||numeric));
-  if(numeric){
+  else ensure(!base&&(row.engine==='comfy'||numeric||gguf.known(workflow)));
+  if(gguf.known(workflow)){
+    Object.assign(binding,require('./llama.cjs').options(spec));
+  }else if(numeric){
     const devices=tables.deviceCount(row.version);
     ensure(row.engine==='container'&&Object.hasOwn(tables.workflows,workflow)&&tables.workflows[workflow]===row.task&&
       !Object.keys(options).length&&(stack==='cpu'?devices===0:stack==='cu128'&&devices>0)&&
@@ -126,6 +129,17 @@ async function pack(spec,cache,directory) {
     await slimWheels();
     mounts.push('--mount=type=bind,source=wheels,target=/wheels');
     install.push('python -m pip --isolated install --no-index --no-deps --no-compile --no-cache-dir --disable-pip-version-check /wheels/*.whl');
+  }else if(gguf.known(spec.workflow)){
+    const lock=await fs.readFile(path.join(__dirname,'gguf-'+spec.stack+'.lock'),'utf8');
+    await fs.mkdir(to('llama'));
+    for(const line of lock.trim().split('\n')){
+      const [sha,url]=line.split(' ');
+      await stage(cache,to('llama'),path.basename(url),sha);
+    }
+    await fs.copyFile(path.join(__dirname,'extract-llama.py'),to('llama/extract.py'));
+    mounts.push('--mount=type=bind,source=llama,target=/llama');
+    install.push('python -IB /llama/extract.py');
+    if(spec.stack==='cpu')install.push('LD_LIBRARY_PATH=/opt/llama /opt/llama/llama-server --version');
   }else if(spec.stack!=='custom'){
     await stage(cache,directory,'comfy.tar.gz','0ac4575f58f26ae2243329e38cc03bb96fbbbe27e3ad7c8e51a5ba2ead459aba');
     await wheels(cache,to('wheels'),['comfy',spec.stack]);
