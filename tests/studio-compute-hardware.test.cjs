@@ -54,3 +54,18 @@ test('only offers with verified stock, compatibility, locality and maximum runti
   assert.equal(chosen.id,'C');
   assert.equal(chosen.estimatedMicros,19331);
 });
+
+test('replicated data parallelism charges the full weights plus the largest integral batch on each card',()=>{
+  const data={...base,batch:3,parallel:{2:{mode:'data',peakMiB:[5300,5300]}}};
+  assert.equal(memory(data,2),7168); // 4 GiB weights, 2 full inputs and 1 GiB workspace.
+  assert.equal(memory({...data,batch:1},2),6144);
+  assert.equal(memory({...data,concurrent:2},2),8192);
+  assert.equal(memory({...data,minimumMiB:8192},2),8192);
+  assert.equal(memory({...data,headroomPercent:25},2),8960);
+  assert.equal(memory({...data,parallel:{2:{mode:'data',peakMiB:[6000,7777]}}},2),7777);
+  const small={...card,count:2,memoryMiB:7000,hourly:0.1};
+  const cap={...limits,budgetMicros:210000,authorized:[terms,{...terms,count:2}]};
+  assert.equal(quote([small],data,cap),null);
+  assert.equal(quote([small,card],data,cap).count,1);
+  assert.equal(quote([{...small,memoryMiB:7168},card],data,cap).count,2);
+});
