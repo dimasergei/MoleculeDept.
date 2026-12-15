@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { checkAssets, serve } = require('./studio-performance-review.cjs');
-const { id } = require('../tests/helpers/admin-studio-work-fixture.cjs');
+const { id, voiceCapability } = require('../tests/helpers/admin-studio-work-fixture.cjs');
 const { browserFixture } = require('../tests/helpers/admin-studio-browser-fixture.cjs');
 const output = path.resolve(process.env.PURE_UI_OUTPUT || 'build/studio-mobile-polish');
 const engine = process.env.PURE_UI_BROWSER || 'chromium';
@@ -78,6 +78,7 @@ async function review(browser, width, frames) {
   const host = await serve(), errors = [];
   const cloud = browserFixture(host.api, frames);
   host.api.mode = 'complete';
+  host.api.voice = voiceCapability;
   host.api.providers = ['venice', 'openai', 'free'].map(id => ({ id, configured: true, connected: true }));
   const hosted = hostedModels();
   host.api.models.push(...hosted);
@@ -229,7 +230,7 @@ async function review(browser, width, frames) {
     await shot('reasoning'); await page.locator('#st-reasoning-slider').press('Escape');
     await page.locator('#st-model-popover').waitFor({ state: 'hidden' });
     await page.locator('#st-add-open').click(); await page.locator('#st-think-harder').click();
-    await page.locator('#st-voice-conversation').click(); await page.locator('.st-voice-orb[data-state="listening"]').waitFor();
+    await startVoice(page, host);
     const inlineVoice = await page.locator('#st-voice-session').evaluate(element => { const canvas=element.getBoundingClientRect(), orb=element.querySelector('.st-voice-orb').getBoundingClientRect(), composer=document.getElementById('st-composer').getBoundingClientRect(), timeline=document.getElementById('st-timeline'); return { visible: !element.hidden, modal: document.getElementById('st-dialog').open, inert: document.getElementById('st-app').inert, centerX:Math.abs(orb.x+orb.width/2-canvas.x-canvas.width/2), orbWidth:orb.width, orbBottom:orb.bottom, hostHeight:canvas.height, controls:element.querySelectorAll('button').length, composerTop:composer.top, composerBottom:composer.bottom, viewport: innerHeight, timelineVisible:getComputedStyle(timeline).display !== 'none', timelineHeight:timeline.getBoundingClientRect().height, background:getComputedStyle(document.getElementById('st-conversation')).backgroundColor, bodyBackground:getComputedStyle(document.body).backgroundColor, composerBackground:getComputedStyle(document.getElementById('st-composer')).backgroundColor, orbBorder: getComputedStyle(element.querySelector('.st-voice-orb')).borderWidth }; });
     assert.equal(inlineVoice.visible, true); assert.equal(inlineVoice.modal, false); assert.equal(inlineVoice.inert, false); assert.ok(inlineVoice.centerX < 2, 'The bottom bubble stays horizontally centered.'); assert.ok(inlineVoice.orbWidth <= 68 && inlineVoice.hostHeight < 110); assert.ok(inlineVoice.orbBottom < inlineVoice.composerTop && inlineVoice.composerTop-inlineVoice.orbBottom < 35, 'The bubble stays immediately above typing, leaving chat visible.'); assert.equal(inlineVoice.timelineVisible, true); assert.ok(inlineVoice.timelineHeight > 250); assert.equal(inlineVoice.background,'rgb(0, 0, 0)'); assert.equal(inlineVoice.bodyBackground,'rgb(0, 0, 0)'); assert.notEqual(inlineVoice.composerBackground, inlineVoice.background); assert.equal(inlineVoice.controls,1); assert.ok(inlineVoice.composerBottom <= inlineVoice.viewport); assert.equal(inlineVoice.orbBorder, '0px');
     await shot('voice');
@@ -463,6 +464,21 @@ async function reviewFreeCatalog(page, api, hosted, shot) {
   return { counts, privacyConfirmed: groq.name, autoConfirmed: 'standard', restoredOriginalModel: true, ollamaRequests: 0 };
 }
 
+async function startVoice(page, host) {
+  const requests = () => host.api.calls.filter(call => call.action === 'voice_speech').length;
+  const before = requests();
+  await page.locator('#st-voice-conversation').click();
+  const review = page.getByRole('dialog', { name: 'Review natural voice' });
+  await review.waitFor();
+  assert.match(await review.innerText(), /OpenAI receives the text/);
+  assert.ok((await review.innerText()).includes(voiceCapability.pricing.model));
+  assert.equal(await review.getByRole('spinbutton').inputValue(), '0.80');
+  assert.equal(requests(), before);
+  await review.getByRole('button', { name: 'Approve voice' }).click();
+  await page.locator('.st-voice-orb[data-state="listening"]').waitFor();
+  assert.equal(requests(), before);
+}
+
 async function browserScenario(page, host, cloud, shot, voice) {
   const prefix = voice ? 'voice-browser-' : 'browser-', calls = action => host.api.calls.filter(call => call.action === action);
   await page.locator('#st-new-top').click(); await page.locator('[data-mode="work"]').click();
@@ -470,7 +486,7 @@ async function browserScenario(page, host, cloud, shot, voice) {
   const beforeRuns = host.api.runs.length, beforeSpeech = calls('voice_speech').length;
   const prompt = 'Check the supplier order in the browser and tell me when it will ship.';
   if (voice) {
-    await page.locator('#st-voice-conversation').click(); await page.locator('.st-voice-orb[data-state="listening"]').waitFor();
+    await startVoice(page, host);
     // Feed the synthetic speech adapter, never an application/network method.
     await page.evaluate(text => { const capture = window.__voiceCaptures.at(-1); capture.onspeechstart?.(); capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: text }, isFinal: true }] }); capture.onspeechend?.(); capture.onend(); }, prompt);
   } else { await page.locator('#st-input').fill(prompt); await page.locator('#st-send').click(); }
@@ -538,7 +554,7 @@ async function browserScenario(page, host, cloud, shot, voice) {
 async function browserApprovalScenario(page, host, cloud, shot) {
   await page.locator('#st-new-top').click(); await page.locator('[data-mode="work"]').click();
   const speechBefore = host.api.calls.filter(call => call.action === 'voice_speech').length;
-  await page.locator('#st-voice-conversation').click(); await page.locator('.st-voice-orb[data-state="listening"]').waitFor();
+  await startVoice(page, host);
   await page.evaluate(() => { const capture = window.__voiceCaptures.at(-1); capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'Review the supplier confirmation before submitting it.' }, isFinal: true }] }); capture.onend(); });
   await page.locator('.st-browser-activity[data-state="active"]').waitFor(); cloud.approval();
   const review = page.locator('.st-browser-confirmation'); await review.waitFor();
