@@ -17,6 +17,9 @@ export default function Storefront({initialProductId=null}:Props){
  const {formatMoney}=useLocaleMoney();
  const initialProduct=initialProductId?getProduct(initialProductId):undefined;
  const [selectedId,setSelectedId]=useState<string|null>(initialProductId);
+ // Direct product URLs do not need the entire catalog behind the opaque viewer.
+ // Once opened, preserve the catalog across later overlay visits.
+ const [catalogMounted,setCatalogMounted]=useState(!initialProductId);
  const [featuredSize,setFeaturedSize]=useState<string>();
  const [group,setGroup]=useState<Format>(initialProduct?.group??"Products");
  const [density,setDensity]=useState<Density>("six");
@@ -34,6 +37,7 @@ export default function Storefront({initialProductId=null}:Props){
  },[]);
 
  const closeProduct=useCallback(()=>{
+  setCatalogMounted(true);
   setSelectedId(null);
   if(!window.location.pathname.startsWith("/product/"))return;
   if(window.history.state?.pureProductOverlay)window.history.back();
@@ -43,7 +47,7 @@ export default function Storefront({initialProductId=null}:Props){
  useEffect(()=>{
   const syncFromLocation=()=>{
    const match=window.location.pathname.match(/^\/product\/([^/]+)\/?$/);
-   if(!match){setSelectedId(null);return;}
+   if(!match){setCatalogMounted(true);setSelectedId(null);return;}
    const id=decodeURIComponent(match[1]);
    const product=getProduct(id);
    const sizes=new URLSearchParams(window.location.search).getAll("size");
@@ -65,7 +69,7 @@ export default function Storefront({initialProductId=null}:Props){
 
  return <div className="pure-page">
   <StoreHeader/>
-  <main>
+  {catalogMounted&&<main>
    <StoreHero open={openProduct} productOpen={Boolean(selectedProduct)}/>
    <section id="catalog" aria-label={labelFor(group)+" catalog"}>
     <div className="pure-catalog-controls">
@@ -96,7 +100,7 @@ export default function Storefront({initialProductId=null}:Props){
     </div>)}
     <FormatVariants group={group} key={group}/>
    </section>
-  </main>
+  </main>}
   <StoreFooter/>
   <ProductDrawer onProductChange={id=>{setSelectedId(id);setFeaturedSize(undefined);}} product={selectedProduct} initialSize={featuredSize} open={Boolean(selectedProduct)} onOpenChange={nextOpen=>{if(!nextOpen)closeProduct();}}/>
  </div>;
