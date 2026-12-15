@@ -182,8 +182,8 @@ async function budgetRace(letter, first, commit) {
   console.log(`${first} then ${second} · ${commit ? 'commit fences competitor' : 'rollback releases hold'}, replay verified`);
 }
 
-async function workerRace() {
-  const { actor, id, params } = await createRun('d');
+async function workerRace(letter, cancelCommits) {
+  const { actor, id, params } = await createRun(letter);
   const fingerprint = 'a'.repeat(64), digest = 'b'.repeat(64);
   const health = JSON.stringify({ ready: { offline: fingerprint } });
   const request = JSON.stringify({ args_hash: digest, args: { source: 'print(42)' },
@@ -202,7 +202,32 @@ async function workerRace() {
   assert.deepEqual(checked(b), ['idle']);
   assert.deepEqual(await query(role + `select state,attempts,claim_hash=repeat('1',64)
     from pure_admin.studio_compute_jobs where owner_hash=${actor};`), ['claimed|1|t']);
-  console.log('Two concurrent worker polls · one lease, one attempt, one idle response');
+  const claim = `${actor},'studio','${job.id}',repeat('1',64)`;
+  const reservation = await query(role + `
+    select public.pure_admin_studio_compute_update(${claim},'start')->>'thread_id' as thread \\gset
+    select public.pure_admin_studio_file_reserve(${actor},'${job.id}','studio-${job.id}.json',
+      'application/json',2,'artifact',null,:'thread','${id}')->>'id';`);
+  const file = reservation.at(-1);
+  assert.match(file, /^[a-f0-9-]{36}$/);
+  const cancel = `select public.pure_admin_studio_run_cancel(${actor},'${id}',gen_random_uuid());`;
+  const publish = `select public.pure_admin_studio_compute_publish(${claim},
+    '{"state":"completed","artifact_ids":["${file}"],"basis":"free","cost_usd":0}','${file}',2,
+    'application/json',repeat('a',64),'{}','ready',false)->>'state';`;
+  const status = role + `select j.state,f.status,f.sha256 is not null from pure_admin.studio_compute_jobs j
+    join pure_admin.studio_files f on f.request_id=j.id and f.owner_hash=j.owner_hash where j.id='${job.id}';`;
+  const concurrent = await race(cancel, publish, cancelCommits);
+  if (cancelCommits) {
+    assert.match(concurrent.b.errors, /PT409/);
+    assert.deepEqual(await query(status), ['running|pending|f']);
+    await query(role + `select public.pure_admin_studio_compute_update(${claim},'finish','{"state":"cancelled"}');`);
+    assert.deepEqual(await query(status), ['cancelled|failed|f']);
+  } else {
+    assert.deepEqual(checked(concurrent.b), ['completed']);
+    assert.deepEqual(await query(role + publish), ['completed']);
+    assert.deepEqual(await query(status), ['completed|ready|t']);
+  }
+  console.log('Two worker polls · one attempt. Cancellation ' + (cancelCommits ?
+    'prevents publication' : 'rollback permits one verified publication and replay'));
 }
 
 async function modelRace() {
@@ -270,7 +295,8 @@ async function main() {
     await budgetRace('b', 'work', true);
     await budgetRace('c', 'voice', false);
     await chatRace();
-    await workerRace();
+    await workerRace('d', true);
+    await workerRace('1', false);
     await modelRace();
   } finally {
     await docker('stop', '-t', '4', container);

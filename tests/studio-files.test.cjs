@@ -92,3 +92,26 @@ const mp3=Buffer.from([0x49,0x44,0x33,4,0,0,0,0,0,0]),made=await files.createArt
 await assert.rejects(files.createArtifact({name:'false.wav',mime:'audio/wav',content:Buffer.from('false audio')}),{code:'INVALID_FILE'});
 await f.pg.query('update pure_admin.studio_files set size=$2 where id=$1',[created.file.id,10*1024*1024+1]);await assert.rejects(files.getContext({ids:[created.file.id]}),{code:'AUDIO_TOO_LARGE'});
 });
+
+test('worker media aliases normalize at reservation, verify the actual file type and reject mislabeled bytes',async ()=>{
+  for(const [name,provided,mime,header] of [
+    ['clip.mp4','application/octet-stream','video/mp4','\0\0\0\x1cftypisom'],
+    ['note.wav','audio/x-wav','audio/wav','RIFF\0\0\0\0WAVE'],
+    ['note.wav','audio/wave','audio/wav','RIFF\0\0\0\0WAVE'],
+    ['note.mp3','audio/mp3','audio/mpeg','ID3'],
+    ['note.flac','audio/x-flac','audio/flac','fLaC'],
+    ['note.flac',undefined,'audio/flac','fLaC'],
+    ['note.webm','application/octet-stream','audio/webm','\x1a\x45\xdf\xa3']
+  ]){
+    const bytes=Buffer.from(header,'latin1');
+    const {upload,file}=await files.beginUpload({name,mime:provided,size:bytes.length});
+    assert.equal(file.mime,mime);
+    f.state.objects.set(upload.path,Buffer.alloc(bytes.length));
+    await assert.rejects(files.completeUpload({id:file.id}),{code:'INVALID_FILE'});
+    f.state.objects.set(upload.path,bytes);
+    const ready=(await files.completeUpload({id:file.id})).file;
+    assert.equal(ready.status,'ready');
+    assert.equal(ready.mime,mime);
+    assert.equal(ready.extraction.status,'unsupported');
+  }
+});
