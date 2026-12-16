@@ -69,7 +69,11 @@ if(homepage.includes('Bag ('))throw new Error('Text BAG trigger survived the ico
 for(const marker of ['pure-header','pure-links','pure-dock','pure-footer','/assets/pure-light.css','pure-hero','Shop Catalog','pure-catalog-grid','pure-vial-link','pure-label-mark']){
  if(!homepage.includes(marker))throw Error('Missing Pure storefront element: '+marker);
 }
-if((homepage.match(/class="pure-label-mark"/g)||[]).length!==1)throw Error('Use the brand mark on the hero vial only.');
+const labels=(homepage.match(/class="pure-label"/g)||[]).length;
+const brands=(homepage.match(/<strong class="pure-print"><i class="pure-label-mark"><\/i>Pure<\/strong>/g)||[]).length;
+if(!labels || brands<labels || brands!==(homepage.match(/class="pure-label-mark"/g)||[]).length ||
+   (homepage.match(/class="pure-label"><strong class="pure-print">/g)||[]).length!==labels)
+ throw Error('Each vial needs a mark before Pure and none in the strength line.');
 for(const id of ids){
  const html=fs.readFileSync(path.join(destination,'product',id+'.html'),'utf8');
  for(const marker of ['pure-viewer','pure-header','/assets/pure-light.css','Open checkout','Back to catalog']){

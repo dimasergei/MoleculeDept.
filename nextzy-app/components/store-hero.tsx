@@ -16,13 +16,13 @@ const highlights=[
  return {id,name:product.name,size,label:size.replace("mg"," mg"),photo:productImage(product,size)};
 });
 
-function Vial({item,hero=false}:{item:typeof highlights[number];hero?:boolean}){
+function Vial({item}:{item:typeof highlights[number]}){
  return <span className="pure-vial" aria-hidden="true">
   <span className="pure-label">
-   <strong>Pure</strong>
+   <strong className="pure-print"><i className="pure-label-mark"/>Pure</strong>
    <span className="pure-label-details">
     <span className="pure-label-name">{item.name}</span>
-    <span className="pure-label-strength">{item.label}{hero&&<i className="pure-label-mark"/>}</span>
+    <span className="pure-label-strength">{item.label}</span>
    </span>
   </span>
  </span>;
@@ -45,7 +45,7 @@ export default function StoreHero({open,productOpen}:{open:(id:string,size:strin
    </div>
    <button type="button" className="pure-vial-link" onClick={()=>open(current.id,current.size)} aria-label={"View "+current.name+" "+current.label}>
     {highlights.map((item,i)=><span className="pure-scene" key={item.id} data-item={item.id} data-size={item.size} data-label={item.name+" "+item.label} data-active={i===index} aria-hidden="true">
-     {i===0?<Vial item={item} hero/>:i===1?<span className="pure-pair">
+     {i===0?<Vial item={item}/>:i===1?<span className="pure-pair">
       <Image alt="" src={item.photo.replace(/\.webp$/,"-back.webp")} width={650} height={650} fetchPriority={i===index?"auto":"low"} unoptimized/>
       <Image alt="" src={item.photo} width={650} height={650} fetchPriority={i===index?"auto":"low"} unoptimized/>
      </span>:<Image className="pure-detail" alt="" src={item.photo} width={900} height={900} fetchPriority={i===index?"auto":"low"} unoptimized/>}

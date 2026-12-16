@@ -50,9 +50,27 @@
   letter-spacing:-.025em;
   line-height:1.12;
   color:#141417;
+  overflow-wrap:anywhere;
   text-wrap:balance;
 }
-.pack-label b { font-size:6cqw; letter-spacing:-.065em; font-weight:700 }
+.pack-label b {
+  display:inline-flex;
+  align-items:center;
+  white-space:nowrap;
+  font-size:6cqw;
+  letter-spacing:-.065em;
+  font-weight:700;
+}
+/* The mark fills 18 of the SVG's 32 units. Align its ink with the capital P. */
+.pack-label b::before {
+  content:"";
+  flex:none;
+  width:.88em;
+  height:.86em;
+  margin-right:.14em;
+  background:center / 1.4em 1.4em no-repeat url(/assets/pure-studio-mark.svg);
+  filter:brightness(0);
+}
 .pack-page .pack-bottle .pack-label { inset:43% 31% 18% }
 .pack-page .pack-spray .pack-label { inset:55% 37.4% 11.5%; font-size:2.65cqw }
 .pack-page .pack-jar .pack-label { inset:48.8% 23% 25%; font-size:3cqw }

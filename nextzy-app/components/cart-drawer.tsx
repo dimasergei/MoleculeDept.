@@ -231,7 +231,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
        {hasItems&&<section className="pure-shipping" aria-labelledby="shipping-heading">
         <h2 id="shipping-heading">Shipping address</h2>
         <div className="pure-fields">
-         <div className="pure-pair">
+         <div className="pure-field-pair">
           <label className="pure-field"><span>First name</span><input className="pure-input" required autoComplete="shipping given-name" maxLength={70}
            value={form.firstName} onChange={event=>edit({firstName:event.target.value})}/></label>
           <label className="pure-field"><span>Last name</span><input className="pure-input" required autoComplete="shipping family-name" maxLength={70}

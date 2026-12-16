@@ -167,8 +167,8 @@ export function AddressFields({value,onChange,countries,billing=false}:AddressPr
     placeholder="Apartment, suite, unit, floor, etc." autoComplete={prefix+" address-line2"}
     maxLength={180} value={value.line2} onChange={event=>onChange({...value,line2:event.target.value})}/>
   </label>
-  <div className="pure-pair">{city}{billing?region:country}</div>
-  <div className="pure-pair">{billing?postal:region}{billing?country:postal}</div>
+  <div className="pure-field-pair">{city}{billing?region:country}</div>
+  <div className="pure-field-pair">{billing?postal:region}{billing?country:postal}</div>
  </>;
 }
 

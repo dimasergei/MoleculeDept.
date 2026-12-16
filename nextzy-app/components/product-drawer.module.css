@@ -22,6 +22,20 @@
 }
 .view { object-fit:contain;opacity:1 }
 .view[aria-hidden=true] { opacity:0;pointer-events:none }
+/* Blend the photographed glass, rotating paper and powder as a single vial.
+   The opaque front beneath the rear keeps the cap solid throughout the turn. */
+.vial { mix-blend-mode:multiply }
+.vial .view { mix-blend-mode:normal }
+.vial .view:first-child { opacity:1 }
+.turn {
+ position:absolute;
+ inset:0;
+ width:100%;
+ height:100%;
+ object-fit:contain;
+ pointer-events:none;
+}
+.dot { width:6px;height:6px;border-radius:50%;background:#85899a }
 .scheduled { display:grid;place-items:center;position:absolute;inset:0 }
 .scheduled :global(.pure-catalog-photo) {
  width:min(95cqw,92cqh);
@@ -65,7 +79,7 @@
  background:white;
  color:var(--pure-ink);
  border-radius:99px;
- border:1px solid #c2c6d2;
+ border:1px solid #85899a;
  line-height:1.3;
  font-size:15px;
  font-weight:550;
