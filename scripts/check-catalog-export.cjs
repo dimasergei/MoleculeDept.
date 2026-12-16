@@ -31,7 +31,8 @@ function checkSearchOutput(out, urls, rewrites) {
     const canonical = head.querySelectorAll('link[rel="canonical"]');
     const description = head.querySelectorAll('meta[name="description"]');
     assert.equal(canonical.length, 1, 'Expected one canonical on ' + route);
-    assert.equal(canonical[0].getAttribute('href'), url, 'Wrong canonical on ' + route);
+    // The Next export can serialize the bare origin without its root slash.
+    assert.equal(new URL(canonical[0].getAttribute('href')).href, url, 'Wrong canonical on ' + route);
     assert.equal(description.length, 1, 'Expected one description on ' + route);
     assert(description[0].content.trim(), 'Blank description on ' + route);
     for (const tag of head.querySelectorAll('meta[name="robots"],meta[name="googlebot"]')) {

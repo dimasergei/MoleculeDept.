@@ -109,6 +109,17 @@ test('a late rewrite cannot shadow a sitemap document with a different canonical
   assert.throws(() => checkSearchOutput(out,urls,[{source:'/contact',destination:'/customer-care.html'}]),/Wrong canonical/);
 });
 
+test('an absolute origin with or without its root slash identifies the homepage only', t => {
+  const out = temporaryOutput(t);
+  for (const suffix of ['', '/', '/shop', '/?category=supplies']) {
+    put(out,'index.html','<head><link rel="canonical" href="' + origin + suffix +
+      '"><meta name="description" content="Home"></head>');
+    const check = () => checkSearchOutput(out,new Set([origin + '/']),[]);
+    if (suffix === '' || suffix === '/') check();
+    else assert.throws(check,/Wrong canonical/);
+  }
+});
+
 test('final verification catches an absent description, a duplicate canonical or a missing image file', t => {
   const out = temporaryOutput(t);
   const canonical = '<link rel="canonical" href="' + origin + '/">';
