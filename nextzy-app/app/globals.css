@@ -13,7 +13,8 @@ a { color:inherit; text-decoration:none }
 /* The photograph and the original brand asset are independent of label type. */
 .pure-hero {
  position:relative; isolation:isolate; display:flex; align-items:center; min-height:clamp(375px,39vw,655px);
- padding:42px max(8vw,calc(50vw - 625px)); overflow:hidden;
+ /* Keep focus on the carousel controls from scrolling the heading out of view. */
+ padding:42px max(8vw,calc(50vw - 625px)); overflow:hidden; overflow:clip;
  background:radial-gradient(ellipse at 42% 98%,#fff 0,transparent 45%),linear-gradient(115deg,#f9faff,#edf0fc 66%,#e2e6f7);
 }
 .pure-hero::before,.pure-hero::after {
@@ -53,9 +54,9 @@ a { color:inherit; text-decoration:none }
 .pure-scene,.pure-pair { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none }
 .pure-scene { opacity:0; transform:translateY(5px) }
 .pure-scene[data-active=true] { opacity:1; transform:none }
-.pure-pair img { position:absolute; height:86%; width:auto; max-width:none; mix-blend-mode:multiply }
-.pure-pair img:first-child { height:77%; transform:translate(17%,-4%) }
-.pure-pair img:last-child { transform:translate(-17%,5%) }
+.pure-pair img { position:absolute; left:50%; top:50%; height:86%; width:auto; max-width:none; mix-blend-mode:multiply }
+.pure-pair img:first-child { height:77%; transform:translate(-29%,-54%) }
+.pure-pair img:last-child { transform:translate(-71%,-45%) }
 .pure-detail { height:131%; width:auto; max-width:none; flex:none; transform:translateY(14%) rotate(12deg) }
 .pure-mobile-resources { display:none }
 @media(prefers-reduced-motion:no-preference) {
