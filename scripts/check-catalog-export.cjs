@@ -6,9 +6,8 @@ const {JSDOM} = require('jsdom');
 
 // Run after the Next export and the regional and pack publishers. The earlier
 // redesign checks run before the final HTML exists.
-function checkSearchOutput(out, urls, publishedPages) {
+function checkSearchOutput(out, urls, rewrites) {
   const origin = 'https://getpurelabs.com';
-  const pages = new Map(publishedPages.map(row => [row.url,row]));
   const checked = new Set();
   function image(url, route) {
     const file = new URL(url);
@@ -21,9 +20,10 @@ function checkSearchOutput(out, urls, publishedPages) {
   let count = 0;
   for (const url of urls) {
     const route = new URL(url).pathname;
-    const name = route === '/' ? 'index.html'
-      : route.startsWith('/product/') || pages.get(route)?.owner === 'native' ? route.slice(1) + '.html'
-      : '__pure_design/pages' + route + '/index.html';
+    // A size-specific rewrite can precede the canonical document. Read the
+    // first unconditional destination from the configuration just written.
+    const rewrite = rewrites.find(row => row.source === route && !row.has?.length && !row.missing?.length);
+    const name = rewrite?.destination || (route === '/' ? 'index.html' : route.slice(1) + '.html');
     const html = fs.readFileSync(path.join(out,name),'utf8');
     const end = html.indexOf('</head>');
     assert(end > 0, 'Missing head on ' + route);
@@ -69,7 +69,8 @@ function check(out, products) {
   const urls = new Set([...sitemap.window.document.querySelectorAll('loc')].map(loc => loc.textContent.trim()));
   sitemap.window.close();
   assert(!urls.has('https://getpurelabs.com/shop'));
-  checkSearchOutput(out, urls, require('../redesign/release-manifest.json').pages);
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname,'../vercel.json'),'utf8'));
+  checkSearchOutput(out, urls, config.rewrites);
   const home = new JSDOM(read('index.html'));
   const anchors = new Set([...home.window.document.querySelectorAll('#catalog a')].map(a => a.getAttribute('href')));
   const doc = home.window.document;

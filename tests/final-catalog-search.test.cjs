@@ -88,7 +88,25 @@ test('every regional page and size preview matches its selected WebP and preserv
     assert.equal(head.querySelector('meta[property="og:image"]').content,data.image);
     assert.deepEqual((data.hasVariant || [data]).map(v=>v.image),images);
   }
-  checkSearchOutput(out,urls,[]);
+  const rewrites = [...urls].flatMap(url => {
+    const source = new URL(url).pathname;
+    return [
+      {source, has:[{type:'query',key:'size'}], destination:'/not-the-default.html'},
+      {source, destination:'/__pure_design/pages' + source + '/index.html'}
+    ];
+  });
+  checkSearchOutput(out,urls,rewrites);
+});
+
+test('a late rewrite cannot shadow a sitemap document with a different canonical', t => {
+  const out = temporaryOutput(t);
+  for (const route of ['/contact','/customer-care']) {
+    put(out,route + '.html','<head><link rel="canonical" href="' + origin + route +
+      '"><meta name="description" content="Support"></head>');
+  }
+  const urls = new Set([origin + '/contact']);
+  checkSearchOutput(out,urls,[{source:'/contact',destination:'/contact.html'}]);
+  assert.throws(() => checkSearchOutput(out,urls,[{source:'/contact',destination:'/customer-care.html'}]),/Wrong canonical/);
 });
 
 test('final verification catches an absent description, a duplicate canonical or a missing image file', t => {

@@ -137,9 +137,8 @@ const storefrontRewrites=[
  {source:'/checkout',destination:'/index.html'},
  ...ids.map(id=>({source:'/product/'+id,destination:'/product/'+id+'.html'})),
  ...textRoutes.map(route=>({source:'/'+route,destination:'/'+route+'/index.html'})),
- {source:'/contact',destination:'/customer-care/index.html'},
- {source:'/terms-and-conditions',destination:'/store-terms/index.html'},
- {source:'/privacy-policy',destination:'/store-privacy/index.html'},
+ // Keep the sitemap's full contact, terms and privacy documents on their
+ // existing rewrites. The shorter storefront pages have separate canonicals.
  {source:'/data-privacy-request',destination:'/privacy-choices/index.html'}
 ];
 const ownedSources=new Set(storefrontRewrites.map(route=>route.source));
