@@ -12,7 +12,7 @@ const {reportCoverage} = require('./report-coverage.cjs');
 // Keep the Canadian price and label details together without repeating the
 // product name or appending a second, static list of current variants.
 const canadianSummaries = {
-  '/ca/product/bpc-157': 'Compare BPC-157 vial sizes and CAD prices in Canada. Check the labelled strength and lot number against the supplier’s sample report.',
+  '/ca/product/bpc-157': 'Compare BPC-157 vial sizes and prices in CAD. Check the labelled strength and lot number against the supplier’s sample report.',
   '/ca/product/pinealon': 'Check Canadian pricing in CAD for Pinealon, the tripeptide Glu-Asp-Arg. Compare the vial label with the available sample documentation.',
   '/ca/product/nad': 'Compare NAD+ vial sizes and prices in CAD. Review the label and supplier reports for the oxidized form of nicotinamide adenine dinucleotide.',
   '/ca/product/bac-3': 'Check the CAD price for 3 mL Reconstitution Solution. Compare the container volume with the 10 mL option and review the laboratory documentation.',
