@@ -4,9 +4,9 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {createPortal} from "react-dom";
 import {ChevronLeft} from "lucide-react";
 import {addFormatLine,cartCount,readCart} from "@/lib/cart";
-import {formats,formatId,type Row,type Format} from "@/lib/format-options";
+import type {Format} from "@/lib/format-options";
+import {cardsFor,startingOption,type Card} from "@/lib/format-cards";
 export {formatNames,labelFor,type Format} from "@/lib/format-options";
-import {getProduct} from "@/lib/products";
 import {catalogPacks} from "@/lib/catalog-packs";
 import {useLocaleMoney} from "@/lib/use-locale";
 import {formatPackCents,packAmount,packDisplay} from "@/lib/supply-prices";
@@ -15,26 +15,7 @@ import PackChoice from "./pack-choice";
 import Bag from "./bag";
 import styles from "./format-viewer.module.css";
 
-const natural=new Intl.Collator("en",{numeric:true});
-function cardsFor(group:Format){
- const rows:Row[]=formats[group];
- // Products with existing viewers retain their own pack pickers and cart keys.
- return rows.filter(row=>!row.productId||!getProduct(row.productId))
-  .filter(row=>!row.variants.every(label=>catalogPacks.some(p=>p.name===row.name&&p.label===label)))
-  .map(({name,variants})=>{
-   const id=formatId(group,name);
-   const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-   const href="/product/format-"+group.toLowerCase().replaceAll(" ","-")+"-"+slug;
-   return {id,name,group,href,target:"option-"+id,choices:variants.slice().sort(natural.compare)};
-  }).sort((a,b)=>natural.compare(a.name,b.name));
-}
-type Card=ReturnType<typeof cardsFor>[number];
 type Preview={card:Card;size?:string};
-
-function startingOption(card:Card,currency:string){
- const amount=(label:string)=>packAmount(card.id,label,currency)??Infinity;
- return card.choices.reduce((best,next)=>amount(next)<amount(best)?next:best);
-}
 
 // Keep the full, original labels as the identity throughout selection and checkout.
 // For example, changing quantity must not silently change the selected bottle size.
@@ -136,16 +117,16 @@ function FormatViewer({card,selected,choose,close,ready,currency}:{
  </dialog>,document.body);
 }
 
-export default function FormatVariants({group}:{group:Format}){
+export default function FormatVariants({group,viewerOnly=false}:{group:Format;viewerOnly?:boolean}){
  const {currency,ready}=useLocaleMoney();
  const [preview,setPreview]=useState<Preview|null>(null);
  const cards=useMemo(()=>cardsFor(group),[group]);
- const tiles=useMemo(()=>cards.map(card=>{
+ const tiles=useMemo(()=>viewerOnly?[]:cards.map(card=>{
   const selected=startingOption(card,currency);
   const price=ready?packDisplay(card.id,selected,currency):null;
   const text=ready?price?(card.choices.length>1?"From ":"")+price:"Unavailable":"—";
   return {card,selected,text};
- }),[cards,currency,ready]);
+ }),[cards,currency,ready,viewerOnly]);
 
  useEffect(()=>{
   // Pack detail pages and shared links target the same catalog anchor.

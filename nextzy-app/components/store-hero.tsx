@@ -44,7 +44,7 @@ export default function StoreHero({open,productOpen}:{open:(id:string,size:strin
     </div>
    </div>
    <button type="button" className="pure-vial-link" onClick={()=>open(current.id,current.size)} aria-label={"View "+current.name+" "+current.label}>
-    {highlights.map((item,i)=><span className="pure-scene" key={item.id} data-active={i===index} aria-hidden="true">
+    {highlights.map((item,i)=><span className="pure-scene" key={item.id} data-item={item.id} data-size={item.size} data-label={item.name+" "+item.label} data-active={i===index} aria-hidden="true">
      {i===0?<Vial item={item} hero/>:i===1?<span className="pure-pair">
       <Image alt="" src={item.photo.replace(/\.webp$/,"-back.webp")} width={650} height={650} fetchPriority={i===index?"auto":"low"} unoptimized/>
       <Image alt="" src={item.photo} width={650} height={650} fetchPriority={i===index?"auto":"low"} unoptimized/>
@@ -68,7 +68,7 @@ export default function StoreHero({open,productOpen}:{open:(id:string,size:strin
   </div>
   <section className="pure-featured" aria-label="Best sellers">
    <div><h2>Best Sellers</h2><a href="#catalog">See All</a></div>
-   <div>{highlights.map(item=><button type="button" key={item.id} onClick={()=>open(item.id,item.size)}>
+   <div>{highlights.map(item=><button type="button" key={item.id} data-item={item.id} data-size={item.size} onClick={()=>open(item.id,item.size)}>
     <Vial item={item}/><strong>{item.name}</strong><span>{item.label}</span>
    </button>)}</div>
   </section>
