@@ -3,7 +3,9 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
-const {priceLists}=require('../scripts/publish-home.cjs');
+const path=require('node:path');
+const os=require('node:os');
+const {priceLists,compactLocale}=require('../scripts/publish-home.cjs');
 
 test('both static price lists select the same artwork and every price has a regional label',()=>{
  const [usd,cad]=priceLists();
@@ -29,7 +31,12 @@ test('Canadian startup uses the published reference even when rates are offline'
   if(!url.endsWith('=country'))throw Error('offline');
   return {ok:true,json:async()=>({version:'display-locale-v1',base:'USD',country:'CA',supported_currencies:['USD','CAD']})};
  };
- for(const file of ['display-pricing.js','locale.js'])w.eval(fs.readFileSync(require.resolve('../'+file),'utf8'));
+ const out=fs.mkdtempSync(path.join(os.tmpdir(),'pure-home-'));
+ t.after(()=>fs.rmSync(out,{recursive:true,force:true}));
+ for(const file of ['display-pricing.js','locale.js'])fs.copyFileSync(require.resolve('../'+file),path.join(out,file));
+ const script=compactLocale(out);
+ assert.match(script,/^\/assets\/home\/region-[a-f0-9]{16}\.js$/);
+ w.eval(fs.readFileSync(path.join(out,script),'utf8'));
  await w.AltaLocale.ready;
  assert.equal(w.AltaLocale.effectiveCurrency,'CAD');
  assert.deepEqual(requests,['/api/customer-config?display_locale=country']);
