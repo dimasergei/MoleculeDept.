@@ -3,8 +3,8 @@ import {ResearchNotice} from "./age-gate";
 import {Grid2X2,LayoutGrid} from "lucide-react";
 import Storefront from "@/components/storefront";
 
-const title = "Research Peptides, Purity Reports & Lab Supplies | PURE";
-const description = "Compare research peptides and laboratory supplies by size and price. Find supplier sample reports and learn how to check a purity result against a lot number.";
+const title = "Research Peptides & Lab Supplies in Canada | PURE";
+const description = "Explore research peptides and laboratory supplies from PURE in Waterloo, Ontario. Compare sizes and prices, find supplier reports and check lot numbers.";
 
 const preview = {url:"/assets/pure-link-preview.jpeg",width:1024,height:1024,alt:"White PURE wordmark and three-slash logo on black"};
 export const metadata: Metadata = {
