@@ -45,6 +45,14 @@ const source = (href, label) => `<a href="${escapeHtml(href)}" target="_blank" r
 const resourceLinks = list => `<nav class="ed-links" aria-label="Related practical resources">${list.map(([href, label]) => link(href, label)).join(' · ')}</nav>`;
 
 const guideEnhancements = Object.freeze({
+  'dispatch-vs-delivery': {
+    heading: 'How to count delivery days for a Canada Post parcel',
+    body: () => `<p>Canada Post’s domestic delivery standards estimate when the carrier will first try to deliver your parcel. Check the service name and both postal codes. Start counting on the first business day after Canada Post treats the parcel as mailed. Skip weekends and statutory holidays.</p>
+<h3>What if the parcel misses Friday’s cutoff?</h3>
+<p>Suppose the service estimate is two business days and there are no holidays. If the sender drops off the parcel before Friday’s local cutoff, Monday is day one and Tuesday is day two.</p>
+<p>After Friday’s cutoff, Canada Post counts Monday as the mailing day. Tuesday is day one and Wednesday is day two. The service is the same in both cases. The mailing day changes the estimate.</p>
+<p>If tracking shows only that the sender created a label, ask when the carrier received the parcel. For a PURE order, include your order number and tracking link when you <a href="/contact">contact customer care</a>.</p>`
+  },
   'storage-records-for-research-peptides': {
     reviewed: '2026-12-10',
     reference: {title: 'FDA and ICH Q1A(R2), scope of stability evidence', url: 'https://www.fda.gov/regulatory-information/search-fda-guidance-documents/q1ar2-stability-testing-new-drug-substances-and-products'},

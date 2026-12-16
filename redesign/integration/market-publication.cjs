@@ -33,18 +33,18 @@ const canadianDetails = {
   '/ca/product/cjc-ipamorelin': {
     heading: 'CJC/Ipamorelin blend in Canada',
     title: 'CJC/Ipamorelin Blend in Canada | CAD Price',
-    description: 'Check the Canadian price of the CJC/Ipamorelin blend in CAD. See how to read its two label amounts and compare the blend with Ipamorelin alone.',
-    question: 'Is this the same as Ipamorelin alone?',
-    answer: 'This Canadian listing covers a premixed vial. The first amount on the label refers to CJC. The second refers to Ipamorelin. If a research record names only Ipamorelin, check the single ingredient listing before comparing prices.',
-    links: [['/ca/product/ipamorelin', 'Ipamorelin on its own'], ['/research-documentation/single-materials-and-blends', 'Research guide to single materials and blends']]
+    description: 'Compare the CJC/Ipamorelin blend with Ipamorelin alone. Check the two amounts on the blend label and the Canadian price in CAD.',
+    question: 'How does this blend differ from Ipamorelin alone?',
+    answer: 'The blend lists 10 mg of CJC first and 10 mg of Ipamorelin second. The catalog does not specify whether the CJC includes DAC. A report for Ipamorelin alone cannot verify the blend.',
+    links: [['/ca/product/ipamorelin', 'Ipamorelin alone'], ['/research-documentation/single-materials-and-blends', 'Compare single ingredients and blends']]
   },
   '/ca/product/bpc-tb-500': {
     heading: 'Wolverine peptide blend in Canada',
     title: 'Wolverine Peptide Blend in Canada | BPC-157 & TB-500',
-    description: 'Compare Canadian prices for the Wolverine peptide blend. Read the amounts of BPC-157 and TB-500 per vial and compare the individual compounds.',
-    question: 'What do the two amounts on a Wolverine label mean?',
-    answer: 'The Wolverine peptide blend combines BPC-157 and TB-500 in one vial. The label lists BPC-157 first and TB-500 second. To compare Canadian prices for the individual compounds, use the amount beside each name.',
-    links: [['/ca/product/bpc-157', 'BPC-157'], ['/ca/product/tb-500', 'TB-500'], ['/faq', 'Frequently asked questions']]
+    description: 'Compare Wolverine sizes and prices in CAD. The label lists BPC-157 and TB-500 in that order. Find the supplier sample under BPC/TB-500.',
+    question: 'Why does the Wolverine sample record say BPC/TB-500?',
+    answer: 'Wolverine is PURE’s name for the BPC-157 and TB-500 blend. The supplier record lists the 10 mg/10 mg sample as BPC/TB-500. The report ID identifies the document. The printed lot refers to the sample and may differ from the lot on your vial.',
+    links: [['/ca/product/bpc-157', 'BPC-157 alone'], ['/ca/product/tb-500', 'TB-500 alone'], ['/research-documentation/report-traceability', 'Check report and lot numbers']]
   },
   '/ca/product/ipamorelin': {
     heading: 'Ipamorelin in Canada',

@@ -40,8 +40,7 @@ export default function FormatPhoto({group,name,selected}:Props){
   </span>;
  }
  const shape=group==="Products"?"bottle":packshot[group];
- return <span className={`pure-catalog-photo ${styles.photo} ${styles[shape]}`} aria-hidden="true">
-  <span className={styles.render} style={{backgroundImage:`url("/packshots/${shape}.webp")`}}/>
+ return <span className={`pure-catalog-photo ${styles.photo} ${styles[shape]}`} data-packshot={shape} aria-hidden="true">
   <span className={styles.packaging}>
    <strong className="pure-print"><i className="pure-label-mark"/>Pure</strong>
    <span>{name}</span>

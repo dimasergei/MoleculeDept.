@@ -148,6 +148,11 @@ export default function Storefront({initialProductId=null}:Props){
    </section>
     {!selectedProduct&&<section className="pure-catalog-help" aria-label="Catalog questions">
     <details>
+     <summary>Where can I find the catalog code for a vial?</summary>
+     <p>Open the product and choose a size. Use either arrow beside the photo to see the back label. The catalog code identifies the product. Several sizes can share a code, so record the strength shown below the name as well.</p>
+     <p>To check a particular batch, use the lot number on the packaging you received. The example photo in the catalog cannot identify the batch in your order.</p>
+    </details>
+    <details>
      <summary>How do I check a research peptide’s purity?</summary>
      <p>Find the compound and vial size in the <a href="/coas">supplier reports</a>.
       {" "}Check the sample ID, test method and lot number where listed. A purity figure describes the sample tested.

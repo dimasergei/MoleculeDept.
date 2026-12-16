@@ -7,6 +7,30 @@ const path=require('node:path');
 const os=require('node:os');
 const {priceLists,compactLocale}=require('../scripts/publish-home.cjs');
 
+test('homepage reads display names and switches accessible prices with the region',async t=>{
+ const dom=new JSDOM(`<main class="pure-page">
+  <div class="pure-header"><button aria-label="Open checkout"></button></div>
+  <div class="pure-dock"><button aria-label="Cart"></button></div>
+  <div class="pure-catalog-controls"><button></button></div>
+  <button class="pure-vial-link"></button>
+  <div id="catalog">
+   <a><span><strong>Pure</strong></span><strong>Pinealon</strong><span class="pure-card-price" data-cad="From $70.00" data-usd="$42.00">—</span></a>
+   <article><h2><a>Pack</a></h2><span class="pure-format-price" data-cad="From $12.00" data-usd="$8.00">—</span></article>
+  </div>
+ </main>`,{url:'https://getpurelabs.com/',runScripts:'outside-only'});
+ t.after(()=>dom.window.close());
+ const w=dom.window;
+ let change;
+ w.AltaLocale={country:'CA',effectiveCurrency:'CAD',ready:Promise.resolve(),onChange:fn=>{change=fn;}};
+ w.eval(fs.readFileSync(require.resolve('../scripts/home/start.js'),'utf8'));
+ await w.AltaLocale.ready;
+ const labels=()=>Array.from(w.document.querySelectorAll('#catalog a'),a=>a.getAttribute('aria-label'));
+ assert.deepEqual(labels(),['Open Pinealon, starting at $70.00','Pack, From $12.00']);
+ w.AltaLocale.effectiveCurrency='USD';
+ change();
+ assert.deepEqual(labels(),['Open Pinealon, starting at $42.00','Pack, $8.00']);
+});
+
 test('both static price lists select the same artwork and every price has a regional label',()=>{
  const [usd,cad]=priceLists();
  assert.equal(usd.size,cad.size);

@@ -31,7 +31,9 @@ function prepare(doc){
   seen.add(url);
   price.dataset.usd=a.text;
   price.dataset.cad=b.text;
-  card.dataset.label=a.label.replace(a.text.replace(/^From /,''),'{price}');
+  // The small client reads the displayed name to build the accessible label.
+  const name=(card.querySelector(':scope > strong')||card).textContent;
+  assert(name && a.label.includes(name) && b.label.includes(name),'Missing card heading for '+url);
  }
  const groups=catalog.querySelectorAll('.pure-catalog-grid');
  assert.equal(groups.length,6);

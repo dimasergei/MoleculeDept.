@@ -75,7 +75,8 @@ function put(out,name,content) {
 test('final catalog drops only superseded dates and retains regional links on repeat publication', t => {
   const {publishCatalog} = require('../scripts/publish-search.cjs');
   const out = temporaryOutput(t);
-  const paths = ['/','/product/sample','/ca/product/sample','/product/other','/fr/guide-achat-canada'];
+  const paths = ['/','/product/sample','/ca/product/sample','/product/other','/fr/guide-achat-canada',
+    '/research-documentation/dispatch-vs-delivery','/research-library/cosmetic-labels'];
   const rows = paths.map(route => '<url><loc>' + origin + route + '</loc><lastmod>2026-12-10</lastmod>' +
     (route === '/product/sample' ? '<xhtml:link rel="alternate" hreflang="en-CA" href="' + origin + '/ca/product/sample"/>' : '') +
     '</url>');
@@ -93,7 +94,9 @@ test('final catalog drops only superseded dates and retains regional links on re
   const doc = dom.window.document;
   assert.deepEqual([...doc.querySelectorAll('lastmod')].map(date =>
     [date.parentNode.querySelector('loc').textContent, date.textContent]), [
-    [origin + '/product/other','2026-12-10'],[origin + '/fr/guide-achat-canada','2026-12-10']
+    [origin + '/product/other','2026-12-10'],[origin + '/fr/guide-achat-canada','2026-12-10'],
+    [origin + '/research-documentation/dispatch-vs-delivery','2026-12-16'],
+    [origin + '/research-library/cosmetic-labels','2026-12-16']
   ]);
   assert.equal(doc.querySelector('[hreflang="en-CA"]').getAttribute('href'),origin + '/ca/product/sample');
 });
@@ -138,8 +141,23 @@ test('Canadian summaries keep prices, product identity, region links and one vis
       assert(summary.length > 80 && summary.length <= 160);
       assert.match(doc.title,/Canada/);
       assert.match(doc.querySelector('h1').textContent,/Canada/);
-      if (id==='cjc-ipamorelin') assert.match(summary,/CJC\/Ipamorelin blend/);
-      if (id==='bpc-tb-500') assert.match(summary,/BPC-157 and TB-500/);
+      const guide = doc.querySelector('[data-canadian-label-guide]');
+      if (id==='cjc-ipamorelin') {
+        assert.match(summary,/CJC\/Ipamorelin blend/);
+        assert.equal(guide.querySelector('a[href="/ca/product/ipamorelin"]').textContent,'Ipamorelin alone');
+        assert.match(guide.textContent,/does not specify.*DAC/);
+        assert.match(doc.title,/^CJC\/Ipamorelin Blend in Canada/);
+      }
+      if (id==='bpc-tb-500') {
+        assert.match(summary,/BPC-157 and TB-500/);
+        const record = require('../data/supplier-coas.json').reports.find(r =>
+          r.product_id === id && r.size === '10mg/10mg' && r.scope === 'supplier_reference');
+        assert.ok(record && summary.includes(record.product) && guide.textContent.includes(record.product));
+        assert.match(doc.title,/^Wolverine Peptide Blend in Canada/);
+        assert.match(guide.textContent,/report ID.*printed lot/);
+        for (const single of ['bpc-157','tb-500']) assert.ok(guide.querySelector('a[href="/ca/product/' + single + '"]'));
+        assert.ok(guide.querySelector('a[href="/research-documentation/report-traceability"]'));
+      }
     } finally { dom.window.close(); }
   }
 });

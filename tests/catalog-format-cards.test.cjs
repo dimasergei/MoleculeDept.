@@ -22,6 +22,12 @@ test('all six formats render in the same grid with exact added options and no li
  assert.equal(grids.length,6);
  assert.equal(grids.filter(g=>!g.hidden).length,1);
  const sample=doc.createElement('div');
+ const shapes={'Nasal sprays':'spray',Capsules:'bottle',Pens:'pen',Creams:'jar',Supplies:'box'};
+ const css=require('node:fs').readFileSync(path.join(__dirname,'../nextzy-app/app/globals.css'),'utf8');
+ for(const shape of Object.values(shapes)){
+  const rule=css.split('[data-packshot="'+shape+'"]::after')[1]?.split('}')[0];
+  assert.ok(rule?.includes('url(/packshots/'+shape+'.webp)'),shape);
+ }
  const covered=new Set();
  const normalize=value=>value.replace(/\s/g,'').toLowerCase();
  let count=0;
@@ -54,8 +60,8 @@ test('all six formats render in the same grid with exact added options and no li
     const bottle=group==='Products'&&['B12 (Cobalamin)','L-Carnitine'].includes(row.name);
     if(bottle){
      assert.match(pack,/^\d+ Bottles?$/,row.name);
-     assert.match(sample.querySelector('[style*="background-image"]').style.backgroundImage,/\/packshots\/bottle\.webp/,row.name);
     }
+    assert.equal(sample.firstElementChild.dataset.packshot,bottle?'bottle':shapes[group],row.name);
     assert.equal(labels.length,group==='Products'&&!bottle?expectedNames.length:0,row.name);
     const names=labels.length?labels.map(label=>label.querySelector('.pure-label-name').textContent):[sample.querySelector('strong + span').textContent];
     const sizes=labels.length?labels.map(label=>label.querySelector('.pure-label-strength').textContent):[sample.querySelector('small').textContent];

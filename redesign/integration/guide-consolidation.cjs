@@ -251,6 +251,12 @@ function element(document, tag, text, attributes = {}) {
 // Reword only intact paragraphs in the archived chapters. Exact matches keep
 // later source edits, links, citations and markup out of this copy pass.
 const chapterCopy = new Map([
+  ["Search the current Health Canada Hotlist using the exact ingredient identity and any relevant synonyms. Retain the entry and review date. A trade name can describe a mixture, so check the individual substances in the supplier’s composition declaration.",
+   "Copy the ingredient name from the label. Look for it in Health Canada’s current Hotlist. Check other names for the same substance, too. If the supplier uses a trade name for a blend, ask what it contains. Look up each part. Save the entry and the date you checked it."],
+  ["A restricted ingredient may have conditions for its concentration, product type, area of use or cautionary labelling. Check the conditions together against the actual finished product, including whether it remains on the skin or is rinsed away.",
+   "Read all the limits in the entry. Which products do they cover? Check how much of the ingredient the product contains, where you apply it and what warnings the label needs. A rinse-off shampoo and a leave-on cream may have different limits."],
+  ["The Hotlist communicates concerns about ingredients and conditions of use. Absence from the list does not constitute approval. Continue the finished-product safety and classification review, and revisit the record when the list or formula changes.",
+   "A missing entry does not mean Health Canada has approved the ingredient. You still need to check the safety of the finished product and how it is classified. Check again if the formula or the Hotlist changes."],
   ["Health Canada’s cosmetic labelling guidance calls for ingredient names from the International Nomenclature of Cosmetic Ingredients, commonly called INCI. Use the exact printed ingredient name when comparing records. Marketing names can refer to a family of materials.",
    "Health Canada’s label guide calls for INCI names. INCI stands for International Nomenclature of Cosmetic Ingredients. Copy the name exactly as printed. A marketing name can cover a whole group of ingredients."],
   ["Use the ingredient list to identify which ingredients are disclosed. If you need a specific concentration or analytical result, ask the manufacturer for documentation that addresses it. Keep a finished cosmetic’s label with its own records when filing research materials.",
