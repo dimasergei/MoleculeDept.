@@ -8,6 +8,7 @@ const {createHash} = require('node:crypto');
 const {transformSync} = require('esbuild');
 const {JSDOM} = require('jsdom');
 const {header,footer} = require('../lib/plain-shell.cjs');
+const {referenceLinks} = require('./reference-links.cjs');
 const root = path.resolve(__dirname,'..');
 const out = path.join(root,'public-build');
 const read = f => fs.readFileSync(f,'utf8');
@@ -189,7 +190,7 @@ async function build() {
     const reviewed=result.replace(/(<a\b[^>]*\bdata-product-rating="([a-z0-9-]+)"[^>]*\bhref=")(\/product\/\2#reviews")/g,
       (tag,prefix,id,href)=>fs.existsSync(path.join(out,'__pure_design','pages','ca','product',id,'index.html'))?prefix+'/ca'+href:tag);
     // Previously styled pages can also be inputs to a repeat build.
-    return reviewed.replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
+    return referenceLinks(reviewed).replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
   }
   let styled=0,store=0;
   for (const file of htmlFiles(out)) {

@@ -1,0 +1,25 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {referenceLinks} = require('../scripts/reference-links.cjs');
+
+test('research source links and structured citations use the same verified destination',()=>{
+  const terms = 'https://goldbook.iupac.org/terms/view/';
+  const sources = [
+    [terms+'C01071','https://doi.org/10.1351/goldbook.C01071'],
+    [terms+'08014','https://doi.org/10.1351/goldbook.08014'],
+    ['https://www.eurachem.org/index.php/publications/guides/mv',
+      'https://www.eurachem.org/images/stories/Guides/pdf/MV_guide_3rd_ed_V1_EN.pdf'],
+    ['https://www.personalcarecouncil.org/resources/inci/international-cosmetic-ingredient-nomenclature-committee-inc/',
+      'https://www.personalcarecouncil.org/wp-content/uploads/2026/10/INCI-Nomenclature-Conventions-and-Reference-Information_Oct2026.pdf']
+  ];
+  const render=url=>'<a href="'+url+'">Reference</a><script type="application/ld+json">'+JSON.stringify({citation:[url]})+'</script>';
+  for (const [from,to] of sources) {
+    assert.equal(referenceLinks(render(from)),render(to));
+    assert.equal(referenceLinks(render(to)),render(to));
+    assert.equal(referenceLinks(render(from+'/other')),render(from+'/other'));
+  }
+  for (const key of ['C01071?version=1','C01071#citation','UNKNOWN','08014/plain']) {
+    assert.equal(referenceLinks(render(terms+key)),render(terms+key));
+  }
+});

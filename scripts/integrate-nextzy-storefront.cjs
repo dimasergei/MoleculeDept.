@@ -158,6 +158,7 @@ if(!config.rewrites.some(entry=>entry.source==='/cart'&&entry.destination==='/in
 console.log(`Pure storefront integration verified: ${ids.length} product pages, shared catalog and document navigation, icon-only bag, provider-hosted wallets and unified checkout.`);
 
 require('./plain-pages.cjs').build()
+ .then(()=>require('./page-guides.cjs').publish(destination))
  .then(()=>require('./publish-search.cjs').publish(destination,products))
  .then(()=>require('./regional-artwork.cjs').publish(destination,products))
  .then(()=>require('./new-format-pages.cjs').publish(destination,products))

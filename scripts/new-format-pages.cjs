@@ -22,8 +22,8 @@ function quantity(label) {
 
 // Keep the artwork descriptive of the format, not a promise of a specific
 // strength, count or lot. The pack links below carry those exact selections.
-function artwork(row,key) {
-  const shape = {products:'vial','nasal-sprays':'spray',capsules:'bottle',pens:'pen',creams:'jar',supplies:'box'}[key];
+function artwork(row,key,unit) {
+  const shape = {products:unit==='bottle'?'bottle':'vial','nasal-sprays':'spray',capsules:'bottle',pens:'pen',creams:'jar',supplies:'box'}[key];
   const src = shape === 'vial' ? '/assets/pure-vial.webp' : '/packshots/'+shape+'.webp';
   const names = shape === 'vial' && row.variants[0].endsWith(' / 1 Stack') ? row.name.split(' + ') : [row.name];
   const items = names.map(name=>`<span class="pack-shot pack-${shape}"><img src="${src}" alt="" width="600" height="600"><span class="pack-label"><b>Pure</b><span>${escape(name)}</span></span></span>`);
@@ -85,13 +85,13 @@ function packOptions(row,key,slug,url,target,image,unit) {
     const price = supplyPrice(id,label);
     const count = quantity(label);
     const link = url+'?size='+encodeURIComponent(label);
-    const item = {'@type':'Product','@id':link+'#product',name:row.name+' '+label,size:label,
+    const item = {'@type':'Product',name:row.name+' '+label,size:label,
       sku:skuKey(slug,label),url:link,image,brand:{'@type':'Brand',name:'PURE'}};
     let cell = '<td>Unavailable</td><td>—</td>';
     let option = escape(label);
     if (price) {
       if (![price.usdCents,price.cadCents].every(n=>Number.isSafeInteger(n)&&n>0)) throw Error('Invalid pack price '+id+' '+label);
-      item.offers = {'@type':'Offer','@id':link+'#offer',url:link,priceCurrency:'USD',price:(price.usdCents/100).toFixed(2)};
+      item.offers = {'@type':'Offer',url:link,priceCurrency:'USD',price:(price.usdCents/100).toFixed(2)};
       // No-script readers get a complete, labelled USD table. With script
       // enabled the first visible prices come from the settled locale.
       const perUnit = count ? usd.format(Math.round(price.usdCents/count)/100) : '—';
@@ -106,6 +106,129 @@ function packOptions(row,key,slug,url,target,image,unit) {
     <thead><tr><th scope="col">Pack option</th><th scope="col">Total</th><th scope="col">Per ${unit}</th></tr></thead>
     <tbody>${rows.join('')}</tbody></table>`;
   return {table,variants};
+}
+
+// Some different pack configurations share an exact price. Compare only
+// offers with the same total in both published currencies, before rounding.
+function sameTotal({row,key,copy}) {
+  if (!['capsules','creams'].includes(key)) return '';
+  const totals = new Map();
+  const id = 'format-'+key+'-'+encodeURIComponent(row.name);
+  for (const label of row.variants) {
+    const price = supplyPrice(id,label);
+    const count = quantity(label);
+    const size = Number(/^(\d+)(?: Caps|ml)/i.exec(label)?.[1]);
+    if (!price || !count || !size) continue;
+    const keyPrice = price.usdCents+'/'+price.cadCents;
+    const other = totals.get(keyPrice);
+    const unit = key==='capsules'?'capsules':'mL';
+    if (other && count*size!==other.total) {
+      return `<p>The prices for ${other.count} ${copy.unit}s of ${other.size} ${unit} and ${count} ${copy.unit}s of ${size} ${unit} are equal. The first pack contains ${other.total} ${unit} in total and the second contains ${count*size} ${unit}. To distinguish these two options on a receipt, check both the ${copy.unit} count and the size.</p>`;
+    }
+    totals.set(keyPrice,{count,size,total:count*size});
+  }
+  return '';
+}
+
+// Examples must describe a real pack. Keep the part before the delimiter
+// intact, including any parenthesized label, and count only the suffix.
+function packGuide({row,key,copy},related) {
+  const {name,variants} = row;
+  const {unit} = copy;
+  const specs = [...new Set(variants.map(label=>label.split(' / ')[0]))];
+  const amounts = specs.map(spec=>units(spec.split(' (')[0]));
+  const counts = [...new Set(variants.map(quantity))];
+  const [,three,five,ten] = counts;
+  const batch = '/research-documentation/batch-numbers-and-lot-labels';
+  function guide(title,first,second,records,check,link=batch,anchor='How to match batch numbers and lot labels') {
+    return `<section class="pack-guide"><h2>${escape(title)}</h2><p>${escape(first)}</p><p>${escape(second)}</p>${sameTotal({row,key,copy})}</section>
+<section class="pack-guide"><h2>${escape(records)}</h2><p>${escape(check)}</p><a href="${link}">${escape(anchor)}</a></section>`;
+  }
+  if (unit==='stack') {
+    const parts = name.split(' + ');
+    const labels = specs[0].split(' + ').map(units);
+    if (parts.length!==3 || labels.length!==parts.length) return '';
+    const repeated = labels.find(amount=>labels.filter(value=>value===amount).length>1);
+    const distinction = repeated
+      ? `The ${repeated} marking occurs ${labels.every(value=>value===repeated)?'on all three entries':'twice'}. Keep the names next to those amounts so the entries remain distinct.`
+      : `The ${labels[0]} and ${labels[2]} labels identify the first and last items respectively. Each amount belongs to just one entry.`;
+    return guide('Reading the stack label',
+      `The amounts follow the names from left to right. On a packing list, the first entry belongs to ${parts[0]}, the middle one to ${parts[1]} and the last to ${parts[2]}. ${distinction}`,
+      `The price covers one complete set. Both columns show the same figure because the catalog counts one stack. For a price comparison with separate listings, first match all three names and amounts. Adding the three separate prices gives a comparable total. Dividing the stack price by three would only give an average.`,
+      'Checking the individual records',
+      `Start with the full label for each item. A report for ${parts[1]} at ${labels[1]} covers only the sample it identifies. Check the lot number on each label against its own report before filing the records together. A shared order number can connect the items to a purchase, but it cannot identify the batch for each component.`,
+      '/research-documentation/single-materials-and-blends','Compare single materials, blends and separate sets');
+  }
+  if (unit==='tip') {
+    const [small,large] = counts;
+    const marks = /^(?:Pen Tips) (\d+)mm (\d+G)$/.exec(name);
+    if (!marks || counts.length!==2 || !small || !large || large%small) return '';
+    return guide('Comparing the two tip counts',
+      `The two numbers in the product name describe the tip. The length is shown in millimetres and the gauge follows it. Both entries in the table carry the same ${marks[1]} mm and ${marks[2]} markings. The number in the pack option tells you how many tips the price covers.`,
+      `One ${large}-count pack and ${large/small} packs of ${small} each give you ${large} tips. Compare the larger pack total with the smaller pack total multiplied by ${large/small}. The per-tip figure is useful for a quick check, but rounding can change the result if you multiply that figure back out.`,
+      'Matching a supply order',
+      `For a packing list, keep the number of packs separate from the number of tips. A line for one pack of ${small} should show ${small} individual tips. Include the length, gauge and count if you need to ask about a discrepancy. The tip listing does not specify which pens are compatible.`,
+      '/shop/supplies','Browse the supply catalog');
+  }
+  // Skip comparisons when a new format lacks these counts, or the choices
+  // vary by size. The price table remains usable with the exact source labels.
+  const expected = key==='products' && unit==='bottle'?'1,3,5':'1,3,5,10';
+  if (counts.join(',')!==expected ||
+      specs.some(spec=>counts.some(n=>!variants.some(label=>label.startsWith(spec+' / ') && quantity(label)===n)))) return '';
+  if (key==='capsules') {
+    const perBottle = specs.map(spec=>Number(/^(\d+) Caps(?:ules)?\b/.exec(spec)?.[1]));
+    if (!perBottle.every(n=>n>0)) return '';
+    const [small] = perBottle;
+    const options = perBottle.length>1
+      ? `At ${three} bottles, the choices work out to ${alternatives.format(perBottle.map(n=>String(n*three)))} capsules in total. The bottle count stays the same, so a comparison by bottle price alone misses the difference in contents.`
+      : `The ${three}-bottle pack contains ${three*small} capsules in total. The ${five}-bottle pack contains ${five*small}, and the ${ten}-bottle pack contains ${ten*small}. Each of those counts is spread across separate bottles.`;
+    const comparison = perBottle.includes(small*2)
+      ? `For the same count in two different bottle sizes, compare ${ten} bottles of ${small} with ${five} bottles of ${small*2}. Both contain ${ten*small} capsules in total, so their pack prices are directly comparable. The final column gives the price per bottle.`
+      : `To compare the cost per capsule in the five-bottle pack, divide the pack total by ${five*small}. Dividing by ${five} instead gives the price of a complete bottle. Start with the total to avoid carrying over a rounded figure.`;
+    return guide('Capsules in a complete pack',
+      `In the listing for ${name}, the first number gives the capsule count in one bottle. The number after the slash counts bottles in the pack. ${options}`,
+      comparison,
+      'Matching a bottle to a record',
+      `Keep “${specs[0]}” together as one bottle description. A count such as ${small} on its own leaves out the amount printed for each capsule. If you are checking a report, look for the full product name, capsule format and lot number. A matching name on a different format does not establish a match for this bottle.`);
+  }
+  if (unit==='jar' || key==='products' && unit==='bottle') {
+    const [small,large] = amounts.map(amount=>Number(/^(\d+) mL$/.exec(amount)?.[1]));
+    if (!small || (amounts.length>1 && (!large || !ten || ten*small!==five*large))) return '';
+    const example = large
+      ? `For the same total volume, compare ${ten} jars of ${small} mL with ${five} jars of ${large} mL. Both packs contain ${ten*small} mL, distributed across different numbers of jars. Their total prices can be compared directly.`
+      : `For a volume comparison, divide the total for ${three} ${unit}s by ${three*small} and the total for ${five} by ${five*small}. This gives a price per millilitre for each pack. The table shows the price per ${unit}, which uses the container count instead.`;
+    return guide('Volume across the pack',
+      `The volume on each line refers to a single ${unit} of ${name}. For example, the ${small} mL option totals ${three*small} mL across ${three} ${unit}s and ${five*small} mL across ${five}. The container size stays at ${small} mL in both packs.`,
+      example,'What to check on the label',
+      unit==='jar'
+        ? `The catalog has two GHK-Cu face cream entries. Both mention hyaluronic acid, and only one name also lists Snap-8. A size such as 60 mL can appear on both. Keep the ingredient wording from the full product name alongside the jar size and lot number when you compare a label with a product record.`
+        : `The full single-bottle label reads “${specs[0]}”. Preserve the units and any text in parentheses when copying it to a purchase record. A total volume such as ${five*small} mL alone leaves the individual bottle size unclear. For a batch check, match the product name and the lot number on each bottle with the sample identified in the report.`,
+      unit==='jar'?'/research-library/cosmetic-labels':batch,unit==='jar'?'Read the guide to cosmetic labels':'How to match batch numbers and lot labels');
+  }
+  const [first,second] = amounts;
+  const spray = key==='nasal-sprays';
+  const example = variants.find(label=>quantity(label)===three);
+  const explanation = spray
+    ? `The word “Spray” after the slash refers to a spray bottle. The count records how many bottles are in the pack. The row marked “${ten} Pack” follows the same convention and covers ${ten} bottles.`
+    : second
+      ? `There is also a ${second} option for the same pack count. Keep the amount per ${unit} fixed when comparing pack prices. A match on the number of ${unit}s alone can put two different labels side by side.`
+      : `The ${first} label stays the same as the pack count changes. In the largest pack, each of the ${ten} ${unit}s still carries the same amount as the single ${unit}. The number of containers is the only choice in this table.`;
+  const alternate = related.find(other=>baseName(other.row.name)===baseName(name));
+  const shared = related.find(other=>other.row.variants.includes(example));
+  const record = alternate
+    ? `The catalog also lists ${alternate.row.name}${alternate.copy.unit==='vial'?' in vials':''}. Keep “${name}” and the ${unit} format together on the purchase record. A name shared across different formats can lead to the wrong report.`
+    : shared
+      ? `The option “${example}” also appears under ${shared.row.name}. The amount and container count alone leave the product unidentified. Keep the full name ${name} with that pack description when checking a purchase record.`
+      : first.endsWith(' IU')
+        ? `The ${name} label gives the amount in international units (IU). Keep that unit beside the value in your records. The number after the slash counts vials, while the number before it belongs to the individual vial label.`
+        : `When looking up ${name}, keep the full product name and the amount per ${unit} together. The pack count belongs on the purchase record. Neither the pack size nor the catalog illustration identifies a particular batch.`;
+  const distinction = !second ? '' : name.includes(' + ')
+    ? ` The label gives one amount for ${name}. It does not show a breakdown by component.`
+    : ` Keep the complete name “${name}” beside the amount. A number in the product name is separate from the count printed after the slash.`;
+  return guide('Reading a '+unit+' pack option',
+    `For ${name}, “${example}” lists ${first} per ${unit} and ${three} ${unit}s in the pack. ${explanation}`,
+    `Two packs of ${five} and one pack of ${ten} give the same number of ${unit}s at ${first} each. Compare twice the five-pack total with the ten-pack total. Using the totals keeps rounding in the per-${unit} column from affecting the comparison.`,
+    'Matching a '+unit+' to a report',record+distinction+` Compare the sample name and units on the report with the ${unit} label, then check the lot number character by character.`);
 }
 
 // The format pages are added after public asset optimization. Match its
@@ -132,17 +255,36 @@ function publishAssets(destination) {
   return {pricing:shared('display-pricing'),locale:shared('locale')};
 }
 
-function render(row,group,key,url,slug,assets) {
-  row = {...row, variants:[...row.variants].sort(bySize.compare)};
-  const format = group==='Products'?'Vials':group;
+// Neighbouring catalog entries share a format or comparison unit. Use only
+// the final published routes, so a retired or consolidated page cannot leak in.
+const baseName = name=>name.replace(/ (?:Nasal Spray|Premixed Pen|Capsules)$/,'');
+function relatedPages(page,pages) {
+  const peers = pages.filter(other=>other.family===page.family)
+    .sort((a,b)=>bySize.compare(a.format,b.format)||bySize.compare(a.row.variants[0],b.row.variants[0])||bySize.compare(a.row.name,b.row.name));
+  const index = peers.indexOf(page);
+  const related = new Set([peers.at(index-1),peers[(index+1)%peers.length]]);
+  related.delete(page);
+  for (const other of pages) {
+    if (other!==page && baseName(other.row.name)===baseName(page.row.name)) related.add(other);
+  }
+  return [...related];
+}
+function relatedLinks(related) {
+  if (!related.length) return '';
+  const links = Array.from(related,({slug,row})=>`<a href="/product/${slug}">${escape(row.name)}</a>`);
+  return `<nav class="pack-related" aria-label="Related catalog pages"><h2>Other catalog entries</h2>${links.join('')}</nav>`;
+}
+
+function render(page,pages,assets) {
+  const {row,key,url,slug,format,copy} = page;
+  const related = relatedPages(page,pages);
   // The select ID contains an encoded name. Escape the whole ID for a URL fragment.
   const target = '/#'+encodeURIComponent('option-format-'+key+'-'+encodeURIComponent(row.name));
-  const copy = packCopy(row,key);
   const subject = copy.unit==='vial' ? 'Vial prices' : copy.unit==='stack' ? 'Stack price' : 'Pack prices';
   const fullTitle = row.name+(copy.size?' '+copy.size:'')+' | '+subject+' | PURE';
   const title = fullTitle.length>60 ? row.name+' | PURE' : fullTitle;
   const description = copy.description;
-  const {src,html} = artwork(row,key);
+  const {src,html} = artwork(row,key,copy.unit);
   const image = new URL(src,url).href;
   const {table,variants} = packOptions(row,key,slug,url,target,image,copy.unit);
   const data = {'@context':'https://schema.org',category:format,description,image,
@@ -176,6 +318,8 @@ function render(row,group,key,url,slug,assets) {
   <p class="pack-note">${copy.unit==='stack'?'Select the stack to review it in the catalog.':'Select a pack to review it in the catalog. Unit prices are rounded to the nearest cent.'}</p>
   <div class="pack-actions"><a class="ap-button" data-pack-target href="${target}">View in catalog</a><a href="/coas">Lab reports</a></div>
 </div>
+${packGuide(page,related)}
+${relatedLinks(related)}
 </main>${footer}</body></html>\n`;
 }
 
@@ -184,22 +328,30 @@ function publish(destination, products) {
   const xml = fs.readFileSync(sitemap,'utf8');
   if (!xml.includes('</urlset>')) throw Error('Missing sitemap closing tag');
   const ids = new Set(products.map(product=>product.id));
-  const routes = new Set();
+  const routes = new Map();
   const entries = [];
   const assets = publishAssets(destination);
   fs.mkdirSync(path.join(destination,'product'),{recursive:true});
   for (const group of groups) {
     const key = group.toLowerCase().replaceAll(' ','-');
     const rows = require('../nextzy-app/lib/variants/'+(key==='products'?'vials':key)+'.json');
-    for (const row of rows) {
+    for (const source of rows) {
+      const row = {...source, variants:[...source.variants].sort(bySize.compare)};
       if (ids.has(row.productId) || row.variants.every(label=>catalogPacks.some(p=>p.name===row.name && p.label===label))) continue;
       const slug = 'format-'+key+'-'+row.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
       if (routes.has(slug) || ids.has(slug)) throw Error('Duplicate product route '+slug);
-      routes.add(slug);
       const url = 'https://getpurelabs.com/product/'+slug;
-      fs.writeFileSync(path.join(destination,'product',slug+'.html'),render(row,group,key,url,slug,assets));
+      const copy = packCopy(row,key);
+      const format = key==='products'?{vial:'Vials',stack:'Stacks',bottle:'Bottles'}[copy.unit]:group;
+      const family = ['Pens','Supplies'].includes(format)?'Pens and supplies'
+        : ['Creams','Bottles'].includes(format)?'Volume in millilitres':format;
+      routes.set(slug,{row,key,url,slug,format,copy,family});
       if (!xml.includes('<loc>'+url+'</loc>')) entries.push('  <url><loc>'+url+'</loc></url>');
     }
+  }
+  const pages = [...routes.values()];
+  for (const page of pages) {
+    fs.writeFileSync(path.join(destination,'product',page.slug+'.html'),render(page,pages,assets));
   }
   if (entries.length) fs.writeFileSync(sitemap,xml.replace('</urlset>',entries.join('\n')+'\n</urlset>'));
   console.log('Published '+routes.size+' format pages and added '+entries.length+' sitemap entries.');
