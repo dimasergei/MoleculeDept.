@@ -96,6 +96,7 @@ a { color:inherit; text-decoration:none }
  .pure-trust a { font-size:11px }
 }
 @media(max-width:760px) {
+ .pure-vial { background-image:url(/assets/pure-vial-mobile.webp) }
  .pure-hero { min-height:clamp(302px,78vw,470px); padding:0 5vw; align-items:flex-start }
  .pure-hero::before { left:-12%; width:154% }
  .pure-hero::after { top:63%; left:4% }
