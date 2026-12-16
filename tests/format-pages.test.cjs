@@ -79,8 +79,12 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
       assert.match(photo.src,/^https:\/\/getpurelabs\.com\/(?:assets\/pure-vial|packshots\/(?:bottle|spray|pen|jar|box))\.webp$/);
       const prices = rows.map(row=>supplyPrice(id,row.cells[0].textContent));
       const schema = ()=>JSON.parse(doc.querySelector('[data-pack-schema]').textContent);
+      assert.equal(doc.querySelector('meta[property="og:image"]').content,photo.src);
+      assert.equal(doc.querySelector('meta[name="twitter:image"]').content,photo.src);
+      assert.equal(doc.querySelector('meta[property="og:url"]').content,url);
       function verify(currency) {
         const data = schema();
+        assert.equal(data.image,photo.src,'Missing pack or group preview for '+slug);
         assert.equal(data.description,description);
         assert.equal(data['@type'],rows.length===1?'Product':'ProductGroup');
         const variants = data.hasVariant||[data];

@@ -143,14 +143,19 @@ function render(row,group,key,url,slug,assets) {
   const title = fullTitle.length>60 ? row.name+' | PURE' : fullTitle;
   const description = copy.description;
   const {src,html} = artwork(row,key);
-  const {table,variants} = packOptions(row,key,slug,url,target,new URL(src,url).href,copy.unit);
-  const data = {'@context':'https://schema.org',category:format,description,
+  const image = new URL(src,url).href;
+  const {table,variants} = packOptions(row,key,slug,url,target,image,copy.unit);
+  const data = {'@context':'https://schema.org',category:format,description,image,
     ...(variants.length===1 ? variants[0] : {'@type':'ProductGroup','@id':url+'#product-group',name:row.name,url,
       productGroupID:slug,variesBy:['https://schema.org/size'],hasVariant:variants})};
   return `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escape(title)}</title><meta name="description" content="${escape(description)}">
 <link rel="canonical" href="${url}">
+<meta property="og:type" content="website"><meta property="og:url" content="${url}">
+<meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
+<meta property="og:image" content="${image}"><meta property="og:image:alt" content="Illustrative PURE packaging for ${escape(format.toLowerCase())}">
+<meta name="twitter:card" content="summary"><meta name="twitter:image" content="${image}">
 <link rel="stylesheet" href="/assets/plain-store.css"><link rel="stylesheet" href="/assets/pure-light.css">
 <link rel="stylesheet" href="/assets/format-page.css">
 <script defer src="/assets/plain-store.js"></script>

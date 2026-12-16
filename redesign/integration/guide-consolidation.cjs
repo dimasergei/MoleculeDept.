@@ -84,8 +84,8 @@ const hubs = [
       'peptides-as-diagnostic-assay-reagents',
       'what-a-lead-optimization-result-shows',
     ]},
-  {route: '/research-library/cosmetic-labels', title: 'Cosmetic labels and ingredient names',
-    description: 'Read ingredient declarations, claims, product categories and Canadian notification records. Check when a label leaves the actual formulation unclear.',
+  {route: '/research-library/cosmetic-labels', title: 'How to read ingredients on cosmetic products',
+    description: 'Read a cosmetic ingredient list, identify INCI names and check the Canadian Cosmetic Ingredient Hotlist. Learn what ingredient order can tell you.',
     slugs: [
       'read-cosmetic-ingredient-lists',
       'understanding-a-cosmetic-peptide-on-a-label',
