@@ -107,11 +107,17 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
       if (slug==='format-products-b12-cobalamin.html') {
         assert.match(description,/10 mL.+1, 3,? or 5 bottles/);
         assert.match(guide,/30 mL across 3 bottles and 50 mL across 5/);
+        assert.match(guide,/B-12 by mass/);
       }
-      if (slug==='format-products-l-carnitine.html') assert.match(guide,/60 mL across 3 bottles and 100 mL across 5/);
+      if (slug==='format-products-l-carnitine.html') {
+        assert.match(guide,/60 mL across 3 bottles and 100 mL across 5/);
+        assert.match(guide,/concentration, expressed in milligrams per millilitre/);
+        assert.doesNotMatch(guide,/B-12 by mass/);
+      }
       if (slug==='format-supplies-pen-tips-4mm-32g.html') {
         assert.equal(unit,'Per tip');
         assert.match(guide,/20-count pack and 2 packs of 10/);
+        assert.match(guide,/box label/);
       }
       if (slug.startsWith('format-nasal-sprays-')) assert.match(guide,/10 Pack.+10 bottles/);
       if (slug.startsWith('format-creams-') && labels.length===8) assert.match(guide,/Both packs contain 300 mL/);

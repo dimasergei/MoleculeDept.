@@ -191,10 +191,18 @@ function packGuide({row,key,copy},related) {
   const counts = [...new Set(variants.map(quantity))];
   const [,three,five,ten] = counts;
   const batch = '/research-documentation/batch-numbers-and-lot-labels';
+  // A number shared by two labels can describe completely different fields.
+  let labelNote = '';
+  if (unit==='tip') {
+    labelNote = 'When a receiving system shows a quantity of one, check the unit beside it. A single box can represent either pack size in this table. If the order confirmation and the carton disagree, keep the box label and send customer care a photo showing the item description and the printed count.';
+  } else if (key==='products' && unit==='bottle') {
+    if (/mg\/ml/i.test(specs[0])) labelNote = 'The value in parentheses is a concentration, expressed in milligrams per millilitre. The volume printed before it is the capacity of one bottle. When comparing supplier documents, keep these in separate fields. A match on bottle volume alone leaves the concentration unconfirmed, even when both documents have the same product name.';
+    else if (name==='B12 (Cobalamin)') labelNote = 'The catalog also lists B-12 by mass. A bottle marked in millilitres and a vial marked in milligrams describe different measurements. The same number on the two labels can easily lead to a filing error. Include the container type and the full unit when requesting a supplier document for this bottle.';
+  }
   function guide(title,first,second,records,check,link=batch,anchor='How to match batch numbers and lot labels') {
     const example = comparisonExample({row,key,copy},specs);
     return `<section class="pack-guide"><h2>${escape(title)}</h2><p>${escape(first)}</p><p>${escape(second)}</p>${sameTotal({row,key,copy})}${example?'<p data-pack-example>'+escape(example)+'</p>':''}</section>
-<section class="pack-guide"><h2>${escape(records)}</h2><p>${escape(check)}</p><a href="${link}">${escape(anchor)}</a></section>`;
+<section class="pack-guide"><h2>${escape(records)}</h2><p>${escape(check)}</p>${labelNote?'<p>'+escape(labelNote)+'</p>':''}<a href="${link}">${escape(anchor)}</a></section>`;
   }
   if (unit==='stack') {
     const parts = name.split(' + ');
