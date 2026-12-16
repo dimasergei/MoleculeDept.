@@ -1,16 +1,46 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{randomBytes,randomUUID}=require('node:crypto');
-const ganache=require('ganache'),ethers=require('ethers');
+const edr=require('@nomicfoundation/edr'),ethers=require('ethers');
 const fixture=require('./fixtures/circle-fiat-token-v2_2.json');
 const polygon=require('../lib/polygon-usdc');
 const hash=()=> '0x'+randomBytes(32).toString('hex');
 const env=recipient=>({POLYGON_USDC_RECIPIENT:recipient,POLYGON_USDC_ENABLED:'true',POLYGON_USDC_RPC_URL:'https://primary.fixture.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://secondary.fixture.test'});
+
+// This fixture has no fork, RPC endpoint, or listening socket. Pin EDR's
+// native provider API and project the in-memory results onto EIP-1193.
+async function isolatedProvider(wallets) {
+ const context=new edr.EdrContext();
+ await context.registerProviderFactory(edr.L1_CHAIN_TYPE,edr.l1ProviderFactory());
+ const gasLimit=30000000n;
+ const hardfork=edr.L1Hardfork.Shanghai;
+ const vm=await context.createProvider(edr.L1_CHAIN_TYPE,{
+  chainId:137n,networkId:137n,hardfork:edr.l1HardforkToString(hardfork),
+  network:{genesisBlockGasLimit:gasLimit},minGasPrice:0n,coinbase:new Uint8Array(20),
+  mining:{autoMine:true,blockGasLimit:gasLimit,memPool:{order:edr.MineOrdering.Priority}},
+  allowBlocksWithSameTimestamp:false,allowUnlimitedContractSize:false,
+  bailOnCallFailure:true,bailOnTransactionFailure:false,
+  ownedAccounts:wallets.map(account=>account.privateKey),
+  genesisState:[...edr.l1GenesisState(hardfork),...wallets.map(account=>({
+   address:ethers.getBytes(account.address),balance:ethers.parseEther('1000')
+  }))],
+  observability:{},precompileOverrides:[]
+ },{enable:false,decodeConsoleLogInputsCallback:()=>[],printLineCallback:()=>{}},
+ {subscriptionCallback:()=>{}},new edr.ContractDecoder());
+ let id=0;
+ return {async request({method,params=[]}){
+  const reply=await vm.handleRequest(JSON.stringify({jsonrpc:'2.0',id:++id,method,params}));
+  const body=typeof reply.data==='string'?JSON.parse(reply.data):reply.data;
+  if(body.error)throw Object.assign(new Error(body.error.message),body.error);
+  return body.result;
+ }};
+}
 async function chain(){
- const raw=ganache.provider({chain:{chainId:137},logging:{quiet:true},wallet:{deterministic:true,totalAccounts:4}}),provider=new ethers.BrowserProvider(raw);provider.pollingInterval=10;
- const owner=await provider.getSigner(0),recipient=(await provider.getSigner(2)).address.toLowerCase(),payer=new ethers.Wallet(Object.values(raw.getInitialAccounts())[1].secretKey);
+ const wallets=Array.from({length:4},()=>ethers.Wallet.createRandom());
+ const raw=await isolatedProvider(wallets),provider=new ethers.BrowserProvider(raw);provider.pollingInterval=10;
+ const owner=await provider.getSigner(0),recipient=(await provider.getSigner(2)).address.toLowerCase(),payer=wallets[1];
  const library=await new ethers.ContractFactory(fixture.library.abi,'0x'+fixture.library.bytecode,owner).deploy();await library.waitForDeployment();
  let code=fixture.deployedBytecode;for(const refs of Object.values(fixture.linkReferences))for(const entries of Object.values(refs))for(const ref of entries)code=code.slice(0,ref.start*2)+(await library.getAddress()).slice(2).toLowerCase()+code.slice((ref.start+ref.length)*2);
- await raw.request({method:'evm_setAccountCode',params:[polygon.TOKEN,'0x'+code]});
+ await raw.request({method:'hardhat_setCode',params:[polygon.TOKEN,'0x'+code]});
  const token=new ethers.Contract(polygon.TOKEN,fixture.abi,owner);
  for(const [fn,args]of [['initialize',['USD Coin','USDC','USD',6,owner.address,owner.address,owner.address,owner.address]],['initializeV2',['USD Coin']],['initializeV2_1',[owner.address]],['initializeV2_2',[[],'USDC']],['configureMinter',[owner.address,1000000000n]],['mint',[payer.address,1000000000n]]])await(await token[fn](...args)).wait();
  const rpc=async(url,options)=>{
@@ -22,7 +52,7 @@ async function chain(){
  const authorization=i=>({from:i.payer,to:i.recipient,value:i.amount_units,validAfter:i.valid_after,validBefore:i.valid_before,nonce:i.nonce});
  const data=async(i,domain=polygon.DOMAIN)=>{const sig=ethers.Signature.from(await payer.signTypedData(domain,polygon.TYPES,authorization(i)));return polygon.ABI.encodeFunctionData('transferWithAuthorization',[i.payer,i.recipient,i.amount_units,i.valid_after,i.valid_before,i.nonce,sig.v,sig.r,sig.s]);};
  const send=async(i,bytes)=>{const tx=await owner.sendTransaction({to:polygon.TOKEN,data:bytes||await data(i),gasLimit:300000});const receipt=await tx.wait();return{hash:tx.hash.toLowerCase(),receipt};};
- return{raw,provider,owner,recipient,payer,token,rpc,intent,data,send,authorization,close:()=>raw.disconnect()};
+ return{raw,provider,owner,recipient,payer,token,rpc,intent,data,send,authorization,close:()=>provider.destroy()};
 }
 function fakeDb(intent){
  const state={intent:{...intent},proof:null,finishes:0,invoice:{id:intent.invoice_id,customer_id:randomUUID(),method_id:randomUUID(),total_cents:950,currency:'USD',kind:'goods',status:'accepted',expires_at:new Date(Date.now()+3600000).toISOString()},account:{provider:'polygon_usdc',mode:'live',account_tag:intent.account_tag}};

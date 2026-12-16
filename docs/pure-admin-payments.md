@@ -92,13 +92,11 @@ Check recorded migration history first; never reapply a recorded version. The in
 
 The USDC migration does not seed a receiving wallet or activate a financial route. Configure its route only after the reviewed environment and live read-only readiness checks pass. Keep the application and v7 SQL rollout coordinated: older unsaved checkout quotes intentionally fail validation and require a refreshed checkout. Saved orders keep their quoted amounts and continue through their original payment route.
 
-Run builds in an isolated release checkout: `npm run build` rewrites generated source/output. In that checkout, install the locked project dependencies and isolated test-only dependencies, then run the financial and auth tests:
+Build in an isolated checkout because `npm run build` rewrites generated files. Use Node.js 22 or 24 and install the locked dependencies, including PGlite and the in-memory EDR provider. The payment tests run against disposable local fixtures.
 
 ```bash
 npm ci
-PURE_VERIFY_DEPS=$(mktemp -d)
-npm install --prefix "$PURE_VERIFY_DEPS" --package-lock=false --ignore-scripts @electric-sql/pglite@0.5.16 ganache@7.9.2
-NODE_PATH="$PURE_VERIFY_DEPS/node_modules" node --test tests/admin-auth*.test.cjs tests/polygon-*.test.cjs tests/pure-payment-*.test.cjs tests/invoice-worker-auth.test.cjs tests/canada-delivery-sql.test.cjs tests/shipping-preferences-dom.test.cjs tests/neuro-cart-layout.test.cjs tests/rampex-*.test.cjs
+node --test tests/admin-auth*.test.cjs tests/polygon-*.test.cjs tests/pure-payment-*.test.cjs tests/invoice-worker-auth.test.cjs tests/canada-delivery-sql.test.cjs tests/shipping-preferences-dom.test.cjs tests/neuro-cart-layout.test.cjs tests/rampex-*.test.cjs
 npm run build
 git diff --check
 ```
