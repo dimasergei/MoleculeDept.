@@ -6,6 +6,7 @@ import {Minus,Plus} from "lucide-react";
 import type {CheckoutTotals} from "@/lib/checkout";
 import {CartLine,cartSubtotal,syncCartLine} from "@/lib/cart";
 import {getProduct} from "@/lib/products";
+import {productImage} from "@/lib/product-markup";
 import {packAmount} from "@/lib/supply-prices";
 import {useLocaleMoney} from "@/lib/use-locale";
 
@@ -41,9 +42,10 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
   {!hasItems?<p className="pure-empty" role="status">Your cart is empty</p>:<ul className="pure-items">
    {lines.map(line=>{
     const product=getProduct(line.id);
-    const sizeLabel=product?.variants.find(variant=>variant.size===line.size)?.sizeLabel;
+    const variant=product?.variants.find(variant=>variant.size===line.size);
+    const sizeLabel=variant?.sizeLabel;
     return <li key={line.key} className="pure-line">
-     <div className="pure-thumb">{line.format?<span className="text-xs text-center">{line.format}</span>:product&&<Image src={product.image} alt={line.name} fill unoptimized className="object-contain"/>}</div>
+     <div className="pure-thumb">{line.format?<span className="text-xs text-center">{line.format}</span>:product&&variant&&<Image src={productImage(product,line.size)} alt={`${line.name} ${sizeLabel??line.size}`} fill unoptimized className="object-contain"/>}</div>
      <div className="min-w-0">
       <div><span>{product?.name||line.name}</span><span>{linePrice(line).replace(/\.00$/,"")}</span></div>
       <div><span>Size</span><span className={sizeLabel?"normal-case":undefined}>{sizeLabel??line.size}</span></div>

@@ -11,7 +11,7 @@ import {packDisplay} from "@/lib/supply-prices";
 import PackChoice from "./pack-choice";
 import {addCartLine,addFormatLine,cartCount,readCart} from "@/lib/cart";
 import {products,type Product} from "@/lib/products";
-import {productMarkup} from "@/lib/product-markup";
+import {productImage,productMarkup} from "@/lib/product-markup";
 import {useLocaleMoney} from "@/lib/use-locale";
 
 const supplyViews:Record<string,readonly [string,string]>={
@@ -90,7 +90,10 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
  );
  const views=supplyViews[product.code]??["front","back"];
  const size=activeSize||initialSize||product.variants[0].size;
- const variant=product.variants.find(entry=>entry.size===size)??product.variants[0];
+ const selected=product.variants.find(entry=>entry.size===size);
+ const variant=selected??product.variants[0];
+ const image=productImage(product,size);
+ const imageLabel=selected&&product.variants.length>1?`${product.name} ${selected.sizeLabel??selected.size}`:product.name;
  const sizeSummary=choices.map(({entry})=>(entry.sizeLabel??entry.size).replace(/(\d)(mg|mL|mm|mcg|IU)\b/g,"$1 $2")).join(" · ");
  const imageHeight=panel==="closed"?"h-[56vh] min-h-[340px] max-h-[620px]":"h-[42vh] min-h-[280px] max-h-[470px]";
  const productScale=product.group==="Products" ? 0.94 : 1;
@@ -147,8 +150,8 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
      const dx=Math.abs(event.clientX-start.x),dy=Math.abs(event.clientY-start.y);
      if(dx>=40&&dx>dy*1.5)setViewIndex(index=>1-index);
     }}>
-    {views.map((side,index)=><Image key={side} src={index===0?product.image:product.image.replace(/\.webp$/,"-back.webp")}
-     alt={`${product.name}, ${side} view`} fill unoptimized loading="eager" draggable={false}
+    {views.map((side,index)=><Image key={image+side} src={index===0?image:image.replace(/\.webp$/,"-back.webp")}
+     alt={`${imageLabel}, ${side} view`} fill unoptimized loading="eager" draggable={false}
      sizes="(max-width: 639px) 88vw, 680px" className={`object-contain p-0 ${index===viewIndex?"":"hidden"}`}
      style={{transform:`scale(${productScale})`}}/>)}
    </div>

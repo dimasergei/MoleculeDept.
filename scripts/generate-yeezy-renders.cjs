@@ -10,6 +10,7 @@ const artwork = require('../assets/products-pure/manifest.json');
 
 const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'nextzy-app/public/assets/yeezy-products');
+const variantOutput = path.join(root, 'nextzy-app/public/assets/pure-variants');
 const source = filename => sharp(path.join(__dirname, 'studio-products', filename));
 
 // The paper label follows the live hero's visual system: white satin
@@ -165,30 +166,49 @@ async function supplyPhotos(file) {
 
 async function main() {
   fs.mkdirSync(output, {recursive: true});
+  fs.mkdirSync(variantOutput, {recursive: true});
   if (!products.length || ['id', 'code', 'image'].some(key =>
     new Set(products.map(product => product[key])).size !== products.length
   )) throw Error('Check product artwork mapping.');
   const fills = await powderPairs();
   const unique = new Set();
+  const variantImages = new Set();
+  let variantCount = 0;
   for (const product of products) {
-    const {code, image} = product;
+    const {id, image, variants} = product;
     const file = path.basename(image, '.webp');
-    let data, back;
     const vial = vialFor(product, file);
-    if (vial) {
-      const pair = vial === powder ? powderPair(product, fills) : null;
-      data = await printVial(vial, product, false, pair?.front);
-      back = await printVial(vial, product, true, pair?.back);
-    } else {
-      const photos = await supplyPhotos(file);
-      [data, back] = await Promise.all(photos.map((photo,index)=>brandSupply(photo,product,index===1)));
-    }
+    const pair = vial === powder ? powderPair(product, fills) : null;
+    const photos = vial ? null : await supplyPhotos(file);
+    const render = item => vial ? Promise.all([
+      printVial(vial, item, false, pair?.front),
+      printVial(vial, item, true, pair?.back)
+    ]) : Promise.all(photos.map((photo,index)=>brandSupply(photo,item,index===1)));
+    const [data, back] = await render(product);
     if (!back || data.equals(back)) throw Error('Expected a distinct back view for ' + file);
     for (const view of [data, back]) unique.add(createHash('sha256').update(view).digest('hex'));
     fs.writeFileSync(path.join(output, file + '.webp'), data);
     fs.writeFileSync(path.join(output, file + '-back.webp'), back);
+
+    if (variants.length < 2) continue;
+    if (!/^[a-z0-9-]+$/.test(id)) throw Error('Invalid variant image ID: ' + id);
+    // Filename indices follow the picker order, independently of the default artwork's lowest strength.
+    const defaultLabel = strengthLabel(product);
+    for (const [index, variant] of variants.entries()) {
+      const selected = {...product, variants: [variant]};
+      const views = strengthLabel(selected) === defaultLabel ? [data, back] : await render(selected);
+      for (const [side, bytes] of views.entries()) {
+        const filename = id + '-' + index + (side ? '-back' : '') + '.webp';
+        const hash = createHash('sha256').update(bytes).digest('hex');
+        if (variantImages.has(hash)) throw Error('Duplicate variant artwork: ' + filename);
+        variantImages.add(hash);
+        fs.writeFileSync(path.join(variantOutput, filename), bytes);
+      }
+      variantCount++;
+    }
   }
   if (unique.size !== products.length * 2) throw Error('Duplicate product artwork.');
   console.log('Verified front and back artwork for ' + products.length + ' products.');
+  console.log('Verified ' + variantImages.size + ' images for ' + variantCount + ' selectable variants.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
