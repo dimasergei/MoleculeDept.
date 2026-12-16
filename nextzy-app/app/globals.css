@@ -83,6 +83,13 @@ a { color:inherit; text-decoration:none }
    Dimensions are already reserved by the aspect ratio. */
 #catalog .pure-catalog-photo { content-visibility:auto }
 .pure-catalog-photo { position:relative; display:block; width:93%; margin:8% auto 12%; aspect-ratio:1; mix-blend-mode:multiply }
+/* The shared photo sits above the shadow and below the printed label. */
+.pure-catalog-photo[data-packshot]::after { content:""; position:absolute; inset:0; background-position:center; background-size:contain; background-repeat:no-repeat }
+[data-packshot="bottle"]::after { background-image:url(/packshots/bottle.webp) }
+[data-packshot="spray"]::after { background-image:url(/packshots/spray.webp) }
+[data-packshot="jar"]::after { background-image:url(/packshots/jar.webp) }
+[data-packshot="box"]::after { background-image:url(/packshots/box.webp) }
+[data-packshot="pen"]::after { background-image:url(/packshots/pen.webp) }
 .pure-card-price,.pure-format-price { font-size:.92em; margin-top:auto; color:var(--pure-muted); font-variant-numeric:tabular-nums }
 .pure-card-price[aria-busy=true] { color:transparent; background:#eaecf4; border-radius:4px; min-width:4.5em }
 .pure-catalog-grid > a>strong,.pure-format-card>h2,.pure-solution>a>strong { font-weight:600; margin:0; text-wrap:balance; letter-spacing:-.024em; font-size:inherit; padding-inline:4px }

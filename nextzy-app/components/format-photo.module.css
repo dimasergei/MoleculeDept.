@@ -22,11 +22,6 @@
 
 /* The camera, contact point and label plane differ per package.
    Keep all dimensions relative to the square frame in both the grid and viewer. */
-.render {
- position:absolute;
- inset:0;
- background:center / contain no-repeat;
-}
 .photo::before {
  content:"";
  position:absolute;
@@ -36,6 +31,7 @@
 }
 .packaging {
  position:absolute;
+ z-index:1;
  display:flex;
  flex-direction:column;
  align-items:flex-start;

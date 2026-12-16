@@ -1,4 +1,11 @@
 // Enhance the already-rendered home without rebuilding the catalog on the phone.
+// Use the card heading, never the decorative text printed on its photo.
+function cardLabel(link, price) {
+ const heading=link.querySelector(':scope > strong');
+ if(heading)return 'Open '+heading.textContent+', starting at '+price.replace(/^From /,'');
+ return link.textContent+', '+price;
+}
+
 const all=selector=>Array.from(document.querySelectorAll(selector));
 const one=selector=>document.querySelector(selector);
 const page=one('.pure-page');
@@ -52,7 +59,7 @@ function priceCards(){
   const text=node.dataset[currency];
   node.textContent=text;
   node.setAttribute('aria-busy','false');
-  link.setAttribute('aria-label',link.dataset.label.replace('{price}',text.replace(/^From /,'')));
+  link.setAttribute('aria-label',cardLabel(link,text));
  }
 }
 locale.ready.then(()=>{priceCards();locale.onChange(priceCards);});

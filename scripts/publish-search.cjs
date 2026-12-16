@@ -7,6 +7,12 @@ const related = require('./strengthen-related-links.cjs');
 const { organizationSchema } = require('../lib/business-profile.cjs');
 
 const origin = 'https://getpurelabs.com';
+// Dates of substantive edits in the final guide text. Keep the original
+// compilation and review dates separate from these content changes.
+const guideEdits = new Map([
+  [origin + '/research-documentation/dispatch-vs-delivery', '2026-12-16'],
+  [origin + '/research-library/cosmetic-labels', '2026-12-16']
+]);
 const suppliesDescription = 'Compare 3 mL and 10 mL reconstitution solutions. Browse vial cases, caps, storage options and other laboratory supplies in the PURE catalog.';
 const read = file => fs.readFileSync(file, 'utf8');
 function update(file, transform) {
@@ -67,6 +73,9 @@ function publishCatalog(out, products) {
         }
         if (urls.has(href)) throw Error('Duplicate sitemap URL ' + href);
         if (replaced.has(href)) loc.parentNode.querySelector('lastmod')?.remove();
+        const modified = loc.parentNode.querySelector('lastmod');
+        if (modified && guideEdits.has(href) && modified.textContent < guideEdits.get(href))
+          modified.textContent = guideEdits.get(href);
         urls.add(href);
       }
       if (!urls.has(origin + '/')) throw Error('Canonical homepage missing from sitemap');
@@ -214,6 +223,16 @@ function publish(out, products) {
 
   for (const url of urls) {
     if (url.startsWith(origin + '/fr/')) edit(url.slice(origin.length + 1), markNavigationLanguage);
+    if (guideEdits.has(url)) edit(url.slice(origin.length + 1), doc => {
+      for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
+        const data = JSON.parse(script.textContent);
+        for (const node of Array.isArray(data) ? data : data['@graph'] || [data]) {
+          if (['Article','CollectionPage'].includes(node['@type']) && (!node.dateModified || node.dateModified < guideEdits.get(url)))
+            node.dateModified = guideEdits.get(url);
+        }
+        script.textContent = JSON.stringify(data).replaceAll('<','\\u003c');
+      }
+    });
   }
   edit('privacy-policy', splitPrivacyParagraphs);
   edit('shop/supplies', doc => {
