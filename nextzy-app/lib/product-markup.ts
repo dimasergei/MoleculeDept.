@@ -30,7 +30,7 @@ export function productMarkup(product:Product,currency:string,convertUsdAmount:(
  });
  const data=grouped?{
   "@type":"ProductGroup","@id":canonical+"#product-group",name:product.name,
-  productGroupID:product.code,variesBy:["https://schema.org/size"],
+  productGroupID:product.schemaGroupId??product.code,variesBy:["https://schema.org/size"],
   description:product.description,url:canonical,image:variants[0].image,brand,hasVariant:variants
  }:variants[0];
  return JSON.stringify({"@context":"https://schema.org",...data}).replace(/</g,"\\u003c");

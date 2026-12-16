@@ -7,6 +7,7 @@ export type ProductGroup="Products"|"Supplies";
 export type Product={
  id:string;
  code:string;
+ schemaGroupId?:string;
  name:string;
  group:ProductGroup;
  category:string;
@@ -98,6 +99,8 @@ for(const id of new Set([...Object.keys(featured),...byId.keys()])){
  const blend=product.premixed_blend||variants.some(variant=>variant.size.includes("/"));
  compounds.push({
   id,code,name:product.name,group:"Products",
+  // Keep the printed code independent of the catalog ID used by both regions.
+  schemaGroupId:product.sku_code&&!/\s/.test(product.sku_code)?product.sku_code:id,
   category:card?.category??(blend?"Research blends":product.group==="GLP-1 & Metabolic"?"Metabolic research":"Research compounds"),
   description:card?.description??product.blurb,
   image:card?.image??"/assets/yeezy-products/"+id+".webp",

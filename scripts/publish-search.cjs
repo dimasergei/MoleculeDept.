@@ -4,13 +4,40 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const related = require('./strengthen-related-links.cjs');
+const { organizationSchema } = require('../lib/business-profile.cjs');
 
 const origin = 'https://getpurelabs.com';
+const suppliesDescription = 'Compare 3 mL and 10 mL reconstitution solutions. Browse vial cases, caps, storage options and other laboratory supplies in the PURE catalog.';
 const read = file => fs.readFileSync(file, 'utf8');
 function update(file, transform) {
   const before = read(file);
   const after = transform(before);
   if (before !== after) fs.writeFileSync(file, after);
+}
+
+// The Next export replaces the earlier home document. Reuse the published
+// business profile and the final page metadata without reserializing React.
+function homepageSchema(html, site) {
+  const marker = '</head>';
+  const end = html.indexOf(marker);
+  if (end < 0) throw Error('Missing storefront head');
+  const head = JSDOM.fragment(html.slice(0, end));
+  const organization = organizationSchema(site);
+  const url = organization.url;
+  const publisher = {'@id':organization['@id']};
+  const website = {'@type':'WebSite', '@id':url+'#website', url, name:'PURE', alternateName:'PURE Labs', publisher};
+  const page = {
+    '@type':'WebPage', '@id':url+'#webpage', url,
+    name:head.querySelector('title').textContent,
+    description:head.querySelector('meta[name="description"]').content,
+    image:head.querySelector('meta[property="og:image"]').content,
+    isPartOf:{'@id':website['@id']}, about:publisher
+  };
+  const json = JSON.stringify({'@context':'https://schema.org','@graph':[organization,website,page]}).replaceAll('<','\\u003c');
+  const script = '<script id="pure-home-schema" type="application/ld+json">' + json + '</script>';
+  const current = head.querySelector('#pure-home-schema');
+  if (current) return html.replace(current.outerHTML, () => script);
+  return html.slice(0, end) + script + html.slice(end);
 }
 
 // Work from the final product exports. The earlier sitemap predates the
@@ -57,7 +84,8 @@ function publishCatalog(out, products) {
       return '<?xml version="1.0" encoding="UTF-8"?>\n' + dom.serialize() + '\n';
     } finally { dom.window.close(); }
   });
-  update(path.join(out, 'llms.txt'), body => body.replaceAll('(' + origin + '/shop)', '(' + origin + '/)'));
+  update(path.join(out, 'llms.txt'), body => body.replaceAll('(' + origin + '/shop)', '(' + origin + '/)')
+    .replace(/(\(https:\/\/getpurelabs\.com\/shop\/supplies\): )[^\r\n]*/, '$1' + suppliesDescription));
 }
 
 const introductions = {
@@ -102,7 +130,15 @@ function linkSupplies(doc, catalog, products) {
       meta.content = doc.title;
     }
     for (const meta of doc.querySelectorAll('meta[name="description"],meta[property="og:description"],meta[name="twitter:description"]')) {
-      meta.content = 'Compare 3 mL and 10 mL reconstitution solutions. Browse vial cases, caps, storage options and other laboratory supplies in the PURE catalog.';
+      meta.content = suppliesDescription;
+    }
+    for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
+      const data = JSON.parse(script.textContent);
+      const page = (data['@graph'] || [data]).find(node => node['@type'] === 'CollectionPage' && node.url === origin + '/shop/supplies');
+      if (!page) continue;
+      page.name = doc.title.replace(/ \| PURE$/, '');
+      page.description = suppliesDescription;
+      script.textContent = JSON.stringify(data).replaceAll('<','\\u003c');
     }
     const heading = doc.createElement('h2');
     heading.textContent = 'Other laboratory supplies';
@@ -143,6 +179,7 @@ function splitPrivacyParagraphs(doc) {
 }
 
 function publish(out, products) {
+  update(path.join(out, 'index.html'), html => homepageSchema(html, require('../config/site.ts').site));
   publishCatalog(out, products);
   const file = route => path.join(out, '__pure_design', 'pages', route, 'index.html');
   const edit = (route, change) => update(file(route), html => {
@@ -194,4 +231,4 @@ function publish(out, products) {
   related.build(out);
 }
 
-module.exports = { publish, linkSupplies, splitPrivacyParagraphs };
+module.exports = { publish, linkSupplies, splitPrivacyParagraphs, homepageSchema };
