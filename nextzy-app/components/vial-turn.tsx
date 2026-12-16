@@ -6,11 +6,10 @@ const frame=1254;
 const powderLabel={width:538,height:580,top:493};
 const waterLabel={width:466,height:490,top:535};
 
-// Only the printed surface moves. Extract the ink from both photographs by
-// subtracting an unprinted strip of the satin paper. No pixel readback or
-// additional product downloads are needed.
+// Recover the ink from the paper using an unprinted row at the top of each
+// label. The light and glass reflections stay fixed while the ink travels.
 function cylinder(canvas:HTMLCanvasElement,water:boolean){
- const photos=Array.from(canvas.parentElement!.querySelectorAll("img"));
+ const photos=Array.from(canvas.parentElement?.querySelectorAll("img")??[]);
  if(photos.length!==2||photos.some(img=>!img.complete||img.naturalWidth!==frame||img.naturalHeight!==frame))return;
  const {width,height,top}=water?waterLabel:powderLabel;
  const left=(frame-width)/2;
@@ -19,55 +18,76 @@ function cylinder(canvas:HTMLCanvasElement,water:boolean){
  const film=document.createElement("canvas");
  film.width=2*width;
  film.height=h;
- const ink=film.getContext("2d");
+ const src=film.getContext("2d",{willReadFrequently:true});
  const ctx=canvas.getContext("2d");
- if(!ink||!ctx)return;
- photos.forEach((photo,side)=>{
-  ink.globalCompositeOperation="source-over";
-  ink.drawImage(photo,left,y,width,h,side*width,0,width,h);
-  ink.globalCompositeOperation="difference";
-  ink.drawImage(photo,left,y,width,1,side*width,0,width,h);
- });
- canvas.width=canvas.height=frame;
+ if(!src||!ctx)return;
+ photos.forEach((photo,side)=>src.drawImage(photo,left,y,width,h,side*width,0,width,h));
+ let print:Uint8ClampedArray;
+ try{
+  print=src.getImageData(0,0,film.width,h).data;
+ }catch{
+  // Some browsers disable canvas reads. The two real photos still work.
+  return;
+ }
+ const lighting=print.slice(0,width*4);
+ const stride=film.width;
+ // The ink is monochrome. Normalize its intensity against the paper,
+ // then reuse the same texture and output buffer throughout the gallery.
+ const ink=new Uint8ClampedArray(stride*h);
+ for(let i=0;i<ink.length;i++)ink[i]=255*print[i*4+1]/print[(i%stride)*4+1];
  const radius=width/2;
+ const columns=new Uint16Array(width);
+ const pixels=ctx.createImageData(width,h);
+ const rgb=pixels.data;
  return (angle:number)=>{
   const sin=Math.sin(angle),cos=Math.cos(angle);
-  ctx.globalCompositeOperation="source-over";
-  // Orthographic projection of a rotating cylinder. For each visible
-  // column recover its depth, rotate into object space, and sample the
-  // corresponding hemisphere. The lettering compresses at the silhouette.
+  // Orthographic projection. Recover the visible depth at each column and
+  // rotate into object space to sample the correct hemisphere.
   for(let i=0;i<width;i++){
    const x=i+.5-radius;
    const z=Math.sqrt(radius*radius-x*x);
    const u=x*cos+z*sin;
    const front=z*cos-x*sin>=0;
-   const column=front?radius+u:width+radius-u;
-   ctx.drawImage(film,column-.5,0,1,h,left+i,y,1,h);
+   columns[i]=Math.min(stride-1,front?radius+u:width+radius-u);
   }
-  // Restore the stationary lighting, including the two side highlights.
-  ctx.globalCompositeOperation="difference";
-  ctx.drawImage(photos[0],left,y,width,1,left,y,width,h);
+  // One small raster upload per frame instead of a draw call per column.
+  for(let row=0;row<h;row++){
+   const start=row*width;
+   for(let i=0;i<width;i++){
+    const intensity=ink[start*2+columns[i]]/255;
+    const offset=(start+i)*4;
+    rgb[offset]=lighting[i*4]*intensity;
+    rgb[offset+1]=lighting[i*4+1]*intensity;
+    rgb[offset+2]=lighting[i*4+2]*intensity;
+    rgb[offset+3]=255;
+   }
+  }
+  ctx.putImageData(pixels,left,y);
  };
 }
 
 export default function VialTurn({halfTurns,water,scale}:{halfTurns:number;water:boolean;scale:number}){
  const layer=useRef<HTMLCanvasElement>(null);
+ const cached=useRef<ReturnType<typeof cylinder>>(undefined);
  const position=useRef(halfTurns);
  useLayoutEffect(()=>{
   const canvas=layer.current;
   const from=position.current;
   position.current=halfTurns;
   if(!canvas||from===halfTurns||window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
-  const paint=cylinder(canvas,water);
+  if(!cached.current)cached.current=cylinder(canvas,water);
+  const paint=cached.current;
   if(!paint)return;
+  canvas.width=canvas.height=frame;
   const start=performance.now();
   const duration=520*Math.min(1.6,Math.sqrt(Math.abs(halfTurns-from)));
   let request=0;
-  function release(){
-   canvas!.hidden=true;
-   canvas!.width=canvas!.height=1;
-  }
-  function draw(now:number){
+  const release=()=>{
+   if(canvas.hidden)return;
+   canvas.hidden=true;
+   canvas.width=canvas.height=1;
+  };
+  const draw=(now:number)=>{
    const t=Math.max(0,(now-start)/duration);
    if(t>=1){
     position.current=halfTurns;
@@ -76,9 +96,9 @@ export default function VialTurn({halfTurns,water,scale}:{halfTurns:number;water
    }
    // Repeated taps continue from the last rendered angle in either direction.
    position.current=from+(halfTurns-from)*t*t*(3-2*t);
-   paint!(position.current*Math.PI);
+   paint(position.current*Math.PI);
    request=window.requestAnimationFrame(draw);
-  }
+  };
   canvas.hidden=false;
   draw(start);
   return ()=>{

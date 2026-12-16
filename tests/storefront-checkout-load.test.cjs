@@ -89,6 +89,13 @@ test('load checkout only when requested and retain the same drawer after closing
  };
  const close=()=>click('[aria-label="Back to store"]');
  await mount('/');
+ const labels=document.querySelectorAll('.pure-label');
+ assert.ok(labels.length>=4);
+ for(const label of labels){
+  assert.ok(label.querySelector('strong > .pure-label-mark:first-child'));
+  assert.equal(label.querySelector('strong').textContent,'Pure');
+  assert.equal(label.querySelector('.pure-label-strength .pure-label-mark'),null);
+ }
  assert.equal(imports,0);
  assert.equal(calls,0);
  assert.equal(get(button).getAttribute('aria-label'),'Open checkout, 0 items');
@@ -114,6 +121,15 @@ test('load checkout only when requested and retain the same drawer after closing
  assert.equal(calls,1);
  assert.equal(get('[autocomplete="shipping country"]').value,'CA');
  assert.equal(get('[autocomplete="billing country"]').value,'CA');
+ // The hero pair is absolutely positioned. Reusing it in the form stacks
+ // addresses on top of one another, including the hidden billing form.
+ assert.equal(get('.pure-checkout .pure-pair'),null);
+ for(const section of ['shipping','billing']){
+  for(const field of ['country','address-level2','postal-code']){
+   const input=get('[autocomplete="'+section+' '+field+'"]');
+   assert.ok(input?.closest('.pure-field-pair'),section+' '+field);
+  }
+ }
  await click('[aria-label^="Increase "]');
  assert.equal(get('.pure-qty span').textContent,'3');
  await close();
@@ -137,6 +153,11 @@ test('load checkout only when requested and retain the same drawer after closing
  window.AltaLocale={country:'US',effectiveCurrency:'USD'};
  await mount('/product/bpc-157','bpc-157');
  assert.equal(imports,4);
+ for(const [arrow,face] of [['Next','back'],['Next','front'],['Previous','back'],['Next','front']]){
+  await click('[aria-label="'+arrow+' product image"]');
+  assert.equal(get('[aria-label="Show '+face+' view"]').getAttribute('aria-pressed'),'true');
+ }
+ assert.ok(get('.pure-viewer canvas').hidden);
  await click('.pure-viewer .pure-select-size');
  await tick();
  assert.equal(imports,5);
