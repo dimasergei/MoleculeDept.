@@ -137,7 +137,6 @@ for(const id of supplies)if(!browserCatalog.includes(`id: "${id}"`))throw new Er
 const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
 const storefrontRewrites=[
  {source:'/',destination:'/index.html'},
- {source:'/shop',destination:'/index.html'},
  {source:'/cart',destination:'/index.html'},
  {source:'/checkout',destination:'/index.html'},
  ...ids.map(id=>({source:'/product/'+id,destination:'/product/'+id+'.html'})),
@@ -151,6 +150,8 @@ const preserved=Array.isArray(config.rewrites)?config.rewrites.filter(route=>!ow
 config.buildCommand='npm run build';
 config.outputDirectory='public-build';
 config.rewrites=[...storefrontRewrites,...preserved];
+const catalogUrl=require('./catalog-url.cjs');
+catalogUrl.canonicalRoutes(config);
 fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
 
 for(const route of textRoutes){
@@ -169,5 +170,6 @@ require('./plain-pages.cjs').build()
  .then(()=>require('./new-format-pages.cjs').publish(destination,products))
  .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>require('./publish-home.cjs').publish(destination))
+ .then(()=>catalogUrl.publish(destination,config))
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
  .catch(error => { console.error(error); process.exitCode = 1; });

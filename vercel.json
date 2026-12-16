@@ -303,10 +303,6 @@
       "destination": "/index.html"
     },
     {
-      "source": "/shop",
-      "destination": "/index.html"
-    },
-    {
       "source": "/product/retatrutide",
       "destination": "/product/retatrutide.html"
     },
@@ -1765,6 +1761,21 @@
   },
   "redirects": [
     {
+      "source": "/shop",
+      "destination": "/",
+      "statusCode": 301
+    },
+    {
+      "source": "/shop/",
+      "destination": "/",
+      "statusCode": 301
+    },
+    {
+      "source": "/shop.html",
+      "destination": "/",
+      "statusCode": 301
+    },
+    {
       "source": "/bulk-orders",
       "destination": "/volume-pricing",
       "statusCode": 301
@@ -1846,12 +1857,12 @@
     },
     {
       "source": "/offers",
-      "destination": "/shop",
+      "destination": "/",
       "permanent": true
     },
     {
       "source": "/offers.html",
-      "destination": "/shop",
+      "destination": "/",
       "permanent": true
     },
     {
@@ -3486,7 +3497,7 @@
     },
     {
       "source": "/catalog",
-      "destination": "/shop",
+      "destination": "/",
       "statusCode": 301
     },
     {
