@@ -4,10 +4,12 @@ import Storefront from "@/components/storefront";
 const title = "Research Peptides, Purity Reports & Lab Supplies | PURE";
 const description = "Compare research peptides and laboratory supplies by size and price. Find supplier sample reports and learn how to check a purity result against a lot number.";
 
+const preview = {url:"/assets/pure-link-preview.jpeg",width:1024,height:1024,alt:"White PURE wordmark and three-slash logo on black"};
 export const metadata: Metadata = {
  title,
  description,
- openGraph: {title, description, siteName:"PURE", type:"website", url:"/"}
+ openGraph: {title, description, siteName:"PURE", type:"website", url:"/", images:[preview]},
+ twitter: {card:"summary", title, description, images:[preview]}
 };
 
 export default function Page(){

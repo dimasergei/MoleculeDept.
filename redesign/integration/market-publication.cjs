@@ -9,6 +9,16 @@ const origin = 'https://getpurelabs.com';
 
 const {reportCoverage} = require('./report-coverage.cjs');
 
+// Keep the Canadian price and label details together without repeating the
+// product name or appending a second, static list of current variants.
+const canadianSummaries = {
+  '/ca/product/bpc-157': 'Compare BPC-157 vial sizes and prices in CAD. Check the labelled strength and lot number against the supplier’s sample report.',
+  '/ca/product/pinealon': 'Check Canadian pricing in CAD for Pinealon, the tripeptide Glu-Asp-Arg. Compare the vial label with the available sample documentation.',
+  '/ca/product/nad': 'Compare NAD+ vial sizes and prices in CAD. Review the label and supplier reports for the oxidized form of nicotinamide adenine dinucleotide.',
+  '/ca/product/bac-3': 'Check the CAD price for 3 mL Reconstitution Solution. Compare the container volume with the 10 mL option and review the laboratory documentation.',
+  '/ca/product/bac-10': 'Check the CAD price for 10 mL Reconstitution Solution. Compare the container volume with the 3 mL option and review the laboratory documentation.'
+};
+
 // Keep the single material and the two blends distinct. These are label and
 // report details, independent of which size or currency is currently selected.
 const canadianDetails = {
@@ -127,7 +137,8 @@ function publishMarket(document, route, indexableRoutes) {
       heading.textContent = label + ' — Canadian pricing';
       document.title = label + ' Canadian Pricing | PURE';
       const prefix = 'Compare ' + label + ' prices in CAD. ';
-      if (!description.content.startsWith(prefix)) description.content = prefix + description.content;
+      if (canadianSummaries[route]) description.content = canadianSummaries[route];
+      else if (!description.content.startsWith(prefix)) description.content = prefix + description.content;
     }
   }
   const peers = equivalents(route, indexableRoutes);

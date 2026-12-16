@@ -161,5 +161,6 @@ require('./plain-pages.cjs').build()
  .then(()=>require('./publish-search.cjs').publish(destination,products))
  .then(()=>require('./regional-artwork.cjs').publish(destination,products))
  .then(()=>require('./new-format-pages.cjs').publish(destination,products))
+ .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
  .catch(error => { console.error(error); process.exitCode = 1; });

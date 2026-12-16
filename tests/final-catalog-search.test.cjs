@@ -12,6 +12,55 @@ const {products} = require('../nextzy-app/lib/products.ts');
 const manifest = require('../assets/products-pure/manifest.json');
 const origin = 'https://getpurelabs.com';
 
+test('homepage metadata uses one linked publisher, preserves the storefront and escapes text', () => {
+  const {homepageSchema} = require('../scripts/publish-search.cjs');
+  const {site} = require('../config/site.ts');
+  const image = origin + '/assets/pure-link-preview.jpeg';
+  const head = '<title>PURE &amp; research</title><meta name="description" content="A &lt;/script&gt; test">' +
+    '<meta property="og:image" content="' + image + '">';
+  const tail = '</head><body><!-- React --><main>PURE</main></body></html>';
+  const html = homepageSchema('<html><head>' + head + tail, site);
+  assert.equal(homepageSchema(html, site), html);
+  assert.ok(html.endsWith(tail));
+  const fragment = JSDOM.fragment(html);
+  const scripts = fragment.querySelectorAll('script[type="application/ld+json"]');
+  assert.equal(scripts.length, 1);
+  const [organization,website,page] = JSON.parse(scripts[0].textContent)['@graph'];
+  assert.equal(website.publisher['@id'], organization['@id']);
+  assert.equal(page.isPartOf['@id'], website['@id']);
+  assert.equal(page.name, 'PURE & research');
+  assert.equal(page.description, 'A </script> test');
+  assert.equal(page.image, image);
+});
+
+test('regional product IDs come from the catalog even when printed codes differ', () => {
+  const {productMarkup} = require('../nextzy-app/lib/product-markup.ts');
+  const catalog = require('../lib/catalog.json');
+  for (const product of products.filter(p => p.variants.length > 1)) {
+    const row = catalog.find(item => item.id === product.id);
+    const expected = row.sku_code && !/\p{White_Space}/u.test(row.sku_code) ? row.sku_code : row.id;
+    const group = JSON.parse(productMarkup(product,'USD',price => price));
+    assert.equal(group.productGroupID, expected, product.id);
+  }
+});
+
+test('Canadian summaries stay concise and stable when republished', () => {
+  for (const id of ['bpc-157','pinealon','nad','bac-3','bac-10']) {
+    const route = '/ca/product/' + id;
+    const dom = new JSDOM('<head><meta name="description" content="Old"></head><main><h1>' + id + '</h1></main>');
+    try {
+      const doc = dom.window.document;
+      const apply = () => publishMarket(doc,route,new Set([route,route.slice(3)]));
+      apply();
+      const description = doc.querySelector('meta[name="description"]');
+      const summary = description.content;
+      assert(summary.includes('CAD') && summary.length > 80 && summary.length <= 160, id);
+      apply();
+      assert.equal(description.content, summary);
+    } finally { dom.window.close(); }
+  }
+});
+
 function temporaryOutput(t) {
   const out = fs.mkdtempSync(path.join(os.tmpdir(),'pure-final-output-'));
   t.after(() => fs.rmSync(out, {recursive:true,force:true}));

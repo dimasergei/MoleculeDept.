@@ -20,6 +20,9 @@ export default function Storefront({initialProductId=null}:Props){
  const money=new Intl.NumberFormat("en-CA",{style:"currency",currency,currencyDisplay:"narrowSymbol"});
  const initialProduct=initialProductId?getProduct(initialProductId):undefined;
  const [selectedId,setSelectedId]=useState<string|null>(initialProductId);
+ // A direct product visit only needs the full grid once the viewer closes.
+ // Keep the grid mounted on subsequent visits to preserve filters and scroll.
+ const [catalogMounted,setCatalogMounted]=useState(!initialProductId);
  const [featuredSize,setFeaturedSize]=useState<string>();
  const [group,setGroup]=useState<Format>(initialProduct?.group??"Products");
  const [density,setDensity]=useState<Density>("four");
@@ -69,6 +72,7 @@ export default function Storefront({initialProductId=null}:Props){
  },[]);
 
  const closeProduct=useCallback(()=>{
+  setCatalogMounted(true);
   setSelectedId(null);
   if(!window.location.pathname.startsWith("/product/"))return;
   if(window.history.state?.pureProductOverlay)window.history.back();
@@ -78,9 +82,10 @@ export default function Storefront({initialProductId=null}:Props){
  useEffect(()=>{
   const syncFromLocation=()=>{
    const match=window.location.pathname.match(/^\/product\/([^/]+)\/?$/);
-   if(!match){setSelectedId(null);return;}
+   if(!match){setCatalogMounted(true);setSelectedId(null);return;}
    const id=decodeURIComponent(match[1]);
    const product=getProduct(id);
+   if(!product)setCatalogMounted(true);
    const sizes=new URLSearchParams(window.location.search).getAll("size");
    const exact=sizes.length===1?product?.variants.find(v=>v.size===sizes[0]):undefined;
    setFeaturedSize(exact?.size);
@@ -100,7 +105,7 @@ export default function Storefront({initialProductId=null}:Props){
 
  return <div className="pure-page">
   <StoreHeader/>
-  <main>
+  {catalogMounted&&<main>
    <StoreHero open={openProduct} productOpen={Boolean(selectedProduct)}/>
    <section id="catalog" aria-label={labelFor(group)+" catalog"}>
     <div className="pure-catalog-controls">
@@ -139,7 +144,7 @@ export default function Storefront({initialProductId=null}:Props){
       {" "}Without a matching lot number, you cannot link the result to your vial. <a className="underline" href="/research-documentation/reading-a-coa">How to read a certificate of analysis</a></p>
     </details>}
    </section>
-  </main>
+  </main>}
   <StoreFooter/>
   <ProductDrawer onProductChange={id=>{setSelectedId(id);setFeaturedSize(undefined);}} product={selectedProduct} initialSize={featuredSize} open={Boolean(selectedProduct)} onOpenChange={nextOpen=>{if(!nextOpen)closeProduct();}}/>
  </div>;

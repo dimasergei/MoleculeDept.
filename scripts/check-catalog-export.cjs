@@ -7,8 +7,10 @@ const {JSDOM} = require('jsdom');
 // Run after the Next export and the regional and pack publishers. The earlier
 // redesign checks run before the final HTML exists.
 function checkSearchOutput(out, urls, rewrites) {
+  if (!(urls instanceof Set)) urls = new Set(urls);
   const origin = 'https://getpurelabs.com';
   const checked = new Set();
+  const regional = new Map();
   function image(url, route) {
     const file = new URL(url);
     assert.equal(file.origin, origin, 'Non-production image on ' + route);
@@ -51,6 +53,19 @@ function checkSearchOutput(out, urls, rewrites) {
       return data['@graph'] || [data];
     }).filter(node => ['Product','ProductGroup'].includes(node['@type']));
     assert(records.length, 'Missing product record on ' + route);
+    const primary = route.replace(/^\/ca\//, '/');
+    if (urls.has(origin + '/ca' + primary) && urls.has(origin + primary)) {
+      for (const [lang, target] of [['en-US',primary],['en-CA','/ca'+primary],['x-default',primary]]) {
+        const links = head.querySelectorAll('link[rel="alternate"][hreflang="' + lang + '"]');
+        assert.equal(links.length, 1, 'Expected one ' + lang + ' alternate on ' + route);
+        assert.equal(links[0].href, origin + target, 'Wrong ' + lang + ' alternate on ' + route);
+      }
+      const identity = records.map(record => ({
+        group:record.productGroupID, skus:(record.hasVariant || [record]).map(item => item.sku).sort()
+      }));
+      if (regional.has(primary)) assert.deepEqual(identity, regional.get(primary), 'Regional product mismatch on ' + route);
+      else regional.set(primary, identity);
+    }
     for (const record of records) {
       assert.equal(record.image,social,'Mismatched product preview on ' + route);
       for (const variant of record.hasVariant || [record]) {
@@ -80,6 +95,21 @@ function check(out, products) {
   assert.match(doc.title, /research peptides/i);
   assert.equal(doc.querySelector('meta[property="og:title"]').content, doc.title);
   assert.equal(doc.querySelector('meta[property="og:description"]').content, doc.querySelector('meta[name="description"]').content);
+  const preview = new URL(doc.querySelector('meta[property="og:image"]').content);
+  assert.equal(preview.href, 'https://getpurelabs.com/assets/pure-link-preview.jpeg');
+  assert.equal(doc.querySelector('meta[name="twitter:image"]').content, preview.href);
+  assert.equal(fs.readFileSync(path.join(out, preview.pathname)).readUInt16BE(0), 0xffd8);
+  const graph = [...doc.querySelectorAll('script[type="application/ld+json"]')].flatMap(script => {
+    const data = JSON.parse(script.textContent);
+    return data['@graph'] || [data];
+  });
+  for (const type of ['Organization','WebSite','WebPage']) {
+    assert.equal(graph.filter(node => node['@type'] === type).length, 1, 'Homepage ' + type);
+  }
+  const page = graph.find(node => node['@type'] === 'WebPage');
+  assert.equal(page.name, doc.title);
+  assert.equal(page.description, doc.querySelector('meta[name="description"]').content);
+  assert.equal(page.image, preview.href);
   const canonicals = doc.querySelectorAll('link[rel="canonical"]');
   assert.equal(canonicals.length, 1);
   assert.equal(new URL(canonicals[0].href).href, 'https://getpurelabs.com/');
@@ -91,6 +121,7 @@ function check(out, products) {
     const dom = new JSDOM(read(route + '.html'));
     try {
       const doc = dom.window.document;
+      assert.equal(doc.querySelector('#catalog'), null, 'Hidden catalog duplicated on ' + route);
       assert.equal(doc.querySelectorAll('h1').length, 1, route);
       const heading = doc.querySelector('h1').textContent.trim();
       assert(heading && !headings.has(heading) && doc.title && !titles.has(doc.title), 'Duplicate heading or title for ' + route);
