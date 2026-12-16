@@ -5,11 +5,12 @@ const {referenceLinks} = require('../scripts/reference-links.cjs');
 
 test('research source links and structured citations use the same verified destination',()=>{
   const terms = 'https://goldbook.iupac.org/terms/view/';
+  const guide = 'https://www.accredia.it/wp-content/uploads/2014/12/EURACHEM-Guide-%E2%80%93-The-Fitness-for-Purpose-of-Analytical-Methods-A-Laboratory-Guide-to-Method-Validation-and-Related-Topics-Third-edition-2025.pdf';
   const sources = [
     [terms+'C01071','https://doi.org/10.1351/goldbook.C01071'],
     [terms+'08014','https://doi.org/10.1351/goldbook.08014'],
-    ['https://www.eurachem.org/index.php/publications/guides/mv',
-      'https://www.eurachem.org/images/stories/Guides/pdf/MV_guide_3rd_ed_V1_EN.pdf'],
+    ['https://www.eurachem.org/index.php/publications/guides/mv',guide],
+    ['https://www.eurachem.org/images/stories/Guides/pdf/MV_guide_3rd_ed_V1_EN.pdf',guide],
     ['https://www.personalcarecouncil.org/resources/inci/international-cosmetic-ingredient-nomenclature-committee-inc/',
       'https://www.personalcarecouncil.org/wp-content/uploads/2026/10/INCI-Nomenclature-Conventions-and-Reference-Information_Oct2026.pdf']
   ];
