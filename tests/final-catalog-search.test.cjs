@@ -57,7 +57,6 @@ test('every regional page and size preview matches its selected WebP and preserv
     const rows = manifest.filter(row => row.product_id === product.id);
     if (!rows.length) continue;
     const route = '/ca/product/' + product.id;
-    urls.add(origin + route);
     const variants = rows.map(row => ({'@type':'Product',size:row.size}));
     const group = variants.length === 1 ? variants[0] : {'@type':'ProductGroup',hasVariant:variants};
     const images = rows.map(row => {
@@ -67,6 +66,10 @@ test('every regional page and size preview matches its selected WebP and preserv
       put(out,image,'RIFF0000WEBP');
       return origin + image;
     });
+    // Prebuild adds supply photos to the manifest, but only SVG-backed
+    // items have regional pages. The publisher still validates every WebP.
+    if (!rows.some(row => row.file.endsWith('.svg'))) continue;
+    urls.add(origin + route);
     rows.forEach((row,i) => {
       const photo = origin + '/' + row.file.replace(/\.svg$/,'.png');
       const name = '__pure_design/' + (i ? 'variants' + route + '/' + i + '.html' : 'pages' + route + '/index.html');
@@ -80,7 +83,7 @@ test('every regional page and size preview matches its selected WebP and preserv
   }
   publish(out,products);
   publish(out,products);
-  assert.equal(fixtures.length,manifest.length);
+  assert.equal(fixtures.length,manifest.filter(row => row.file.endsWith('.svg')).length);
   for (const {name,images,i} of fixtures) {
     const head = JSDOM.fragment(fs.readFileSync(path.join(out,name),'utf8'));
     const data = JSON.parse(head.querySelector('script').textContent)['@graph'][0];
