@@ -190,33 +190,31 @@ for(const file of ['__pure_design/pages/shop/index.html','__pure_design/pages/re
  const page=new JSDOM(read('public-build/'+file),{url:'https://getpurelabs.com/',runScripts:'outside-only'});
  assertIntegratedNavigation(page,file);page.window.close();
 }
-// Both the filesystem entry and the Vercel rewrite must expose the same navigation.
+// Both filesystem and rewrite entry points use the original native navigation.
 for(const file of ['index.html','__pure_design/pages/index.html']){
  const page=new JSDOM(read('public-build/'+file),{url:'https://getpurelabs.com/',runScripts:'outside-only',pretendToBeVisual:true});
  try{
-  const w=page.window,d=w.document,header=d.querySelector('.ts2nav');
-  assert.ok(header,file+' renders the homepage navigation');
-  assert.ok(header.querySelector('a[href="#buy"]'),file+' links to the product selector');
-  assert.ok(header.querySelector('[data-bag-open]'),file+' opens the native bag');
-  const links=header.querySelectorAll('a[href^="#"]');
-  assert.ok(links.length>1,file+' exposes section navigation');
-  for(const link of links){
-   const id=link.hash.slice(1);
-   assert.ok(id&&d.getElementById(id),file+' has a destination for '+link.getAttribute('href'));
-  }
-  const script=[...d.querySelectorAll('script[src]')].find(node=>deliveryInputs(node,deliveryAssets).includes('/tesound/storefront-ui.js'));
-  assert.ok(script,file+' loads its navigation controls');
-  w.matchMedia=()=>({matches:false,addEventListener(){},removeEventListener(){}});
+  const w=page.window,d=w.document,header=d.querySelector('.ap-header');
+  assert.ok(header,file+' renders the native homepage navigation');
+  assertNavigationAssets(d,file);
+  assert.deepEqual(labels(header.querySelector('#ap-nav')),primaryLabels,file);
+  assert.ok(header.querySelector('[data-action="cart"]'),file+' retains the existing cart control');
+  const script=[...d.querySelectorAll('script[src]')].find(node=>deliveryInputs(node,deliveryAssets).some(src=>src.startsWith('/storefront-navigation.js')));
+  assert.ok(script,file+' loads the native navigation controls');
+  w.matchMedia=()=>({matches:false});
+  w.HTMLMediaElement.prototype.pause=()=>{};
+  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;this.querySelector('[autofocus]').focus();};
+  w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
   w.eval(read('public-build'+new URL(script.src).pathname));
-  const toggle=header.querySelector('button.burger');
+  const toggle=header.querySelector('[aria-controls="ap-mobile-menu"]');
+  const menu=d.getElementById('ap-mobile-menu');
   assert.equal(toggle.getAttribute('aria-expanded'),'false');
   toggle.focus();toggle.click();
+  assert.equal(menu.open,true);
   assert.equal(toggle.getAttribute('aria-expanded'),'true');
-  const firstLink=header.querySelector('.menu a[href^="#"]');
-  firstLink.focus();
-  firstLink.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
-  assert.equal(toggle.getAttribute('aria-expanded'),'false',file+' Escape closes the menu');
-  assert.equal(d.activeElement,toggle,file+' Escape restores focus to the menu toggle');
+  menu.querySelector('[data-mobile-menu-close]').click();
+  assert.equal(menu.open,false);
+  assert.equal(toggle.getAttribute('aria-expanded'),'false');
   for(const href of ['/my-account','/coas','/track-order']){
    assert.ok(d.querySelector('a[href="'+href+'"]'),file+' retains access to '+href);
   }

@@ -284,37 +284,39 @@ test('assembled resource hub preserves its full no-JavaScript directory and ever
   noMutation(page);
 });
 
-test('homepage compound and size selectors add all seven exact variants to the native cart', async t => {
-  const page = await assembled(t, '/');
-  const {w,d} = page;
-  const buy = d.querySelector('.ts2buy');
-  assert.ok(buy);
+test('approved native homepage keeps its five-vial hero and selected product variants enter the native cart', async t => {
+  const home = await assembled(t, '/');
+  assert.deepEqual(home.errors, []);
+  const hero = home.d.querySelector('.nl-hero[data-pure-home-hero]');
+  assert.ok(hero);
+  assert.equal(hero.querySelectorAll('.nl-vial img').length, 5);
+  assert.equal(hero.querySelector('.nl-primary')?.getAttribute('href'), '/shop');
+  assert.equal(home.d.querySelector('.ts2buy'), null, 'the archived product selector must not return to the native homepage');
+  noMutation(home);
+
   const expected = [
-    ['retatrutide', ['20mg','30mg']], ['tirzepatide', ['10mg','30mg']],
-    ['ghk-cu', ['50mg']], ['bpc-tb-500', ['10mg/10mg']], ['bac-10', ['10 mL']]
+    ['retatrutide', ['20mg', '30mg']],
+    ['tirzepatide', ['10mg', '30mg']],
+    ['ghk-cu', ['50mg']],
+    ['bpc-tb-500', ['10mg/10mg']],
+    ['bac-10', ['10 mL']]
   ];
-  const actual = [];
-  for (const [id,sizes] of expected) {
-    buy.querySelector('[data-product-id="' + id + '"]').click();
-    await settle();
-    const buttons = [...buy.querySelectorAll('[data-strength]')];
-    if (sizes.length > 1) assert.deepEqual(buttons.map(button => button.dataset.strength), sizes);
+  for (const [id, sizes] of expected) {
     for (const size of sizes) {
-      if (sizes.length > 1) buy.querySelector('[data-strength="' + size + '"]').click();
-      buy.querySelector('[data-add]').click();
+      const page = await assembled(t, '/product/' + id + '?size=' + encodeURIComponent(size));
+      const {w, d} = page;
+      assert.deepEqual(page.errors, [], id + ' ' + size);
+      assert.equal(d.getElementById('detail-size').value, size, id + ' selected size');
+      const add = d.querySelector('[data-add-product]');
+      assert.ok(add, id + ' add control');
+      add.click();
       await settle();
-      actual.push([id, size]);
-      const persisted = JSON.parse(w.localStorage.getItem('pp-cart'));
-      const line = persisted.find(item => item.id === id && item.size === size);
-      assert.ok(line, id + ' ' + size);
+      const line = w.AltaStore.cart.find(item => item.id === id && item.size === size);
+      assert.ok(line, id + ' ' + size + ' must reach the native cart');
       assert.equal(line.qty, 1);
-      d.querySelector('[data-bag-close]').click();
-      await settle();
+      assert.equal(d.getElementById('cart-count').textContent, '1');
+      assert.deepEqual(page.errors, [], id + ' ' + size);
+      noMutation(page);
     }
   }
-  const lines = JSON.parse(w.localStorage.getItem('pp-cart'));
-  assert.deepEqual(lines.map(({id,size}) => [id,size]), actual);
-  assert.equal(d.querySelector('[data-checkout]').getAttribute('href'), '/checkout');
-  assert.deepEqual(page.errors, []);
-  noMutation(page);
 });

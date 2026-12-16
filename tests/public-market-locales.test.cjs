@@ -116,13 +116,7 @@ test('shared market links are crawlable and the US guide explains cross-border r
       const doc = dom.window.document;
       for (const target of [usGuide, caGuide].filter(target => target !== route)) {
         for (const landmark of ['main', 'footer']) assert.ok(doc.querySelector(landmark + ' a[href="' + target + '"]'), route + ' ' + landmark + ' links to ' + target);
-        // The approved TESOUND homepage has five section links and one Buy CTA;
-        // its regional guides remain ordinary crawlable footer links, including on mobile.
-        if (route === '/') {
-          assert.deepEqual([...doc.querySelectorAll('.ts2nav .menu a[href]')].map(link => link.getAttribute('href')), ['#silence', '#features', '#details', '#reviews', '#faq', '#buy']);
-        } else {
-          assert.ok(doc.querySelector('dialog.pure-shop-sheet a[href="' + target + '"]'), route + ' mobile menu links to ' + target);
-        }
+        assert.ok(doc.querySelector('dialog.pure-shop-sheet a[href="'+target+'"]'), route + ' mobile menu links to ' + target);
       }
       if (route === usGuide) {
         const content = doc.querySelector('main').textContent;

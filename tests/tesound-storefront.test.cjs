@@ -14,17 +14,31 @@ const sections = [
 const products = ['retatrutide', 'tirzepatide', 'ghk-cu', 'bpc-tb-500', 'bac-10'];
 
 function homepage(t) {
-  const root = fs.readFileSync(path.join(output, 'index.html'), 'utf8');
+  const root = fs.readFileSync(path.resolve(__dirname, '../redesign/tesound/storefront.html'), 'utf8');
   const dom = new JSDOM(root, {url:'https://getpurelabs.com/'});
   t.after(() => dom.window.close());
   return dom.window.document;
 }
 
-test('both published root paths serve an indexable 14-section homepage', t => {
+test('both published root paths retain the approved black five-vial homepage', t => {
   const rules = require('../vercel.json').rewrites;
   const destination = rules.find(rule => rule.source === '/').destination;
   const root = fs.readFileSync(path.join(output,'index.html'));
   assert.deepEqual(fs.readFileSync(path.join(output,destination)), root);
+  const live=new JSDOM(root.toString('utf8'),{url:'https://getpurelabs.com/'});t.after(()=>live.window.close());
+  const d=live.window.document;
+  assert.equal(d.documentElement.dataset.storefront,'native-approved');
+  assert.equal(d.querySelectorAll('h1').length,1);
+  assert.equal(d.querySelector('.nl-hero h1').textContent.replace(/\s/g,''),'CUTTINGEDGEPURITY');
+  assert.equal(d.querySelectorAll('.nl-hero .nl-vial img').length,5);
+  assert.ok(d.querySelector('#ap-main'));
+  assert.equal(d.querySelector('.ts2hero'),null);
+  assert.equal(d.querySelector('link[rel="canonical"]').href,'https://getpurelabs.com/');
+  assert.doesNotMatch(d.querySelector('meta[name="robots"]')?.content||'',/noindex/i);
+  for(const id of ['catalog','coas','subscribe','memberships','bulk','pickup'])assert.ok(d.getElementById(id),'lost bookmark '+id);
+});
+
+test('archived TESOUND source retains all fourteen original sections', t => {
   const doc = homepage(t);
   const visibleSections = [...doc.querySelectorAll(sections.map(name => '.' + name).join(','))];
   assert.deepEqual(visibleSections.map(node => sections.find(name => node.classList.contains(name))), sections);
@@ -41,7 +55,7 @@ test('both published root paths serve an indexable 14-section homepage', t => {
   assert.doesNotMatch(doc.body.textContent, /Original TESOUND|Maya C\.|Camille R\.|Wireless headphones|editorial preview/i);
 });
 
-test('five featured products share the existing checkout and keep the published policy and report routes', t => {
+test('archived TESOUND source retains the original structure and route references', t => {
   const doc = homepage(t);
   const buy = doc.querySelector('.ts2buy');
   assert.deepEqual([...buy.querySelectorAll('[data-product-id]')].map(el => el.dataset.productId), products);
@@ -59,7 +73,10 @@ test('five featured products share the existing checkout and keep the published 
   for (const image of doc.querySelectorAll('img[src]')) {
     assert.ok(image.hasAttribute('alt'), image.getAttribute('src'));
     const resource = new URL(image.src);
-    if (resource.origin === 'https://getpurelabs.com') assert.ok(fs.existsSync(path.join(output,resource.pathname)), resource.pathname);
+    if (resource.origin === 'https://getpurelabs.com') {
+      const file=resource.pathname.startsWith('/tesound/media/')?path.resolve(__dirname,'../redesign',resource.pathname.slice(1)):path.join(output,resource.pathname);
+      assert.ok(fs.existsSync(file),resource.pathname);
+    }
   }
 });
 

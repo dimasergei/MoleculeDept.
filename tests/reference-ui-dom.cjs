@@ -37,9 +37,10 @@ function assertPublishedHomepage(html){
   const d=page.window.document;
   assert.equal(d.querySelector('link[rel="canonical"]')?.href,'https://getpurelabs.com/');
   assert.equal(d.querySelectorAll('h1').length,1);
-  assert.match(d.querySelector('.ts2hero h1')?.textContent||'',/Pure Peptides\.\s*Nothing else\./);
-  assert.equal(d.getElementById('ap-main'),null,'legacy startup cannot replace the published hero');
-  assert.ok(d.querySelector('#buy [data-add]'),'the server-rendered product selector exposes its bag action');
+  assert.equal(d.querySelector('.nl-hero h1')?.textContent.replace(/\s/g,''),'CUTTINGEDGEPURITY');
+  assert.ok(d.getElementById('ap-main'),'native homepage remains the published entry point');
+  assert.equal(d.querySelectorAll('.nl-hero .nl-vial img').length,5);
+  assert.equal(d.querySelector('.nl-hero .nl-primary').getAttribute('href'),'/shop');
   assert.ok(d.querySelector('a[href="/my-account"]'),'account access remains available');
   assert.ok(d.querySelector('a[href="/coas"]'),'supplier reports remain available');
  }finally{page.window.close();}
