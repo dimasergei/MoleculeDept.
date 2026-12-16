@@ -191,7 +191,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      {canRotate&&<>
       <span className="sr-only" aria-live="polite">{views[viewIndex]} view, {viewIndex+1} of {views.length}</span>
       {views.map((side,index)=><button key={side} type="button" onClick={()=>{if(index!==viewIndex)rotate(index===1?1:-1);}} aria-label={`Show ${side} view`} aria-pressed={index===viewIndex} className="grid size-11 place-items-center">
-       <span className={index===viewIndex?"size-2 rounded-full bg-black":styles.dot}/>
+       <span className={styles.dot}/>
       </button>)}
      </>}
     </div>

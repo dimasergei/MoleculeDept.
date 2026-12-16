@@ -36,6 +36,7 @@
  pointer-events:none;
 }
 .dot { width:6px;height:6px;border-radius:50%;background:#85899a }
+[aria-pressed=true] .dot { width:8px;height:8px;background:#08080a }
 .scheduled { display:grid;place-items:center;position:absolute;inset:0 }
 .scheduled :global(.pure-catalog-photo) {
  width:min(95cqw,92cqh);
