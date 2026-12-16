@@ -1,7 +1,7 @@
 "use client";
 
 import {Grid2X2,LayoutGrid} from "lucide-react";
-import {memo,Suspense,useCallback,useEffect,useMemo,useState} from "react";
+import {memo,useCallback,useEffect,useMemo,useState} from "react";
 import StoreHero from "./store-hero";
 import {StoreHeader,StoreFooter} from "./store-shell";
 import ProductDrawer,{startingOffer} from "@/components/product-drawer";
@@ -15,7 +15,7 @@ type Props={initialProductId?:string|null};
 type Density="six"|"four";
 
 // Keep the full server-rendered catalog available to links and search engines.
-// Each grid hydrates independently. Currency changes should only redraw cards.
+// Keep price updates local to the cards, without rerendering the whole page.
 const FormatCards=memo(FormatVariants);
 const ProductCards=memo(function ProductCards({item,openProduct}:{
  item:"Products"|"Supplies";openProduct:(id:string)=>void;
@@ -142,10 +142,8 @@ export default function Storefront({initialProductId=null}:Props){
      </button>
     </div>
     {formatNames.map(item=><div key={item} className="pure-catalog-grid" hidden={group!==item} data-density={density}>
-     <Suspense fallback={null}>
-      {(item==="Products"||item==="Supplies")&&<ProductCards item={item} openProduct={openProduct}/>}
-      <FormatCards group={item}/>
-     </Suspense>
+     {(item==="Products"||item==="Supplies")&&<ProductCards item={item} openProduct={openProduct}/>}
+     <FormatCards group={item}/>
     </div>)}
    </section>
     {!selectedProduct&&<section className="pure-catalog-help" aria-label="Catalog questions">
