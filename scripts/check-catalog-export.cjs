@@ -34,6 +34,12 @@ function check(out, products) {
         assert(item.sku && !skus.has(item.sku), 'Duplicate SKU on ' + route);
         skus.add(item.sku);
         const variant = product.variants[index];
+        const photo = variants.length > 1 ? '/assets/pure-variants/' + product.id + '-' + index + '.webp' : product.image;
+        assert.equal(item.image, 'https://getpurelabs.com' + photo, 'Wrong strength artwork on ' + item.sku);
+        const front = fs.readFileSync(path.join(out, photo));
+        const back = fs.readFileSync(path.join(out, photo.replace(/\.webp$/, '-back.webp')));
+        for (const view of [front,back]) assert.equal(view.toString('ascii', 8, 12), 'WEBP', item.sku);
+        assert(!front.equals(back), 'Duplicate views for ' + item.sku);
         assert.equal(item.offers.price, variant.priceUSD.toFixed(2));
         assert.equal(item.offers.priceCurrency, 'USD');
         assert.equal(item.offers.url, url + (variants.length > 1 ? '?size=' + encodeURIComponent(variant.size) : ''));

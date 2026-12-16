@@ -34,20 +34,26 @@ test('all product schemas identify exact catalog variants, unique SKUs, images a
         const variant=product.variants[index],sourceCents=Math.round(variant.price*100);
         const url=product.variants.length===1?canonical:canonical+'?size='+encodeURIComponent(variant.size);
         assert.equal(item['@id'],url+'#product');
-        assert.equal(item.offers['@id'],url+'#offer');
         assert.equal(item['@type'],'Product');
         assert.equal(item.name,product.name+' '+variant.size);
         assert.equal(item.size,variant.size);
         assert.equal(item.sku,skuKey(product.id,variant.size));
-        assert.equal(item.url,url);assert.equal(item.offers.url,url);
+        assert.equal(item.url,url);
         assert.equal(item.image,imageForVariant(variant));
         assert.ok(images.has(product.id+':'+variant.size));
-        assert.equal(item.offers.price,((currency==='CAD'?pricing.cadCents(sourceCents):sourceCents)/100).toFixed(2));
-        assert.equal(item.offers.priceCurrency,currency);
-        assert.equal(item.offers.availability,'https://schema.org/InStock');
+        const confirmed=availabilitySnapshot.variants.some(row=>row.product_id===product.id&&row.size===variant.size);
+        if(confirmed){
+          assert.equal(item.offers['@id'],url+'#offer');
+          assert.equal(item.offers.url,url);
+          assert.equal(item.offers.price,((currency==='CAD'?pricing.cadCents(sourceCents):sourceCents)/100).toFixed(2));
+          assert.equal(item.offers.priceCurrency,currency);
+          assert.equal(item.offers.availability,'https://schema.org/InStock');
+        }else{
+          assert.equal(item.offers,undefined,'no offer without confirmed stock for '+item.sku);
+        }
         assert.equal(item.availability,undefined);
         for(const field of ['inventoryLevel','review','aggregateRating','gtin','gtin8','gtin12','gtin13','gtin14','mpn']){
-          assert.equal(item[field],undefined);assert.equal(item.offers[field],undefined);
+          assert.equal(item[field],undefined);assert.equal(item.offers?.[field],undefined);
         }
         if(currency==='CAD'){
           assert.ok(!allSKUs.has(item.sku),'unique SKU '+item.sku);allSKUs.add(item.sku);
@@ -65,7 +71,11 @@ test('owner confirmation covers exactly the 84 named variants and never infers a
   assert.equal(availabilitySnapshot.variants.length,84);
   const keys=availabilitySnapshot.variants.map(item=>JSON.stringify([item.product_id,item.size]));
   assert.equal(new Set(keys).size,84);
-  assert.deepEqual([...keys].sort(),catalog.flatMap(product=>product.variants.map(variant=>JSON.stringify([product.id,variant.size]))).sort());
+  const catalogKeys=new Set(catalog.flatMap(product=>product.variants.map(variant=>JSON.stringify([product.id,variant.size]))));
+  for(const key of keys)assert.ok(catalogKeys.has(key),'confirmed variant remains in the catalog: '+key);
+  for(const product of catalog)for(const variant of product.variants){
+    if(!keys.includes(JSON.stringify([product.id,variant.size])))assert.equal(availabilityFor(product.id,variant.size),null);
+  }
   for(const item of availabilitySnapshot.variants)assert.equal(availabilityFor(item.product_id,item.size),'https://schema.org/InStock');
   assert.equal(availabilityFor('new-research-material','10mg'),null);
   assert.equal(availabilityFor('bpc-157','999mg'),null);

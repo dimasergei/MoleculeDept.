@@ -6,10 +6,12 @@ import {ChevronLeft,ChevronRight,X} from "lucide-react";
 import Bag from "./bag";
 import ProductReference from "./product-reference";
 import {catalogPacks} from "@/lib/catalog-packs";
+import {formats,formatId,type Row} from "@/lib/format-options";
+import {packDisplay} from "@/lib/supply-prices";
 import PackChoice from "./pack-choice";
-import {addCartLine,cartCount,readCart} from "@/lib/cart";
+import {addCartLine,addFormatLine,cartCount,readCart} from "@/lib/cart";
 import {products,type Product} from "@/lib/products";
-import {productMarkup} from "@/lib/product-markup";
+import {productImage,productMarkup} from "@/lib/product-markup";
 import {useLocaleMoney} from "@/lib/use-locale";
 
 const supplyViews:Record<string,readonly [string,string]>={
@@ -33,12 +35,14 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
  const swipe=useRef<{pointerId:number;x:number;y:number}|null>(null);
  const [panel,setPanel]=useState<PanelMode>("closed");
  const [bagCount,setBagCount]=useState(0);
+ const [pendingError,setPendingError]=useState("");
 
  useEffect(()=>{
   setActiveSize(product?.variants.find(v=>v.size===initialSize)?.size??product?.variants[0]?.size??"");
   setViewIndex(0);
   swipe.current=null;
   setPanel("closed");
+  setPendingError("");
  },[open,product?.id,initialSize]);
 
  useEffect(()=>{
@@ -78,13 +82,18 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
 
  const productId=product.id;
  const packs=catalogPacks.filter(pack=>pack.id===productId);
+ const pendingRows=(formats[product.group] as Row[]).filter(row=>row.productId===productId);
+ const pending=pendingRows.flatMap(row=>row.variants.filter(label=>!row.sizes?.[label]&&!catalogPacks.some(pack=>pack.name===row.name&&pack.label===label)).map(label=>({id:formatId(product.group,row.name),label})));
  const isSolution=solutions.some(item=>item.id===productId);
  const choices=(isSolution?solutions:[product]).flatMap(item=>
   item.variants.map(entry=>({entry,id:item.id}))
  );
  const views=supplyViews[product.code]??["front","back"];
  const size=activeSize||initialSize||product.variants[0].size;
- const variant=product.variants.find(entry=>entry.size===size)??product.variants[0];
+ const selected=product.variants.find(entry=>entry.size===size);
+ const variant=selected??product.variants[0];
+ const image=productImage(product,size);
+ const imageLabel=selected&&product.variants.length>1?`${product.name} ${selected.sizeLabel??selected.size}`:product.name;
  const sizeSummary=choices.map(({entry})=>(entry.sizeLabel??entry.size).replace(/(\d)(mg|mL|mm|mcg|IU)\b/g,"$1 $2")).join(" · ");
  const imageHeight=panel==="closed"?"h-[56vh] min-h-[340px] max-h-[620px]":"h-[42vh] min-h-[280px] max-h-[470px]";
  const productScale=product.group==="Products" ? 0.94 : 1;
@@ -141,8 +150,8 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
      const dx=Math.abs(event.clientX-start.x),dy=Math.abs(event.clientY-start.y);
      if(dx>=40&&dx>dy*1.5)setViewIndex(index=>1-index);
     }}>
-    {views.map((side,index)=><Image key={side} src={index===0?product.image:product.image.replace(/\.webp$/,"-back.webp")}
-     alt={`${product.name}, ${side} view`} fill unoptimized loading="eager" draggable={false}
+    {views.map((side,index)=><Image key={image+side} src={index===0?image:image.replace(/\.webp$/,"-back.webp")}
+     alt={`${imageLabel}, ${side} view`} fill unoptimized loading="eager" draggable={false}
      sizes="(max-width: 639px) 88vw, 680px" className={`object-contain p-0 ${index===viewIndex?"":"hidden"}`}
      style={{transform:`scale(${productScale})`}}/>)}
    </div>
@@ -186,6 +195,14 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
        <summary className="cursor-pointer py-2 text-center font-medium">Pack quantities</summary>
        <p className="mb-2 text-center text-sm text-neutral-600">Individual PURE units at regular prices.</p>
        {packs.map(pack=><PackChoice key={pack.label} pack={pack} added={openBag}/>)}
+      </details>}
+      {pending.length>0&&<details className="mx-auto mt-4 max-w-lg text-left">
+       <summary className="cursor-pointer py-2 text-center font-medium">Additional sizes</summary>
+       {pending.map(({id,label})=>{
+        const price=packDisplay(id,label,currency);
+        return <button disabled={!price} key={id+label} type="button" className="block w-full border-b py-3 text-center" onClick={()=>{try{addFormatLine(id,label);setPendingError("");openBag();}catch(error){setPendingError(error instanceof Error?error.message:"Check your bag and try again.");}}}>{label} · {price??"Unavailable"}</button>;
+       })}
+       {pendingError&&<p role="alert">{pendingError}</p>}
       </details>}
       <button type="button" onClick={()=>setPanel("information")} className="mt-7 text-[14px] font-semibold tracking-[.04em] underline-offset-4 hover:underline">Information</button>
      </>}

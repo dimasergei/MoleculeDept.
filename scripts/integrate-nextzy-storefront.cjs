@@ -37,6 +37,7 @@ for(const name of ['_next','product']){
  if(fs.existsSync(source))copyRequired(source,path.join(destination,name));
 }
 copyRequired(path.join(exported,'assets','yeezy-products'),path.join(destination,'assets','yeezy-products'));
+copyRequired(path.join(exported,'assets','pure-variants'),path.join(destination,'assets','pure-variants'));
 copyRequired(path.join(__dirname,'pure-light.css'),path.join(destination,'assets','pure-light.css'));
 copyRequired(path.join(__dirname,'studio-products','vial.webp'),path.join(destination,'assets','pure-vial.webp'));
 copyRequired(path.join(root,'assets','pure-studio-mark.svg'),path.join(destination,'assets','pure-studio-mark.svg'));
@@ -155,5 +156,7 @@ console.log(`Pure storefront integration verified: ${ids.length} product pages, 
 
 require('./plain-pages.cjs').build()
  .then(()=>require('./publish-search.cjs').publish(destination,products))
+ .then(()=>require('./regional-artwork.cjs').publish(destination,products))
+ .then(()=>require('./new-format-pages.cjs').publish(destination,products))
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
  .catch(error => { console.error(error); process.exitCode = 1; });

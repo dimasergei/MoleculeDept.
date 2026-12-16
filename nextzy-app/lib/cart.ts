@@ -1,5 +1,6 @@
 "use client";
 
+import {supplyPrice} from "./supply-prices";
 import {formatSelection} from "./format-options";
 import {getProduct} from "@/lib/products";
 
@@ -39,7 +40,8 @@ function normalizeLine(value:unknown):CartLine|null{
  const qty=Math.max(1,Math.min(MAX_QTY,Math.trunc(rawQty)));
  if(id.startsWith("format-")){
   const option=formatSelection(id,savedSize);
-  return option?{key:id+":"+savedSize,id,name:option.name,size:savedSize,price:null,format:option.format,qty}:null;
+  const pack=supplyPrice(id,savedSize);
+  return option?{key:id+":"+savedSize,id,name:option.name,size:savedSize,price:pack?pack.usdCents/100:null,format:option.format,qty}:null;
  }
  const product=getProduct(id);
  const size=product?.variants.length===1&&previousSupplySizes[id]===savedSize

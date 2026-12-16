@@ -20,7 +20,8 @@ function cartRuntime(){
 test('all formats preserve exact identities and quantities without applying stored prices to unpriced items',()=>{
  const app=cartRuntime();
  const seen=new Set();
- let singles=0,packs=0;
+ const schedule=require('../nextzy-app/lib/supply-pack-schedule.json');
+ let singles=0,packs=0,priced=0;
  for(const group of app.formatNames){
   for(const row of app.formats[group])for(const label of row.variants){
    if(row.sizes?.[label]){singles++;continue;}
@@ -33,14 +34,18 @@ test('all formats preserve exact identities and quantities without applying stor
    assert.equal(lines.length,2);
    const [unit,saved]=lines;
    assert.deepEqual([unit.qty,unit.price],[2,9.08]);
-   assert.deepEqual([saved.name,saved.size,saved.qty,saved.price],[row.name,label,2,null]);
-   assert.equal(app.cartSubtotal(lines),null);
-   assert.equal(app.normalizeCart([{...saved,price:1}])[0].price,null);
+   const pack=schedule.find(p=>p.id===id&&p.size===label);
+   if(pack)priced++;
+   const expected=pack?pack.usdCents/100:null;
+   assert.deepEqual([saved.name,saved.size,saved.qty,saved.price],[row.name,label,2,expected]);
+   assert.equal(app.cartSubtotal(lines),pack?(1816+2*pack.usdCents)/100:null);
+   assert.equal(app.normalizeCart([{...saved,price:1,cadCents:1}])[0].price,expected);
    assert.equal(app.cartSubtotal(app.removeLine(lines,saved.key)),18.16);
    assert(!seen.has(saved.key));
    seen.add(saved.key);
   }
  }
  assert.deepEqual([singles,packs,seen.size],[54,160,298]);
+ assert.equal(priced,schedule.length);
  assert.throws(()=>app.addFormatLine('format-missing','invalid'));
 });

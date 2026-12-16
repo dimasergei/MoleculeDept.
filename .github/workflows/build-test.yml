@@ -17,7 +17,7 @@ jobs:
   build-and-test:
     name: Node tests, database security tests, catalog exporter tests, and production build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -129,3 +129,5 @@ jobs:
         run: npm run test:account-dom
       - name: Build and verify the final production storefront
         run: npm run build:publish
+      - name: Verify all product pages and checkout options
+        run: node scripts/check-full-coverage.cjs

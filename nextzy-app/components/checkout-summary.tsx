@@ -6,6 +6,8 @@ import {Minus,Plus} from "lucide-react";
 import type {CheckoutTotals} from "@/lib/checkout";
 import {CartLine,cartSubtotal,syncCartLine} from "@/lib/cart";
 import {getProduct} from "@/lib/products";
+import {productImage} from "@/lib/product-markup";
+import {packAmount} from "@/lib/supply-prices";
 import {useLocaleMoney} from "@/lib/use-locale";
 
 type Props={
@@ -14,31 +16,36 @@ type Props={
 };
 
 export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,changeCode,error,retry}:Props){
- const {formatMoney}=useLocaleMoney();
+ const {currency,convertUsdAmount}=useLocaleMoney();
  const [editing,setEditing]=useState(false);
  const [code,setCode]=useState("");
  const hasItems=lines.length>0;
  const money=(cents:number)=>new Intl.NumberFormat("en-CA",{
-  style:"currency",currency:totals?.currency||"CAD",currencyDisplay:"narrowSymbol"
+  style:"currency",currency:totals?.currency||currency,currencyDisplay:"narrowSymbol"
  }).format(cents/100);
  const cartAmount=cartSubtotal(lines);
- const subtotal=cartAmount===null?"Pending":!hasItems?money(0):totals?money(totals.subtotal_cents):formatMoney(cartAmount);
+ function displayCents(line:CartLine){
+  const exact=packAmount(line.id,line.size,totals?.currency||currency);
+  return (exact??Math.round(convertUsdAmount(line.price??0)*100))*line.qty;
+ }
+ const subtotal=cartAmount===null?"—":!hasItems?money(0):totals?money(totals.subtotal_cents):money(lines.reduce((sum,line)=>sum+displayCents(line),0));
  const due=totals?money(totals.total_cents-(showShipping?0:totals.shipping_cents)):subtotal;
  function linePrice(line:CartLine){
-  if(line.price===null)return "Price pending";
+  if(line.price===null)return "Unavailable";
   const item=totals?.pricing?.lines?.find(row=>row.id===line.id&&row.size===line.size);
   if(item&&Number.isSafeInteger(item.gross_cents))return money(item.gross_cents);
   if(lines.length===1)return subtotal;
-  return formatMoney(line.price*line.qty);
+  return money(displayCents(line));
  }
  return <aside id="pure-summary" aria-label="Order summary" className="pure-summary">
   <h2>Order summary</h2>
   {!hasItems?<p className="pure-empty" role="status">Your cart is empty</p>:<ul className="pure-items">
    {lines.map(line=>{
     const product=getProduct(line.id);
-    const sizeLabel=product?.variants.find(variant=>variant.size===line.size)?.sizeLabel;
+    const variant=product?.variants.find(variant=>variant.size===line.size);
+    const sizeLabel=variant?.sizeLabel;
     return <li key={line.key} className="pure-line">
-     <div className="pure-thumb">{line.format?<span className="text-xs text-center">{line.format}</span>:product&&<Image src={product.image} alt={line.name} fill unoptimized className="object-contain"/>}</div>
+     <div className="pure-thumb">{line.format?<span className="text-xs text-center">{line.format}</span>:product&&variant&&<Image src={productImage(product,line.size)} alt={`${line.name} ${sizeLabel??line.size}`} fill unoptimized className="object-contain"/>}</div>
      <div className="min-w-0">
       <div><span>{product?.name||line.name}</span><span>{linePrice(line).replace(/\.00$/,"")}</span></div>
       <div><span>Size</span><span className={sizeLabel?"normal-case":undefined}>{sizeLabel??line.size}</span></div>
@@ -51,7 +58,7 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
     </li>;
    })}
   </ul>}
-  {cartAmount===null?<p className="pure-note">Total pending. No payment has been taken.</p>:<>
+  {cartAmount===null?<p className="pure-note">Remove unavailable items to see your total.</p>:<>
   <dl className="pure-totals" aria-live="polite" aria-busy={hasItems&&!totals&&!error}>
    <div><dt>Subtotal</dt><dd>{subtotal}</dd></div>
    {totals&&totals.discount_cents>0&&<div><dt>Discount</dt><dd>−{money(totals.discount_cents)}</dd></div>}

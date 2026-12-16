@@ -75,6 +75,23 @@ function updateCatalog() {
   fs.writeFileSync(catalogPath, JSON.stringify(catalog));
 }
 
+// The static storefront reads the manifest and root assets before Next exports.
+function updateSupplyArtwork() {
+  const manifestPath = path.join(root, 'assets/products-pure/manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+    .filter(row => !Object.hasOwn(supplyImages, row.product_id));
+  for (const {id, name, variants} of supplies) {
+    const file = supplyImages[id];
+    const destination = path.join(root, file);
+    fs.mkdirSync(path.dirname(destination), {recursive: true});
+    fs.copyFileSync(path.join(root, 'nextzy-app/public', file), destination);
+    for (const {size} of variants) {
+      manifest.push({product_id: id, name, size, file, label: 'white', contents: 'supply'});
+    }
+  }
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+}
+
 function updateImageMap() {
   let imageMap = fs.readFileSync(imageMapPath, 'utf8');
   if (imageMap.includes('"insulin-syringes"')) return;
@@ -98,6 +115,7 @@ function updateImageMap() {
 }
 
 function main() {
+  if (!finalize) updateSupplyArtwork();
   updateCatalog();
   updateImageMap();
   const browserCatalogs = finalize ? updateBuiltBrowserCatalogs() : 0;

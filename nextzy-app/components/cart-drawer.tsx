@@ -205,8 +205,8 @@ export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
      <a className="mt-5 inline-block underline" href={recovery}>Check order status</a>
     </main>:unpriced?<main className="pure-grid" data-empty="false">
      <section id="pure-order">
-      <h2>Price pending</h2>
-      <p role="status">Your bag is saved. Items marked “Price pending” can’t be purchased yet. Remove them to pay for the remaining items.</p>
+      <h2>Review your bag</h2>
+      <p role="status">Remove unavailable items to continue to checkout.</p>
       <Dialog.Close className="pure-button mt-5">Continue shopping</Dialog.Close>
      </section>
      <CheckoutSummary lines={lines} busy={busy} totals={null} showShipping={false} coupon="" changeCode={()=>{}} error="" retry={()=>{}}/>

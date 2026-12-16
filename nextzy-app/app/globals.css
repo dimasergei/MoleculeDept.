@@ -163,3 +163,19 @@ a { color:inherit; text-decoration:none }
 .pure-format-item button { padding:10px 14px; text-align:left; border:1px solid #dadee4; border-radius:8px }
 .pure-format-item button:hover { border-color:#333 }
 .pure-format-item small { margin-top:4px; color:#151517; text-decoration:underline; text-underline-offset:3px }
+
+/* All catalog formats use the original responsive product-card geometry. */
+.pure-catalog-grid > .pure-format-card { display:flex; min-width:0; text-align:center; flex-direction:column; align-items:center; background:#ffffffa8; border:1px solid #fff; border-radius:var(--pure-radius); box-shadow:var(--pure-shadow); padding:14px 8px 20px; font-size:clamp(14px,1.1vw,18px); gap:4px; line-height:1.25; letter-spacing:-.015em; overflow-wrap:anywhere }
+.pure-format-card h2 { font-weight:600; font-size:inherit; margin:0 }
+.pure-format-card .pure-format-photo { display:flex; flex-direction:column; justify-content:space-between; align-items:flex-start; padding:12%; text-align:left; background:#f0f1f5; border-radius:var(--pure-radius); color:var(--pure-muted); font-size:.85em }
+.pure-format-selector { position:relative; display:flex; align-items:center; justify-content:center; width:100%; min-height:44px; margin-top:9px; padding:8px 22px 8px 6px; border:1px solid #dadee4; border-radius:8px; font-size:14px; background:white; color:#151517; }
+.pure-format-selector span { min-width:0; white-space:normal; overflow-wrap:anywhere }
+.pure-format-selector::after { content:""; position:absolute; right:9px; top:calc(50% - 5px); width:7px; height:7px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); pointer-events:none }
+.pure-format-selector:focus-within { outline:2px solid currentColor; outline-offset:2px }
+.pure-format-selector select { position:absolute; inset:0; width:100%; height:100%; min-width:0; font-size:16px; opacity:0; cursor:pointer }
+.pure-format-card .pure-format-price { color:var(--pure-muted); font-size:.9em; margin-top:auto }
+.pure-format-card .pure-format-add { width:100%; padding:8px 4px; border:1px solid #dadee4; border-radius:8px; font-size:14px; margin-top:4px }
+.pure-format-card .pure-pack { width:100%; margin-top:auto }
+.pure-format-card .pure-pack button { flex-direction:column; gap:4px; padding:8px 4px; text-align:center; border:1px solid #dadee4; border-radius:8px; }
+.pure-format-card .pure-pack strong { white-space:normal }
+.pure-format-photo strong { font-size:1.6em; color:#070709 }

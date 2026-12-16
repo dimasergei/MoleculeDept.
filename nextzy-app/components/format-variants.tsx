@@ -2,10 +2,13 @@
 
 import {useState} from "react";
 import {addFormatLine} from "@/lib/cart";
-import {formats,formatId,labelFor,type Row,type Format} from "@/lib/format-options";
+import {formats,formatId,type Row,type Format} from "@/lib/format-options";
 export {formatNames,labelFor,type Format} from "@/lib/format-options";
 import {getProduct} from "@/lib/products";
 import {catalogPacks} from "@/lib/catalog-packs";
+import {useLocaleMoney} from "@/lib/use-locale";
+import {packDisplay} from "@/lib/supply-prices";
+import FormatPhoto from "./format-photo";
 import PackChoice from "./pack-choice";
 function additionalOptions(row:Row){
  const product=row.productId?getProduct(row.productId):undefined;
@@ -13,7 +16,9 @@ function additionalOptions(row:Row){
 }
 
 export default function FormatVariants({group}:{group:Format}){
+ const {currency}=useLocaleMoney();
  const [error,setError]=useState("");
+ const [selections,setSelections]=useState<Record<string,string>>({});
  function add(name:string,label:string){
   try{
    addFormatLine(formatId(group,name),label);
@@ -23,38 +28,32 @@ export default function FormatVariants({group}:{group:Format}){
    setError(reason instanceof Error?reason.message:"Check your bag and try again.");
   }
  }
- const [query,setQuery]=useState("");
- const [expanded,setExpanded]=useState(false);
- const hasCards=group==="Products"||group==="Supplies";
  const rows:Row[]=formats[group];
- const terms=query.toLowerCase().trim().split(/\s+/);
- const visible=rows.map(row=>({
-  name:row.name,
-  choices:additionalOptions(row).filter(label=>terms.every(t=>(row.name+" "+label).toLowerCase().includes(t)))
- })).filter(row=>row.choices.length).sort((a,b)=>a.name.localeCompare(b.name,"en"));
-
- const heading=hasCards?"More "+(group==="Products"?"vials":"supplies")+" and pack sizes":labelFor(group);
- return <section className="pure-formats" aria-label={heading}>
-  {hasCards&&<button type="button" className="pure-formats-toggle" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
-   {heading}<span aria-hidden="true">{expanded?"−":"+"}</span>
-  </button>}
-  {(!hasCards||expanded)&&<>
-   <div className="pure-formats-top">
-    <p role="status">{hasCards?"Packs use regular PURE unit prices. Unpriced options can be saved in the bag.":"Select a size to save it in your bag. Payment is unavailable until pricing is confirmed."}</p>
-    <input type="search" aria-label={"Filter "+labelFor(group)} placeholder="Filter by name, size or pack" value={query} onChange={event=>setQuery(event.target.value)}/>
-   </div>
-   {visible.map(row=><details key={row.name}>
-    <summary>{row.name}<span>{row.choices.length} {row.choices.length===1?"option":"options"}</span></summary>
-    <ul>{row.choices.map(label=>{
-     const pack=catalogPacks.find(p=>p.name===row.name&&p.label===label);
-     return pack?<li className="pure-pack-item" key={label}><PackChoice pack={pack}/></li>:
-      <li className="pure-format-item" key={label}><button type="button" aria-label={"Add "+row.name+" "+label+" to bag, price pending"} onClick={()=>add(row.name,label)}>
-       {label}<small className="block">Add to bag · Price pending</small>
-      </button></li>;
-    })}</ul>
-   </details>)}
-   {!visible.length&&<p role="status">No matching options. <button type="button" onClick={()=>setQuery("")}>Clear filter</button></p>}
-  </>}
+ // Linked products already have an original card; their extra options
+ // live in its size picker rather than creating duplicate catalog entries.
+ const visible=rows.filter(row=>!row.productId||!getProduct(row.productId))
+  .filter(row=>!row.variants.every(label=>catalogPacks.some(p=>p.name===row.name&&p.label===label)))
+  .map(row=>({name:row.name,choices:additionalOptions(row)}))
+  .filter(row=>row.choices.length).sort((a,b)=>a.name.localeCompare(b.name,"en"));
+ return <>
+  {visible.map(row=>{
+   const selected=row.choices.includes(selections[row.name])?selections[row.name]:row.choices[0];
+   const pack=catalogPacks.find(p=>p.name===row.name&&p.label===selected);
+   const price=packDisplay(formatId(group,row.name),selected,currency);
+   return <article key={row.name} className="pure-format-card">
+    <FormatPhoto name={row.name} group={group} selected={selected}/>
+    <h2><a href={"/product/format-"+group.toLowerCase().replaceAll(" ","-")+"-"+row.name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+(selections[row.name]?"?size="+encodeURIComponent(selected):"")}>{row.name}</a></h2>
+    <label className="sr-only" htmlFor={"option-"+formatId(group,row.name)}>Select size for {row.name}</label>
+    <div className="pure-format-selector">
+     <span aria-hidden="true">{selected}</span>
+     <select id={"option-"+formatId(group,row.name)} value={selected} onChange={event=>setSelections(current=>({...current,[row.name]:event.target.value}))}>
+      {row.choices.map(label=><option key={label} value={label}>{label}</option>)}
+     </select>
+    </div>
+    {pack?<PackChoice pack={pack}/>:price?<><span className="pure-format-price" aria-live="polite">{price}</span>
+     <button className="pure-format-add" type="button" onClick={()=>add(row.name,selected)} aria-label={"Add "+row.name+" "+selected+" to bag for "+price}>Add to bag</button></>:<span className="pure-format-price" role="status">Unavailable</span>}
+   </article>;
+  })}
   {error&&<p role="alert">{error}</p>}
- </section>;
+ </>;
 }
