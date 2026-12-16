@@ -10,7 +10,7 @@ const {act,createElement:h}=React;
 function bundle(){
  const directory=path.resolve(__dirname,'..');
  const output=buildSync({
-  stdin:{contents:'export {default as ProductDrawer} from "./nextzy-app/components/product-drawer";export * from "./nextzy-app/lib/products";export * from "./nextzy-app/lib/catalog-packs";export * from "./nextzy-app/lib/supply-prices";export * from "./nextzy-app/lib/format-options";',resolveDir:directory,loader:'tsx'},
+  stdin:{contents:'export {default as ProductDrawer,startingOffer} from "./nextzy-app/components/product-drawer";export * from "./nextzy-app/lib/products";export * from "./nextzy-app/lib/catalog-packs";export * from "./nextzy-app/lib/supply-prices";export * from "./nextzy-app/lib/format-options";',resolveDir:directory,loader:'tsx'},
   tsconfig:path.join(directory,'nextzy-app','tsconfig.json'),bundle:true,platform:'node',format:'cjs',write:false,
   outdir:'test-output',external:['react','react/*','next/*','lucide-react'],jsx:'automatic',loader:{'.module.css':'local-css'}
  });
@@ -35,10 +35,15 @@ test('original viewer previews every size and pack without touching the bag, the
    else delete globalThis[key];
   }
  });
- const {ProductDrawer,products,getProduct,catalogPacks,formats,formatId,formatSelection,packAmount}=bundle();
+ const {ProductDrawer,startingOffer,products,getProduct,catalogPacks,formats,formatId,formatSelection}=bundle();
  let resolve,openCount=0;
  const convertUsdCents=cents=>Math.round(cents*1.4262);
  window.AltaLocale={country:'CA',effectiveCurrency:'CAD',ready:new Promise(done=>{resolve=done;}),convertUsdCents};
+ const changeCurrency=async currency=>{
+  window.AltaLocale.effectiveCurrency=currency;
+  window.AltaLocale.convertUsdCents=currency==='CAD'?convertUsdCents:cents=>cents;
+  await act(()=>window.dispatchEvent(new window.Event('storage')));
+ };
  const cad=new Intl.NumberFormat('en-CA',{currency:'CAD',style:'currency',currencyDisplay:'narrowSymbol'});
  const query=s=>document.querySelector(s);
  const render=(id,size)=>root.render(h(ProductDrawer,{open:true,product:getProduct(id),initialSize:size,
@@ -55,9 +60,33 @@ test('original viewer previews every size and pack without touching the bag, the
  assert.equal(confirm().disabled,true);
  assert.match(query('img').src,/bpc-157-1.webp/);
  await act(async()=>resolve());
+ const convert=usd=>convertUsdCents(Math.round(usd*100))/100;
+ const schedule=require('../nextzy-app/lib/supply-pack-schedule.json');
+ const scheduledDefaults=[];
  let singles=0,regular=0,scheduled=0;
  for(const product of products){
   await act(async()=>render(product.id));
+  const linkedIds=formats[product.group].filter(row=>row.productId===product.id).map(row=>formatId(product.group,row.name));
+  const linked=schedule.filter(row=>linkedIds.includes(row.id));
+  const expected=Math.min(...product.variants.map(v=>convertUsdCents(Math.round(v.priceUSD*100))),...linked.map(row=>row.cadCents));
+  const offer=startingOffer(product,'CAD',convert);
+  assert.equal(offer.cents,expected,product.id+' starting CAD');
+  assert.equal(startingOffer(product,'USD',value=>value).cents,
+   Math.min(...product.variants.map(v=>Math.round(v.priceUSD*100)),...linked.map(row=>row.usdCents)),product.id+' starting USD');
+  assert.equal(amount(),cad.format(expected/100),product.id+' starting price');
+  if(offer.scheduled){
+   scheduledDefaults.push(product.id);
+   assert.equal(linked.find(row=>row.id===offer.id&&row.size===offer.size).cadCents,expected);
+   assert.equal(query('[role=img]').getAttribute('aria-label'),product.name+' '+offer.label);
+   assert(offer.from);
+   if(product.id==='alcohol-prep-pads'){
+    assert.equal(query('[role=img] small').textContent,'20 Count');
+    assert.equal(query('[aria-live=polite] span').textContent,'$0.15 per pad');
+   }
+   // A linked original size takes precedence over the lower default pack.
+   await act(async()=>render(product.id,product.variants[0].size));
+   assert.equal(amount(),cad.format(convert(product.variants[0].priceUSD)));
+  }
   for(const [index,variant] of product.variants.entries()){
    const button=find('Size',variant.sizeLabel??variant.size);
    if(button)await click(button);
@@ -67,6 +96,7 @@ test('original viewer previews every size and pack without touching the bag, the
    assert.equal(amount(),cad.format(price/100),product.id+' '+variant.size);
    const image=product.variants.length>1?'/assets/pure-variants/'+product.id+'-'+index+'.webp':product.image;
    assert.equal(query('img').getAttribute('src'),image);
+   if(product.id==='alcohol-prep-pads')assert.equal(query('[aria-live=polite] span').textContent,'$0.08 per pad');
    assert(!confirm().disabled);
    singles++;
    for(const pack of catalogPacks.filter(pack=>pack.id===product.id&&pack.size===variant.size)){
@@ -82,13 +112,19 @@ test('original viewer previews every size and pack without touching the bag, the
     const [size,pack]=label.split(' / ');
     await click(find('Size',size));
     if(pack)await click(find('Pack quantities',String(parseInt(pack,10))));
-    assert.equal(amount(),cad.format(packAmount(id,label,'CAD')/100));
+    const exact=linked.find(entry=>entry.id===id&&entry.size===label);
+    assert.equal(amount(),cad.format(exact.cadCents/100));
+    await changeCurrency('USD');
+    assert.equal(amount(),cad.format(exact.usdCents/100));
+    await changeCurrency('CAD');
+    assert.equal(amount(),cad.format(exact.cadCents/100));
     scheduled++;
    }
   }
   assert.equal(localStorage.getItem('pp-cart'),initial,product.id);
  }
  assert.deepEqual([singles,regular,scheduled],[92,160,53]);
+ assert.deepEqual(scheduledDefaults.sort(),['5-amino-1mq','alcohol-prep-pads','melanotan-1','oxytocin','pinealon']);
  assert.equal(openCount,0);
 
  await act(async()=>render('bac-3'));

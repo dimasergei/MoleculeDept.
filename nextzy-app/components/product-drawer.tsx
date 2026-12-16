@@ -28,15 +28,16 @@ type PackOption={size:string;label:string;qty:number;units:number};
 type SizeChoice={id:string;size:string;label:string;priceUSD?:number;packs:PackOption[]};
 const readable=(value:string)=>value.replace(/(\d)(mg|mL|mm|mcg|IU)\b/gi,"$1 $2");
 
-function choicesFor(product:Product){
+function buildChoices(product:Product){
  const syringes=product.id==="insulin-syringes";
+ const pads=product.id==="alcohol-prep-pads";
  const choices:SizeChoice[]=product.variants.map(entry=>{
   const packs=catalogPacks.filter(pack=>pack.id===product.id&&pack.size===entry.size);
   const quantityLabel=(qty:number)=>syringes?qty*10+" count":String(qty);
   return {
    id:product.id,size:entry.size,label:readable(entry.sizeLabel??entry.size),priceUSD:entry.priceUSD,
    packs:[1,...packs.map(pack=>pack.qty)].map(qty=>({
-    size:entry.size,label:quantityLabel(qty),qty,units:qty
+    size:entry.size,label:quantityLabel(qty),qty,units:qty*(syringes?10:pads?100:1)
    }))
   };
  });
@@ -59,7 +60,30 @@ function choicesFor(product:Product){
   }
  }
  for(const choice of choices)choice.packs.sort((a,b)=>a.units-b.units);
+ if(pads)choices.sort((a,b)=>a.packs[0].units-b.packs[0].units);
  return choices;
+}
+
+type ConvertUsd=(value:number)=>number;
+const catalogChoices=new Map(products.map(product=>[product.id,buildChoices(product)]));
+const choicesFor=(product:Product)=>catalogChoices.get(product.id)??buildChoices(product);
+
+// Checkout rounds the converted unit first. Fixed-price format packs are already
+// quoted in regional cents and must not be converted a second time.
+function priceCents(choice:SizeChoice,pack:PackOption,currency:string,convertUsdAmount:ConvertUsd){
+ return choice.priceUSD===undefined?packAmount(choice.id,pack.size,currency)
+  :Math.round(convertUsdAmount(choice.priceUSD)*100)*pack.qty;
+}
+
+export function startingOffer(product:Product,currency:string,convertUsdAmount:ConvertUsd){
+ const offers=choicesFor(product).flatMap(choice=>choice.packs.map((option,pack)=>({
+  cents:priceCents(choice,option,currency,convertUsdAmount)??0,
+  id:choice.id,size:option.size,label:choice.label,scheduled:choice.priceUSD===undefined,
+  selection:{id:choice.id,size:choice.size,pack}
+ }))).filter(item=>Number.isSafeInteger(item.cents)&&item.cents>0);
+ const best=offers.reduce((prior,item)=>item.cents<prior.cents?item:prior,offers[0]);
+ // Every catalog item has a regular variant, even when no pack is mapped.
+ return {...best,from:offers.length>1||product.id==="bac-3"};
 }
 
 export default function ProductDrawer({product,open,...props}:Props){
@@ -102,20 +126,23 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
 
  const productId=product.id;
  const choices=(isSolution?solutions:[product]).flatMap(choicesFor);
- const selected=choices.find(item=>item.id===(selection?.id??productId)&&item.size===(selection?.size??initialSize))
+ const linked=initialSize&&product.variants.some(item=>item.size===initialSize)
+  ?{id:productId,size:initialSize,pack:0}:null;
+ const previewed=isSolution&&selection?.id!==productId?null:selection;
+ const active=previewed??linked??startingOffer(product,currency,convertUsdAmount).selection;
+ const selected=choices.find(item=>item.id===active?.id&&item.size===active?.size)
   ??choices.find(item=>item.id===productId)??choices[0];
- const option=selected.packs[selection?.pack??0]??selected.packs[0];
+ const option=selected.packs[active?.pack??0]??selected.packs[0];
  const scheduled=selected.priceUSD===undefined;
  const views=supplyViews[product.code]??["front","back"];
  const image=productImage(product,selected.size);
  const imageLabel=product.name+" "+selected.label;
 
- const cents=!ready?null:selected.priceUSD===undefined?packAmount(selected.id,option.size,currency)
-  :Math.round(convertUsdAmount(selected.priceUSD)*100)*option.qty;
+ const cents=ready?priceCents(selected,option,currency,convertUsdAmount):null;
  const available=cents!==null&&Number.isSafeInteger(cents)&&cents>0;
  const money=new Intl.NumberFormat("en-CA",{style:"currency",currency,currencyDisplay:"narrowSymbol"});
  const total=!ready?"—":available?money.format(cents/100):"Unavailable";
- const unit=productId==="insulin-syringes"?"10-pack":productId==="alcohol-prep-pads"?"pad":product.group==="Products"?"vial":"bottle";
+ const unit=productId==="insulin-syringes"?"syringe":productId==="alcohol-prep-pads"?"pad":product.group==="Products"?"vial":"bottle";
  const canRotate=!scheduled;
 
  const rotate=()=>setViewIndex(index=>1-index);
@@ -227,7 +254,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     </div>
 
     <h1 id={`viewer-title-${productId}`} className="pure-viewer-title">{product.name}{isSolution?" "+selected.label:""}</h1>
-    {!isSolution&&<p className={styles.summary}>{selected.label}{selected.packs.length>1?" · "+(productId==="insulin-syringes"?option.label:option.units+" "+unit+(option.units===1?"":"s")):""}</p>}
+    {!isSolution&&<p className={styles.summary}>{productId==="insulin-syringes"?selected.label.replace(/ · 10-Pack$/,""):selected.label}{selected.packs.length>1?" · "+(productId==="insulin-syringes"?option.label:option.units+" "+unit+(option.units===1?"":"s")):""}</p>}
     <div className={styles.amount} aria-live="polite" aria-atomic="true" aria-busy={!ready}>
      <strong>{total}</strong>
      {available&&option.units>1&&<span>{money.format(Math.round(cents/option.units)/100)} per {unit}</span>}

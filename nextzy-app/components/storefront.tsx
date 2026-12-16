@@ -5,7 +5,9 @@ import {Grid2X2,LayoutGrid} from "lucide-react";
 import {useCallback,useEffect,useState} from "react";
 import StoreHero from "./store-hero";
 import {StoreHeader,StoreFooter} from "./store-shell";
-import ProductDrawer from "@/components/product-drawer";
+import ProductDrawer,{startingOffer} from "@/components/product-drawer";
+import FormatPhoto from "./format-photo";
+import {productImage} from "@/lib/product-markup";
 import FormatVariants,{type Format,formatNames,labelFor} from "./format-variants";
 import {getProduct,products} from "@/lib/products";
 import {useLocaleMoney} from "@/lib/use-locale";
@@ -14,7 +16,8 @@ type Props={initialProductId?:string|null};
 type Density="six"|"four";
 
 export default function Storefront({initialProductId=null}:Props){
- const {formatMoney,ready}=useLocaleMoney();
+ const {currency,convertUsdAmount,ready}=useLocaleMoney();
+ const money=new Intl.NumberFormat("en-CA",{style:"currency",currency,currencyDisplay:"narrowSymbol"});
  const initialProduct=initialProductId?getProduct(initialProductId):undefined;
  const [selectedId,setSelectedId]=useState<string|null>(initialProductId);
  const [featuredSize,setFeaturedSize]=useState<string>();
@@ -110,17 +113,18 @@ export default function Storefront({initialProductId=null}:Props){
     </div>
     {formatNames.map(item=><div key={item} className="pure-catalog-grid" hidden={group!==item} data-density={density}>
      {products.filter(product=>product.group===item&&product.id!=="bac-10").map(product=>{
-      const startingPrice=Math.min(...product.variants.map(variant=>variant.priceUSD));
+      const offer=startingOffer(product,currency,convertUsdAmount);
       const solution=product.id==="bac-3";
-      const price=ready?formatMoney(startingPrice):"—";
+      const price=ready?money.format(offer.cents/100):"—";
       const card=<a aria-haspopup="dialog" key={product.id} href={`/product/${product.id}`} onClick={event=>{
        if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
        event.preventDefault();
        openProduct(product.id);
       }} aria-label={ready?`Open ${product.name}, starting at ${price}`:`Open ${product.name}`}>
-       <span className="pure-catalog-photo"><Image src={product.image} alt="" fill unoptimized className="object-contain"/></span>
+       {offer.scheduled?<FormatPhoto group={product.group} name={product.name} selected={offer.size}/>:
+        <span className="pure-catalog-photo"><Image src={productImage(product,offer.size)} alt="" fill unoptimized className="object-contain"/></span>}
        <strong>{product.name}</strong>
-       <span className="pure-card-price" aria-busy={!ready}>{ready&&(product.variants.length>1||solution)?"From ":""}{price}</span>
+       <span className="pure-card-price" aria-busy={!ready}>{ready&&(offer.from||solution)?"From ":""}{price}</span>
       </a>;
       return solution?<div key={product.id} className="pure-solution">{card}
        <a className="sr-only focus:not-sr-only" href="/product/bac-10">View 10 mL solution</a>

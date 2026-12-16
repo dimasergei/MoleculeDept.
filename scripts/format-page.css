@@ -5,8 +5,11 @@
   grid-template-columns:minmax(0,1fr) minmax(390px,1fr);
   gap:clamp(28px,6vw,84px);
   align-items:start;
+  width:100%;
+  box-sizing:border-box;
   max-width:1200px;
-  padding:clamp(36px,5vw,78px) var(--gutter) 80px;
+  margin-inline:auto;
+  padding:clamp(36px,5vw,78px) var(--gutter,clamp(16px,4.6vw,56px)) 80px;
 }
 .pack-page h1,.pack-page h2 {
   text-wrap:balance;
