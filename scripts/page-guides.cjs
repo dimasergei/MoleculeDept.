@@ -16,7 +16,8 @@ const guides = {
     'How to send and claim a digital gift card',
     'On the <a href="/gift-cards">gift card page</a>, choose an amount and select “Send as a gift” or “For myself”. For a gift, confirm the recipient’s email address with them first. They’ll need to verify that same address to claim the credit.',
     'Check the preferred date carefully. Gift dates use UTC, so the calendar day may change earlier than it does in your time zone. If the page offers an availability inquiry, sending the inquiry doesn’t complete a purchase.',
-    'Once PURE confirms payment and the selected date arrives, the recipient can sign in and open “View or claim a gift card”. Claiming adds the amount to their store credit. They can spend part of it at an eligible checkout and keep the balance for later.'
+    'Once PURE confirms payment and the selected date arrives, the recipient can sign in and open “View or claim a gift card”. Claiming adds the amount to their store credit. They can spend part of it at an eligible checkout and keep the balance for later.',
+    'If the message is missing, check the scheduled date and the recipient address on the confirmation. Ask the recipient to check their junk folder. If you need help, send <a href="/customer-care">customer care</a> the order number without forwarding a claim code.'
   ],
   'collections/featured-compounds': [
     'Reading the sizes on featured listings',
@@ -82,7 +83,8 @@ const guides = {
   'programmes/volume-estimate': [
     'Example with two strengths',
     'Suppose your request includes six vials of one strength and four of another strength of the same compound. Enter 6 in the first field and 4 in the second. The combined count is ten vials, which reaches the first bulk tier.',
-    'The price per vial can still differ between strengths. In the <a href="/volume-pricing">bulk order builder</a>, multiply each discounted unit price by its own quantity, then add the two line totals. If you also need a different compound, run a separate estimate for it.'
+    'The price per vial can still differ between strengths. In the <a href="/volume-pricing">bulk order builder</a>, multiply each discounted unit price by its own quantity, then add the two line totals. If you also need a different compound, run a separate estimate for it.',
+    'To compare two estimates, keep the quantity of each strength visible beside its unit price. An average across all ten vials can hide a change in the mix. Check the currency and the date of each estimate before you compare the totals.'
   ],
   'programmes/wholesale-brief': [
     'What to attach to the request',
@@ -98,7 +100,8 @@ const guides = {
     'Reading copper peptide and blend labels',
     'GHK-Cu and AHK-Cu share the same two size options, 50 mg and 100 mg. Their names differ by one letter because one amino acid differs. Keep the full name, including the copper suffix, when you look up the supplier report. A search by size alone can return both products.',
     'Glow combines three components in a 70 mg vial. KLOW combines four in an 80 mg vial. These figures describe the total for each blend. The <a href="/research-documentation/glow-vs-klow">Glow and KLOW comparison</a> walks through the component lists so you can match the label to the right record.',
-    'For Snap8, the catalogue also uses the name acetyl octapeptide-3. When a document uses the longer name, check the lot reference against the vial before filing it with your order.'
+    'For Snap8, the catalogue also uses the name acetyl octapeptide-3. When a document uses the longer name, check the lot reference against the vial before filing it with your order.',
+    'A product name can also appear on different formats. The GHK-Cu cream listings give a jar volume in millilitres, while the vial listings give a mass in milligrams. Include the format and unit when you request a document so the two records stay separate.'
   ],
   support: [
     'Which reference do I need?',

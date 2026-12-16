@@ -14,6 +14,8 @@ const conventions = 'https://www.personalcarecouncil.org/wp-content/uploads/2026
 
 function referenceLinks(html) {
   return html
+    .replace(/https:\/\/grants\.nih\.gov\/grants\/RigorandReproducibilityChart508\.pdf(?=["'])/g,
+      'https://grants.nih.gov/policy-and-compliance/policy-topics/reproducibility/guidance')
     .replace(/https:\/\/goldbook\.iupac\.org\/terms\/view\/([A-Z0-9]+)(?=["'])/g,
       (url,term)=>goldBookTerms.has(term) ? 'https://doi.org/10.1351/goldbook.'+term : url)
     .replace(/https:\/\/www\.eurachem\.org\/index\.php\/publications\/guides\/mv(?=["'])/g,guide)

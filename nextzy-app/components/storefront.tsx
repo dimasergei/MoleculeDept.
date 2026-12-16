@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import {Grid2X2,LayoutGrid} from "lucide-react";
 import {useCallback,useEffect,useState} from "react";
 import StoreHero from "./store-hero";
@@ -125,9 +124,9 @@ export default function Storefront({initialProductId=null}:Props){
        if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
        event.preventDefault();
        openProduct(product.id);
-      }} aria-label={ready?`Open ${product.name}, starting at ${price}`:`Open ${product.name}`}>
+      }} aria-label={ready?`Open ${product.name}, starting at ${price}`:undefined}>
        {offer.scheduled?<FormatPhoto group={product.group} name={product.name} selected={offer.size}/>:
-        <span className="pure-catalog-photo"><Image src={productImage(product,offer.size)} alt="" fill unoptimized className="object-contain"/></span>}
+        <span className="pure-catalog-photo"><img src={productImage(product,offer.size)} alt="" loading="lazy" decoding="async"/></span>}
        <strong>{product.name}</strong>
        <span className="pure-card-price" aria-busy={!ready}>{ready&&(offer.from||solution)?"From ":""}{price}</span>
       </a>;
@@ -137,13 +136,43 @@ export default function Storefront({initialProductId=null}:Props){
      })}
      <FormatVariants group={item} key={item}/>
     </div>)}
-    {!selectedProduct&&<details className="mx-auto mt-8 max-w-2xl text-sm leading-relaxed">
-     <summary className="cursor-pointer py-3 font-medium">How do I check a research peptide’s purity?</summary>
-     <p>Find the compound and vial size in the <a className="underline" href="/coas">supplier reports</a>.
-      {" "}Check the sample ID, test method and lot number where listed. A purity figure describes the sample tested.
-      {" "}Without a matching lot number, you cannot link the result to your vial. <a className="underline" href="/research-documentation/reading-a-coa">How to read a certificate of analysis</a></p>
-    </details>}
    </section>
+    {!selectedProduct&&<section className="pure-catalog-help" aria-label="Catalog questions">
+    <details>
+     <summary>How do I check a research peptide’s purity?</summary>
+     <p>Find the compound and vial size in the <a href="/coas">supplier reports</a>.
+      {" "}Check the sample ID, test method and lot number where listed. A purity figure describes the sample tested.
+      {" "}Without a matching lot number, you cannot link the result to your vial. <a href="/research-documentation/reading-a-coa">How to read a certificate of analysis</a></p>
+     <p>Look at the heading immediately above the result. A percentage of peak area and a measured amount per vial answer different questions. If a report gives only one of those figures, record the other as unknown. The <a href="/research-documentation/purity-identity-and-assay">guide to purity, identity and assay</a> shows where to find each result.</p>
+    </details>
+    <details>
+     <summary>Which size and pack count am I looking at?</summary>
+     <p>Start with the format at the top of the catalog. A name can appear under more than one tab. The same search may bring up a vial, a capsule bottle and a premixed blend. Open the listing to see which unit the price covers.</p>
+     <p>For example, the <a href="/product/format-capsules-bpc-157-capsules">BPC-157 capsule listing</a> gives a count per bottle and a separate number of bottles. Five bottles of one hundred and twenty contain the same number of capsules as ten bottles of sixty. The package sizes differ, which matters if your purchase request specifies a particular bottle size. Check both fields against the request before comparing totals.</p>
+     <p>With equipment, the count can describe capacity. The ten slots in the <a href="/product/vial-organizer">clear organizer</a> describe one case. The vials are sold separately.</p>
+    </details>
+    <details>
+     <summary>How do I tell a blend from a set of separate items?</summary>
+     <p>A plus sign tells you which names appear together. Look at the container description to see how they are packaged. For example, <a href="/product/bpc-tb-500">Wolverine</a> lists two amounts for one premixed vial. The <a href="/product/format-products-bpc-157-tb-500-kpv">BPC-157, TB-500 and KPV stack</a> groups three separate entries under a single price.</p>
+     <p>For a blend, compare the complete name and each listed component with the sample description. A report for one component cannot establish the composition of the finished blend. For a set, keep each label with its own documentation. A single order confirmation can cover several different lot numbers.</p>
+    </details>
+    <details>
+     <summary>How do pack prices compare with volume pricing?</summary>
+     <p>The product page shows the total for the selected pack. When comparing two pack sizes, use the same strength and currency. Divide each total by the number of items it covers. A displayed unit price can be rounded, so use the original pack total for a purchase order.</p>
+     <p>The <a href="/volume-pricing">volume pricing tool</a> uses a separate bulk list. It counts different strengths of one compound together. Six vials of one strength and four of another reach the ten-unit tier for that compound. A request for six vials of one compound and four of a different compound leaves each below the threshold.</p>
+     <p>Compare the two merchandise totals for the exact quantities you need. Applying a bulk percentage to the regular catalog price can give a different figure from the amount in the builder.</p>
+    </details>
+    <details>
+     <summary>What should I check for delivery to a laboratory?</summary>
+     <p>Confirm the street address that accepts courier deliveries. On a campus, a research building and a central mailroom can have different postal codes. The <a href="/service-directory">Canadian receiving directory</a> links to local instructions for several institutions. Check the department, building and recipient details with the receiving desk.</p>
+     <p>Enter the delivery address in the bag to see available services. Check the currency, shipping charge and order total together. The <a href="/shipping-policy">shipping policy</a> explains the available service levels. Carrier transit starts after dispatch. If a deadline matters, allow time for processing and for the handoff from the receiving desk to the intended recipient.</p>
+    </details>
+    <details>
+     <summary>What if a label or report differs from my order?</summary>
+     <p>Keep the original packaging and compare one line at a time. The order number identifies the purchase, the lot number identifies the batch and the report number identifies the document. Copy the full identifiers, including letters, punctuation and leading zeros. Small differences can distinguish two records with the same product name.</p>
+     <p>Send <a href="/customer-care">customer care</a> the product name, selected size, order number and the exact field that differs. If you include a photograph, crop it to the label and leave out personal or payment information. Our <a href="/research-documentation/investigating-mismatched-peptide-records">record comparison guide</a> explains how to document an unresolved match.</p>
+    </details>
+    </section>}
   </main>}
   {catalogMounted&&<StoreFooter/>}
   <ProductDrawer onProductChange={id=>{setSelectedId(id);setFeaturedSize(undefined);}} product={selectedProduct} initialSize={featuredSize} open={Boolean(selectedProduct)} onOpenChange={nextOpen=>{if(!nextOpen)closeProduct();}}/>

@@ -1,3 +1,11 @@
+/* Catalog images share a reserved square. Keep the sizing rules out of each card. */
+#catalog .pure-catalog-photo > img {
+ position:absolute; inset:0; height:100%; width:100%; object-fit:contain; color:transparent;
+}
+.pure-catalog-help { width:min(42rem,90%); margin:0 auto 32px; font-size:14px; line-height:1.65 }
+.pure-catalog-help summary { cursor:pointer; padding:12px 0; font-weight:500 }
+.pure-catalog-help p { margin:0 0 .85em }
+.pure-catalog-help a { text-decoration:underline; text-underline-offset:3px }
 /* One navigation and surface system for the catalog, documents and account. */
 :root {
  --pure-bg:#f6f7fc;

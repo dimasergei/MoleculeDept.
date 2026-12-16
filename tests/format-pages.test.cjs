@@ -32,7 +32,7 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
   const slugs = fs.readdirSync(path.join(dir,'product'));
   assert.equal(slugs.length,53);
   const unique = new Set(), titles = new Set(), descriptions = new Set();
-  const names = new Map(), incoming = new Map(), guides = new Set();
+  const names = new Map(), incoming = new Map(), guides = new Set(), examples = new Set();
   const resources = new Set(['/shop/supplies','/research-library/cosmetic-labels',
     '/research-documentation/single-materials-and-blends','/research-documentation/batch-numbers-and-lot-labels']);
   for (const slug of slugs) {
@@ -58,8 +58,13 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
       names.set(route,doc.querySelector('h1').textContent);
       const main = doc.querySelector('main').cloneNode(true);
       main.querySelectorAll('svg,script,noscript,[aria-hidden=true],[hidden],details:not([open])').forEach(node=>node.remove());
-      const words = main.innerHTML.replace(/<[^>]+>/g,' ').split(/\s+/).filter(word=>/[a-z0-9]/i.test(word));
-      assert.ok(words.length>200,slug+' has only '+words.length+' visible words');
+      // Count prose only. Linked catalog names, price rows and navigation
+      // can inflate the apparent length of an otherwise short page.
+      const prose = main.cloneNode(true);
+      prose.querySelectorAll('table,nav,a').forEach(node=>node.remove());
+      const wordCount = text=>text.split(/\s+/).filter(word=>/[a-z0-9]/i.test(word)).length;
+      const words = wordCount([...prose.querySelectorAll('.pack-note,.pack-guide p')].map(p=>p.textContent).join(' '));
+      assert.ok(words>210,slug+' has only '+words+' visible prose words');
       const guide = [...main.querySelectorAll('.pack-guide')].map(part=>part.textContent).join(' ');
       assert.ok(guide && !guides.has(guide),'Missing or repeated pack guide for '+slug);
       guides.add(guide);
@@ -115,6 +120,29 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
       assert.ok(photo);
       assert.match(photo.src,/^https:\/\/getpurelabs\.com\/(?:assets\/pure-vial|packshots\/(?:bottle|spray|pen|jar|box))\.webp$/);
       const prices = rows.map(row=>supplyPrice(id,row.cells[0].textContent));
+      const example = main.querySelector('[data-pack-example]')?.textContent;
+      if (example) {
+        assert.ok(!examples.has(example),slug+' has a repeated example');
+        examples.add(example);
+        assert.ok(wordCount(example)>=65 && wordCount(example)<=90,slug+' example length');
+        if (unit==='Per stack') {
+          assert.match(example,/six individual items/);
+          for (const name of names.get(route).split(' + ')) assert.ok(example.includes(name));
+        } else {
+          assert.ok(example.includes(names.get(route)));
+          const costs = new Map(labels.map((label,i)=>[parseInt(label.split(' / ').at(-1),10),prices[i]]));
+          const ratios = ['usdCents','cadCents'].map(currency=>{
+            const cost = n=>costs.get(n)[currency];
+            const ratio = unit==='Per tip'?(cost(20)+cost(10))/(3*cost(10))
+              : unit==='Per pen'?(cost(5)+cost(3))/(2*cost(3)+2*cost(1))
+              : slug.startsWith('format-nasal-sprays-')?(cost(3)+cost(1))/(4*cost(1))
+              : (cost(5)+cost(1))/(2*cost(3));
+            return Math.round(ratio*100);
+          });
+          const percent = example.match(/about (\d+) percent/)?.[1];
+          assert.equal(percent,ratios[0]===ratios[1]?String(ratios[0]):undefined,slug);
+        }
+      }
       if ((unit==='Per jar' && labels.length===8) || (unit==='Per bottle' && labels.length===12)) {
         const priceFor = (size,count)=>prices[labels.findIndex(label=>label.startsWith(size) && parseInt(label.split(' / ')[1],10)===count)];
         const jar = unit==='Per jar';
@@ -193,6 +221,7 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
     } finally {dom.window.close();}
   }
   assert.equal(unique.size,245);
+  assert.equal(examples.size,46);
   assert.deepEqual(new Set(incoming.keys()),new Set(names.keys()),'Links must cover exactly the published pack routes');
   for (const [route,sources] of incoming) {
     assert.ok(sources.size>=2,'Too few incoming links for '+route);

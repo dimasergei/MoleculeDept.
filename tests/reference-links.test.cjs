@@ -7,6 +7,8 @@ test('research source links and structured citations use the same verified desti
   const terms = 'https://goldbook.iupac.org/terms/view/';
   const guide = 'https://www.accredia.it/wp-content/uploads/2014/12/EURACHEM-Guide-%E2%80%93-The-Fitness-for-Purpose-of-Analytical-Methods-A-Laboratory-Guide-to-Method-Validation-and-Related-Topics-Third-edition-2025.pdf';
   const sources = [
+    ['https://grants.nih.gov/grants/RigorandReproducibilityChart508.pdf',
+      'https://grants.nih.gov/policy-and-compliance/policy-topics/reproducibility/guidance'],
     [terms+'C01071','https://doi.org/10.1351/goldbook.C01071'],
     [terms+'08014','https://doi.org/10.1351/goldbook.08014'],
     ['https://www.eurachem.org/index.php/publications/guides/mv',guide],
