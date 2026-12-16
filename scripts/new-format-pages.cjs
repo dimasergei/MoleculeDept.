@@ -130,6 +130,57 @@ function sameTotal({row,key,copy}) {
   return '';
 }
 
+// Compare whole packs at one label size. Work from the published integer
+// cents, and include a percentage only when it rounds the same in both markets.
+function comparisonExample({row,key,copy},specs) {
+  const {name,variants} = row;
+  const {unit} = copy;
+  if (unit==='stack') {
+    const [first,middle,last] = name.split(' + ');
+    const [a,b,c] = specs[0].split(' + ').map(units);
+    return `If a purchase record shows two of these stacks, the line total is twice the price above. A component checklist for those two sets has two entries for ${first} at ${a}, two for ${middle} at ${b} and two for ${last} at ${c}. Keep the price on the two sets when reconciling the invoice. Entering that same price against each of the six individual items would triple the recorded cost.`;
+  }
+  if (unit!=='tip' && unit!=='jar' && specs.length!==1) return '';
+  const spec = specs.at(-1);
+  const id = 'format-'+key+'-'+encodeURIComponent(name);
+  const prices = new Map();
+  for (const label of variants) {
+    if (unit==='tip' || label.startsWith(spec+' / ')) prices.set(quantity(label),supplyPrice(id,label));
+  }
+  function share(left,right) {
+    if (![...left,...right].every(n=>prices.get(n))) return '';
+    const ratios = ['usdCents','cadCents'].map(currency=>{
+      const total = packs=>packs.reduce((sum,n)=>sum+prices.get(n)[currency],0);
+      return Math.round(100*total(left)/total(right));
+    });
+    return ratios[0]===ratios[1] ? ` The first combination costs about ${ratios[0]} percent of the second at the listed pack prices.` : '';
+  }
+  if (unit==='tip') {
+    const [small,large] = prices.keys();
+    const packs = 1+large/small;
+    return `For an inventory count of ${large+small} tips, one option combines a ${large}-count pack with a ${small}-count pack of ${name}. The other uses ${packs} of the smaller packs. Add the two different totals for the first option and multiply the smaller pack price by ${packs} for the second.${share([large,small],Array(packs).fill(small))} Either way, the inventory count is the same even though the number of packs on the receipt differs.`;
+  }
+  if (key==='capsules') {
+    const count = parseInt(spec,10);
+    return `A six-bottle order of ${name} contains ${count*6} capsules. One way to price that quantity is to add a single bottle to the five-bottle pack. Another is to double the three-bottle price.${share([5,1],[3,3])} For a cost per capsule across the entire order, divide each total by ${count*6}. Taking a simple average of the single and five-pack unit prices would give one bottle the same weight as five.`;
+  }
+  if (unit==='jar') {
+    const size = parseInt(spec,10);
+    return `For a comparison at ${size*6} mL, look at the ${size} mL jars of ${name}. Add the price of a five-jar pack to the price of one jar. Then compare that sum with the cost of two three-jar packs.${share([5,1],[3,3])} Both options give six jars of identical volume, so the difference between those totals comes entirely from the grouping of the jars.`;
+  }
+  if (key==='nasal-sprays') {
+    return `For four bottles of ${name}, compare a three-bottle pack plus one single bottle with four singles. Add the first two row totals for the mixed order and multiply the single price by four for the other.${share([3,1],[1,1,1,1])} To record the average per bottle, divide the combined cost by four. Averaging the two unit prices directly gives the single bottle too much weight.`;
+  }
+  if (unit==='bottle') {
+    const size = parseInt(spec,10);
+    return `Suppose a purchase sheet calls for ${6*size} mL of ${name} in ${size} mL bottles. One line for a pack of five and another for a single bottle account for the full volume. Two packs of three give the same six bottles.${share([5,1],[3,3])} Add the five-pack and single prices before dividing by six to get the average cost per bottle across those two lines.`;
+  }
+  if (unit==='pen') {
+    return `For eight pens under the ${units(spec)} listing, one option combines a five-pack and a three-pack of ${name}. A second option combines two three-packs and two singles. To check the second total, add the single price to the three-pack price and double the result.${share([5,3],[3,3,1,1])} A per-pen comparison uses eight as the divisor in both cases, even though the second order has twice as many packs.`;
+  }
+  return `A six-vial comparison for ${name} starts with the ${units(spec)} row for five vials. Add the price of one matching vial, then compare that sum with twice the three-vial pack price.${share([5,1],[3,3])} To find the average cost per vial across the first order, divide the combined total by six. A simple average of the two unit prices would count the single vial as heavily as the other five together.`;
+}
+
 // Examples must describe a real pack. Keep the part before the delimiter
 // intact, including any parenthesized label, and count only the suffix.
 function packGuide({row,key,copy},related) {
@@ -141,7 +192,8 @@ function packGuide({row,key,copy},related) {
   const [,three,five,ten] = counts;
   const batch = '/research-documentation/batch-numbers-and-lot-labels';
   function guide(title,first,second,records,check,link=batch,anchor='How to match batch numbers and lot labels') {
-    return `<section class="pack-guide"><h2>${escape(title)}</h2><p>${escape(first)}</p><p>${escape(second)}</p>${sameTotal({row,key,copy})}</section>
+    const example = comparisonExample({row,key,copy},specs);
+    return `<section class="pack-guide"><h2>${escape(title)}</h2><p>${escape(first)}</p><p>${escape(second)}</p>${sameTotal({row,key,copy})}${example?'<p data-pack-example>'+escape(example)+'</p>':''}</section>
 <section class="pack-guide"><h2>${escape(records)}</h2><p>${escape(check)}</p><a href="${link}">${escape(anchor)}</a></section>`;
   }
   if (unit==='stack') {

@@ -27,6 +27,7 @@ function AccessoryDetails({product}:{product:Product}){
   <h2>{detail.heading}</h2>
   <p>{detail.comparison}</p>
   <p>{detail.receiving}</p>
+  {detail.comparisonNote&&<p>{detail.comparisonNote}</p>}
   <h3>{detail.question?"Example question for customer care":"Questions about this item"}</h3>
   {detail.question&&<blockquote className="mb-3">“{detail.question}”</blockquote>}
   <p>When asking <a href="/customer-care">customer care</a> about {product.name}, include the catalog code {product.code} and the option shown in your bag. For a delivery question, give the order number and describe any difference between your confirmation and the package you received.</p>
@@ -72,6 +73,7 @@ export default function ProductReference({product}:{product:Product}){
   <p>{notes.research}</p>
   <h3>What does the batch record show?</h3>
   <p>{notes.sourcing}</p>
+  {product.id==="kpv"&&<p>For a KPV record, distinguish the single material from the BPC-157, TB-500 and KPV stack. The stack lists three separate amounts. Check which entry the supplier sampled before attaching a report to the single KPV listing.</p>}
   <RecordGuide product={product}/>
   {notes.sources.length>0&&<>
    <h3>References</h3>
