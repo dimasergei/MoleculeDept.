@@ -44,6 +44,7 @@ copyRequired(path.join(exported,'assets','yeezy-products'),path.join(destination
 copyRequired(path.join(exported,'assets','pure-variants'),path.join(destination,'assets','pure-variants'));
 copyRequired(path.join(__dirname,'pure-light.css'),path.join(destination,'assets','pure-light.css'));
 copyRequired(path.join(__dirname,'studio-products','vial.webp'),path.join(destination,'assets','pure-vial.webp'));
+copyRequired(path.join(exported,'assets','pure-vial-mobile.webp'),path.join(destination,'assets','pure-vial-mobile.webp'));
 copyRequired(path.join(root,'assets','pure-studio-mark.svg'),path.join(destination,'assets','pure-studio-mark.svg'));
 for(const route of textRoutes){
  copyRequired(path.join(exported,route+'.html'),path.join(destination,route+'.html'));

@@ -220,7 +220,9 @@
       }
     }
     fullSearch.addEventListener('submit',event=>{event.preventDefault();const next='/search'+(input.value.trim()?'?q='+encodeURIComponent(input.value.trim()):'');history.replaceState(null,'',next);searchPage();});
-    searchPage();
+    // The final export includes the empty-query results. Leave those nodes in
+    // place on first paint and load the full index only for a real search.
+    if (input.value.trim() || !list.firstElementChild) searchPage();
   }
 
   if (document.querySelector('.home-section-links')) {

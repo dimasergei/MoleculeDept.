@@ -172,6 +172,10 @@ async function supplyPhotos(file) {
 async function main() {
   fs.mkdirSync(output, {recursive: true});
   fs.mkdirSync(variantOutput, {recursive: true});
+  // The hero and three mobile best sellers use the same background. Keep
+  // their HTML labels sharp and ship just one phone-sized raster for all four.
+  await source('vial.webp').resize({width:720,withoutEnlargement:true})
+    .webp({quality:88,effort:5}).toFile(path.join(output,'..','pure-vial-mobile.webp'));
   if (!products.length || ['id', 'code', 'image'].some(key =>
     new Set(products.map(product => product[key])).size !== products.length
   )) throw Error('Check product artwork mapping.');

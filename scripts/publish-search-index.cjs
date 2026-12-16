@@ -4,6 +4,33 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {JSDOM} = require('jsdom');
 
+// Use the same shortcuts and index order as the empty query in navigation.js.
+// Deliver the final list with the page so it never pushes the footer down.
+function publishShortcuts(out, rows) {
+  const file = path.join(out, '__pure_design/pages/search/index.html');
+  const dom = new JSDOM(fs.readFileSync(file, 'utf8'));
+  try {
+    const doc = dom.window.document;
+    const list = doc.querySelector('[data-pure-full-results]');
+    const count = doc.querySelector('[data-pure-full-count]');
+    if (!list || !count) throw Error('Search results markup missing');
+    const routes = new Set(['/', '/research-documentation', '/research-tools', '/coas', '/shipping-policy']);
+    const shortcuts = rows.filter(row => routes.has(row.url));
+    list.replaceChildren();
+    for (const row of shortcuts) {
+      const item = doc.createElement('li');
+      item.innerHTML = '<a><strong></strong><span></span></a><p></p>';
+      item.querySelector('a').href = row.url;
+      item.querySelector('strong').textContent = row.title;
+      item.querySelector('span').textContent = row.type;
+      item.querySelector('p').textContent = row.description;
+      list.append(item);
+    }
+    count.textContent = shortcuts.length + (shortcuts.length === 1 ? ' result' : ' results');
+    fs.writeFileSync(file, dom.serialize());
+  } finally { dom.window.close(); }
+}
+
 // The initial index predates the storefront export, standalone supplies and
 // pack pages. Use the final sitemap so aliases and retired products drop out.
 function publish(out) {
@@ -34,6 +61,7 @@ function publish(out) {
       rows.push({url, title, description, type, keywords});
     }
   } finally { sitemap.window.close(); }
+  publishShortcuts(out, rows);
   fs.writeFileSync(file, JSON.stringify(rows) + '\n');
 }
 

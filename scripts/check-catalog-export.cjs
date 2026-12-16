@@ -90,6 +90,19 @@ function check(out, products) {
   const home = new JSDOM(read('index.html'));
   const anchors = new Set([...home.window.document.querySelectorAll('#catalog a')].map(a => a.getAttribute('href')));
   const doc = home.window.document;
+  const heroImages = [
+    ['/assets/pure-vial-mobile.webp','(max-width: 760px)'],
+    ['/assets/pure-vial.webp','(min-width: 761px)']
+  ];
+  for (const [href,media] of heroImages) {
+    const hints = doc.head.querySelectorAll('link[rel="preload"][as="image"][href="'+href+'"]');
+    assert.equal(hints.length, 1, 'Missing or duplicate preload for ' + href);
+    assert.equal(hints[0].getAttribute('media'), media);
+    assert.equal(hints[0].getAttribute('fetchpriority'), 'high');
+    assert.equal(fs.readFileSync(path.join(out,href)).toString('ascii',8,12), 'WEBP');
+  }
+  assert(fs.statSync(path.join(out,heroImages[0][0])).size < fs.statSync(path.join(out,heroImages[1][0])).size,
+    'Mobile hero must be smaller than the desktop image');
   assert.equal(doc.querySelectorAll('h1').length, 1);
   assert.match(doc.querySelector('h1').textContent, /research\s+peptides/i);
   assert.match(doc.title, /research peptides/i);

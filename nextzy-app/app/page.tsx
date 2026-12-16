@@ -13,5 +13,10 @@ export const metadata: Metadata = {
 };
 
 export default function Page(){
- return <Storefront/>;
+ return <>
+  {/* Discover the first slide before CSS arrives, without downloading both sizes. */}
+  <link rel="preload" as="image" href="/assets/pure-vial-mobile.webp" media="(max-width: 760px)" fetchPriority="high"/>
+  <link rel="preload" as="image" href="/assets/pure-vial.webp" media="(min-width: 761px)" fetchPriority="high"/>
+  <Storefront/>
+ </>;
 }

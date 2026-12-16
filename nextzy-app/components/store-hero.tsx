@@ -46,9 +46,9 @@ export default function StoreHero({open,productOpen}:{open:(id:string,size:strin
    <button type="button" className="pure-vial-link" onClick={()=>open(current.id,current.size)} aria-label={"View "+current.name+" "+current.label}>
     {highlights.map((item,i)=><span className="pure-scene" key={item.id} data-active={i===index} aria-hidden="true">
      {i===0?<Vial item={item} hero/>:i===1?<span className="pure-pair">
-      <Image alt="" src={item.photo.replace(/\.webp$/,"-back.webp")} width={650} height={650} unoptimized/>
-      <Image alt="" src={item.photo} width={650} height={650} unoptimized/>
-     </span>:<Image className="pure-detail" alt="" src={item.photo} width={900} height={900} unoptimized/>}
+      <Image alt="" src={item.photo.replace(/\.webp$/,"-back.webp")} width={650} height={650} fetchPriority={i===index?"auto":"low"} unoptimized/>
+      <Image alt="" src={item.photo} width={650} height={650} fetchPriority={i===index?"auto":"low"} unoptimized/>
+     </span>:<Image className="pure-detail" alt="" src={item.photo} width={900} height={900} fetchPriority={i===index?"auto":"low"} unoptimized/>}
     </span>)}
    </button>
    <span className="sr-only" aria-live="polite">{current.name} {current.label}</span>
