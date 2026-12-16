@@ -20,6 +20,7 @@ function exportPages(t) {
   assert.equal(fs.readFileSync(sitemap,'utf8'),first);
   assert.equal(new Set(first.match(/<loc>[^<]+/g)).size,53);
   const handler = fs.readFileSync(path.join(dir,'assets','format-page-prices.js'),'utf8');
+  assert.ok(fs.statSync(path.join(dir,'assets','format-page.css')).size > 0);
   return {dir,handler};
 }
 test('all format detail pages agree with scheduled pack totals, schema and exact selector targets',t=>{
@@ -38,6 +39,9 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
       assert.ok(option.startsWith('option-format-'));
       const id = option.slice('option-'.length);
       const rows = [...doc.querySelectorAll('[data-pack-table] tbody tr')];
+      const labels = rows.map(row=>row.cells[0].textContent);
+      assert.deepEqual(labels,[...labels].sort(new Intl.Collator('en',{numeric:true}).compare));
+      assert.ok(doc.querySelector('.pack-art img[src][alt=""]'));
       const prices = rows.map(row=>supplyPrice(id,row.cells[0].textContent));
       const schema = ()=>JSON.parse(doc.querySelector('[data-pack-schema]').textContent);
       function verify(currency) {
@@ -61,6 +65,14 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
           const amount = (currency==='CAD'?price.cadCents:price.usdCents)/100;
           const money = new Intl.NumberFormat('en-US',{style:'currency',currency,currencyDisplay:'narrowSymbol'}).format(amount);
           assert.equal(cells[1].textContent,money);
+          const linked = new URL(cells[0].querySelector('a').href);
+          assert.equal(linked.searchParams.get('size'),label);
+          assert.equal(linked.hash,target.hash);
+          const count = parseInt(label.split(' / ').at(-1),10);
+          assert.equal(Number(cells[2].dataset.packCount),count);
+          const cents = currency==='CAD'?price.cadCents:price.usdCents;
+          const perUnit = new Intl.NumberFormat('en-US',{style:'currency',currency,currencyDisplay:'narrowSymbol'}).format(Math.round(cents/count)/100);
+          assert.equal(cells[2].textContent,perUnit);
           assert.equal(item.offers.price,amount.toFixed(2));
           assert.equal(item.offers.priceCurrency,currency);
           assert.equal(item.offers.url,item.url);
@@ -88,6 +100,42 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
     } finally {dom.window.close();}
   }
   assert.equal(unique.size,245);
+});
+test('delay the first visible amount until the country settles without waiting for exchange rates',async t=>{
+  const {dir,handler} = exportPages(t);
+  const html = fs.readFileSync(path.join(dir,'product','format-products-b12-cobalamin.html'),'utf8');
+  const dom = new JSDOM(html,{url:'https://getpurelabs.com/product/format-products-b12-cobalamin',runScripts:'outside-only'});
+  t.after(()=>dom.window.close());
+  const {window} = dom;
+  const code = window.document.querySelector('[data-pack-currency]');
+  const first = window.document.querySelector('[data-pack-usd]');
+  // Outside-only jsdom exposes no-script content. Confirm that the static
+  // amounts are confined there, then follow what a scripted client sees.
+  assert.equal(code.querySelector('noscript').textContent,'USD');
+  assert.ok(first.querySelector('noscript').textContent.startsWith('$'));
+  window.document.querySelectorAll('noscript').forEach(n=>n.remove());
+  let settle, changed;
+  window.AltaLocale = {
+    effectiveCurrency:'USD',
+    countryReady:new window.Promise(resolve=>{settle=resolve;}),
+    ready:new window.Promise(()=>{}),
+    onChange(fn){changed=fn;}
+  };
+  window.eval(handler);
+  await Promise.resolve();
+  assert.equal(code.textContent,'');
+  assert.equal(first.textContent,'');
+  window.AltaLocale.effectiveCurrency='CAD';
+  settle();
+  await window.AltaLocale.countryReady;
+  assert.equal(code.textContent,'CAD');
+  assert.equal(first.textContent,'$89.99');
+  assert.equal(first.parentNode.cells[0].textContent,'10ml / 1 Bottle');
+  assert.equal(window.document.querySelectorAll('[data-pack-count]')[1].textContent,'$75.00');
+  window.AltaLocale.effectiveCurrency='USD';
+  changed();
+  assert.equal(code.textContent,'USD');
+  assert.equal(first.textContent,'$63.20');
 });
 test('a bad or duplicate size parameter cannot change the catalog link',t=>{
   const {dir,handler}=exportPages(t);

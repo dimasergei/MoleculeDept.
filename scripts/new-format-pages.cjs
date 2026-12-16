@@ -8,35 +8,64 @@ const escape = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').rep
 
 const {supplyPrice,packDisplay} = require('../nextzy-app/lib/supply-prices.ts');
 const {skuKey} = require('../lib/commerce-eligibility.js');
+const bySize = new Intl.Collator('en', {numeric:true});
+const usd = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 
-function packOptions(row,key,slug,url) {
+// Only the pack suffix identifies sale units. Strengths and capsule counts
+// in the description must never be used as pack quantities.
+function quantity(label) {
+  const match = /(?:^| \/ )(\d+) (?:Vials?|Bottles?|Sprays?|Pens?|Jars?|Stack|Pack|Count)$/.exec(label);
+  return match && Number(match[1]) > 0 ? Number(match[1]) : null;
+}
+
+// Keep the artwork descriptive of the format, not a promise of a specific
+// strength, count or lot. The pack links below carry those exact selections.
+function artwork(row,key) {
+  const shape = {products:'vial','nasal-sprays':'spray',capsules:'bottle',pens:'pen',creams:'jar',supplies:'box'}[key];
+  const src = shape === 'vial' ? '/assets/pure-vial.webp' : '/packshots/'+shape+'.webp';
+  const names = shape === 'vial' && row.variants[0].endsWith(' / 1 Stack') ? row.name.split(' + ') : [row.name];
+  const items = names.map(name=>`<span class="pack-shot pack-${shape}"><img src="${src}" alt="" width="600" height="600"><span class="pack-label"><b>Pure</b><span>${escape(name)}</span></span></span>`);
+  return `<div class="pack-art${names.length>1?' is-stack':''}" aria-hidden="true">${items.join('')}</div>`;
+}
+
+function packOptions(row,key,slug,url,target) {
   const id = 'format-'+key+'-'+encodeURIComponent(row.name);
   const variants = [];
   const rows = row.variants.map(label=>{
     const price = supplyPrice(id,label);
+    const count = quantity(label);
     const link = url+'?size='+encodeURIComponent(label);
     const item = {'@type':'Product','@id':link+'#product',name:row.name+' '+label,size:label,
       sku:skuKey(slug,label),url:link,brand:{'@type':'Brand',name:'PURE'}};
-    let cell = '<td>Unavailable</td>';
+    let cell = '<td>Unavailable</td><td>—</td>';
+    let option = escape(label);
     if (price) {
       if (![price.usdCents,price.cadCents].every(n=>Number.isSafeInteger(n)&&n>0)) throw Error('Invalid pack price '+id+' '+label);
       item.offers = {'@type':'Offer','@id':link+'#offer',url:link,priceCurrency:'USD',price:(price.usdCents/100).toFixed(2)};
-      cell = '<td data-pack-usd="'+price.usdCents+'" data-pack-cad="'+price.cadCents+'">'+packDisplay(id,label,'USD')+'</td>';
+      // No-script readers get a complete, labelled USD table. With script
+      // enabled the first visible prices come from the settled locale.
+      const perUnit = count ? usd.format(Math.round(price.usdCents/count)/100) : '—';
+      cell = `<td data-pack-usd="${price.usdCents}" data-pack-cad="${price.cadCents}"><noscript>${packDisplay(id,label,'USD')}</noscript></td>`+
+        `<td data-pack-count="${count||''}"><noscript>${perUnit}</noscript></td>`;
+      option = `<a href="/?size=${encodeURIComponent(label)}${target.slice(1)}">${option}</a>`;
     }
     variants.push(item);
-    return '<tr><th scope="row">'+escape(label)+'</th>'+cell+'</tr>';
+    return '<tr><th scope="row">'+option+'</th>'+cell+'</tr>';
   });
-  const table = '<table aria-labelledby="packs" data-pack-table><thead><tr><th scope="col">Pack option</th><th scope="col">Price (<span data-pack-currency>USD</span>)</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>';
+  const table = `<table aria-labelledby="packs" data-pack-table>
+    <thead><tr><th scope="col">Pack option</th><th scope="col">Total</th><th scope="col">Per unit</th></tr></thead>
+    <tbody>${rows.join('')}</tbody></table>`;
   return {table,variants};
 }
 
 function render(row,group,key,url,slug) {
+  row = {...row, variants:[...row.variants].sort(bySize.compare)};
   const format = group==='Products'?'Vials':group;
   // The select ID contains an encoded name. Escape the whole ID for a URL fragment.
   const target = '/#'+encodeURIComponent('option-format-'+key+'-'+encodeURIComponent(row.name));
   const title = row.name+' | '+format+' | Pure';
   const description = row.variants.length===1 ? row.name+' in the Pure catalog. Pack option '+row.variants[0]+'.' : 'View '+row.variants.length+' pack options for '+row.name+' in the Pure catalog, including '+row.variants[0]+'.';
-  const {table,variants} = packOptions(row,key,slug,url);
+  const {table,variants} = packOptions(row,key,slug,url,target);
   const data = {'@context':'https://schema.org',category:format,description,
     ...(variants.length===1 ? variants[0] : {'@type':'ProductGroup','@id':url+'#product-group',name:row.name,url,
       productGroupID:slug,variesBy:['https://schema.org/size'],hasVariant:variants})};
@@ -45,17 +74,24 @@ function render(row,group,key,url,slug) {
 <title>${escape(title)}</title><meta name="description" content="${escape(description)}">
 <link rel="canonical" href="${url}">
 <link rel="stylesheet" href="/assets/plain-store.css"><link rel="stylesheet" href="/assets/pure-light.css">
+<link rel="stylesheet" href="/assets/format-page.css">
 <script defer src="/assets/plain-store.js"></script>
 <script defer src="/display-pricing.js"></script><script defer src="/locale.js"></script>
 <script defer src="/assets/format-page-prices.js"></script>
 <script type="application/ld+json" data-pack-schema>${JSON.stringify(data).replaceAll('<','\\u003c')}</script>
-</head><body>${header}<main>
-<p class="guide-meta"><a href="/#catalog">Catalog</a> / ${format}</p>
-<h1>${escape(row.name)}</h1>
-<p class="guide-meta">For laboratory research only. Not for human or animal use.</p>
-<h2 id="packs">Pack options</h2>
-${table}
-<p><a class="ap-button" data-pack-target href="${target}">View in catalog</a></p>
+</head><body>${header}<main class="pack-page">
+<div class="pack-intro">
+  <p class="pack-category"><a href="/#catalog">Catalog</a> / ${format}</p>
+  <h1>${escape(row.name)}</h1>
+  ${artwork(row,key)}
+  <p class="pack-note">For laboratory research only. Not for human or animal use.</p>
+</div>
+<div class="pack-options">
+  <div class="pack-heading"><h2 id="packs">Pack options</h2><span data-pack-currency aria-live="polite"><noscript>USD</noscript></span></div>
+  ${table}
+  <p class="pack-note">Select a pack to review it in the catalog. Unit prices are rounded to the nearest cent.</p>
+  <div class="pack-actions"><a class="ap-button" data-pack-target href="${target}">View in catalog</a><a href="/coas">Lab reports</a></div>
+</div>
 </main>${footer}</body></html>\n`;
 }
 
@@ -68,6 +104,7 @@ function publish(destination, products) {
   const entries = [];
   fs.mkdirSync(path.join(destination,'assets'),{recursive:true});
   fs.copyFileSync(path.join(__dirname,'format-page-prices.js'),path.join(destination,'assets','format-page-prices.js'));
+  fs.copyFileSync(path.join(__dirname,'format-page.css'),path.join(destination,'assets','format-page.css'));
   fs.mkdirSync(path.join(destination,'product'),{recursive:true});
   for (const group of groups) {
     const key = group.toLowerCase().replaceAll(' ','-');

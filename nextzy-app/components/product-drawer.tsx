@@ -2,48 +2,81 @@
 
 import Image from "next/image";
 import {useEffect,useRef,useState} from "react";
-import {ChevronLeft,ChevronRight,X} from "lucide-react";
+import {ChevronLeft,ChevronRight} from "lucide-react";
 import Bag from "./bag";
 import ProductReference from "./product-reference";
+import FormatPhoto from "./format-photo";
 import {catalogPacks} from "@/lib/catalog-packs";
-import {formats,formatId,type Row} from "@/lib/format-options";
-import {packDisplay} from "@/lib/supply-prices";
-import PackChoice from "./pack-choice";
+import {formats,formatId,formatSelection,type Row} from "@/lib/format-options";
+import {packAmount} from "@/lib/supply-prices";
 import {addCartLine,addFormatLine,cartCount,readCart} from "@/lib/cart";
 import {products,type Product} from "@/lib/products";
 import {productImage,productMarkup} from "@/lib/product-markup";
 import {useLocaleMoney} from "@/lib/use-locale";
+import styles from "./product-drawer.module.css";
 
 const supplyViews:Record<string,readonly [string,string]>={
- "SY-01":["angled","upright"],
- "VO-01":["front","angled"],
- "TP-01":["closed","open"],
- "SC-01":["rear","angled"],
- "VC-01":["top","underside"]
+ "SY-01":["angled","upright"],"VO-01":["front","angled"],"TP-01":["closed","open"],
+ "SC-01":["rear","angled"],"VC-01":["top","underside"]
 };
 
-// These volumes share a picker, but keep separate images, prices and cart keys.
-// The independently catalogued 30 mL supply does not belong to this pair.
+// The 30 mL supply has its own route. The 3 mL and 10 mL items share one picker.
 const solutions=products.filter(item=>item.id==="bac-3"||item.id==="bac-10");
-type PanelMode="closed"|"sizes"|"information";
+type PanelMode="sizes"|"information";
 type Props={initialSize?:string;product:Product|null;open:boolean;onOpenChange:(open:boolean)=>void;onProductChange?:(id:string)=>void};
+type PackOption={size:string;label:string;qty:number;units:number};
+type SizeChoice={id:string;size:string;label:string;priceUSD?:number;packs:PackOption[]};
+const readable=(value:string)=>value.replace(/(\d)(mg|mL|mm|mcg|IU)\b/gi,"$1 $2");
 
-export default function ProductDrawer({product,initialSize,open,onOpenChange,onProductChange}:Props){
- const {formatMoney,convertUsdAmount,currency}=useLocaleMoney();
- const [activeSize,setActiveSize]=useState("");
+function choicesFor(product:Product){
+ const syringes=product.id==="insulin-syringes";
+ const choices:SizeChoice[]=product.variants.map(entry=>{
+  const packs=catalogPacks.filter(pack=>pack.id===product.id&&pack.size===entry.size);
+  const quantityLabel=(qty:number)=>syringes?qty*10+" count":String(qty);
+  return {
+   id:product.id,size:entry.size,label:readable(entry.sizeLabel??entry.size),priceUSD:entry.priceUSD,
+   packs:[1,...packs.map(pack=>pack.qty)].map(qty=>({
+    size:entry.size,label:quantityLabel(qty),qty,units:qty
+   }))
+  };
+ });
+
+ // A scheduled pack is one cart line with its own quoted price. Unlike regular
+ // multiples above, its printed quantity must never multiply the cart total.
+ for(const row of formats[product.group] as Row[]){
+  if(row.productId!==product.id)continue;
+  const id=formatId(product.group,row.name);
+  for(const label of row.variants){
+   if(!formatSelection(id,label))continue;
+   const [strength,pack]=label.split(" / ");
+   const units=parseInt(pack||label,10)||1;
+   let choice=choices.find(entry=>entry.id===id&&entry.size===strength);
+   if(!choice){
+    choice={id,size:strength,label:readable(strength),packs:[]};
+    choices.push(choice);
+   }
+   choice.packs.push({size:label,label:String(units),qty:1,units});
+  }
+ }
+ for(const choice of choices)choice.packs.sort((a,b)=>a.units-b.units);
+ return choices;
+}
+
+export default function ProductDrawer({product,open,...props}:Props){
+ if(!open||!product)return null;
+ const solution=solutions.some(item=>item.id===product.id);
+ return <Viewer key={solution?"solutions":product.id} {...props} product={product} isSolution={solution}/>;
+}
+
+function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Omit<Props,"product"|"open">&{product:Product;isSolution:boolean}){
+ const {ready,convertUsdAmount,currency}=useLocaleMoney();
+ const [selection,setSelection]=useState<{id:string;size:string;pack:number}|null>(null);
  const [viewIndex,setViewIndex]=useState(0);
  const swipe=useRef<{pointerId:number;x:number;y:number}|null>(null);
- const [panel,setPanel]=useState<PanelMode>("closed");
+ const [panel,setPanel]=useState<PanelMode>("sizes");
  const [bagCount,setBagCount]=useState(0);
- const [pendingError,setPendingError]=useState("");
-
- useEffect(()=>{
-  setActiveSize(product?.variants.find(v=>v.size===initialSize)?.size??product?.variants[0]?.size??"");
-  setViewIndex(0);
-  swipe.current=null;
-  setPanel("closed");
-  setPendingError("");
- },[open,product?.id,initialSize]);
+ const [error,setError]=useState("");
+ const dialog=useRef<HTMLDivElement>(null);
 
  useEffect(()=>{
   const refresh=()=>setBagCount(cartCount(readCart()));
@@ -57,62 +90,87 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
  },[]);
 
  useEffect(()=>{
-  if(!open||!product)return;
   const previousOverflow=document.body.style.overflow;
+  const previousFocus=document.activeElement;
   document.body.style.overflow="hidden";
+  if(!document.getElementById("gate-title"))dialog.current?.focus({preventScroll:true});
+  return()=>{
+   document.body.style.overflow=previousOverflow;
+   if(previousFocus instanceof HTMLElement&&previousFocus.isConnected)previousFocus.focus({preventScroll:true});
+  };
+ },[]);
+
+ const productId=product.id;
+ const choices=(isSolution?solutions:[product]).flatMap(choicesFor);
+ const selected=choices.find(item=>item.id===(selection?.id??productId)&&item.size===(selection?.size??initialSize))
+  ??choices.find(item=>item.id===productId)??choices[0];
+ const option=selected.packs[selection?.pack??0]??selected.packs[0];
+ const scheduled=selected.priceUSD===undefined;
+ const views=supplyViews[product.code]??["front","back"];
+ const image=productImage(product,selected.size);
+ const imageLabel=product.name+" "+selected.label;
+
+ const cents=!ready?null:selected.priceUSD===undefined?packAmount(selected.id,option.size,currency)
+  :Math.round(convertUsdAmount(selected.priceUSD)*100)*option.qty;
+ const available=cents!==null&&Number.isSafeInteger(cents)&&cents>0;
+ const money=new Intl.NumberFormat("en-CA",{style:"currency",currency,currencyDisplay:"narrowSymbol"});
+ const total=!ready?"—":available?money.format(cents/100):"Unavailable";
+ const unit=productId==="insulin-syringes"?"10-pack":productId==="alcohol-prep-pads"?"pad":product.group==="Products"?"vial":"bottle";
+ const canRotate=!scheduled;
+
+ const rotate=()=>setViewIndex(index=>1-index);
+
+ useEffect(()=>{
   const onKey=(event:KeyboardEvent)=>{
-   if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey)return;
-   if(event.key==="ArrowLeft"||event.key==="ArrowRight"){
+   if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||document.getElementById("gate-title"))return;
+   if(event.key==="Tab"&&dialog.current){
+    const nodes=Array.from(dialog.current.querySelectorAll<HTMLElement>("a[href],button:not(:disabled),summary")).filter(el=>el.getClientRects().length);
+    if(!nodes.length)return;
+    const first=nodes[0],last=nodes[nodes.length-1];
+    if(document.activeElement===dialog.current||!dialog.current.contains(document.activeElement)||document.activeElement===(event.shiftKey?first:last)){
+     event.preventDefault();
+     (event.shiftKey?last:first).focus();
+    }
+   }
+   if(canRotate&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
     event.preventDefault();
     setViewIndex(index=>1-index);
    }
    if(event.key==="Escape"){
-    if(panel!=="closed")setPanel("closed");
+    if(panel==="information")setPanel("sizes");
     else onOpenChange(false);
    }
   };
   window.addEventListener("keydown",onKey);
-  return()=>{
-   document.body.style.overflow=previousOverflow;
-   window.removeEventListener("keydown",onKey);
-  };
- },[open,product,panel,onOpenChange]);
+  return()=>window.removeEventListener("keydown",onKey);
+ },[panel,canRotate,onOpenChange]);
 
- if(!open||!product)return null;
-
- const productId=product.id;
- const packs=catalogPacks.filter(pack=>pack.id===productId);
- const pendingRows=(formats[product.group] as Row[]).filter(row=>row.productId===productId);
- const pending=pendingRows.flatMap(row=>row.variants.filter(label=>!row.sizes?.[label]&&!catalogPacks.some(pack=>pack.name===row.name&&pack.label===label)).map(label=>({id:formatId(product.group,row.name),label})));
- const isSolution=solutions.some(item=>item.id===productId);
- const choices=(isSolution?solutions:[product]).flatMap(item=>
-  item.variants.map(entry=>({entry,id:item.id}))
- );
- const views=supplyViews[product.code]??["front","back"];
- const size=activeSize||initialSize||product.variants[0].size;
- const selected=product.variants.find(entry=>entry.size===size);
- const variant=selected??product.variants[0];
- const image=productImage(product,size);
- const imageLabel=selected&&product.variants.length>1?`${product.name} ${selected.sizeLabel??selected.size}`:product.name;
- const sizeSummary=choices.map(({entry})=>(entry.sizeLabel??entry.size).replace(/(\d)(mg|mL|mm|mcg|IU)\b/g,"$1 $2")).join(" · ");
- const imageHeight=panel==="closed"?"h-[56vh] min-h-[340px] max-h-[620px]":"h-[42vh] min-h-[280px] max-h-[470px]";
- const productScale=product.group==="Products" ? 0.94 : 1;
-
- function addVariant(nextSize:string){
-  const choice=choices.find(({entry})=>entry.size===nextSize);
-  if(!choice)return;
-  addCartLine(readCart(),choice.id,nextSize,1);
-  if(choice.id!==productId){
-   if(!onProductChange){
-    window.location.replace("/product/"+choice.id);
-    return;
-   }
-   const state=window.history.state?.pureProductOverlay?{pureProductOverlay:true,id:choice.id}:null;
+ function preview(choice:SizeChoice,pack=0){
+  setError("");
+  setSelection({id:choice.id,size:choice.size,pack});
+  if(choice.id!==selected.id||choice.size!==selected.size)setViewIndex(0);
+  if(isSolution&&choice.id!==productId){
+   if(!onProductChange){window.location.replace("/product/"+choice.id);return;}
+   const state=window.history.state?.pureProductOverlay?{...window.history.state,id:choice.id}:window.history.state;
    window.history.replaceState(state,"","/product/"+choice.id);
    onProductChange(choice.id);
   }
-  setActiveSize(nextSize);
-  setPanel("closed");
+ }
+
+ function addVariant(nextSize:string){
+  if(!available||nextSize!==option.size)return;
+  try{
+   if(scheduled)addFormatLine(selected.id,nextSize);
+   else{
+    const lines=readCart();
+    const current=lines.find(line=>line.id===selected.id&&line.size===nextSize);
+    const expected=(current?.qty??0)+option.qty;
+    if(expected>100||(!current&&lines.length>=60))throw Error("Bag limit reached. Review your quantities before adding more.");
+    addCartLine(lines,selected.id,nextSize,option.qty);
+    if(readCart().find(line=>line.id===selected.id&&line.size===nextSize)?.qty!==expected)throw Error("Could not save this selection. Check your bag.");
+   }
+   openBag();
+  }catch(reason){setError(reason instanceof Error?reason.message:"Check your bag and try again.");}
  }
 
  function openBag(){
@@ -120,97 +178,85 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
   window.setTimeout(()=>window.dispatchEvent(new Event("pure:open-cart")),0);
  }
 
- return <div role="dialog" aria-modal="true" aria-labelledby={`viewer-title-${productId}`} className="pure-viewer fixed inset-0 z-[45] overflow-y-auto bg-white text-black">
+ return <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={`viewer-title-${productId}`} className={`pure-viewer fixed inset-0 z-[45] overflow-y-auto ${styles.viewer}`}>
   <script type="application/ld+json" dangerouslySetInnerHTML={{__html:productMarkup(product,currency,convertUsdAmount)}}/>
   <p className="sr-only">Full-screen product viewer with image navigation, size selection, information and checkout controls.</p>
-
-  <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between bg-white/95 px-4 backdrop-blur-sm sm:px-5">
-   <button type="button" onClick={()=>onOpenChange(false)} aria-label="Back to catalog" className="grid size-10 place-items-center text-black"><ChevronLeft size={24} strokeWidth={1.8}/></button>
+  <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between">
+   <button type="button" onClick={()=>onOpenChange(false)} aria-label="Back to catalog" className="grid size-11 place-items-center"><ChevronLeft size={24} strokeWidth={1.8}/></button>
    <a className="pure-wordmark" href="/">Pure</a>
-   <button type="button" onClick={openBag} aria-label={`Open checkout, ${bagCount} item${bagCount===1?"":"s"}`} className="inline-flex h-16 min-w-12 items-center justify-end text-base text-black">
+   <button type="button" onClick={openBag} aria-label={`Open checkout, ${bagCount} item${bagCount===1?"":"s"}`} className="inline-flex h-16 min-w-12 items-center justify-end text-base">
     <Bag count={bagCount}/>
    </button>
   </header>
 
   <section className="relative flex min-h-dvh flex-col items-center justify-center px-4 pb-8 pt-16">
-   <button type="button" onClick={()=>setViewIndex(index=>1-index)} aria-label="Previous product image" className="absolute left-3 top-[37%] z-10 grid size-12 place-items-center sm:left-[18%] sm:top-[40%]"><ChevronLeft size={29} strokeWidth={1.7}/></button>
-
-   <div className={`relative w-[min(88vw,680px)] select-none overflow-hidden transition-[height] duration-300 ease-out ${imageHeight}`}
-    style={{touchAction:"pan-y pinch-zoom"}}
-    onPointerDown={event=>{
-     if(!event.isPrimary||event.button!==0){swipe.current=null;return;}
-     event.currentTarget.setPointerCapture(event.pointerId);
-     swipe.current={pointerId:event.pointerId,x:event.clientX,y:event.clientY};
-    }}
-    onLostPointerCapture={()=>{swipe.current=null;}}
-    onPointerUp={event=>{
-     const start=swipe.current;
-     swipe.current=null;
-     if(!start||start.pointerId!==event.pointerId)return;
-     const dx=Math.abs(event.clientX-start.x),dy=Math.abs(event.clientY-start.y);
-     if(dx>=40&&dx>dy*1.5)setViewIndex(index=>1-index);
-    }}>
-    {views.map((side,index)=><Image key={image+side} src={index===0?image:image.replace(/\.webp$/,"-back.webp")}
-     alt={`${imageLabel}, ${side} view`} fill unoptimized loading="eager" draggable={false}
-     sizes="(max-width: 639px) 88vw, 680px" className={`object-contain p-0 ${index===viewIndex?"":"hidden"}`}
-     style={{transform:`scale(${productScale})`}}/>)}
+   <div className={`relative w-full max-w-[900px] shrink-0 h-[40vh] min-h-[200px] max-h-[620px] ${styles.stage}`}>
+    {canRotate&&<button type="button" onClick={rotate} aria-label="Previous product image" className={styles.previous}><ChevronLeft size={24} strokeWidth={1.7}/></button>}
+    <div key={scheduled?selected.size:image} className={styles.photo}
+     onPointerDown={event=>{
+      if(!canRotate||!event.isPrimary||event.button!==0){swipe.current=null;return;}
+      event.currentTarget.setPointerCapture(event.pointerId);
+      swipe.current={pointerId:event.pointerId,x:event.clientX,y:event.clientY};
+     }}
+     onLostPointerCapture={()=>{swipe.current=null;}}
+     onPointerUp={event=>{
+      const start=swipe.current;
+      swipe.current=null;
+      if(!start||start.pointerId!==event.pointerId)return;
+      const dx=Math.abs(event.clientX-start.x),dy=Math.abs(event.clientY-start.y);
+      if(dx>=40&&dx>dy*1.5)rotate();
+     }}>
+     {scheduled?<div key={selected.size} className={styles.scheduled} role="img" aria-label={imageLabel}>
+      <FormatPhoto name={product.name} group={product.group} selected={option.size}/>
+     </div>:views.map((side,index)=><Image key={image+side} src={index===0?image:image.replace(/\.webp$/,"-back.webp")}
+      alt={`${imageLabel}, ${side} view`} aria-hidden={index!==viewIndex} fill unoptimized loading="eager" draggable={false}
+      sizes="(max-width: 639px) 88vw, 680px" className={styles.view}
+      style={{transform:`scale(${product.group==="Products"?0.94:1})`}}/>)}
+    </div>
+    {canRotate&&<button type="button" onClick={rotate} aria-label="Next product image" className={styles.next}><ChevronRight size={24} strokeWidth={1.7}/></button>}
    </div>
 
-   <button type="button" onClick={()=>setViewIndex(index=>1-index)} aria-label="Next product image" className="absolute right-3 top-[37%] z-10 grid size-12 place-items-center sm:right-[18%] sm:top-[40%]"><ChevronRight size={29} strokeWidth={1.7}/></button>
-
-   <div className="flex min-h-[230px] w-full flex-col items-center pt-3 text-center">
-    <div className="-mt-2 mb-1 flex items-center justify-center" role="group" aria-label="Product views">
-     <span className="sr-only" aria-live="polite">{views[viewIndex]} view, {viewIndex+1} of {views.length}</span>
-     {views.map((side,index)=><button key={side} type="button" onClick={()=>setViewIndex(index)} aria-label={`Show ${side} view`} aria-pressed={index===viewIndex} className="grid size-7 place-items-center">
-      <span className={`size-1.5 rounded-full transition-colors ${index===viewIndex?"bg-black":"bg-black/20"}`}/>
-     </button>)}
+   <div className="flex w-full flex-col items-center text-center">
+    <div className="flex h-11 items-center justify-center" role="group" aria-label="Product views">
+     {canRotate&&<>
+      <span className="sr-only" aria-live="polite">{views[viewIndex]} view, {viewIndex+1} of {views.length}</span>
+      {views.map((side,index)=><button key={side} type="button" onClick={()=>setViewIndex(index)} aria-label={`Show ${side} view`} aria-pressed={index===viewIndex} className="grid size-11 place-items-center">
+       <span className={`size-1.5 rounded-full ${index===viewIndex?"bg-black":"bg-black/20"}`}/>
+      </button>)}
+     </>}
     </div>
 
-    <h1 id={`viewer-title-${productId}`} className={panel==="closed"?"pure-viewer-title":"sr-only"}>{product.name}{isSolution?" "+variant.size:""}</h1>
-    {panel==="closed"?<>
-     <p className="mt-2 text-[17px] font-semibold">{formatMoney(variant.priceUSD)}</p>
-     <button type="button" onClick={()=>setPanel("sizes")} aria-label={`Choose ${product.name} option`} className="pure-select-size">Select size</button>
-     <div className="mt-5 max-w-[520px] px-2 text-sm leading-5 text-neutral-700">
-      <p className="font-medium">{sizeSummary}</p>
-      <p className="mt-1">{product.description}</p>
-     </div>
-     <ProductReference product={product}/>
-    </>:<div className="w-[min(94vw,660px)]">
-     <div className="grid grid-cols-[1fr_auto_1fr] items-center text-[16px] font-semibold tracking-[.03em]">
-      <button type="button" onClick={()=>setPanel(panel==="information"?"sizes":"information")} aria-label="Show product information" aria-pressed={panel==="information"} className="justify-self-start px-2 text-[27px] font-normal">?</button>
-      <p>{panel==="information"?"Information":"Select size"}</p>
-      <button type="button" onClick={()=>setPanel("closed")} aria-label="Close product options" className="grid size-10 place-items-center justify-self-end"><X size={22}/></button>
-     </div>
-
-     {panel==="sizes"&&<>
-      <p className="mt-5 text-[17px] font-semibold">{formatMoney(variant.priceUSD)}</p>
-      <div className="pure-sizes mx-auto mt-5 flex max-w-[560px] flex-wrap items-center justify-center gap-3 px-2">
-       {choices.map(({entry,id})=><button key={id+":"+entry.size} type="button" onClick={()=>addVariant(entry.size)}
-        className={`min-w-20 px-3 py-3 text-[16px] font-semibold tracking-[.03em] underline-offset-4 ${entry.size===size?"underline":""} ${entry.sizeLabel?"normal-case":""}`}>
-        {entry.sizeLabel??entry.size}
-        {isSolution&&<span className="ml-2 text-sm font-normal">{formatMoney(entry.priceUSD)}</span>}
-       </button>)}
+    <h1 id={`viewer-title-${productId}`} className="pure-viewer-title">{product.name}{isSolution?" "+selected.label:""}</h1>
+    {!isSolution&&<p className={styles.summary}>{selected.label}{selected.packs.length>1?" · "+(productId==="insulin-syringes"?option.label:option.units+" "+unit+(option.units===1?"":"s")):""}</p>}
+    <div className={styles.amount} aria-live="polite" aria-atomic="true" aria-busy={!ready}>
+     <strong>{total}</strong>
+     {available&&option.units>1&&<span>{money.format(Math.round(cents/option.units)/100)} per {unit}</span>}
+    </div>
+    <div className={styles.options} role="group" aria-label={`Choose ${product.name} option`}>
+     {choices.length>1&&<>
+      <p className={styles.caption}>Select size</p>
+      <div role="group" aria-label="Size" className={styles.choices}>
+       {choices.map(choice=><button key={choice.id+":"+choice.size} type="button" onClick={()=>preview(choice,Math.max(0,choice.packs.findIndex(item=>item.units===option.units)))} aria-pressed={selected===choice}>{choice.label}</button>)}
       </div>
-      {packs.length>0&&<details className="mx-auto mt-4 max-w-lg text-left">
-       <summary className="cursor-pointer py-2 text-center font-medium">Pack quantities</summary>
-       <p className="mb-2 text-center text-sm text-neutral-600">Individual PURE units at regular prices.</p>
-       {packs.map(pack=><PackChoice key={pack.label} pack={pack} added={openBag}/>)}
-      </details>}
-      {pending.length>0&&<details className="mx-auto mt-4 max-w-lg text-left">
-       <summary className="cursor-pointer py-2 text-center font-medium">Additional sizes</summary>
-       {pending.map(({id,label})=>{
-        const price=packDisplay(id,label,currency);
-        return <button disabled={!price} key={id+label} type="button" className="block w-full border-b py-3 text-center" onClick={()=>{try{addFormatLine(id,label);setPendingError("");openBag();}catch(error){setPendingError(error instanceof Error?error.message:"Check your bag and try again.");}}}>{label} · {price??"Unavailable"}</button>;
-       })}
-       {pendingError&&<p role="alert">{pendingError}</p>}
-      </details>}
-      <button type="button" onClick={()=>setPanel("information")} className="mt-7 text-[14px] font-semibold tracking-[.04em] underline-offset-4 hover:underline">Information</button>
      </>}
-
-     {panel==="information"&&<div className="mx-auto mt-8 max-w-[620px] px-5 text-[14px] font-medium leading-7 tracking-[.03em]">
+     {selected.packs.length>1&&<>
+      <p className={styles.caption}>{productId==="insulin-syringes"?"Pack quantity":product.group==="Products"?"Vials per pack":"Bottles per pack"}</p>
+      <div role="group" aria-label="Pack quantities" className={styles.choices}>
+       {selected.packs.map((item,i)=><button type="button" key={item.size+":"+item.qty} aria-pressed={option===item} onClick={()=>preview(selected,i)}>{item.label}</button>)}
+      </div>
+     </>}
+     <button type="button" className="pure-select-size" disabled={!available} onClick={()=>addVariant(option.size)}>Add to bag</button>
+     {error&&<p className="mt-3 text-sm text-red-800" role="alert">{error}</p>}
+     <button type="button" aria-controls="pure-product-information" aria-label={panel==="information"?"Hide product information":"Show product information"}
+      aria-expanded={panel==="information"} onClick={()=>panel==="information"?setPanel("sizes"):setPanel("information")} className={styles.infoLink}>
+      {panel==="information"?"Hide product information":"Product information"}
+     </button>
+     <div id="pure-product-information" hidden={panel!=="information"} className="mx-auto max-w-[620px] px-5 text-sm leading-6">
       <p>{product.description}</p>
-     </div>}
-    </div>}
+      <ProductReference product={product}/>
+     </div>
+    </div>
+    <p className="text-[13px] text-neutral-600">For laboratory research only. Not for human or animal use.</p>
    </div>
   </section>
  </div>;
