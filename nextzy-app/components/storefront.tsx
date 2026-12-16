@@ -1,7 +1,7 @@
 "use client";
 
 import {Grid2X2,LayoutGrid} from "lucide-react";
-import {useCallback,useEffect,useState} from "react";
+import {memo,useCallback,useEffect,useMemo,useState} from "react";
 import StoreHero from "./store-hero";
 import {StoreHeader,StoreFooter} from "./store-shell";
 import ProductDrawer,{startingOffer} from "@/components/product-drawer";
@@ -14,9 +14,35 @@ import {useLocaleMoney} from "@/lib/use-locale";
 type Props={initialProductId?:string|null};
 type Density="six"|"four";
 
-export default function Storefront({initialProductId=null}:Props){
+// Keep the full server-rendered catalog available to links and search engines.
+// Keep price updates local to the cards, without rerendering the whole page.
+const FormatCards=memo(FormatVariants);
+const ProductCards=memo(function ProductCards({item,openProduct}:{
+ item:"Products"|"Supplies";openProduct:(id:string)=>void;
+}){
  const {currency,convertUsdAmount,ready}=useLocaleMoney();
- const money=new Intl.NumberFormat("en-CA",{style:"currency",currency,currencyDisplay:"narrowSymbol"});
+ const money=useMemo(()=>new Intl.NumberFormat("en-CA",{style:"currency",currency,currencyDisplay:"narrowSymbol"}),[currency]);
+ return <>{products.filter(product=>product.group===item&&product.id!=="bac-10").map(product=>{
+  const offer=startingOffer(product,currency,convertUsdAmount);
+  const solution=product.id==="bac-3";
+  const price=ready?money.format(offer.cents/100):"—";
+  const card=<a aria-haspopup="dialog" key={product.id} href={`/product/${product.id}`} onClick={event=>{
+   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   event.preventDefault();
+   openProduct(product.id);
+  }} aria-label={ready?`Open ${product.name}, starting at ${price}`:undefined}>
+   {offer.scheduled?<FormatPhoto group={product.group} name={product.name} selected={offer.size}/>:
+    <span className="pure-catalog-photo"><img src={productImage(product,offer.size)} alt="" loading="lazy" decoding="async"/></span>}
+   <strong>{product.name}</strong>
+   <span className="pure-card-price" aria-busy={!ready}>{ready&&(offer.from||solution)?"From ":""}{price}</span>
+  </a>;
+  return solution?<div key={product.id} className="pure-solution">{card}
+   <a className="sr-only focus:not-sr-only" href="/product/bac-10">View 10 mL solution</a>
+  </div>:card;
+ })}</>;
+});
+
+export default function Storefront({initialProductId=null}:Props){
  const initialProduct=initialProductId?getProduct(initialProductId):undefined;
  const [selectedId,setSelectedId]=useState<string|null>(initialProductId);
  // A direct product visit only needs the full grid once the viewer closes.
@@ -116,25 +142,8 @@ export default function Storefront({initialProductId=null}:Props){
      </button>
     </div>
     {formatNames.map(item=><div key={item} className="pure-catalog-grid" hidden={group!==item} data-density={density}>
-     {products.filter(product=>product.group===item&&product.id!=="bac-10").map(product=>{
-      const offer=startingOffer(product,currency,convertUsdAmount);
-      const solution=product.id==="bac-3";
-      const price=ready?money.format(offer.cents/100):"—";
-      const card=<a aria-haspopup="dialog" key={product.id} href={`/product/${product.id}`} onClick={event=>{
-       if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-       event.preventDefault();
-       openProduct(product.id);
-      }} aria-label={ready?`Open ${product.name}, starting at ${price}`:undefined}>
-       {offer.scheduled?<FormatPhoto group={product.group} name={product.name} selected={offer.size}/>:
-        <span className="pure-catalog-photo"><img src={productImage(product,offer.size)} alt="" loading="lazy" decoding="async"/></span>}
-       <strong>{product.name}</strong>
-       <span className="pure-card-price" aria-busy={!ready}>{ready&&(offer.from||solution)?"From ":""}{price}</span>
-      </a>;
-      return solution?<div key={product.id} className="pure-solution">{card}
-       <a className="sr-only focus:not-sr-only" href="/product/bac-10">View 10 mL solution</a>
-      </div>:card;
-     })}
-     <FormatVariants group={item} key={item}/>
+     {(item==="Products"||item==="Supplies")&&<ProductCards item={item} openProduct={openProduct}/>}
+     <FormatCards group={item}/>
     </div>)}
    </section>
     {!selectedProduct&&<section className="pure-catalog-help" aria-label="Catalog questions">
