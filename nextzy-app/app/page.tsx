@@ -1,4 +1,6 @@
 import type {Metadata} from "next";
+import {ResearchNotice} from "./age-gate";
+import {Grid2X2,LayoutGrid} from "lucide-react";
 import Storefront from "@/components/storefront";
 
 const title = "Research Peptides, Purity Reports & Lab Supplies | PURE";
@@ -17,6 +19,9 @@ export default function Page(){
   {/* Discover the first slide before CSS arrives, without downloading both sizes. */}
   <link rel="preload" as="image" href="/assets/pure-vial-mobile.webp" media="(max-width: 760px)" fetchPriority="high"/>
   <link rel="preload" as="image" href="/assets/pure-vial.webp" media="(min-width: 761px)" fetchPriority="high"/>
+  <template id="pure-us-notice"><ResearchNotice/></template>
+  <template id="pure-grid-six"><Grid2X2/></template>
+  <template id="pure-grid-four"><LayoutGrid/></template>
   <Storefront/>
  </>;
 }
