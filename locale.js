@@ -262,6 +262,9 @@
   const write = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
   const escape = value => String(value ?? "").replace(/[&<>"']/g, character => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[character]));
   const currencyPattern = /^[A-Z]{3}$/;
+  // React renders prices from AltaLocale subscriptions. The HTML price
+  // controls and DOM observer belong to the standalone document templates.
+  const reactLocale = document.documentElement.dataset.pureLocale === "react";
   const defaultCurrency = "USD";
   const offerCurrency = document.documentElement.dataset.offerCurrency;
   const marketCurrency = ["USD","CAD"].includes(offerCurrency) ? offerCurrency : null;
@@ -398,8 +401,9 @@
   }
   function refreshPrices(root=document){
     if(!document?.documentElement)return;
-    refreshCatalogLinks(root);
     document.documentElement.dataset.displayCurrency=effectiveCurrency();
+    if(reactLocale)return;
+    refreshCatalogLinks(root);
     const countryOnly='[data-us-only],[data-non-us-only]';
     const updateVisibility=node=>{node.hidden=node.hasAttribute('data-us-only')?detectedCountry!=="US":detectedCountry==="US";};
     if(root?.nodeType===1&&root.matches(countryOnly))updateVisibility(root);
@@ -408,6 +412,7 @@
     root?.querySelectorAll?.(priceSelector).forEach(updatePrice);
   }
   function updateControls(){
+    if(reactLocale)return;
     document.querySelectorAll('[data-currency-select],#currency-select').forEach(select=>{
       const host=select.closest('.ap-mobile-menu-currency,.pure-currency-control');
       if(host)host.hidden=false;
@@ -526,7 +531,7 @@
     get currency(){return currency;},get effectiveCurrency(){return effectiveCurrency();},get language(){return language;},get preference(){return preference;},get country(){return detectedCountry;},get supportedCurrencies(){return currencies.slice();}};
   const languageSelect=document.querySelector("#language-select");if(languageSelect)languageSelect.addEventListener("change",event=>setLanguage(event.target.value));
   apply();
-  if(typeof MutationObserver==="function"&&document.body){
+  if(!reactLocale&&typeof MutationObserver==="function"&&document.body){
     new MutationObserver(records=>{
       let controls=false;
       for(const record of records){

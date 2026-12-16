@@ -9,7 +9,7 @@ export {formatNames,labelFor,type Format} from "@/lib/format-options";
 import {getProduct} from "@/lib/products";
 import {catalogPacks} from "@/lib/catalog-packs";
 import {useLocaleMoney} from "@/lib/use-locale";
-import {packAmount,packDisplay} from "@/lib/supply-prices";
+import {formatPackCents,packAmount,packDisplay} from "@/lib/supply-prices";
 import FormatPhoto from "./format-photo";
 import PackChoice from "./pack-choice";
 import Bag from "./bag";
@@ -66,12 +66,10 @@ function FormatViewer({card,selected,choose,close,ready,currency}:{
  const [error,setError]=useState("");
  const [count,setCount]=useState(0);
  const pack=catalogPacks.find(p=>p.name===card.name&&p.label===selected);
- const price=packDisplay(card.id,selected,currency);
- const cents=packAmount(card.id,selected,currency);
+ const cents=ready?packAmount(card.id,selected,currency):null;
+ const price=cents===null?null:formatPackCents(cents,currency);
  const quantity=parseInt(selected.split(" / ")[1]??(card.group==="Supplies"?selected:"1"),10);
- const each=cents&&quantity>1?new Intl.NumberFormat(currency==="CAD"?"en-CA":"en-US",{
-  style:"currency",currency:currency==="CAD"?"CAD":"USD",currencyDisplay:"narrowSymbol"
- }).format(cents/quantity/100):null;
+ const each=cents&&quantity>1?formatPackCents(cents/quantity,currency):null;
 
  useEffect(()=>{
   if(!ready)return;
@@ -144,7 +142,7 @@ export default function FormatVariants({group}:{group:Format}){
  const cards=useMemo(()=>cardsFor(group),[group]);
  const tiles=useMemo(()=>cards.map(card=>{
   const selected=startingOption(card,currency);
-  const price=packDisplay(card.id,selected,currency);
+  const price=ready?packDisplay(card.id,selected,currency):null;
   const text=ready?price?(card.choices.length>1?"From ":"")+price:"Unavailable":"—";
   return {card,selected,text};
  }),[cards,currency,ready]);
