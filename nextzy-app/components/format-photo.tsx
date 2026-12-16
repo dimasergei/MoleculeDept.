@@ -31,7 +31,7 @@ const packshot={
 export default function FormatPhoto({group,name,selected}:Props){
  const [size,pack]=selected.split(" / ");
  const strength=units(size);
- if(group==="Products"){
+ if(group==="Products"&&!/^\d+ Bottles?$/.test(pack??"")){
   const names=name.split(" + ");
   const sizes=strength.split(" + ");
   const stack=pack==="1 Stack"&&names.length===3&&sizes.length===3;
@@ -39,7 +39,7 @@ export default function FormatPhoto({group,name,selected}:Props){
    {stack?names.map((part,i)=><Vial key={part} name={part} strength={sizes[i]}/>):<Vial name={name} strength={strength}/>}
   </span>;
  }
- const shape=packshot[group];
+ const shape=group==="Products"?"bottle":packshot[group];
  return <span className={`pure-catalog-photo ${styles.photo} ${styles[shape]}`} aria-hidden="true">
   <span className={styles.render} style={{backgroundImage:`url("/packshots/${shape}.webp")`}}/>
   <span className={styles.packaging}>

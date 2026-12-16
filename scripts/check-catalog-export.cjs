@@ -122,6 +122,8 @@ function check(out, products) {
     try {
       const doc = dom.window.document;
       assert.equal(doc.querySelector('#catalog'), null, 'Hidden catalog duplicated on ' + route);
+      assert.equal(doc.querySelector('.pure-dock,.pure-links'),null,'Hidden catalog navigation duplicated on '+route);
+      assert(doc.querySelector('.pure-viewer button[aria-label^="Open checkout"]'),'Missing viewer bag on '+route);
       assert.equal(doc.querySelectorAll('h1').length, 1, route);
       const heading = doc.querySelector('h1').textContent.trim();
       assert(heading && !headings.has(heading) && doc.title && !titles.has(doc.title), 'Duplicate heading or title for ' + route);
