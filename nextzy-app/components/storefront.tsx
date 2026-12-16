@@ -20,7 +20,36 @@ export default function Storefront({initialProductId=null}:Props){
  const [featuredSize,setFeaturedSize]=useState<string>();
  const [group,setGroup]=useState<Format>(initialProduct?.group??"Products");
  const [density,setDensity]=useState<Density>("six");
+ const [focusId,setFocusId]=useState("");
  const selectedProduct=selectedId?getProduct(selectedId)??null:null;
+
+ useEffect(()=>{
+  const revealOption=()=>{
+   if(!location.hash.startsWith("#option-format-"))return;
+   let id:string;
+   try{id=decodeURIComponent(location.hash.slice(1));}catch{return;}
+   const item=formatNames.find(name=>id.startsWith("option-format-"+name.toLowerCase().replaceAll(" ","-")+"-"));
+   if(!item||!document.getElementById(id))return;
+   setGroup(item);
+   setFocusId(id);
+  };
+  revealOption();
+  window.addEventListener("hashchange",revealOption);
+  return()=>window.removeEventListener("hashchange",revealOption);
+ },[]);
+
+ useEffect(()=>{
+  if(!focusId)return;
+  const select=document.getElementById(focusId);
+  const sizes=new URLSearchParams(location.search).getAll("size");
+  if(select instanceof HTMLSelectElement&&sizes.length===1&&Array.from(select.options).some(option=>option.value===sizes[0])){
+   select.value=sizes[0];
+   select.dispatchEvent(new Event("change",{bubbles:true}));
+  }
+  select?.closest("article")?.scrollIntoView({block:"center"});
+  select?.focus({preventScroll:true});
+  setFocusId("");
+ },[focusId,group]);
 
  const openProduct=useCallback((id:string,size?:string)=>{
   const product=getProduct(id);
@@ -72,7 +101,7 @@ export default function Storefront({initialProductId=null}:Props){
      <nav aria-label="Catalog groups">
       {formatNames.map(item=><button key={item} type="button" onClick={()=>setGroup(item)} aria-pressed={group===item}>{labelFor(item)}</button>)}
      </nav>
-     <button type="button" onClick={()=>setDensity(value=>value==="six"?"three":"six")} aria-label={density==="six"?"Switch to three-column view":"Switch to six-column view"} aria-pressed={density==="three"}>
+     <button type="button" onClick={()=>setDensity(value=>value==="six"?"three":"six")} aria-label="Larger product cards" aria-pressed={density==="three"}>
       {density==="six"?<Grid2X2/>:<LayoutGrid/>}
      </button>
     </div>

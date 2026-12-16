@@ -7,6 +7,7 @@ import Bag from "./bag";
 import ProductReference from "./product-reference";
 import {catalogPacks} from "@/lib/catalog-packs";
 import {formats,formatId,type Row} from "@/lib/format-options";
+import {packDisplay} from "@/lib/supply-prices";
 import PackChoice from "./pack-choice";
 import {addCartLine,addFormatLine,cartCount,readCart} from "@/lib/cart";
 import {products,type Product} from "@/lib/products";
@@ -194,8 +195,10 @@ export default function ProductDrawer({product,initialSize,open,onOpenChange,onP
       </details>}
       {pending.length>0&&<details className="mx-auto mt-4 max-w-lg text-left">
        <summary className="cursor-pointer py-2 text-center font-medium">Additional sizes</summary>
-       <p className="mb-2 text-center text-sm text-neutral-600">Pricing pending; no payment is available for these options.</p>
-       {pending.map(({id,label})=><button key={id+label} type="button" className="block w-full border-b py-3 text-center" onClick={()=>{try{addFormatLine(id,label);setPendingError("");openBag();}catch(error){setPendingError(error instanceof Error?error.message:"Check your bag and try again.");}}}>{label} · Price pending</button>)}
+       {pending.map(({id,label})=>{
+        const price=packDisplay(id,label,currency);
+        return <button disabled={!price} key={id+label} type="button" className="block w-full border-b py-3 text-center" onClick={()=>{try{addFormatLine(id,label);setPendingError("");openBag();}catch(error){setPendingError(error instanceof Error?error.message:"Check your bag and try again.");}}}>{label} · {price??"Unavailable"}</button>;
+       })}
        {pendingError&&<p role="alert">{pendingError}</p>}
       </details>}
       <button type="button" onClick={()=>setPanel("information")} className="mt-7 text-[14px] font-semibold tracking-[.04em] underline-offset-4 hover:underline">Information</button>

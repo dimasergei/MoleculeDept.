@@ -155,5 +155,6 @@ console.log(`Pure storefront integration verified: ${ids.length} product pages, 
 
 require('./plain-pages.cjs').build()
  .then(()=>require('./publish-search.cjs').publish(destination,products))
+ .then(()=>require('./new-format-pages.cjs').publish(destination,products))
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
  .catch(error => { console.error(error); process.exitCode = 1; });

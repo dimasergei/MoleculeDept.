@@ -179,7 +179,7 @@ async function build() {
   fs.writeFileSync(path.join(out,navigation),code);
   function render(html,name) {
     const result=html.includes('/assets/plain-store.css')
-      ? html.replace(/<link rel="stylesheet" href="\/assets\/plain-store\.css[^"]*">(?:<link rel="stylesheet" href="\/assets\/pure-light\.css">)?<script defer(?:="")? src="\/assets\/plain-store\.js[^"]*"><\/script>/,assets)
+      ? html.replace(/<link rel="stylesheet" href="\/assets\/plain-store\.css[^"]*">(?:<link rel="stylesheet" href="\/assets\/pure-light\.css">)?\s*<script defer(?:="")? src="\/assets\/plain-store\.js[^"]*"><\/script>/,assets)
       : adapt(html,name,assets,navigation);
     if (!result.includes(assets) || !result.includes('data-plain-bag') || !result.includes('data-plain-back')) {
       throw Error('Incomplete storefront styling on '+name);

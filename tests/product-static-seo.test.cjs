@@ -3,6 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),vm=require('node:vm');
 const {JSDOM}=require('jsdom');
 const {productIntro,productTitle,compoundNotes,productReportSummary}=require('../lib/product-static-content.cjs');
+const confirmedAvailability=require('../config/catalog-availability-20261209.json');
 const supplierReports=require('../data/supplier-coas.json').reports;
 const {buildHeadSEO}=require('../seo-build.cjs');
 const {site}=require('../config/site.ts');
@@ -30,10 +31,16 @@ test('every static product starts with USD prices, preserved unit inputs and a d
     assert.equal(doc.querySelector('caption').textContent,'Catalog prices per unit');
     assert.ok(doc.querySelector('[data-product-reference]'),product.id+' reference content has a stable hydration boundary');
     const availability=doc.querySelector('[data-product-reference] [data-product-availability]');
-    assert.ok(availability,product.id+' shows the confirmed availability inside the preserved content');
-    assert.equal(availability.dataset.availabilityConfirmed,'2026-12-09');
-    assert.match(availability.textContent,/^Available to order:/);
-    assert.deepEqual([...availability.querySelectorAll('[data-available-size]')].map(node=>node.dataset.availableSize),product.variants.map(variant=>variant.size));
+    const confirmedSizes=confirmedAvailability.variants.filter(row=>row.product_id===product.id).map(row=>row.size);
+    if(confirmedSizes.length){
+      assert.ok(availability,product.id+' shows the confirmed availability inside the preserved content');
+      assert.equal(availability.dataset.availabilityConfirmed,confirmedAvailability.confirmed_on);
+      assert.match(availability.textContent,/^Available to order:/);
+      assert.deepEqual([...availability.querySelectorAll('[data-available-size]')].map(node=>node.dataset.availableSize),confirmedSizes);
+    }else{
+      assert.equal(doc.querySelector('[data-product-availability], [data-available-size]'),null,product.id+' has no confirmed availability');
+      assert.doesNotMatch(doc.body.textContent,/available to order:/i);
+    }
     assert.equal(doc.querySelectorAll('h1').length,1);assert.ok(doc.querySelector('a[href="/shop"]'));assert.ok(doc.querySelector('a[href^="/coas?product="]'));
     assert.doesNotMatch(doc.body.textContent,/in stock|ready to ship|treats|cures/i);dom.window.close();
   }
