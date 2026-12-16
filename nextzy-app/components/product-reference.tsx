@@ -27,7 +27,8 @@ function AccessoryDetails({product}:{product:Product}){
   <h2>{detail.heading}</h2>
   <p>{detail.comparison}</p>
   <p>{detail.receiving}</p>
-  <h3>Questions about this item</h3>
+  <h3>{detail.question?"Example question for customer care":"Questions about this item"}</h3>
+  {detail.question&&<blockquote className="mb-3">“{detail.question}”</blockquote>}
   <p>When asking <a href="/customer-care">customer care</a> about {product.name}, include the catalog code {product.code} and the option shown in your bag. For a delivery question, give the order number and describe any difference between your confirmation and the package you received.</p>
   <p>If a measurement or specification matters for your order, ask for that exact detail before checkout. Product photos show the item from different angles and may appear at different scales on your screen.</p>
   <Related ids={[detail.related]}/>

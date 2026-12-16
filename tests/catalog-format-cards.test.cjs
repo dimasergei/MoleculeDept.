@@ -51,7 +51,12 @@ test('all six formats render in the same grid with exact added options and no li
     const expectedNames=pack==='1 Stack'?row.name.split(' + '):[row.name];
     const expectedSizes=pack==='1 Stack'?strength.split(' + '):[strength];
     const labels=[...sample.querySelectorAll('.pure-label')];
-    assert.equal(labels.length,group==='Products'?expectedNames.length:0);
+    const bottle=group==='Products'&&['B12 (Cobalamin)','L-Carnitine'].includes(row.name);
+    if(bottle){
+     assert.match(pack,/^\d+ Bottles?$/,row.name);
+     assert.match(sample.querySelector('[style*="background-image"]').style.backgroundImage,/\/packshots\/bottle\.webp/,row.name);
+    }
+    assert.equal(labels.length,group==='Products'&&!bottle?expectedNames.length:0,row.name);
     const names=labels.length?labels.map(label=>label.querySelector('.pure-label-name').textContent):[sample.querySelector('strong + span').textContent];
     const sizes=labels.length?labels.map(label=>label.querySelector('.pure-label-strength').textContent):[sample.querySelector('small').textContent];
     assert.deepEqual(names,expectedNames,row.name);
