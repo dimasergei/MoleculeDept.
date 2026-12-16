@@ -51,7 +51,7 @@ const guideEnhancements = Object.freeze({
 <h3>What if the parcel misses Friday’s cutoff?</h3>
 <p>Suppose the service estimate is two business days and there are no holidays. If the sender drops off the parcel before Friday’s local cutoff, Monday is day one and Tuesday is day two.</p>
 <p>After Friday’s cutoff, Canada Post counts Monday as the mailing day. Tuesday is day one and Wednesday is day two. The service is the same in both cases. The mailing day changes the estimate.</p>
-<p>If tracking shows only that the sender created a label, ask when the carrier received the parcel. For a PURE order, include your order number and tracking link when you <a href="/customer-care">contact customer care</a>.</p>`
+<p>If tracking shows only that the sender created a label, ask when the carrier received the parcel. For a PURE order, include your order number and tracking link when you <a href="/contact">contact customer care</a>.</p>`
   },
   'storage-records-for-research-peptides': {
     reviewed: '2026-12-10',
