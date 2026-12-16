@@ -84,9 +84,20 @@ function cleanLinks(doc,aliases,routeSet) {
   }
   for(const link of doc.querySelectorAll('a[target="_blank"]'))link.rel=[...new Set((link.rel+' noopener noreferrer').trim().split(/\s+/))].join(' ');
 }
-function productArtwork() {
+async function productArtwork() {
   const records=new Map();
   for(const {file} of json(path.join(root,'assets/products-pure/manifest.json'))){
+    // Supply renders are already raster images, without a separate Merchant PNG.
+    if(file.endsWith('.webp')){
+      const image='/'+file;
+      const destination=path.join(out,file);
+      fs.mkdirSync(path.dirname(destination),{recursive:true});
+      fs.copyFileSync(path.join(root,file),destination);
+      const {format,width,height}=await require('sharp')(destination).metadata();
+      if(format!=='webp'||!width||!height)throw Error('Invalid product render for '+file);
+      records.set(image,{image,width,height});
+      continue;
+    }
     const image='/assets/merchant-center/2026-12-09/'+path.basename(file,'.svg')+'.png';
     const bytes=fs.readFileSync(path.join(out,image));
     if(bytes.toString('ascii',1,4)!=='PNG'||bytes.toString('ascii',12,16)!=='IHDR')throw Error('Missing product preview dimensions for '+file);
@@ -160,7 +171,7 @@ async function build() {
   const canonicalOverrides={...legacyCanonicals,...(editorial.canonicalOverrides||{})};
   const context=createCommerceContext({root,nativeDocuments,manifest});
   const dimensions=json(path.join(bundle,'image-dimensions.json'));
-  const artwork=productArtwork();
+  const artwork=await productArtwork();
   const visual=JSON.parse(read(path.join(bundle,'site/assets/store.js')).match(/^const VISUAL = (.*);$/m)[1]);
   const routes=new Map(manifest.map(row=>[row.clean,row]));
   for(const route of nativeIndexed)if(!routes.has(route))routes.set(route,{clean:route,indexable:true,kind:'WebPage',lang:languageForRoute(route)});
@@ -359,7 +370,7 @@ async function build() {
           setMeta(document,prefix+':image',new URL(preview.image,origin).href);
           setMeta(document,prefix+':image:alt',photo.alt);
         }
-        setMeta(document,'og:image:type','image/png');
+        setMeta(document,'og:image:type',preview.image.endsWith('.webp')?'image/webp':'image/png');
         setMeta(document,'og:image:width',String(preview.width));
         setMeta(document,'og:image:height',String(preview.height));
         setMeta(document,'twitter:card','summary');

@@ -11,7 +11,7 @@ const config=require('../config/checkout.json');
 const fxModule=require('../lib/storefront-fx');
 const delivery=require('../lib/delivery-options');
 const schedule=require('../nextzy-app/lib/supply-pack-schedule.json');
-const sql=fs.readFileSync(require.resolve('../supabase/migrations/20261215235500_supply_pack_pricing.sql'),'utf8');
+const sql=fs.readFileSync(require.resolve('../supabase/migrations/20261216004101_supply_pack_pricing.sql'),'utf8');
 
 test('price compiler checks source, exact SKU and currency before updating either output',()=>{
  const {mergePrices,migration}=require('../scripts/compile-format-prices.cjs');

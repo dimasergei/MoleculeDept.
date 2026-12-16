@@ -7,7 +7,7 @@ const path=require('node:path');
 const {FX_PPM}=require('../lib/storefront-fx');
 const {catalogPacks}=require('../nextzy-app/lib/catalog-packs.ts');
 const schedulePath=path.resolve(__dirname,'../nextzy-app/lib/supply-pack-schedule.json');
-const sqlPath=path.resolve(__dirname,'../supabase/migrations/20261215235500_supply_pack_pricing.sql');
+const sqlPath=path.resolve(__dirname,'../supabase/migrations/20261216004101_supply_pack_pricing.sql');
 const formats=['vials','nasal-sprays','capsules','pens','creams','supplies'];
 const key=(id,size)=>JSON.stringify([id,size]);
 const formatName=f=>f==='sprays'?'nasal-sprays':f;
