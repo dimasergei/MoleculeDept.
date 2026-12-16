@@ -34,7 +34,13 @@ assert.ok(config.rewrites.some(r=>r.source==='/memberships'));assert.ok(!config.
 assert.equal(config.redirects.find(r=>r.source==='/research-builder')?.destination,'/subscribe-and-save');
 assert.equal(config.redirects.find(r=>r.source==='/research-checkout')?.destination,'/memberships');
 assert.ok(config.rewrites.some(r=>r.source==='/subscribe-and-save'));
-assert.ok(config.redirects.some(r=>r.source==='/offers'&&r.destination==='/shop'));
+// Retired offers must reach the current catalogue in one permanent hop.
+for (const source of ['/offers','/offers.html','/catalog','/shop']) {
+ const rule=config.redirects.find(r=>r.source===source);
+ assert.equal(rule?.destination,'/',source+' must resolve to the canonical catalogue');
+ assert.ok(rule.permanent===true || rule.statusCode===301,'Permanent redirect required for '+source);
+ assert.ok(!config.rewrites.some(r=>r.source===source),'Duplicate catalogue rewrite on '+source);
+}
 const forbiddenCopy=/\bBOGO\b|buy\s+more.{0,15}get\s+more|shop\s+the\s+(?:BOGO\s+)?sale|Alta Gold|Alta Platinum|PURE GOLD|PURE PLATINUM/i;
 let pages=0;
 for(const file of fs.readdirSync(out,{recursive:true}).filter(f=>f.endsWith('.html'))){
