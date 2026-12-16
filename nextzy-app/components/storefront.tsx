@@ -104,7 +104,7 @@ export default function Storefront({initialProductId=null}:Props){
  },[]);
 
  return <div className="pure-page">
-  <StoreHeader/>
+  <StoreHeader viewerOnly={!catalogMounted}/>
   {catalogMounted&&<main>
    <StoreHero open={openProduct} productOpen={Boolean(selectedProduct)}/>
    <section id="catalog" aria-label={labelFor(group)+" catalog"}>
@@ -145,7 +145,7 @@ export default function Storefront({initialProductId=null}:Props){
     </details>}
    </section>
   </main>}
-  <StoreFooter/>
+  {catalogMounted&&<StoreFooter/>}
   <ProductDrawer onProductChange={id=>{setSelectedId(id);setFeaturedSize(undefined);}} product={selectedProduct} initialSize={featuredSize} open={Boolean(selectedProduct)} onOpenChange={nextOpen=>{if(!nextOpen)closeProduct();}}/>
  </div>;
 }

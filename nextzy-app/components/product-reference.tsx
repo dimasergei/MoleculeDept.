@@ -1,26 +1,82 @@
-import type {Product} from "@/lib/products";
+import {getProduct,type Product} from "@/lib/products";
+import {supplyDetails} from "@/lib/supply-details";
 
-// Keep the reviewed material descriptions and references on the canonical
-// product page. These sources describe a material, never a fulfilled lot.
+// These descriptions concern a named material. An order, lot and
+// laboratory sample have separate identifiers.
 const {compoundNotes,productSources}:{
- compoundNotes:Record<string,{identity:string;research:string;sourcing:string;sources:string[]}>;
+ compoundNotes:Record<string,{identity:string;research:string;sourcing:string;sources:string[];related:string[]}>;
  productSources:Record<string,{url:string;title:string}>;
 }=require("../../lib/product-research-notes.cjs");
 
+const sizeText=(size:string)=>size.replace(/(\d)(mg|mL|mm|mcg|IU)\b/gi,"$1 $2");
+const listSizes=(item:Product)=>item.variants.map(v=>sizeText(v.sizeLabel??v.size)).join(", ");
+
+function Related({ids}:{ids:string[]}){
+ const rows=ids.map(getProduct).filter((p):p is Product=>!!p);
+ if(!rows.length)return null;
+ return <>
+  <h3>Compare catalog entries</h3>
+  <ul>{rows.map(p=><li key={p.id}><a href={"/product/"+p.id}>{p.name}</a>{" · "}{listSizes(p)}</li>)}</ul>
+ </>;
+}
+
+function AccessoryDetails({product}:{product:Product}){
+ const detail=supplyDetails[product.id];
+ if(!detail)return null;
+ return <section className="pure-record">
+  <h2>{detail.heading}</h2>
+  <p>{detail.comparison}</p>
+  <p>{detail.receiving}</p>
+  <h3>{detail.question?"Example question for customer care":"Questions about this item"}</h3>
+  {detail.question&&<blockquote className="mb-3">“{detail.question}”</blockquote>}
+  <p>When asking <a href="/customer-care">customer care</a> about {product.name}, include the catalog code {product.code} and the option shown in your bag. For a delivery question, give the order number and describe any difference between your confirmation and the package you received.</p>
+  <p>If a measurement or specification matters for your order, ask for that exact detail before checkout. Product photos show the item from different angles and may appear at different scales on your screen.</p>
+  <Related ids={[detail.related]}/>
+ </section>;
+}
+
+function RecordGuide({product}:{product:Product}){
+ const solution=product.group==="Supplies";
+ const unit=solution?"container":"vial";
+ const blend=product.category==="Research blends";
+ const multiple=product.variants.length>1;
+ const size=sizeText(product.variants[0].size);
+ const reports=product.reports;
+ return <>
+  <h3>Matching {product.name} to an order</h3>
+  <p>The PURE catalog code for {product.name} is {product.code}. {solution
+    ? <>This entry covers the {size} volume. Each volume has its own product code. Keep the container size and the number of containers in separate fields when comparing a packing slip with your order.</>
+    : blend
+    ? <>The listed {multiple?"sizes are":"size is"} {listSizes(product)}. {size.includes("/")
+      ?"A slash separates the amounts of the two components in a single vial. Copy both amounts in their printed order when requesting a report."
+      :"The label gives a combined mass for the blend. Check the component list and individual amounts in the supplier record before comparing two blends with similar names."}</>
+    : multiple
+    ? <>The individual vial sizes on the <a href={"/ca/product/"+product.id}>Canadian listing</a> are {listSizes(product)}. When several vials appear on one order line, compare the mass printed on each vial with the size in the report. Keep the pack count separate.</>
+    : <>The <a href={"/ca/product/"+product.id}>Canadian listing</a> identifies the individual vial as {size}. When several items arrive together, record the size from each label. If two vials carry different lot numbers, give each lot a separate entry even when the name and size match.</>}</p>
+  {reports.length>0?<><h3>Supplier sample references</h3>
+   <ul>{reports.map(r=><li key={r.reportId}>{sizeText(r.size)} · {r.lab} · {r.reportId} · {r.reportDate}</li>)}</ul>
+   <p>Look up the identifier in the <a href={"/coas?product="+encodeURIComponent(product.id)}>supplier report library</a> and compare the report date and sample description with the original. These references describe submitted samples. None of these records establishes which lot was supplied with an order.</p>
+  </>:<p>Start with the <a href={"/coas?product="+encodeURIComponent(product.id)}>supplier report library</a>. Look for the precise name on the {unit}, then check the size and lot identifier. If the report lists only a laboratory sample number, ask for the record connecting that sample to the lot you received.</p>}
+  <h3>Which number should I keep?</h3>
+  <p>The order number identifies the purchase. The lot number groups items from a production batch. A laboratory report number identifies a document that may cover just one submitted sample. Keep a copy of the original report with a photo of the label so the link between them can be checked later.</p>
+  <p>If any of these fields disagree, <a href="/research-documentation/investigating-mismatched-peptide-records">review the mismatch</a> before assigning a result to {product.name}. Send <a href="/customer-care">customer care</a> the exact identifiers and the field that differs.</p>
+ </>;
+}
+
 export default function ProductReference({product}:{product:Product}){
  const notes=compoundNotes[product.id];
- if(!notes)return null;
- return <details className="mt-4 max-w-xl px-3 text-left text-sm leading-6 text-neutral-700">
-  <summary className="cursor-pointer text-center font-semibold text-black">Research notes and documentation</summary>
-  <h2 className="mt-4 font-semibold">What is {product.name}?</h2>
+ if(!notes)return <AccessoryDetails product={product}/>;
+ return <section className="pure-record">
+  <h2>What is {product.name}?</h2>
   <p>{notes.identity}</p>
-  <p className="mt-2">{notes.research}</p>
-  <h2 className="mt-4 font-semibold">What does the batch record show?</h2>
+  <p>{notes.research}</p>
+  <h3>What does the batch record show?</h3>
   <p>{notes.sourcing}</p>
-  <p className="mt-2"><a className="underline underline-offset-4" href={"/coas?product="+encodeURIComponent(product.id)}>View supplier reports</a></p>
+  <RecordGuide product={product}/>
   {notes.sources.length>0&&<>
-   <h2 className="mt-4 font-semibold">References</h2>
-   <ul>{notes.sources.map(key=><li key={key} className="mb-2"><a className="underline underline-offset-4" href={productSources[key].url}>{productSources[key].title}</a></li>)}</ul>
+   <h3>References</h3>
+   <ul>{notes.sources.map(key=><li key={key}><a href={productSources[key].url}>{productSources[key].title}</a></li>)}</ul>
   </>}
- </details>;
+  <Related ids={notes.related}/>
+ </section>;
 }

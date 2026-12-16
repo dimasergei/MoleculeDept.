@@ -4,6 +4,7 @@
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(390px,1fr);
   gap:clamp(28px,6vw,84px);
+  row-gap:clamp(28px,4vw,52px);
   align-items:start;
   width:100%;
   box-sizing:border-box;
@@ -118,6 +119,26 @@
 .pack-page .pack-actions a { display:inline-flex; align-items:center; justify-content:center; min-height:44px; font-size:15px }
 .pack-actions a.ap-button { background:var(--pure-ink); color:white; border-radius:99px; padding:10px 20px; text-decoration:none }
 .pack-actions a:not(.ap-button) { color:var(--accent) }
+.pack-page .pack-guide,.pack-page .pack-related {
+  padding-top:24px;
+  border-top:1px solid var(--pure-line,#e7e9f2);
+  font-size:15px;
+  line-height:1.6;
+  overflow-wrap:anywhere;
+}
+.pack-page .pack-guide p { margin:12px 0; max-width:65ch }
+.pack-page :is(.pack-guide,.pack-related) a {
+  color:var(--accent);
+  text-underline-offset:.2em;
+  text-decoration:underline;
+}
+.pack-page .pack-related {
+  grid-column:1/-1;
+  display:flex;
+  gap:12px 28px;
+  flex-wrap:wrap;
+}
+.pack-page .pack-related h2 { flex-basis:100% }
 @media (scripting:enabled) {
   .pack-page :is(td,[data-pack-currency]):has(noscript)::after {
     content:"";

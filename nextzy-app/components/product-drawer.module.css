@@ -79,6 +79,11 @@
 }
 .infoLink { display:block;margin:4px auto 0;min-height:44px;color:var(--accent);font-size:14px }
 .infoLink:hover { text-decoration:underline;text-underline-offset:3px }
+.options :global(.pure-record) { text-align:left; overflow-wrap:anywhere; color:var(--pure-muted); line-height:1.55; margin-bottom:24px }
+.options :global(.pure-record) :is(h2,h3) { margin:1.25em 0 .5em; font-weight:600; font-size:15px; color:var(--pure-ink) }
+.options :global(.pure-record) p { margin:0 0 .75em }
+.options :global(.pure-record) li { margin:.4em 0 }
+.options :global(.pure-record) a { color:var(--accent); text-decoration:underline; text-underline-offset:3px }
 @media(hover:hover) {
  .previous:hover,.next:hover { background:#e0e2ec }
  .choices button:hover { border-color:var(--accent) }

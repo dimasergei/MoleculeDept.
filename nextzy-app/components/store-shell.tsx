@@ -4,23 +4,25 @@ import {ChevronLeft,House,LayoutGrid,Search,ShoppingCart,UserRound} from "lucide
 import {useRouter} from "next/navigation";
 import CartDrawer from "./cart-drawer";
 
-export function StoreHeader({back=false}:{back?:boolean}){
+export function StoreHeader({back=false,viewerOnly=false}:{back?:boolean;viewerOnly?:boolean}){
  const router=useRouter();
- return <header className="pure-header">
-  <div className="pure-identity">
+ // A direct visit has its own full-screen navigation. Keep the cart mounted
+ // across the transition so it can receive the viewer's checkout event.
+ return <header className="pure-header" inert={viewerOnly||undefined}>
+  {!viewerOnly&&<div className="pure-identity">
    {back&&<button type="button" onClick={()=>router.back()} aria-label="Go back"><ChevronLeft/></button>}
    <a className="pure-wordmark" href="/" aria-label="Pure home">Pure</a>
-  </div>
-  <nav className="pure-links" aria-label="Store">
+  </div>}
+  {!viewerOnly&&<nav className="pure-links" aria-label="Store">
    <a href="/#catalog">Shop</a>
    <a href="/research-documentation">Science</a>
    <a href="/coas">Testing</a>
    <a href="/customer-care">Support</a>
    <a href="/about">About</a>
-  </nav>
+  </nav>}
   <div className="pure-actions">
-   <a href="/search" aria-label="Search"><Search/></a>
-   <a className="pure-account" href="/my-account" aria-label="My account"><UserRound/></a>
+   {!viewerOnly&&<a href="/search" aria-label="Search"><Search/></a>}
+   {!viewerOnly&&<a className="pure-account" href="/my-account" aria-label="My account"><UserRound/></a>}
    <CartDrawer/>
   </div>
  </header>;

@@ -122,12 +122,25 @@ function check(out, products) {
     try {
       const doc = dom.window.document;
       assert.equal(doc.querySelector('#catalog'), null, 'Hidden catalog duplicated on ' + route);
+      assert.equal(doc.querySelector('.pure-dock,.pure-links'),null,'Hidden catalog navigation duplicated on '+route);
+      assert(doc.querySelector('.pure-viewer button[aria-label^="Open checkout"]'),'Missing viewer bag on '+route);
       assert.equal(doc.querySelectorAll('h1').length, 1, route);
       const heading = doc.querySelector('h1').textContent.trim();
       assert(heading && !headings.has(heading) && doc.title && !titles.has(doc.title), 'Duplicate heading or title for ' + route);
       headings.add(heading);
       titles.add(doc.title);
       assert.equal(doc.querySelector('link[rel="canonical"]').href, url);
+      // The information panel must be present in the direct response, even
+      // for an accessory that has no research article or supplier report.
+      const info = doc.querySelector('#pure-product-information .pure-record');
+      assert(info && info.querySelector('h2'), 'Missing product information on '+route);
+      assert(info.textContent.includes(product.code), 'Wrong product code on '+route);
+      for (const link of info.querySelectorAll('a[href^="/"]')) {
+        const target = new URL(link.getAttribute('href'),url);
+        if (target.pathname==='/customer-care') continue;
+        assert(urls.has(target.origin+target.pathname) && target.pathname!==route,
+          'Invalid product reference on '+route+' to '+target.pathname);
+      }
       const schema = JSON.parse(doc.querySelector('.pure-viewer script[type="application/ld+json"]').textContent);
       const variants = schema.hasVariant || [schema];
       assert.equal(variants.length, product.variants.length);

@@ -32,6 +32,9 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
   const slugs = fs.readdirSync(path.join(dir,'product'));
   assert.equal(slugs.length,53);
   const unique = new Set(), titles = new Set(), descriptions = new Set();
+  const names = new Map(), incoming = new Map(), guides = new Set();
+  const resources = new Set(['/shop/supplies','/research-library/cosmetic-labels',
+    '/research-documentation/single-materials-and-blends','/research-documentation/batch-numbers-and-lot-labels']);
   for (const slug of slugs) {
     const url = 'https://getpurelabs.com/product/'+slug.replace(/\.html$/,'');
     const dom = new JSDOM(fs.readFileSync(path.join(dir,'product',slug),'utf8'),{url,runScripts:'outside-only'});
@@ -51,6 +54,27 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
       assert.ok(description.includes(doc.querySelector('.pack-heading + .pack-note').textContent));
       assert.match(doc.querySelector('main').textContent,/For laboratory research only\. Not for human or animal use\./);
       assert.ok(doc.querySelector('.pack-actions a[href="/coas"]'));
+      const route = new URL(url).pathname;
+      names.set(route,doc.querySelector('h1').textContent);
+      const main = doc.querySelector('main').cloneNode(true);
+      main.querySelectorAll('svg,script,noscript,[aria-hidden=true],[hidden],details:not([open])').forEach(node=>node.remove());
+      const words = main.innerHTML.replace(/<[^>]+>/g,' ').split(/\s+/).filter(word=>/[a-z0-9]/i.test(word));
+      assert.ok(words.length>200,slug+' has only '+words.length+' visible words');
+      const guide = [...main.querySelectorAll('.pack-guide')].map(part=>part.textContent).join(' ');
+      assert.ok(guide && !guides.has(guide),'Missing or repeated pack guide for '+slug);
+      guides.add(guide);
+      assert.doesNotMatch(guide,/undefined|NaN|\$|\b(?:USD|CAD)\b/);
+      assert.ok(resources.has(main.querySelector('.pack-guide a').getAttribute('href')));
+      const related = [...main.querySelectorAll('.pack-related a[href]')];
+      assert.ok(related.length>=2,slug);
+      for (const link of related) {
+        const href = link.getAttribute('href');
+        assert.notEqual(href,route,'Self link on '+slug);
+        if (!incoming.has(href)) incoming.set(href,new Map());
+        const sources = incoming.get(href);
+        assert.ok(!sources.has(route),'Duplicate link to '+href+' on '+slug);
+        sources.set(route,link.textContent);
+      }
       const target = doc.querySelector('[data-pack-target]');
       const option = decodeURIComponent(target.hash.slice(1));
       assert.ok(option.startsWith('option-format-'));
@@ -62,6 +86,9 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
         assert.equal(doc.querySelector('#packs').textContent,'Stack price');
         assert.equal(unit,'Per stack');
         assert.ok(description.includes('One stack includes'));
+        assert.equal(doc.querySelectorAll('.pack-art.is-stack img').length,3);
+        assert.match(guide,/complete set/);
+        for (const component of names.get(route).split(' + ')) assert.ok(guide.includes(component));
       } else {
         assert.equal(doc.querySelector('#packs').textContent,'Compare packs');
         assert.ok(description.includes('Compare packs of'));
@@ -70,15 +97,40 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
         assert.match(description,/60, 90,? or 120 capsules per bottle/);
         assert.match(description,/1, 3, 5,? or 10 bottles/);
         assert.equal(unit,'Per bottle');
+        assert.match(guide,/180, 270,? or 360 capsules/);
       }
-      if (slug==='format-products-b12-cobalamin.html') assert.match(description,/10 mL.+1, 3,? or 5 bottles/);
-      if (slug==='format-supplies-pen-tips-4mm-32g.html') assert.equal(unit,'Per tip');
+      if (slug==='format-products-b12-cobalamin.html') {
+        assert.match(description,/10 mL.+1, 3,? or 5 bottles/);
+        assert.match(guide,/30 mL across 3 bottles and 50 mL across 5/);
+      }
+      if (slug==='format-products-l-carnitine.html') assert.match(guide,/60 mL across 3 bottles and 100 mL across 5/);
+      if (slug==='format-supplies-pen-tips-4mm-32g.html') {
+        assert.equal(unit,'Per tip');
+        assert.match(guide,/20-count pack and 2 packs of 10/);
+      }
+      if (slug.startsWith('format-nasal-sprays-')) assert.match(guide,/10 Pack.+10 bottles/);
+      if (slug.startsWith('format-creams-') && labels.length===8) assert.match(guide,/Both packs contain 300 mL/);
       assert.deepEqual(labels,[...labels].sort(new Intl.Collator('en',{numeric:true}).compare));
       const photo = doc.querySelector('.pack-art img[src][alt=""]');
       assert.ok(photo);
       assert.match(photo.src,/^https:\/\/getpurelabs\.com\/(?:assets\/pure-vial|packshots\/(?:bottle|spray|pen|jar|box))\.webp$/);
       const prices = rows.map(row=>supplyPrice(id,row.cells[0].textContent));
+      if ((unit==='Per jar' && labels.length===8) || (unit==='Per bottle' && labels.length===12)) {
+        const priceFor = (size,count)=>prices[labels.findIndex(label=>label.startsWith(size) && parseInt(label.split(' / ')[1],10)===count)];
+        const jar = unit==='Per jar';
+        const first = priceFor(jar?'30ml':'60 Caps',5);
+        const second = priceFor(jar?'60ml':'90 Caps',3);
+        const equal = first.usdCents===second.usdCents && first.cadCents===second.cadCents;
+        assert.equal(guide.includes(' are equal.'),equal);
+        if (equal) assert.ok(guide.includes(jar?'150 mL in total and the second contains 180 mL':'300 capsules in total and the second contains 270 capsules'));
+      }
       const schema = ()=>JSON.parse(doc.querySelector('[data-pack-schema]').textContent);
+      if (slug.startsWith('format-products-')) {
+        const type = labels[0].split(' / ')[1].split(' ')[1];
+        assert.equal(schema().category,type+'s');
+        assert.equal(doc.querySelector('.pack-category').textContent,'Catalog / '+type+'s');
+        assert.equal(new URL(photo.src).pathname,type==='Bottle'?'/packshots/bottle.webp':'/assets/pure-vial.webp');
+      }
       assert.equal(doc.querySelector('meta[property="og:image"]').content,photo.src);
       assert.equal(doc.querySelector('meta[name="twitter:image"]').content,photo.src);
       assert.equal(doc.querySelector('meta[property="og:url"]').content,url);
@@ -141,6 +193,11 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
     } finally {dom.window.close();}
   }
   assert.equal(unique.size,245);
+  assert.deepEqual(new Set(incoming.keys()),new Set(names.keys()),'Links must cover exactly the published pack routes');
+  for (const [route,sources] of incoming) {
+    assert.ok(sources.size>=2,'Too few incoming links for '+route);
+    for (const label of sources.values()) assert.equal(label,names.get(route),'Incorrect related title for '+route);
+  }
 });
 test('delay the first visible amount until the country settles without waiting for exchange rates',async t=>{
   const {dir,handler} = exportPages(t);

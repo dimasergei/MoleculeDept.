@@ -21,10 +21,10 @@ export function productMarkup(product:Product,currency:string,convertUsdAmount:(
   const sku=product.id+"-"+variant.size.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
   const price=convertUsdAmount(variant.priceUSD);
   return {
-   "@type":"Product","@id":url+"#product",name:product.name+" "+size,
+   "@type":"Product",name:product.name+" "+size,
    description:product.description,sku,size,image,brand,url,
    ...(Number.isFinite(price)&&price>0&&/^[A-Z]{3}$/.test(currency)?{
-    offers:{"@type":"Offer","@id":url+"#offer",price:price.toFixed(2),priceCurrency:currency,url}
+    offers:{"@type":"Offer",price:price.toFixed(2),priceCurrency:currency,url}
    }:{})
   };
  });
