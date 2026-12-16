@@ -2,6 +2,9 @@
 
 import {useEffect,useRef,useState} from "react";
 import type {StripeExpressCheckoutElement} from "@stripe/stripe-js";
+// The bag is already lazy-loaded. Bind the CommonJS export at build time so
+// the split browser bundle can call it. Only loadStripe() requests Stripe.js.
+import {loadStripe} from "@stripe/stripe-js/pure";
 import type {CartLine} from "@/lib/cart";
 import {readCart,writeCart} from "@/lib/cart";
 import {
@@ -55,7 +58,6 @@ export default function ExpressWallets(props:Props){
    let destination=country;
    let amount=totals;
    if(!totals.publishableKey||!/^pk_(live|test)_[A-Za-z0-9_]{12,240}$/.test(totals.publishableKey))return;
-   const {loadStripe}=await import("@stripe/stripe-js/pure");
    const stripe=await loadStripe(totals.publishableKey);
    if(!stripe||signal.aborted)return;
    const elements=stripe.elements({
