@@ -248,6 +248,71 @@ function element(document, tag, text, attributes = {}) {
   return node;
 }
 
+// Reword only intact paragraphs in the archived chapters. Exact matches keep
+// later source edits, links, citations and markup out of this copy pass.
+const chapterCopy = new Map([
+  ["Health Canada’s cosmetic labelling guidance calls for ingredient names from the International Nomenclature of Cosmetic Ingredients, commonly called INCI. Use the exact printed ingredient name when comparing records. Marketing names can refer to a family of materials.",
+   "Health Canada’s label guide calls for INCI names. INCI stands for International Nomenclature of Cosmetic Ingredients. Copy the name exactly as printed. A marketing name can cover a whole group of ingredients."],
+  ["Use the ingredient list to identify which ingredients are disclosed. If you need a specific concentration or analytical result, ask the manufacturer for documentation that addresses it. Keep a finished cosmetic’s label with its own records when filing research materials.",
+   "The list names the ingredients. For an exact concentration or test result, ask the manufacturer for a report. File the label with the records for that product."],
+  ["Read the full ingredient declaration on the finished package and copy the peptide name as printed. A front-label term such as copper peptide may describe a family or marketing theme. The ingredient list gives a more specific starting point for a comparison.",
+   "Read the full list on the package. Copy the peptide name exactly. A term such as “copper peptide” on the front may cover a whole family. Use the name on the ingredient list to compare products."],
+  ["A serum, shampoo and moisturizer are different finished products. Note whether the item is meant to be rinsed off, the advertised cosmetic purpose, and the company identified on the package. These details help distinguish otherwise similar product names.",
+   "A serum, shampoo and moisturizer can have similar names. Check whether the label says to rinse the product off. Note what the product claims to do and which company appears on the label."],
+  ["Copy the name as printed, including any prefix, numerical suffix and copper designation. A name on the front of a carton can identify a branded complex, while the ingredient list on the back identifies its constituents. Two products using the same headline phrase can therefore have different formulations.",
+   "Copy the whole name, including any prefix, number at the end or mention of copper. The front of the box may name a blend. The back lists its parts. Two products with the same wording on the front can have different formulas."],
+  ["Ask for the composition declaration for the precise supplier grade. A peptide supplied in a premix may arrive with a carrier, solvent or preservative. Record which components appear on the finished product’s list and flag unexplained differences to the manufacturer.",
+   "Ask the supplier what goes into that exact grade. A premix may include a carrier, solvent or preservative. Check each part against the list on the package. Ask the maker about any gaps."],
+  ["State the intended external use, leave-on or rinse-off format, proposed packaging and cosmetic appearance claim. Name the peptide raw material and each component of its premix. A trade name alone may conceal carriers or preservatives that belong in the composition record.",
+   "Describe the intended external use. Will the product stay on or rinse off? List the planned packaging and the claim about appearance. Name the peptide and each part of its premix. A trade name can hide carriers or preservatives."],
+  ["Agree how the manufacturer will identify the finished batch, monitor appearance and physical stability, assess microbial protection and support the planned shelf life. For claims about remaining peptide content, request a suitable analytical result in the finished matrix.",
+   "Agree on how the manufacturer will track each batch and check its appearance and stability. Ask how they will assess protection against microbes and support the shelf life. For claims about how much peptide remains, ask for a suitable test of the finished product."],
+  ["Identify the intended product form, container and attributes the developer set out to control. A material certificate describes an input. The development file should separately explain the observations on the finished composition.",
+   "What form and container did the team choose? Which traits did they aim to control? A material certificate covers an ingredient. Check the development file for what the team saw in the finished product."],
+  ["A clear appearance can be documented visually. Chemical stability needs a measurement suitable for the substance and degradation question. A report should make explicit which attributes its data support.",
+   "You can see whether a sample looks clear. To check chemical stability, use a test suited to the substance and how it might break down. The report should say which traits the results cover."],
+  ["Request the trade name, ingredient breakdown, carrier or solvent if applicable, physical form and specification version. Ask whether a stated percentage describes the peptide itself or the supplier’s premixed raw material. Keep those units attached to the value.",
+   "Ask for the trade name, ingredients, physical form and version of the specification. Check for a carrier or solvent. Does the percentage refer to the peptide or the whole premix? Record the value with its units."],
+  ["For a Canadian cosmetic, have the responsible formulator or assessor review the proposed materials and finished product against the applicable ingredient rules. A research vial listing or a supplier’s marketing description does not establish finished cosmetic suitability.",
+   "For a Canadian cosmetic, ask the formulator or assessor to check the ingredient rules. Have them review both the proposed materials and the finished product. A research vial listing alone cannot show whether an ingredient suits the finished product."],
+  ["A study of surface hydration can support a different statement from one measuring the appearance of fine lines. Write down what was measured, how it was measured, the observation period and the actual result. Avoid replacing an endpoint with a broader marketing term.",
+   "Skin hydration and the look of fine lines are different outcomes. Record what the team measured, how they measured it and for how long. State the result in those terms. Avoid a broader claim."],
+  ["An ingredient supplier’s study and a controlled test of the marketed formulation are different pieces of evidence. Look for the tested formulation, comparator, number of participants and handling of missing observations. A before-and-after image alone leaves these questions open.",
+   "Did the team test one ingredient or the formula on sale? Check which formula they used and what they compared it with. How many people took part? How did the team handle missing data? A pair of photos alone cannot answer those questions."],
+  ["If a brochure attributes greater penetration to a carrier, identify the otherwise comparable formulation without that carrier. Differences in the tested peptide, concentration, exposure duration or skin preparation can confound the comparison.",
+   "Does a brochure say a carrier helps more material pass through skin? Look for a test of a similar formula without the carrier. The peptide, its concentration, the time in contact and how the team prepared the skin can all affect the comparison."],
+  ["Ask whether the result describes the material retained on the surface, recovered in skin or detected in receptor fluid. The amounts answer different questions. For a relative improvement, request the absolute result and units for both groups.",
+   "Where did the team find the material? It may be on the surface, in the skin or in the receptor fluid. Keep those amounts separate. For a claim of relative improvement, ask for the actual amounts and units in both groups."],
+  ["The surface wash, skin sample and receptor fluid represent different destinations for material. A high amount recovered from a surface wash supports a different conclusion from material measured beyond the skin in receptor fluid. Keep the categories separate in a data summary.",
+   "Keep three results separate. The wash shows what was on the surface. The skin sample shows what stayed in the skin. The receptor fluid shows what reached the other side."],
+  ["A report may track a label, total substance-related material or the intact peptide. Ask what analytical evidence distinguishes intact material from breakdown products. Record the model, exposure duration and formulation next to the result.",
+   "What did the test track? It may follow a label, all material linked to the substance or the intact peptide. Ask how the test tells the intact peptide from its breakdown products. Record the model, exposure time and formula with the result."],
+  ["Chang and colleagues examined tendon-related biological observations in preclinical work. Read the specific model and measured endpoints before summarizing a finding. A change in an experimental cell or tissue measurement does not establish clinical benefit in a person.",
+   "Chang and colleagues studied tendons in preclinical research. Check the model they used and what they measured. A change in cells or tissue alone cannot show a benefit in people."],
+  ["Record the material name, stated form, nominal size and source. Paper titles generally do not provide a batch identity or verification of a supplier’s current material. Obtain those details directly from the relevant report or supplier.",
+   "List the material, its stated form, the size on the label and the source. A paper’s title rarely tells you which batch a supplier has now or verifies its contents. Check the report or ask the supplier."],
+  ["Esposito and colleagues analysed material sold as TB-500 and identified an acetylated fragment corresponding to positions 17–23 of thymosin β4. The reported finding identifies the particular material they examined. It does not settle the identity of every product bearing that label.",
+   "Esposito and colleagues tested a sample sold as TB-500. They found an acetylated fragment of thymosin β4. It spans positions 17–23. The finding applies to that sample. Other products with the same label may differ."],
+  ["A fragment and its full-length parent can share part of a name while differing in molecular composition. Write down whether a listing identifies the parent, a specific fragment or only a marketing designation. Where identity is uncertain, request the issuer’s description.",
+   "A fragment may share a name with the full molecule even though their makeup differs. Check what the listing names. Is it the full molecule, a specific fragment or a trade name? If in doubt, ask the issuer for a description."],
+  ["BPC-157 is described as a 15-residue peptide. A published analysis of a product labelled TB-500 identified an acetylated thymosin β4 fragment. When evaluating a different TB-500 listing, ask for the exact material definition before comparing it against the published analysis.",
+   "BPC-157 is a peptide with 15 residues. One study found an acetylated fragment of thymosin β4 in a sample sold as TB-500. For another listing, ask what the material is before you compare it with that study."],
+  ["One source may report a biological experiment while another confirms chemical identity in purchased material. List the question each source answered, then compare only like endpoints. Neither source establishes a head-to-head efficacy comparison between two current catalogue products.",
+   "One study may test a biological effect. Another may check the identity of a sample. Write down the question each one answers. Compare only matching outcomes. These studies cannot tell you how well two current products perform against each other."],
+  ["Early discovery literature calls tirzepatide LY3298176. The primary study describes a single molecule with activity at the GIP and GLP-1 receptors. Preserve the code when citing the original paper and the full material name when recording a purchase.",
+   "Early papers called tirzepatide LY3298176. The original study describes one molecule that acts at the GIP and GLP-1 receptors. Keep the code when you cite the paper. Use the full name in purchase records."],
+  ["The label’s milligram figure is the nominal amount per vial. A model-specific receptor response comes from an experiment and has its own unit and comparator. A package labelled 10 mg and one labelled 20 mg identify different amounts of material, with no implication about a response.",
+   "The label gives the stated amount per vial in milligrams. Labels of 10 mg and 20 mg tell you how much each vial is meant to hold. They cannot predict a receptor response. Check the study for the model, units and comparison used to measure that response."],
+  ["Semaglutide is a modified GLP-1 analogue. The original discovery paper describes the compound and the reasoning behind its identification. Its chemical modifications are part of the material’s identity, so GLP-1 alone is too broad as a procurement description.",
+   "Semaglutide is a modified GLP-1 analogue. The discovery paper describes the changes and why the authors chose this compound. Those changes help identify it. The term “GLP-1” alone is too broad for a purchase record."],
+  ["A reference standard, a lyophilized research vial and a named finished medicine can all mention semaglutide. Preserve the full presentation, manufacturer or supplier, labelled amount and intended use in separate fields. Clinical packaging and research packaging require separate records.",
+   "The name semaglutide may appear on a reference standard, a freeze-dried research vial or a finished medicine. Keep clinical and research records separate. Give each detail its own field. Include the exact form, maker or supplier, amount on the label and intended use."],
+  ["LY3437943 designates the investigational compound described in the retatrutide discovery literature. The published work reports agonist activity at three named receptors. Keeping the code alongside retatrutide distinguishes the paper from general discussions of triple agonists.",
+   "The discovery paper calls the study compound LY3437943. It reports that retatrutide acts as an agonist at three receptors. Use the code with the name to distinguish this study from work on other triple agonists."],
+  ["“Triple” identifies the number of receptor types in the reported profile. It does not mean three ingredients in a vial or equal activity at each receptor. To compare a paper’s measurements, record the receptor, assay and comparator separately for each value.",
+   "“Triple” refers to the three types of receptor in the study. It does not mean the vial holds three ingredients or that each receptor responds equally. For each result, list the receptor, test and point of comparison."]
+]);
+
 function addReading(document, view, list, row, slug) {
   if (!row) throw Error('Missing source for ' + slug);
   const source = document.createElement('template');
@@ -271,6 +336,11 @@ function addReading(document, view, list, row, slug) {
     for (const attr of heading.attributes) sub.setAttribute(attr.name, attr.value);
     sub.append(...heading.childNodes);
     heading.replaceWith(sub);
+  }
+  for (const paragraph of article.querySelectorAll(':scope > section[id^="guide-step-"] > p')) {
+    if (paragraph.childElementCount) continue;
+    const copy = chapterCopy.get(paragraph.textContent);
+    if (copy) paragraph.textContent = copy;
   }
   const ids = new Set([...article.querySelectorAll('[id]')].map(n => n.id));
   for (const node of article.querySelectorAll('[id]')) node.id = slug + '--' + node.id;
