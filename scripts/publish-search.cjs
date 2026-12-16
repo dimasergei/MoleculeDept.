@@ -69,6 +69,79 @@ const introductions = {
   signalling: 'A number in a peptide name may mark a section of a longer chain. Check where that section starts and ends. Then look for any changes the authors made to the chain.'
 };
 
+// Keep the solution filter, count and quick-add controls scoped to the original
+// cards. Link the rest of the live Supplies catalog outside those controls.
+function linkSupplies(doc, catalog, products) {
+  const main = doc.querySelector('main');
+  const grid = main?.querySelector('#catalog-results');
+  if (!grid) throw Error('Missing supplies catalog grid');
+  main.querySelector('nav[data-supply-links]')?.remove();
+  const titles = new Map(products.filter(p => p.group === 'Supplies')
+    .map(p => ['/product/' + p.id, p.name]));
+  const linked = new Set([...main.querySelectorAll('a[href]')].map(a => a.getAttribute('href')));
+  const nav = doc.createElement('nav');
+  nav.dataset.supplyLinks = '';
+  nav.setAttribute('aria-label', 'Other laboratory supplies');
+  // The homepage owns the actual pack destinations, including format-only
+  // products. Don't generate a second slug or choose a size for the visitor.
+  for (const anchor of catalog.querySelectorAll('#catalog a[href^="/product/"]')) {
+    const href = anchor.getAttribute('href');
+    if (linked.has(href)) continue;
+    const label = titles.get(href) || (/^\/product\/format-supplies-[a-z0-9-]+$/.test(href) && anchor.textContent.trim());
+    if (!label) continue;
+    const link = doc.createElement('a');
+    link.href = href;
+    link.textContent = label;
+    if (nav.childElementCount) nav.append(' · ');
+    nav.append(link);
+    linked.add(href);
+  }
+  if (nav.childElementCount) {
+    doc.title = 'Laboratory Supplies, Vial Cases & Storage | PURE';
+    for (const meta of doc.querySelectorAll('meta[property="og:title"],meta[name="twitter:title"]')) {
+      meta.content = doc.title;
+    }
+    for (const meta of doc.querySelectorAll('meta[name="description"],meta[property="og:description"],meta[name="twitter:description"]')) {
+      meta.content = 'Compare 3 mL and 10 mL reconstitution solutions. Browse vial cases, caps, storage options and other laboratory supplies in the PURE catalog.';
+    }
+    const heading = doc.createElement('h2');
+    heading.textContent = 'Other laboratory supplies';
+    nav.prepend(heading);
+    (main.querySelector('#catalog-empty') || grid).after(nav);
+  }
+}
+
+// Place paragraph breaks before specific sentences, keeping the original
+// text nodes, punctuation, inline links and cookie controls in order.
+function splitPrivacyParagraphs(doc) {
+  const starts = [
+    'Individual product pages are excluded from this public analytics stream',
+    'Referring page paths, search terms',
+    'Account, checkout, payment, invoice and order-tracking pages',
+    'This stream uses analytics cookies',
+    'The tag can load directly on our public homepage',
+    'The event counter stores only the day',
+    'For checkout reporting we also record',
+    'For partner reporting, we count',
+    'We retain payout amounts',
+    'Do not send bank login credentials'
+  ];
+  for (const paragraph of doc.querySelectorAll('main .pure-policy-content p')) {
+    if (paragraph.attributes.length) continue;
+    let current = paragraph;
+    for (const start of starts) {
+      const boundary = '. ' + start;
+      const node = [...current.childNodes].find(n => n.nodeType === 3 && n.data.includes(boundary));
+      if (!node) continue;
+      const next = doc.createElement('p');
+      node.splitText(node.data.indexOf(boundary) + 2);
+      while (node.nextSibling) next.append(node.nextSibling);
+      current.after(next);
+      current = next;
+    }
+  }
+}
+
 function publish(out, products) {
   publishCatalog(out, products);
   const file = route => path.join(out, '__pure_design', 'pages', route, 'index.html');
@@ -80,6 +153,12 @@ function publish(out, products) {
     } finally { dom.window.close(); }
   });
 
+  edit('privacy-policy', splitPrivacyParagraphs);
+  edit('shop/supplies', doc => {
+    const home = new JSDOM(read(path.join(out, 'index.html')));
+    try { linkSupplies(doc, home.window.document, products); }
+    finally { home.window.close(); }
+  });
   edit('coas', doc => {
     const count = doc.querySelector('main #report-count');
     if (count && !doc.getElementById('supplier-archive-title')) {
@@ -107,4 +186,4 @@ function publish(out, products) {
   related.build(out);
 }
 
-module.exports = { publish };
+module.exports = { publish, linkSupplies, splitPrivacyParagraphs };

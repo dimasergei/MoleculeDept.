@@ -36,7 +36,7 @@ export default function StoreHero({open,productOpen}:{open:(id:string,size:strin
   <section className="pure-hero" data-scene={index} aria-label="Research peptides">
    <div className="pure-copy">
     <p className="pure-eyebrow">Pure Laboratory</p>
-    <Heading className="pure-hero-title">Research<br/>Peptides</Heading>
+    <Heading className="pure-hero-title">Research{" "}<br/>Peptides</Heading>
     <p>High-quality compounds for laboratory research only.</p>
     <div className="pure-hero-links">
      <a href="#catalog">Shop Catalog <ArrowRight aria-hidden="true"/></a>
@@ -74,3 +74,4 @@ export default function StoreHero({open,productOpen}:{open:(id:string,size:strin
   </section>
  </>;
 }
+

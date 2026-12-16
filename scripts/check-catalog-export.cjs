@@ -13,6 +13,15 @@ function check(out, products) {
   assert(!urls.has('https://getpurelabs.com/shop'));
   const home = new JSDOM(read('index.html'));
   const anchors = new Set([...home.window.document.querySelectorAll('#catalog a')].map(a => a.getAttribute('href')));
+  const doc = home.window.document;
+  assert.equal(doc.querySelectorAll('h1').length, 1);
+  assert.match(doc.querySelector('h1').textContent, /research\s+peptides/i);
+  assert.match(doc.title, /research peptides/i);
+  assert.equal(doc.querySelector('meta[property="og:title"]').content, doc.title);
+  assert.equal(doc.querySelector('meta[property="og:description"]').content, doc.querySelector('meta[name="description"]').content);
+  const canonicals = doc.querySelectorAll('link[rel="canonical"]');
+  assert.equal(canonicals.length, 1);
+  assert.equal(new URL(canonicals[0].href).href, 'https://getpurelabs.com/');
   home.window.close();
   for (const product of products) {
     const route = '/product/' + product.id;
@@ -83,3 +92,4 @@ function check(out, products) {
   console.log('Verified '+urls.size+' sitemap URLs, '+titles.size+' product titles, '+skus.size+' SKUs and '+count+' reference variants with '+matches+' matching local labels.');
 }
 module.exports = {check};
+

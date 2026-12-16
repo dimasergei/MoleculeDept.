@@ -21,31 +21,67 @@ function exportPages(t) {
   assert.equal(new Set(first.match(/<loc>[^<]+/g)).size,53);
   const handler = fs.readFileSync(path.join(dir,'assets','format-page-prices.js'),'utf8');
   assert.ok(fs.statSync(path.join(dir,'assets','format-page.css')).size > 0);
+  for (const file of ['format-page.css','format-page-prices.js']) {
+    const output = fs.readFileSync(path.join(dir,'assets',file),'utf8');
+    assert.equal(output.trim().split('\n').length,1);
+  }
   return {dir,handler};
 }
 test('all format detail pages agree with scheduled pack totals, schema and exact selector targets',t=>{
   const {dir,handler} = exportPages(t);
   const slugs = fs.readdirSync(path.join(dir,'product'));
   assert.equal(slugs.length,53);
-  const unique = new Set();
+  const unique = new Set(), titles = new Set(), descriptions = new Set();
   for (const slug of slugs) {
     const url = 'https://getpurelabs.com/product/'+slug.replace(/\.html$/,'');
     const dom = new JSDOM(fs.readFileSync(path.join(dir,'product',slug),'utf8'),{url,runScripts:'outside-only'});
     try {
       const doc=dom.window.document;
       assert.equal(doc.querySelector('link[rel="canonical"]').href,url);
+      const description = doc.querySelector('meta[name="description"]').content;
+      for (const name of ['display-pricing','locale']) {
+        const src = doc.querySelector('script[src^="/assets/pure-static/'+name+'."]').getAttribute('src');
+        assert.ok(fs.statSync(path.join(dir,src)).size > 0);
+      }
+      assert.ok(doc.title.startsWith(doc.querySelector('h1').textContent));
+      assert.ok(!titles.has(doc.title) && doc.title.length<=60,doc.title);
+      assert.ok(!descriptions.has(description) && description.length<=160,description);
+      titles.add(doc.title);
+      descriptions.add(description);
+      assert.ok(description.includes(doc.querySelector('.pack-heading + .pack-note').textContent));
+      assert.match(doc.querySelector('main').textContent,/For laboratory research only\. Not for human or animal use\./);
+      assert.ok(doc.querySelector('.pack-actions a[href="/coas"]'));
       const target = doc.querySelector('[data-pack-target]');
       const option = decodeURIComponent(target.hash.slice(1));
       assert.ok(option.startsWith('option-format-'));
       const id = option.slice('option-'.length);
       const rows = [...doc.querySelectorAll('[data-pack-table] tbody tr')];
       const labels = rows.map(row=>row.cells[0].textContent);
+      const unit = doc.querySelector('thead th:last-child').textContent;
+      if (labels[0].endsWith(' / 1 Stack')) {
+        assert.equal(doc.querySelector('#packs').textContent,'Stack price');
+        assert.equal(unit,'Per stack');
+        assert.ok(description.includes('One stack includes'));
+      } else {
+        assert.equal(doc.querySelector('#packs').textContent,'Compare packs');
+        assert.ok(description.includes('Compare packs of'));
+      }
+      if (slug==='format-capsules-5-amino-1mq-capsules.html') {
+        assert.match(description,/60, 90,? or 120 capsules per bottle/);
+        assert.match(description,/1, 3, 5,? or 10 bottles/);
+        assert.equal(unit,'Per bottle');
+      }
+      if (slug==='format-products-b12-cobalamin.html') assert.match(description,/10 mL.+1, 3,? or 5 bottles/);
+      if (slug==='format-supplies-pen-tips-4mm-32g.html') assert.equal(unit,'Per tip');
       assert.deepEqual(labels,[...labels].sort(new Intl.Collator('en',{numeric:true}).compare));
-      assert.ok(doc.querySelector('.pack-art img[src][alt=""]'));
+      const photo = doc.querySelector('.pack-art img[src][alt=""]');
+      assert.ok(photo);
+      assert.match(photo.src,/^https:\/\/getpurelabs\.com\/(?:assets\/pure-vial|packshots\/(?:bottle|spray|pen|jar|box))\.webp$/);
       const prices = rows.map(row=>supplyPrice(id,row.cells[0].textContent));
       const schema = ()=>JSON.parse(doc.querySelector('[data-pack-schema]').textContent);
       function verify(currency) {
         const data = schema();
+        assert.equal(data.description,description);
         assert.equal(data['@type'],rows.length===1?'Product':'ProductGroup');
         const variants = data.hasVariant||[data];
         assert.equal(rows.length,variants.length);
@@ -55,6 +91,7 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
           const item = variants[index];
           assert.equal(item.size,label);
           assert.ok(item.sku);
+          assert.equal(item.image,photo.src,'Incorrect product image for '+item.sku);
           assert.equal(item.url,url+'?size='+encodeURIComponent(label));
           const price = prices[index];
           if (!price) {
