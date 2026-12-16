@@ -61,15 +61,20 @@ async function printVial(vial,product,rear,fill){
   return encode(source(rear?vial.back:vial.front).composite(layers));
 }
 
-// Supply photographs retain their original product markings. The matching
-// branded information label is placed in a separate image margin, not over
-// measurements or hardware, so it never misrepresents the physical item.
+// Center these accessories at the existing scale. The storefront supplies
+// their names and specs, so keep both views free of extra printed captions.
+const photoOnlySupplyIds = new Set([
+  'insulin-syringes', 'vial-organizer', 'insulated-travel-pouch',
+  'sharps-container', 'silicone-vial-caps', 'portable-peptide-fridge'
+]);
 async function brandSupply(bytes,product,rear){
   const size=1254;
   const photo=await sharp(bytes).resize(940,940,{fit:'contain',background:'#fff'}).toBuffer();
-  const label=heroLabel(460,240,product,rear,true);
+  const photoOnly=photoOnlySupplyIds.has(product.id);
+  const layers=[{input:photo,left:157,top:photoOnly?157:0}];
+  if(!photoOnly) layers.push({input:heroLabel(460,240,product,rear,true),left:397,top:985});
   return encode(sharp({create:{width:size,height:size,channels:3,background:'#fff'}})
-   .composite([{input:photo,left:157,top:0},{input:label,left:397,top:985}]));
+   .composite(layers));
 }
 
 // Only the alcohol pads still come from the original multi-product sheets.
