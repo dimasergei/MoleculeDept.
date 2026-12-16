@@ -7,7 +7,7 @@ import StoreHero from "./store-hero";
 import {StoreHeader,StoreFooter} from "./store-shell";
 import ProductDrawer from "@/components/product-drawer";
 import FormatVariants,{type Format,formatNames,labelFor} from "./format-variants";
-import {getProduct,productGroups,products} from "@/lib/products";
+import {getProduct,products} from "@/lib/products";
 import {useLocaleMoney} from "@/lib/use-locale";
 
 type Props={initialProductId?:string|null};
@@ -72,11 +72,11 @@ export default function Storefront({initialProductId=null}:Props){
      <nav aria-label="Catalog groups">
       {formatNames.map(item=><button key={item} type="button" onClick={()=>setGroup(item)} aria-pressed={group===item}>{labelFor(item)}</button>)}
      </nav>
-     <button type="button" hidden={group!=="Products"&&group!=="Supplies"} onClick={()=>setDensity(value=>value==="six"?"three":"six")} aria-label={density==="six"?"Switch to three-column view":"Switch to six-column view"} aria-pressed={density==="three"}>
+     <button type="button" onClick={()=>setDensity(value=>value==="six"?"three":"six")} aria-label={density==="six"?"Switch to three-column view":"Switch to six-column view"} aria-pressed={density==="three"}>
       {density==="six"?<Grid2X2/>:<LayoutGrid/>}
      </button>
     </div>
-    {productGroups.map(item=><div key={item} className="pure-catalog-grid" hidden={group!==item} data-density={density}>
+    {formatNames.map(item=><div key={item} className="pure-catalog-grid" hidden={group!==item} data-density={density}>
      {products.filter(product=>product.group===item&&product.id!=="bac-10").map(product=>{
       const startingPrice=Math.min(...product.variants.map(variant=>variant.priceUSD));
       const solution=product.id==="bac-3";
@@ -93,8 +93,8 @@ export default function Storefront({initialProductId=null}:Props){
        <div><a href="/product/bac-3">3 mL</a><a href="/product/bac-10">10 mL</a></div>
       </div>:card;
      })}
+     <FormatVariants group={item} key={item}/>
     </div>)}
-    <FormatVariants group={group} key={group}/>
    </section>
   </main>
   <StoreFooter/>

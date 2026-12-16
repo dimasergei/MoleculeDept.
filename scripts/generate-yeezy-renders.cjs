@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
 const { createHash } = require('node:crypto');
-const mono = require('./label-type/storefront.json');
 const {products} = require('../nextzy-app/lib/products.ts');
 const catalog = require('../lib/catalog.json');
 const artwork = require('../assets/products-pure/manifest.json');
@@ -13,99 +12,63 @@ const root = path.resolve(__dirname, '..');
 const output = path.join(root, 'nextzy-app/public/assets/yeezy-products');
 const source = filename => sharp(path.join(__dirname, 'studio-products', filename));
 
-// Geometry in pixels on the square 1254px studio photographs.
-const powder = {front: 'vial.webp', back: 'vial-back.webp', radius: 278, highlight: 158, refraction: 1.035, printWidth: 510, printHeight: 200, center: 720};
-const water = {front: 'water.webp', back: 'water.webp', radius: 243, highlight: 147, refraction: 1.12, printWidth: 440, printHeight: 132, center: 755};
-const samples = 4;
-
-// The catalog lists equal-part blends by component. Never silently collapse
-// unequal amounts, volumes or concentrations into a single strength.
-function lowestStrength({code, variants}) {
-  const amounts = variants.map(({size}) => {
-    const parts = size.split('/');
-    if (!/^[1-9]\d*mg$/.test(parts[0]) || !parts.every(part => part === parts[0])) {
-      throw Error('Check glass strength for ' + code + ' (' + size + ')');
-    }
-    return Number(parts[0].slice(0, -2));
-  });
-  if (!amounts.length) throw Error('Missing variants for ' + code);
-  return String(Math.min(...amounts));
+// The paper label follows the live hero's visual system: white satin
+// gradient, Pure wordmark, full name, plain strength and the black PURE mark.
+const powder = {front:'vial.webp',back:'vial-back.webp',labelWidth:538,labelHeight:580,labelTop:493};
+const water = {front:'water.webp',back:'water.webp',labelWidth:466,labelHeight:490,labelTop:535};
+const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+const mark = (x,y,scale) => `<g transform="translate(${x} ${y}) scale(${scale})"><g fill="#070709" transform="matrix(1 0 -0.3333333333 1 10.6666666667 7)"><rect x="0" y="4" width="4" height="10"/><rect x="6" y="0" width="4" height="18"/><rect x="12" y="2" width="4" height="14"/></g></g>`;
+function strengthLabel(product){
+  const variant=[...product.variants].sort((a,b)=>parseFloat(a.size)-parseFloat(b.size))[0];
+  if(!variant)throw Error('Missing product variant: '+product.id);
+  return (variant.sizeLabel||variant.size).replace(/(\d)(mg|mL|mcg|IU|mm)\b/g,'$1 $2').replace(/\s*\/\s*/g,' / ');
+}
+function names(name,max=22){
+  const words=name.split(/\s+/), lines=[];
+  for(const word of words){
+    const previous=lines.at(-1);
+    if(previous&&previous.length+word.length+1<=max)lines[lines.length-1]+=' '+word;
+    else lines.push(word);
+  }
+  return lines;
+}
+function heroLabel(width,height,product,rear=false,flat=false){
+  const brandSize=Math.round(width*(flat?.08:.16)), x=Math.round(width*.17);
+  const nameLines=names(product.name);
+  const maxChars=Math.max(...nameLines.map(line=>line.length));
+  const nameSize=Math.min(Math.round(width*.125),Math.floor((width-x-24)/(maxChars*.62)));
+  const spec=strengthLabel(product);
+  const specSize=Math.min(Math.round(width*.098),Math.floor((width-x-66)/(spec.length*.58)));
+  const bottom=height-Math.round(height*.10);
+  const nameY=bottom-specSize-23-(nameLines.length-1)*(nameSize+5);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+    <defs><linearGradient id="paper"><stop stop-color="#c6cad5"/><stop offset=".12" stop-color="#f8faff"/><stop offset=".4" stop-color="#fff"/><stop offset=".65" stop-color="#f2f4fa"/><stop offset=".83" stop-color="#d3d6e0"/><stop offset=".94" stop-color="#eeeef2"/><stop offset="1" stop-color="#c5c8d4"/></linearGradient></defs>
+    <rect width="${width}" height="${height}" rx="${Math.round(width*.04)}" fill="${flat?'#f7f8fa':'url(#paper)'}" stroke="#d3d6df" stroke-width="1"/>
+    <g font-family="Arial, Helvetica, sans-serif" fill="#070709">
+      <text x="${x}" y="${Math.round(height*.20)}" font-size="${brandSize}" font-weight="700" letter-spacing="-2">Pure</text>
+      ${rear&&!flat?`<text x="${x}" y="${Math.round(height*.38)}" font-size="${Math.round(width*.045)}" font-weight="400">Laboratory research only</text>`:''}
+      ${nameLines.map((line,i)=>`<text x="${x}" y="${nameY+i*(nameSize+5)}" font-size="${nameSize}" font-weight="700" letter-spacing="-1">${escape(line)}</text>`).join('')}
+      <text x="${x}" y="${bottom}" font-size="${specSize}">${escape(spec)}</text>
+    </g>
+    ${mark(width-76,bottom-40,1.45)}
+  </svg>`);
+}
+async function printVial(vial,product,rear,fill){
+  const layers=[];
+  if(fill)layers.push(fill);
+  layers.push({input:heroLabel(vial.labelWidth,vial.labelHeight,product,rear),left:627-Math.floor(vial.labelWidth/2),top:vial.labelTop});
+  return encode(source(rear?vial.back:vial.front).composite(layers));
 }
 
-// Rasterize the storefront's JetBrains Mono outlines once per code. Both
-// views use this same physical print, including its .08em tracking.
-function lettering(text, fontSize) {
-  const tracking = mono.unitsPerEm * 0.08;
-  const step = mono.advance + tracking;
-  const width = text.length * step - tracking;
-  const scale = Math.min(fontSize / mono.unitsPerEm, 364 / width);
-  const paths = Array.from(text, (letter, index) => {
-    if (!mono.paths[letter]) throw Error('Missing glass lettering for ' + text);
-    return `<path transform="translate(${index * step - width / 2} 0)" d="${mono.paths[letter]}"/>`;
-  });
-  return {
-    width: width * scale,
-    at(x, y) {
-      const baseline = y + mono.capHeight * scale / 2;
-      return `<g transform="translate(${x} ${baseline}) scale(${scale} ${-scale})">${paths.join('')}</g>`;
-    }
-  };
-}
-
-function printMask({printWidth, printHeight}, code, strength) {
-  // Center the whole inscription before projecting it around the glass.
-  // Measure the actual digits so 5, 10 and 500 get the same gap.
-  const title = lettering(code, strength ? 105 : 132);
-  const superscript = strength ? lettering(strength, 56) : null;
-  const gap = 3;
-  const x = printWidth / 2;
-  if (superscript && title.width + gap + superscript.width > printWidth) {
-    throw Error('Glass inscription too wide for ' + code);
-  }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${printWidth * samples}" height="${printHeight * samples}" viewBox="0 0 ${printWidth} ${printHeight}">
-    ${superscript ? title.at(x - (superscript.width + gap) / 2, 111) : title.at(x, printHeight / 2)}
-    ${superscript ? superscript.at(x + (title.width + gap) / 2, 65) : ''}
-  </svg>`;
-  return sharp(Buffer.from(svg)).ensureAlpha().extractChannel('alpha').raw().toBuffer();
-}
-
-async function printVial(vial, mask, rear, fill) {
-  const {radius, highlight, refraction, printWidth, printHeight} = vial;
-  const width = printWidth * samples, height = printHeight * samples;
-  const projected = Buffer.alloc(width * height);
-  // Inverse projection of a cylindrical wall. Viewed through the opposite
-  // wall, the same ink is horizontally mirrored, refracted and out of focus.
-  for (let x = 0; x < width; x++) {
-    const offset = (x + .5 - width / 2) / samples;
-    const angle = Math.asin(offset / radius / (rear ? -refraction : 1));
-    const u = Math.floor(width / 2 + radius * angle * samples);
-    if (u < 0 || u >= width) continue;
-    const rise = Math.round((rear ? -14 : 16) * (1 - Math.cos(angle)) * samples);
-    for (let y = Math.max(0, -rise); y < Math.min(height, height - rise); y++) {
-      projected[y * width + x] = mask[(y + rise) * width + u];
-    }
-  }
-  const alpha = await sharp(projected, {raw: {width, height, channels: 1}})
-    .resize(printWidth, printHeight).blur(rear ? 1.45 : .45).greyscale().raw().toBuffer();
-  // Anchor the reflected light to the softboxes visible in each photograph.
-  // The front ink is satin black. The far print sits behind the bright glass.
-  const input = Buffer.alloc(printWidth * printHeight * 4);
-  for (let x = 0; x < printWidth; x++) {
-    const distance = Math.abs(x + .5 - printWidth / 2);
-    const light = Math.exp(-.5 * ((distance - highlight) / 25) ** 2);
-    const edge = (distance / radius) ** 2;
-    const tone = rear ? 75 + 58 * light + 44 * edge : 17 + 23 * light + 16 * edge;
-    for (let i = x; i < alpha.length; i += printWidth) {
-      input[4*i] = input[4*i+1] = input[4*i+2] = Math.round(tone);
-      input[4*i+3] = alpha[i];
-    }
-  }
-  const raw = {width: printWidth, height: printHeight, channels: 4};
-  const left = 627 - printWidth / 2;
-  const top = vial.center - (rear ? 20 : 0) - printHeight / 2;
-  const layers = [{input, raw, left, top}];
-  if (fill) layers.push(fill);
-  return encode(source(rear ? vial.back : vial.front).composite(layers));
+// Supply photographs retain their original product markings. The matching
+// branded information label is placed in a separate image margin, not over
+// measurements or hardware, so it never misrepresents the physical item.
+async function brandSupply(bytes,product,rear){
+  const size=1254;
+  const photo=await sharp(bytes).resize(940,940,{fit:'contain',background:'#fff'}).toBuffer();
+  const label=heroLabel(460,240,product,rear,true);
+  return encode(sharp({create:{width:size,height:size,channels:3,background:'#fff'}})
+   .composite([{input:photo,left:157,top:0},{input:label,left:397,top:985}]));
 }
 
 // Only the alcohol pads still come from the original multi-product sheets.
@@ -214,11 +177,11 @@ async function main() {
     const vial = vialFor(product, file);
     if (vial) {
       const pair = vial === powder ? powderPair(product, fills) : null;
-      const mask = await printMask(vial, code, pair && lowestStrength(product));
-      data = await printVial(vial, mask, false, pair?.front);
-      back = await printVial(vial, mask, true, pair?.back);
+      data = await printVial(vial, product, false, pair?.front);
+      back = await printVial(vial, product, true, pair?.back);
     } else {
-      [data, back] = await supplyPhotos(file);
+      const photos = await supplyPhotos(file);
+      [data, back] = await Promise.all(photos.map((photo,index)=>brandSupply(photo,product,index===1)));
     }
     if (!back || data.equals(back)) throw Error('Expected a distinct back view for ' + file);
     for (const view of [data, back]) unique.add(createHash('sha256').update(view).digest('hex'));
