@@ -13,9 +13,8 @@ import {
  CheckoutPublicData,CheckoutTotals,GuestCheckoutPayload,checkoutTotals,totalsMatch,
  loadCheckoutConfig,placeGuestOrder,quoteGuestOrder,cardPaymentUrl,guestPaymentPath,matchesOrder,validQuote
 } from "@/lib/checkout";
-import "./checkout.css";
 
-type Props={open?:boolean;onOpenChange?:(open:boolean)=>void};
+type Props={open?:boolean;onOpenChange?:(open:boolean)=>void;initiallyOpen?:boolean};
 const empty:Address={line1:"",line2:"",city:"",region:"",postal:"",country:"CA"};
 const initial={email:"",firstName:"",lastName:"",phone:"",emailOpt:false,smsOpt:false,same:false,consent:false};
 const filled=(a:Address)=>Boolean(a.line1.trim()&&a.city.trim()&&a.region.trim()&&a.postal.trim()&&a.country);
@@ -24,9 +23,9 @@ const terms=<a href="/store-terms" target="_blank" rel="noopener">Terms</a>;
 const privacy=<a href="/store-privacy" target="_blank" rel="noopener">Privacy Policy</a>;
 const agreement=<>I agree to the {terms} and {privacy} and confirm this order is for laboratory research only. No human or animal use.</>;
 
-export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
- const [internalOpen,setInternalOpen]=useState(false);
- const [lines,setLines]=useState<CartLine[]>([]);
+export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOpen=false}:Props={}){
+ const [internalOpen,setInternalOpen]=useState(initiallyOpen);
+ const [lines,setLines]=useState<CartLine[]>(()=>initiallyOpen?readCart():[]);
  const [data,setData]=useState<CheckoutPublicData|null>(null);
  const [form,setForm]=useState(initial);
  const [address,setAddress]=useState(empty);
@@ -42,7 +41,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
  const dialog=useRef<HTMLDivElement>(null);
  const submitting=useRef(false);
  const requestId=useRef("");
- const {country:detectedCountry}=useLocaleMoney();
+ const {country:detectedCountry,ready:localeReady}=useLocaleMoney();
  const open=controlledOpen??internalOpen;
  const hasItems=lines.length>0;
  const unpriced=lines.some(line=>line.price===null);
@@ -82,7 +81,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
  },[open,hasItems]);
 
  useEffect(()=>{
-  if(!open||data||recovery||unpriced)return;
+  if(!open||data||recovery||unpriced||!localeReady)return;
   if(!hasItems){
    const country=detectedCountry==="US"?"US":"CA";
    setBilling(b=>b.line1||b.region||b.city||b.postal?b:{...b,country});
@@ -100,7 +99,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange}:Props={}){
    setBilling(b=>b.line1||b.region||b.city||b.postal?b:{...b,country});
   }).catch(()=>{if(active)setPriceError("Checkout is unavailable. Please try again.");});
   return()=>{active=false;};
- },[open,data,detectedCountry,refresh,hasItems,recovery,unpriced]);
+ },[open,data,detectedCountry,refresh,hasItems,recovery,unpriced,localeReady]);
 
  const countries=data?.config.shipping_countries??["CA","US"];
  const method=data?.methods.find(m=>m.native_provider==="pure_gateway"&&m.payment_kind==="card"&&
