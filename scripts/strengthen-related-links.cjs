@@ -7,12 +7,29 @@ const path = require('node:path');
 const { JSDOM } = require('jsdom');
 
 const related = {
+  '/local': [
+    ['/buying-in-canada', 'Canadian shipping costs and documentation'],
+    ['/research-documentation/report-traceability', 'Why the same lot code can match multiple reports']
+  ],
+  '/coas': [
+    ['/research-documentation/report-traceability', 'Lot codes in 87 supplier reports'],
+    ['/research-documentation/supplier-checklist', 'Compare supplier documentation']
+  ],
+  '/testing-process': [
+    ['/research-documentation/report-traceability', 'Check for repeated lot codes'],
+    ['/research-documentation/batch-numbers-and-lot-labels', 'Record a missing lot number']
+  ],
+  '/research-documentation/reading-a-coa': [
+    ['/research-documentation/report-traceability', 'Compare lot codes across the report archive']
+  ],
   '/shop/cellular-research': [
     ['/collections/cellular-ageing-research', 'Compare cellular ageing research materials'],
     ['/ca/product/b-12', 'B-12 sizes and Canadian pricing']
   ],
   '/shop/research-peptides': [
-    ['/collections/featured-compounds', 'Featured compounds and supplier reports']
+    ['/collections/featured-compounds', 'Featured compounds and supplier reports'],
+    ['/buying-in-canada', 'Research peptide documentation in Canada'],
+    ['/research-documentation/reading-a-coa', 'Read a supplier certificate of analysis']
   ],
   '/shop/metabolic-research': [
     ['/collections/metabolic-reference', 'Compare metabolic research records']

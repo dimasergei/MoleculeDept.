@@ -10,6 +10,10 @@ const origin = 'https://getpurelabs.com';
 // Dates of substantive edits in the final guide text. Keep the original
 // compilation and review dates separate from these content changes.
 const guideEdits = new Map([
+  [origin + '/buying-in-canada', '2026-12-16'],
+  [origin + '/research-documentation', '2026-12-16'],
+  [origin + '/research-documentation/report-traceability', '2026-12-16'],
+  [origin + '/research-documentation/batch-numbers-and-lot-labels', '2026-12-16'],
   [origin + '/research-documentation/dispatch-vs-delivery', '2026-12-16'],
   [origin + '/research-library/cosmetic-labels', '2026-12-16']
 ]);
@@ -266,6 +270,10 @@ function publish(out, products) {
       }
     });
   }
+  edit('buying-in-canada', require('./canada-search.cjs').enhance);
+  edit('research-library/cosmetic-labels', require('./copper-labels.cjs').enhance);
+  const index = require('./report-data.cjs');
+  edit(index.page.slice(1), doc => index.publish(doc, out));
   related.build(out);
 }
 

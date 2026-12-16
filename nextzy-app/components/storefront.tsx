@@ -148,9 +148,14 @@ export default function Storefront({initialProductId=null}:Props){
    </section>
     {!selectedProduct&&<section className="pure-catalog-help" aria-label="Catalog questions">
     <details>
+     <summary>Where does PURE ship from in Canada?</summary>
+     <p>PURE ships by carrier from <a href="/local">Waterloo, Ontario</a>. The <a href="/buying-in-canada">Canadian research peptide guide</a> explains how to compare delivered costs in CAD and request the report for a specific lot.</p>
+     <p>Compare <a href="/shop/research-peptides">research peptides</a>, <a href="/shop/blends">blends</a> and <a href="/shop/supplies">laboratory supplies</a>. A supplier sample report describes the sample tested. It cannot tell you which lot will ship.</p>
+    </details>
+    <details>
      <summary>Where can I find the catalog code for a vial?</summary>
      <p>Open the product and choose a size. Use either arrow beside the photo to see the back label. The catalog code identifies the product. Several sizes can share a code, so record the strength shown below the name as well.</p>
-     <p>To check a particular batch, use the lot number on the packaging you received. The example photo in the catalog cannot identify the batch in your order.</p>
+     <p>To check a particular batch, use the lot number on the packaging you received. The example photo in the catalog cannot identify the batch in your order. In our <a href="/research-documentation/report-traceability#repeated-lot-codes">review of 87 supplier reports</a>, 34 shared a lot code with another record. Check the material, labelled amount and report number together.</p>
     </details>
     <details>
      <summary>How do I check a research peptide’s purity?</summary>
