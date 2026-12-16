@@ -8,10 +8,10 @@ type LocaleState={country:string;currency:string;version:number};
 export function useLocaleMoney(){
  const [state,setState]=useState<LocaleState>({country:"US",currency:"USD",version:0});
  useEffect(()=>{
-  let active=true;
+  let active=true,settled=false;
   let off:(()=>void)|void;
   const update=()=>{
-   if(!active)return;
+   if(!active||!settled)return;
    const locale=window.AltaLocale;
    setState(current=>({
     country:locale?.country||current.country||"US",
@@ -22,10 +22,11 @@ export function useLocaleMoney(){
   const attach=async()=>{
    const locale=window.AltaLocale;
    if(locale){
-    try{await (locale.countryReady||locale.ready||Promise.resolve());}catch{}
+    try{await (locale.ready||locale.countryReady||Promise.resolve());}catch{}
     if(!active)return;
     off=locale.onChange?.(update);
    }
+   settled=true;
    update();
   };
   void attach();
@@ -49,5 +50,5 @@ export function useLocaleMoney(){
   const locale=state.version&&typeof window!=="undefined"?window.AltaLocale:undefined;
   return locale?.convertUsdCents?locale.convertUsdCents(Math.round(amount*100))/100:amount;
  },[state.version]);
- return {formatMoney,formatCadMoney,convertUsdAmount,currency:state.currency,country:state.country};
+ return {ready:state.version>0,formatMoney,formatCadMoney,convertUsdAmount,currency:state.currency,country:state.country};
 }

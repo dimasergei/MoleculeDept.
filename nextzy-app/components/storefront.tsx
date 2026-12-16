@@ -5,21 +5,32 @@ import {Grid2X2,LayoutGrid} from "lucide-react";
 import {useCallback,useEffect,useState} from "react";
 import StoreHero from "./store-hero";
 import {StoreHeader,StoreFooter} from "./store-shell";
-import ProductDrawer from "@/components/product-drawer";
+import ProductDrawer,{startingOffer} from "@/components/product-drawer";
+import FormatPhoto from "./format-photo";
+import {productImage} from "@/lib/product-markup";
 import FormatVariants,{type Format,formatNames,labelFor} from "./format-variants";
 import {getProduct,products} from "@/lib/products";
 import {useLocaleMoney} from "@/lib/use-locale";
 
 type Props={initialProductId?:string|null};
-type Density="six"|"three";
+type Density="six"|"four";
 
 export default function Storefront({initialProductId=null}:Props){
- const {formatMoney}=useLocaleMoney();
+ const {currency,convertUsdAmount,ready}=useLocaleMoney();
+ const money=new Intl.NumberFormat("en-CA",{style:"currency",currency,currencyDisplay:"narrowSymbol"});
  const initialProduct=initialProductId?getProduct(initialProductId):undefined;
  const [selectedId,setSelectedId]=useState<string|null>(initialProductId);
  const [featuredSize,setFeaturedSize]=useState<string>();
  const [group,setGroup]=useState<Format>(initialProduct?.group??"Products");
- const [density,setDensity]=useState<Density>("six");
+ const [density,setDensity]=useState<Density>("four");
+ useEffect(()=>{
+  try{if(localStorage.getItem("pure:catalog-density")==="six")setDensity("six");}catch{}
+ },[]);
+ function toggleDensity(){
+  const next=density==="six"?"four":"six";
+  setDensity(next);
+  try{localStorage.setItem("pure:catalog-density",next);}catch{}
+ }
  const [focusId,setFocusId]=useState("");
  const selectedProduct=selectedId?getProduct(selectedId)??null:null;
 
@@ -40,14 +51,9 @@ export default function Storefront({initialProductId=null}:Props){
 
  useEffect(()=>{
   if(!focusId)return;
-  const select=document.getElementById(focusId);
-  const sizes=new URLSearchParams(location.search).getAll("size");
-  if(select instanceof HTMLSelectElement&&sizes.length===1&&Array.from(select.options).some(option=>option.value===sizes[0])){
-   select.value=sizes[0];
-   select.dispatchEvent(new Event("change",{bubbles:true}));
-  }
-  select?.closest("article")?.scrollIntoView({block:"center"});
-  select?.focus({preventScroll:true});
+  const card=document.getElementById(focusId);
+  card?.closest("article")?.scrollIntoView({block:"center"});
+  if(!document.querySelector("dialog[open]"))card?.focus({preventScroll:true});
   setFocusId("");
  },[focusId,group]);
 
@@ -101,25 +107,27 @@ export default function Storefront({initialProductId=null}:Props){
      <nav aria-label="Catalog groups">
       {formatNames.map(item=><button key={item} type="button" onClick={()=>setGroup(item)} aria-pressed={group===item}>{labelFor(item)}</button>)}
      </nav>
-     <button type="button" onClick={()=>setDensity(value=>value==="six"?"three":"six")} aria-label="Larger product cards" aria-pressed={density==="three"}>
+     <button type="button" onClick={toggleDensity} aria-label="Compact product grid" aria-pressed={density==="six"}>
       {density==="six"?<Grid2X2/>:<LayoutGrid/>}
      </button>
     </div>
     {formatNames.map(item=><div key={item} className="pure-catalog-grid" hidden={group!==item} data-density={density}>
      {products.filter(product=>product.group===item&&product.id!=="bac-10").map(product=>{
-      const startingPrice=Math.min(...product.variants.map(variant=>variant.priceUSD));
+      const offer=startingOffer(product,currency,convertUsdAmount);
       const solution=product.id==="bac-3";
-      const card=<a key={product.id} href={`/product/${product.id}`} onClick={event=>{
+      const price=ready?money.format(offer.cents/100):"—";
+      const card=<a aria-haspopup="dialog" key={product.id} href={`/product/${product.id}`} onClick={event=>{
        if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
        event.preventDefault();
        openProduct(product.id);
-      }} aria-label={`Open ${product.name}, starting at ${formatMoney(startingPrice)}`}>
-       <span className="pure-catalog-photo"><Image src={product.image} alt="" fill unoptimized className="object-contain"/></span>
+      }} aria-label={ready?`Open ${product.name}, starting at ${price}`:`Open ${product.name}`}>
+       {offer.scheduled?<FormatPhoto group={product.group} name={product.name} selected={offer.size}/>:
+        <span className="pure-catalog-photo"><Image src={productImage(product,offer.size)} alt="" fill unoptimized className="object-contain"/></span>}
        <strong>{product.name}</strong>
-       <span>{product.variants.length>1||solution?"From ":""}{formatMoney(startingPrice)}</span>
+       <span className="pure-card-price" aria-busy={!ready}>{ready&&(offer.from||solution)?"From ":""}{price}</span>
       </a>;
       return solution?<div key={product.id} className="pure-solution">{card}
-       <div><a href="/product/bac-3">3 mL</a><a href="/product/bac-10">10 mL</a></div>
+       <a className="sr-only focus:not-sr-only" href="/product/bac-10">View 10 mL solution</a>
       </div>:card;
      })}
      <FormatVariants group={item} key={item}/>

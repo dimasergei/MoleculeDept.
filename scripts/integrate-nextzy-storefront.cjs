@@ -32,6 +32,10 @@ for(const route of textRoutes)assertExists(path.join(exported,route+'.html'),'pl
 assertExists(path.join(destination,'account.html'),'existing account handoff');
 
 copyRequired(path.join(exported,'index.html'),path.join(destination,'index.html'));
+copyRequired(path.join(exported,'packshots'),path.join(destination,'packshots'));
+for(const shape of ['bottle','box','jar','pen','spray']){
+ assertExists(path.join(destination,'packshots',shape+'.webp'),'packaging artwork '+shape);
+}
 for(const name of ['_next','product']){
  const source=path.join(exported,name);
  if(fs.existsSync(source))copyRequired(source,path.join(destination,name));

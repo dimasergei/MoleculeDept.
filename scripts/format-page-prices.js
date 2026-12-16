@@ -6,8 +6,7 @@
   const selected = sizes.length===1 && rows.find(row=>row.cells[0].textContent===sizes[0]);
   if (selected && selected.cells[1].hasAttribute('data-pack-usd')) {
     selected.setAttribute('aria-current','true');
-    selected.cells[0].style.textDecoration = 'underline';
-    target.href = '/?size='+encodeURIComponent(sizes[0])+target.hash;
+    target.href = selected.cells[0].querySelector('a').href;
   }
   const script = document.querySelector('[data-pack-schema]');
   const data = JSON.parse(script.textContent);
@@ -23,12 +22,21 @@
       if (!offer) continue;
       const cents = Number(currency==='CAD'?cell.dataset.packCad:cell.dataset.packUsd);
       cell.textContent = money.format(cents/100);
+      const count = Number(row.cells[2].dataset.packCount);
+      row.cells[2].textContent = count ? money.format(Math.round(cents/count)/100) : '—';
       offer.priceCurrency = currency;
       offer.price = (cents/100).toFixed(2);
     }
     document.querySelector('[data-pack-currency]').textContent = currency;
     script.textContent = JSON.stringify(data).replaceAll('<','\\u003c');
   }
-  locale?.onChange?.(update);
-  update();
+  function start() {
+    locale?.onChange?.(update);
+    update();
+  }
+  // The table contains the published cents for both markets. Only country
+  // detection must settle, not a separate FX request.
+  const ready = locale?.countryReady || locale?.ready;
+  if (ready) Promise.resolve(ready).then(start, start);
+  else start();
 })();

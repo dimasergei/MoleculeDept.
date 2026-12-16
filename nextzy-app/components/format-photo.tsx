@@ -19,13 +19,14 @@ function Vial({name,strength}:{name:string;strength:string}){
  </span>;
 }
 
-const shapes={
- "Nasal sprays":styles.spray,
- Capsules:styles.bottle,
- Pens:styles.penBox,
- Creams:styles.jar,
- Supplies:styles.box
-};
+// One unprinted studio render per format, with a live label for the chosen size.
+const packshot={
+ "Nasal sprays":"spray",
+ Capsules:"bottle",
+ Pens:"pen",
+ Creams:"jar",
+ Supplies:"box"
+} as const;
 
 export default function FormatPhoto({group,name,selected}:Props){
  const [size,pack]=selected.split(" / ");
@@ -38,8 +39,10 @@ export default function FormatPhoto({group,name,selected}:Props){
    {stack?names.map((part,i)=><Vial key={part} name={part} strength={sizes[i]}/>):<Vial name={name} strength={strength}/>}
   </span>;
  }
- return <span className={"pure-catalog-photo "+styles.photo} aria-hidden="true">
-  <span className={styles.packaging+" "+shapes[group]}>
+ const shape=packshot[group];
+ return <span className={`pure-catalog-photo ${styles.photo} ${styles[shape]}`} aria-hidden="true">
+  <span className={styles.render} style={{backgroundImage:`url("/packshots/${shape}.webp")`}}/>
+  <span className={styles.packaging}>
    <strong>Pure</strong>
    <span>{name}</span>
    <small>{strength}</small>
