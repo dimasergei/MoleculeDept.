@@ -1,0 +1,140 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const {JSDOM} = require('jsdom');
+const {publishMarket} = require('../redesign/integration/market-publication.cjs');
+const {publish} = require('../scripts/regional-artwork.cjs');
+const {checkSearchOutput} = require('../scripts/check-catalog-export.cjs');
+const {products} = require('../nextzy-app/lib/products.ts');
+const manifest = require('../assets/products-pure/manifest.json');
+const origin = 'https://getpurelabs.com';
+
+function temporaryOutput(t) {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(),'pure-final-output-'));
+  t.after(() => fs.rmSync(out, {recursive:true,force:true}));
+  return out;
+}
+function put(out,name,content) {
+  const file = path.join(out,name);
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  fs.writeFileSync(file,content);
+}
+
+test('Canadian summaries keep prices, product identity, region links and one visible answer', () => {
+  for (const id of ['retatrutide','cjc-ipamorelin','ipamorelin','bpc-tb-500']) {
+    const route = '/ca/product/' + id;
+    const us = '/product/' + id;
+    const dom = new JSDOM('<head><link rel="canonical" href="' + origin + route + '"></head>' +
+      '<main><h1>Original</h1><div id="detail-price">CAD</div></main>');
+    try {
+      const doc = dom.window.document;
+      for (let i=0; i<2; i++) publishMarket(doc,route,new Set([route,us]));
+      assert.equal(doc.querySelectorAll('[data-canadian-label-guide]').length,1);
+      assert.equal(doc.querySelector('#detail-price').textContent,'CAD');
+      assert.equal(doc.querySelector('link[rel=canonical]').href,origin + route);
+      assert.equal(doc.querySelector('link[hreflang="en-CA"]').href,origin + route);
+      assert.equal(doc.querySelector('link[hreflang="en-US"]').href,origin + us);
+      assert.equal(doc.querySelectorAll('meta[name=description]').length,1);
+      const summary = doc.querySelector('meta[name=description]').content;
+      assert(summary.length > 80 && summary.length <= 160);
+      assert.match(doc.title,/Canada/);
+      assert.match(doc.querySelector('h1').textContent,/Canada/);
+      if (id==='cjc-ipamorelin') assert.match(summary,/CJC\/Ipamorelin blend/);
+      if (id==='bpc-tb-500') assert.match(summary,/BPC-157 and TB-500/);
+    } finally { dom.window.close(); }
+  }
+});
+
+test('every regional page and size preview matches its selected WebP and preserves other variant images', t => {
+  const out = temporaryOutput(t);
+  const fixtures = [];
+  const urls = new Set();
+  const tags = ['og:image','twitter:image','og:image:alt','twitter:image:alt','og:image:type','og:image:width','og:image:height'];
+  for (const product of products) {
+    const rows = manifest.filter(row => row.product_id === product.id);
+    if (!rows.length) continue;
+    const route = '/ca/product/' + product.id;
+    const variants = rows.map(row => ({'@type':'Product',size:row.size}));
+    const group = variants.length === 1 ? variants[0] : {'@type':'ProductGroup',hasVariant:variants};
+    const images = rows.map(row => {
+      const index = product.variants.findIndex(v => v.size === row.size);
+      assert(index >= 0);
+      const image = variants.length === 1 ? product.image : '/assets/pure-variants/' + product.id + '-' + index + '.webp';
+      put(out,image,'RIFF0000WEBP');
+      return origin + image;
+    });
+    // Prebuild adds supply photos to the manifest, but only SVG-backed
+    // items have regional pages. The publisher still validates every WebP.
+    if (!rows.some(row => row.file.endsWith('.svg'))) continue;
+    urls.add(origin + route);
+    rows.forEach((row,i) => {
+      const photo = origin + '/' + row.file.replace(/\.svg$/,'.png');
+      const name = '__pure_design/' + (i ? 'variants' + route + '/' + i + '.html' : 'pages' + route + '/index.html');
+      const meta = tags.map(tag => '<meta ' + (tag.startsWith('og:')?'property':'name') + '="' + tag +
+        '" content="' + (tag==='og:image'?photo:'') + '">').join('');
+      put(out,name,'<html><head><link rel="canonical" href="' + origin + route + '">' +
+        '<meta name="description" content="Sample record">' + meta +
+        '<script type="application/ld+json">' + JSON.stringify({'@graph':[group]}) + '</script></head></html>');
+      fixtures.push({name,images,i});
+    });
+  }
+  publish(out,products);
+  publish(out,products);
+  assert.equal(fixtures.length,manifest.filter(row => row.file.endsWith('.svg')).length);
+  for (const {name,images,i} of fixtures) {
+    const head = JSDOM.fragment(fs.readFileSync(path.join(out,name),'utf8'));
+    const data = JSON.parse(head.querySelector('script').textContent)['@graph'][0];
+    assert.equal(data.image,images[i],name);
+    assert.equal(head.querySelector('meta[property="og:image"]').content,data.image);
+    assert.deepEqual((data.hasVariant || [data]).map(v=>v.image),images);
+  }
+  const rewrites = [...urls].flatMap(url => {
+    const source = new URL(url).pathname;
+    return [
+      {source, has:[{type:'query',key:'size'}], destination:'/not-the-default.html'},
+      {source, destination:'/__pure_design/pages' + source + '/index.html'}
+    ];
+  });
+  checkSearchOutput(out,urls,rewrites);
+});
+
+test('a late rewrite cannot shadow a sitemap document with a different canonical', t => {
+  const out = temporaryOutput(t);
+  for (const route of ['/contact','/customer-care']) {
+    put(out,route + '.html','<head><link rel="canonical" href="' + origin + route +
+      '"><meta name="description" content="Support"></head>');
+  }
+  const urls = new Set([origin + '/contact']);
+  checkSearchOutput(out,urls,[{source:'/contact',destination:'/contact.html'}]);
+  assert.throws(() => checkSearchOutput(out,urls,[{source:'/contact',destination:'/customer-care.html'}]),/Wrong canonical/);
+});
+
+test('an absolute origin with or without its root slash identifies the homepage only', t => {
+  const out = temporaryOutput(t);
+  for (const suffix of ['', '/', '/shop', '/?category=supplies']) {
+    put(out,'index.html','<head><link rel="canonical" href="' + origin + suffix +
+      '"><meta name="description" content="Home"></head>');
+    const check = () => checkSearchOutput(out,new Set([origin + '/']),[]);
+    if (suffix === '' || suffix === '/') check();
+    else assert.throws(check,/Wrong canonical/);
+  }
+});
+
+test('final verification catches an absent description, a duplicate canonical or a missing image file', t => {
+  const out = temporaryOutput(t);
+  const canonical = '<link rel="canonical" href="' + origin + '/">';
+  const description = '<meta name="description" content="Catalog">';
+  const check = () => checkSearchOutput(out,[origin + '/'],[]);
+  put(out,'index.html','<head>' + canonical + '</head>');
+  assert.throws(check,/description/);
+  put(out,'index.html','<head>' + canonical + canonical + description + '</head>');
+  assert.throws(check,/canonical/);
+  const url = origin + '/product/format-sample';
+  const image = origin + '/absent.webp';
+  put(out,'product/format-sample.html','<head><link rel="canonical" href="' + url + '">' + description +
+    '<meta property="og:image" content="' + image + '"><meta name="twitter:image" content="' + image + '"></head>');
+  assert.throws(() => checkSearchOutput(out,[url],[]),/absent.webp/);
+});

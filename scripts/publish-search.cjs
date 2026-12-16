@@ -61,7 +61,7 @@ function publishCatalog(out, products) {
 }
 
 const introductions = {
-  'cosmetic-labels': 'Start with the ingredient list on the package. Match the printed name to the ingredient you want to check. A name alone cannot tell you how much the formula contains or how well it works.',
+  'cosmetic-labels': 'To check ingredients on products, start with the full list on the package. Find the ingredient by its standard cosmetic name (INCI). The order of the list alone cannot tell you the exact amount of each ingredient.',
   'cosmetic-studies': 'What did the study test? Check whether it used a single ingredient or the finished product. Then look at the comparison group, the length of the test and what the researchers measured.',
   formulation: 'Match the test report to the formula, batch and package. Check how long the test ran and how the sample was stored. A result for one package may not apply to another.',
   'material-identity': 'Two names can refer to the same material. One name can also cover several forms. Compare the sequence, the part of the chain under study and the form named in the original paper.',
@@ -181,6 +181,14 @@ function publish(out, products) {
     edit('research-library/' + slug, doc => {
       const paragraph = doc.querySelector('main > .guide-lead');
       if (paragraph && !paragraph.children.length) paragraph.textContent = lead;
+      if (slug === 'cosmetic-labels' && paragraph && !paragraph.querySelector('a[href="#checking-canada-cosmetic-ingredient-hotlist"]')) {
+        const chapter = doc.getElementById('checking-canada-cosmetic-ingredient-hotlist');
+        if (!chapter) throw Error('Missing Canadian ingredient chapter');
+        const link = doc.createElement('a');
+        link.href = '#' + chapter.id;
+        link.textContent = 'How to check Health Canada’s Cosmetic Ingredient Hotlist';
+        paragraph.append(' ', link, '.');
+      }
     });
   }
   related.build(out);

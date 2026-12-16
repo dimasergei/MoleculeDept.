@@ -132,6 +132,12 @@ export default function Storefront({initialProductId=null}:Props){
      })}
      <FormatVariants group={item} key={item}/>
     </div>)}
+    {!selectedProduct&&<details className="mx-auto mt-8 max-w-2xl text-sm leading-relaxed">
+     <summary className="cursor-pointer py-3 font-medium">How do I check a research peptide’s purity?</summary>
+     <p>Find the compound and vial size in the <a className="underline" href="/coas">supplier reports</a>.
+      {" "}Check the sample ID, test method and lot number where listed. A purity figure describes the sample tested.
+      {" "}Without a matching lot number, you cannot link the result to your vial. <a className="underline" href="/research-documentation/reading-a-coa">How to read a certificate of analysis</a></p>
+    </details>}
    </section>
   </main>
   <StoreFooter/>

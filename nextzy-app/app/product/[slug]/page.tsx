@@ -2,6 +2,7 @@ import type {Metadata} from "next";
 import {notFound} from "next/navigation";
 import Storefront from "@/components/storefront";
 import {getProduct,products} from "@/lib/products";
+import {productImage} from "@/lib/product-markup";
 
 export function generateStaticParams(){
  return products.map(product=>({slug:product.id}));
@@ -17,6 +18,7 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
  const hasCanadianPage=product.group==="Products"||solution;
  const sizes=product.variants.map(v=>v.sizeLabel??v.size).join(", ");
  const description=product.description+" · "+sizes;
+ const image=new URL(productImage(product,product.variants[0].size),"https://getpurelabs.com").href;
  return {
   title,
   description,
@@ -24,7 +26,8 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
    canonical,
    ...(hasCanadianPage?{languages:{"en-US":canonical,"en-CA":"/ca"+canonical,"x-default":canonical}}:{})
   },
-  openGraph:{title,description,url:canonical,siteName:"PURE",type:"website",images:[{url:product.image,alt:product.name}]},
+  openGraph:{title,description,url:canonical,siteName:"PURE",type:"website",images:[{url:image,alt:product.name}]},
+  twitter:{card:"summary",title,description,images:[image]},
   robots:{index:true,follow:true}
  };
 }

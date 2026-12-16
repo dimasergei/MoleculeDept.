@@ -9,6 +9,63 @@ const origin = 'https://getpurelabs.com';
 
 const {reportCoverage} = require('./report-coverage.cjs');
 
+// Keep the single material and the two blends distinct. These are label and
+// report details, independent of which size or currency is currently selected.
+const canadianDetails = {
+  '/ca/product/retatrutide': {
+    heading: 'Retatrutide in Canada',
+    title: 'Retatrutide in Canada | Vial Sizes & CAD Prices',
+    description: 'Compare Retatrutide vial sizes and CAD prices in Canada. Check the research code LY3437943 and see which sizes have supplier sample reports.',
+    question: 'How do I match a Retatrutide report to a vial?',
+    answer: 'Research papers also call Retatrutide LY3437943. For a Canadian catalog entry, compare the name and vial size first. Then check the lot number. A supplier report describes the sample tested, so a matching size alone cannot verify a particular vial.',
+    links: [['/research-documentation/reading-a-coa', 'Read a sample report'], ['/research-library/metabolic-research', 'Metabolic research guide']]
+  },
+  '/ca/product/cjc-ipamorelin': {
+    heading: 'CJC/Ipamorelin blend in Canada',
+    title: 'CJC/Ipamorelin Blend in Canada | CAD Price',
+    description: 'Check the Canadian price of the CJC/Ipamorelin blend in CAD. See how to read its two label amounts and compare the blend with Ipamorelin alone.',
+    question: 'Is this the same as Ipamorelin alone?',
+    answer: 'This Canadian listing covers a premixed vial. The first amount on the label refers to CJC. The second refers to Ipamorelin. If a research record names only Ipamorelin, check the single ingredient listing before comparing prices.',
+    links: [['/ca/product/ipamorelin', 'Ipamorelin on its own'], ['/research-documentation/single-materials-and-blends', 'Research guide to single materials and blends']]
+  },
+  '/ca/product/bpc-tb-500': {
+    heading: 'Wolverine peptide blend in Canada',
+    title: 'Wolverine Peptide Blend in Canada | BPC-157 & TB-500',
+    description: 'Compare Canadian prices for the Wolverine peptide blend. Read the amounts of BPC-157 and TB-500 per vial and compare the individual compounds.',
+    question: 'What do the two amounts on a Wolverine label mean?',
+    answer: 'The Wolverine peptide blend combines BPC-157 and TB-500 in one vial. The label lists BPC-157 first and TB-500 second. To compare Canadian prices for the individual compounds, use the amount beside each name.',
+    links: [['/ca/product/bpc-157', 'BPC-157'], ['/ca/product/tb-500', 'TB-500'], ['/faq', 'Frequently asked questions']]
+  },
+  '/ca/product/ipamorelin': {
+    heading: 'Ipamorelin in Canada',
+    title: 'Ipamorelin in Canada | Vial Sizes & CAD Prices',
+    description: 'Compare CAD prices for Ipamorelin vials in Canada. Check the size, supplier sample records and how the single ingredient differs from the CJC blend.',
+    question: 'Does this listing include CJC?',
+    answer: 'This entry lists Ipamorelin alone. Its label gives one amount per vial. The separate CJC/Ipamorelin listing shows an amount for each ingredient.',
+    links: [['/ca/product/cjc-ipamorelin', 'CJC/Ipamorelin blend'], ['/faq', 'Frequently asked questions']]
+  }
+};
+
+function addCanadianDetails(document, main, details) {
+  const section = document.createElement('section');
+  section.setAttribute('data-canadian-label-guide', '');
+  const heading = document.createElement('h2');
+  heading.textContent = details.question;
+  const answer = document.createElement('p');
+  answer.textContent = details.answer;
+  const links = document.createElement('p');
+  for (const [href, label] of details.links) {
+    const link = document.createElement('a');
+    link.href = href;
+    link.textContent = label;
+    if (links.childElementCount) links.append(' · ');
+    links.append(link);
+  }
+  section.append(heading, answer, links);
+  main.querySelector('[data-canadian-label-guide]')?.remove();
+  main.append(section);
+}
+
 function renderUSGuide(document) {
   const coverage = reportCoverage(require('../../lib/catalog.json'), require('../../data/supplier-coas.json').reports);
   const main = document.querySelector('main');
@@ -53,12 +110,25 @@ function publishMarket(document, route, indexableRoutes) {
   if (route.startsWith('/ca/product/')) {
     const heading = main.querySelector('h1');
     if (!heading) throw Error('Canadian price page requires a product heading: ' + route);
-    const label = heading.textContent.trim().replace(/ — Canadian pricing$/, '');
-    heading.textContent = label + ' — Canadian pricing';
-    document.title = label + ' Canadian Pricing | PURE';
-    const description = document.querySelector('meta[name="description"]');
-    const prefix = 'Compare ' + label + ' prices in CAD. ';
-    if (!description.content.startsWith(prefix)) description.content = prefix + description.content;
+    const details = canadianDetails[route];
+    let description = document.head.querySelector('meta[name="description"]');
+    if (!description) {
+      description = document.createElement('meta');
+      description.name = 'description';
+      document.head.append(description);
+    }
+    if (details) {
+      heading.textContent = details.heading;
+      document.title = details.title + ' | PURE';
+      description.content = details.description;
+      addCanadianDetails(document, main, details);
+    } else {
+      const label = heading.textContent.trim().replace(/ — Canadian pricing$/, '');
+      heading.textContent = label + ' — Canadian pricing';
+      document.title = label + ' Canadian Pricing | PURE';
+      const prefix = 'Compare ' + label + ' prices in CAD. ';
+      if (!description.content.startsWith(prefix)) description.content = prefix + description.content;
+    }
   }
   const peers = equivalents(route, indexableRoutes);
   const fallback = peers['en-US'] || peers['en-CA'];

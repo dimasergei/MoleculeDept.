@@ -37,7 +37,7 @@ export default function StoreHero({open,productOpen}:{open:(id:string,size:strin
    <div className="pure-copy">
     <p className="pure-eyebrow">Pure Laboratory</p>
     <Heading className="pure-hero-title">Research{" "}<br/>Peptides</Heading>
-    <p>High-quality compounds for laboratory research only.</p>
+    <p>For laboratory research only. Compare sizes and prices.</p>
     <div className="pure-hero-links">
      <a href="#catalog">Shop Catalog <ArrowRight aria-hidden="true"/></a>
      <a href="/research-documentation">Research Guides</a>

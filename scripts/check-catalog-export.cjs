@@ -4,6 +4,65 @@ const path = require('node:path');
 const fs = require('node:fs');
 const {JSDOM} = require('jsdom');
 
+// Run after the Next export and the regional and pack publishers. The earlier
+// redesign checks run before the final HTML exists.
+function checkSearchOutput(out, urls, rewrites) {
+  const origin = 'https://getpurelabs.com';
+  const checked = new Set();
+  function image(url, route) {
+    const file = new URL(url);
+    assert.equal(file.origin, origin, 'Non-production image on ' + route);
+    if (checked.has(file.pathname)) return;
+    const bytes = fs.readFileSync(path.join(out, file.pathname));
+    assert.equal(bytes.toString('ascii',8,12), 'WEBP', 'Invalid product image ' + url);
+    checked.add(file.pathname);
+  }
+  let count = 0;
+  for (const url of urls) {
+    const route = new URL(url).pathname;
+    // A size-specific rewrite can precede the canonical document. Read the
+    // first unconditional destination from the configuration just written.
+    const rewrite = rewrites.find(row => row.source === route && !row.has?.length && !row.missing?.length);
+    const name = rewrite?.destination || (route === '/' ? 'index.html' : route.slice(1) + '.html');
+    const html = fs.readFileSync(path.join(out,name),'utf8');
+    const end = html.indexOf('</head>');
+    assert(end > 0, 'Missing head on ' + route);
+    const head = JSDOM.fragment(html.slice(0,end));
+    const canonical = head.querySelectorAll('link[rel="canonical"]');
+    const description = head.querySelectorAll('meta[name="description"]');
+    assert.equal(canonical.length, 1, 'Expected one canonical on ' + route);
+    // The Next export can serialize the bare origin without its root slash.
+    assert.equal(new URL(canonical[0].getAttribute('href')).href, url, 'Wrong canonical on ' + route);
+    assert.equal(description.length, 1, 'Expected one description on ' + route);
+    assert(description[0].content.trim(), 'Blank description on ' + route);
+    for (const tag of head.querySelectorAll('meta[name="robots"],meta[name="googlebot"]')) {
+      assert.doesNotMatch(tag.content, /\b(?:noindex|none)\b/i, 'Blocked sitemap page ' + route);
+    }
+    if (!/^\/(?:ca\/)?product\//.test(route)) continue;
+    const social = head.querySelector('meta[property="og:image"]')?.content;
+    assert(social, 'Missing share image on ' + route);
+    assert.equal(head.querySelector('meta[name="twitter:image"]')?.content, social, route);
+    image(social,route);
+    // Next emits product markup in the viewer. Other layouts put it in head.
+    const source = route.startsWith('/product/') && !route.startsWith('/product/format-')
+      ? JSDOM.fragment(html.slice(end)) : head;
+    const records = [...source.querySelectorAll('script[type="application/ld+json"]')].flatMap(script => {
+      const data = JSON.parse(script.textContent);
+      return data['@graph'] || [data];
+    }).filter(node => ['Product','ProductGroup'].includes(node['@type']));
+    assert(records.length, 'Missing product record on ' + route);
+    for (const record of records) {
+      assert.equal(record.image,social,'Mismatched product preview on ' + route);
+      for (const variant of record.hasVariant || [record]) {
+        assert(variant.image, 'Missing image for ' + variant.sku + ' on ' + route);
+        image(variant.image,route);
+        count++;
+      }
+    }
+  }
+  console.log('Verified search metadata on ' + urls.size + ' final pages and ' + count + ' product images across ' + checked.size + ' files.');
+}
+
 function check(out, products) {
   const headings = new Set(), titles = new Set(), skus = new Set();
   const read = file => fs.readFileSync(path.join(out, file), 'utf8');
@@ -11,6 +70,8 @@ function check(out, products) {
   const urls = new Set([...sitemap.window.document.querySelectorAll('loc')].map(loc => loc.textContent.trim()));
   sitemap.window.close();
   assert(!urls.has('https://getpurelabs.com/shop'));
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname,'../vercel.json'),'utf8'));
+  checkSearchOutput(out, urls, config.rewrites);
   const home = new JSDOM(read('index.html'));
   const anchors = new Set([...home.window.document.querySelectorAll('#catalog a')].map(a => a.getAttribute('href')));
   const doc = home.window.document;
@@ -91,5 +152,5 @@ function check(out, products) {
   console.log('Verified ' + seen.size + ' whole-unit pack selections against regular checkout in both currencies.');
   console.log('Verified '+urls.size+' sitemap URLs, '+titles.size+' product titles, '+skus.size+' SKUs and '+count+' reference variants with '+matches+' matching local labels.');
 }
-module.exports = {check};
+module.exports = {check, checkSearchOutput};
 

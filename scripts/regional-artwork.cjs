@@ -68,6 +68,8 @@ function publish(out, products) {
         const schema = JSON.parse(json);
         for (const group of schema['@graph']) {
           if (!['Product', 'ProductGroup'].includes(group['@type'])) continue;
+          // Each regional size URL has its own selected packaging preview.
+          if (group['@type'] === 'ProductGroup') group.image = origin + preview.image;
           for (const variant of group.hasVariant || [group]) {
             variant.image = origin + artwork(id, variant.size);
             count++;
