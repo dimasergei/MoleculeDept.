@@ -39,7 +39,8 @@
   overflow:hidden;
 }
 .pack-page .pack-shot { position:relative; width:min(100%,350px); aspect-ratio:1; container-type:inline-size; mix-blend-mode:multiply }
-.pack-page .pack-shot img { display:block; width:100%; height:100%; object-fit:contain; margin:0 }
+/* Plain text pages hide decorative images globally. These are the product photos. */
+.pack-page .pack-shot img { display:block !important; width:100%; height:100%; object-fit:contain; margin:0 }
 .pack-page .pack-label {
   position:absolute;
   display:flex;

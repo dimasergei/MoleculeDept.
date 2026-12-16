@@ -72,6 +72,53 @@ function put(out,name,content) {
   fs.writeFileSync(file,content);
 }
 
+test('final catalog drops only superseded dates and retains regional links on repeat publication', t => {
+  const {publishCatalog} = require('../scripts/publish-search.cjs');
+  const out = temporaryOutput(t);
+  const paths = ['/','/product/sample','/ca/product/sample','/product/other','/fr/guide-achat-canada'];
+  const rows = paths.map(route => '<url><loc>' + origin + route + '</loc><lastmod>2026-12-10</lastmod>' +
+    (route === '/product/sample' ? '<xhtml:link rel="alternate" hreflang="en-CA" href="' + origin + '/ca/product/sample"/>' : '') +
+    '</url>');
+  put(out,'sitemap.xml','<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' +
+    rows.join('') + '</urlset>');
+  put(out,'llms.txt','# PURE');
+  const run = () => publishCatalog(out,[{id:'sample'}]);
+  assert.deepEqual([...run()],paths.map(route => origin + route));
+  const xml = () => fs.readFileSync(path.join(out,'sitemap.xml'),'utf8');
+  const first = xml();
+  run();
+  assert.equal(xml(),first);
+  const dom = new JSDOM(first,{contentType:'application/xml'});
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  assert.deepEqual([...doc.querySelectorAll('lastmod')].map(date =>
+    [date.parentNode.querySelector('loc').textContent, date.textContent]), [
+    [origin + '/product/other','2026-12-10'],[origin + '/fr/guide-achat-canada','2026-12-10']
+  ]);
+  assert.equal(doc.querySelector('[hreflang="en-CA"]').getAttribute('href'),origin + '/ca/product/sample');
+});
+
+test('French pages distinguish English navigation from translated controls and French content', t => {
+  const {markNavigationLanguage} = require('../scripts/publish-search.cjs');
+  const {header,footer} = require('../lib/plain-shell.cjs');
+  const dom = new JSDOM('<html lang="fr-CA"><body><a class="plain-skip">Aller au contenu</a>' +
+    header + '<main><header>Acheter au Canada</header><a lang="en-CA">Read in English</a></main>' + footer);
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  doc.querySelector('[data-plain-back]').setAttribute('aria-label','Retour');
+  for (const bag of doc.querySelectorAll('[data-plain-bag]')) bag.setAttribute('aria-label','Ouvrir le panier');
+  markNavigationLanguage(doc);
+  const language = selector => doc.querySelector(selector).closest('[lang]').lang;
+  for (const selector of ['.plain-top .pure-links','.plain-footer nav','.pure-dock']) assert.equal(language(selector),'en');
+  for (const selector of ['.plain-skip','main header','[data-plain-back]','.plain-top [data-plain-bag]','.pure-dock [data-plain-bag]']) {
+    assert.equal(language(selector),'fr-CA');
+  }
+  assert.equal(language('main a'),'en-CA');
+  const first = dom.serialize();
+  markNavigationLanguage(doc);
+  assert.equal(dom.serialize(),first);
+});
+
 test('Canadian summaries keep prices, product identity, region links and one visible answer', () => {
   for (const id of ['retatrutide','cjc-ipamorelin','ipamorelin','bpc-tb-500']) {
     const route = '/ca/product/' + id;
