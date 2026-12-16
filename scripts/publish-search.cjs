@@ -43,12 +43,19 @@ function homepageSchema(html, site) {
 // Work from the final product exports. The earlier sitemap predates the
 // storefront and still lists /shop, which serves the canonical homepage.
 function publishCatalog(out, products) {
+  const urls = new Set();
+  // The old sitemap dates describe the superseded catalog. These exports and
+  // their Canadian artwork have no reliable per-page modification timestamp.
+  const replaced = new Set([origin + '/']);
+  for (const {id} of products) {
+    replaced.add(origin + '/product/' + id);
+    replaced.add(origin + '/ca/product/' + id);
+  }
   update(path.join(out, 'sitemap.xml'), xml => {
     const dom = new JSDOM(xml, { contentType: 'application/xml' });
     try {
       const doc = dom.window.document;
       const root = doc.documentElement;
-      const urls = new Set();
       for (const loc of Array.from(doc.getElementsByTagName('loc'))) {
         const href = loc.textContent.trim();
         if (href === origin + '/shop') {
@@ -59,6 +66,7 @@ function publishCatalog(out, products) {
           continue;
         }
         if (urls.has(href)) throw Error('Duplicate sitemap URL ' + href);
+        if (replaced.has(href)) loc.parentNode.querySelector('lastmod')?.remove();
         urls.add(href);
       }
       if (!urls.has(origin + '/')) throw Error('Canonical homepage missing from sitemap');
@@ -86,6 +94,20 @@ function publishCatalog(out, products) {
   });
   update(path.join(out, 'llms.txt'), body => body.replaceAll('(' + origin + '/shop)', '(' + origin + '/)')
     .replace(/(\(https:\/\/getpurelabs\.com\/shop\/supplies\): )[^\r\n]*/, '$1' + suppliesDescription));
+  return urls;
+}
+
+// The shared navigation is English. Its back and bag labels are translated
+// by plain-pages and the bag count continues to update in the page language.
+function markNavigationLanguage(doc) {
+  const language = doc.documentElement.lang;
+  if (!language.startsWith('fr')) return;
+  for (const region of doc.querySelectorAll('body > .plain-top, body > .plain-footer, body > .pure-dock')) {
+    region.lang = 'en';
+    for (const control of region.querySelectorAll('[data-plain-back], [data-plain-bag]')) {
+      control.lang = language;
+    }
+  }
 }
 
 const introductions = {
@@ -180,7 +202,7 @@ function splitPrivacyParagraphs(doc) {
 
 function publish(out, products) {
   update(path.join(out, 'index.html'), html => homepageSchema(html, require('../config/site.ts').site));
-  publishCatalog(out, products);
+  const urls = publishCatalog(out, products);
   const file = route => path.join(out, '__pure_design', 'pages', route, 'index.html');
   const edit = (route, change) => update(file(route), html => {
     const dom = new JSDOM(html);
@@ -190,6 +212,9 @@ function publish(out, products) {
     } finally { dom.window.close(); }
   });
 
+  for (const url of urls) {
+    if (url.startsWith(origin + '/fr/')) edit(url.slice(origin.length + 1), markNavigationLanguage);
+  }
   edit('privacy-policy', splitPrivacyParagraphs);
   edit('shop/supplies', doc => {
     const home = new JSDOM(read(path.join(out, 'index.html')));
@@ -225,4 +250,4 @@ function publish(out, products) {
   related.build(out);
 }
 
-module.exports = { publish, linkSupplies, splitPrivacyParagraphs, homepageSchema };
+module.exports = { publish, publishCatalog, markNavigationLanguage, linkSupplies, splitPrivacyParagraphs, homepageSchema };

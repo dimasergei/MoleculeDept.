@@ -35,23 +35,30 @@ function names(name,max=22){
 }
 function heroLabel(width,height,product,rear=false,flat=false){
   const brandSize=Math.round(width*(flat?.08:.16)), x=Math.round(width*.17);
+  // The visible mark spans x=6..26, y=7..25 of the original 32-unit glyph.
+  const brandY=Math.round(height*(flat?.22:.20));
+  const scale=brandSize*.78/18;
+  const brandX=Math.round(x+20*scale+brandSize*.14);
+  const reverse=rear&&!flat;
   const nameLines=names(product.name);
   const maxChars=Math.max(...nameLines.map(line=>line.length));
   const nameSize=Math.min(Math.round(width*.125),Math.floor((width-x-24)/(maxChars*.62)));
   const spec=strengthLabel(product);
-  const specSize=Math.min(Math.round(width*.098),Math.floor((width-x-66)/(spec.length*.58)));
+  const specSize=Math.min(Math.round(width*.098),Math.floor((width-x-24)/(spec.length*.61)));
   const bottom=height-Math.round(height*.10);
   const nameY=bottom-specSize-23-(nameLines.length-1)*(nameSize+5);
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <defs><linearGradient id="paper"><stop stop-color="#c6cad5"/><stop offset=".12" stop-color="#f8faff"/><stop offset=".4" stop-color="#fff"/><stop offset=".65" stop-color="#f2f4fa"/><stop offset=".83" stop-color="#d3d6e0"/><stop offset=".94" stop-color="#eeeef2"/><stop offset="1" stop-color="#c5c8d4"/></linearGradient></defs>
     <rect width="${width}" height="${height}" rx="${Math.round(width*.04)}" fill="${flat?'#f7f8fa':'url(#paper)'}" stroke="#d3d6df" stroke-width="1"/>
     <g font-family="Arial, Helvetica, sans-serif" fill="#070709">
-      <text x="${x}" y="${Math.round(height*.20)}" font-size="${brandSize}" font-weight="700" letter-spacing="-2">Pure</text>
-      ${rear&&!flat?`<text x="${x}" y="${Math.round(height*.38)}" font-size="${Math.round(width*.045)}" font-weight="400">Laboratory research only</text>`:''}
+      ${mark(x-6*scale,brandY-25*scale,scale)}
+      <text x="${brandX}" y="${brandY}" font-size="${brandSize}" font-weight="700" letter-spacing="-2">Pure</text>
+      ${reverse?`<path stroke="#73757e" stroke-width="2" d="M${x} ${height*.29}H${width-x}"/>
+      <text x="${x}" y="${height*.39}" font-size="${Math.round(width*.054)}">Catalog code</text>
+      <text x="${x}" y="${height*.49}" font-size="${Math.round(width*.082)}" font-weight="700">${escape(product.code)}</text>`:''}
       ${nameLines.map((line,i)=>`<text x="${x}" y="${nameY+i*(nameSize+5)}" font-size="${nameSize}" font-weight="700" letter-spacing="-1">${escape(line)}</text>`).join('')}
       <text x="${x}" y="${bottom}" font-size="${specSize}">${escape(spec)}</text>
     </g>
-    ${mark(width-76,bottom-40,1.45)}
   </svg>`);
 }
 async function printVial(vial,product,rear,fill){

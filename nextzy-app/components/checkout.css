@@ -77,11 +77,20 @@
   letter-spacing: .05em;
 }
 .pure-or::before, .pure-or::after { content: ""; flex: 1; background: #ccc; height: 1px; }
-.pure-fields, .pure-pair { display: grid; gap: 1.05em; min-width: 0; }
-.pure-fields { grid-template-columns: minmax(0, 1fr); }
-.pure-pair { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; gap: 1em; }
+.pure-fields, .pure-field-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.05em;
+  min-width: 0;
+}
+@media (min-width: 521px) {
+  .pure-field-pair { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; gap: 1em; }
+}
 .pure-field { display: block; min-width: 0; }
 .pure-field > span { display: block; margin-bottom: .22em; }
+/* Leave room for labels above a focused input, including a wrapped second line. */
+.pure-field .pure-input { scroll-margin-top: 3em; }
+#shipping-line2, #billing-line2 { scroll-margin-top: min(8em, 25vh); }
 .pure-input {
   display: block;
   appearance: none;
@@ -91,11 +100,23 @@
   padding: 0 .75em;
   background: #fff;
   color: black;
-  border: 1px solid currentColor;
+  border: 1px solid #85899a;
   font-size: inherit;
 }
 .pure-input::placeholder { color: #666; opacity: 1; }
 select.pure-input { cursor: pointer; }
+/* The phone dial code already has its own indicator. */
+.pure-field > select.pure-input {
+  -webkit-appearance: none;
+  padding-right: 2.5em;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='8' viewBox='0 0 14 8'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5' fill='none' stroke='%233b3d46' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right .9em center;
+  background-repeat: no-repeat;
+}
+@media (forced-colors: active) {
+  .pure-field > select.pure-input { -webkit-appearance: auto; appearance: auto; background-image: none; }
+}
 .pure-check {
   display: flex;
   align-items: flex-start;
@@ -246,9 +267,6 @@ select.pure-input { cursor: pointer; }
 @media(max-width: 520px) {
   .pure-field > span { font-size: 13px; }
   .pure-card { gap: .7em; padding: .9em; }
-  .pure-pair { column-gap: .6em; }
-  .pure-pair:has(select) { grid-template-columns: 1fr; }
-  .pure-shipping .pure-pair:has(select), .pure-billing .pure-pair { gap: 1.05em; }
   .pure-checkout .pure-billing h2 { font-size: 1em; }
   .pure-totals dd { max-width: 68%; }
 }
@@ -270,7 +288,7 @@ select.pure-input { cursor: pointer; }
  border-radius:var(--pure-radius); padding:clamp(16px,2.25vw,36px);
 }
 .pure-checkout .pure-summary { top:calc(var(--bar) + 16px); max-height:calc(100dvh - var(--bar) - 32px) }
-.pure-checkout :is(.pure-input,.pure-promo input),.pure-card { border-radius:12px; border-color:#c5c8d7 }
+.pure-checkout .pure-input,.pure-card { border-radius:12px }
 .pure-checkout :is(.pure-field,.pure-card,.pure-check) { font-size:15px }
 .pure-checkout :is(.pure-check,.pure-note,.pure-link) { font-size:14px }
 .pure-checkout .pure-check input { border-radius:5px }
@@ -287,6 +305,5 @@ select.pure-input { cursor: pointer; }
  .pure-checkout .pure-input { font-size:16px }
 }
 @media(max-width:520px) {
- .pure-checkout .pure-pair { grid-template-columns:minmax(0,1fr) }
  .pure-checkout .pure-apply { grid-template-columns:minmax(0,1fr) 4.5em }
 }

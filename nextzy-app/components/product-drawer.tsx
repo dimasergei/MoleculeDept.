@@ -6,6 +6,7 @@ import {ChevronLeft,ChevronRight} from "lucide-react";
 import Bag from "./bag";
 import ProductReference from "./product-reference";
 import FormatPhoto from "./format-photo";
+import VialTurn from "./vial-turn";
 import {choicesFor,priceCents,startingOffer,type SizeChoice} from "@/lib/product-offers";
 import {addCartLine,addFormatLine,cartCount,readCart} from "@/lib/cart";
 import {products,type Product} from "@/lib/products";
@@ -34,7 +35,8 @@ export default function ProductDrawer({product,open,...props}:Props){
 function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Omit<Props,"product"|"open">&{product:Product;isSolution:boolean}){
  const {ready,convertUsdAmount,currency}=useLocaleMoney();
  const [selection,setSelection]=useState<{id:string;size:string;pack:number}|null>(null);
- const [viewIndex,setViewIndex]=useState(0);
+ const [halfTurns,setHalfTurns]=useState(0);
+ const viewIndex=Math.abs(halfTurns%2);
  const swipe=useRef<{pointerId:number;x:number;y:number}|null>(null);
  const [panel,setPanel]=useState<PanelMode>("sizes");
  const [bagCount,setBagCount]=useState(0);
@@ -83,8 +85,9 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  const total=!ready?"—":available?money.format(cents/100):"Unavailable";
  const unit=productId==="insulin-syringes"?"syringe":productId==="alcohol-prep-pads"?"pad":product.group==="Products"?"vial":"bottle";
  const canRotate=!scheduled;
-
- const rotate=()=>setViewIndex(index=>1-index);
+ const vial=canRotate&&(product.group==="Products"||isSolution||productId==="bacteriostatic-water");
+ const imageScale=product.group==="Products"?0.94:1;
+ const rotate=(direction:1|-1)=>setHalfTurns(n=>n+direction);
 
  useEffect(()=>{
   const onKey=(event:KeyboardEvent)=>{
@@ -100,7 +103,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
    }
    if(canRotate&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
     event.preventDefault();
-    setViewIndex(index=>1-index);
+    setHalfTurns(n=>n+(event.key==="ArrowRight"?1:-1));
    }
    if(event.key==="Escape"){
     if(panel==="information")setPanel("sizes");
@@ -114,7 +117,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  function preview(choice:SizeChoice,pack=0){
   setError("");
   setSelection({id:choice.id,size:choice.size,pack});
-  if(choice.id!==selected.id||choice.size!==selected.size)setViewIndex(0);
+  if(choice.id!==selected.id||choice.size!==selected.size)setHalfTurns(0);
   if(isSolution&&choice.id!==productId){
    if(!onProductChange){window.location.replace("/product/"+choice.id);return;}
    const state=window.history.state?.pureProductOverlay?{...window.history.state,id:choice.id}:window.history.state;
@@ -157,8 +160,8 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
 
   <section className="relative flex min-h-dvh flex-col items-center justify-center px-4 pb-8 pt-16">
    <div className={`relative w-full max-w-[900px] shrink-0 h-[40vh] min-h-[200px] max-h-[620px] ${styles.stage}`}>
-    {canRotate&&<button type="button" onClick={rotate} aria-label="Previous product image" className={styles.previous}><ChevronLeft size={24} strokeWidth={1.7}/></button>}
-    <div key={scheduled?selected.size:image} className={styles.photo}
+    {canRotate&&<button type="button" onClick={()=>rotate(-1)} aria-label="Previous product image" className={styles.previous}><ChevronLeft size={24} strokeWidth={1.7}/></button>}
+    <div key={scheduled?selected.size:image} className={vial?`${styles.photo} ${styles.vial}`:styles.photo}
      onPointerDown={event=>{
       if(!canRotate||!event.isPrimary||event.button!==0){swipe.current=null;return;}
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -169,25 +172,26 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
       const start=swipe.current;
       swipe.current=null;
       if(!start||start.pointerId!==event.pointerId)return;
-      const dx=Math.abs(event.clientX-start.x),dy=Math.abs(event.clientY-start.y);
-      if(dx>=40&&dx>dy*1.5)rotate();
+      const dx=event.clientX-start.x,dy=Math.abs(event.clientY-start.y);
+      if(Math.abs(dx)>=40&&Math.abs(dx)>dy*1.5)rotate(dx<0?1:-1);
      }}>
      {scheduled?<div key={selected.size} className={styles.scheduled} role="img" aria-label={imageLabel}>
       <FormatPhoto name={product.name} group={product.group} selected={option.size}/>
      </div>:views.map((side,index)=><Image key={image+side} src={index===0?image:image.replace(/\.webp$/,"-back.webp")}
       alt={`${imageLabel}, ${side} view`} aria-hidden={index!==viewIndex} fill unoptimized loading="eager" draggable={false}
       sizes="(max-width: 639px) 88vw, 680px" className={styles.view}
-      style={{transform:`scale(${product.group==="Products"?0.94:1})`}}/>)}
+      style={{transform:`scale(${imageScale})`}}/>)}
+     {vial&&<VialTurn halfTurns={halfTurns} water={product.group==="Supplies"} scale={imageScale}/>}
     </div>
-    {canRotate&&<button type="button" onClick={rotate} aria-label="Next product image" className={styles.next}><ChevronRight size={24} strokeWidth={1.7}/></button>}
+    {canRotate&&<button type="button" onClick={()=>rotate(1)} aria-label="Next product image" className={styles.next}><ChevronRight size={24} strokeWidth={1.7}/></button>}
    </div>
 
    <div className="flex w-full flex-col items-center text-center">
     <div className="flex h-11 items-center justify-center" role="group" aria-label="Product views">
      {canRotate&&<>
       <span className="sr-only" aria-live="polite">{views[viewIndex]} view, {viewIndex+1} of {views.length}</span>
-      {views.map((side,index)=><button key={side} type="button" onClick={()=>setViewIndex(index)} aria-label={`Show ${side} view`} aria-pressed={index===viewIndex} className="grid size-11 place-items-center">
-       <span className={`size-1.5 rounded-full ${index===viewIndex?"bg-black":"bg-black/20"}`}/>
+      {views.map((side,index)=><button key={side} type="button" onClick={()=>{if(index!==viewIndex)rotate(index===1?1:-1);}} aria-label={`Show ${side} view`} aria-pressed={index===viewIndex} className="grid size-11 place-items-center">
+       <span className={styles.dot}/>
       </button>)}
      </>}
     </div>

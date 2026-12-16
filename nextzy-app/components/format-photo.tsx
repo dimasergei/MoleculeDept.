@@ -10,7 +10,7 @@ function units(text:string){
 function Vial({name,strength}:{name:string;strength:string}){
  return <span className={"pure-vial "+styles.vial}>
   <span className="pure-label">
-   <strong>Pure</strong>
+   <strong className="pure-print"><i className="pure-label-mark"/>Pure</strong>
    <span className="pure-label-details">
     <span className="pure-label-name" style={{fontSize:Math.min(5.8,78/name.length)+"cqw"}}>{name}</span>
     <span className="pure-label-strength" style={{fontSize:Math.min(4.7,52/strength.length)+"cqw"}}>{strength}</span>
@@ -43,7 +43,7 @@ export default function FormatPhoto({group,name,selected}:Props){
  return <span className={`pure-catalog-photo ${styles.photo} ${styles[shape]}`} aria-hidden="true">
   <span className={styles.render} style={{backgroundImage:`url("/packshots/${shape}.webp")`}}/>
   <span className={styles.packaging}>
-   <strong>Pure</strong>
+   <strong className="pure-print"><i className="pure-label-mark"/>Pure</strong>
    <span>{name}</span>
    <small>{strength}</small>
   </span>

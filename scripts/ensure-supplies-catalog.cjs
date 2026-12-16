@@ -10,6 +10,7 @@ const finalize = process.argv.includes('--finalize');
 // The pricing API and saved carts key variants by their exact size strings.
 // Publish the same options and photos that the storefront exposes.
 const {products} = require('../nextzy-app/lib/products.ts');
+const {productImage} = require('../nextzy-app/lib/product-markup.ts');
 // The two legacy solutions already have authoritative checkout IDs, bulk prices
 // and product images. Only supplement the catalog with accessory records.
 const existing = new Set(require('../config/catalog-availability-20261209.json').variants.map(v => v.product_id));
@@ -82,9 +83,6 @@ function updateSupplyArtwork() {
     .filter(row => !Object.hasOwn(supplyImages, row.product_id));
   for (const {id, name, variants} of supplies) {
     const file = supplyImages[id];
-    const destination = path.join(root, file);
-    fs.mkdirSync(path.dirname(destination), {recursive: true});
-    fs.copyFileSync(path.join(root, 'nextzy-app/public', file), destination);
     for (const {size} of variants) {
       manifest.push({product_id: id, name, size, file, label: 'white', contents: 'supply'});
     }
@@ -92,32 +90,35 @@ function updateSupplyArtwork() {
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 }
 
+// Account and volume-pricing dialogs use a classic script. Give it the same
+// exact size-to-photo mapping as the storefront before static assets are hashed.
 function updateImageMap() {
-  let imageMap = fs.readFileSync(imageMapPath, 'utf8');
-  if (imageMap.includes('"insulin-syringes"')) return;
-
-  const fallbackLines = Object.entries(supplyImages)
-    .map(([id, src]) => `  "${id}": "${src}",`)
-    .join('\n');
-  const fallbackEnd = imageMap.indexOf('\n};', imageMap.indexOf('const PRODUCT_IMAGE_FALLBACKS'));
-  if (fallbackEnd < 0) throw new Error('Could not locate PRODUCT_IMAGE_FALLBACKS terminator.');
-  imageMap = imageMap.slice(0, fallbackEnd) + '\n' + fallbackLines + imageMap.slice(fallbackEnd);
-
-  const variantLines = supplies.map(item => {
-    const src = supplyImages[item.id];
-    const size = item.variants[0].size.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
-    return `  "${item.id}": {\n    "${size}": "${src}"\n  }`;
-  }).join(',\n');
-  const productEnd = imageMap.lastIndexOf('\n};');
-  if (productEnd < 0) throw new Error('Could not locate PRODUCT_IMAGES terminator.');
-  imageMap = imageMap.slice(0, productEnd) + ',\n' + variantLines + imageMap.slice(productEnd);
-  fs.writeFileSync(imageMapPath, imageMap);
+  const images = {}, fallbacks = {};
+  const files = new Set();
+  for (const product of products) {
+    fallbacks[product.id] = product.image;
+    files.add(product.image);
+    images[product.id] = Object.fromEntries(product.variants.map(({size}) => {
+      const src = productImage(product, size);
+      files.add(src);
+      return [size, src];
+    }));
+  }
+  for (const src of files) {
+    const destination = path.join(root, src);
+    fs.mkdirSync(path.dirname(destination), {recursive: true});
+    fs.copyFileSync(path.join(root, 'nextzy-app/public', src), destination);
+  }
+  fs.writeFileSync(imageMapPath, 'const PRODUCT_IMAGE_FALLBACKS = ' + JSON.stringify(fallbacks) +
+    ';\nconst PRODUCT_IMAGES = ' + JSON.stringify(images) + ';\n');
 }
 
 function main() {
-  if (!finalize) updateSupplyArtwork();
+  if (!finalize) {
+    updateImageMap();
+    updateSupplyArtwork();
+  }
   updateCatalog();
-  updateImageMap();
   const browserCatalogs = finalize ? updateBuiltBrowserCatalogs() : 0;
   console.log(`Catalog supplies ready: ${supplies.length}; browser catalogs patched: ${browserCatalogs}`);
 }
