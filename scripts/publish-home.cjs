@@ -2,6 +2,7 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
 const {JSDOM}=require('jsdom');
 const esbuild=require('esbuild');
 const root=path.resolve(__dirname,'..');
@@ -53,13 +54,25 @@ function prepare(doc){
  return prices.length;
 }
 
+// Keep the original classic-script semantics. The first file publishes
+// window.PureDisplayPricing, which locale.js reads during initialization.
+function compactLocale(out){
+ const source=['display-pricing.js','locale.js'].map(file=>fs.readFileSync(path.join(out,file),'utf8')).join('\n;\n');
+ const {code}=esbuild.transformSync(source,{target:'es2020',minify:true,charset:'utf8',legalComments:'inline'});
+ const hash=createHash('sha256').update(code).digest('hex').slice(0,16);
+ const file='/assets/home/region-'+hash+'.js';
+ fs.mkdirSync(path.dirname(path.join(out,file)),{recursive:true});
+ fs.writeFileSync(path.join(out,file),code);
+ return file;
+}
+
 async function publish(out){
  const home=path.join(out,'index.html');
  const dom=new JSDOM(fs.readFileSync(home,'utf8'));
  try{
   const doc=dom.window.document;
   const count=prepare(doc);
-  for(const file of ['display-pricing.js','locale.js'])assert(fs.existsSync(path.join(out,file)),file);
+  const region=compactLocale(out);
   const bundle=await esbuild.build({
    absWorkingDir:root,entryPoints:['scripts/home/start.js'],outdir:path.join(out,'assets/home'),
    entryNames:'[name]-[hash]',chunkNames:'[name]-[hash]',bundle:true,splitting:true,format:'esm',
@@ -75,7 +88,7 @@ async function publish(out){
   assert(css,'Missing panel styles');
   const styles=doc.createElement('link');
   styles.rel='stylesheet';styles.href=url(css);doc.head.append(styles);
-  for(const src of ['/display-pricing.js','/locale.js',url(entry)]){
+  for(const src of [region,url(entry)]){
    const script=doc.createElement('script');
    if(src===url(entry))script.type='module';
    else script.defer=true;
@@ -86,4 +99,4 @@ async function publish(out){
   console.log('Verified '+count+' paired homepage prices and '+outputs[entry].bytes+' bytes of startup UI JavaScript.');
  }finally{dom.window.close();}
 }
-module.exports={publish,priceLists,prepare};
+module.exports={publish,priceLists,prepare,compactLocale};
