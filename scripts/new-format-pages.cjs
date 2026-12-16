@@ -25,10 +25,11 @@ function artwork(row,key) {
   const src = shape === 'vial' ? '/assets/pure-vial.webp' : '/packshots/'+shape+'.webp';
   const names = shape === 'vial' && row.variants[0].endsWith(' / 1 Stack') ? row.name.split(' + ') : [row.name];
   const items = names.map(name=>`<span class="pack-shot pack-${shape}"><img src="${src}" alt="" width="600" height="600"><span class="pack-label"><b>Pure</b><span>${escape(name)}</span></span></span>`);
-  return `<div class="pack-art${names.length>1?' is-stack':''}" aria-hidden="true">${items.join('')}</div>`;
+  const html = `<div class="pack-art${names.length>1?' is-stack':''}" aria-hidden="true">${items.join('')}</div>`;
+  return {src,html};
 }
 
-function packOptions(row,key,slug,url,target) {
+function packOptions(row,key,slug,url,target,image) {
   const id = 'format-'+key+'-'+encodeURIComponent(row.name);
   const variants = [];
   const rows = row.variants.map(label=>{
@@ -36,7 +37,7 @@ function packOptions(row,key,slug,url,target) {
     const count = quantity(label);
     const link = url+'?size='+encodeURIComponent(label);
     const item = {'@type':'Product','@id':link+'#product',name:row.name+' '+label,size:label,
-      sku:skuKey(slug,label),url:link,brand:{'@type':'Brand',name:'PURE'}};
+      sku:skuKey(slug,label),url:link,image,brand:{'@type':'Brand',name:'PURE'}};
     let cell = '<td>Unavailable</td><td>—</td>';
     let option = escape(label);
     if (price) {
@@ -65,7 +66,8 @@ function render(row,group,key,url,slug) {
   const target = '/#'+encodeURIComponent('option-format-'+key+'-'+encodeURIComponent(row.name));
   const title = row.name+' | '+format+' | Pure';
   const description = row.variants.length===1 ? row.name+' in the Pure catalog. Pack option '+row.variants[0]+'.' : 'View '+row.variants.length+' pack options for '+row.name+' in the Pure catalog, including '+row.variants[0]+'.';
-  const {table,variants} = packOptions(row,key,slug,url,target);
+  const {src,html} = artwork(row,key);
+  const {table,variants} = packOptions(row,key,slug,url,target,new URL(src,url).href);
   const data = {'@context':'https://schema.org',category:format,description,
     ...(variants.length===1 ? variants[0] : {'@type':'ProductGroup','@id':url+'#product-group',name:row.name,url,
       productGroupID:slug,variesBy:['https://schema.org/size'],hasVariant:variants})};
@@ -83,7 +85,7 @@ function render(row,group,key,url,slug) {
 <div class="pack-intro">
   <p class="pack-category"><a href="/#catalog">Catalog</a> / ${format}</p>
   <h1>${escape(row.name)}</h1>
-  ${artwork(row,key)}
+  ${html}
   <p class="pack-note">For laboratory research only. Not for human or animal use.</p>
 </div>
 <div class="pack-options">

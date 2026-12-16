@@ -41,7 +41,9 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
       const rows = [...doc.querySelectorAll('[data-pack-table] tbody tr')];
       const labels = rows.map(row=>row.cells[0].textContent);
       assert.deepEqual(labels,[...labels].sort(new Intl.Collator('en',{numeric:true}).compare));
-      assert.ok(doc.querySelector('.pack-art img[src][alt=""]'));
+      const photo = doc.querySelector('.pack-art img[src][alt=""]');
+      assert.ok(photo);
+      assert.match(photo.src,/^https:\/\/getpurelabs\.com\/(?:assets\/pure-vial|packshots\/(?:bottle|spray|pen|jar|box))\.webp$/);
       const prices = rows.map(row=>supplyPrice(id,row.cells[0].textContent));
       const schema = ()=>JSON.parse(doc.querySelector('[data-pack-schema]').textContent);
       function verify(currency) {
@@ -55,6 +57,7 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
           const item = variants[index];
           assert.equal(item.size,label);
           assert.ok(item.sku);
+          assert.equal(item.image,photo.src,'Incorrect product image for '+item.sku);
           assert.equal(item.url,url+'?size='+encodeURIComponent(label));
           const price = prices[index];
           if (!price) {
