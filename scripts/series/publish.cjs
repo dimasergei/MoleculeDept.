@@ -96,6 +96,10 @@ function publish(doc,out){
  const mistPath='/images/products/aeromist-hand.webp';
  const mistVersion=createHash('sha256').update(fs.readFileSync(path.join(out,mistPath))).digest('hex').slice(0,12);
  for(const img of root.querySelectorAll('#tiles .nasal img'))img.setAttribute('src',mistPath+'?v='+mistVersion);
+ for(const img of root.querySelectorAll('#tiles .nasal img,#tiles #pen img')){
+  img.setAttribute('loading','lazy');
+  img.setAttribute('decoding','async');
+ }
  for(const image of root.querySelectorAll('image')){
   const file=image.getAttribute('href').match(/^@asset\((.+)\)$/)?.[1];
   assert(media.has(file),'Unknown series image '+file);
@@ -147,7 +151,8 @@ function publish(doc,out){
  assert(root.querySelector('#tiles #prepkit image[href$="vial-organizer.webp"]'));
  assert.equal(new Set(gallery.map(([slug])=>slug)).size,9);
  assert.equal(root.querySelectorAll('#track article img').length,9);
- assert.equal(root.querySelectorAll('#track article img[loading="eager"]').length,gallery.length);
+ assert.equal(root.querySelectorAll('#track article img[loading="lazy"]').length,gallery.length);
+ assert(root.querySelector('#directory a[href="/research-tools"]'));
  for(const line of root.querySelectorAll('g[data-print]')){
   assert(line.querySelector('path[d]')&&!line.querySelector('text'),'Labels must ship as complete outlines');
   assert.equal(line.textContent,line.dataset.print);

@@ -158,12 +158,26 @@ if('IntersectionObserver' in window&&!reduced.matches){
  },{threshold:.45});
  trigger.observe(card);
 }
-// The posters are small, low-priority downloads. Decode them ahead of
-// interaction so a swipe never waits for a lazy-loading threshold.
+// The gallery is below the fold. Warm adjacent covers as it approaches the
+// viewport, then fetch a directly selected cover if the visitor jumps ahead.
 const posters=slides.map(s=>s.querySelector('img'));
-posters.forEach(photo=>photo.decode?.().catch(()=>{}));
 const count=slides.length, middle=Math.floor(count/2);
 let slide=0,requested=null,isPlaying=!reduced.matches,hovered=false,inView=false,touching=false,delay,settling;
+let galleryNear=false;
+function warmPosters(index){
+ for(const offset of [0,1,-1]){
+  const poster=posters[(index+offset+count)%count];
+  if(offset===0)poster.fetchPriority='auto';
+  poster.loading='eager';
+ }
+}
+const galleryApproach=new IntersectionObserver((entries,observer)=>{
+ if(!entries.some(entry=>entry.isIntersecting))return;
+ galleryNear=true;
+ warmPosters(slide);
+ observer.disconnect();
+},{rootMargin:'420px'});
+galleryApproach.observe(win);
 function schedule(){
  clearTimeout(delay);
  if(inView&&isPlaying&&!document.hidden&&!hovered&&!touching&&!win.matches(':focus-within')&&!popup.open&&!opened){
@@ -176,6 +190,7 @@ function schedule(){
 }
 function markActive(n){
  slide=n;
+ if(galleryNear)warmPosters(n);
  slides.forEach((s,i)=>{
   const active=i===slide;
   s.classList.toggle('on',active);
@@ -208,6 +223,7 @@ function syncPosition(){
 function advance(n){
  clearTimeout(settling);
  const target=(n+count)%count;
+ warmPosters(target);
  const delta=distance(slides[target]);
  if(reduced.matches||Math.abs(delta)>slides[target].offsetWidth*1.5||Math.abs(delta)<1){
   requested=null;

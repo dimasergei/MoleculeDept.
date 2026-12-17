@@ -58,7 +58,7 @@ tiles.forEach(([key,heading,sub,a,b],i)=>{
 $('.nasal .cover').id='aeromist';
 const footerGroups=[['Shop and Learn',['Peptides','Vials'],...familyLinks,['Pen','Pens']],
 ['Your Account',['Sign in','/my-account'],['Shopping bag','/cart'],['Volume pricing','/volume-pricing']],
-['Verify',['Certificates of analysis','/coas'],['Reading a COA','/guides/reading-coa'],['Research guides','/research-documentation'],['Research use','/research-use-policy']],
+['Verify',['Certificates of analysis','/coas'],['Reading a COA','/guides/reading-coa'],['Research guides','/research-documentation'],['Free laboratory calculators','/research-tools'],['Research use','/research-use-policy']],
 ['Help',['Customer care','/customer-care'],['Shipping policy','/shipping-policy'],['Buying in Canada','/buying-in-canada'],['Contact Pure','/contact']],
 ['About Pure',['About us','/about'],['Service directory','/service-directory'],['Privacy choices','/privacy-choices']]];
 $('#directory').innerHTML=footerGroups.map(([k,...m])=>'<details'+(k==='Verify'?' id="verify"':'')+'><summary>'+k+'</summary>'+m.map(e=>cta(...e)).join('')+'</details>').join('');
@@ -75,7 +75,7 @@ track.innerHTML=gallery.map(([slug,title,category,description,label,href,display
  const order=(i+Math.floor(gallery.length/2))%gallery.length;
  const heading=lockups[slug]||display;
  return '<article data-slide="'+i+'" data-issue="'+slug+'" aria-roledescription="slide" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide'+(i===0?' on':'')+'" style="order:'+order+'">'+
-  '<img width="1600" height="900" loading="eager" fetchpriority="'+(i===0?'auto':'low')+'" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
+  '<img width="1600" height="900" loading="lazy" fetchpriority="low" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
   '<a class="poster" href="'+href+'" draggable="false"><span class="badge">'+pureMark+'lab</span><h2 aria-label="'+display+'">'+heading+'</h2></a>'+
   '<div class="caption"><div class="byline"><a class="pill" href="'+(action||href)+'" draggable="false" aria-label="'+label+' — '+display+'">'+label+'</a>'+
   '<span class="meta"><strong>'+category+'</strong> · <span>'+description+'</span></span></div></div></article>';
