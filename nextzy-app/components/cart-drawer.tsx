@@ -7,6 +7,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {ChevronLeft,Check,CreditCard} from "lucide-react";
 import Bag from "./bag";
+import PureMark from "./pure-mark";
 import {useLocaleMoney} from "@/lib/use-locale";
 import {CartLine,cartCount,readCart,writeCart} from "@/lib/cart";
 import {
@@ -194,7 +195,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
     <Dialog.Description className="sr-only">Bag, delivery, payment and order confirmation in one checkout.</Dialog.Description>
     <header className="pure-bar">
      <Dialog.Close aria-label="Back to store" disabled={busy}><ChevronLeft strokeWidth={2.2}/></Dialog.Close>
-     <span className="pure-wordmark">Pure</span>
+     <PureMark/>
      <button type="button" className={hasItems?undefined:"pure-bag-empty"} aria-label={`View order summary, ${count} items`} onClick={()=>document.getElementById("pure-summary")?.scrollIntoView({block:"start"})}>
       <Bag count={count}/>
      </button>

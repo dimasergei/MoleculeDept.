@@ -4,6 +4,7 @@ import Image from "next/image";
 import {useEffect,useRef,useState} from "react";
 import {ChevronLeft,ChevronRight} from "lucide-react";
 import Bag from "./bag";
+import PureMark from "./pure-mark";
 import ProductReference from "./product-reference";
 import FormatPhoto from "./format-photo";
 import VialTurn from "./vial-turn";
@@ -152,7 +153,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
   <p className="sr-only">Full-screen product viewer with image navigation, size selection, information and checkout controls.</p>
   <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between">
    <button type="button" onClick={()=>onOpenChange(false)} aria-label="Back to catalog" className="grid size-11 place-items-center"><ChevronLeft size={24} strokeWidth={1.8}/></button>
-   <a className="pure-wordmark" href="/">Pure</a>
+   <PureMark home/>
    <button type="button" onClick={openBag} aria-label={`Open checkout, ${bagCount} item${bagCount===1?"":"s"}`} className="inline-flex h-16 min-w-12 items-center justify-end text-base">
     <Bag count={bagCount}/>
    </button>

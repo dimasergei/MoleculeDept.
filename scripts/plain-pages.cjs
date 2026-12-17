@@ -7,7 +7,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {transformSync} = require('esbuild');
 const {JSDOM} = require('jsdom');
-const {header,footer} = require('../lib/plain-shell.cjs');
+const {header,productHeader,footer} = require('../lib/plain-shell.cjs');
 const {referenceLinks} = require('./reference-links.cjs');
 const root = path.resolve(__dirname,'..');
 const out = path.join(root,'public-build');
@@ -137,7 +137,8 @@ function adapt(html, name, assets, navigation) {
     theme.content='#f6f7fc';
     doc.head.append(theme);
     doc.head.insertAdjacentHTML('beforeend',assets);
-    main.insertAdjacentHTML('beforebegin',header);
+    const isProduct = /^__pure_design\/(?:pages|variants)\/ca\/product\//.test(name);
+    main.insertAdjacentHTML('beforebegin',isProduct ? productHeader : header);
     // The subscription planner opens its persisted cart via this button after
     // adding a plan. Keep its native dialog trigger on the restyled header.
     if (name==='subscribe-and-save.html' && doc.querySelector('#ap-cart-dialog')) {

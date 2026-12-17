@@ -2,10 +2,19 @@
  container-type:inline-size;
  isolation:isolate;
 }
-.vial {
+.photo .vial,.stack .vial {
  position:absolute;
  inset:0;
  width:100%;
+}
+/* Keep the blue powder inside the glass on selectable copper packs. */
+.vial[data-copper]::before {
+ content:"";
+ position:absolute;
+ inset:83% 29.1% 8.1%;
+ background:#529eff;
+ mix-blend-mode:multiply;
+ border-radius:0 0 50% 50% / 0 0 24% 24%;
 }
 /* Match the 538 by 580 label in the 1254 square studio original. */
 .vial :global(.pure-label) {

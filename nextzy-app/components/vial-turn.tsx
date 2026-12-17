@@ -31,10 +31,14 @@ function cylinder(canvas:HTMLCanvasElement,water:boolean){
  }
  const lighting=print.slice(0,width*4);
  const stride=film.width;
- // The ink is monochrome. Normalize its intensity against the paper,
- // then reuse the same texture and output buffer throughout the gallery.
+ // White ink over a matte label has coverage (print - base) / (255 - base).
+ // A cached light label uses the same equation with black as the ink colour.
+ const pigment=lighting[Math.floor(width/2)*4+1]<128?255:0;
  const ink=new Uint8ClampedArray(stride*h);
- for(let i=0;i<ink.length;i++)ink[i]=255*print[i*4+1]/print[(i%stride)*4+1];
+ for(let i=0;i<ink.length;i++){
+  const base=print[(i%stride)*4+1];
+  if(base!==pigment)ink[i]=255*(print[i*4+1]-base)/(pigment-base);
+ }
  const radius=width/2;
  const columns=new Uint16Array(width);
  const pixels=ctx.createImageData(width,h);
@@ -54,11 +58,13 @@ function cylinder(canvas:HTMLCanvasElement,water:boolean){
   for(let row=0;row<h;row++){
    const start=row*width;
    for(let i=0;i<width;i++){
-    const intensity=ink[start*2+columns[i]]/255;
+    const coverage=ink[start*2+columns[i]]/255;
     const offset=(start+i)*4;
-    rgb[offset]=lighting[i*4]*intensity;
-    rgb[offset+1]=lighting[i*4+1]*intensity;
-    rgb[offset+2]=lighting[i*4+2]*intensity;
+    // Reapply the fixed studio lighting at the destination column.
+    const col=i*4;
+    rgb[offset]=lighting[col]+(pigment-lighting[col])*coverage;
+    rgb[offset+1]=lighting[col+1]+(pigment-lighting[col+1])*coverage;
+    rgb[offset+2]=lighting[col+2]+(pigment-lighting[col+2])*coverage;
     rgb[offset+3]=255;
    }
   }

@@ -7,8 +7,10 @@ import type {CheckoutTotals} from "@/lib/checkout";
 import {CartLine,cartSubtotal,syncCartLine} from "@/lib/cart";
 import {getProduct} from "@/lib/products";
 import {productImage} from "@/lib/product-markup";
+import {formatNames,formats,labelFor,type Row} from "@/lib/format-options";
 import {packAmount} from "@/lib/supply-prices";
 import {useLocaleMoney} from "@/lib/use-locale";
+import FormatPhoto from "./format-photo";
 
 type Props={
  lines:CartLine[]; busy:boolean; totals:CheckoutTotals|null; showShipping:boolean;
@@ -44,8 +46,15 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
     const product=getProduct(line.id);
     const variant=product?.variants.find(variant=>variant.size===line.size);
     const sizeLabel=variant?.sizeLabel;
+    const group=line.format&&formatNames.find(key=>labelFor(key)===line.format);
+    // Scheduled packs keep their full cart labels but print the same name as the product viewer.
+    const row:Row|undefined=group?formats[group].find(item=>item.name===line.name):undefined;
+    const photoName=(row?.productId&&getProduct(row.productId)?.name)||line.name;
     return <li key={line.key} className="pure-line">
-     <div className="pure-thumb">{line.format?<span className="text-xs text-center">{line.format}</span>:product&&variant&&<Image src={productImage(product,line.size)} alt={`${line.name} ${sizeLabel??line.size}`} fill unoptimized className="object-contain"/>}</div>
+     <div className="pure-thumb">
+      {group?<FormatPhoto group={group} name={photoName} selected={line.size}/>:
+       product&&variant&&<Image src={productImage(product,line.size)} alt={`${line.name} ${sizeLabel??line.size}`} fill unoptimized className="object-contain"/>}
+     </div>
      <div className="min-w-0">
       <div><span>{product?.name||line.name}</span><span>{linePrice(line).replace(/\.00$/,"")}</span></div>
       <div><span>Size</span><span className={sizeLabel?"normal-case":undefined}>{sizeLabel??line.size}</span></div>

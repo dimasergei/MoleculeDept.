@@ -62,15 +62,16 @@ const kpvCaps=pack('bottle','KPV','60 capsules','metal');
 // Keep the nozzle and its plume in one coordinate space at every width.
 function hand(product,alt){
  const spray=product==='aeromist';
- const plume=spray?'<span class="plume" aria-hidden="true"><i></i></span>':'';
+ const src='/images/products/'+product+'-hand.webp';
+ const plume=spray?'<span class="plume" aria-hidden="true"><img src="'+src+'" alt=""></span>':'';
  const dims=spray?'width="1122" height="1402"':'width="1024" height="1280"';
- return '<div class="hand-shot"><img src="/images/products/'+product+'-hand.webp" ' + dims + ' alt="'+alt+'">'+plume+'</div>';
+ return '<div class="hand-shot"><img src="'+src+'" ' + dims + ' alt="'+alt+'">'+plume+'</div>';
 }
 const artwork={
  pen:hand('pen','A matte black and brushed silver pen balanced on fingertips'),
  hero:svg('0 0 1320 487',lineup,'family'),
  duo:svg('-330 -18 660 520',leaning(-141,-1,'Retatrutide')+leaning(141,1,'Tirzepatide'),'pair'),
- copper:svg('0 -9 572 505',stand(144,456,1,'GHK-Cu','50 mg',true)+stand(428,456,1,'GHK-Cu','100 mg',true),'copperpair'),
+ copper:svg('0 -9 572 505',stand(407,411,.91,'Glow','70 mg',true)+stand(173,463,.96,'GHK-Cu','50 mg',true),'copperpair'),
  blend:svg('140 32 400 426',shadow(340,439,186,17,'rim')+stand(340,438,.90,'MOTS-c','10 mg'),'vial'),
  nasal:hand('aeromist','A fine mist spraying from a frosted glass bottle held in one hand'),
  cream:svg('176 96 388 302',contact(370,376,185)+pos(156,28,.535,0,faceCream),'jar'),

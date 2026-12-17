@@ -15,15 +15,15 @@ function CurvedPrint({shape,name,strength}:{
 }){
  const ink=catalogInk(shape,name,strength);
  return <svg className={styles.arc} viewBox={`0 0 ${ink.width} ${ink.height}`} aria-hidden="true"
-  data-catalog-ink="" xmlns="http://www.w3.org/2000/svg" color="#070709" fill="currentColor">
+  data-catalog-ink="" xmlns="http://www.w3.org/2000/svg" color={shape==="vial"?"#fff":"#1e1e22"} fill="currentColor">
   <path d={ink.logo} stroke="currentColor" strokeWidth={ink.width*.0022}/>
   <path d={ink.title}/>
   <path d={ink.spec}/>
  </svg>;
 }
 
-function Vial({name,strength}:{name:string;strength:string}){
- return <span className={"pure-vial "+styles.vial}>
+export function Vial({name,strength}:{name:string;strength:string}){
+ return <span className={"pure-vial "+styles.vial} aria-hidden="true" data-copper={name==="GHK-Cu"||name==="Glow"?true:undefined}>
   <span className="pure-label">
    <strong className="pure-print"><i className="pure-label-mark"/>Pure</strong>
    <span className="pure-label-details">

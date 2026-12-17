@@ -67,7 +67,7 @@ main{overflow:clip}
 .hero .ribbon{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:100%;height:91%;pointer-events:none}
 /* Neutral stages, with the key light behind the product and type. */
 .panel:not(.hero):before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.85) 0%,transparent 70%)}
-#tiles .nasal{background:linear-gradient(180deg,#dceefb 0%,#f2f8fd 100%)}
+#tiles .nasal{background:linear-gradient(180deg,#c2def8,#c4e1fb 42%,#f2f8fd)}
 #tiles .blend{background:linear-gradient(180deg,#16161a 0%,#09090b 100%);color:#fff}
 #tiles .blend:before{background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.07) 0%,transparent 70%)}
 .nasal h2 .accent{--wordmark:linear-gradient(90deg,#0872e6,#555cd6,#8050b5)}
@@ -90,49 +90,39 @@ main{overflow:clip}
 #tiles .blend .visual{filter:drop-shadow(0 20px 32px rgba(0,0,0,.65))}
 .blend .art{background:transparent;clip-path:inset(.5px round 2px);filter:drop-shadow(0 0 1px #09090b)}
 .pen .sub{color:#6e6e73}
-/* The image and its nozzle coordinates scale together. Let the wrist run
-   past the bottom edge, keeping the controls and both pen tips in view. */
-#tiles .nasal:before{background:radial-gradient(ellipse 365px 226px at calc(50% - 53px) calc(100% - 276px),#6ba5d9 0%,#99c7ec 36%,#c4e1f856 78%,transparent)}
-#tiles .pen:before{content:none}
+/* The spray, pump and grip come from one photograph. Keep the whole
+   product still and reveal only the droplets above the nozzle. */
+#tiles :is(.nasal,.pen):before{content:none}
 #tiles :is(.nasal,.pen) .visual{filter:none}
 .hand-shot{position:absolute;bottom:-14px;width:min(405px,126.5%);aspect-ratio:4/5}
 .hand-shot img{display:block;width:100%;height:100%;object-fit:contain;object-position:bottom}
-.nasal .hand-shot{width:282px;bottom:-60px;aspect-ratio:1122/1402}
 .pen .hand-shot{width:min(478px,105%);bottom:-14px}
+.pen .hand-shot img{filter:brightness(1.014);-webkit-mask-image:linear-gradient(transparent 20%,black 38%);mask-image:linear-gradient(transparent 20%,black 38%)}
+.nasal .hand-shot{bottom:-47px;aspect-ratio:1122/1402}
 @media(max-width:734px){
- .nasal .hand-shot{width:262px;bottom:-51px}
+ .nasal .hand-shot{bottom:-73px}
  .pen .hand-shot{bottom:clamp(-50px,305px - 79vw,-5px)}
 }
-.pen .hand-shot img{filter:brightness(1.014);-webkit-mask-image:linear-gradient(transparent 20%,black 38%);mask-image:linear-gradient(transparent 20%,black 38%)}
-/* The pump outlet is at (371,80) in the 1122 x 1402 cutout. Its axis
-   is tilted 15 degrees. The still jet also works with reduced motion. */
-.plume{position:absolute;left:33.07%;bottom:94.18%;width:43%;height:30%;translate:-50% 0;rotate:-15deg;transform-origin:50% 100%;pointer-events:none}
-.plume:before,.plume:after,.plume i{content:"";position:absolute;inset:0;transform-origin:50% 100%}
-.plume:before{
- background:radial-gradient(ellipse 9% 48% at 50% 103%,white 8%,#fff0),
-  radial-gradient(ellipse 36% 74% at 50% 69%,#fff 2%,#f5fbff87 38%,#fff0 92%);
- clip-path:polygon(15% 0,85% 0,52% 100%,48% 100%);
- -webkit-mask-image:conic-gradient(from -28deg at 50% 105%,transparent 0deg,#000 19deg 37deg,transparent 56deg 360deg);
- mask-image:conic-gradient(from -28deg at 50% 105%,transparent 0deg,#000 19deg 37deg,transparent 56deg 360deg);
- filter:blur(1px)
+.nasal .hand-shot>img{
+ filter:url(#skyMatte);
+ -webkit-mask-image:linear-gradient(transparent 27.1%,black 27.46%);
+ mask-image:linear-gradient(transparent 27.1%,black 27.46%);
 }
-.plume:after,.plume i{background:center bottom/100% 100% no-repeat url(aerosol.svg)}
-.plume i{opacity:0}
-@media(max-width:734px){.plume{width:36%;height:25%}}
-.plume.spray-once i{animation:mist-rise 1.1s cubic-bezier(.16,1,.3,1) 1}
-.plume.spray-once:before{animation:mist-flash 1.1s ease-out 1}
-@keyframes mist-flash{
- 0%{transform:scale(.25,.07)}
- 22%{transform:scale(1.25,1.1)}
- 58%{transform:scale(1.14,1.03);opacity:.85}
- 100%{transform:scale(1);opacity:1}
+/* Isolate the photographed droplets above y=385 (of 1402) and keep
+   the point of origin at the nozzle, even when the text wraps. */
+.plume{
+ position:absolute;bottom:72.54%;left:-8%;width:116%;height:12.7%;overflow:hidden;
+ -webkit-mask-image:radial-gradient(ellipse 18% 97% at 50% 100%,black 35%,transparent 100%);
+ mask-image:radial-gradient(ellipse 18% 97% at 50% 100%,black 35%,transparent 100%);
 }
+.plume img{height:369%;object-fit:fill;filter:url(#droplets)}
+@media(min-width:971px){.plume{height:15%}}
+.plume.spray-once{transform-origin:50% 100%;animation:mist-rise 1.1s cubic-bezier(.16,1,.3,1) 1}
 @keyframes mist-rise{
- 0%{opacity:0;transform:scale(.08,.03)}
- 14%{opacity:1;transform:scale(.64,.65)}
- 42%{opacity:.95;transform:scale(.98,1)}
- 72%{opacity:.65;transform:translateY(-4%) scale(1.1,1.07);filter:blur(.6px)}
- 100%{opacity:0;transform:translateY(-10%) scale(1.24,1.1);filter:blur(4px)}
+ 0%{transform:scale(.26,.04);opacity:0}
+ 24%{transform:scale(.86,.97);opacity:1}
+ 62%{transform:scale(1.08,1.03)}
+ 100%{transform:scale(1)}
 }
 @media(min-width:735px){.pen .sub{padding-inline:20px}}
 /* Native horizontal scrolling with a preview of the neighbouring issues. */

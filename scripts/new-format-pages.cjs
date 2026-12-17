@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {transformSync} = require('esbuild');
-const {header,footer} = require('../lib/plain-shell.cjs');
+const {productHeader,footer} = require('../lib/plain-shell.cjs');
 const {catalogPacks} = require('../nextzy-app/lib/catalog-packs.ts');
 const {catalogInk} = require('../nextzy-app/lib/ink.js');
 const groups = ['Products','Nasal sprays','Capsules','Pens','Creams','Supplies'];
@@ -373,7 +373,7 @@ function render(page,pages,assets) {
 <script defer src="${assets.pricing}"></script><script defer src="${assets.locale}"></script>
 <script defer src="/assets/format-page-prices.js"></script>
 <script type="application/ld+json" data-pack-schema>${JSON.stringify(data).replaceAll('<','\\u003c')}</script>
-</head><body>${header}<main class="pack-page">
+</head><body>${productHeader}<main class="pack-page">
 <div class="pack-intro">
   <p class="pack-category"><a href="/#catalog">Catalog</a> / ${format}</p>
   <h1>${escape(row.name)}</h1>

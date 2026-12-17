@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import {Vial} from "./format-photo";
 import {productImage} from "@/lib/product-markup";
 import {useState} from "react";
 import {ArrowRight,Box,FlaskConical,Headset,ShieldCheck} from "lucide-react";
@@ -15,18 +16,6 @@ const highlights=[
  if(!product?.variants.some(variant=>variant.size===size))throw new Error("Missing featured variant: "+id+" "+size);
  return {id,name:product.name,size,label:size.replace("mg"," mg"),photo:productImage(product,size)};
 });
-
-function Vial({item}:{item:typeof highlights[number]}){
- return <span className="pure-vial" aria-hidden="true">
-  <span className="pure-label">
-   <strong className="pure-print"><i className="pure-label-mark"/>Pure</strong>
-   <span className="pure-label-details">
-    <span className="pure-label-name">{item.name}</span>
-    <span className="pure-label-strength">{item.label}</span>
-   </span>
-  </span>
- </span>;
-}
 
 export default function StoreHero({open,productOpen}:{open:(id:string,size:string)=>void;productOpen:boolean}){
  const [index,setIndex]=useState(0);
@@ -45,7 +34,7 @@ export default function StoreHero({open,productOpen}:{open:(id:string,size:strin
    </div>
    <button type="button" className="pure-vial-link" onClick={()=>open(current.id,current.size)} aria-label={"View "+current.name+" "+current.label}>
     {highlights.map((item,i)=><span className="pure-scene" key={item.id} data-item={item.id} data-size={item.size} data-label={item.name+" "+item.label} data-active={i===index} aria-hidden="true">
-     {i===0?<Vial item={item}/>:i===1?<span className="pure-pair">
+     {i===0?<Vial name={item.name} strength={item.label}/>:i===1?<span className="pure-pair">
       <Image alt="" src={item.photo.replace(/\.webp$/,"-back.webp")} width={650} height={650} fetchPriority={i===index?"auto":"low"} unoptimized/>
       <Image alt="" src={item.photo} width={650} height={650} fetchPriority={i===index?"auto":"low"} unoptimized/>
      </span>:<Image className="pure-detail" alt="" src={item.photo} width={900} height={900} fetchPriority={i===index?"auto":"low"} unoptimized/>}
@@ -69,7 +58,7 @@ export default function StoreHero({open,productOpen}:{open:(id:string,size:strin
   <section className="pure-featured" aria-label="Best sellers">
    <div><h2>Best Sellers</h2><a href="#catalog">See All</a></div>
    <div>{highlights.map(item=><button type="button" key={item.id} data-item={item.id} data-size={item.size} onClick={()=>open(item.id,item.size)}>
-    <Vial item={item}/><strong>{item.name}</strong><span>{item.label}</span>
+    <Vial name={item.name} strength={item.label}/><strong>{item.name}</strong><span>{item.label}</span>
    </button>)}</div>
   </section>
  </>;

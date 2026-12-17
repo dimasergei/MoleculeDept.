@@ -13,6 +13,7 @@ import {formatPackCents,packAmount,packDisplay} from "@/lib/supply-prices";
 import FormatPhoto from "./format-photo";
 import PackChoice from "./pack-choice";
 import Bag from "./bag";
+import PureMark from "./pure-mark";
 import styles from "./format-viewer.module.css";
 
 type Preview={card:Card;size?:string};
@@ -93,7 +94,7 @@ function FormatViewer({card,selected,choose,close,ready,currency}:{
   aria-labelledby="format-title" onCancel={event=>{event.preventDefault();close();}}>
   <header className={styles.bar}>
    <button type="button" onClick={close} aria-label="Back to catalog"><ChevronLeft size={24} strokeWidth={1.8}/></button>
-   <a className="pure-wordmark" href="/">Pure</a>
+   <PureMark home/>
    <button type="button" onClick={openBag} aria-label={`Open checkout, ${count} item${count===1?"":"s"}`}><Bag count={count}/></button>
   </header>
   <section className={styles.content}>

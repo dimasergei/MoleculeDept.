@@ -14,8 +14,7 @@ const output = path.join(root, 'nextzy-app/public/assets/yeezy-products');
 const variantOutput = path.join(root, 'nextzy-app/public/assets/pure-variants');
 const source = filename => sharp(path.join(__dirname, 'studio-products', filename));
 
-// The paper label follows the live hero's visual system: white satin
-// gradient, Pure wordmark, full name, plain strength and the black PURE mark.
+// Keep the studio crop and rotation surface aligned on both sides.
 const powder = {front:'vial.webp',back:'vial-back.webp',labelWidth:538,labelHeight:580,labelTop:493};
 const water = {front:'water.webp',back:'water.webp',labelWidth:466,labelHeight:490,labelTop:535};
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -68,13 +67,29 @@ async function printVial(vial,product,rear,fill){
   const ink=catalogInk(vial===water?'water':'vial',product.name,strengthLabel(product),rear?product.code:null);
   if(ink.width!==width||ink.height!==height)throw Error('Unexpected label bounds for '+product.id);
   const svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
-    <defs><linearGradient id="paper"><stop stop-color="#c6cad5"/><stop offset=".12" stop-color="#f8faff"/><stop offset=".4" stop-color="#fff"/><stop offset=".65" stop-color="#f2f4fa"/><stop offset=".83" stop-color="#d3d6e0"/><stop offset=".94" stop-color="#eeeef2"/><stop offset="1" stop-color="#c5c8d4"/></linearGradient></defs>
+    <defs><linearGradient id="paper">
+ <stop stop-color="#101011"/><stop offset=".023" stop-color="#2a2a2c"/><stop offset=".09" stop-color="#49494c"/>
+ <stop offset=".17" stop-color="#2a2a2c"/><stop offset=".37" stop-color="#1c1c1e"/><stop offset=".72" stop-color="#111113"/>
+ <stop offset=".87" stop-color="#080809"/><stop offset=".944" stop-color="#252528"/><stop offset=".981" stop-color="#444447"/><stop offset="1" stop-color="#131314"/>
+</linearGradient></defs>
     <path d="${ink.paper}" fill="url(#paper)"/>
-    <path d="${ink.logo}" fill="#070709" stroke="#070709" stroke-width="1.2"/>
-    ${rear?`<path stroke="#73757e" stroke-width="2" fill="none" d="${ink.divider}"/>`:''}
-    <path d="${ink.rear+ink.title+ink.spec}" fill="#070709"/>
+    <path d="${ink.logo}" fill="#fff" stroke="#fff" stroke-width="1.2"/>
+    ${rear?`<path stroke="#8e8e93" stroke-width="2" fill="none" d="${ink.divider}"/>`:''}
+    <path d="${ink.title}" fill="#fff"/>
+    <path d="${ink.rear+ink.spec}" fill="#f7f7f8"/>
   </svg>`);
   const label=await sharp(svg,{density:144}).resize(width,height).png().toBuffer();
+  // Match the blue contents of the two BluCu photos. Texture sheets are
+  // reused by other products, so colour a private copy and retain its alpha.
+  if(fill && (product.id==='ghk-cu' || product.id==='glow')){
+    const input=Buffer.from(fill.input);
+    for(let i=0;i<input.length;i+=4){
+      input[i]=Math.round(input[i]*.32);
+      input[i+1]=Math.round(input[i+1]*.62);
+      input[i+2]=Math.min(255,Math.round(input[i+2]*1.08));
+    }
+    fill={...fill,input};
+  }
   const layers=fill?[fill]:[];
   layers.push({input:label,left:627-Math.floor(width/2),top});
   return encode(source(rear?vial.back:vial.front).composite(layers));

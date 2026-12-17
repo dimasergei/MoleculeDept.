@@ -36,10 +36,10 @@ a { color:inherit; text-decoration:none }
 .pure-hero-links a:hover,.pure-select-size:hover { opacity:.85 }
 .pure-vial-link { position:absolute; top:4%; height:88%; width:min(48%,790px); left:69%; transform:translateX(-50%); display:flex; align-items:center; justify-content:center }
 .pure-vial { position:relative; display:block; height:100%; aspect-ratio:1; container-type:inline-size; background:center / contain no-repeat url(/assets/pure-vial.webp); mix-blend-mode:multiply }
-.pure-vial-link .pure-vial { flex:none; background-size:114% 100% }
+.pure-vial-link .pure-vial { flex:none }
 .pure-vial-link { mix-blend-mode:multiply }
-.pure-label { position:absolute; inset:39% 28.55% 12%; display:flex; flex-direction:column; align-items:flex-start; background:linear-gradient(90deg,#c6cad5,#f8faff 12%,#fff 40%,#f2f4fa 65%,#d3d6e0 83%,#eeeef2 94%,#c5c8d4); border-radius:4% / 2%; color:#070709; text-align:left; line-height:1.1; font-size:6.9cqw; font-weight:700; letter-spacing:-.055em; padding:3.2cqw 0 6.2cqw 7.4cqw }
-.pure-vial-link .pure-label { left:25.55%; right:25.55%; padding-left:8.4cqw }
+.pure-label { position:absolute; inset:39% 28.55% 12%; display:flex; flex-direction:column; align-items:flex-start; background:linear-gradient(90deg,#101011,#2a2a2c 2.3%,#49494c 9%,#2a2a2c 17%,#1c1c1e 37%,#111113 72%,#080809 87%,#252528 94.4%,#444447 98.1%,#131314); border-radius:4% / 2%; color:#fff; text-align:left; line-height:1.1; font-size:6.9cqw; font-weight:700; letter-spacing:-.055em; padding:3.2cqw 0 6.2cqw 7.4cqw }
+.pure-label .pure-label-mark { filter:brightness(0) invert(1) }
 .pure-label-details { display:grid; width:max-content }
 .pure-label strong { font-weight:750; margin-bottom:auto }
 .pure-label-name { white-space:nowrap }

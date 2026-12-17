@@ -295,6 +295,7 @@ select.pure-input { cursor: pointer; }
 .pure-checkout .pure-button,.pure-approval .pure-button { border-radius:28px; font-weight:600 }
 .pure-checkout :is(.pure-summary,#pure-order) h2 { font-size:22px; letter-spacing:-.035em; line-height:1.25; margin-bottom:16px }
 .pure-checkout .pure-thumb { width:100%; height:auto; aspect-ratio:1; mix-blend-mode:multiply }
+.pure-checkout .pure-thumb > .pure-catalog-photo { width:100%; margin:0 }
 .pure-checkout .pure-qty button { min-width:36px; min-height:40px }
 .pure-checkout .pure-billing .pure-fields { padding-right:0 }
 .pure-approval { padding:24px }

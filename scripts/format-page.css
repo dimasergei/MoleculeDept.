@@ -79,11 +79,12 @@
 .pack-page .pack-pen .pack-label { inset:38% 22% 33.5% 11%; transform:skewY(3deg) }
 .pack-page .pack-box .pack-label { inset:27% 34% 22% 24%; transform:skewY(3deg) }
 .pack-page .pack-shot:not(.pack-vial) img { filter:drop-shadow(0 2cqw 2cqw #18223915) }
-.pack-vial .pack-label {
+.pack-page .pack-vial .pack-label {
+  color:#fff;
   inset:39.314% 28.55% 14.434%;
   clip-path:polygon(0 0,2% 1%,10% 2.07%,25% 3%,38% 3.35%,50% 3.45%,62% 3.35%,75% 3%,90% 2.07%,98% 1%,100% 0,
     100% 96.55%,98% 97.55%,90% 98.62%,75% 99.55%,62% 99.9%,50% 100%,38% 99.9%,25% 99.55%,10% 98.62%,2% 97.55%,0 96.55%);
-  background:linear-gradient(90deg,#c6cad5,#f8faff 12%,#fff 40%,#f2f4fa 65%,#d3d6e0 83%,#eeeef2 94%,#c5c8d4);
+  background:linear-gradient(90deg,#101011,#2a2a2c 2.3%,#49494c 9%,#2a2a2c 17%,#1c1c1e 37%,#111113 72%,#080809 87%,#252528 94.4%,#444447 98.1%,#131314);
 }
 .pack-art.is-stack .pack-shot { flex:none; width:60%; margin-inline:-14%; clip-path:inset(0 24%) }
 .pack-art.is-stack .pack-shot:nth-child(2) { transform:translateY(6%) }

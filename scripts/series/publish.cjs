@@ -92,7 +92,10 @@ function publish(doc,out){
  require('./journal.cjs').publishIssues(out,gallery,root.querySelector('#PureMark').outerHTML,journalCss);
  const source=path.join(__dirname,'assets');
  const media=new Map(fs.readdirSync(source).map(k=>[k,asset(k,fs.readFileSync(path.join(source,k)))]));
- media.set('aerosol.svg',asset('aerosol.svg',require('./aerosol.cjs')()));
+ // Both parts of the AeroMist photograph share one versioned request.
+ const mistPath='/images/products/aeromist-hand.webp';
+ const mistVersion=createHash('sha256').update(fs.readFileSync(path.join(out,mistPath))).digest('hex').slice(0,12);
+ for(const img of root.querySelectorAll('#aeromist img'))img.setAttribute('src',mistPath+'?v='+mistVersion);
  for(const image of root.querySelectorAll('image')){
   const file=image.getAttribute('href').match(/^@asset\((.+)\)$/)?.[1];
   assert(media.has(file),'Unknown series image '+file);
@@ -135,7 +138,8 @@ function publish(doc,out){
  assert.deepEqual([...root.querySelectorAll('#tiles > .panel')].map(el=>el.id),
   ['corestack','aeromist','biocaps','hydraveil','prepkit','pen']);
  assert(root.querySelector('#tiles #pen:last-child img[src="/images/products/pen-hand.webp"]'));
- assert(root.querySelector('#tiles #aeromist img[src="/images/products/aeromist-hand.webp"]'));
+ assert.equal(root.querySelectorAll('#tiles #aeromist img[src^="/images/products/aeromist-hand.webp?v="]').length,2);
+ assert.deepEqual([...root.querySelectorAll('#blucu [data-print]')].map(el=>el.dataset.print),['Glow','70 mg','GHK-Cu','50 mg']);
  assert(root.querySelector('#tiles #prepkit image[href$="vial-organizer.webp"]'));
  assert.equal(new Set(gallery.map(([slug])=>slug)).size,9);
  assert.equal(root.querySelectorAll('#track article img').length,9);
