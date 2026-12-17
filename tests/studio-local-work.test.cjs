@@ -260,3 +260,10 @@ test('an unavailable local Work tool is replanned instead of surfacing an intern
   assert.ok(f.plans.at(-1).includes('browser_action'));
   assert.equal(f.final.length,1);
 });
+
+test('action numbering survives the activity window and former server ceiling',async()=>{
+  const f=fixture(Array.from({length:1025},(_,i)=>action('calculate',{operation:'sum',values:[i,1]})));
+  await f.run('Calculate the requested sequence');
+  assert.deepEqual(f.bodies.map(b=>b.step),Array.from({length:1025},(_,i)=>i+1));
+  assert.equal(f.final.length,1);
+});
