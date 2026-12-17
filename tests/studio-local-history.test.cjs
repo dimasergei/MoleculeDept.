@@ -186,7 +186,7 @@ test('continuation and city recall restore complete recent pairs without matchin
     {role:'user', content:'PRIVATE FAILED TURN',status:'failed'}, {role:'assistant',content:'ignore this'}
   ];
   f.rows.set(previous.id, {owner,thread:previous});
-  for (const query of ['Continue where we left off.', 'What city did I just mention?', 'What was I working on yesterday?']) {
+  for (const query of ['Continue', 'Keep going', 'Finish everything', 'Resume', 'Continue where we left off.', 'What city did I just mention?', 'What was I working on yesterday?']) {
     const result = await f.send('local_context', { thread_id:id(1), query });
     assert.match(result.data.memory, /Toronto/, query);
     assert.doesNotMatch(result.data.memory, /PRIVATE FAILED TURN/);
