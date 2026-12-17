@@ -6,6 +6,39 @@ const manifest = require('../assets/products-pure/manifest.json');
 const origin = 'https://getpurelabs.com';
 const encode = data => JSON.stringify(data).replaceAll('<', '\\u003c');
 
+// Regional pages come from a second catalog export. Match the storefront's
+// display name while keeping identifiers and case-sensitive report URLs intact.
+function alignLabels(html, product) {
+  if (!product || !html.includes('MOTS-C')) return html;
+  const {parse, serialize} = require('parse5');
+  const page = parse(html);
+  const label = value => value.replace(/\bMOTS-C\b/g, product.name);
+  const labels = new Set(['alt', 'aria-label', 'title', 'data-share-caption', 'placeholder']);
+  function visit(node) {
+    if (node.nodeName === 'style') return;
+    if (node.nodeName === 'script') {
+      const source = node.childNodes[0];
+      if (source?.value.includes('MOTS-C') && node.attrs.some(a =>
+          (a.name === 'type' && a.value === 'application/ld+json') ||
+          (a.name === 'id' && a.value === 'pure-commerce-data'))) {
+        const data = JSON.parse(source.value, (key, value) =>
+          typeof value === 'string' && ['name','headline','description'].includes(key) ? label(value) : value);
+        source.value = encode(data);
+      }
+      return;
+    }
+    if (node.nodeName === '#text') node.value = label(node.value);
+    for (const attr of node.attrs || []) {
+      if (labels.has(attr.name) || (node.nodeName === 'meta' && attr.name === 'content' && !attr.value.includes('://'))) {
+        attr.value = label(attr.value);
+      }
+    }
+    for (const child of node.childNodes || []) visit(child);
+  }
+  visit(page);
+  return serialize(page);
+}
+
 function publish(out, products) {
   const catalog = new Map(products.map(p => [p.id, p]));
   const images = new Map();
@@ -81,6 +114,7 @@ function publish(out, products) {
         throw Error('Incomplete regional artwork in ' + route);
       }
     }
+    if (route.startsWith('pages/') || route.startsWith('variants/')) html = alignLabels(html, catalog.get('mots-c'));
     if (html !== before) fs.writeFileSync(file, html);
   }
   const expected = manifest.filter(row => row.file.endsWith('.svg')).length;
