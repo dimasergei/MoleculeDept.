@@ -19,7 +19,7 @@ async function api(action, body) {
     body: JSON.stringify(body),
   });
   if (!r.ok) {
-    if(r.status===401 && token && action!=='exchange'){
+    if(r.status===401 && token && action!=='exchange' && token === await read('token')){
       epoch++; await db.set({enabled:false,last:'Pairing no longer valid. Create a new Studio code.'});
       await db.remove('token'); await chrome.storage.session.clear();
       // A revoked token cannot deliver its result. Retain the receipt separately; never replay it under the new identity.
@@ -463,6 +463,7 @@ chrome.alarms.create("studio", { periodInMinutes: 0.5 });
 db.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 
 async function reconnect(){if(!await read('token')||await read('stopped')||!await chrome.permissions.contains({origins:['http://*/*','https://*/*']}))return;await db.set({enabled:true,last:'Connected'});await badge('ON');void tick();}
+chrome.permissions.onAdded.addListener(()=>void reconnect());
 chrome.runtime.onStartup.addListener(()=>void reconnect());
 chrome.permissions.onRemoved.addListener(async()=>{if(!await chrome.permissions.contains({origins:['http://*/*','https://*/*']})){epoch++;await db.set({enabled:false,last:'Website access revoked'});await badge('OFF');}});
 chrome.runtime.onInstalled.addListener(()=>void reconnect());
