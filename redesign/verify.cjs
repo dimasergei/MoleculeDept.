@@ -165,7 +165,8 @@ function* verifyPages({root = path.resolve(__dirname, '..'), checkGit = false} =
     }
   }
   // These legacy slash and HTML entry points are validated against the deployed configuration.
-  const slugs = require('../lib/research-tools.cjs').tools.map(tool => tool.route.split('/').at(-1));
+  const {tools} = require('../lib/research-tools.cjs');
+  const slugs = tools.map(tool => tool.route.split('/').at(-1));
   const toolPattern = '/research-tools/:tool(' + slugs.join('|') + ')';
   if (!config.rewrites?.some(rule => rule.source === toolPattern && rule.destination === '/research-tools/:tool.html')) {
     add('calculator-routing', '/research-tools', 'Native calculator rewrite must publish every registered tool.');
@@ -470,6 +471,16 @@ function* verifyPages({root = path.resolve(__dirname, '..'), checkGit = false} =
     }
     const expectedLinks = new Map(rows.filter(row => row.indexable && row.url.startsWith('/research-documentation/'))
       .map(row => [ORIGIN + row.url, ORIGIN + row.url]));
+    for (const tool of tools) {
+      const link = ORIGIN + tool.route;
+      expectedLinks.set(link, link);
+      const item = itemMap.get(link);
+      if (item?.querySelector('title')?.textContent !== tool.title ||
+          item?.querySelector('description')?.textContent !== tool.description ||
+          !Number.isFinite(Date.parse(item?.querySelector('pubDate')?.textContent))) {
+        add('rss-calculator', tool.route, 'Missing or outdated calculator metadata in RSS.');
+      }
+    }
     for (const [route, target] of Object.entries(consolidation.redirects)) expectedLinks.set(ORIGIN + target, ORIGIN + route);
     for (const [link, guid] of expectedLinks) {
       if (!itemMap.has(link)) add('rss-new-guide-missing', asRoute(guid), 'Published guide or archived chapter is absent from RSS.');
@@ -480,7 +491,7 @@ function* verifyPages({root = path.resolve(__dirname, '..'), checkGit = false} =
       const [page, anchor] = (url || '').split('#');
       if (!expectedSitemap.includes(page) || expectedLinks.get(url) !== guid || consolidation.destination(guid) !== url ||
           (anchor && !pages.get(asRoute(page))?.ids.has(anchor))) {
-        add('rss-noncanonical', asRoute(url), 'RSS must point to the canonical guide or its exact chapter: ' + url);
+        add('rss-noncanonical', asRoute(url), 'RSS must point to a canonical research resource or its exact chapter: ' + url);
       }
       if (!item.querySelector('title')?.textContent || !item.querySelector('description')?.textContent ||
           !guid || identity.getAttribute('isPermaLink') !== String(guid === url)) {
