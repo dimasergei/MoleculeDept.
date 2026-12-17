@@ -66,3 +66,15 @@ const full=await paired(['browser','files']);for(const [operation,args] of [['br
 });
 test('native Chrome pairs without a filesystem root and cannot claim file or shell access',async()=>{const started=await devices.pairStart({name:'Chrome',allow_browser:true},deps);const r=await devices.exchange({pairing_code:started.pairing_code,platform:'Chrome MV3',roots:[],capabilities:['browser']},deps);assert.deepEqual(r.device.roots,[]);assert.deepEqual(r.device.capabilities,['browser']);const p={device:await devices.authenticate({headers:{authorization:'Bearer '+r.device_token}},{db:f.db,env})};await assert.rejects(devices.queue(command(p,await running()),deps),{code:'DEVICE_FORBIDDEN'});});
 test('native jobs survive 100 newer receipts, offsets and larger native scroll/tab selections',async()=>{const start=await devices.pairStart({name:'Chrome',allow_browser:true},deps);const x=await devices.exchange({platform:'Chrome MV3',pairing_code:start.pairing_code,capabilities:['browser'],roots:[]},deps);const p={device:await devices.authenticate({headers:{authorization:'Bearer '+x.device_token}},deps)},r=await running();const q=await devices.queue(command(p,r,{operation:'browser_snapshot',args:{offset:40,text_offset:3500}}),deps);for(let i=0;i<101;i++)await f.store.recordPut({namespace:'job',key:p.device.key+':done'+i,value:{status:'completed'}});assert.equal((await devices.poll(p.device,deps)).job.id,q.job_id);for(const [operation,args] of [['browser_scroll',{direction:'down',pixels:5000}],['browser_select',{index:25}]])assert.ok((await devices.queue(command(p,r,{operation,args}),deps)).pending);await assert.rejects(devices.queue(command(p,r,{operation:'browser_snapshot',args:{offset:-1}}),deps),{code:'INVALID_DEVICE_TOOL'});});
+
+test('device mailbox requires a paired command-enabled Mac and consumes each packet once',async()=>{
+  const p=await paired(['shell']), auth={token:p.exchange.device_token};
+  const take={action:'mac_take',slot:'a'.repeat(64)},send={...take,action:'mac_send',packet:'b'.repeat(64)};
+  assert.equal((await handle('device_mac',take)).statusCode,401);
+  assert.equal((await handle('device_mac',take,auth)).statusCode,403);
+  await f.store.recordPut({namespace:'device',key:p.device.key,version:p.device.version,value:{...p.device.value,platform:'darwin 25'}});
+  assert.equal((await handle('device_mac',{...take,action:'device_delete'},auth)).statusCode,400);
+  assert.deepEqual((await handle('device_mac',send,auth)).body,{ok:true});
+  assert.deepEqual((await handle('device_mac',take,auth)).body,{packet:send.packet});
+  assert.deepEqual((await handle('device_mac',take,auth)).body,{packet:null});
+});
