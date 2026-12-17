@@ -70,6 +70,17 @@
           invalid_sequence:'Use two to six short tasks. Review complex requests in Specialist workflows.',
           unsupported_handoff:'This step cannot use the previous result. Check the inputs in Specialist workflows.',no_match:'No compatible route is ready within these limits.'};
         status.textContent=line(task,problem[data.issue]||'Choose a route to review',...data.blocked.map(clean));
+        // A fresh comparison can nominate a verified worker for review only.
+        // No request is sent to the worker and no spending authority is granted.
+        const best=data.choices[0];
+        const candidate=!known&&!data.issue&&limit>0&&privacy!=='local'&&
+          !data.choices.some(option=>option.maximum_usd===0)&&
+          best?.kind==='worker'&&best.provider==='runpod'&&best.maximum_usd>0&&best.maximum_usd<=limit&&
+          rows.find(p=>p.id===best.id&&p.engine==='runpod'&&p.state==='ready'&&p.quote&&p.max_usd===best.maximum_usd);
+        if(candidate&&ctx.canRun()){
+          choose(candidate);
+          return;
+        }
         for(const [i,option] of data.choices.entries()){
           const cost=option.maximum_usd>0?line('Estimate '+usd(option.estimate_usd),'Up to '+usd(option.maximum_usd)):'No provider charge';
           const time=Number.isFinite(option.expected_ms)?Math.ceil(option.expected_ms/1000)+' s expected':null;
@@ -148,7 +159,7 @@
     submit.type='button';
     const clear=()=>{revision++;status.textContent='';results.replaceChildren();submit.disabled=false;};
     for(const el of [input,cap,scope])el.addEventListener('input',clear);
-    details.append(controls,text('A $0 limit excludes paid routes. Comparing models sends no draft or file to providers.'),submit,status,results);
+    details.append(controls,text('A $0 limit excludes paid routes. When no free route fits, Studio can select a compatible RunPod worker within your limit for review. You approve each paid run. Comparing models sends no draft or file to providers.'),submit,status,results);
     panel.append(details);
     if(ctx.compare){
       const review=ctx.compare;
