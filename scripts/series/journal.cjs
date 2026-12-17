@@ -7,8 +7,8 @@ const french=require('./articles.fr.json');
 const escape=str=>str.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const origin='https://getpurelabs.com';
 const topics={
- Performance:'Performance','Skin & Hair':'Peau et cheveux','Body Comp':'Composition corporelle',
- Cognitive:'Cognition',Hardware:'Matériel',Transparency:'Transparence','Daily Wellness':'Bien-être quotidien',
+ Performance:'Performance',Cellular:'Cellulaire','Body Comp':'Composition corporelle',
+ Cognitive:'Cognition',Hardware:'Matériel',Transparency:'Transparence',Daily:'Au quotidien',
  Delivery:'Administration',Curated:'Sélection'
 };
 function nameOf([slug,heading],fr){

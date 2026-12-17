@@ -171,7 +171,7 @@ function markActive(n){
   const active=i===slide;
   s.classList.toggle('on',active);
   s.setAttribute('aria-hidden',!active);
-  s.querySelector('.pill').tabIndex=active?0:-1;
+  for(const link of s.querySelectorAll('a'))link.tabIndex=active?0:-1;
   dots[i].setAttribute('aria-current',active);
  });
 }
@@ -297,24 +297,24 @@ const messages={
  'Calibrated delivery systems for daily precision.':'Systèmes calibrés pour une précision au quotidien.',
  'Compare the available pen formats and product details.':'Comparez les formats de stylos et leurs caractéristiques.',
  'Explore':'Découvrir','Read guide':'Lire le guide','View guide':'Voir le guide','Shop edit':'Voir la sélection',
- 'THE RECOVERY PROTOCOL':'LE PROTOCOLE DE RÉCUPÉRATION',
- 'What counts as recovery in a study of knee pain?':'Que signifie « récupérer » dans une étude sur la douleur au genou?',
- 'CELLULAR LONGEVITY':'LONGÉVITÉ CELLULAIRE','Skin & Hair':'Peau et cheveux',
- 'Inside the biology of copper peptides, collagen synthesis, and dermal renewal.':'Peptides de cuivre, synthèse du collagène et renouvellement cutané.',
- 'METABOLIC ARCHITECTURE':'ARCHITECTURE MÉTABOLIQUE','Body Comp':'Composition corporelle',
- 'Comparing next-generation dual and triple agonist pathways.':'Comparaison des voies des doubles et triples agonistes de nouvelle génération.',
- 'THE FOCUS STACK':'LA CONCENTRATION','Cognitive':'Cognition',
- 'What a brain scan can tell us about Semax, Selank and attention.':'Ce que les images du cerveau révèlent sur le Semax, le Selank et l’attention.',
- 'COLD CHAIN & HANDLING':'CHAÎNE DU FROID ET MANIPULATION','Hardware':'Matériel',
- 'How to spot a gap in a shipment’s temperature record.':'Comment repérer une lacune dans le relevé de température d’un envoi.',
- 'READING A COA':'LIRE UN CERTIFICAT D’ANALYSE','Transparency':'Transparence',
- 'How to verify HPLC purity, mass spectrometry, and batch-level lab reports.':'Comment vérifier la pureté par CLHP, la spectrométrie de masse et les rapports par lot.',
- 'GUT & INFLAMMATION':'INTESTIN ET INFLAMMATION','Daily Wellness':'Bien-être quotidien',
- 'What researchers have learned about KPV in cells and mice.':'Ce que les études sur les cellules et les souris révèlent sur le KPV.',
- 'MICRO-DOSING PRECISION':'PRÉCISION DU MICRODOSAGE','Delivery':'Administration',
- 'Calibrated pen mechanics vs. traditional syringe measurement.':'Mécanique des stylos calibrés et mesure à la seringue classique.',
- 'THE WINTER EDIT':'LA SÉLECTION D’HIVER','Curated':'Sélection',
- 'Winter travel through the lens of cold storage, sleep and sport.':'Voyages en hiver, chaîne du froid, sommeil et sport.',
+ "Performance":"Performance",
+ "Inside the peptide pathways engineered to rebuild tissue fast.":"Les mécanismes des peptides étudiés pour la réparation des tissus.",
+ "Cellular":"Cellulaire",
+ "How copper peptides signal collagen, density, and dermal renewal.":"Peptides de cuivre, collagène, densité et renouvellement cutané.",
+ "Body Comp":"Composition corporelle",
+ "Next-generation dual and triple receptor signaling, decoded.":"Comprendre les mécanismes des doubles et triples agonistes.",
+ "Cognitive":"Cognition",
+ "Intranasal neuro-peptides built for calm, focus, and recall.":"Neuropeptides intranasaux, calme, concentration et mémoire.",
+ "Hardware":"Matériel",
+ "Precision storage, temperature stability, and sterile handling.":"Conservation, stabilité thermique et manipulation stérile.",
+ "Transparency":"Transparence",
+ "Inside our HPLC and mass spectrometry batch verification.":"Comprendre les rapports de lot par CLHP et spectrométrie de masse.",
+ "Daily":"Au quotidien",
+ "Oral peptide pathways supporting gut barrier and systemic balance.":"Peptides oraux, barrière intestinale et équilibre systémique.",
+ "Delivery":"Administration",
+ "Micro-dosing mechanics engineered for effortless daily accuracy.":"La mécanique du microdosage et la précision des mesures.",
+ "Curated":"Sélection",
+ "Limited seasonal kits built for recovery and peak output.":"Une sélection hivernale autour de la récupération et de la performance.",
  'Find a report by compound or lot, or learn how to read a certificate.':'Trouvez un rapport par composé ou par lot, ou apprenez à lire un certificat.',
  'For laboratory research only. Not for human or animal use. See the':'Pour la recherche en laboratoire uniquement. Ne pas utiliser chez les humains ni les animaux. Consultez notre',
  'research use policy':'politique de recherche',
@@ -351,9 +351,10 @@ function languageText(v){
 function renderLanguage(el){
  const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
  for(let n=walker.nextNode();n;n=walker.nextNode()){
-  if(n.parentElement.closest('svg,style,script,#catalog,.pure-catalog-help'))continue;
+  if(n.parentElement.closest('svg,style,script,#catalog,.pure-catalog-help,.poster'))continue;
   if(!originalText.has(n))originalText.set(n,n.nodeValue);
-  const source=originalText.get(n), value=french?languageText(source):source;
+  const source=originalText.get(n);
+  const value=french&&source==='Verify'&&n.parentElement.matches('.slide .pill')?'Vérifier':french?languageText(source):source;
   if(n.nodeValue!==value)n.nodeValue=value;
  }
  if($('#find'))$('#find').placeholder=french?'Rechercher dans Pure':'Search Pure'
@@ -362,10 +363,14 @@ const langControl=$('#language');
 langControl.onclick=()=>{
  french=!french;document.documentElement.lang=french?'fr-CA':'en-CA';
  langControl.lang=french?'en-CA':'fr-CA';renderLanguage(root);
- for(const link of $$('#track .pill,#directory a[href*="/guides/"]')){
+ for(const link of $$('#track a[href*="/guides/"],#directory a[href*="/guides/"]')){
   link.setAttribute('href',link.pathname.replace(/^\/(fr\/)?guides\//,french?'/fr/guides/':'/guides/'));
-  if(link.closest('.slide'))link.setAttribute('aria-label',link.textContent+' — '+link.closest('.slide').querySelector('h2').textContent);
  }
+ slides.forEach((card,i)=>{
+  const action=card.querySelector('.pill'),title=card.querySelector('h2').textContent;
+  action.setAttribute('aria-label',action.textContent+' — '+title);
+  dots[i].setAttribute('aria-label',(french?'Afficher ':'Show ')+title);
+ });
  document.title=french?'Peptides et fournitures de laboratoire au Canada | PURE':originalTitle
 };
 if(new URLSearchParams(location.search).get('lang')==='fr')langControl.click();

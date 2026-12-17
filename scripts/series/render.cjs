@@ -13,17 +13,18 @@ const families={
 const familyLinks=Object.values(families).map(([base,end,target])=>[base+end,target]);
 const navigation=[['Shop'],['Peptides'],...familyLinks,['Verify'],['Pen'],['Support']];
 const cta=(label,to,cls='')=>/^[#\/]/.test(to)?'<a class="'+cls+'" href="'+to+'">'+label+'</a>':'<button type="button" class="'+cls+'" data-go="'+to+'">'+label+'</button>';
+// A guide remains reachable from its poster even if its pill opens a product.
 const gallery=[
- ['recovery-protocol', 'THE RECOVERY PROTOCOL', 'Performance', 'What counts as recovery in a study of knee pain?', 'Read guide'],
- ['cellular-longevity', 'CELLULAR LONGEVITY', 'Skin & Hair', 'Inside the biology of copper peptides, collagen synthesis, and dermal renewal.', 'Read guide'],
- ['metabolic-architecture', 'METABOLIC ARCHITECTURE', 'Body Comp', 'Comparing next-generation dual and triple agonist pathways.', 'Read guide'],
- ['focus-stack', 'THE FOCUS STACK', 'Cognitive', 'What a brain scan can tell us about Semax, Selank and attention.', 'Read guide'],
- ['cold-chain', 'COLD CHAIN & HANDLING', 'Hardware', 'How to spot a gap in a shipment’s temperature record.', 'View guide'],
- ['reading-coa', 'READING A COA', 'Transparency', 'How to verify HPLC purity, mass spectrometry, and batch-level lab reports.', 'Learn more'],
- ['gut-inflammation', 'GUT & INFLAMMATION', 'Daily Wellness', 'What researchers have learned about KPV in cells and mice.', 'Read guide'],
- ['micro-dosing', 'MICRO-DOSING PRECISION', 'Delivery', 'Calibrated pen mechanics vs. traditional syringe measurement.', 'Explore'],
- ['winter-edit', 'THE WINTER EDIT', 'Curated', 'Winter travel through the lens of cold storage, sleep and sport.', 'Read guide']
-].map(([slug,...fields])=>[slug,...fields,'/guides/'+slug]);
+ ["recovery-protocol", "THE RECOVERY PROTOCOL", "Performance", "Inside the peptide pathways engineered to rebuild tissue fast.", "Explore", "RECOVERY"],
+ ["cellular-longevity", "CELLULAR LONGEVITY", "Cellular", "How copper peptides signal collagen, density, and dermal renewal.", "Explore", "Longevity"],
+ ["metabolic-architecture", "METABOLIC ARCHITECTURE", "Body Comp", "Next-generation dual and triple receptor signaling, decoded.", "Explore", "METABOLIC"],
+ ["focus-stack", "THE FOCUS STACK", "Cognitive", "Intranasal neuro-peptides built for calm, focus, and recall.", "Explore", "CLARITY"],
+ ["cold-chain", "COLD CHAIN & HANDLING", "Hardware", "Precision storage, temperature stability, and sterile handling.", "Explore", "COLD CHAIN"],
+ ["reading-coa", "READING A COA", "Transparency", "Inside our HPLC and mass spectrometry batch verification.", "Verify", "Pure Verified", "#verify"],
+ ["gut-inflammation", "GUT & INFLAMMATION", "Daily", "Oral peptide pathways supporting gut barrier and systemic balance.", "Explore", "RESILIENCE"],
+ ["micro-dosing", "MICRO-DOSING PRECISION", "Delivery", "Micro-dosing mechanics engineered for effortless daily accuracy.", "Explore", "CALIBRATED", "#pen"],
+ ["winter-edit", "THE WINTER EDIT", "Curated", "Limited seasonal kits built for recovery and peak output.", "Shop edit", "The Winter Edit", "#catalog"]
+].map(([slug,title,topic,summary,label,display,action])=>[slug,title,topic,summary,label,'/guides/'+slug,display,action]);
 
 function render(root) {
  const $=selector=>root.querySelector(selector);
@@ -59,13 +60,15 @@ const footerGroups=[['Shop and Learn',['Peptides','Vials'],...familyLinks,['Pen'
 ['About Pure',['About us','/about'],['Service directory','/service-directory'],['Privacy choices','/privacy-choices']]];
 $('#directory').innerHTML=footerGroups.map(([k,...m])=>'<details'+(k==='Verify'?' id="verify"':'')+'><summary>'+k+'</summary>'+m.map(e=>cta(...e)).join('')+'</details>').join('');
 // Render each issue once. CSS order keeps both adjacent covers in view at the ends.
-track.innerHTML=gallery.map(([slug,title,category,description,label,href],i)=>{
+track.innerHTML=gallery.map(([slug,title,category,description,label,href,display,action],i)=>{
  const order=(i+Math.floor(gallery.length/2))%gallery.length;
- return '<article data-slide="'+i+'" aria-roledescription="slide" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide'+(i===0?' on':'')+'" style="order:'+order+'">'+
+ const heading=slug==='reading-coa'?'<em>Pure</em> Verified':display;
+ return '<article data-slide="'+i+'" data-issue="'+slug+'" aria-roledescription="slide" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide'+(i===0?' on':'')+'" style="order:'+order+'">'+
   '<img width="1600" height="900" loading="lazy" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
-  '<span class="badge">PURE JOURNAL</span><div class="caption"><h2>'+title+'</h2>'+
-  '<div class="byline">'+cta(label,href,'pill').replace('<a ','<a draggable="false" aria-label="'+label+' — '+title+'" ')+'<span class="meta"><strong>'+category+'</strong> · <span>'+description+'</span></span></div></div></article>';
+  '<a class="poster" href="'+href+'" draggable="false"><span class="badge">'+pureMark+'lab</span><h2>'+heading+'</h2></a>'+
+  '<div class="caption"><div class="byline"><a class="pill" href="'+(action||href)+'" draggable="false" aria-label="'+label+' — '+display+'">'+label+'</a>'+
+  '<span class="meta"><strong>'+category+'</strong> · <span>'+description+'</span></span></div></div></article>';
 }).join('');
-$('#dots').innerHTML=gallery.map(([,title],i)=>'<button aria-label="Show '+title+'" data-dot="'+i+'"></button>').join('');
+$('#dots').innerHTML=gallery.map((row,i)=>'<button aria-label="Show '+row[6]+'" data-dot="'+i+'"></button>').join('');
 }
 module.exports={render,gallery};

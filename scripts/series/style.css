@@ -116,19 +116,39 @@ main{overflow:clip}
 #track{display:flex;width:max-content;gap:var(--space);padding-inline:calc((100vw - var(--gw))/2)}
 .slide{position:relative;flex:none;width:var(--gw);aspect-ratio:16/9;overflow:hidden;border-radius:20px;scroll-snap-align:center;scroll-snap-stop:always;opacity:.45;background:#101013;color:#fff;transition:opacity .32s;cursor:pointer}
 .slide.on{opacity:1}
-.slide.on .pill:after{content:"";position:absolute;inset:-100vh 0 0;cursor:pointer}
 .slide img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
-.slide:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(0,0,0,.88) 0%,rgba(0,0,0,.45) 45%,transparent 75%)}
-.slide .badge,.slide .caption{position:absolute;z-index:1;visibility:hidden;pointer-events:none}
-.slide.on .badge,.slide.on .caption{visibility:visible}
-.slide .badge{top:30px;right:40px;color:rgba(255,255,255,.75);font-size:11px;font-weight:600;letter-spacing:.14em;text-shadow:0 1px 5px #0009}
-.slide .caption{bottom:0;left:0;right:0;text-align:left;padding:36px 40px;color:#fff}
-.slide h2{font-size:32px;font-weight:700;line-height:1.1;letter-spacing:-.02em;color:white;text-wrap:balance}
-.slide .byline{display:flex;gap:16px;align-items:center;margin-top:14px}
-.slide .pill{background:#fff;color:var(--ink);padding:10px 20px;border:0;flex:none;font-size:14px;font-weight:600;letter-spacing:normal;white-space:nowrap}
+.slide:before,.slide:after{content:"";position:absolute;inset:0;pointer-events:none}
+.slide:before{z-index:1;opacity:.04;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.89' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' d='M0 0h160v160H0z' filter='url(%23n)'/%3E%3C/svg%3E")}
+.slide:after{z-index:1;background:linear-gradient(to top,rgba(0,0,0,.9) 0%,rgba(0,0,0,.4) 48%,transparent 78%)}
+.slide .poster,.slide .caption{position:absolute;z-index:2;visibility:hidden;pointer-events:none;color:#fff}
+.slide.on .poster,.slide.on .caption{visibility:visible}
+.slide.on .poster{pointer-events:auto}
+.slide .poster{inset:0;display:flex;align-items:center;flex-direction:column;padding-top:28px;background:linear-gradient(#0005,transparent 36%);text-shadow:0 2px 15px #0008}
+.slide .poster:focus-visible{outline-offset:-6px;border-radius:20px;outline-color:#fff}
+.slide .badge{display:inline-flex;justify-content:center;align-items:center;gap:3px;line-height:1;font-size:20px;font-weight:600;letter-spacing:-.03em;text-transform:lowercase;color:#fff}
+.slide .badge .mark{margin:0;width:.87em;height:.783em;fill:currentColor}
+.slide .poster h2{margin:8px 0 0;line-height:1.08;white-space:nowrap;color:#fff;font-size:clamp(40px,4.8vw,56px);font-weight:700;letter-spacing:normal;text-align:center}
+[data-issue="recovery-protocol"] .poster h2{font-family:"Avenir Next Condensed","Arial Narrow","Helvetica Neue",sans-serif;font-weight:800;letter-spacing:.08em;transform:scaleX(.83)}
+[data-issue="cellular-longevity"] .poster h2{font:500 38px/1.08 Georgia,serif;letter-spacing:-.025em}
+[data-issue="metabolic-architecture"] .poster h2{font-family:Futura,"Avenir Next","Helvetica Neue",sans-serif;letter-spacing:-.03em}
+[data-issue="focus-stack"] .poster h2{font-weight:300;letter-spacing:.14em;padding-left:.14em}
+[data-issue="cold-chain"] .poster h2{font-family:"DIN Alternate","Bahnschrift","Helvetica Neue",sans-serif;font-size:clamp(35px,4.1vw,48px);letter-spacing:.05em}
+[data-issue="reading-coa"] .poster h2{font:400 42px/1.08 Georgia,serif;letter-spacing:-.025em}
+[data-issue="reading-coa"] .poster em{font-style:italic;font-family:inherit}
+[data-issue="gut-inflammation"] .poster h2{font-family:"Avenir Next","Optima",sans-serif;font-size:clamp(34px,4.1vw,48px);font-weight:600;color:#f5f0e6;letter-spacing:.06em}
+[data-issue="micro-dosing"] .poster h2{font-size:clamp(34px,4.1vw,48px);letter-spacing:.06em}
+[data-issue="winter-edit"] .poster h2{font:400 40px/1.08 Georgia,serif;letter-spacing:-.018em}
+.slide .caption{bottom:0;left:0;right:0;text-align:left;padding:36px 40px}
+.slide .byline{display:flex;gap:16px;align-items:center}
+.slide .pill{background:#fff;color:var(--ink);padding:10px 22px;border:0;flex:none;font-size:14px;font-weight:600;letter-spacing:normal;white-space:nowrap}
 .slide .pill:hover{background:#eee}
 .slide .meta{color:rgba(255,255,255,.88);font-size:15px;letter-spacing:-.01em;line-height:1.35}
 .slide .meta strong{color:#fff;font-weight:700}
+@media(min-width:735px) and (max-width:949px){
+ .slide .caption{padding:26px 24px}
+ .slide .meta{font-size:14px}
+ .slide .byline{gap:12px}
+}
 .controls{margin:18px 0;position:relative;display:flex;align-items:center;justify-content:center;min-height:32px}
 #dots{display:flex;align-items:center}
 #dots button{display:grid;place-items:center;width:clamp(21px,5.85vw,26px);height:32px}
@@ -145,9 +165,11 @@ main{overflow:clip}
  #showcase{--gw:90vw;--space:12px}
  .slide{height:clamp(360px,98vw,445px);aspect-ratio:auto}
  .slide img{object-position:72% center}
- .slide .badge{top:20px;right:20px}
+ .slide .badge{font-size:17px}
  .slide .caption{padding:20px}
- .slide h2{font-size:20px}
+ .slide .poster h2{font-size:clamp(28px,8.15vw,39px)}
+ [data-issue="cellular-longevity"] .poster h2{font-size:clamp(32px,9.5vw,38px)}
+ [data-issue="winter-edit"] .poster h2{font-size:clamp(32px,9.5vw,40px)}
  .slide .byline{flex-direction:column-reverse;align-items:flex-start}
  .slide .meta{text-wrap:pretty}
  #play{right:12px}
