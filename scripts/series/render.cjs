@@ -5,7 +5,7 @@ const families={
  duo:['GLP-1','','Metabolic peptides'],
  copper:['Blu','Cu','ghk-cu'],
  blend:['Core','Stack','Stack'],
- nasal:['Aero','Mist','Nasal sprays'],
+ nasal:['Neuro','Mist','Nasal sprays'],
  caps:['Bio','Caps','Capsules'],
  cream:['Hydra','Veil','Creams'],
  storage:['Prep','Kit','Supplies']
@@ -54,6 +54,8 @@ tiles.forEach(([key,heading,sub,a,b],i)=>{
  const section=['hero','duo','copper'].includes(key)?'#features':'#tiles';
  $(section).insertAdjacentHTML('beforeend','<section'+anchor+' class="panel '+key+'" aria-labelledby="'+key+'Title">'+cover+(key==='hero'?ribbon:'')+'<div class="copy"><'+tag+' id="'+key+'Title">'+titleArt+'</'+tag+'><p class="sub">'+sub+'</p><div class="actions">'+buttons+'</div></div><div class="visual">'+artwork[key]+'</div></section>')
 });
+// Keep existing #aeromist bookmarks aligned to the full-size panel.
+$('.nasal .cover').id='aeromist';
 const footerGroups=[['Shop and Learn',['Peptides','Vials'],...familyLinks,['Pen','Pens']],
 ['Your Account',['Sign in','/my-account'],['Shopping bag','/cart'],['Volume pricing','/volume-pricing']],
 ['Verify',['Certificates of analysis','/coas'],['Reading a COA','/guides/reading-coa'],['Research guides','/research-documentation'],['Research use','/research-use-policy']],

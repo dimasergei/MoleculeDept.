@@ -39,13 +39,14 @@ const menuFamily=(src,name,all,second)=>[
  [second||'Shop '+name,...sourceMenus[src][1].slice(1)],
  sourceMenus[src][2]
 ];
+const mistName=brandName('Nasal sprays');
 const links={
  Shop:[['Shop',['Shop all products','#catalog'],['Peptides','Vials'],...familyLinks,['Pen','Pens']],sourceMenus.Shop[1],sourceMenus.Shop[2]],
  Peptides:[['Explore Peptides',['Explore Series 01','PeptideOverview'],...sourceMenus.Vials[0].slice(2)],['Shop Peptides',['All peptides','Vials'],['All blends','Blends'],['MOTS-c and TB-500','Stack'],['Reconstitution solution','bac-10']],reports],
  'GLP-1':[['Explore GLP-1',pick('retatrutide'),pick('tirzepatide'),['Compare strengths','Compare']],['Shop GLP-1',['Choose a vial','Metabolic peptides'],['Reta pen','format-pens-reta-glp-3-premixed-pen'],['Tirzepatide pen','format-pens-tirzepatide-premixed-pen']],reports],
  BluCu:[['Explore BluCu',pick('ghk-cu'),pick('glow'),pick('klow'),['HydraVeil','Creams']],['Shop BluCu',['50 mg vial','/product/ghk-cu?size=50mg'],['100 mg vial','/product/ghk-cu?size=100mg'],['Compare face creams','CreamCompare']],reports],
  CoreStack:[['Explore CoreStack',['Explore the collection','StackInfo'],pick('mots-c'),pick('tb-500')],['Shop CoreStack',['View both compounds','Stack'],['All blends','Blends'],...sourceMenus.Blends[0].slice(2)],reports],
- AeroMist:menuFamily('Nasal sprays','AeroMist','Explore all sprays','More from AeroMist'),
+ [mistName]:menuFamily('Nasal sprays',mistName,'Explore all sprays','More from '+mistName),
  BioCaps:menuFamily('Capsules','BioCaps','Explore all capsules','More from BioCaps'),
  HydraVeil:menuFamily('Creams','HydraVeil','Explore both formulas','Shop by size'),
  PrepKit:menuFamily('Supplies','PrepKit','Explore the collection','Solutions'),
@@ -146,7 +147,7 @@ const win=$('#window'),play=$('#play'),slides=$$('#track .slide'),dots=$$('[data
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 // One pass per document. Disconnect before decoding so scrolling back cannot restart it.
 if('IntersectionObserver' in window&&!reduced.matches){
- const card=$('#aeromist');
+ const card=$('#tiles .nasal');
  const trigger=new IntersectionObserver(entries=>{
   if(!entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>=.45))return;
   trigger.disconnect();
