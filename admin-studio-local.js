@@ -216,7 +216,90 @@
     if (!models) throw Error('Check Local models in Settings.');
     return models;
   }
-  function stop() { manager?.dispose(); manager = null; }
+  let sharedHost = null, pairingGeneration = 0;
+  function stop() {
+    pairingGeneration++;
+    sharedHost?.link.close(); sharedHost = null;
+    manager?.dispose(); manager = null;
+  }
+  async function savedPair(identity, role) {
+    const key = 'pure.mac.session.v2:' + identity + ':' + role;
+    if (window.indexedDB) {
+      try { return await pairingRecord(key,'read'); } catch {}
+    }
+    try {
+      const value = sessionStorage.getItem(key);
+      return /^[a-f0-9]{32}$/.test(value || '') ? value : '';
+    } catch { return ''; }
+  }
+  function startHost(identity, api, models, code, report) {
+    if (sharedHost && sharedHost.identity === identity) {
+      sharedHost.report = report;
+      return sharedHost.link;
+    }
+    sharedHost?.link.close();
+    const service = window.PureStudioOllama;
+    const owner = {identity, report};
+    const adapter = typeof service.answer !== 'function' ? service : {
+      installed: service.installed,
+      async chat(model, request) {
+        let references = [];
+        try {
+          const text = await service.answer(model, { ...request,
+            search: async (query,signal) => (await api('local_search',{query},{signal})).sources,
+            clock: (timeZone,signal) => api('local_clock',{time_zone:timeZone},{signal}),
+            onSources: list => { references = list; request.onSources?.(list); }
+          });
+          return text + (references.length && typeof request.onSources !== 'function' ? '\n\n' + references.map((r,i)=>'['+(i+1)+'] '+r.url).join('\n') : '');
+        } catch (error) {
+          if (error.webUnavailable) return 'Web search is unavailable. Check Tavily in Studio Plugins on your Mac.';
+          throw error;
+        }
+      }
+    };
+    owner.link = window.PureStudioMacLink.host({api,models,resumeCode:code,service:adapter,
+      onStatus(message,ended) {
+        if (sharedHost !== owner) return;
+        if (ended) {
+          sharedHost = null;
+          pairingGeneration++;
+          const key='pure.mac.session.v2:'+identity+':host';
+          try { sessionStorage.removeItem(key); } catch {}
+          if(window.indexedDB) void pairingRecord(key,'forget').catch(()=>{});
+        }
+        owner.report?.(message,ended);
+      }
+    });
+    sharedHost = owner;
+    return owner.link;
+  }
+  async function reconnectHost(identity,api) {
+    if (!identity || isPhone() || !window.PureStudioMacLink || !desktop()) return;
+    const generation = pairingGeneration;
+    const code = await savedPair(identity,'host');
+    if (!code || generation !== pairingGeneration || sharedHost) return;
+    const mac = manager;
+    const resume = () => {
+      if (generation !== pairingGeneration || sharedHost) { mac.listeners.delete(resume); return; }
+      const models = (mac.state.models || []).map(m=>asInstalledModel(m)).filter(Boolean);
+      if (!models.length) return;
+      mac.listeners.delete(resume);
+      startHost(identity,api,models,code,null);
+    };
+    mac.listeners.add(resume); resume();
+  }
+  async function reconnectPhone(identity,api,models) {
+    const generation = pairingGeneration;
+    if (!identity || !isPhone() || !window.PureStudioMacLink) return;
+    const code = await savedPair(identity,'phone');
+    if (!code || generation !== pairingGeneration) return;
+    const link=window.PureStudioMacLink.join({api,models,code});
+    try {
+      const rows=await link.installed();
+      if (generation !== pairingGeneration) { link.close(); return; }
+      return {rows, service:link, close:()=>link.close()};
+    } catch (err) { link.close(); throw err; }
+  }
 
   // Serialize reconnect writes so a later Disconnect always wins.
   let pairingQueue = Promise.resolve();
@@ -277,7 +360,7 @@
     const canPair = Boolean(bridge && api && window.crypto?.subtle);
     const catalogRows = models.filter(valid).map(m => ({ ...m }));
     let rows = catalogRows.slice();
-    const webEnabled = !phone && typeof api === 'function' && typeof service?.answer === 'function';
+
     const root = node('section', 'st-local');
     const top = node('div', 'st-local-line'), page = node('div', 'st-local-page');
     const notice = node('p', 'st-local-status');
@@ -310,9 +393,12 @@
       const previous = linkSession;
       linkSession = null; pairing = false;
       if (phone) installed = null;
+      if (sharedHost?.link === previous) sharedHost = null;
       previous?.close();
     }
     function endLink(message) {
+      pairingGeneration++;
+      if (sharedHost?.link === linkSession) sharedHost = null;
       remember(null); resumeCode = '';
       disconnect();
       if (disposed) return;
@@ -321,6 +407,9 @@
     }
     const hide = event => { if (event.type === 'pagehide' && !event.persisted) disconnect(); };
     const close = () => {
+      if (identity && !phone && sharedHost?.link === linkSession) {
+        sharedHost.report = null; linkSession = null;
+      }
       disposed = true; mac?.listeners.delete(update); metadata?.abort(); disconnect(); root.remove();
       window.removeEventListener('pagehide', hide);
 
@@ -329,7 +418,7 @@
 
     const returnButton = button('‹ Back', () => {
       if (pairing) { disconnect(); notice.textContent = ''; display(); }
-      else if (selected && !phone && linkSession) endLink('Sharing stopped.');
+      else if (selected && !phone && linkSession && !identity) endLink('Sharing stopped.');
       else if (selected) {
         const id = selected.id;
         selected = null; notice.textContent = ''; display();
@@ -382,19 +471,7 @@
         const catalog = rows.filter(m => valid(m) && ready(m));
         if (!catalog.length) { notice.textContent = 'Install a model and check again first.'; return; }
         notice.textContent = '';
-        // The phone sends an encrypted request. The local Mac extracts the
-        // same short public search terms as it does for a desktop request.
-        const sharedService = webEnabled ? { installed: service.installed, async chat(model, request) {
-          let references = [];
-          try {
-            const text = await service.answer(model, { ...request, search: searchWeb, clock: liveClock, onSources: list => { references = list; request.onSources?.(list); } });
-            return text + (references.length && typeof request.onSources !== 'function' ? '\n\n' + references.map((r, i) => '[' + (i + 1) + '] ' + r.url).join('\n') : '');
-          } catch (error) {
-            if (error.webUnavailable) return 'Web search is unavailable. Check Tavily in Studio Plugins on your Mac.';
-            throw error;
-          }
-        } } : service;
-        linkSession = bridge.host({ api, resumeCode, service: sharedService, models: catalog, onStatus: status });
+        linkSession = startHost(identity,api,catalog,resumeCode,status);
         remember(linkSession.code);
         display();
       } catch { endLink('Unable to start sharing. Reopen Studio and try again.'); }
@@ -404,7 +481,11 @@
     content.append(root);
 
     function update(kind) {
-      if (disposed || !mac || linkSession) return;
+      if (disposed || !mac) return;
+      if (identity && sharedHost?.identity === identity) {
+        linkSession = sharedHost.link; sharedHost.report = status;
+        resumeCode = linkSession.code;
+      }
       warning.hidden = !state.message; warningText.textContent = state.message;
       if (kind === 'message') return;
       if (kind === 'progress') {
@@ -489,9 +570,11 @@
         page.append(node('strong', '', 'Share with iPhone'),
           node('p', 'st-local-hint', 'In the PURE app, choose Free → Mac models → Pair Mac. Paste this private code there. Keep this tab open and your Mac awake.'),
           command('Pairing code', linkSession.code),
-          node('p', 'st-local-hint', 'A signed-in device with this code can use installed models while sharing is active. Messages are encrypted. Public search terms can go to Tavily. Keep this panel open. Stop sharing removes this Mac’s saved pairing.'),
+          node('p', 'st-local-hint', 'A signed-in device with this code can use installed models while sharing is active. Messages are encrypted. Public search terms can go to Tavily. You can close this panel. Keep Studio open on the Mac. Stop sharing removes this Mac’s saved pairing.'),
           button('Stop sharing', () => endLink('Sharing stopped.')));
-      } else if (pairing) pairForm();
+      }
+      if (hosting && !identity) return;
+      if (pairing) pairForm();
       else if (selected) detail(selected);
       else catalog();
       if (offset) { const list = page.querySelector('.st-model-list'); if (list) list.scrollTop = offset; }
@@ -641,17 +724,10 @@
     }
     function select(m) {
       if (disposed || !ready(m) || typeof onSelect !== 'function' || (phone && !linkSession)) return;
-      const shared = linkSession;
-      linkSession = null; pairing = false;
+      const shared = phone ? linkSession : null;
+      if (phone) linkSession = null;
+      pairing = false;
       onSelect(m, { service: phone ? shared : service, phone, close: () => shared?.close() });
-    }
-    async function searchWeb(query, signal) {
-      if (disposed || signal.aborted) throw new DOMException('Stopped', 'AbortError');
-      return (await api('local_search', { query }, { signal })).sources;
-    }
-    async function liveClock(timeZone, signal) {
-      if (disposed || signal?.aborted) throw new DOMException('Stopped', 'AbortError');
-      return api('local_clock', { time_zone: timeZone }, { signal });
     }
     if (mac) {
       mac.listeners.add(update); update();
@@ -697,5 +773,5 @@
     };
     return [...new Map(records.map(row=>[row.id.toLowerCase(),row])).values()].sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id));
   }
-  window.PureStudioLocal = Object.freeze({ open, isPhone, start, installed, stop, asInstalledModel, rankInstalledLocal });
+  window.PureStudioLocal = Object.freeze({ open, isPhone, start, installed, stop, reconnectHost, reconnectPhone, asInstalledModel, rankInstalledLocal });
 })();
