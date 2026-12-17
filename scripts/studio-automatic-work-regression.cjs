@@ -41,3 +41,16 @@ assert.equal(discover({...work,text:'No browser, web_fetch only'},initial,names)
 assert.equal(discover({...work,text:'Open https://example.org'},initial,names),true);
 assert.match(agent,/Current function list: ' \+ JSON.stringify\(toolNames\)/);
 console.log('PASS browser discovery and live tool list');
+
+const deviceCode=read('lib/studio-devices.js');
+const convert=Function('problem',deviceCode.slice(deviceCode.indexOf('function normalizeBrowserArgs'),deviceCode.indexOf('function owner('))+
+  ';return (op,input)=>{ const args=normalizeBrowserArgs(op,input);validateOperation(op,args,true);return args }')((code,msg)=>new Error(msg));
+const selector='[data-pure-studio-ref="1040"]';
+assert.deepEqual(convert('browser_fill',{ref:selector,value:'PURE'}),{selector,text:'PURE'});
+assert.deepEqual(convert('browser_fill',{selector,value:'PURE'}),{selector,text:'PURE'});
+assert.deepEqual(convert('browser_choose',{ref:selector,value:'2'}),{selector,value:'2'});
+assert.deepEqual(convert('browser_click',{ref:selector}),{selector});
+assert.throws(()=>convert('browser_click',{ref:'#unexpected'}));
+assert.throws(()=>convert('browser_fill',{ref:selector,value:'PURE',text:'other'}));
+assert.throws(()=>convert('browser_click',{ref:selector,selector}));
+console.log('PASS form aliases and invalid selector rejection');
