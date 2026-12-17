@@ -28,3 +28,16 @@ assert.equal(picks.length,20);
 assert.ok(picks.includes(20)&&picks.includes(19));
 assert.deepEqual(choose([],()=>[],()=>false)('open Chrome'),[]);
 console.log('PASS automatic Work tool selection, no plugins, Free Auto, fixed free, Chat, paid exclusion and 21 connections');
+
+const discover = Function(agent.slice(agent.indexOf('function shouldDiscoverBrowser('),agent.indexOf('function ids('))+';return shouldDiscoverBrowser')();
+const work = {mode:'work',text:'Use Chrome to open my dashboard'};
+const initial = {phase:'model',round:0};
+assert.equal(discover(work,initial,names),true);
+assert.equal(discover(work,{...initial,round:1},names),false);
+assert.equal(discover({...work,mode:'chat'},initial,names),false);
+assert.equal(discover(work,initial,['web_fetch']),false);
+assert.equal(discover({...work,text:'Calculate 2 + 2'},initial,names),false);
+assert.equal(discover({...work,text:'No browser, web_fetch only'},initial,names),false);
+assert.equal(discover({...work,text:'Open https://example.org'},initial,names),true);
+assert.match(agent,/Current function list: ' \+ JSON.stringify\(toolNames\)/);
+console.log('PASS browser discovery and live tool list');
