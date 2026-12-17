@@ -341,3 +341,40 @@ test('free space is measured again immediately before each pull', async t => {
   f.$('[aria-label="Dismiss model warning"]').click();
   assert.equal(f.$('.st-local-warning').hidden,true);
 });
+
+test('saved host resumes once without setup, survives panel close and stops at logout', async t=>{
+  const code='ab'.repeat(16);
+  let opened=0,closed=0;
+  const {window,cleanup,$}=setup(t,{},[qwen],{host(options){
+    assert.equal(options.resumeCode,code);opened++;
+    return {code,close(){closed++;}};
+  }});
+  cleanup();
+  const local=window.PureStudioLocal;
+  window.sessionStorage.setItem('pure.mac.session.v2:owner:host',code);
+  await local.start();
+  await local.reconnectHost('owner',async()=>{});
+  assert.equal(opened,1);
+  const close=local.open({identity:'owner',content:$('#content'),models:[qwen],api:async()=>{},back(){}});
+  assert.equal($('pre').textContent,code);
+  close();
+  assert.equal(closed,0);
+  await local.reconnectHost('owner',async()=>{});
+  assert.equal(opened,1);
+  local.stop();assert.equal(closed,1);
+});
+
+test('phone reconnect reuses its owner pairing without a new code',async t=>{
+  const code='ca'.repeat(16);
+  let joined=0;
+  const {window,cleanup}=setup(t,{},[qwen],{phone:true,join(options){
+    assert.equal(options.code,code);joined++;
+    return {installed:async()=>[qwen],close(){}};
+  }});
+  cleanup();
+  window.sessionStorage.setItem('pure.mac.session.v2:owner:phone',code);
+  const local=window.PureStudioLocal;
+  assert.equal(await local.reconnectPhone('other',async()=>{},[qwen]),undefined);
+  const result=await local.reconnectPhone('owner',async()=>{},[qwen]);
+  assert.equal(result.rows[0].id,qwen.id);result.close();assert.equal(joined,1);
+});
