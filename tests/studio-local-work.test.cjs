@@ -88,7 +88,7 @@ test('Work only reads supplied public links, and no generated links or follow-on
   const g=fixture([action('list_inventory'),action('web_search',{query:'Toronto'})]);
   await assert.rejects(g.run('Latest Toronto forecast'),/public keywords/);assert.equal(g.queries.length,0);
 });
-test('local Work limits repeated and invalid requests, attachments and planning depth',async()=>{
+test('local Work limits repeated and invalid requests without abandoning successful long tasks',async()=>{
   for(const step of ['bad JSON',action('generate_image_paid'),action('unknown'),action('__proto__'),action('calculate',[])]) {
     const f=fixture([step]);await assert.rejects(f.run('Check something'),/invalid tool/);assert.equal(f.calls.length,0);
   }
@@ -96,7 +96,7 @@ test('local Work limits repeated and invalid requests, attachments and planning 
   await g.run('Review this',{files:[{id:plugin}]});
   assert.deepEqual(g.calls,['read_file','list_inventory']);assert.match(g.final[0].system,/attached document/);
   const h=fixture(Array.from({length:30},(_,offset)=>action('list_inventory',{offset})));
-  await h.run('Review stock');assert.equal(h.calls.length,24);assert.equal(h.final.length,1);
+  await h.run('Review stock');assert.equal(h.calls.length,30);assert.equal(h.final.length,1);
 });
 test('stopping during a tool prevents subsequent planning, synthesis or a second request',async()=>{
   const f=fixture([action('list_inventory')]);
