@@ -4,7 +4,7 @@ const {catalog,blends,gallery}=JSON.parse($('#series-data').textContent);
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const ic=k=>'<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#'+k+'"/></svg>';
 const items=new Map(catalog.map(row=>[row[2],row])),cats=['Vials','Blends','Pens','Nasal sprays','Creams','Capsules','Supplies'];
-const brands={'Vials':'Peptides','Blends':'Blends','Pens':'Pen','Nasal sprays':'Mist','Creams':'Dermal','Capsules':'Caps','Supplies':'Kit','Metabolic peptides':'Retatrutide','Stack':'Stack'};
+const brands={'Vials':'Peptides','Blends':'Blends','Pens':'Pen','Nasal sprays':'Mist','Creams':'Dermal','Capsules':'Caps','Supplies':'Kit','Metabolic peptides':'GLP-1','Stack':'Stack'};
 const brandName=k=>brands[k]||k;
 const group=k=>catalog.filter(([category,name,id])=>k==='All products'||(k==='Blends'?blends.includes(id):k==='Stack'?['mots-c','tb-500'].includes(id):k==='Metabolic peptides'?['retatrutide','tirzepatide'].includes(id):k===category));
 
@@ -37,9 +37,9 @@ const menuFamily=(src,name,all,second)=>[
  sourceMenus[src][2]
 ];
 const links={
- Shop:[['Shop',['Shop all products','#catalog'],['Peptides','Vials'],['Retatrutide','Metabolic peptides'],['GHK-Cu','ghk-cu'],['Stack','Stack'],['Mist','Nasal sprays'],['Caps','Capsules'],['Dermal','Creams'],['Kit','Supplies'],['Pen','Pens']],sourceMenus.Shop[1],sourceMenus.Shop[2]],
- Peptides:[['Explore Peptides',['Explore Series 01','PeptideOverview'],...sourceMenus.Vials[0].slice(2)],['Shop Peptides',['All peptides','Vials'],['All blends','Blends'],['MOTS-C and TB-500','Stack'],['Reconstitution solution','bac-10']],reports],
- Retatrutide:[['Explore Retatrutide',pick('retatrutide'),pick('tirzepatide'),['Compare strengths','Compare']],['Shop Retatrutide',['Choose a vial','Metabolic peptides'],['Reta pen','format-pens-reta-glp-3-premixed-pen'],['Tirzepatide pen','format-pens-tirzepatide-premixed-pen']],reports],
+ Shop:[['Shop',['Shop all products','#catalog'],['Peptides','Vials'],['GLP-1','Metabolic peptides'],['GHK-Cu','ghk-cu'],['Stack','Stack'],['Mist','Nasal sprays'],['Caps','Capsules'],['Dermal','Creams'],['Kit','Supplies'],['Pen','Pens']],sourceMenus.Shop[1],sourceMenus.Shop[2]],
+ Peptides:[['Explore Peptides',['Explore Series 01','PeptideOverview'],...sourceMenus.Vials[0].slice(2)],['Shop Peptides',['All peptides','Vials'],['All blends','Blends'],['MOTS-c and TB-500','Stack'],['Reconstitution solution','bac-10']],reports],
+ 'GLP-1':[['Explore GLP-1',pick('retatrutide'),pick('tirzepatide'),['Compare strengths','Compare']],['Shop GLP-1',['Choose a vial','Metabolic peptides'],['Reta pen','format-pens-reta-glp-3-premixed-pen'],['Tirzepatide pen','format-pens-tirzepatide-premixed-pen']],reports],
  'GHK-Cu':[['Explore GHK-Cu',pick('ghk-cu'),pick('glow'),pick('klow'),['Dermal','Creams']],['Shop GHK-Cu',['50 mg vial','/product/ghk-cu?size=50mg'],['100 mg vial','/product/ghk-cu?size=100mg'],['Compare face creams','CreamCompare']],reports],
  Stack:[['Explore Stack',['Explore the collection','StackInfo'],pick('mots-c'),pick('tb-500')],['Shop Stack',['View both compounds','Stack'],['All blends','Blends'],...sourceMenus.Blends[0].slice(2)],reports],
  Mist:menuFamily('Nasal sprays','Mist','Explore all sprays','More from Mist'),
@@ -94,7 +94,7 @@ function resetFooter(){closeNav();$$('details').forEach(d=>{d.open=!small.matche
 small.addEventListener('change',resetFooter);resetFooter();
 const summaries={
  PeptideOverview:['Peptides','Series 01 brings individual compounds and blends together. Choose a product to compare the available vial sizes.',[['Individual compounds and blends','Vials'],['Blends','Blends'],['Browse all products','All products']]],
- StackInfo:['Stack','MOTS-C and TB-500 are separate products. Select a vial to see its available strengths.',[['MOTS-C','mots-c'],['TB-500','tb-500'],['All blends','Blends']]],
+ StackInfo:['Stack','MOTS-c and TB-500 are separate products. Select a vial to see its available strengths.',[['MOTS-c','mots-c'],['TB-500','tb-500'],['All blends','Blends']]],
  MistInfo:['Mist','Compare twelve nasal sprays. Each listing includes the amount in the bottle.',[['Semax','format-nasal-sprays-semax-nasal-spray'],['Selank','format-nasal-sprays-selank-nasal-spray'],['Explore all sprays','Nasal sprays']]],
  CapsInfo:['Caps','Compare BPC-157 and KPV as individual capsules or in a combined formula.',[['BPC-157','format-capsules-bpc-157-capsules'],['KPV','format-capsules-kpv-capsules'],['BPC-157 + KPV','format-capsules-bpc-157-kpv-capsules'],['Explore all capsules','Capsules']]]};
 function dialog(k){
@@ -139,18 +139,23 @@ function schedule(){clearTimeout(delay);if(inView&&isPlaying&&!hold&&!document.h
 function position(n,instant=false){track.style.transition=instant?'none':'';track.style.transform='translate3d(calc(-1 * '+(n+1)+' * var(--step)),0,0)'}
 function advance(n,instant=false){
  if(locked&&!instant)return;
- slide=(n+4)%4;
- allSlides.forEach((s,i)=>{const yes=i===n+1;s.classList.toggle('on',yes);s.setAttribute('aria-hidden',!yes);s.querySelector('button').tabIndex=yes?0:-1});
+ slide=(n+gallery.length)%gallery.length;
+ allSlides.forEach((s,i)=>{const yes=i===n+1;s.classList.toggle('on',yes);s.setAttribute('aria-hidden',!yes);s.querySelector('.pill').tabIndex=yes?0:-1});
  dots.forEach((d,i)=>d.setAttribute('aria-current',slide===i));
  position(n,instant);
  if(slide!==n){locked=true;setTimeout(()=>{locked=false;advance(slide,true)},matchMedia('(prefers-reduced-motion:reduce)').matches?0:810)}schedule()
 }
-function paintPlay(){play.innerHTML='<svg viewBox="0 0 16 16"><path fill="#444" d="'+(isPlaying?'M4 3h3v10H4zM9 3h3v10H9z':'M5 2l9 6-9 6z')+'"/></svg>';play.setAttribute('aria-label',isPlaying?'Pause gallery':'Play gallery');schedule()}
+function paintPlay(){play.innerHTML='<svg viewBox="0 0 16 16"><path fill="currentColor" d="'+(isPlaying?'M4 3h3v10H4zM9 3h3v10H9z':'M5 2l9 6-9 6z')+'"/></svg>';play.setAttribute('aria-label',isPlaying?'Pause gallery':'Play gallery');schedule()}
 play.onclick=()=>{isPlaying=!isPlaying;paintPlay()};dots.forEach((d,i)=>d.onclick=()=>advance(i));
 let down=0,dragged=false;
 win.addEventListener('pointerdown',e=>{down=e.clientX;dragged=false});
 win.addEventListener('pointerup',e=>{if(Math.abs(e.clientX-down)>45){dragged=true;advance(slide+(e.clientX<down?1:-1))}});
-win.addEventListener('click',e=>{if(dragged){e.stopPropagation();dragged=false;return}const a=e.target.closest('.slide');if(!a)return;if(!a.classList.contains('on')){e.stopPropagation();advance(allSlides.indexOf(a)-1)}else if(!e.target.closest('button'))dialog(gallery[slide][3])},true);
+win.addEventListener('click',e=>{
+ if(dragged){e.preventDefault();e.stopPropagation();dragged=false;return}
+ const a=e.target.closest('.slide');if(!a)return;
+ if(!a.classList.contains('on')){e.preventDefault();e.stopPropagation();advance(allSlides.indexOf(a)-1)}
+ else if(!e.target.closest('.pill'))a.querySelector('.pill').click();
+},true);
 win.onpointerenter=e=>{if(e.pointerType==='mouse'){hold=true;schedule()}};win.onpointerleave=()=>{hold=false;schedule()};win.onfocusin=()=>{hold=true;schedule()};win.onfocusout=()=>{hold=false;schedule()};
 $('#showcase').onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();advance(slide+(e.key==='ArrowRight'?1:-1));dots[slide].focus()}};
 document.addEventListener('visibilitychange',schedule);popup.addEventListener('close',schedule);
@@ -182,19 +187,19 @@ const messages={
  'Pure formulas for recovery, vitality, and daily optimization.':'Des formules pures pour la récupération, la vitalité et le mieux-être au quotidien.',
  'Shop gifts':'Magasiner les cadeaux',
  'Individual compounds and blends.':'Composés individuels et mélanges.',
- 'Retatrutide and Tirzepatide.':'Rétatrutide et tirzépatide.',
- 'Pure copper peptide in 50 mg and 100 mg.':'Peptide de cuivre pur en formats de 50 mg et 100 mg.',
- 'Advance with MOTS-C and TB-500.':'Allez plus loin avec MOTS-C et TB-500.',
- 'Compare twelve nasal sprays.':'Comparez douze vaporisateurs nasaux.',
- 'BPC-157, KPV, or both.':'BPC-157, KPV ou les deux.',
- 'Hyaluronic acid with copper peptides.':'Acide hyaluronique et peptides de cuivre.',
- 'Standardized accessories for research.':'Accessoires normalisés pour la recherche.',
+ 'Next-gen metabolic support with Retatrutide and Tirzepatide.':'Soutien métabolique de nouvelle génération avec le rétatrutide et le tirzépatide.',
+ 'Pure copper peptide for skin, hair, and cellular renewal.':'Peptide de cuivre pur pour la peau, les cheveux et le renouvellement cellulaire.',
+ 'Targeted blends for endurance, recovery, and cellular energy.':'Des mélanges ciblés pour l’endurance, la récupération et l’énergie cellulaire.',
+ 'Fast-acting nasal sprays for focus, calm, and cognitive clarity.':'Des vaporisateurs nasaux à action rapide pour la concentration, le calme et la clarté mentale.',
+ 'Daily oral essentials for gut health and inflammation balance.':'Des essentiels quotidiens pour la santé intestinale et l’équilibre inflammatoire.',
+ 'Topical copper peptide serum for hydration and skin elasticity.':'Sérum aux peptides de cuivre pour l’hydratation et l’élasticité de la peau.',
+ 'Precision reconstitution supplies and daily hardware.':'Matériel de précision pour la reconstitution et accessoires du quotidien.',
  'Find certificates by compound or lot.':'Trouvez les certificats par composé ou par lot.',
- 'View all COAs':'Voir tous les certificats','Order now':'Commander','HARDWARE':'MATÉRIEL',
- 'Explore seven premixed pens.':'Découvrez sept stylos prémélangés.',
- 'Explore MOTS-C and TB-500.':'Découvrez MOTS-C et TB-500.',
- 'Keep vials together in a compact case.':'Rangez vos fioles dans un étui compact.',
- 'Choose from seven premixed pens.':'Choisissez parmi sept stylos prémélangés.',
+ 'View all COAs':'Voir tous les certificats','Order now':'Commander','Explore':'Découvrir','View COAs':'Voir les certificats',
+ 'Calibrated delivery systems for daily precision.':'Des systèmes calibrés pour la précision au quotidien.',
+ 'Explore MOTS-c and TB-500.':'Découvrez MOTS-c et TB-500.',
+ 'Protective hard-shell travel and storage case.':'Étui rigide de protection pour le transport et le rangement.',
+ 'Independent purity reports by compound and lot.':'Rapports indépendants de pureté par composé et par lot.',
  'For laboratory research only. Not for human or animal use. See the':'Pour la recherche en laboratoire uniquement. Ne pas utiliser chez les humains ni les animaux. Consultez notre',
  'research use policy':'politique de recherche',
  '. Product images and pen finishes are illustrative. Check the product page for current sizes and availability.':'. Les images et les finis des stylos sont présentés à titre indicatif. Consultez la page du produit pour connaître les formats et la disponibilité.',
@@ -209,10 +214,10 @@ const messages={
  'More ways to shop':'Autres façons de magasiner','Browse all products':'Voir tous les produits','or':'ou','contact Pure support':'joindre l’assistance Pure',
  'Canada (English)':'Canada (Français)','Français':'English','Copyright © 2026 PURE. All rights reserved.':'© 2026 PURE. Tous droits réservés.',
  'Privacy Policy':'Politique de confidentialité','Use of Cookies':'Utilisation des témoins','Terms of Use':'Conditions d’utilisation','Sales and Refunds':'Ventes et remboursements','Legal':'Mentions légales','Site Map':'Plan du site',
- 'Explore Peptides':'Découvrir Peptides','Explore Series 01':'Découvrir la série 01','Explore Retatrutide':'Découvrir Retatrutide','Compare strengths':'Comparer les teneurs',
+ 'Explore Peptides':'Découvrir Peptides','Explore Series 01':'Découvrir la série 01','Explore GLP-1':'Découvrir GLP-1','Compare strengths':'Comparer les teneurs',
  'Resources':'Ressources','More from Pure':'Autres liens','Lab reports':'Rapports de laboratoire','Shipping':'Expédition','Contact support':'Joindre l’assistance',
  'Shop all products':'Tous les produits','All products':'Tous les produits','Featured':'En vedette','Shopping help':'Aide aux achats','Your account':'Votre compte',
- 'All peptides':'Tous les peptides','All blends':'Tous les mélanges','MOTS-C and TB-500':'MOTS-C et TB-500','Choose a vial':'Choisir une fiole','View both compounds':'Voir les deux composés',
+ 'All peptides':'Tous les peptides','All blends':'Tous les mélanges','MOTS-c and TB-500':'MOTS-c et TB-500','Choose a vial':'Choisir une fiole','View both compounds':'Voir les deux composés',
  'Explore all sprays':'Tous les vaporisateurs','Explore all capsules':'Toutes les capsules','Explore both formulas':'Les deux formules','Shop by size':'Choisir un format','Explore the collection':'Découvrir la collection','Accessories':'Accessoires',
  'Find a lab report':'Trouver un rapport de laboratoire','Read a certificate':'Lire un certificat','Report details':'Détails du rapport','Get help':'Obtenir de l’aide',
  'View details ›':'Voir les détails ›','View product':'Voir le produit','Compare vial sizes':'Comparer les formats','Compare face creams':'Comparer les crèmes','Check current sizes, availability and pricing on the product page.':'Consultez la fiche du produit pour les formats, la disponibilité et les prix.',

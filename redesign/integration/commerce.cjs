@@ -91,7 +91,10 @@ function reportTable(reports,context,prefix='report-') {
     + reports.map(report=>renderReport(report,context,prefix)).join('')+'</table>';
 }
 
+const reportProductName = name => String(name ?? '').replace(/\bMOTS-C\b/g, 'MOTS-c');
+
 function renderReport(report, context, prefix) {
+  const productName = reportProductName(report.product);
   const firstSize = context.byId.get(report.product_id)?.variants[0]?.size;
   const sizeQuery = firstSize && firstSize === report.size ? '' : '?size=' + encodeURIComponent(report.size);
   const original = context.safeUrl(report.document_url);
@@ -109,14 +112,14 @@ function renderReport(report, context, prefix) {
   const status = unverified ? 'Supplier report' : 'Sample reference';
   const documentLink = imageReport ? '<a href="'+escape(library)+'" target="_blank" rel="noopener noreferrer">Original source ↗</a>' :
     '<a href="'+escape(original)+'" target="_blank" rel="noopener noreferrer">Open original PDF ↗</a>';
-  const cells = [report.product, report.size, report.lab_name, report.report_id, report.report_date || 'Not stated'];
+  const cells = [productName, report.size, report.lab_name, report.report_id, report.report_date || 'Not stated'];
   const headingId = escape(prefix + report.id) + '-title';
   return '<tbody id="' + escape(prefix + report.id) + '" aria-labelledby="' + headingId + '" data-pure-report="' + escape(report.id) + '" data-report-product="' + escape(report.product_id) + '" data-report-size="' + escape(report.size) + '" data-report-laboratory="' + escape(report.lab_name) + '" data-report-supplier="' + escape(report.supplier_id) + '" data-report-search="' + escape(normalize([report.product, report.size, report.sample_name, report.lot, report.lab_name, report.report_id, report.supplier, report.report_client, report.supplier_sku].join(' '))) + '">' +
     '<tr>'+cells.map((v,i)=>i===0?'<th scope="row"><h3 class="labs-report-title" id="'+headingId+'">'+escape(v)+'<span class="commerce-sr"> '+escape(report.size+', '+report.report_id)+'</span></h3></th>':'<td data-label="'+['','Size','Lab','Report ID','Date'][i]+'">'+escape(v)+'</td>').join('')+
     '<td><span class="labs-chip">'+status+'</span></td><td>'+documentLink+'</td></tr>'+
-    '<tr><td colspan="7"><details class="labs-report-info"><summary>Lot and report details<span class="commerce-sr"> for '+escape(report.product+' '+report.size+', '+report.report_id)+'</span></summary>'+
+    '<tr><td colspan="7"><details class="labs-report-info"><summary>Lot and report details<span class="commerce-sr"> for '+escape(productName+' '+report.size+', '+report.report_id)+'</span></summary>'+
     '<dl class="report-metadata">'+metadata+'</dl><p class="report-scope">'+escape(panelScope(scope))+'</p>' +
-    (imageReport ? imageSheets(report) : '') + '<div class="report-actions">' +
+    (imageReport ? imageSheets({...report, product: productName}) : '') + '<div class="report-actions">' +
     (library ? '<a href="'+escape(library)+'" target="_blank" rel="noopener noreferrer">Supplier source ↗</a>' : '') +
     (verification ? '<a href="'+escape(verification)+'" target="_blank" rel="noopener noreferrer">Verify certificate ↗</a>' : '') +
     '<a href="/product/'+encodeURIComponent(report.product_id)+sizeQuery+'">View catalog item</a></div></details></td></tr></tbody>';
@@ -247,7 +250,7 @@ function updateDetail(document, route, nativeDocument, context, used) {
   documents.innerHTML = '<h2>Supplier documentation</h2>' +
     (relatedReports.length ? reportTable(relatedReports, context, 'product-report-') :
       '<p>No matching supplier reference is currently published for this product. <a href="/contact">Request the report for your lot</a>.</p>')
-    + '<p><a href="/coas?product=' + encodeURIComponent(product.id) + '">Browse the report archive for ' + escape(product.name) + '</a>.</p>';
+    + '<p><a href="/coas?product=' + encodeURIComponent(product.id) + '">Browse the report archive for ' + escape(reportProductName(product.name)) + '</a>.</p>';
   const tabsRoot = document.querySelector('.detail-tabs');
   tabsRoot.insertAdjacentHTML('beforeend','<button role="tab" type="button" data-product-tab="reviews" id="tab-reviews" aria-selected="false" aria-controls="reviews" tabindex="-1">Reviews</button>');
   document.querySelector('#panel-documents').insertAdjacentHTML('afterend','<section id="reviews" role="tabpanel" aria-labelledby="tab-reviews"><h2>Product reviews</h2><div data-product-reviews="' + escape(product.id) + '"><p>Product ratings and feedback load here.</p><noscript><p>Enable JavaScript to view published reviews or <a href="/account/purchases?product_review=' + encodeURIComponent(product.id) + '">open your purchases</a> to check review eligibility.</p></noscript></div></section>');
@@ -283,7 +286,7 @@ function updateReports(document, context) {
       ? name + ' · ' + variants.map(v=>v.size).join(', ') : name
   })).sort((a, b) => a.name.localeCompare(b.name));
   const supplierOptions = [...new Map(context.reports.map(report => [report.supplier_id, report.supplier])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  filters.insertAdjacentHTML('beforeend', '<label class="field">Product<select id="report-product"><option value="">All products</option>' + productOptions.map(product => '<option value="' + escape(product.id) + '">' + escape(product.name) + '</option>').join('') + '</select></label><label class="field">Supplier source<select id="report-supplier"><option value="">All suppliers</option>' + supplierOptions.map(([id, name]) => '<option value="' + escape(id) + '">' + escape(name) + '</option>').join('') + '</select></label><button type="button" class="button secondary" data-reset-reports hidden>Clear filters</button>');
+  filters.insertAdjacentHTML('beforeend', '<label class="field">Product<select id="report-product"><option value="">All products</option>' + productOptions.map(product => '<option value="' + escape(product.id) + '">' + escape(reportProductName(product.name)) + '</option>').join('') + '</select></label><label class="field">Supplier source<select id="report-supplier"><option value="">All suppliers</option>' + supplierOptions.map(([id, name]) => '<option value="' + escape(id) + '">' + escape(name) + '</option>').join('') + '</select></label><button type="button" class="button secondary" data-reset-reports hidden>Clear filters</button>');
   document.querySelector('#report-lab').innerHTML = '<option value="">All laboratories</option>' + [...new Set(context.reports.map(report => report.lab_name))].sort().map(lab => '<option>' + escape(lab) + '</option>').join('');
   document.querySelector('#report-count').textContent = context.reports.length + ' supplier reports';
   document.querySelector('#report-count').setAttribute('aria-live', 'polite');

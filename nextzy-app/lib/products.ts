@@ -98,7 +98,7 @@ for(const id of new Set([...Object.keys(featured),...byId.keys()])){
  if(!code)throw Error("Missing product code: "+id);
  const blend=product.premixed_blend||variants.some(variant=>variant.size.includes("/"));
  compounds.push({
-  id,code,name:product.name,group:"Products",
+  id,code,name:id==="mots-c"?"MOTS-c":product.name,group:"Products",
   // Keep the printed code independent of the catalog ID used by both regions.
   schemaGroupId:product.sku_code&&!/\s/.test(product.sku_code)?product.sku_code:id,
   category:card?.category??(blend?"Research blends":product.group==="GLP-1 & Metabolic"?"Metabolic research":"Research compounds"),

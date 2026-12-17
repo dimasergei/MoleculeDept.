@@ -1,5 +1,49 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
 <defs>
+<clipPath id="folderContents"><rect width="750" height="424"/></clipPath>
+<clipPath id="darkCut" clipPathUnits="userSpaceOnUse">
+ <path d="M141 25Q141 23 143 21L149 14Q150 13 155 13Q235 7 315 13Q320 13 321 14L327 21Q329 23 329 25V49Q329 51 326 51L319 53V92Q319 98 313 99L298 101V118C298 132 335 136 336 172V433Q336 451 311 453Q235 459 159 453Q134 451 134 433V172C135 136 172 132 172 118V101L157 99Q151 98 151 92V53L144 51Q141 51 141 49Z"/>
+</clipPath>
+<clipPath id="penCut" clipPathUnits="userSpaceOnUse">
+  <path d="M134 364 Q672 263 1171 171 C1197 166 1216 182 1225 209 C1235 241 1225 281 1201 287 L148 504 C130 506 112 474 109 438 C105 403 115 368 134 364Z"/>
+  <path d="M325 477 Q888 363 1374 269 C1404 263 1426 286 1434 317 C1443 352 1430 386 1406 392 L350 624 C327 630 304 600 298 558 C291 519 304 482 325 477Z"/>
+  <path d="M538 591 Q1076 478 1571 376 C1604 370 1632 397 1640 439 C1647 477 1630 512 1606 516 L566 752 C543 757 516 722 509 674 C502 633 516 596 538 591Z"/>
+</clipPath>
+<clipPath id="travelCut" clipPathUnits="userSpaceOnUse">
+ <path clip-rule="evenodd" d="
+ M570 351
+ C607 351 625 361 657 372
+ Q741 402 782 424
+ Q830 449 833 504
+ Q864 512 878 535
+ C900 571 917 615 923 663
+ C930 725 939 774 966 824
+ Q986 862 969 875L952 892
+ Q939 904 922 890
+ Q916 885 912 864
+ C906 836 883 805 882 774
+ C881 750 898 690 899 636
+ Q900 597 887 574Q879 552 867 546
+ L867 560Q875 566 873 582L872 628
+ C870 645 836 647 830 623
+ Q820 702 811 730Q805 757 789 773
+ Q712 849 660 884
+ Q618 914 565 901
+ Q511 885 399 832
+ Q355 812 344 785
+ Q332 759 314 662
+ L306 645Q292 628 291 603
+ Q293 588 298 575Q299 559 308 548
+ Q314 495 353 470Q394 438 462 391
+ C501 365 534 351 570 351Z
+ M893 576
+ C909 600 916 623 920 660L924 683
+ C934 754 942 816 940 862
+ Q914 847 903 828
+ Q895 762 902 702
+ C908 640 902 604 893 576Z
+ M847 544L855 540Q862 539 862 545L857 550L847 547Z"/>
+</clipPath>
 <!-- Pure mark from the three bars on the current GHK-Cu label -->
 <path id="PureMark" d="M5 6H11L6 21H0ZM16 0H22L13 27H7ZM24 3H30L23 24H17Z"/>
 <path id="searchicon" d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/>
@@ -31,7 +75,6 @@
 <image id="jar" href="@asset(jar.webp)" width="800" height="800"/>
 <image id="spray" href="@asset(spray.webp)" width="800" height="800"/>
 <image id="bottle" href="@asset(bottle.webp)" width="800" height="800"/>
-<image id="pen" href="@asset(pen.webp)" width="800" height="800"/>
 <image id="tray" href="@asset(vial-organizer.webp)" width="1254" height="1254"/>
 <!-- Keep the clear plastic and its highlights independent of the Kit background. -->
 <clipPath id="trayCut" clipPathUnits="userSpaceOnUse">
