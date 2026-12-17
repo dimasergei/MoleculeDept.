@@ -68,7 +68,7 @@ const saveThread = async (api, model, thread) => (await api('thread_save', { thr
   title: 'Free Auto', focus: 'general', context: 'PRIVATE_THREAD_CONTEXT', model })).thread;
 const start = (thread, text, mode = 'chat') => ({ request_id: randomUUID(), thread_id: thread.id, thread_version: thread.version,
   mode, message: { text, attachment_ids: [] }, routing: { mode: 'fixed_free', model_id: thread.model },
-  project_id: randomUUID(), project_version: 1, enabled_connection_ids: [randomUUID()] });
+  project_id: randomUUID(), project_version: 1, enabled_connection_ids: mode === 'work' ? [] : [randomUUID()] });
 const routes = events => events.filter(e => e.type === 'route_selected').map(e => e.payload.model_id);
 
 async function verifyRun(api, body, expected, answer = 'OK') {
