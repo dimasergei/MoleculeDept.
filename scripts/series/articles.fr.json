@@ -1,0 +1,439 @@
+{
+  "recovery-protocol": {
+    "title": "Le protocole de récupération",
+    "dek": "Une coureuse peut avoir moins mal au genou dans les escaliers des semaines avant de terminer sa première course sans douleur. À quel moment considère-t-on qu’elle a récupéré? La réponse change notre façon de lire les études sur le BPC-157.",
+    "sections": [
+      {
+        "title": "Trois lignes d’arrivée",
+        "body": "Imaginons une coureuse qui reprend l’entraînement après une blessure au genou. Le lundi, elle se joint au groupe pour l’échauffement. Un mois plus tard, elle termine un 10 km. À l’automne, elle égale son ancien chrono. Les chercheurs qui étudient le retour au sport après une lésion ligamentaire du genou distinguent ces trois étapes. L’athlète recommence à participer, reprend la compétition, puis retrouve son niveau de performance. Une étude peut conclure à une réussite dès la première étape, même si c’est la troisième qui compte le plus pour la coureuse.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "Ce que révèle le sondage téléphonique",
+        "body": "Dans une étude souvent citée, les chercheurs ont fait un suivi téléphonique auprès de 16 personnes qui avaient reçu du BPC-157 pour des douleurs au genou. Quatre avaient aussi reçu un deuxième peptide. Quatorze ont signalé un certain soulagement. Les questions portaient sur la douleur et la durée du soulagement. Les chercheurs n’ont utilisé aucun test standardisé pour évaluer la capacité à accomplir les activités quotidiennes. Ils n’ont pas non plus mesuré la durée de l’arrêt sportif.\n\nL’étude ne comportait aucun groupe témoin sans traitement. Les entretiens décrivent ce que les gens ont ressenti. Ils ne permettent pas de savoir si la récupération a été plus rapide ni si l’ajout d’un deuxième peptide a procuré un avantage.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "Combien d’études portent sur des personnes?",
+        "body": "Une revue de la littérature en médecine du sport a recensé 36 études sur le BPC-157. Une seule portait sur des patients. Les auteurs d’une revue plus récente ont cherché des études menées chez l’humain pour plusieurs problèmes de santé. Ils ont dénombré à peine 30 participants au total et jugé le degré de certitude des données très faible.\n\nSi on vous dit que les athlètes reprennent le sport plus tôt, vérifiez à quelle date les chercheurs ont commencé à compter les jours, quelle activité marquait la reprise et quels résultats a obtenus un groupe comparable. Sans ces précisions, on ignore combien de jours les athlètes auraient gagnés.",
+        "refs": [
+          3,
+          4
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Symposium Panther · Le retour au sport après une lésion du ligament croisé antérieur",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/32347344/"
+      },
+      {
+        "title": "Lee et Padgett · Étude rétrospective sur le BPC-157 et la douleur au genou",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/34324435/"
+      },
+      {
+        "title": "Vasireddi et coll. · Le BPC-157 en orthopédie du sport",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12313605/"
+      },
+      {
+        "title": "Poolton et coll. · Revue systématique des études sur le BPC-157 chez l’humain",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/42885452/"
+      }
+    ]
+  },
+  "cellular-longevity": {
+    "title": "Longévité cellulaire",
+    "dek": "Une cellule de la peau produit plus de collagène. Une patiente aime l’apparence de sa peau. Une photo révèle un changement de texture. Chacune de ces observations nous apprend quelque chose de différent sur les peptides de cuivre.",
+    "sections": [
+      {
+        "title": "Ce qu’une cellule de la peau peut nous apprendre",
+        "body": "Les lettres GHK désignent trois acides aminés, la glycine, l’histidine et la lysine. Ensemble, ils forment un court peptide capable de se lier au cuivre. En 1988, des chercheurs ont exposé des fibroblastes au complexe GHK-Cu. Ces cellules, qui contribuent à former la structure de soutien de la peau, ont produit plus de collagène alors que leur nombre est resté stable.\n\nCe dernier détail compte. En dénombrant les cellules, l’équipe a pu déterminer si la hausse de production venait d’une augmentation du nombre de cellules ou de la quantité de collagène produite par chacune. Restait à savoir si ces cellules vivaient plus longtemps.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "Un appareil photo et un questionnaire",
+        "body": "Treize personnes ont participé jusqu’à la fin à une petite étude comparant deux routines de soins de la peau après un resurfaçage au laser. Le hasard déterminait la routine de chaque personne. L’une des deux comprenait du GHK-Cu. Après 12 semaines, les personnes de ce groupe ont jugé que l’état de leur peau s’était davantage amélioré. Des évaluateurs indépendants n’ont relevé aucune différence statistiquement significative entre les groupes quant aux rides ou à la qualité globale de la peau.\n\nLes deux observations ont leur place. Le questionnaire mesurait la satisfaction et les évaluateurs examinaient les changements visibles. Avec si peu de participants, une légère différence aurait facilement pu passer inaperçue.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "Une lettre change la question",
+        "body": "Une étude sur les follicules pileux humains illustre aussi l’intérêt de lire la méthode de près. Les chercheurs ont observé que les follicules s’allongeaient en laboratoire après une exposition à l’AHK-Cu. Dans ce peptide, l’alanine remplace la glycine comme premier acide aminé. L’équipe a donc étudié une autre molécule, sur des follicules cultivés hors du corps.\n\nQuand un titre promet une repousse des cheveux ou une vie plus longue pour les cellules, vérifiez le nom exact du peptide, le cadre de l’expérience et les mesures prises. La production de collagène, la longueur des follicules et la durée de vie des cellules exigent chacune des données distinctes.",
+        "refs": [
+          1,
+          3
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Maquart et coll. · Le GHK-Cu et la production de collagène par des fibroblastes en culture",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/3169264/"
+      },
+      {
+        "title": "Miller et coll. · Application cutanée d’un peptide de cuivre après un resurfaçage au laser",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16847171/"
+      },
+      {
+        "title": "Pyo et coll. · L’AHK-Cu et les follicules pileux humains en laboratoire",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/17703734/"
+      }
+    ]
+  },
+  "metabolic-architecture": {
+    "title": "Architecture métabolique",
+    "dek": "Deux récepteurs ou trois? Leur nombre donne un indice sur le mode d’action d’une molécule. Pour comparer les changements de composition corporelle, il faut aussi savoir qui a participé à l’essai et ce que les chercheurs ont mesuré.",
+    "sections": [
+      {
+        "title": "Que signifient « double » et « triple »?",
+        "body": "Un agoniste est une molécule qui active un récepteur. Le tirzépatide agit sur deux récepteurs, celui d’une hormone appelée GIP et celui du GLP-1. Le rétatrutide agit sur ces deux récepteurs et active aussi celui du glucagon. Cette troisième cible explique le terme « triple ». Le nombre de cibles à lui seul nous renseigne peu sur l’ampleur d’une variation de poids ou sur les effets indésirables que pourrait ressentir une personne.",
+        "refs": [
+          1,
+          2
+        ]
+      },
+      {
+        "title": "Deux essais de durée différente",
+        "body": "Dans l’essai SURMOUNT-1, les chercheurs ont suivi 2 539 adultes pendant 72 semaines pour étudier le tirzépatide. Dans l’essai TRIUMPH-1, ils ont étudié le rétatrutide pendant 80 semaines auprès de 2 339 adultes. Chaque équipe a comparé le médicament à un placébo. Dans les deux essais, les troubles gastro-intestinaux étaient les effets indésirables les plus fréquents.\n\nComparer simplement les plus grandes variations de poids rapportées dans les deux articles laisse de côté huit semaines de suivi supplémentaires, des critères d’admissibilité différents et le fait que chaque étude avait son propre groupe témoin. Aucun des deux essais n’a réparti les participants au hasard entre un groupe recevant le tirzépatide et un autre recevant le rétatrutide.",
+        "refs": [
+          1,
+          2
+        ]
+      },
+      {
+        "title": "Ce que la balance ne dit pas",
+        "body": "Dans une sous-étude de SURMOUNT-1, 160 personnes ont passé un examen d’imagerie corporelle au début et à la fin de l’essai. Dans le groupe tirzépatide comme dans le groupe placébo, la masse grasse représentait environ les trois quarts du poids perdu et la masse maigre, le quart restant. Ces proportions sont des moyennes de groupe. Elles nous renseignent peu sur la force ou la performance d’une personne en particulier.",
+        "refs": [
+          3
+        ]
+      },
+      {
+        "title": "Où trouver une comparaison directe?",
+        "body": "La fiche de l’essai TRIUMPH-5, publiée dans le registre ClinicalTrials.gov, décrit une étude conçue pour comparer directement les deux médicaments. Elle permet de vérifier quels critères l’équipe avait choisis à l’avance. À la lecture d’un article présentant les résultats, vérifiez si le critère mesuré et le moment du suivi correspondent au plan initial.",
+        "refs": [
+          4
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "SURMOUNT-1 · Le tirzépatide et le poids corporel sur 72 semaines",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/35658024/"
+      },
+      {
+        "title": "TRIUMPH-1 · Le rétatrutide et le poids corporel sur 80 semaines",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/42814954/"
+      },
+      {
+        "title": "Look et coll. · La composition corporelle dans la sous-étude de SURMOUNT-1",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/39996356/"
+      },
+      {
+        "title": "ClinicalTrials.gov · Comparaison directe dans le cadre de l’essai TRIUMPH-5",
+        "url": "https://clinicaltrials.gov/study/NCT06662383"
+      }
+    ]
+  },
+  "focus-stack": {
+    "title": "La concentration",
+    "dek": "L’imagerie cérébrale peut révéler un changement en quelques minutes. Comment savoir si une personne arrive à se concentrer plus longtemps? Une étude sur le Semax et le Selank nous aide à poser les bonnes questions.",
+    "sections": [
+      {
+        "title": "Qui a reçu quoi?",
+        "body": "Dans une étude menée auprès de 52 volontaires en bonne santé, les chercheurs ont comparé trois groupes. Le premier a reçu du Semax, le deuxième, du Selank et le troisième, un placebo. Chaque participant a passé un examen d’imagerie cérébrale avant l’intervention, puis cinq et vingt minutes plus tard.\n\nLe titre de l’article mentionne les deux peptides. Un détail du protocole mérite toutefois notre attention. Chaque groupe a reçu une seule des trois substances. L’étude ne permet donc pas de déterminer quel effet les deux peptides auraient ensemble.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "Ce que révèlent les images",
+        "body": "À l’aide de l’IRM fonctionnelle, l’équipe a étudié dans quelle mesure les variations de l’oxygénation du sang dans différentes régions du cerveau étaient synchronisées au repos. Les chercheurs appellent cette relation la connectivité fonctionnelle.\n\nL’équipe a observé des différences de connectivité entre l’amygdale droite et certaines zones du cortex temporal droit. De légers mouvements de la tête ou des changements dans la respiration peuvent influencer les signaux mesurés. La section consacrée aux méthodes permet de voir comment les chercheurs ont tenu compte de ces deux facteurs.",
+        "refs": [
+          1,
+          2
+        ]
+      },
+      {
+        "title": "Comment mesurer une amélioration de l’attention?",
+        "body": "Une personne peut réagir plus vite tout en laissant passer autant de signaux. Les psychologues peuvent mesurer à la fois la vitesse de réaction et les baisses d’attention. Dans une autre étude, 45 personnes ont répété 16 fois un court test de vigilance. Le nombre de faux départs a légèrement diminué, tandis que le temps de réaction moyen et les baisses d’attention n’ont montré aucune tendance constante. Les résultats d’un même test peuvent donc varier selon la mesure retenue.",
+        "refs": [
+          3
+        ]
+      },
+      {
+        "title": "Les limites d’une étude de courte durée",
+        "body": "Le délai de cinq minutes indique le moment où les chercheurs ont pris les images. Il nous en dit peu sur le temps qu’il faudrait pour ressentir un apaisement, la durée de la concentration ou la protection des cellules nerveuses à long terme. L’innocuité reste aussi à évaluer. Aux États-Unis, la FDA a relevé des lacunes dans les données sur l’innocuité chez l’humain des préparations magistrales de Semax et d’acétate de Selank.",
+        "refs": [
+          1,
+          4
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Étude des effets du Selank et du Semax sur la connectivité fonctionnelle cérébrale",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/32342318/"
+      },
+      {
+        "title": "IRM fonctionnelle au repos, facteurs de confusion et réduction du bruit",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/23571418/"
+      },
+      {
+        "title": "Effets de la répétition d’un test de vigilance psychomotrice sur les résultats",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/29126328/"
+      },
+      {
+        "title": "FDA des États-Unis — Risques potentiels liés aux préparations magistrales",
+        "url": "https://www.fda.gov/drugs/human-drug-compounding/certain-bulk-drug-substances-use-compounding-may-present-significant-safety-risks"
+      }
+    ]
+  },
+  "cold-chain": {
+    "title": "Chaîne du froid et manipulation",
+    "dek": "Au moment de la livraison, le colis est froid au toucher. Pourtant, il manque près de deux heures de données dans le relevé de température. Que peut conclure l’équipe de réception au sujet du trajet?",
+    "sections": [
+      {
+        "title": "Relier le relevé au bon colis",
+        "body": "Repérez le numéro d’expédition, le numéro de lot et le numéro de série de l’enregistreur de température. Comparez les heures d’expédition et de réception avec celles du début et de la fin de l’enregistrement. Vérifiez que les horloges sont réglées sur le même fuseau horaire. Si l’enregistrement commence après le départ, une partie du trajet reste sans données.\n\nLes lignes directrices de Santé Canada sur les médicaments prévoient aussi de consigner les résultats de l’inspection à la réception et de conserver les dossiers d’étalonnage des appareils de surveillance. Ces documents aident à relier un graphique de température à un envoi précis.",
+        "refs": [
+          1,
+          2
+        ]
+      },
+      {
+        "title": "Entre deux mesures",
+        "body": "Imaginons un appareil qui enregistre la température toutes les dix minutes. La dernière mesure avant une interruption remonte à 9 h et la suivante, à 10 h 50. Les deux valeurs se situent dans la plage prévue. Le graphique peut les relier par une ligne droite rassurante, même s’il manque dix mesures.\n\nLe fichier original horodaté révèle cette interruption. Consignez la période manquante et cherchez une source indépendante de données, comme un deuxième enregistreur ayant accompagné l’envoi.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "Distinguer une alarme d’une interruption",
+        "body": "Une interruption laisse le relevé incomplet. Un écart de température indique qu’une mesure se situe hors de la plage précisée. En cas d’écart, l’équipe d’assurance qualité doit en connaître l’ampleur et la durée, et savoir si d’autres écarts se sont déjà produits. Les données de stabilité propres au produit aident à en évaluer les conséquences. La température à l’arrivée ne suffit pas pour trancher.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "Vérifier les conditions étudiées",
+        "body": "La stabilité d’un produit dans un contenant scellé et sa stabilité après ouverture ou reconstitution soulèvent des questions distinctes. L’Agence européenne des médicaments demande aux fabricants d’évaluer la stabilité physique, chimique et microbiologique après ces changements. À lui seul, le relevé de transport ne permet d’établir ni la stérilité du produit ni sa durée de conservation après ouverture.",
+        "refs": [
+          3
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Santé Canada — Lignes directrices sur le contrôle environnemental des médicaments pendant l’entreposage et le transport",
+        "url": "https://www.canada.ca/en/health-canada/services/drugs-health-products/compliance-enforcement/good-manufacturing-practices/guidance-documents/guidelines-temperature-control-drug-products-storage-transportation-0069.html"
+      },
+      {
+        "title": "Organisation mondiale de la Santé — Supplément technique sur les profils des itinéraires de transport",
+        "url": "https://cdn.who.int/media/docs/default-source/medicines/norms-and-standards/guidelines/distribution/trs961-annex9-supp14.pdf"
+      },
+      {
+        "title": "Agence européenne des médicaments — Questions et réponses sur la durée de conservation après ouverture",
+        "url": "https://www.ema.europa.eu/en/human-regulatory-overview/research-development/scientific-guidelines/quality-medicines-questions-answers-introduction/quality-medicines-questions-answers-part-2"
+      }
+    ]
+  },
+  "reading-coa": {
+    "title": "Lire un certificat",
+    "dek": "Un certificat d’analyse peut indiquer une pureté de 99 % sans préciser la quantité de peptide dans le flacon. Pour comprendre cette différence, il faut savoir ce que le laboratoire a mesuré.",
+    "sections": [
+      {
+        "title": "Commencer par le numéro de lot",
+        "body": "Comparez le nom du composé et le numéro de lot qui figurent sur le certificat avec ceux de la matière à l’étude. Vérifiez qui a délivré le rapport et à quelle date. Si le laboratoire a attribué son propre code à l’échantillon, cherchez le document qui relie ce code au lot. Le même nom de produit peut figurer sur plusieurs lots.\n\nPour chaque essai, lisez le résultat avec son unité de mesure et son seuil d’acceptation. Une mention de conformité s’applique au seul critère de la ligne en question.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "Que signifie une pureté de 99 %?",
+        "body": "La chromatographie liquide à haute performance (CLHP) sépare les composants d’un échantillon. Le détecteur enregistre des pics au passage de ces composants. Quand le laboratoire exprime la pureté en pourcentage de l’aire des pics, le dénominateur correspond à la somme des aires de tous les pics retenus par l’analyste.\n\nSupposons que l’aire du pic principal soit de 990 unités et que celle des autres pics totalise 10 unités. Le pic principal représente alors 99 % de l’aire mesurée. L’eau et les sels peuvent contribuer à la masse de l’échantillon sans que ce calcul en reflète la proportion.",
+        "refs": [
+          2,
+          3
+        ]
+      },
+      {
+        "title": "Vérifier l’identité du peptide",
+        "body": "Un grand pic indique quel signal domine. Pour comprendre comment le laboratoire a identifié le peptide, cherchez la comparaison entre la masse moléculaire attendue et la masse observée. Une correspondance appuie l’identification. La spectrométrie de masse en tandem peut fournir des indices supplémentaires sur l’ordre des acides aminés du peptide.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "Repérer les questions en suspens",
+        "body": "Pour connaître la quantité de peptide, cherchez un essai quantitatif distinct dont le résultat est exprimé en milligrammes par flacon. La stérilité et la présence d’endotoxines bactériennes exigent aussi des essais spécifiques. Si le rapport ne présente que l’aire des pics et la masse moléculaire, ces questions restent ouvertes. Lorsqu’un fournisseur transmet un rapport sur un échantillon, il faut aussi un document qui relie cet échantillon au lot à l’étude.",
+        "refs": [
+          1,
+          3,
+          4
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "FDA des États-Unis — Certificats d’analyse des ingrédients pharmaceutiques actifs",
+        "url": "https://www.fda.gov/regulatory-information/search-fda-guidance-documents/q7a-good-manufacturing-practice-guidance-active-pharmaceutical-ingredients"
+      },
+      {
+        "title": "Recommandations sur les peptides utilisés dans les analyses par spectrométrie de masse",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4830481/"
+      },
+      {
+        "title": "Étalons de référence pour le contrôle de la qualité des peptides thérapeutiques de synthèse",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10338602/"
+      },
+      {
+        "title": "Université de Pittsburgh — Laboratoire de synthèse de peptides certifiés",
+        "url": "https://www.sharedfacilities.pitt.edu/peptide/certified-peptides"
+      }
+    ]
+  },
+  "gut-inflammation": {
+    "title": "Intestin et inflammation",
+    "dek": "Quand une équipe de recherche rapporte qu’un peptide a réduit l’inflammation intestinale, où a-t-elle observé ce changement? Des cellules humaines en culture, une souris et une personne qui présente des symptômes éclairent chacune un aspect différent de la question.",
+    "sections": [
+      {
+        "title": "Une porte d’entrée dans la cellule",
+        "body": "Le KPV est une courte chaîne de trois acides aminés. Dans une étude publiée dans Gastroenterology, des chercheurs ont voulu savoir comment il pouvait pénétrer dans les cellules de l’intestin. Ils se sont intéressés à PepT1, une protéine qui transporte de petits peptides à travers la membrane cellulaire.\n\nDans des cellules intestinales et immunitaires humaines en culture, l’entrée du KPV par l’intermédiaire de PepT1 a atténué certains signaux qui déclenchent l’inflammation. L’équipe a aussi observé une baisse de certains marqueurs inflammatoires dans deux modèles de colite chez la souris. Dans la description des méthodes, le mot « humaines » désigne l’origine des cellules. C’est chez la souris que l’équipe a étudié le KPV par voie orale.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "Que reste-t-il après la digestion?",
+        "body": "Les enzymes digestives peuvent fragmenter un peptide avant qu’il atteigne la partie de l’intestin étudiée. La paroi intestinale limite aussi la quantité qui peut passer dans le sang. Pour évaluer un effet local, il faut savoir quelle quantité de peptide intact atteint les cellules concernées. Pour démontrer un effet sur l’ensemble de l’organisme, il faudrait aussi déterminer où la molécule se rend ensuite.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "Que mesure l’étude?",
+        "body": "Une personne peut se sentir bien alors qu’une analyse de selles révèle encore des signes d’inflammation. L’American Gastroenterological Association aborde cet écart dans ses lignes directrices sur la colite ulcéreuse. D’où l’importance de connaître les critères retenus dans une étude. Un journal des symptômes, les marqueurs présents dans le sang ou les selles et les images de la muqueuse intestinale apportent des renseignements différents.",
+        "refs": [
+          3
+        ]
+      },
+      {
+        "title": "La question reste ouverte",
+        "body": "En évaluant le KPV pour les préparations magistrales, la FDA américaine n’a relevé aucune donnée sur l’exposition humaine à des médicaments qui en contiennent. Pour savoir si une capsule donnée est bénéfique, il faudrait des études contrôlées chez l’humain qui portent sur cette formulation et suivent les symptômes, l’activité de la maladie et les effets indésirables au fil du temps. L’expérience sur PepT1 laisse ces questions en suspens.",
+        "refs": [
+          1,
+          4
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Gastroenterology · Absorption du KPV et inflammation intestinale",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/18061177/"
+      },
+      {
+        "title": "Pharmaceutics · Obstacles à l’administration de peptides par voie orale",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/40284395/"
+      },
+      {
+        "title": "American Gastroenterological Association · Biomarqueurs de la colite ulcéreuse",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/36822736/"
+      },
+      {
+        "title": "FDA · Innocuité du KPV et d’autres substances proposées pour les préparations magistrales",
+        "url": "https://www.fda.gov/drugs/human-drug-compounding/certain-bulk-drug-substances-use-compounding-may-present-significant-safety-risks"
+      }
+    ]
+  },
+  "micro-dosing": {
+    "title": "Précision du microdosage",
+    "dek": "Un mécanisme peut reproduire la même petite erreur à chaque utilisation. Voilà un détail à surveiller quand une étude compare la précision d’un stylo injecteur à celle d’une seringue graduée.",
+    "sections": [
+      {
+        "title": "Ce que la molette ne révèle pas",
+        "body": "Imaginez une balance de laboratoire qui affiche toujours la même valeur lorsqu’on y dépose une masse étalon. Si la valeur affichée est systématiquement un peu trop élevée, la balance présente à la fois une excellente répétabilité et un biais mesurable.\n\nLa même distinction s’applique aux dispositifs d’administration. En métrologie, la fidélité décrit le degré de concordance entre des mesures répétées dans des conditions précises. L’exactitude indique à quel point un résultat se rapproche de la valeur de référence. Des graduations rapprochées sur le corps d’une seringue renseignent sur la finesse de l’échelle. Il faut un essai distinct pour mesurer la quantité qui sort réellement du dispositif.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "Ce que les chercheurs ont pesé",
+        "body": "Dans une étude sur l’administration d’insuline, des chercheurs ont pesé plusieurs échantillons délivrés par deux modèles de stylos injecteurs et par des seringues. À la plus petite quantité testée, les deux modèles de stylos délivraient en moyenne moins d’insuline que prévu. Les seringues en délivraient davantage. Pourtant, les trois dispositifs donnaient des résultats d’une régularité comparable.\n\nLes écarts diminuaient à mesure que les quantités augmentaient. Une moyenne calculée sur toute la plage de mesure risquerait donc de masquer le résultat le plus important pour les petites quantités. Ces observations concernent l’insuline et les dispositifs testés. Elles ne permettent pas d’établir l’exactitude d’un autre stylo ou d’une autre cartouche.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "Le rôle des unités de mesure",
+        "body": "Une autre erreur peut survenir avant même qu’on actionne le dispositif. La FDA américaine a documenté des cas de confusion entre la masse, le volume et les graduations d’une seringue lors de l’utilisation de préparations magistrales de sémaglutide injectable. Certaines personnes ont dû recevoir des soins à l’hôpital.\n\nPour évaluer une affirmation sur la précision, cherchez le modèle testé, la mesure de référence et la dispersion des résultats à chaque réglage. Une photo de la molette ne peut fournir que le premier renseignement, et encore faut-il qu’on puisse y reconnaître le modèle.",
+        "refs": [
+          1,
+          2,
+          3
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "NIST · Exactitude, fidélité et répétabilité des mesures",
+        "url": "https://www.nist.gov/pml/nist-technical-note-1297/nist-tn-1297-appendix-d1-terminology"
+      },
+      {
+        "title": "Archives of Disease in Childhood · Comparaison des stylos à insuline et des seringues pour de petits volumes",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/9771255/"
+      },
+      {
+        "title": "FDA · Erreurs de mesure associées aux préparations magistrales de sémaglutide injectable",
+        "url": "https://www.fda.gov/drugs/human-drug-compounding/fda-alerts-health-care-providers-compounders-and-patients-dosing-errors-associated-compounded"
+      }
+    ]
+  },
+  "winter-edit": {
+    "title": "La sélection d’hiver",
+    "dek": "Une tempête de neige prolonge d’une nuit le trajet d’un colis et coûte une nuit de sommeil à une athlète en déplacement. Notre sélection de lectures d’hiver retrace ces heures dans un registre d’expédition, un journal de sommeil et un carnet d’entraînement.",
+    "sections": [
+      {
+        "title": "À l’intérieur de l’étui",
+        "body": "Imaginez un colis qui passe une nuit de plus que prévu dans un centre de distribution. L’étui arrive sans une égratignure. Son intérieur moulé a tout maintenu en place. Reste à savoir à quelle température le contenu de l’étui a été exposé pendant la nuit.\n\nDans ses lignes directrices sur le transport des médicaments, Santé Canada demande aux expéditeurs de tenir compte des températures saisonnières extrêmes et des retards lorsqu’ils évaluent les emballages. Un rapport d’essai indique combien de temps un contenant a maintenu les conditions requises pendant un essai donné. Le relevé de température indique ce que le capteur a enregistré pendant le trajet réel. Les heures de départ et d’arrivée permettent de vérifier si le relevé couvre la nuit supplémentaire.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "Les deux premières nuits à destination",
+        "body": "Une étude menée auprès de sept cyclistes sur piste de haut niveau offre un rare aperçu des jours entourant un long voyage vers l’est. Les cyclistes portaient un moniteur d’activité et tenaient un journal de sommeil quotidien. Les moniteurs ont enregistré une diminution de la durée du sommeil, surtout dans les 48 heures suivant le voyage. Les journaux ont révélé un autre détail. Les cyclistes ressentaient plus de fatigue au coucher.\n\nCe petit groupe donne un aperçu détaillé du voyage d’une seule équipe. Un court trajet en voiture la fin de semaine et un long vol à travers plusieurs fuseaux horaires imposent des contraintes bien différentes.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "L’entraînement après le voyage",
+        "body": "Selon une synthèse de 69 publications, un manque de sommeil de courte durée tend à nuire à la performance physique. L’ampleur de l’effet variait considérablement d’une étude à l’autre. L’heure des épreuves comptait aussi.\n\nVoilà un détail utile à consigner dans un carnet d’entraînement d’hiver. À côté d’une course plus lente ou d’une séance difficile, notez l’heure et la qualité de votre sommeil la nuit précédente. En relisant vos notes de la semaine, vous saurez si vous comparez deux après-midi ordinaires ou une séance habituelle et celle du lendemain d’un vol de nuit.",
+        "refs": [
+          3
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Santé Canada · Contrôle des conditions ambiantes pendant l’entreposage et le transport, GUI-0069",
+        "url": "https://www.canada.ca/en/health-canada/services/drugs-health-products/compliance-enforcement/good-manufacturing-practices/guidance-documents/guidelines-temperature-control-drug-products-storage-transportation-0069.html"
+      },
+      {
+        "title": "Neurobiology of Sleep and Circadian Rhythms · Voyages long-courriers et sommeil des athlètes de haut niveau",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/37766939/"
+      },
+      {
+        "title": "Sports Medicine · Manque de sommeil de courte durée et performance physique",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/35708888/"
+      }
+    ]
+  }
+}

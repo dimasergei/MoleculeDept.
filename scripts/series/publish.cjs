@@ -53,6 +53,11 @@ function publish(doc,out){
   const name=slug+'.webp';
   fs.copyFileSync(path.resolve(__dirname,'../../public/images/carousel',name),path.join(covers,name));
  }
+ const products=path.join(out,'images','products');
+ fs.mkdirSync(products,{recursive:true});
+ for(const name of ['aeromist-hand.webp','pen-hand.webp']){
+  fs.copyFileSync(path.resolve(__dirname,'../../public/images/products',name),path.join(products,name));
+ }
  // Content-hash all new files, without changing the asset pipeline on other pages.
  const dir=path.join(out,'assets','series');
  fs.mkdirSync(dir,{recursive:true});
@@ -62,6 +67,8 @@ function publish(doc,out){
   fs.writeFileSync(path.join(dir,file),bytes);
   return '/assets/series/'+file;
  }
+ const journalCss=asset('journal.css',esbuild.transformSync(read('journal.css'),{loader:'css',minify:true,target:'es2020'}).code);
+ require('./journal.cjs').publishIssues(out,gallery,root.querySelector('#PureMark').outerHTML,journalCss);
  const source=path.join(__dirname,'assets');
  const media=new Map(fs.readdirSync(source).map(k=>[k,asset(k,fs.readFileSync(path.join(source,k)))]));
  for(const image of root.querySelectorAll('image')){
@@ -102,10 +109,12 @@ function publish(doc,out){
  assert(root.querySelector('.blend h2 .mark use[href="#PureMark"]'));
  assert.equal(root.querySelectorAll('.panel .mark').length,1);
  assert.equal(root.querySelectorAll('#tiles .panel').length,8);
- assert(root.querySelector('#tiles #pen:last-child .pen-shot'));
+ assert(root.querySelector('#tiles #pen:last-child img[src="/images/products/pen-hand.webp"]'));
+ assert(root.querySelector('#tiles #aeromist:nth-child(4) img[src="/images/products/aeromist-hand.webp"]'));
+ assert(root.querySelector('#tiles #prepkit:nth-child(7) image[href$="vial-organizer.webp"]'));
  assert.equal(new Set(gallery.map(([slug])=>slug)).size,9);
  assert.equal(root.querySelectorAll('#track article img').length,9);
- for(const [,,,,,href] of gallery)assert(root.querySelector(href),'Missing Journal destination '+href);
+ for(const [,,,,,href] of gallery)assert(fs.existsSync(path.join(out,href+'.html')),'Missing Journal article '+href);
  assert.equal(root.querySelectorAll('.hero .mark,.hero .series,.hero .status').length,0);
  assert.equal(root.querySelectorAll('.hero a,.hero button').length,1);
  assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="#catalog"]').textContent,'Shop gifts');

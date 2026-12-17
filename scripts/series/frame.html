@@ -29,11 +29,6 @@
 <clipPath id="darkCut" clipPathUnits="userSpaceOnUse">
  <path d="M141 25Q141 23 143 21L149 14Q150 13 155 13Q235 7 315 13Q320 13 321 14L327 21Q329 23 329 25V49Q329 51 326 51L319 53V92Q319 98 313 99L298 101V118C298 132 335 136 336 172V433Q336 451 311 453Q235 459 159 453Q134 451 134 433V172C135 136 172 132 172 118V101L157 99Q151 98 151 92V53L144 51Q141 51 141 49Z"/>
 </clipPath>
-<clipPath id="penCut" clipPathUnits="userSpaceOnUse">
-  <path d="M134 364 Q672 263 1171 171 C1197 166 1216 182 1225 209 C1235 241 1225 281 1201 287 L148 504 C130 506 112 474 109 438 C105 403 115 368 134 364Z"/>
-  <path d="M325 477 Q888 363 1374 269 C1404 263 1426 286 1434 317 C1443 352 1430 386 1406 392 L350 624 C327 630 304 600 298 558 C291 519 304 482 325 477Z"/>
-  <path d="M538 591 Q1076 478 1571 376 C1604 370 1632 397 1640 439 C1647 477 1630 512 1606 516 L566 752 C543 757 516 722 509 674 C502 633 516 596 538 591Z"/>
-</clipPath>
 
 <!-- Pure mark from the three bars on the current GHK-Cu label -->
 <path id="PureMark" d="M5 6H11L6 21H0ZM16 0H22L13 27H7ZM24 3H30L23 24H17Z"/>
@@ -48,22 +43,20 @@
 <image id="recon" href="@asset(bac-water.webp)" width="470" height="470"/>
 <clipPath id="recut"><path d="M162 12Q235 7 308 12L309 47L304 51V93L284 103V124Q325 146 325 178V426Q324 448 297 448H172Q145 448 145 426V178Q145 146 186 124V103L164 93V51L161 47Z"/></clipPath>
 <clipPath id="powder"><path d="M133 397H337V434Q234 452 133 434Z"/></clipPath>
-<clipPath id="sprayer"><rect x="242" y="0" width="306" height="326"/></clipPath>
 <clipPath id="lid"><rect x="150" y="0" width="493" height="192"/></clipPath>
 <filter id="metal" color-interpolation-filters="sRGB"><feComponentTransfer>
  <feFuncR type="table" tableValues=".18 .74 .94 1"/><feFuncG type="table" tableValues=".19 .75 .95 1"/><feFuncB type="table" tableValues=".21 .78 .98 1"/><feFuncA type="identity"/>
 </feComponentTransfer></filter>
-<filter id="graphite" color-interpolation-filters="sRGB"><feComponentTransfer>
- <feFuncR type="linear" slope=".35" intercept="0"/><feFuncG type="linear" slope=".35" intercept="0"/><feFuncB type="linear" slope=".36" intercept="0"/>
-</feComponentTransfer></filter>
+<!-- Separate the sky paper from skin and white glass in the AeroMist photograph. -->
+<filter id="skyMatte" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+ <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  17 0 -17 1.86 0"/>
+</filter>
 <filter id="contrast" color-interpolation-filters="sRGB"><feComponentTransfer>
  <feFuncR type="linear" slope="1.57" intercept="-.57"/><feFuncG type="linear" slope="1.57" intercept="-.57"/><feFuncB type="linear" slope="1.57" intercept="-.57"/>
 </feComponentTransfer></filter>
 <image id="blank" href="@asset(retatrutide-3.webp)" width="470" height="470"/>
 <image id="jar" href="@asset(jar.webp)" width="800" height="800"/>
-<image id="spray" href="@asset(spray.webp)" width="800" height="800"/>
 <image id="bottle" href="@asset(bottle.webp)" width="800" height="800"/>
-<image id="tray" href="@asset(vial-organizer.webp)" width="1254" height="1254"/>
 <!-- Keep the clear plastic and its highlights independent of the Kit background. -->
 <clipPath id="trayCut" clipPathUnits="userSpaceOnUse">
  <path d="M388 423H867Q906 423 915 432L938 456Q941 460 941 466L944 566L974 604Q976 607 976 613V638Q976 650 942 652L936 823Q935 829 913 833Q866 844 803 832Q781 825 761 831Q708 844 647 832Q627 825 608 832Q545 844 492 831Q473 826 454 832Q391 845 341 833Q321 829 320 824L313 653Q278 651 278 640V612Q278 608 281 603L303 566Q305 562 311 562L314 465Q314 459 318 453L333 433Q341 423 388 423Z"/>

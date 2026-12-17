@@ -1,7 +1,7 @@
 'use strict';
 const {cylinder}=require('./print.cjs');
 
-const svg=(vb,items,cls='')=>'<svg aria-hidden="true" class="art '+cls+'" viewBox="'+vb+'" xmlns="http://www.w3.org/2000/svg">'+items+'</svg>';
+const svg=(vb,items,cls='')=>'<svg aria-hidden="true" class="art '+cls+'" preserveAspectRatio="'+(cls==='family'?'xMidYMid':'xMidYMax')+' meet" viewBox="'+vb+'" xmlns="http://www.w3.org/2000/svg">'+items+'</svg>';
 const use=(id,x=0,y=0,s=1,r=0)=>'<use href="#'+id+'" transform="translate('+x+' '+y+') rotate('+r+') scale('+s+')"/>';
 const pos=(x,y,s,r,art,cls='')=>'<g class="'+cls+'" transform="translate('+x+' '+y+') rotate('+r+') scale('+s+')">'+art+'</g>';
 const shadow=(x,y,w,h,fill='ground')=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+w+'" ry="'+h+'" fill="url(#'+fill+')"/>';
@@ -35,28 +35,33 @@ const lineup=floating(143,258,.64,-13,'Retatrutide','30 mg',true)+
  floating(930,248,.69,-16,'Wolverine','10 mg + 10 mg')+
  floating(660,221,.89,0,'GHK-Cu','50 mg');
 function pack(id,name,amount,finish=''){
- const box={spray:[310,428,180,275],bottle:[184,318,431,379],jar:[99,388,601,170]}[id];
+ const box={bottle:[184,318,431,379],jar:[99,388,601,170]}[id];
  const [x,y,w,h]=box, f=Math.min(w*.158,w*1.43/name.length),dark='#161619';
- const body=use(id), cap=finish?clip(id==='bottle'?'lid':'sprayer',filterArt(finish,body)):'';
- const jar=id==='jar', spray=id==='spray';
- const {line,logo}=spray?cylinder(-50,280,19):cylinder(0,w,jar?52:31);
- const start=w*(spray?.015:.08), end=w*(jar?.765:.92);
+ const body=use(id), cap=finish?clip('lid',filterArt(finish,body)):'';
+ const jar=id==='jar';
+ const {line,logo}=cylinder(0,w,jar?52:31);
+ const start=w*.08, end=w*(jar?.765:.92);
  const emblem=jar?logo(.792*w,h*.28,w*.0052,dark):logo(start,23,w*.0053,'black');
  return body+cap+pos(x,y,1,0,emblem+line(start,h*.66,end,f,name,600,dark)+line(start,h*.66+f*.84,end,.56*f,amount,400,dark));
 }
 const faceCream=pack('jar','GHK-Cu','30 mL');
 const bpcCaps=pack('bottle','BPC-157','60 capsules');
 const kpvCaps=pack('bottle','KPV','60 capsules','metal');
+// Keep the nozzle and its plume in one coordinate space at every width.
+function hand(product,alt){
+ const plume=product==='aeromist'?'<span class="plume" aria-hidden="true"></span>':'';
+ return '<div class="hand-shot"><img src="/images/products/'+product+'-hand.webp" width="1024" height="1280" alt="'+alt+'">'+plume+'</div>';
+}
 const artwork={
- pen:svg('0 118 1715 700',clip('penCut','<image href="@asset(pens-studio.webp)" width="1715" height="917"/>'),'pen-shot'),
+ pen:hand('pen','A matte black and brushed silver pen balanced on fingertips'),
  hero:svg('0 0 1320 487',lineup,'family'),
- duo:svg('70 29 750 455',pos(37,86,1.03,-9,vial('Retatrutide','30 mg'))+pos(382,0,1.00,9,vial('Tirzepatide','30 mg')),'pair'),
+ duo:svg('70 29 750 480',pos(37,86,1.03,-9,vial('Retatrutide','30 mg'))+pos(382,0,1.00,9,vial('Tirzepatide','30 mg')),'pair'),
  copper:svg('240 44 499 425',stand(375,446,.885,'GHK-Cu','50 mg',true)+stand(604,446,.885,'GHK-Cu','100 mg',true),'copperpair'),
  blend:svg('140 32 400 426',shadow(340,439,186,17,'rim')+stand(340,438,.90,'MOTS-c','10 mg'),'vial'),
- nasal:svg('103 22 470 454',contact(439,434,108)+pos(213,6,.562,0,pack('spray','Selank','20 mg','graphite'))+contact(236,468,119)+pos(-2,13,.595,0,pack('spray','Semax','30 mg')),'mist'),
+ nasal:hand('aeromist','An upright frosted glass spray bottle held in one hand'),
  cream:svg('176 96 388 302',contact(370,376,185)+pos(156,28,.535,0,faceCream),'jar'),
  caps:svg('51 34 610 442',contact(503,423,157)+pos(281,10,.556,0,kpvCaps)+contact(217,454,162)+pos(-21,9,.60,0,bpcCaps),'paircaps'),
- storage:svg('108 107 784 455',pos(-137,-320,1.018,0,use('trayShadow')+filterArt('contrast',clip('trayCut',use('tray')))),'storagecase')
+ storage:svg('108 107 784 455',pos(-137,-320,1.018,0,use('trayShadow')+filterArt('contrast',clip('trayCut','<image href="@asset(vial-organizer.webp)" width="1254" height="1254"/>'))),'storagecase')
 };
 
 module.exports=artwork;

@@ -32,7 +32,15 @@ main{overflow:clip}
 .panel{position:relative;text-align:center;isolation:isolate;overflow:hidden;background:var(--grey);display:flex;flex-direction:column}
 #features .panel{height:var(--hero);min-height:580px}
 #features .hero{padding-top:var(--pt)}
-#tiles .panel{height:var(--tile)}
+#tiles{grid-auto-rows:1fr}
+#tiles .panel{min-height:var(--tile);justify-content:space-between}
+#tiles .copy{flex:none}
+#tiles .sub{min-height:2.7em;display:grid;align-content:center}
+#tiles h2 .compound{display:inline-block;white-space:nowrap;letter-spacing:inherit;word-spacing:0}
+#tiles .compound .accent{display:inline;margin:0;padding:0;letter-spacing:inherit}
+#tiles .visual{height:320px;flex:0 0 320px;align-items:flex-end}
+#tiles .visual>.art{bottom:0;object-fit:contain;object-position:center bottom}
+
 .panel:not(.hero){padding-top:44px;color:var(--ink)}
 .panel:not(.hero) .actions{margin-top:14px}
 .panel:not(.hero) .visual{margin-top:24px}
@@ -70,7 +78,36 @@ main{overflow:clip}
 #tiles .blend .visual{filter:drop-shadow(0 20px 32px rgba(0,0,0,.65))}
 .blend .art{background:transparent;clip-path:inset(.5px round 2px);filter:drop-shadow(0 0 1px #09090b)}
 .pen .sub{color:#6e6e73}
-.pen .pen-shot{transform:rotate(-17deg);max-width:790px;width:104%;filter:drop-shadow(0 5px 5px #0003)}
+#tiles :is(.nasal,.pen):before{content:none}
+#tiles :is(.nasal,.pen) .visual{filter:none}
+.hand-shot{position:absolute;bottom:0;width:min(352px,110%);aspect-ratio:4/5}
+.hand-shot img{display:block;width:100%;height:100%;object-fit:contain;object-position:bottom}
+.nasal .hand-shot img{filter:url(#skyMatte)}
+.pen .hand-shot{width:min(416px,99%);bottom:-5px}
+.pen .hand-shot img{filter:brightness(1.014);-webkit-mask-image:linear-gradient(transparent 20%,black 38%);mask-image:linear-gradient(transparent 20%,black 38%)}
+/* Tip is centred at (50%, 27.6%) in the uncropped 4:5 source. */
+.plume{position:absolute;bottom:72.3%;left:50%;width:28%;height:18%;translate:-50% 0;opacity:0;transform-origin:50% 100%}
+.plume:before,.plume:after{content:"";position:absolute;inset:0}
+.plume:before{
+ background:radial-gradient(ellipse at 50% 65%,#fff9 6%,#fff0 61%),radial-gradient(ellipse at 50% 100%,#fffe 6%,#fff0 58%);
+ mask-image:conic-gradient(from -42deg at 50% 101%,transparent,black 32deg 52deg,transparent 84deg);
+ filter:blur(4px)
+}
+.plume:after{
+ background:radial-gradient(circle,#fff 0 .75px,transparent 1.3px) 0 0/9px 13px,
+ radial-gradient(circle,#fbfdff 0 .6px,transparent 1px) 2px 7px/7px 11px;
+ mask-image:conic-gradient(from -36deg at 50% 101%,transparent,black 23deg 49deg,transparent 72deg),radial-gradient(ellipse at 50% 68%,black 20%,transparent 73%);
+ mask-composite:intersect
+}
+@media(max-width:734px){.plume{height:12%;width:20%}}
+.spray-once{animation:mist-rise 1.1s cubic-bezier(.16,1,.3,1) 1}
+@keyframes mist-rise{
+ 0%{opacity:0;transform:scale(.12,.08)}
+ 15%{opacity:1;transform:scale(.52,.61)}
+ 38%{opacity:.92;transform:scale(.95,1)}
+ 65%{opacity:.53;transform:translateY(-8%) scale(1.14,1.05);filter:blur(1px)}
+ 100%{opacity:0;transform:translateY(-17%) scale(1.33,1.08);filter:blur(4px)}
+}
 @media(min-width:735px){.pen .sub{padding-inline:20px}}
 /* Native horizontal scrolling with a preview of the neighbouring issues. */
 #showcase{--gw:min(980px,88vw);--space:16px;background:#fff;overflow:hidden}
@@ -78,7 +115,8 @@ main{overflow:clip}
 #window::-webkit-scrollbar{display:none}
 #track{display:flex;width:max-content;gap:var(--space);padding-inline:calc((100vw - var(--gw))/2)}
 .slide{position:relative;flex:none;width:var(--gw);aspect-ratio:16/9;overflow:hidden;border-radius:20px;scroll-snap-align:center;scroll-snap-stop:always;opacity:.45;background:#101013;color:#fff;transition:opacity .32s;cursor:pointer}
-.slide.on{opacity:1;cursor:default}
+.slide.on{opacity:1}
+.slide.on .pill:after{content:"";position:absolute;inset:-100vh 0 0;cursor:pointer}
 .slide img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .slide:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(0,0,0,.88) 0%,rgba(0,0,0,.45) 45%,transparent 75%)}
 .slide .badge,.slide .caption{position:absolute;z-index:1;visibility:hidden;pointer-events:none}
@@ -102,7 +140,6 @@ main{overflow:clip}
 #play:after{content:"";position:absolute;inset:-6px}
 @media(min-width:735px) and (max-width:1050px){
  .duo .art{width:127%;max-width:none}
- .pen .pen-shot{width:112%;max-width:none;transform:rotate(-26deg)}
 }
 @media(max-width:734px){
  #showcase{--gw:90vw;--space:12px}
@@ -114,9 +151,6 @@ main{overflow:clip}
  .slide .byline{flex-direction:column-reverse;align-items:flex-start}
  .slide .meta{text-wrap:pretty}
  #play{right:12px}
-}
-@media(max-width:530px){
- .pen .pen-shot{width:110%;max-width:none;transform:rotate(-31deg)}
 }
 footer{font-size:12px;line-height:1.33337;background:#f5f5f7;color:#6e6e73;letter-spacing:-.01em;padding-inline:22px}
 #foot{max-width:980px;padding:0 0 24px;margin:auto}
@@ -212,5 +246,5 @@ body:has(#series dialog[open]){overflow:hidden}
 #catalog{scroll-margin-top:0;padding-top:40px;background:var(--grey);min-height:66vh}
 #catalog:target,#catalog:target+.pure-catalog-help{display:block}
 #main:has(#catalog:target) #landing{display:none}
-/* The cylinder projection uses measured glyph widths for physical labels only. */
-.art .print text{font-family:PureSans,Arial,sans-serif;font-kerning:none;font-variant-numeric:normal;letter-spacing:0}
+/* Keep the same label face across operating systems. */
+.art .print text{font-family:PureSans,Arial,sans-serif;font-kerning:normal;font-variant-numeric:normal;letter-spacing:-.01em}

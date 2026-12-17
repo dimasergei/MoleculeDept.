@@ -1,0 +1,430 @@
+{
+  "recovery-protocol": {
+    "dek": "A runner’s knee can feel better on the stairs weeks before the first pain-free race. Which day counts as recovery? The answer changes how we read studies of BPC-157.",
+    "sections": [
+      {
+        "title": "Three different finish lines",
+        "body": "Consider a runner coming back from a knee injury. On Monday she joins the warm-up. A month later she finishes a 10K. By autumn she matches her old time. Researchers studying a return to sport after knee ligament injury distinguish those milestones as participation, competition in the sport and a return to previous performance. A study can record success at the first milestone while the runner still cares most about the third.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "What the phone survey captured",
+        "body": "One widely cited study followed up with 16 people who had received BPC-157 for knee pain. Four had also received a second peptide. Fourteen reported some relief in a telephone interview. The researchers asked about pain and how long the relief lasted. They used no standard test of everyday function and did not measure time away from sport.\n\nThere was no untreated comparison group. The interviews tell us how people felt, but they cannot establish how much sooner anyone recovered or whether the combination added any benefit.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "How much evidence comes from people?",
+        "body": "A sports medicine review included 36 studies of BPC-157. Only one involved patients. A later review that looked specifically for human studies across several conditions found just 30 participants in total. The authors rated the certainty of the evidence very low.\n\nFor a claim about fewer days away from sport, look for the day the researchers started counting, the activity that stopped the clock and the results for a comparable group. Without those details, the number of days saved remains unknown.",
+        "refs": [
+          3,
+          4
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Panther Symposium · Returning to sport after ACL injury",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/32347344/"
+      },
+      {
+        "title": "Lee and Padgett · A retrospective study of BPC-157 and knee pain",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/34324435/"
+      },
+      {
+        "title": "Vasireddi and colleagues · BPC-157 in orthopaedic sports medicine",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12313605/"
+      },
+      {
+        "title": "Poolton and colleagues · A systematic review of human evidence for BPC-157",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/42885452/"
+      }
+    ]
+  },
+  "cellular-longevity": {
+    "dek": "A skin cell makes more collagen. A patient likes how their skin looks. A camera picks up a change in texture. Each observation tells a different part of the copper peptide story.",
+    "sections": [
+      {
+        "title": "What a skin cell can tell us",
+        "body": "The letters GHK stand for three amino acids, glycine, histidine and lysine. Together they form a short peptide that can bind copper. In a 1988 experiment, researchers exposed fibroblasts, cells that help build the supporting structure of skin, to the copper complex GHK-Cu. The cells made more collagen even though their numbers stayed the same.\n\nThat last detail matters. Counting the cells helped the team distinguish a change in what each cell produced from a change in how many cells were present. Whether those cells lived longer remained an open question.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "A camera and a questionnaire",
+        "body": "Thirteen people completed a small randomized study of two skin care routines after laser resurfacing. One routine included GHK-Cu. At 12 weeks, participants in that group gave higher ratings to the improvement in their skin. Independent evaluators found no statistically significant difference between the groups in wrinkles or overall skin quality.\n\nBoth observations belong in the story. The questionnaire captured satisfaction, while the evaluators assessed visible changes. With so few participants, the study could easily miss a small difference.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "One letter changes the question",
+        "body": "A paper on human hair follicles offers another reason to read the methods closely. Researchers observed follicles growing longer outside the body after exposure to AHK-Cu. The first amino acid was alanine in place of glycine. The study tested a different molecule, and the follicles grew in a laboratory.\n\nWhen a headline promises hair regrowth or longer-lived cells, check the exact peptide, where the experiment took place and what the team measured. Collagen production, follicle length and cellular lifespan each require their own evidence.",
+        "refs": [
+          1,
+          3
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Maquart and colleagues · GHK-Cu and collagen production in cultured fibroblasts",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/3169264/"
+      },
+      {
+        "title": "Miller and colleagues · Topical copper peptide after laser resurfacing",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/16847171/"
+      },
+      {
+        "title": "Pyo and colleagues · AHK-Cu and human hair follicles in the laboratory",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/17703734/"
+      }
+    ]
+  },
+  "metabolic-architecture": {
+    "dek": "Two receptors or three? The number is a useful clue to how a molecule works. Comparing changes in body composition takes a closer look at who entered the trial and what the researchers measured.",
+    "sections": [
+      {
+        "title": "What dual and triple mean",
+        "body": "An agonist is a molecule that activates a receptor. Tirzepatide acts on two receptors, one for a hormone called GIP and another for GLP-1. Retatrutide acts on both and also activates the glucagon receptor. That third target explains the word “triple.” Counting targets alone tells us little about the size of a change in body weight or which side effects a participant might experience.",
+        "refs": [
+          1,
+          2
+        ]
+      },
+      {
+        "title": "Two trials, two clocks",
+        "body": "The SURMOUNT-1 trial followed 2,539 adults for 72 weeks to study tirzepatide. In TRIUMPH-1, investigators studied retatrutide over 80 weeks in 2,339 adults. Both trials compared the study medication with a placebo, and both reported gastrointestinal side effects most often.\n\nPutting the largest weight changes from the two papers side by side overlooks the extra eight weeks, differences in who qualified and the fact that each study had its own comparison group. Neither trial randomly assigned participants to receive one of these two medicines instead of the other.",
+        "refs": [
+          1,
+          2
+        ]
+      },
+      {
+        "title": "What the scales leave out",
+        "body": "In a smaller study within SURMOUNT-1, 160 participants had body scans at the beginning and end of the trial. In both the tirzepatide and placebo groups, roughly three quarters of the weight lost came from fat mass and one quarter from lean mass. Those proportions describe group averages. They tell us little about an individual’s strength or performance.",
+        "refs": [
+          3
+        ]
+      },
+      {
+        "title": "Where to look for a direct comparison",
+        "body": "The TRIUMPH-5 trial registry describes a study designed to compare the two medicines directly. Its record is a useful place to check which outcomes the team chose in advance. When reading a results paper, match the outcome and the follow-up date to the original plan.",
+        "refs": [
+          4
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "SURMOUNT-1 · Tirzepatide and body weight over 72 weeks",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/35658024/"
+      },
+      {
+        "title": "TRIUMPH-1 · Retatrutide and body weight over 80 weeks",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/42814954/"
+      },
+      {
+        "title": "Look and colleagues · Body composition in the SURMOUNT-1 substudy",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/39996356/"
+      },
+      {
+        "title": "ClinicalTrials.gov · TRIUMPH-5 direct comparison study",
+        "url": "https://clinicaltrials.gov/study/NCT06662383"
+      }
+    ]
+  },
+  "focus-stack": {
+    "dek": "A brain scan can pick up a change in minutes. How would we know whether someone could concentrate longer? A study of Semax and Selank offers a useful place to start.",
+    "sections": [
+      {
+        "title": "Who received what?",
+        "body": "In a study of 52 healthy volunteers, researchers compared three groups. One received Semax, one received Selank and one received a placebo. Each participant had a brain scan before the intervention and again five and twenty minutes later.\n\nThe title of the paper names both peptides. The study design makes a critical distinction clear. Each group received only one of the three options, so the experiment can’t tell us how the two peptides would work together.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "What the scanner picked up",
+        "body": "The team used functional MRI to track how closely changes in blood oxygen levels in different brain regions followed one another while participants rested. Researchers call that relationship functional connectivity.\n\nThe team found differences involving the right amygdala and parts of the right temporal cortex. Even small head movements and changes in breathing can affect these signals. The methods section of a brain imaging paper is worth reading for how the researchers accounted for both.",
+        "refs": [
+          1,
+          2
+        ]
+      },
+      {
+        "title": "What would better focus look like?",
+        "body": "A person might respond faster on a task but still miss just as many cues. Psychologists can measure both response speed and lapses of attention. In a separate study, 45 people repeated a brief vigilance test 16 times. False starts dropped slightly, while average response time and lapses showed no consistent change. Even measures from the same task can tell different stories.",
+        "refs": [
+          3
+        ]
+      },
+      {
+        "title": "The limits of a short study",
+        "body": "Five minutes describes when the researchers took a scan. It tells us little about when someone might feel calmer, how long they could stay on task or whether a treatment protects brain cells over time. Safety is a separate question. The US FDA has identified gaps in human safety data for both compounded Semax and Selank acetate.",
+        "refs": [
+          1,
+          4
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Functional Connectomic Approach to Studying Selank and Semax Effects",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/32342318/"
+      },
+      {
+        "title": "Resting-state fMRI confounds and cleanup",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/23571418/"
+      },
+      {
+        "title": "Repeated Administration Effects on Psychomotor Vigilance Test Performance",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/29126328/"
+      },
+      {
+        "title": "US FDA guidance on potential safety risks in compounding",
+        "url": "https://www.fda.gov/drugs/human-drug-compounding/certain-bulk-drug-substances-use-compounding-may-present-significant-safety-risks"
+      }
+    ]
+  },
+  "cold-chain": {
+    "dek": "A parcel arrives cold to the touch. The temperature record shows a gap of nearly two hours. What can the receiving team actually say about the journey?",
+    "sections": [
+      {
+        "title": "Match the record to the parcel",
+        "body": "Start with the shipment identifier, the lot number and the temperature logger’s serial number. Match the dispatch and receipt times to the start and end of the recording. Check that the clocks use the same time zone. A trace that begins after dispatch leaves part of the journey unaccounted for.\n\nHealth Canada’s guidance for medicines also calls for records of the receiving inspection and the monitoring equipment’s calibration. Those records help a reviewer connect a temperature graph to a particular shipment.",
+        "refs": [
+          1,
+          2
+        ]
+      },
+      {
+        "title": "Look between the readings",
+        "body": "Imagine a logger that records every ten minutes. The last reading before a gap is at 9 a.m. and the next is at 10:50 a.m. Both values fall inside the expected range. A chart may draw a reassuring straight line between them, yet ten scheduled readings are missing.\n\nThe original timestamped file reveals the gap. Record the missing interval and look for independent evidence, such as a second logger that travelled with the shipment.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "Separate an alarm from a gap",
+        "body": "A gap means the record is incomplete. An excursion means a reading went outside a specified range. For an excursion, the quality team needs to know how far the temperature moved, how long it stayed there and whether earlier excursions occurred. Product-specific stability data help the team assess the impact. The temperature at arrival alone can’t settle that question.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "Check which condition the data cover",
+        "body": "A stability study on sealed material covers a different question from a study after opening or reconstitution. The European Medicines Agency asks manufacturers to address physical, chemical and microbiological stability after those changes. A shipping record alone establishes neither sterility nor an in-use shelf life.",
+        "refs": [
+          3
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Health Canada guidelines for environmental control of drugs during storage and transportation",
+        "url": "https://www.canada.ca/en/health-canada/services/drugs-health-products/compliance-enforcement/good-manufacturing-practices/guidance-documents/guidelines-temperature-control-drug-products-storage-transportation-0069.html"
+      },
+      {
+        "title": "World Health Organization technical supplement on transport route profiling",
+        "url": "https://cdn.who.int/media/docs/default-source/medicines/norms-and-standards/guidelines/distribution/trs961-annex9-supp14.pdf"
+      },
+      {
+        "title": "European Medicines Agency questions and answers on in-use shelf life",
+        "url": "https://www.ema.europa.eu/en/human-regulatory-overview/research-development/scientific-guidelines/quality-medicines-questions-answers-introduction/quality-medicines-questions-answers-part-2"
+      }
+    ]
+  },
+  "reading-coa": {
+    "dek": "A certificate of analysis might list 99% purity and leave the amount of peptide in the vial unanswered. The difference comes down to what the laboratory measured.",
+    "sections": [
+      {
+        "title": "Start with the lot number",
+        "body": "Match the compound name and lot number on the certificate to the material you’re reviewing. Check who issued the report and when. If a laboratory uses its own sample code, look for a record connecting that code to the lot. A matching product name alone could point to a different batch.\n\nFor each test, read the result beside its units and acceptance limit. A passing result applies to the criterion on that line.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "What does 99% mean?",
+        "body": "High-performance liquid chromatography, or HPLC, separates components of a sample. A detector records peaks as those components pass through. When a report lists purity by peak area, the denominator is the total area of the peaks the analyst included.\n\nImagine a main peak with an area of 990 units and smaller peaks totalling 10. The main peak accounts for 99% of the measured area. Water and salts can contribute to a sample’s weight without appearing proportionally in that calculation.",
+        "refs": [
+          2,
+          3
+        ]
+      },
+      {
+        "title": "Check the identity separately",
+        "body": "A large peak tells you which signal dominates. To see how the lab identified the peptide, look for a comparison between the expected and observed molecular mass. A matching mass supports the identification. Tandem mass spectrometry can provide further evidence about the order of amino acids in the peptide.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "Find the unanswered question",
+        "body": "For the amount in a vial, look for a separate quantitative assay with a result in milligrams per vial. Sterility and bacterial endotoxins also require their own tests. If the report lists only peak area and molecular mass, those other questions remain open. A supplier’s sample report also needs a documented connection to the lot under review.",
+        "refs": [
+          1,
+          3,
+          4
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "US FDA guidance on certificates of analysis for active pharmaceutical ingredients",
+        "url": "https://www.fda.gov/regulatory-information/search-fda-guidance-documents/q7a-good-manufacturing-practice-guidance-active-pharmaceutical-ingredients"
+      },
+      {
+        "title": "Recommendations for peptides used in mass spectrometry-based assays",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4830481/"
+      },
+      {
+        "title": "Reference Standards to Support Quality of Synthetic Peptide Therapeutics",
+        "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC10338602/"
+      },
+      {
+        "title": "University of Pittsburgh Certified Peptide Synthesis Lab",
+        "url": "https://www.sharedfacilities.pitt.edu/peptide/certified-peptides"
+      }
+    ]
+  },
+  "gut-inflammation": {
+    "dek": "When researchers say a peptide reduced intestinal inflammation, look closely at where they saw the change. A dish of human cells, a mouse and a person with symptoms each tell a different part of the story.",
+    "sections": [
+      {
+        "title": "A doorway into the cell",
+        "body": "KPV is a short chain of three amino acids. In a study published in Gastroenterology, researchers asked how it might enter cells in the gut. They focused on PepT1, a protein that carries small peptides across the cell membrane.\n\nIn cultured human intestinal and immune cells, KPV uptake through PepT1 dampened signals that help switch on inflammation. The team also observed lower levels of inflammatory markers in two mouse models of colitis. The word “human” in the methods refers to the origin of the cells. The researchers tested oral KPV in mice.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "What survives the journey?",
+        "body": "Digestive enzymes can break a peptide into smaller fragments before it reaches the part of the intestine under study. The gut lining also limits how much can pass into circulation. For a local effect, the question is how much intact peptide reaches the relevant cells. A claim about effects throughout the body would require evidence about where the molecule travels next.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "Which outcome matters?",
+        "body": "A person can feel well while a stool test still suggests inflammation. The American Gastroenterological Association discusses this mismatch in its guidance on ulcerative colitis. That’s why a study’s choice of outcome matters. Symptom diaries, blood or stool markers and images of the intestinal lining each capture something different.",
+        "refs": [
+          3
+        ]
+      },
+      {
+        "title": "The open question",
+        "body": "The FDA’s review of KPV for compounding found no human exposure data for drug products containing it. To judge whether a particular capsule helps people, look for controlled human studies of that formulation reporting symptoms, disease activity and adverse events over time. The PepT1 experiment leaves those questions open.",
+        "refs": [
+          1,
+          4
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Gastroenterology · KPV uptake and intestinal inflammation",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/18061177/"
+      },
+      {
+        "title": "Pharmaceutics · Barriers to oral peptide delivery",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/40284395/"
+      },
+      {
+        "title": "American Gastroenterological Association · Biomarkers in ulcerative colitis",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/36822736/"
+      },
+      {
+        "title": "FDA · Safety findings for KPV and other substances proposed for compounding",
+        "url": "https://www.fda.gov/drugs/human-drug-compounding/certain-bulk-drug-substances-use-compounding-may-present-significant-safety-risks"
+      }
+    ]
+  },
+  "micro-dosing": {
+    "dek": "A mechanism can repeat the same small error every time. That’s the detail to look for when a study compares the precision of a pen with the markings on a syringe.",
+    "sections": [
+      {
+        "title": "The dial tells only part of the story",
+        "body": "Imagine a laboratory balance that gives the same reading every time someone places a reference weight on it. If the display always reads a little high, the balance has excellent repeatability and a measurable bias.\n\nThe same distinction applies to delivery hardware. Precision describes how closely repeated measurements agree under stated conditions. Accuracy asks how close a result comes to the reference value. Fine divisions on a barrel tell you how finely the scale is marked. Measuring what actually leaves the device takes a separate test.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "What the researchers weighed",
+        "body": "In a study of insulin delivery, researchers weighed repeated samples from two pen models and syringes. At the smallest amount tested, both pens delivered less than intended on average. The syringes delivered more. Yet the researchers found similar consistency across all three devices.\n\nThe differences narrowed at larger amounts. A single average across the full range could obscure the finding that mattered most at the low end. The results apply to the insulin and hardware in that experiment. They cannot establish the accuracy of another pen or cartridge.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "Where the units matter",
+        "body": "A separate problem can arise before a device even moves. The FDA documented errors with compounded injectable semaglutide involving confusion over mass, volume and syringe markings. Some reports involved hospital care.\n\nWhen reviewing a precision claim, look for the tested device model, the reference measurement and the spread of the individual results at each setting. A photograph of the dial can only answer the first of those questions, and only if it identifies the model.",
+        "refs": [
+          1,
+          2,
+          3
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "NIST · Measurement accuracy, precision and repeatability",
+        "url": "https://www.nist.gov/pml/nist-technical-note-1297/nist-tn-1297-appendix-d1-terminology"
+      },
+      {
+        "title": "Archives of Disease in Childhood · Comparing insulin pens and syringes at small volumes",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/9771255/"
+      },
+      {
+        "title": "FDA · Measurement errors involving compounded injectable semaglutide",
+        "url": "https://www.fda.gov/drugs/human-drug-compounding/fda-alerts-health-care-providers-compounders-and-patients-dosing-errors-associated-compounded"
+      }
+    ]
+  },
+  "winter-edit": {
+    "dek": "A snowstorm adds a night to a shipment and takes one away from a travelling athlete. Our winter reading list follows those missing hours through a shipping record, a sleep diary and a training log.",
+    "sections": [
+      {
+        "title": "Inside the case",
+        "body": "Picture a shipment that spends an unexpected night at a depot. The case arrives without a scratch. Its fitted interior kept everything in place, but the recipient still has a question about the overnight temperature.\n\nHealth Canada’s guidance for drug transport asks shippers to consider seasonal extremes and delays when evaluating packaging. A test report describes how long a container held the required conditions in a particular trial. A temperature log records what the sensor experienced on a particular trip. Putting the departure and arrival times beside that log reveals whether the record covers the extra night.",
+        "refs": [
+          1
+        ]
+      },
+      {
+        "title": "The first two nights away",
+        "body": "A study of seven elite track cyclists offers a rare look at the days around a long eastbound journey. The cyclists wore activity monitors and kept daily sleep diaries. The monitors recorded shorter sleep, especially in the first 48 hours after travel. The diaries supplied another detail. The riders felt more fatigued at bedtime.\n\nThe small group makes this a close look at one travelling team. A weekend drive and a long flight across time zones put very different demands on a traveller.",
+        "refs": [
+          2
+        ]
+      },
+      {
+        "title": "The workout after the trip",
+        "body": "A review of 69 publications found that acute sleep loss tended to impair exercise performance. The size of the effect varied considerably across studies, and the time of testing mattered.\n\nThat gives a winter training log a useful extra detail. Beside a slower run or a difficult session, record when it happened and how the previous night went. When you revisit the week, you’ll know whether you’re comparing two ordinary afternoons or a familiar workout with the morning after a red-eye.",
+        "refs": [
+          3
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "title": "Health Canada · Environmental controls for storage and transport, GUI-0069",
+        "url": "https://www.canada.ca/en/health-canada/services/drugs-health-products/compliance-enforcement/good-manufacturing-practices/guidance-documents/guidelines-temperature-control-drug-products-storage-transportation-0069.html"
+      },
+      {
+        "title": "Neurobiology of Sleep and Circadian Rhythms · Long-haul travel and sleep in elite athletes",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/37766939/"
+      },
+      {
+        "title": "Sports Medicine · Acute sleep loss and physical performance",
+        "url": "https://pubmed.ncbi.nlm.nih.gov/35708888/"
+      }
+    ]
+  }
+}

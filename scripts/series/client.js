@@ -144,6 +144,19 @@ root.addEventListener('click',e=>{
 // Keep one copy of each issue, including when wrapping from the last to first.
 const win=$('#window'),play=$('#play'),slides=$$('#track .slide'),dots=$$('[data-dot]');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+// One pass per document. Disconnect before decoding so scrolling back cannot restart it.
+if('IntersectionObserver' in window&&!reduced.matches){
+ const card=$('#aeromist');
+ const trigger=new IntersectionObserver(entries=>{
+  if(!entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>=.45))return;
+  trigger.disconnect();
+  const photo=card.querySelector('.hand-shot img');
+  photo.decode().then(()=>{
+   if(!reduced.matches)card.querySelector('.plume').classList.add('spray-once');
+  }).catch(()=>{}); // Never play a spray on an empty stage.
+ },{threshold:.45});
+ trigger.observe(card);
+}
 const count=slides.length, middle=Math.floor(count/2);
 let slide=0,isPlaying=!reduced.matches,hovered=false,inView=false,touching=false,delay,settling;
 function schedule(){
@@ -285,23 +298,23 @@ const messages={
  'Compare the available pen formats and product details.':'Comparez les formats de stylos et leurs caractéristiques.',
  'Explore':'Découvrir','Read guide':'Lire le guide','View guide':'Voir le guide','Shop edit':'Voir la sélection',
  'THE RECOVERY PROTOCOL':'LE PROTOCOLE DE RÉCUPÉRATION',
- 'How targeted peptide stacks accelerate tissue repair and reduce downtime.':'Comment les combinaisons de peptides ciblées accélèrent la réparation des tissus et la récupération.',
+ 'What counts as recovery in a study of knee pain?':'Que signifie « récupérer » dans une étude sur la douleur au genou?',
  'CELLULAR LONGEVITY':'LONGÉVITÉ CELLULAIRE','Skin & Hair':'Peau et cheveux',
  'Inside the biology of copper peptides, collagen synthesis, and dermal renewal.':'Peptides de cuivre, synthèse du collagène et renouvellement cutané.',
  'METABOLIC ARCHITECTURE':'ARCHITECTURE MÉTABOLIQUE','Body Comp':'Composition corporelle',
  'Comparing next-generation dual and triple agonist pathways.':'Comparaison des voies des doubles et triples agonistes de nouvelle génération.',
  'THE FOCUS STACK':'LA CONCENTRATION','Cognitive':'Cognition',
- 'Fast-acting intranasal delivery for mental clarity, calm, and neuroprotection.':'Administration intranasale à action rapide pour la clarté mentale, le calme et la neuroprotection.',
+ 'What a brain scan can tell us about Semax, Selank and attention.':'Ce que les images du cerveau révèlent sur le Semax, le Selank et l’attention.',
  'COLD CHAIN & HANDLING':'CHAÎNE DU FROID ET MANIPULATION','Hardware':'Matériel',
- 'Best practices for reconstitution, temperature stability, and sterile storage.':'Bonnes pratiques de reconstitution, de stabilité thermique et de conservation stérile.',
+ 'How to spot a gap in a shipment’s temperature record.':'Comment repérer une lacune dans le relevé de température d’un envoi.',
  'READING A COA':'LIRE UN CERTIFICAT D’ANALYSE','Transparency':'Transparence',
  'How to verify HPLC purity, mass spectrometry, and batch-level lab reports.':'Comment vérifier la pureté par CLHP, la spectrométrie de masse et les rapports par lot.',
  'GUT & INFLAMMATION':'INTESTIN ET INFLAMMATION','Daily Wellness':'Bien-être quotidien',
- 'Oral peptide pathways for digestive resilience and systemic balance.':'Les peptides oraux, la résilience digestive et l’équilibre systémique.',
+ 'What researchers have learned about KPV in cells and mice.':'Ce que les études sur les cellules et les souris révèlent sur le KPV.',
  'MICRO-DOSING PRECISION':'PRÉCISION DU MICRODOSAGE','Delivery':'Administration',
  'Calibrated pen mechanics vs. traditional syringe measurement.':'Mécanique des stylos calibrés et mesure à la seringue classique.',
  'THE WINTER EDIT':'LA SÉLECTION D’HIVER','Curated':'Sélection',
- 'Seasonal bundles engineered for peak recovery and daily optimization.':'Des ensembles saisonniers pour la récupération et le mieux-être au quotidien.',
+ 'Winter travel through the lens of cold storage, sleep and sport.':'Voyages en hiver, chaîne du froid, sommeil et sport.',
  'Find a report by compound or lot, or learn how to read a certificate.':'Trouvez un rapport par composé ou par lot, ou apprenez à lire un certificat.',
  'For laboratory research only. Not for human or animal use. See the':'Pour la recherche en laboratoire uniquement. Ne pas utiliser chez les humains ni les animaux. Consultez notre',
  'research use policy':'politique de recherche',
@@ -349,7 +362,12 @@ const langControl=$('#language');
 langControl.onclick=()=>{
  french=!french;document.documentElement.lang=french?'fr-CA':'en-CA';
  langControl.lang=french?'en-CA':'fr-CA';renderLanguage(root);
+ for(const link of $$('#track .pill,#directory a[href*="/guides/"]')){
+  link.setAttribute('href',link.pathname.replace(/^\/(fr\/)?guides\//,french?'/fr/guides/':'/guides/'));
+  if(link.closest('.slide'))link.setAttribute('aria-label',link.textContent+' — '+link.closest('.slide').querySelector('h2').textContent);
+ }
  document.title=french?'Peptides et fournitures de laboratoire au Canada | PURE':originalTitle
 };
+if(new URLSearchParams(location.search).get('lang')==='fr')langControl.click();
 const watchLanguage=new MutationObserver(()=>{if(french){renderLanguage(drop);renderLanguage(pane)}});
 for (const root of [drop,pane])watchLanguage.observe(root,{childList:true,subtree:true});

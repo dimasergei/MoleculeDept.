@@ -271,6 +271,14 @@
   },
   "rewrites": [
     {
+      "source": "/guides/:issue(recovery-protocol|cellular-longevity|metabolic-architecture|focus-stack|cold-chain|reading-coa|gut-inflammation|micro-dosing|winter-edit)",
+      "destination": "/guides/:issue.html"
+    },
+    {
+      "source": "/fr/guides/:issue(recovery-protocol|cellular-longevity|metabolic-architecture|focus-stack|cold-chain|reading-coa|gut-inflammation|micro-dosing|winter-edit)",
+      "destination": "/fr/guides/:issue.html"
+    },
+    {
       "source": "/api/studio-admin-mcp",
       "destination": "/api/customer-config?studio_admin_mcp=mcp"
     },
