@@ -148,8 +148,8 @@ export default function Storefront({initialProductId=null}:Props){
    </section>
     {!selectedProduct&&<section className="pure-catalog-help" aria-label="Catalog questions">
     <details>
-     <summary>Where does PURE ship from in Canada?</summary>
-     <p>PURE ships by carrier from <a href="/local">Waterloo, Ontario</a>. The <a href="/buying-in-canada">Canadian research peptide guide</a> explains how to compare delivered costs in CAD and request the report for a specific lot.</p>
+     <summary>Where does PURE ship from?</summary>
+     <p>PURE ships by carrier from <a href="/local">Waterloo, Ontario</a>. Check receiving requirements and how to read a supplier report in the <a href="/buying-in-the-united-states">U.S. guide</a> or the <a href="/buying-in-canada">Canadian guide</a>.</p>
      <p>Compare <a href="/shop/research-peptides">research peptides</a>, <a href="/shop/blends">blends</a> and <a href="/shop/supplies">laboratory supplies</a>. A supplier sample report describes the sample tested. It cannot tell you which lot will ship.</p>
     </details>
     <details>

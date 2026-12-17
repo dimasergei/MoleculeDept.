@@ -20,14 +20,14 @@ function renderIssue(issues,index,mark,style,fr){
  const issue=issues[index];
  const [slug,,category,,,href]=issue;
  const {sections,sources,dek}=(fr?french:english)[slug];
- const lang=fr?'fr-CA':'en-CA', prefix=fr?'/fr':'', home=fr?'/?lang=fr':'/';
+ const lang=fr?'fr-CA':'en', prefix=fr?'/fr':'', home=fr?'/?lang=fr':'/';
  const title=escape(nameOf(issue,fr)),topic=escape(fr?topics[category]:category);
  const minutes=Math.ceil([dek,...sections.map(s=>s.body)].join(' ').split(/\s+/).length/210);
  const art='/images/carousel/'+slug+'.webp';
  const all=fr?'Tous les guides':'All guides';
  const verify=fr?'Voir les certificats':'View certificates';
  const summary=escape(dek);
- const alt=fr?'en-CA':'fr-CA',alternate=(fr?'':'/fr')+href;
+ const alt=fr?'en':'fr-CA',alternate=(fr?'':'/fr')+href;
  const body=sections.map(({title,body,refs})=>{
   const citations=refs.map(n=>{
    assert(Number.isInteger(n)&&sources[n-1],'Invalid source number in '+slug);
@@ -49,7 +49,7 @@ function renderIssue(issues,index,mark,style,fr){
 <title>${title} | PURE Journal</title>
 <meta name="description" content="${summary}">
 <link rel="canonical" href="${origin+prefix+href}">
-<link rel="alternate" hreflang="en-CA" href="${origin+href}">
+<link rel="alternate" hreflang="en" href="${origin+href}">
 <link rel="alternate" hreflang="fr-CA" href="${origin}/fr${href}">
 <meta property="og:type" content="article"><meta property="og:title" content="${title} | PURE Journal">
 <meta property="og:url" content="${origin+prefix+href}"><meta property="og:description" content="${summary}">
@@ -81,6 +81,52 @@ ${slug==='reading-coa'?'<a class="pill" href="/coas">'+verify+'</a>':''}
 <nav aria-label="PURE"><span>Copyright © 2026 PURE. ${fr?'Tous droits réservés.':'All rights reserved.'}</span><a href="/coas">${verify}</a><a href="/customer-care">${fr?'Service à la clientèle':'Customer care'}</a><a href="/privacy-policy">${fr?'Confidentialité':'Privacy'}</a></nav>
 </div></footer></body></html>`;
 }
+// Journal pages are emitted after both the main sitemap and the site search
+// index. Register the same published pairs in each, including on repeat builds.
+function publishDiscovery(out,issues){
+ const mapPath=path.join(out,'sitemap.xml');
+ const indexPath=path.join(out,'assets/pure-design/search-index.json');
+ // Standalone article previews do not build the storefront indexes.
+ if(!fs.existsSync(mapPath)&&!fs.existsSync(indexPath))return;
+ const xml=fs.readFileSync(mapPath,'utf8');
+ const rows=JSON.parse(fs.readFileSync(indexPath,'utf8'));
+ const {JSDOM}=require('jsdom');
+ const sitemap=new JSDOM(xml,{contentType:'application/xml'});
+ const entries=[],articles=new Map();
+ try{
+  const doc=sitemap.window.document;
+  assert.equal(doc.documentElement.localName,'urlset');
+  assert.equal(doc.documentElement.lookupNamespaceURI('xhtml'),'http://www.w3.org/1999/xhtml');
+  const existing=new Set([...doc.querySelectorAll('url > loc')].map(el=>el.textContent.trim()));
+  for(const issue of issues){
+   const [slug,,category,,,href]=issue;
+   assert.match(slug,/^[a-z0-9-]+$/);
+   const alternates='<xhtml:link rel="alternate" hreflang="en" href="'+origin+href+'"/>'+
+    '<xhtml:link rel="alternate" hreflang="fr-CA" href="'+origin+'/fr'+href+'"/>';
+   for(const fr of [false,true]){
+    const url=(fr?'/fr':'')+href;
+    assert(!articles.has(url),'Duplicate Journal page '+url);
+    if(!existing.has(origin+url))entries.push('  <url><loc>'+origin+url+'</loc>'+alternates+'</url>');
+    articles.set(url,{url,title:nameOf(issue,fr),description:(fr?french:english)[slug].dek,
+     type:'Guide',keywords:'PURE Journal '+(fr?topics[category]:category)+' '+slug.replaceAll('-',' ')});
+   }
+  }
+ }finally{sitemap.window.close();}
+ // Refresh prior Journal alternates on incremental builds without changing
+ // regional storefront links or unrelated sitemap entries.
+ let nextXml=xml.replace(/<xhtml:link\b[^>]*>/g,tag=>{
+  const href=tag.match(/\bhref="([^"]+)"/)?.[1];
+  if(!href?.startsWith(origin+'/guides/')||!articles.has(href.slice(origin.length)))return tag;
+  return tag.replace('hreflang="en-CA"','hreflang="en"');
+ });
+ if(entries.length){
+  assert.match(xml,/<\/urlset>\s*$/);
+  nextXml=nextXml.replace(/<\/urlset>\s*$/,entries.join('\n')+'\n</urlset>\n');
+ }
+ if(nextXml!==xml)fs.writeFileSync(mapPath,nextXml);
+ const next=rows.filter(row=>!articles.has(row.url)).concat([...articles.values()]);
+ fs.writeFileSync(indexPath,JSON.stringify(next)+'\n');
+}
 function publishIssues(out,issues,mark,style){
  for(const fr of [false,true]){
   const dir=path.join(out,fr?'fr':'','guides');
@@ -91,5 +137,6 @@ function publishIssues(out,issues,mark,style){
    fs.writeFileSync(path.join(dir,slug+'.html'),renderIssue(issues,i,mark,style,fr));
   });
  }
+ publishDiscovery(out,issues);
 }
 module.exports={publishIssues};

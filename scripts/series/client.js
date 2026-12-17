@@ -26,7 +26,7 @@ const sourceMenus={Shop:[
  Creams:[['Explore creams',['Explore all creams','Creams'],['GHK-Cu with Hyaluronic Acid','format-creams-ghk-cu-face-cream-w-hyaluronic-acid'],['GHK-Cu with Snap-8','format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8']],['Shop by size',['30 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid'],['60 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8']],['More for creams',...help]],
  Supplies:[['Explore supplies',['Explore all supplies','Supplies'],pick('vial-organizer','Multi-Vial Case'),pick('insulated-travel-pouch'),pick('portable-peptide-fridge'),pick('silicone-vial-caps')],['Solutions',pick('bac-3'),pick('bac-10'),pick('bacteriostatic-water')],['Accessories',...['format-supplies-pen-tips-4mm-32g','alcohol-prep-pads','insulin-syringes','sharps-container'].map(k=>pick(k))]],
  Testing:[['Explore testing',['Find a lab report','/coas'],['Read a certificate','/research-documentation/reading-a-coa'],['Research guides','/research-documentation']],['Report details',['Purity and identity','/research-documentation/purity-identity-and-assay'],['Lot numbers','/research-documentation/report-traceability'],['Mismatched records','/research-documentation/investigating-mismatched-peptide-records']],['Get help',['Research use policy','/research-use-policy'],['Contact support','/customer-care']]],
- Support:[['Explore support',['Customer care','/customer-care'],['Your Account','/my-account'],['Shipping','/shipping-policy'],['Lab reports','/coas']],['Shopping help',['Buying in Canada','/buying-in-canada'],['Volume pricing','/volume-pricing'],['Shopping bag','/cart']],['More from Pure',['About Pure','/about'],['Store terms','/store-terms'],['Privacy','/store-privacy']]]};
+ Support:[['Explore support',['Customer care','/customer-care'],['Your Account','/my-account'],['Shipping','/shipping-policy'],['Lab reports','/coas']],['Shopping help',['Buying in the U.S.','/buying-in-the-united-states'],['Buying in Canada','/buying-in-canada'],['Volume pricing','/volume-pricing'],['Shopping bag','/cart']],['More from Pure',['About Pure','/about'],['Store terms','/store-terms'],['Privacy','/store-privacy']]]};
 for(const k of ['Nasal sprays','Capsules']){
  const priority=k==='Capsules'?['BPC-157','KPV','BPC-157 + KPV','5-Amino-1MQ']:['Semax','Selank','BPC-157','TB-500','GLOW'];
  const lines=list(k).sort((a,b)=>(priority.indexOf(a[0])+20)%21-(priority.indexOf(b[0])+20)%21);
@@ -371,10 +371,10 @@ const messages={
  'Shop and Learn':'Magasiner et découvrir','Your Account':'Votre compte','Research':'Recherche','Help':'Aide','About Pure':'À propos de Pure',
  'Sign in':'Ouvrir une session','Shopping bag':'Panier','Volume pricing':'Prix de volume','Certificates of analysis':'Certificats d’analyse',
  'Reading a COA':'Lire un certificat','Research guides':'Guides de recherche','Research use':'Usage en recherche',
- 'Customer care':'Service à la clientèle','Shipping policy':'Politique d’expédition','Buying in Canada':'Achats au Canada','Contact Pure':'Joindre Pure',
+ 'Customer care':'Service à la clientèle','Shipping policy':'Politique d’expédition','Buying in the U.S.':'Achats aux États-Unis','Buying in Canada':'Achats au Canada','Contact Pure':'Joindre Pure',
  'About us':'À propos','Service directory':'Répertoire des services','Privacy choices':'Choix de confidentialité',
  'More ways to shop':'Autres façons de magasiner','Browse all products':'Voir tous les produits','or':'ou','contact Pure support':'joindre l’assistance Pure',
- 'Canada (English)':'Canada (Français)','Français':'English','Copyright © 2026 PURE. All rights reserved.':'© 2026 PURE. Tous droits réservés.',
+ 'English':'Français (Canada)','Collections':'Collections','Free laboratory calculators':'Calculateurs de laboratoire gratuits','Français':'English','Copyright © 2026 PURE. All rights reserved.':'© 2026 PURE. Tous droits réservés.',
  'Privacy Policy':'Politique de confidentialité','Use of Cookies':'Utilisation des témoins','Terms of Use':'Conditions d’utilisation','Sales and Refunds':'Ventes et remboursements','Legal':'Mentions légales','Site Map':'Plan du site',
  'Explore Peptides':'Découvrir Peptides','Explore Series 01':'Découvrir la série 01','Explore GLP-1':'Découvrir GLP-1','Compare strengths':'Comparer les teneurs',
  'Resources':'Ressources','More from Pure':'Autres liens','Lab reports':'Rapports de laboratoire','Shipping':'Expédition','Contact support':'Joindre l’assistance',
@@ -407,8 +407,8 @@ function renderLanguage(el){
 }
 const langControl=$('#language');
 langControl.onclick=()=>{
- french=!french;document.documentElement.lang=french?'fr-CA':'en-CA';
- langControl.lang=french?'en-CA':'fr-CA';renderLanguage(root);
+ french=!french;document.documentElement.lang=french?'fr-CA':'en';
+ langControl.lang=french?'en':'fr-CA';renderLanguage(root);
  for(const link of $$('#track a[href*="/guides/"],#directory a[href*="/guides/"]')){
   link.setAttribute('href',link.pathname.replace(/^\/(fr\/)?guides\//,french?'/fr/guides/':'/guides/'));
  }
@@ -417,7 +417,7 @@ langControl.onclick=()=>{
   action.setAttribute('aria-label',action.textContent+' — '+title);
   dots[i].setAttribute('aria-label',(french?'Afficher ':'Show ')+title);
  });
- document.title=french?'Peptides et fournitures de laboratoire au Canada | PURE':originalTitle
+ document.title=french?'PURE Labs | Peptides de recherche et fournitures de laboratoire aux États-Unis et au Canada':originalTitle
 };
 if(new URLSearchParams(location.search).get('lang')==='fr')langControl.click();
 const watchLanguage=new MutationObserver(()=>{if(french){renderLanguage(drop);renderLanguage(pane)}});
