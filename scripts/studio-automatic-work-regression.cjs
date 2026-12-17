@@ -41,3 +41,26 @@ assert.equal(discover({...work,text:'No browser, web_fetch only'},initial,names)
 assert.equal(discover({...work,text:'Open https://example.org'},initial,names),true);
 assert.match(agent,/Current function list: ' \+ JSON.stringify\(toolNames\)/);
 console.log('PASS browser discovery and live tool list');
+
+const deviceCode=read('lib/studio-devices.js');
+const convert=Function('problem',deviceCode.slice(deviceCode.indexOf('function normalizeBrowserArgs'),deviceCode.indexOf('function owner('))+
+  ';return (op,input)=>{ const args=normalizeBrowserArgs(op,input);validateOperation(op,args,true);return args }')((code,msg)=>new Error(msg));
+const selector='[data-pure-studio-ref="1040"]';
+assert.deepEqual(convert('browser_fill',{ref:selector,value:'PURE'}),{selector,text:'PURE'});
+assert.deepEqual(convert('browser_fill',{selector,value:'PURE'}),{selector,text:'PURE'});
+assert.deepEqual(convert('browser_choose',{ref:selector,value:'2'}),{selector,value:'2'});
+assert.deepEqual(convert('browser_click',{ref:selector}),{selector});
+assert.throws(()=>convert('browser_click',{ref:'#unexpected'}));
+assert.throws(()=>convert('browser_fill',{ref:selector,value:'PURE',text:'other'}));
+assert.throws(()=>convert('browser_click',{ref:selector,selector}));
+console.log('PASS form aliases and invalid selector rejection');
+
+const resolveDropdown=Function(agent.slice(agent.indexOf('function resolveDropdown('),agent.indexOf('function shouldDiscoverBrowser('))+';return resolveDropdown')();
+const pick={device_id:'test',operation:'browser_select',args:{selector,value:'Two'}};
+const history=[{role:'assistant',tool_calls:[{id:'1',function:{name:'computer_action',arguments:JSON.stringify({device_id:'test'})}}]},{role:'tool',tool_call_id:'1',content:JSON.stringify({elements:[{ref:selector,tag:'select',options:[{label:'Two',value:'2'}]}]})}];
+assert.deepEqual(resolveDropdown(pick,history),{device_id:'test',operation:'browser_choose',args:{selector,value:'2'}});
+assert.equal(resolveDropdown(pick,[]),pick);
+const tab={operation:'browser_select',args:{index:0}};
+assert.equal(resolveDropdown(tab,history),tab);
+assert.equal(resolveDropdown(pick,[...history,{role:'user'}]),pick);
+console.log('PASS dropdown label, stale snapshot and tab selection');
