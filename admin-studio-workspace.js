@@ -78,7 +78,22 @@
         control.disabled = !(item.state === 'connected' && item.cost_kind === 'free') && !control.checked;
       }
     }
-    async function prepareRun() {
+    // The run API accepts up to 20 IDs. Keep explicit service matches first,
+    // and keep enabled Stripe OAuth ahead of any server-key fallback.
+    function taskConnections(message) {
+      const ids = enabledConnections();
+      if (ids.length <= 20) return ids;
+      const words = String(message || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const scores = new Map(connections.map(item => {
+        const match = [item.name, item.provider_id].some(value => {
+          const term = String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          return term.length >= 2 && words.includes(term);
+        });
+        return [item.id, officialStripeOAuth(item) ? 2 : Number(match)];
+      }));
+      return ids.sort((a,b) => scores.get(b) - scores.get(a)).slice(0,20);
+    }
+    async function prepareRun(message) {
       const epoch = ctx.epoch();
       let pendingSave, timer;
       const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('Workspace preferences are still being checked. Try again after they finish.'), { code: 'REQUEST_TIMEOUT' })), 20000); });
@@ -88,7 +103,7 @@
       if (!await load({ throwOnError: true })) throw new Error('Workspace settings changed while this task was preparing. Try sending again.');
       if (preferenceError || Object.keys(desiredPreferences).length || unconfirmedVersion !== null) throw new Error('Workspace preferences could not be saved. Review your enabled connections and try again.');
       if (!canRun()) throw new Error('This project is archived. Start a new chat or choose another project to continue.');
-      return { enabled_connection_ids: enabledConnections(), project: project() };
+      return { enabled_connection_ids: taskConnections(message), project: project() };
     }
     function useProject(id, persist = true) { chosen = true; ctx.onProject(id); options(); if (persist) preferences({ default_project_id: id || null }); }
     ctx.projectSelect.onchange = () => useProject(ctx.projectSelect.value || null);
