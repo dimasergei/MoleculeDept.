@@ -39,8 +39,9 @@ main{overflow:clip}
 #tiles .panel{min-height:var(--tile);justify-content:space-between}
 #tiles .copy{flex:none}
 #tiles .sub{min-height:2.7em;display:grid;align-content:center}
-.panel h2 .compound{display:inline-block;white-space:nowrap;letter-spacing:inherit;word-spacing:0}
-.panel .compound .accent{display:inline;margin:0;padding:0;letter-spacing:inherit}
+.panel h2:has(.compound){letter-spacing:-.025em}
+.panel h2 .compound{display:inline-block;white-space:nowrap;word-spacing:0}
+.panel .compound .accent{color:inherit;font-weight:inherit;letter-spacing:inherit}
 #tiles .visual{height:320px;flex:0 0 320px;align-items:flex-end}
 #tiles .visual>.art{bottom:0;object-fit:contain;object-position:center bottom}
 
@@ -72,22 +73,29 @@ main{overflow:clip}
 #tiles .nasal{background:linear-gradient(180deg,#dceefb 0%,#f2f8fd 100%)}
 #tiles .blend{background:linear-gradient(180deg,#16161a 0%,#09090b 100%);color:#fff}
 #tiles .blend:before{background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.07) 0%,transparent 70%)}
-.panel h2 .accent{font-weight:400;color:#6e6e73}
-.blend h2 .accent{color:#a1a1aa}
 .nasal h2 .accent{font-style:italic}
-@media(forced-colors:active){.panel h2 .accent{color:CanvasText}}
 /* Cast the shadow outside the inset so the floor fades naturally. */
 .panel:not(.hero) .visual{filter:drop-shadow(0 18px 28px rgba(0,0,0,.14))}
 #tiles .blend .visual{filter:drop-shadow(0 20px 32px rgba(0,0,0,.65))}
 .blend .art{background:transparent;clip-path:inset(.5px round 2px);filter:drop-shadow(0 0 1px #09090b)}
 .pen .sub{color:#6e6e73}
-#tiles :is(.nasal,.pen):before{content:none}
+/* The image and its nozzle coordinates scale together. Let the wrist run
+   past the bottom edge, keeping the controls and both pen tips in view. */
+#tiles .nasal:before{background:radial-gradient(ellipse at 50% 60%,#e4f1fc,transparent 71%)}
+#tiles .pen:before{content:none}
 #tiles :is(.nasal,.pen) .visual{filter:none}
-.hand-shot{position:absolute;bottom:0;width:min(352px,110%);aspect-ratio:4/5}
+.hand-shot{position:absolute;bottom:-14px;width:min(405px,126.5%);aspect-ratio:4/5}
 .hand-shot img{display:block;width:100%;height:100%;object-fit:contain;object-position:bottom}
 .nasal .hand-shot img{filter:url(#skyMatte)}
-.pen .hand-shot{width:min(416px,99%);bottom:-5px}
+.pen .hand-shot{width:min(478px,105%);bottom:-14px}
+@media(max-width:734px){
+ .nasal .hand-shot{bottom:-50px}
+ .pen .hand-shot{bottom:clamp(-50px,305px - 79vw,-5px)}
+}
 .pen .hand-shot img{filter:brightness(1.014);-webkit-mask-image:linear-gradient(transparent 20%,black 38%);mask-image:linear-gradient(transparent 20%,black 38%)}
+@media(min-width:735px) and (max-width:970px){
+ .nasal .hand-shot{bottom:-35px}
+}
 /* Tip is centred at (50%, 27.6%) in the uncropped 4:5 source. */
 .plume{position:absolute;bottom:72.3%;left:50%;width:28%;height:18%;translate:-50% 0;opacity:0;transform-origin:50% 100%}
 .plume:before,.plume:after{content:"";position:absolute;inset:0}
@@ -122,25 +130,48 @@ main{overflow:clip}
 .slide img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .slide:before,.slide:after{content:"";position:absolute;inset:0;pointer-events:none}
 .slide:before{z-index:1;opacity:.04;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' width='160' height='160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.89' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' d='M0 0h160v160H0z' filter='url(%23n)'/%3E%3C/svg%3E")}
-.slide:after{z-index:1;background:linear-gradient(to top,rgba(0,0,0,.9) 0%,rgba(0,0,0,.4) 48%,transparent 78%)}
+/* Poster typography scales with the artwork, independently of the site chrome. */
+.slide{container-type:inline-size}
+.slide:after{z-index:1;background:linear-gradient(to top,rgba(0,0,0,.9),rgba(0,0,0,.43) 24%,transparent 57%)}
 .slide .poster,.slide .caption{position:absolute;z-index:2;visibility:hidden;pointer-events:none;color:#fff}
 .slide.on .poster,.slide.on .caption{visibility:visible}
 .slide.on .poster{pointer-events:auto}
-.slide .poster{inset:0;display:flex;align-items:center;flex-direction:column;padding-top:28px;background:linear-gradient(#0005,transparent 36%);text-shadow:0 2px 15px #0008}
+.slide .poster{inset:0;background:radial-gradient(ellipse 32% 32% at 96% 2%,rgba(0,0,0,var(--shade,.28)),transparent);text-shadow:0 2px 14px #0003}
 .slide .poster:focus-visible{outline-offset:-6px;border-radius:20px;outline-color:#fff}
-.slide .badge{display:inline-flex;justify-content:center;align-items:center;gap:3px;line-height:1;font-size:20px;font-weight:600;letter-spacing:-.03em;text-transform:lowercase;color:#fff}
-.slide .badge .mark{margin:0;width:.87em;height:.783em;fill:currentColor}
-.slide .poster h2{margin:8px 0 0;line-height:1.08;white-space:nowrap;color:#fff;font-size:clamp(40px,4.8vw,56px);font-weight:700;letter-spacing:normal;text-align:center}
-[data-issue="recovery-protocol"] .poster h2{font-family:"Avenir Next Condensed","Arial Narrow","Helvetica Neue",sans-serif;font-weight:800;letter-spacing:.08em;transform:scaleX(.83)}
-[data-issue="cellular-longevity"] .poster h2{font:500 38px/1.08 Georgia,serif;letter-spacing:-.025em}
-[data-issue="metabolic-architecture"] .poster h2{font-family:Futura,"Avenir Next","Helvetica Neue",sans-serif;letter-spacing:-.03em}
-[data-issue="focus-stack"] .poster h2{font-weight:300;letter-spacing:.14em;padding-left:.14em}
-[data-issue="cold-chain"] .poster h2{font-family:"DIN Alternate","Bahnschrift","Helvetica Neue",sans-serif;font-size:clamp(35px,4.1vw,48px);letter-spacing:.05em}
-[data-issue="reading-coa"] .poster h2{font:400 42px/1.08 Georgia,serif;letter-spacing:-.025em}
-[data-issue="reading-coa"] .poster em{font-style:italic;font-family:inherit}
-[data-issue="gut-inflammation"] .poster h2{font-family:"Avenir Next","Optima",sans-serif;font-size:clamp(34px,4.1vw,48px);font-weight:600;color:#f5f0e6;letter-spacing:.06em}
-[data-issue="micro-dosing"] .poster h2{font-size:clamp(34px,4.1vw,48px);letter-spacing:.06em}
-[data-issue="winter-edit"] .poster h2{font:400 40px/1.08 Georgia,serif;letter-spacing:-.018em}
+.slide .badge{position:absolute;top:24px;right:28px;display:inline-flex;align-items:center;gap:3px;line-height:1;font-size:18px;font-weight:600;letter-spacing:-.03em;text-transform:lowercase;color:#fff;text-shadow:0 1px 5px #0006}
+.slide .badge .mark{margin:0;width:.87em;height:.783em;fill:currentColor;filter:drop-shadow(0 1px 3px #0004)}
+.poster h2{position:absolute;left:var(--left,6%);top:var(--top,43%);width:max-content;transform-origin:0 50%;transform:translateY(-50%) var(--shape,scale(1));line-height:.95;white-space:nowrap;color:#fff;font-size:var(--size,6cqw);letter-spacing:-.035em}
+.poster h2 span{display:block}
+[data-issue="recovery-protocol"]{--left:5%;--size:10.5cqw;--shape:skewX(-11deg) scaleX(.69);--shade:.54;--crop:57%}
+[data-issue="recovery-protocol"] h2{font-family:"Helvetica Neue",Arial,sans-serif;letter-spacing:-.066em;font-weight:900;-webkit-text-stroke:.035em;color:#ffefd1}
+[data-issue="recovery-protocol"] h2:after{content:"";display:block;height:.075em;background:linear-gradient(90deg,#ffefd1 0 76%,transparent 76% 77.5%,#ffcb81 77.5% 84%,transparent 84% 85.5%,#ffae4b 85.5% 92%,transparent 92% 93.5%,#fc8630 93.5%);margin:.03em 0 0 .06em}
+[data-issue="cellular-longevity"]{--size:9.8cqw;--left:5%;--top:39%;--crop:55%}
+[data-issue="cellular-longevity"] h2{font-family:"Baskerville","Times New Roman",serif;font-weight:400;letter-spacing:-.065em;text-shadow:0 .035em .29em #8cdbff69}
+[data-issue="cellular-longevity"] h2 em{font-family:inherit;font-weight:400;font-style:italic}
+[data-issue="metabolic-architecture"]{--size:9.7cqw;--left:6%;--top:36%;--shade:.61;--crop:57%}
+[data-issue="metabolic-architecture"] h2{font:700 var(--size)/.8 "Helvetica Neue",Arial,sans-serif;font-weight:900;color:#111b26;letter-spacing:-.063em;text-shadow:none;-webkit-text-stroke:.025em}
+[data-issue="metabolic-architecture"] h2 span{letter-spacing:-.048em;font-size:.91em}
+[data-issue="focus-stack"]{--size:6.9cqw;--top:42%;--shade:.57;--crop:52%}
+[data-issue="focus-stack"] h2{font-weight:200;letter-spacing:.135em;text-shadow:0 0 .38em #d1f7ff}
+[data-issue="focus-stack"] h2:after{content:"";display:block;position:absolute;left:-10%;width:114%;bottom:-.24em;height:1px;background:linear-gradient(90deg,transparent,#fff9 27%,#fff 67%,transparent);box-shadow:0 0 .13em #effeff}
+[data-issue="cold-chain"]{--size:9.3cqw;--top:38%;--shape:scaleX(.91);--shade:.47;--crop:58%}
+[data-issue="cold-chain"] h2{font:800 var(--size)/.89 "DIN Alternate","Helvetica Neue",Arial,sans-serif;color:#e8fdff;letter-spacing:-.06em;-webkit-text-stroke:.023em}
+[data-issue="cold-chain"] h2 span{color:#00415c4d;-webkit-text-stroke:.021em #d4fcff;letter-spacing:-.035em;text-shadow:none}
+[data-issue="reading-coa"]{--size:8.4cqw;--left:7%;--top:42%;--crop:59%}
+[data-issue="reading-coa"] h2{font:400 var(--size)/.86 Georgia,serif;letter-spacing:-.055em}
+[data-issue="reading-coa"] h2 em{font-family:inherit;font-size:1.17em;display:block;text-indent:.46em;font-weight:400}
+[data-issue="reading-coa"]:before{opacity:.14}
+[data-issue="gut-inflammation"]{--size:5.65cqw;--left:5%;--top:44%;--shade:.52;--crop:58%}
+[data-issue="gut-inflammation"] .poster:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 43% 52% at 24% 45%,#3c200a66,transparent)}
+[data-issue="gut-inflammation"] h2{font:400 var(--size)/1 Georgia,serif;color:#ffefd6;letter-spacing:.032em;text-shadow:0 .03em .22em #402308ad}
+[data-issue="gut-inflammation"] h2:before{content:"";display:block;width:1.46em;height:.73em;margin:0 auto .31em;border-radius:2em 2em 0 0;background:radial-gradient(circle at 50% 100%,currentColor 0 30%,#0000 31%),repeating-conic-gradient(from 270deg at 50% 100%,currentColor 0deg 1deg,#0000 1deg 8deg);border-bottom:1px solid}
+[data-issue="micro-dosing"]{--size:6.6cqw;--left:5.5%;--top:45%;--shape:scaleX(.85);--crop:56%}
+[data-issue="micro-dosing"] h2{font-family:"Helvetica Neue",Arial,sans-serif;font-weight:700;letter-spacing:.007em;color:#f3f4f6}
+[data-issue="micro-dosing"] h2:before{content:"";display:block;height:.33em;margin-bottom:.18em;background:linear-gradient(#fd4e37,#fd4e37) center bottom/3px 100% no-repeat,repeating-linear-gradient(90deg,#ddd 0 1px,transparent 1px 10%) 0 bottom/100% 75% no-repeat,repeating-linear-gradient(90deg,#fff9 0 1px,transparent 1px 2%) 0 bottom/100% 38% no-repeat}
+[data-issue="winter-edit"]{--size:9.2cqw;--left:7%;--top:41%;--crop:58%}
+[data-issue="winter-edit"] h2{font:400 var(--size)/.8 "Baskerville",Georgia,serif;letter-spacing:-.058em;color:#fff6dd}
+[data-issue="winter-edit"] h2 em{font:italic .55em/1 Georgia,serif;display:block;text-align:center;letter-spacing:-.03em}
+[data-issue="winter-edit"] h2 span{padding:.04em 0 0 1em;font-style:italic}
 .slide .caption{bottom:0;left:0;right:0;text-align:left;padding:36px 40px}
 .slide .byline{display:flex;gap:16px;align-items:center}
 .slide .pill{background:#fff;color:var(--ink);padding:10px 22px;border:0;flex:none;font-size:14px;font-weight:600;letter-spacing:normal;white-space:nowrap}
@@ -164,14 +195,23 @@ main{overflow:clip}
 @media(max-width:734px){
  #showcase{--gw:90vw;--space:12px}
  .slide{height:clamp(360px,98vw,445px);aspect-ratio:auto}
- .slide img{object-position:72% center}
- .slide .badge{font-size:17px}
+ .slide img{object-position:var(--crop,60%) center}
+ .slide .poster{background:radial-gradient(ellipse 51% 30% at 96% 0%,rgba(0,0,0,.52),transparent),linear-gradient(145deg,#0003,transparent 46%)}
+ .slide .poster h2{top:var(--small-top,31%);left:6%;font-size:min(calc(var(--size) * 1.46),72px)}
  .slide .caption{padding:20px}
- .slide .poster h2{font-size:clamp(28px,8.15vw,39px)}
- [data-issue="cellular-longevity"] .poster h2{font-size:clamp(32px,9.5vw,38px)}
- [data-issue="winter-edit"] .poster h2{font-size:clamp(32px,9.5vw,40px)}
- .slide .byline{flex-direction:column-reverse;align-items:flex-start}
- .slide .meta{text-wrap:pretty}
+ .slide .byline{gap:12px}
+ .slide .meta{font-size:13px;line-height:1.32;text-wrap:pretty}
+ .slide:after{background:linear-gradient(to top,#000e,rgba(0,0,0,.63) 28%,transparent 72%)}
+ [data-issue="recovery-protocol"]{--small-top:26%}
+ [data-issue="metabolic-architecture"]{--small-top:29%}
+ [data-issue="focus-stack"]{--small-top:26%;--shape:scaleX(.86)}
+ [data-issue="reading-coa"],[data-issue="winter-edit"]{--small-top:32%}
+ [data-issue="gut-inflammation"]{--small-top:27%;--crop:49%;--size:5.25cqw}
+ [data-issue="micro-dosing"]{--small-top:27%;--crop:46%}
+
+ [data-issue="cold-chain"]{--crop:53%;--small-top:28%}
+ [data-issue="metabolic-architecture"] .poster{background:radial-gradient(ellipse 50% 38% at 96% 0%,#0009,transparent),radial-gradient(ellipse 48% 42% at 23% 30%,#effaff7a,transparent)}
+ [data-issue="gut-inflammation"] .poster:before{background:radial-gradient(ellipse 49% 32% at 30% 27%,#3c200a8a,transparent)}
  #play{right:12px}
 }
 footer{font-size:12px;line-height:1.33337;background:#f5f5f7;color:#6e6e73;letter-spacing:-.01em;padding-inline:22px}

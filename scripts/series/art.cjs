@@ -40,15 +40,23 @@ const lineup=floating(143,258,.64,-13,'Retatrutide','30 mg',true)+
  floating(390,201,.685,16,'Tirzepatide','30 mg')+
  floating(930,248,.69,-16,'Wolverine','10 mg + 10 mg')+
  floating(660,221,.89,0,'GHK-Cu','50 mg');
+// Inter advances in em, including the label's -0.01em tracking.
+const advances={'BPC-157':4.048,'KPV':2.046,'GHK-Cu':3.952,'30 mL':2.921,'60 capsules':5.64};
 function pack(id,name,amount,finish=''){
- const box={bottle:[184,318,431,379],jar:[99,388,601,170]}[id];
- const [x,y,w,h]=box, f=Math.min(w*.158,w*1.43/name.length),dark='#161619';
- const body=use(id), cap=finish?clip('lid',filterArt(finish,body)):'';
  const jar=id==='jar';
- const {line,logo}=cylinder(0,w,jar?52:31);
- const start=w*.08, end=w*(jar?.765:.92);
- const emblem=jar?logo(.792*w,h*.28,w*.0052,dark):logo(start,23,w*.0053,'black');
- return body+cap+pos(x,y,1,0,emblem+line(start,h*.66,end,f,name,600,dark)+line(start,h*.66+f*.84,end,.56*f,amount,400,dark));
+ const [x,y,w,h]=jar?[99,388,601,170]:[184,318,431,379];
+ const body=use(id),cap=finish?clip('lid',filterArt(finish,body)):'';
+ const {line,logo}=cylinder(0,w,jar?47:31);
+ const start=w*.105,end=w*.8,fs=w*(jar?.111:.115),base=h*(jar?.575:.66);
+ // Soft left reflection and darker centre follow the studio light on the label.
+ const ink='url(#'+id+'Ink)';
+ const gradient='<defs><linearGradient id="'+id+'Ink" gradientUnits="userSpaceOnUse" x2="'+w+'">'+
+  [[0,.78],[.14,.88],[.22,.79],[.36,.98],[.6,1],[.84,.91],[1,.7]].map(([at,a])=>
+   '<stop offset="'+at+'" stop-color="#1e1e22" stop-opacity="'+a+'"/>').join('')+'</linearGradient></defs>';
+ const mark=jar?logo(.79*w,h*.30,w*.0047,'#1e1e22'):logo(start,33,w*.0049,'#1e1e22');
+ const label=mark+line(start,base,end,fs,name,600,ink,advances[name])+
+  line(start,base+fs*.94,end,fs*.64,amount,400,ink,advances[amount]);
+ return body+cap+pos(x,y,1,0,(finish?'':gradient)+'<g opacity=".9">'+label+'</g>');
 }
 const faceCream=pack('jar','GHK-Cu','30 mL');
 const bpcCaps=pack('bottle','BPC-157','60 capsules');

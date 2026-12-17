@@ -60,13 +60,21 @@ const footerGroups=[['Shop and Learn',['Peptides','Vials'],...familyLinks,['Pen'
 ['Help',['Customer care','/customer-care'],['Shipping policy','/shipping-policy'],['Buying in Canada','/buying-in-canada'],['Contact Pure','/contact']],
 ['About Pure',['About us','/about'],['Service directory','/service-directory'],['Privacy choices','/privacy-choices']]];
 $('#directory').innerHTML=footerGroups.map(([k,...m])=>'<details'+(k==='Verify'?' id="verify"':'')+'><summary>'+k+'</summary>'+m.map(e=>cta(...e)).join('')+'</details>').join('');
+// Preserve a single readable title when display type is set on multiple lines.
+const lockups={
+ 'cellular-longevity':'Longev<em>ity</em>',
+ 'metabolic-architecture':'META<span>BOLIC</span>',
+ 'cold-chain':'COLD <span>CHAIN</span>',
+ 'reading-coa':'<em>Pure</em> Verified',
+ 'winter-edit':'<em>The</em> Winter <span>Edit</span>'
+};
 // Render each issue once. CSS order keeps both adjacent covers in view at the ends.
 track.innerHTML=gallery.map(([slug,title,category,description,label,href,display,action],i)=>{
  const order=(i+Math.floor(gallery.length/2))%gallery.length;
- const heading=slug==='reading-coa'?'<em>Pure</em> Verified':display;
+ const heading=lockups[slug]||display;
  return '<article data-slide="'+i+'" data-issue="'+slug+'" aria-roledescription="slide" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide'+(i===0?' on':'')+'" style="order:'+order+'">'+
   '<img width="1600" height="900" loading="lazy" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
-  '<a class="poster" href="'+href+'" draggable="false"><span class="badge">'+pureMark+'lab</span><h2>'+heading+'</h2></a>'+
+  '<a class="poster" href="'+href+'" draggable="false"><span class="badge">'+pureMark+'lab</span><h2 aria-label="'+display+'">'+heading+'</h2></a>'+
   '<div class="caption"><div class="byline"><a class="pill" href="'+(action||href)+'" draggable="false" aria-label="'+label+' — '+display+'">'+label+'</a>'+
   '<span class="meta"><strong>'+category+'</strong> · <span>'+description+'</span></span></div></div></article>';
 }).join('');
