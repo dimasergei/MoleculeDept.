@@ -37,8 +37,6 @@ async function allowed(url) {
     u.username ||
     u.password
   ) throw Error("Use a valid HTTP or HTTPS website without embedded credentials.");
-  if (u.hostname === new URL(base).hostname)
-    throw Error("Studio's own host is excluded from browser control. Changing Chrome permissions will not help.");
   if (!(await chrome.permissions.contains({ origins: ["http://*/*","https://*/*"] })))
     throw Error("Chrome is withholding site access. Set PURE Studio site access to On all sites in Chrome extension settings.");
   return u.origin;

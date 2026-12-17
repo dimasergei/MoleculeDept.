@@ -3,7 +3,7 @@
   "minimum_chrome_version": "120",
   "name": "PURE Studio",
   "description": "Run Studio browser tasks in dedicated, visible tabs on sites you approve.",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "permissions": [
     "storage",
     "alarms",
