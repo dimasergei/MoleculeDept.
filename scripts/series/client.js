@@ -4,7 +4,8 @@ const {catalog,blends,gallery}=JSON.parse($('#series-data').textContent);
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const ic=k=>'<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#'+k+'"/></svg>';
 const items=new Map(catalog.map(row=>[row[2],row])),cats=['Vials','Blends','Pens','Nasal sprays','Creams','Capsules','Supplies'];
-const brands={'Vials':'Peptides','Blends':'Blends','Pens':'Pen','Nasal sprays':'Mist','Creams':'Dermal','Capsules':'Caps','Supplies':'Kit','Metabolic peptides':'GLP-1','Stack':'Stack'};
+const familyLinks=$$('[data-nav][data-family]').map(({dataset})=>[dataset.nav,dataset.family]);
+const brands={Vials:'Peptides',Blends:'Blends',Pens:'Pen',...Object.fromEntries(familyLinks.map(([name,target])=>[target,name]))};
 const brandName=k=>brands[k]||k;
 const group=k=>catalog.filter(([category,name,id])=>k==='All products'||(k==='Blends'?blends.includes(id):k==='Stack'?['mots-c','tb-500'].includes(id):k==='Metabolic peptides'?['retatrutide','tirzepatide'].includes(id):k===category));
 
@@ -37,15 +38,15 @@ const menuFamily=(src,name,all,second)=>[
  sourceMenus[src][2]
 ];
 const links={
- Shop:[['Shop',['Shop all products','#catalog'],['Peptides','Vials'],['GLP-1','Metabolic peptides'],['GHK-Cu','ghk-cu'],['Stack','Stack'],['Mist','Nasal sprays'],['Caps','Capsules'],['Dermal','Creams'],['Kit','Supplies'],['Pen','Pens']],sourceMenus.Shop[1],sourceMenus.Shop[2]],
+ Shop:[['Shop',['Shop all products','#catalog'],['Peptides','Vials'],...familyLinks,['Pen','Pens']],sourceMenus.Shop[1],sourceMenus.Shop[2]],
  Peptides:[['Explore Peptides',['Explore Series 01','PeptideOverview'],...sourceMenus.Vials[0].slice(2)],['Shop Peptides',['All peptides','Vials'],['All blends','Blends'],['MOTS-c and TB-500','Stack'],['Reconstitution solution','bac-10']],reports],
  'GLP-1':[['Explore GLP-1',pick('retatrutide'),pick('tirzepatide'),['Compare strengths','Compare']],['Shop GLP-1',['Choose a vial','Metabolic peptides'],['Reta pen','format-pens-reta-glp-3-premixed-pen'],['Tirzepatide pen','format-pens-tirzepatide-premixed-pen']],reports],
- 'GHK-Cu':[['Explore GHK-Cu',pick('ghk-cu'),pick('glow'),pick('klow'),['Dermal','Creams']],['Shop GHK-Cu',['50 mg vial','/product/ghk-cu?size=50mg'],['100 mg vial','/product/ghk-cu?size=100mg'],['Compare face creams','CreamCompare']],reports],
- Stack:[['Explore Stack',['Explore the collection','StackInfo'],pick('mots-c'),pick('tb-500')],['Shop Stack',['View both compounds','Stack'],['All blends','Blends'],...sourceMenus.Blends[0].slice(2)],reports],
- Mist:menuFamily('Nasal sprays','Mist','Explore all sprays','More from Mist'),
- Caps:menuFamily('Capsules','Caps','Explore all capsules','More from Caps'),
- Dermal:menuFamily('Creams','Dermal','Explore both formulas','Shop by size'),
- Kit:menuFamily('Supplies','Kit','Explore the collection','Solutions'),
+ BluCu:[['Explore BluCu',pick('ghk-cu'),pick('glow'),pick('klow'),['HydraVeil','Creams']],['Shop BluCu',['50 mg vial','/product/ghk-cu?size=50mg'],['100 mg vial','/product/ghk-cu?size=100mg'],['Compare face creams','CreamCompare']],reports],
+ CoreStack:[['Explore CoreStack',['Explore the collection','StackInfo'],pick('mots-c'),pick('tb-500')],['Shop CoreStack',['View both compounds','Stack'],['All blends','Blends'],...sourceMenus.Blends[0].slice(2)],reports],
+ AeroMist:menuFamily('Nasal sprays','AeroMist','Explore all sprays','More from AeroMist'),
+ BioCaps:menuFamily('Capsules','BioCaps','Explore all capsules','More from BioCaps'),
+ HydraVeil:menuFamily('Creams','HydraVeil','Explore both formulas','Shop by size'),
+ PrepKit:menuFamily('Supplies','PrepKit','Explore the collection','Solutions'),
  Verify:[['Explore Verify',...sourceMenus.Testing[0].slice(1)],...sourceMenus.Testing.slice(1)],
  Pen:menuFamily('Pens','Pen','Explore the collection','Shop Pen'),
  Support:sourceMenus.Support
@@ -72,7 +73,9 @@ function showNav(k,trigger,focus=false){
  drop.innerHTML='<div class="mobilelist">'+order.map(n=>'<button data-mob="'+n+'">'+n+ic('chev')+'</button>').join('')+'</div>'
  }else if(k==='search'){
  drop.innerHTML='<div class="wide quick"><label class="field">'+ic('searchicon')+'<input id="find" aria-label="Search Pure" type="search" autocomplete="off" placeholder="Search Pure"></label><div id="matches" aria-live="polite"></div></div>';
- const input=$('#find');input.oninput=()=>{let v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];$('#matches').innerHTML='<h3>'+(v?'Search results':'Quick links')+'</h3>'+(choices.map(e=>cta('→　'+escape(e[0]),e[1])).join('')||'No matching products.')};
+ const input=$('#find');input.oninput=()=>{const v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];
+ if(v)choices.unshift(...familyLinks.filter(([name])=>name.toLowerCase().startsWith(v)));
+ $('#matches').innerHTML='<h3>'+(v?'Search results':'Quick links')+'</h3>'+(choices.map(e=>cta('→　'+escape(e[0]),e[1])).join('')||'No matching products.')};
  input.onkeydown=e=>{if(e.key==='Enter')$('#matches :is(button,a)')?.click()};input.oninput();input.focus()
  }else{drop.innerHTML='<div class="wide mega">'+groups(links[k])+'</div>'}
  drop.scrollTop=0;if(focus&&k!=='search')drop.querySelector('button,a')?.focus()
@@ -94,9 +97,9 @@ function resetFooter(){closeNav();$$('details').forEach(d=>{d.open=!small.matche
 small.addEventListener('change',resetFooter);resetFooter();
 const summaries={
  PeptideOverview:['Peptides','Series 01 brings individual compounds and blends together. Choose a product to compare the available vial sizes.',[['Individual compounds and blends','Vials'],['Blends','Blends'],['Browse all products','All products']]],
- StackInfo:['Stack','MOTS-c and TB-500 are separate products. Select a vial to see its available strengths.',[['MOTS-c','mots-c'],['TB-500','tb-500'],['All blends','Blends']]],
- MistInfo:['Mist','Compare twelve nasal sprays. Each listing includes the amount in the bottle.',[['Semax','format-nasal-sprays-semax-nasal-spray'],['Selank','format-nasal-sprays-selank-nasal-spray'],['Explore all sprays','Nasal sprays']]],
- CapsInfo:['Caps','Compare BPC-157 and KPV as individual capsules or in a combined formula.',[['BPC-157','format-capsules-bpc-157-capsules'],['KPV','format-capsules-kpv-capsules'],['BPC-157 + KPV','format-capsules-bpc-157-kpv-capsules'],['Explore all capsules','Capsules']]]};
+ StackInfo:[brandName('Stack'),'MOTS-c and TB-500 are separate products. Select a vial to see its available strengths.',[['MOTS-c','mots-c'],['TB-500','tb-500'],['All blends','Blends']]],
+ MistInfo:[brandName('Nasal sprays'),'Compare twelve nasal sprays. Each listing includes the amount in the bottle.',[['Semax','format-nasal-sprays-semax-nasal-spray'],['Selank','format-nasal-sprays-selank-nasal-spray'],['Explore all sprays','Nasal sprays']]],
+ CapsInfo:[brandName('Capsules'),'Compare BPC-157 and KPV as individual capsules or in a combined formula.',[['BPC-157','format-capsules-bpc-157-capsules'],['KPV','format-capsules-kpv-capsules'],['BPC-157 + KPV','format-capsules-bpc-157-kpv-capsules'],['Explore all capsules','Capsules']]]};
 function dialog(k){
  closeNav();
  if(summaries[k]){

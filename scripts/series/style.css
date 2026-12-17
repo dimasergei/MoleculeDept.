@@ -37,7 +37,7 @@ main{overflow:clip}
 .panel h1{font-size:52px;line-height:1.08;font-weight:700;letter-spacing:-.02em}
 .panel h2{font-size:40px;line-height:1.1;font-weight:700;letter-spacing:-.015em}
 .panel .sub{font-size:19px;line-height:1.35;font-weight:400;margin:6px auto 0;text-wrap:balance;width:92%;max-width:420px}
-.hero .sub{font-size:22px;max-width:520px}
+.hero .sub{font-size:22px;max-width:520px;color:#6e6e73}
 .panel sup{font-size:.51em;font-weight:500;line-height:0;vertical-align:.64em;margin-left:.06em;letter-spacing:0}
 .panel sup a{position:relative;display:inline;pointer-events:auto;padding:4px 1px}
 .panel sup a:hover{text-decoration:underline}
@@ -52,15 +52,20 @@ main{overflow:clip}
 .art{display:block;flex:none;width:100%;height:100%;overflow:visible}
 .visual>.art{position:absolute;max-width:100%;max-height:100%}
 .art text{font-family:-apple-system,BlinkMacSystemFont,PureSans,Arial,sans-serif}
-.hero{background:radial-gradient(ellipse at 50% 25%,#dfedff,#bdddfd)}
-.hero::before{content:"";position:absolute;inset:9% 0 0;background:url(ribbon.webp) center bottom / 100% 100% no-repeat;mask-image:linear-gradient(transparent,#000 17%);-webkit-mask-image:linear-gradient(transparent,#000 17%)}
+.hero{background:linear-gradient(180deg,#fff 0%,#fff 65%,#fbfbfd 100%);color:var(--ink)}
+.hero .ribbon{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:100%;height:91%;pointer-events:none}
 .panel:not(.hero){background:var(--grey);color:var(--ink)}
 #tiles .nasal{background:linear-gradient(180deg,#dceefb 0%,#f2f8fd 100%)}
-.nasal h2 em{font-style:italic;font-synthesis:style;font-weight:600;padding-right:.08em;margin-right:-.08em;color:#0284c7}
+.panel h2 .accent{color:#6e6e73}
+.copper h2 .accent{color:var(--blue)}
+.blend h2 .accent{color:#e5e7eb}
+.nasal h2 .accent{font-style:italic;font-synthesis:style;font-weight:600;padding-right:.08em;margin-right:-.08em;color:#0284c7}
 @supports ((-webkit-background-clip:text) or (background-clip:text)){
- .nasal h2 em{background:linear-gradient(90deg,#0284c7 0%,#38bdf8 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+ .blend h2 .accent{background-image:linear-gradient(90deg,#e5e7eb 0%,#9ca3af 100%)}
+ .nasal h2 .accent{background-image:linear-gradient(90deg,#0284c7 0%,#38bdf8 100%)}
+ .blend h2 .accent,.nasal h2 .accent{-webkit-background-clip:text;background-clip:text;color:transparent}
 }
-@media(forced-colors:active){.nasal h2 em{color:CanvasText;background:none}}
+@media(forced-colors:active){.panel h2 .accent{color:CanvasText;background:none}}
 .duo .art{height:93%;bottom:0}
 .copper .art{height:96%;bottom:0}
 #tiles .blend,#tiles .report{background:linear-gradient(180deg,#16161a 0%,#09090b 100%);color:white}
@@ -116,7 +121,7 @@ footer a:hover,footer button:hover{text-decoration:underline}
 .hero .art{height:95%;bottom:0}
 @media(min-width:735px) and (max-width:1100px){
  .hero .art{bottom:auto}
- .hero::before{inset:19% 0 0}
+ .hero .ribbon{height:81%}
 }
 .help p>span{color:#424245}
 dialog{margin:auto;background:white;padding:0;border:0;border-radius:26px;max-height:86dvh;width:min(860px,94vw);max-width:none;overflow:auto;overscroll-behavior:contain;color:var(--ink);box-shadow:0 24px 100px #0002}
@@ -150,6 +155,10 @@ body:has(#series dialog[open]){overflow:hidden}
  .slide.travel .media{inset:0 0 22%}
  .slide.pens .pen-shot{margin-bottom:10%;height:86%;width:90%}
 }
+@media(min-width:834px) and (max-width:970px){
+ #nav button,#nav a{padding-inline:5px}
+ #nav .brand{margin-left:-5px}#nav .bag{margin-right:-5px}
+}
 @media(max-width:833px){
  :root{--nav:48px}
  #nav{padding:0 4px 0 14px}#navlinks{display:none}#nav .brand{margin-right:auto}#nav .bag{margin:0}#nav #hamb{display:flex;flex-direction:column;gap:5px}#nav>*:not(#navlinks){min-width:44px}#nav .brand{justify-content:flex-start}
@@ -177,7 +186,7 @@ body:has(#series dialog[open]){overflow:hidden}
  .actions{margin-top:14px}
  .pill{font-size:14px;line-height:20px;padding:7px 15px;letter-spacing:-.016em}
  .hero .art{bottom:auto;width:106%;max-width:none}
- .hero::before{inset:32% 0 0;background-size:112% 100%}
+ .hero .ribbon{height:68%;width:112%}
  .duo .art,.copper .art{width:164%;max-width:none;height:auto;max-height:94%}
  .copper .art{bottom:auto}
  .caps .art,.nasal .art{max-width:112%;width:112%}
@@ -196,7 +205,7 @@ body:has(#series dialog[open]){overflow:hidden}
 @media(max-width:530px){
  .hero .wings{display:none}
  .hero .art{width:155%;max-width:155%}
- .hero::before{inset:37% 0 0;background-size:134% 100%}
+ .hero .ribbon{height:63%;width:134%}
 }
 @media(max-width:380px){.caps .art,.nasal .art{max-width:115%;width:115%}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
