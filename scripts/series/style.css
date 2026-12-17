@@ -52,10 +52,19 @@ main{overflow:clip}
 .art{display:block;flex:none;width:100%;height:100%;overflow:visible}
 .visual>.art{position:absolute;max-width:100%;max-height:100%}
 .art text{font-family:-apple-system,BlinkMacSystemFont,PureSans,Arial,sans-serif}
-.hero .art{height:96%;bottom:0}
+.hero{background:radial-gradient(ellipse at 50% 25%,#dfedff,#bdddfd)}
+.hero::before{content:"";position:absolute;inset:9% 0 0;background:url(ribbon.webp) center bottom / 100% 100% no-repeat;mask-image:linear-gradient(transparent,#000 17%);-webkit-mask-image:linear-gradient(transparent,#000 17%)}
+.hero .status{color:#495971}
+.duo{background:radial-gradient(ellipse at 50% 36%,#f4f3f9,#ebebf2)}
+.copper{background:radial-gradient(ellipse at 48% 26%,#ecf4ff,#dbeafd)}
+.nasal{background:linear-gradient(120deg,#d8f6ed,#c9ecdf)}
+.caps{background:linear-gradient(120deg,#f7f1eb,#f1e9e2)}
+.cream{background:linear-gradient(125deg,#eae7ff,#dedafa)}
+.storage{background:linear-gradient(115deg,#ffebe9,#f9dfdf)}
+.report{background:linear-gradient(120deg,#e6e2ff,#cecafa)}
 .duo .art{height:93%;bottom:0}
 .copper .art{height:96%;bottom:0}
-#tiles .blend{background:#000;color:#fff}
+#tiles .blend{background:radial-gradient(ellipse 43% 7% at 50% 94%,#4c6e93 0%,#1d2b39 37%,transparent 100%),linear-gradient(150deg,#101113,#090b0e);color:#fff}
 .blend .art{height:92%;bottom:1%;filter:drop-shadow(0 0 1px #fff8)}
 .nasal .art,.caps .art{height:94%;bottom:1%}
 .cream .art{height:90%;bottom:4%}
@@ -101,6 +110,10 @@ footer a:hover,footer button:hover{text-decoration:underline}
 .series{margin:8px auto 0;font-size:17px;letter-spacing:.18em;padding-left:.18em;line-height:22px;font-weight:600}
 .status{font-size:17px;font-weight:400;letter-spacing:-.015em;color:#6e6e73;line-height:21px;margin-top:9px}
 .hero .art{height:95%;bottom:0}
+@media(min-width:735px) and (max-width:1100px){
+ .hero .art{bottom:auto}
+ .hero::before{inset:19% 0 0}
+}
 .slide.blends{background:black}
 .slide.blends .media{inset:0}.slide.blends .art{filter:drop-shadow(0 0 1px #fff7)}
 .slide.boxes{background:#000}
@@ -161,7 +174,8 @@ body:has(#series dialog[open]){overflow:hidden}
  .sub,#tiles .sub{font-size:19px;line-height:23px;letter-spacing:.012em;max-width:min(92%,355px)}
  .actions{margin-top:14px}
  .pill{font-size:14px;line-height:20px;padding:7px 15px;letter-spacing:-.016em}
- .hero .art{bottom:auto;width:115%;max-width:none}
+ .hero .art{bottom:auto;width:106%;max-width:none}
+ .hero::before{inset:32% 0 0;background-size:112% 100%}
  .duo .art,.copper .art{width:164%;max-width:none;height:auto;max-height:94%}
  .copper .art{bottom:auto}
  .caps .art,.nasal .art{max-width:112%;width:112%}
@@ -174,7 +188,11 @@ body:has(#series dialog[open]){overflow:hidden}
  .slide.travel .media,.slide.boxes .media,.slide.blends .media{inset:5% -9% 24%}
  #content{padding:56px 22px 36px}#content h2{font-size:30px}.rows{grid-template-columns:1fr}footer{padding-inline:16px}
 }
-@media(max-width:530px){.hero .wings{display:none}.hero .art{width:168%;max-width:168%}}
+@media(max-width:530px){
+ .hero .wings{display:none}
+ .hero .art{width:155%;max-width:155%}
+ .hero::before{inset:37% 0 0;background-size:134% 100%}
+}
 @media(max-width:380px){#tiles .cream h2{font-size:29px}.caps .art,.nasal .art{max-width:115%;width:115%}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

@@ -50,3 +50,51 @@
  .pure-footer { padding-bottom:calc(90px + env(safe-area-inset-bottom)); text-align:center; font-size:13px }
  .pure-dock > [aria-current=page] svg { fill:currentColor }
 }
+
+/* Shared US storefront notice. The same markup is used on direct product links. */
+[role="dialog"][aria-labelledby="gate-title"] {
+ --notice-blue:#0071e3;
+ display:flex; flex-direction:column; align-items:center; overflow:auto;
+ overscroll-behavior:contain; padding:24px 16px;
+ background:rgba(22,30,49,.21);
+ -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
+ font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",PureSans,Arial,sans-serif;
+ -webkit-font-smoothing:antialiased;
+}
+[role="dialog"][aria-labelledby="gate-title"] > div {
+ flex:none; margin:auto; width:100%; max-width:488px;
+ padding:40px 42px; text-align:center; border-radius:28px;
+ background:#fff; color:#1d1d1f; box-shadow:0 18px 65px rgba(18,41,79,.14);
+}
+[role="dialog"][aria-labelledby="gate-title"] p:first-child {
+ margin:0; color:#6e6e73; font-family:inherit; font-weight:600; font-size:12px; line-height:16px; letter-spacing:.15em;
+}
+#gate-title {
+ margin:12px 0 0; color:inherit; font-family:inherit; font-weight:700; font-size:clamp(22px,5.9vw,32px); line-height:1.14;
+ letter-spacing:-.025em; text-wrap:balance;
+}
+#gate-title + p {
+ margin:15px auto 0; max-width:382px; color:#515154;
+ font-family:inherit; font-size:17px; line-height:1.45; letter-spacing:-.016em; text-wrap:pretty;
+}
+[role="dialog"][aria-labelledby="gate-title"] button {
+ width:auto; max-width:100%; min-height:44px; padding:11px 21px; margin:24px auto 0;
+ font-family:inherit; font-size:17px; line-height:20px; font-weight:400; letter-spacing:-.022em;
+ text-transform:none; border:1px solid transparent; border-radius:980px;
+ background:var(--notice-blue); color:white; cursor:pointer; outline:none;
+}
+[role="dialog"][aria-labelledby="gate-title"] button:hover { background:#0077ed }
+[role="dialog"][aria-labelledby="gate-title"] button:focus-visible { outline:2px solid #4895e3; outline-offset:3px }
+@media(max-width:520px) {
+ [role="dialog"][aria-labelledby="gate-title"] > div { padding:32px 23px; border-radius:24px }
+ [role="dialog"][aria-labelledby="gate-title"] p:first-child { font-size:11px }
+ #gate-title + p { font-size:15px; line-height:1.45; margin-top:12px }
+ [role="dialog"][aria-labelledby="gate-title"] button { font-size:16px; margin-top:21px }
+}
+@media(max-height:440px) {
+ [role="dialog"][aria-labelledby="gate-title"] { padding:12px 16px }
+ [role="dialog"][aria-labelledby="gate-title"] > div { padding:20px 24px; border-radius:22px }
+ #gate-title { margin-top:7px; font-size:24px }
+ #gate-title + p { font-size:15px; margin-top:10px }
+ [role="dialog"][aria-labelledby="gate-title"] button { margin-top:16px; font-size:16px }
+}

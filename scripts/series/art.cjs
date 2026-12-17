@@ -21,10 +21,17 @@ function stand(x,y,s,name,qty,blue=false,extra=''){
  const water=name==='Recon';
  return pos(0,0,1,0,contact(x,y,(water?102:124)*s)+pos(x-235*s,y-(water?448:456)*s,s,0,vial(name,qty,blue)),extra);
 }
-const lineup=stand(144,398,.66,'Retatrutide','30 mg',false,'wings')+
- stand(904,398,.66,'Recon','10 mL',false,'wings')+
- stand(321,417,.78,'Tirzepatide','30 mg')+stand(727,417,.78,'Wolverine','10 mg + 10 mg')+
- stand(524,438,.91,'GHK-Cu','50 mg',true);
+// Rotate each bottle around its own centre, leaving its shadow on the floor.
+function floating(x,y,s,angle,name,qty,wing=false){
+ const bottle=pos(x,y,s,angle,pos(-235,-232,1,0,vial(name,qty,name==='GHK-Cu')));
+ const floor=shadow(x,442,193*s,16*s,'reflection')+shadow(x,443,131*s,10*s);
+ return '<g class="'+(wing?'wings':'inner')+'"><g opacity=".58">'+floor+'</g>'+bottle+'</g>';
+}
+const lineup=floating(143,258,.64,-13,'Retatrutide','30 mg',true)+
+ floating(1177,273,.615,15,'Recon','10 mL',true)+
+ floating(390,201,.685,16,'Tirzepatide','30 mg')+
+ floating(930,248,.69,-16,'Wolverine','10 mg + 10 mg')+
+ floating(660,221,.89,0,'GHK-Cu','50 mg');
 function pack(id,name,amount,finish=''){
  const box={spray:[310,428,180,275],bottle:[184,318,431,379],jar:[99,388,601,170],pen:[92,306,469,230]}[id];
  const [x,y,w,h]=box, f=Math.min(w*.158,w*1.43/name.length),dark='#161619';
@@ -38,7 +45,7 @@ const folder= '<g class="paper">'+use('second',99,91,.376,-8)+use('supplier',187
 const penBrand=mark(52,42,1.76,'#1d1d1f')+type(116,88,60,'Pen',700,'#1d1d1f','-.035em');
 const artwork={
  pens:'<svg class="art pen-shot" viewBox="0 0 1250 668" role="img" aria-label="Pen" preserveAspectRatio="xMidYMid slice"><image href="@asset(pens-studio.webp)" width="1250" height="668" preserveAspectRatio="xMidYMid slice"/><g class="pen-wordmark">'+penBrand+'</g></svg>',
- hero:svg('0 0 1048 487',lineup,'family'),
+ hero:svg('0 0 1320 487',lineup,'family'),
  duo:svg('0 0 890 460',pos(37,86,1.03,-9,vial('Retatrutide','30 mg'))+pos(382,0,1.00,9,vial('Tirzepatide','30 mg')),'pair'),
  copper:svg('0 0 975 496',stand(375,446,.885,'GHK-Cu','50 mg',true)+stand(604,446,.885,'GHK-Cu','100 mg',true),'copperpair'),
  blend:svg('0 0 680 480',shadow(340,439,186,17,'rim')+stand(340,438,.90,'MOTS-C','10 mg'),'vial'),

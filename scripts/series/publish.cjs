@@ -65,7 +65,10 @@ function publish(doc,out){
  const preload=doc.createElement('link');
  preload.rel='preload'; preload.href=media.get('retatrutide-3.webp');
  preload.setAttribute('as','image'); preload.setAttribute('fetchpriority','high');doc.head.append(preload);
- const css=scopeStyles(read('style.css')).replace(/url\(([0-9]+\.woff)\)/g,(_,name)=>'url('+media.get(name)+')');
+ const css=scopeStyles(read('style.css')).replace(/url\(([\w.-]+)\)/g,(_,name)=>{
+  assert(media.has(name),'Unknown stylesheet asset '+name);
+  return 'url('+media.get(name)+')';
+ });
  const sheet=doc.createElement('link');
  sheet.rel='stylesheet';
  sheet.href=asset('store.css',esbuild.transformSync(css,{loader:'css',minify:true,target:'es2020'}).code);
