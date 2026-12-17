@@ -376,7 +376,6 @@
   function voiceBlockReason() {
     if (!allowed()) return 'Sign in to Studio to start a voice conversation.';
     if (workerSelected()) return 'Use the composer to review a worker task or choose a voice model.';
-    if (freeSelected()) return 'Free models are text only. Voice replies use a paid service.';
     if ($('input').value.trim()) return 'Send or clear the existing message draft before starting a voice conversation.';
     if (files?.selected().length) return 'Send or remove the attached files before starting a voice conversation.';
     if (locked() && !voice?.isOpen()) return 'Finish or stop the current task before starting a voice conversation.';
@@ -1146,7 +1145,9 @@
         search: async (query, signal) => (await api('local_search', { query }, { signal })).sources,
         clock: (timeZone, signal) => api('local_clock', { time_zone: timeZone }, { signal }),
         renderMarkdown: markdown,
-        surface: { onError: text => notice(text, true), transcript: $('messages'), input: $('input'), send: $('send'), stop: $('stop'), title: $('thread-title'),
+        surface: { onLocalCapacity: () => {
+          if (current() && !voice?.isOpen() && !document.querySelector('dialog[open]')) computeDialog(settingsDialog, true);
+        }, onError: text => notice(text, true), transcript: $('messages'), input: $('input'), send: $('send'), stop: $('stop'), title: $('thread-title'),
           saveState: $('save-status'), empty: $('empty'), timeline: $('timeline') },
         onState(value) {
           if (!current()) return;
@@ -1870,7 +1871,7 @@
       label,search,button(back === settingsDialog ? 'Back to settings' : 'Back to infrastructure','st-text-button',back),results);
   }
 
-  function computeDialog(back) {
+  function computeDialog(back, autoQuote = false) {
     const content = openDialog('RunPod GPU estimate', $('model-open'));
     const form = node('form'), output = node('div');
     const defaults = computeDefaults('gpu'), saved = defaults.read();
@@ -1912,6 +1913,10 @@
       } catch { output.textContent = 'Could not check RunPod.'; }
       finally { submit.disabled = false; }
     };
+    if (autoQuote) {
+      form.prepend(node('p', null, 'Local memory was exhausted. Checking GPU options using your estimate limits. Your chat stays here. Nothing starts without approval.'));
+      form.requestSubmit();
+    }
   }
 
   async function installedModels(service,phone) {
@@ -2984,7 +2989,7 @@
     voiceIdleTimeoutMs: 0,
     voiceScope: () => state.epoch+'-'+state.selection,
     isVoiceWorkMode: () => state.mode === 'work' && runs?.snapshot()?.wait_reason !== 'browser_handoff',
-    localVoiceOnly: () => Boolean(localSelection),
+    localVoiceOnly: () => Boolean(localSelection || freeSelected()),
     allowReadback: () => !localSelection && !freeSelected() && !privateReply(),
     isVoiceWorkActive: () => Boolean(localBusy || state.preparing || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun()),
     fetchVoice: (body, signal) => {
@@ -3030,7 +3035,7 @@
       if (!currentRun()) return;
       const reconciliation = { epoch, selection, threadId: id, done: false, error: false };
       runReconciliation = reconciliation; controls();
-      try { const result = savedThread ? { thread: savedThread } : await api('thread&id=' + encodeURIComponent(id)); if (!currentRun()) return; accept(result.thread); render(); void files?.load(); if (run.status === 'completed' && !spokenRuns.has(run.id)) { spokenRuns.add(run.id); if (!freeSelected() && !workerId(run.routing?.model_id) && !privateReply() && !options.replay && !voiceReplacedRuns.has(run.id)) voice?.completed([...state.thread.messages].reverse().find(message => message.role === 'assistant' && message.request_id === run.request_id)?.content || run.text || '', { requestId: run.request_id }); } }
+      try { const result = savedThread ? { thread: savedThread } : await api('thread&id=' + encodeURIComponent(id)); if (!currentRun()) return; accept(result.thread); render(); void files?.load(); if (run.status === 'completed' && !spokenRuns.has(run.id)) { spokenRuns.add(run.id); if (!workerId(run.routing?.model_id) && !privateReply() && !options.replay && !voiceReplacedRuns.has(run.id)) voice?.completed([...state.thread.messages].reverse().find(message => message.role === 'assistant' && message.request_id === run.request_id)?.content || run.text || '', { requestId: run.request_id }); } }
       catch (error) { reconciliation.error = true; if (currentRun()) { const message = 'Reload this conversation to check the saved response. ' + failure(error); voice?.settle?.({ status: 'failed', message }); notice(message, true); } }
       finally { reconciliation.done = true; if (runReconciliation === reconciliation && alive(epoch, selection)) controls(); }
     }
