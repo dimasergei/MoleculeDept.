@@ -25,12 +25,11 @@ function scopeStyles(css) {
  return root.toString();
 }
 
-// Keep large paths out of the initial document. The catalog is static here,
-// so each distinct outline can be fetched once in a same-origin SVG sprite.
-// Leave the paint, paper, accessible names and sizing on the original SVG.
-function catalogLabels(catalog,asset){
+// Use one same-origin sprite for static outlines. Leave gradients inline
+// because their paint servers belong to the original SVG document.
+function labelOutlines(paths,asset){
  const outlines=new Map(), links=[];
- for(const path of catalog.querySelectorAll('svg[data-catalog-ink] path:not([fill])')){
+ for(const path of paths){
   const d=path.getAttribute('d');
   assert(/^[MLQZ0-9 .-]+$/.test(d),'Invalid package outline');
   if(!outlines.has(d))outlines.set(d,'ink'+outlines.size);
@@ -42,7 +41,7 @@ function catalogLabels(catalog,asset){
  }
  if(!links.length)return;
  const body=[...outlines].map(([d,id])=>'<path id="'+id+'" d="'+d+'"/>').join('');
- const url=asset('catalog-ink.svg','<svg xmlns="http://www.w3.org/2000/svg"><defs>'+body+'</defs></svg>');
+ const url=asset('label-ink.svg','<svg xmlns="http://www.w3.org/2000/svg"><defs>'+body+'</defs></svg>');
  for(const [use,id] of links)use.setAttribute('href',url+'#'+id);
 }
 
@@ -119,7 +118,10 @@ function publish(doc,out){
  const bridge=doc.createElement('div');bridge.hidden=true;
  bridge.innerHTML='<div class="pure-header"></div><div class="pure-dock"></div>';
  bridge.firstElementChild.append(trigger);bridge.lastElementChild.append(cart);
- catalogLabels(native,asset);
+ labelOutlines([
+  ...native.querySelectorAll('svg[data-catalog-ink] path:not([fill])'),
+  ...root.querySelectorAll('g[data-print] > path:not([fill^="url("])')
+ ],asset);
  root.querySelector('#main').append(native);
  if(help)root.querySelector('#main').append(help);
  const data=doc.createElement('script');data.id='series-data';data.type='application/json';
@@ -145,9 +147,10 @@ function publish(doc,out){
  assert(root.querySelector('#tiles #prepkit image[href$="vial-organizer.webp"]'));
  assert.equal(new Set(gallery.map(([slug])=>slug)).size,9);
  assert.equal(root.querySelectorAll('#track article img').length,9);
- assert.equal(root.querySelectorAll('#track article img[loading="eager"]').length,gallery.length);
+ assert.equal(root.querySelectorAll('#track article img[loading="lazy"][fetchpriority="low"]').length,gallery.length);
  for(const line of root.querySelectorAll('g[data-print]')){
-  assert(line.querySelector('path[d]')&&!line.querySelector('text'),'Labels must ship as complete outlines');
+  assert(line.querySelector('path[d],use[href*="-label-ink.svg#"]')&&!line.querySelector('text'),
+   'Labels must ship as complete outlines');
   assert.equal(line.textContent,line.dataset.print);
  }
  for(const [,,,,,href] of gallery)assert(fs.existsSync(path.join(out,href+'.html')),'Missing Journal article '+href);

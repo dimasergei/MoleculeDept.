@@ -15,15 +15,15 @@ const navigation=[['Shop'],['Peptides'],...familyLinks,['Verify'],['Pen'],['Supp
 const cta=(label,to,cls='')=>/^[#\/]/.test(to)?'<a class="'+cls+'" href="'+to+'">'+label+'</a>':'<button type="button" class="'+cls+'" data-go="'+to+'">'+label+'</button>';
 // A guide remains reachable from its poster even if its pill opens a product.
 const gallery=[
- ["recovery-protocol", "THE RECOVERY PROTOCOL", "Performance", "Inside the peptide pathways engineered to rebuild tissue fast.", "Explore", "RECOVERY"],
- ["cellular-longevity", "CELLULAR LONGEVITY", "Cellular", "How copper peptides signal collagen, density, and dermal renewal.", "Explore", "Longevity"],
- ["metabolic-architecture", "METABOLIC ARCHITECTURE", "Body Comp", "Next-generation dual and triple receptor signaling, decoded.", "Explore", "METABOLIC"],
- ["focus-stack", "THE FOCUS STACK", "Cognitive", "Intranasal neuro-peptides built for calm, focus, and recall.", "Explore", "CLARITY"],
+ ["recovery-protocol", "THE RECOVERY PROTOCOL", "Performance", "How researchers define recovery and what the evidence can show.", "Explore", "RECOVERY"],
+ ["cellular-longevity", "CELLULAR LONGEVITY", "Cellular", "How to distinguish cell studies from evidence in people.", "Explore", "Longevity"],
+ ["metabolic-architecture", "METABOLIC ARCHITECTURE", "Body Comp", "What receptor studies measure and where their evidence stops.", "Explore", "METABOLIC"],
+ ["focus-stack", "THE FOCUS STACK", "Cognitive", "How to evaluate claims about focus and recall.", "Explore", "CLARITY"],
  ["cold-chain", "COLD CHAIN & HANDLING", "Hardware", "Precision storage, temperature stability, and sterile handling.", "Explore", "COLD CHAIN"],
- ["reading-coa", "READING A COA", "Transparency", "Inside our HPLC and mass spectrometry batch verification.", "Verify", "Pure Verified", "#verify"],
- ["gut-inflammation", "GUT & INFLAMMATION", "Daily", "Oral peptide pathways supporting gut barrier and systemic balance.", "Explore", "RESILIENCE"],
- ["micro-dosing", "MICRO-DOSING PRECISION", "Delivery", "Micro-dosing mechanics engineered for effortless daily accuracy.", "Explore", "CALIBRATED", "#pen"],
- ["winter-edit", "THE WINTER EDIT", "Curated", "Limited seasonal kits built for recovery and peak output.", "Shop edit", "The Winter Edit", "#catalog"]
+ ["reading-coa", "READING A COA", "Transparency", "What supplier sample reports can tell you about identity and purity.", "Verify", "Pure Verified", "#verify"],
+ ["gut-inflammation", "GUT & INFLAMMATION", "Daily", "How to read studies about the gut barrier and inflammation.", "Explore", "RESILIENCE"],
+ ["micro-dosing", "MICRO-DOSING PRECISION", "Delivery", "How measurement limits affect the results of laboratory work.", "Explore", "CALIBRATED", "#pen"],
+ ["winter-edit", "THE WINTER EDIT", "Curated", "A guide to reading storage and handling records.", "Shop edit", "The Winter Edit", "#catalog"]
 ].map(([slug,title,topic,summary,label,display,action])=>[slug,title,topic,summary,label,'/guides/'+slug,display,action]);
 
 function render(root) {
@@ -31,15 +31,15 @@ function render(root) {
  const track=$('#track');
 $('#navlinks').innerHTML=navigation.map(([name,target])=>'<button aria-expanded="false" aria-controls="drop" data-nav="'+name+'"'+(target?' data-family="'+target+'"':'')+'>'+name+'</button>').join('');
 const tiles=[
- ['hero','Built for More.','Pure formulas for recovery, vitality, and daily optimization.',['Shop gifts','#catalog']],
- ['duo',null,'Next-gen metabolic support with Retatrutide and Tirzepatide.',['Learn more','Compare'],['Buy','Metabolic peptides']],
- ['copper',null,'Pure copper peptide for skin, hair, and cellular renewal.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu']],
- ['blend',null,'Targeted blends for endurance, recovery, and cellular energy.',['Learn more','StackInfo'],['Buy','Stack']],
- ['nasal',null,'Fast-acting nasal sprays for focus, calm, and cognitive clarity.',['Learn more','MistInfo'],['Buy','Nasal sprays']],
- ['caps',null,'Daily oral essentials for gut health and inflammation balance.',['Learn more','CapsInfo'],['Buy','Capsules']],
- ['cream',null,'Topical copper peptide serum for hydration and skin elasticity.',['Learn more','CreamCompare'],['Buy','Creams']],
- ['storage',null,'Precision reconstitution supplies and daily hardware.',['Learn more','vial-organizer'],['Shop','Supplies']],
- ['pen','Pen','Calibrated delivery systems for daily precision.',['Learn more','PenInfo'],['Explore','Pens']]
+ ['hero','Built for More.','For laboratory research only. Not for human or animal use.',['Shop gifts','#catalog']],
+ ['duo',null,'Retatrutide and tirzepatide laboratory research materials.',['Learn more','Compare'],['Buy','Metabolic peptides']],
+ ['copper',null,'Copper peptide labels and supplier documentation.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu']],
+ ['blend',null,'Laboratory research compounds and blends.',['Learn more','StackInfo'],['Buy','Stack']],
+ ['nasal',null,'Label information and supplier documentation.',['Learn more','MistInfo'],['Buy','Nasal sprays']],
+ ['caps',null,'Capsule format and label information.',['Learn more','CapsInfo'],['Buy','Capsules']],
+ ['cream',null,'Copper peptide creams and ingredient information.',['Learn more','CreamCompare'],['Buy','Creams']],
+ ['storage',null,'Laboratory storage and handling supplies.',['Learn more','vial-organizer'],['Shop','Supplies']],
+ ['pen','Pen','Specifications and label information.',['Learn more','PenInfo'],['Explore','Pens']]
 ];
 const pureMark='<svg aria-hidden="true" viewBox="0 0 30 27" class="mark"><use href="#PureMark"/></svg>';
 const ribbon='<svg class="ribbon" aria-hidden="true" viewBox="0 0 1825 862" preserveAspectRatio="none"><image href="@asset(ribbon.webp)" width="1825" height="862" clip-path="url(#heroRibbon)"/></svg>';
@@ -75,7 +75,7 @@ track.innerHTML=gallery.map(([slug,title,category,description,label,href,display
  const order=(i+Math.floor(gallery.length/2))%gallery.length;
  const heading=lockups[slug]||display;
  return '<article data-slide="'+i+'" data-issue="'+slug+'" aria-roledescription="slide" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide'+(i===0?' on':'')+'" style="order:'+order+'">'+
-  '<img width="1600" height="900" loading="eager" fetchpriority="'+(i===0?'auto':'low')+'" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
+  '<img width="1600" height="900" loading="lazy" fetchpriority="low" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
   '<a class="poster" href="'+href+'" draggable="false"><span class="badge">'+pureMark+'lab</span><h2 aria-label="'+display+'">'+heading+'</h2></a>'+
   '<div class="caption"><div class="byline"><a class="pill" href="'+(action||href)+'" draggable="false" aria-label="'+label+' — '+display+'">'+label+'</a>'+
   '<span class="meta"><strong>'+category+'</strong> · <span>'+description+'</span></span></div></div></article>';

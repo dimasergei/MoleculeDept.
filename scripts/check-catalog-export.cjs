@@ -107,7 +107,7 @@ function check(out, products) {
   assert(doc.querySelector('.pure-dock [aria-label="Cart"]'));
   assert.equal(doc.querySelectorAll('h1').length, 1);
   assert.equal(doc.querySelector('.hero h1').textContent, 'Built for More.');
-  assert.equal(doc.querySelector('.hero .sub').textContent, 'Pure formulas for recovery, vitality, and daily optimization.');
+  assert.equal(doc.querySelector('.hero .sub').textContent, 'For laboratory research only. Not for human or animal use.');
   assert.equal(doc.querySelectorAll('.hero .actions > *').length, 1);
   assert.equal(doc.querySelector('.hero .actions a.pill[href="#catalog"]').textContent, 'Shop gifts');
   assert.match(doc.title, /research peptides/i);

@@ -63,9 +63,9 @@ const kpvCaps=pack('bottle','KPV','60 capsules','metal');
 function hand(product,alt){
  const spray=product==='aeromist';
  const src='/images/products/'+product+'-hand.webp';
- const plume=spray?'<span class="plume" aria-hidden="true"><img src="'+src+'" alt=""></span>':'';
+ const plume=spray?'<span class="plume" aria-hidden="true"><img loading="lazy" decoding="async" src="'+src+'" alt=""></span>':'';
  const dims=spray?'width="1122" height="1402"':'width="1024" height="1280"';
- return '<div class="hand-shot"><img src="'+src+'" ' + dims + ' alt="'+alt+'">'+plume+'</div>';
+ return '<div class="hand-shot"><img loading="lazy" decoding="async" src="'+src+'" ' + dims + ' alt="'+alt+'">'+plume+'</div>';
 }
 const artwork={
  pen:hand('pen','A matte black and brushed silver pen balanced on fingertips'),
