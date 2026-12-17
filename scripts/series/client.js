@@ -179,7 +179,6 @@ const originalTitle=document.title;
 const messages={
  'Shop':'Magasiner','Support':'Assistance','Learn more':'En savoir plus','Buy':'Acheter','SERIES 01':'SÉRIE 01',
  'Individual compounds and blends.':'Composés individuels et mélanges.',
- 'Supplier lab reports available.':'Rapports de laboratoire des fournisseurs disponibles.',
  'Retatrutide and Tirzepatide.':'Rétatrutide et tirzépatide.',
  'Pure copper peptide in 50 mg and 100 mg.':'Peptide de cuivre pur en formats de 50 mg et 100 mg.',
  'Advance with MOTS-C and TB-500.':'Allez plus loin avec MOTS-C et TB-500.',

@@ -47,9 +47,11 @@ function heroLabel(width,height,product,rear=false,flat=false){
   const specSize=Math.min(Math.round(width*.098),Math.floor((width-x-24)/(spec.length*.61)));
   const bottom=height-Math.round(height*.10);
   const nameY=bottom-specSize-23-(nameLines.length-1)*(nameSize+5);
-  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  const svg = content => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${content}</svg>`);
+  const paper = `
     <defs><linearGradient id="paper"><stop stop-color="#c6cad5"/><stop offset=".12" stop-color="#f8faff"/><stop offset=".4" stop-color="#fff"/><stop offset=".65" stop-color="#f2f4fa"/><stop offset=".83" stop-color="#d3d6e0"/><stop offset=".94" stop-color="#eeeef2"/><stop offset="1" stop-color="#c5c8d4"/></linearGradient></defs>
-    <rect width="${width}" height="${height}" rx="${Math.round(width*.04)}" fill="${flat?'#f7f8fa':'url(#paper)'}" stroke="#d3d6df" stroke-width="1"/>
+    <rect width="${width}" height="${height}" rx="${Math.round(width*.04)}" fill="${flat?'#f7f8fa':'url(#paper)'}" stroke="#d3d6df" stroke-width="1"/>`;
+  const ink = `
     <g font-family="Arial, Helvetica, sans-serif" fill="#070709">
       ${mark(x-6*scale,brandY-25*scale,scale)}
       <text x="${brandX}" y="${brandY}" font-size="${brandSize}" font-weight="700" letter-spacing="-2">Pure</text>
@@ -58,13 +60,48 @@ function heroLabel(width,height,product,rear=false,flat=false){
       <text x="${x}" y="${height*.49}" font-size="${Math.round(width*.082)}" font-weight="700">${escape(product.code)}</text>`:''}
       ${nameLines.map((line,i)=>`<text x="${x}" y="${nameY+i*(nameSize+5)}" font-size="${nameSize}" font-weight="700" letter-spacing="-1">${escape(line)}</text>`).join('')}
       <text x="${x}" y="${bottom}" font-size="${specSize}">${escape(spec)}</text>
-    </g>
-  </svg>`);
+    </g>`;
+  return flat ? svg(paper + ink) : {paper:svg(paper), ink:svg(ink)};
+}
+
+// Invert the camera's cylindrical projection into the flat, double-resolution
+// print. The paper and its reflections must stay fixed for the rotating viewer.
+async function wrapInk(ink,width,height){
+  const source=await sharp(ink,{density:144}).ensureAlpha().raw().toBuffer();
+  const input=Buffer.alloc(width*height*4), radius=width/2, stride=width*2*4;
+  const halfAngle=1.08, depth=radius*.11;
+  // Leave the blank reference row sampled by vial-turn.tsx untouched.
+  const first=Math.round(height*.05)+1, last=Math.round(height*.05)+Math.round(height*.90);
+  for(let x=0;x<width;x++){
+    const u=(x+.5-radius)/radius, angle=Math.asin(u);
+    if(Math.abs(angle)>=halfAngle)continue;
+    const sx=width*(1+angle/halfAngle)-.5;
+    if(sx<0||sx>=width*2-1)continue;
+    const sy=.5+2*depth*(1-Math.cos(angle));
+    const dx=sx-Math.floor(sx), dy=sy-Math.floor(sy);
+    const a=(1-dx)*(1-dy), b=dx*(1-dy), c=(1-dx)*dy, d=dx*dy;
+    for(let y=first;y<last;y++){
+      const i=(2*y+Math.floor(sy))*stride+Math.floor(sx)*4, j=i+stride;
+      // Interpolate in premultiplied alpha so fine strokes keep their colour.
+      const p=a*source[i+3], q=b*source[i+7], r=c*source[j+3], s=d*source[j+7];
+      const opacity=p+q+r+s;
+      if(opacity<.5)continue;
+      const out=(y*width+x)*4;
+      for(let k=0;k<3;k++){
+        input[out+k]=Math.round((p*source[i+k]+q*source[i+4+k]+r*source[j+k]+s*source[j+4+k])/opacity);
+      }
+      input[out+3]=Math.round(opacity);
+    }
+  }
+  return {input,raw:{width,height,channels:4}};
 }
 async function printVial(vial,product,rear,fill){
   const layers=[];
   if(fill)layers.push(fill);
-  layers.push({input:heroLabel(vial.labelWidth,vial.labelHeight,product,rear),left:627-Math.floor(vial.labelWidth/2),top:vial.labelTop});
+  const {labelWidth:width,labelHeight:height,labelTop:top}=vial;
+  const {paper,ink}=heroLabel(width,height,product,rear);
+  const left=627-Math.floor(width/2);
+  layers.push({input:paper,left,top},{...await wrapInk(ink,width,height),left,top});
   return encode(source(rear?vial.back:vial.front).composite(layers));
 }
 

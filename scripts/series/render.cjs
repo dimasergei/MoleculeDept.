@@ -32,9 +32,8 @@ tiles.forEach(([key,title,sub,a,b,note],i)=>{
  const semantic=key==='hero'?'<span class="sr">Research </span>':'';
  const titleArt=semantic+(key==='report'||key==='hero'||key==='blend'?pureMark:'')+title;
  const buttons=cta(...a,'pill')+(b?cta(...b,'pill alt'):'');
- const status=key==='hero'?'<p class="status">Supplier lab reports available.</p>':'';
  const tagLine=key==='hero'?'<div class="series">SERIES 01</div>':'';
- $(i<3?'#features':'#tiles').insertAdjacentHTML('beforeend','<section class="panel '+key+'" aria-labelledby="'+key+'Title">'+cover+'<div class="copy"><'+tag+' id="'+key+'Title">'+titleArt+ref+'</'+tag+'>'+tagLine+'<p class="sub">'+sub+'</p>'+status+'<div class="actions">'+buttons+'</div></div><div class="visual">'+artwork[key]+'</div></section>')
+ $(i<3?'#features':'#tiles').insertAdjacentHTML('beforeend','<section class="panel '+key+'" aria-labelledby="'+key+'Title">'+cover+'<div class="copy"><'+tag+' id="'+key+'Title">'+titleArt+ref+'</'+tag+'>'+tagLine+'<p class="sub">'+sub+'</p><div class="actions">'+buttons+'</div></div><div class="visual">'+artwork[key]+'</div></section>')
 });
 const footerGroups=[['Shop and Learn',['Peptides','Vials'],['Retatrutide','Metabolic peptides'],['GHK-Cu','ghk-cu'],['Stack','Stack'],['Mist','Nasal sprays'],['Caps','Capsules'],['Dermal','Creams'],['Kit','Supplies'],['Pen','Pens']],
 ['Your Account',['Sign in','/my-account'],['Shopping bag','/cart'],['Volume pricing','/volume-pricing']],

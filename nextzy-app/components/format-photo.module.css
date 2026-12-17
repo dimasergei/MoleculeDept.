@@ -8,10 +8,23 @@
  width:100%;
 }
 .vial :global(.pure-label-details) { width:92%; min-width:0 }
-.vial :global(.pure-label-name),.vial :global(.pure-label-strength) {
- white-space:normal;
- overflow-wrap:anywhere;
- text-wrap:balance;
+.arc {
+ display:block;
+ width:100%;
+ height:auto;
+ fill:currentColor;
+ overflow:visible;
+ letter-spacing:normal;
+}
+.vial :global(.pure-print),
+.bottle .packaging strong,.spray .packaging strong,.jar .packaging strong {
+ transform-origin:left center;
+ transform:skewY(3deg) scaleX(.96);
+}
+.bottle .packaging > :is(span,small),
+.spray .packaging > :is(span,small),
+.jar .packaging > :is(span,small) {
+ width:100%;
 }
 /* Keep the three labels in the same order as their listed strengths.
    The square studio photograph has a solid white surround. */

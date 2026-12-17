@@ -54,21 +54,20 @@ main{overflow:clip}
 .art text{font-family:-apple-system,BlinkMacSystemFont,PureSans,Arial,sans-serif}
 .hero{background:radial-gradient(ellipse at 50% 25%,#dfedff,#bdddfd)}
 .hero::before{content:"";position:absolute;inset:9% 0 0;background:url(ribbon.webp) center bottom / 100% 100% no-repeat;mask-image:linear-gradient(transparent,#000 17%);-webkit-mask-image:linear-gradient(transparent,#000 17%)}
-.hero .status{color:#495971}
 .duo{background:radial-gradient(ellipse at 50% 36%,#f4f3f9,#ebebf2)}
 .copper{background:radial-gradient(ellipse at 48% 26%,#ecf4ff,#dbeafd)}
 .nasal{background:linear-gradient(120deg,#d8f6ed,#c9ecdf)}
 .caps{background:linear-gradient(120deg,#f7f1eb,#f1e9e2)}
 .cream{background:linear-gradient(125deg,#eae7ff,#dedafa)}
 .storage{background:linear-gradient(115deg,#ffebe9,#f9dfdf)}
-.report{background:linear-gradient(120deg,#e6e2ff,#cecafa)}
+.report{background:linear-gradient(120deg,#fff6d7,#ffeba9)}
 .duo .art{height:93%;bottom:0}
 .copper .art{height:96%;bottom:0}
 #tiles .blend{background:radial-gradient(ellipse 43% 7% at 50% 94%,#4c6e93 0%,#1d2b39 37%,transparent 100%),linear-gradient(150deg,#101113,#090b0e);color:#fff}
 .blend .art{height:92%;bottom:1%;filter:drop-shadow(0 0 1px #fff8)}
 .nasal .art,.caps .art{height:94%;bottom:1%}
 .cream .art{height:90%;bottom:4%}
-.storage .art{height:93%;max-width:94%;overflow:hidden;mix-blend-mode:multiply}
+.storage .art{height:93%;max-width:94%;overflow:hidden}
 .report .art{height:92%;bottom:0}
 .paper{filter:drop-shadow(0 4px 12px #0002)}
 #showcase{--step:calc(var(--gw) + var(--space));overflow:hidden;background:white}
@@ -108,7 +107,6 @@ footer a:hover,footer button:hover{text-decoration:underline}
 .legal{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 30px;padding-top:17px}.legal nav{display:flex;flex-wrap:wrap;gap:7px 0}
 .legal a{color:#424245;padding-inline:11px}.legal a:first-child{padding-left:0}.legal a:last-child{padding-right:0}.legal a+a{border-left:1px solid #d2d2d7}
 .series{margin:8px auto 0;font-size:17px;letter-spacing:.18em;padding-left:.18em;line-height:22px;font-weight:600}
-.status{font-size:17px;font-weight:400;letter-spacing:-.015em;color:#6e6e73;line-height:21px;margin-top:9px}
 .hero .art{height:95%;bottom:0}
 @media(min-width:735px) and (max-width:1100px){
  .hero .art{bottom:auto}
@@ -199,7 +197,6 @@ body:has(#series dialog[open]){overflow:hidden}
 .mobilelist button{display:flex;align-items:center;justify-content:space-between;width:100%}.mobilelist .ic{opacity:.6}
 @media(max-width:734px){
  .series{font-size:12px;line-height:16px;margin-top:6px}
- .status{font-size:15px;line-height:19px;margin-top:6px}
  .slide.pens .media{inset:0;transform:none}
  .pen-wordmark{transform:translate(395px,-8px)}
  .slide.boxes .media{inset:1% -35% 20%;transform:rotate(-47deg)}.slide.blends .media{inset:6% -71% 27%}
@@ -227,3 +224,4 @@ body:has(#series dialog[open]){overflow:hidden}
 #catalog:target,#catalog:target+.pure-catalog-help{display:block}
 #main:has(#catalog:target) #landing{display:none}
 .art text{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",PureSans,Arial,sans-serif}
+.art .print text{font-family:PureSans,Arial,sans-serif;font-kerning:none;font-variant-numeric:normal;letter-spacing:0}
