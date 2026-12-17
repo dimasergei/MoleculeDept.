@@ -117,7 +117,7 @@
       const keys = el('div', 'st-browser-keys');
       for (const key of ['Tab', 'Enter', 'Backspace', 'Escape']) keys.append(button(key === 'Escape' ? 'Esc' : key, 'st-browser-button', () => void input('key', { key })));
       const scrolling = el('div', 'st-browser-scroll');
-      for (const [direction, label] of [['up', '↑'], ['down', '↓'], ['left', '←'], ['right', '→']]) { const action = button(label, 'st-browser-button', () => void input('scroll', { direction, pixels: 450 })); action.setAttribute('aria-label', 'Scroll ' + direction); scrolling.append(action); }
+      for (const [direction, label] of [['up', '↑'], ['down', '↓'], ['left', '←'], ['right', '\u2192']]) { const action = button(label, 'st-browser-button', () => void input('scroll', { direction, pixels: 450 })); action.setAttribute('aria-label', 'Scroll ' + direction); scrolling.append(action); }
       manual.append(keys, scrolling);
       const footer = el('footer', 'st-browser-footer'), endButton = button('End browser', 'st-browser-end', () => void end()); endButton.title = 'End the browser session and stop its current task'; footer.append(endButton);
       panel.append(heading, location, actions, status, canvas, manual, footer); viewer.append(panel); document.body.append(viewer);
