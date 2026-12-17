@@ -595,7 +595,7 @@
       const submit = node('button', 'st-button st-primary', 'Connect to Mac');
       submit.type = 'submit';
       form.append(node('strong', '', 'Pair your Mac'),
-        node('p', 'st-local-hint', 'On your Mac, open Studio settings, choose Local models, then Share with iPhone. Leave that tab open.'),
+        node('p', 'st-local-hint', 'For background access, run node companion.cjs enable-phone once in the paired Mac companion folder. Enter its private code here.'),
         input, submit,
         node('p', 'st-local-hint', 'Messages are encrypted between your devices. Your Mac runs the model. Both devices need internet and the same PURE owner account.'));
       form.onsubmit = event => {
