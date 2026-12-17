@@ -35,12 +35,12 @@ async function allowed(url) {
     !["http:","https:"].includes(u.protocol) ||
     u.hostname.includes("*") ||
     u.username ||
-    u.password ||
-
-    u.hostname === new URL(base).hostname ||
-    !(await chrome.permissions.contains({ origins: ["http://*/*","https://*/*"] }))
-  )
-    throw Error("Grant all websites once in the extension.");
+    u.password
+  ) throw Error("Use a valid HTTP or HTTPS website without embedded credentials.");
+  if (u.hostname === new URL(base).hostname)
+    throw Error("Studio's own host is excluded from browser control. Changing Chrome permissions will not help.");
+  if (!(await chrome.permissions.contains({ origins: ["http://*/*","https://*/*"] })))
+    throw Error("Chrome is withholding site access. Set PURE Studio site access to On all sites in Chrome extension settings.");
   return u.origin;
 }
 async function badge(text) {
