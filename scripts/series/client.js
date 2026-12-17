@@ -157,12 +157,20 @@ if('IntersectionObserver' in window&&!reduced.matches){
  },{threshold:.45});
  trigger.observe(card);
 }
+// The posters are small, low-priority downloads. Decode them ahead of
+// interaction so a swipe never waits for a lazy-loading threshold.
+const posters=slides.map(s=>s.querySelector('img'));
+posters.forEach(photo=>photo.decode?.().catch(()=>{}));
 const count=slides.length, middle=Math.floor(count/2);
-let slide=0,isPlaying=!reduced.matches,hovered=false,inView=false,touching=false,delay,settling;
+let slide=0,requested=null,isPlaying=!reduced.matches,hovered=false,inView=false,touching=false,delay,settling;
 function schedule(){
  clearTimeout(delay);
  if(inView&&isPlaying&&!document.hidden&&!hovered&&!touching&&!win.matches(':focus-within')&&!popup.open&&!opened){
-  delay=setTimeout(()=>advance(slide+1),7500);
+  delay=setTimeout(()=>{
+   const next=(slide+1)%count;
+   if(posters[next].complete&&posters[next].naturalWidth)advance(next);
+   else schedule();
+  },7500);
  }
 }
 function markActive(n){
@@ -185,17 +193,36 @@ function center(){
  const delta=distance(slides[slide]);
  if(Math.abs(delta)>.6)win.scrollLeft+=delta;
 }
+// Sync title, exposure, CTA and pagination in the scroll event itself.
+// The settle timer is only for recycling the off-screen ends of the track.
+function syncPosition(){
+ const bounds=win.getBoundingClientRect(),mid=bounds.left+bounds.width/2;
+ let nearest=slide,min=Infinity;
+ slides.forEach((s,i)=>{
+  const r=s.getBoundingClientRect(),delta=Math.abs(r.left+r.width/2-mid);
+  if(delta<min){nearest=i;min=delta}
+ });
+ if(nearest!==slide)markActive(nearest);
+}
 function advance(n){
  clearTimeout(settling);
- markActive((n+count)%count);
- if(reduced.matches)center();
- else win.scrollTo({left:win.scrollLeft+distance(slides[slide]),behavior:'smooth'});
+ const target=(n+count)%count;
+ const delta=distance(slides[target]);
+ if(reduced.matches||Math.abs(delta)>slides[target].offsetWidth*1.5||Math.abs(delta)<1){
+  requested=null;
+  markActive(target);
+  center();
+ }else{
+  requested=target;
+  win.scrollTo({left:win.scrollLeft+delta,behavior:'smooth'});
+ }
  schedule();
+ return target;
 }
 function settle(){
  if(touching)return;
- const nearest=slides.reduce((a,b)=>Math.abs(distance(a))<Math.abs(distance(b))?a:b);
- if(nearest!==slides[slide])markActive(slides.indexOf(nearest));
+ requested=null;
+ syncPosition();
  center();
  schedule();
 }
@@ -206,6 +233,7 @@ function afterScroll(){
 // Never rotate the track under a finger that is still resting on the screen.
 win.addEventListener('touchstart',()=>{
  touching=true;
+ requested=null;
  clearTimeout(settling);
  clearTimeout(delay);
 },{passive:true});
@@ -216,6 +244,7 @@ function release(e){
 win.addEventListener('touchend',release,{passive:true});
 win.addEventListener('touchcancel',release,{passive:true});
 win.addEventListener('scroll',()=>{
+ syncPosition();
  clearTimeout(delay);
  afterScroll();
 },{passive:true});
@@ -248,8 +277,8 @@ win.addEventListener('focusout',()=>queueMicrotask(schedule));
 $('#showcase').onkeydown=e=>{
  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
   e.preventDefault();
-  advance(slide+(e.key==='ArrowRight'?1:-1));
-  dots[slide].focus({preventScroll:true});
+  const target=advance((requested??slide)+(e.key==='ArrowRight'?1:-1));
+  dots[target].focus({preventScroll:true});
  }
 };
 document.addEventListener('visibilitychange',schedule);

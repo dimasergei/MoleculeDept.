@@ -7,24 +7,26 @@
  inset:0;
  width:100%;
 }
-.vial :global(.pure-label-details) { width:92%; min-width:0 }
+/* Match the 538 by 580 label in the 1254 square studio original. */
+.vial :global(.pure-label) {
+ inset:39.314% 28.55% 14.434%;
+ padding:0;
+ border-radius:0;
+ clip-path:polygon(0 0,2% 1%,10% 2.07%,25% 3%,38% 3.35%,50% 3.45%,62% 3.35%,75% 3%,90% 2.07%,98% 1%,100% 0,
+  100% 96.55%,98% 97.55%,90% 98.62%,75% 99.55%,62% 99.9%,50% 100%,38% 99.9%,25% 99.55%,10% 98.62%,2% 97.55%,0 96.55%);
+}
 .arc {
  display:block;
  width:100%;
- height:auto;
+ height:100%;
  fill:currentColor;
- overflow:visible;
- letter-spacing:normal;
 }
-.vial :global(.pure-print),
-.bottle .packaging strong,.spray .packaging strong,.jar .packaging strong {
- transform-origin:left center;
- transform:skewY(3deg) scaleX(.96);
-}
-.bottle .packaging > :is(span,small),
-.spray .packaging > :is(span,small),
-.jar .packaging > :is(span,small) {
- width:100%;
+/* Flat packages use the HTML labels. Round ones display the same values as outlines. */
+.vial :global(.pure-print),.vial :global(.pure-label-details),
+.bottle .packaging > :is(strong,span,small),
+.spray .packaging > :is(strong,span,small),
+.jar .packaging > :is(strong,span,small) {
+ display:none;
 }
 /* Keep the three labels in the same order as their listed strengths.
    The square studio photograph has a solid white surround. */
@@ -70,12 +72,11 @@
  letter-spacing:-.025em;
 }
 .bottle { --contact:84% 12% 3% }
-.bottle .packaging { inset:43% 31% 18% }
+.bottle .packaging { inset:38.5% 22.5% 13.5% }
 .spray { --contact:91% 24% 1.5% }
-.spray .packaging { inset:55% 37.4% 11.5%; font-size:3.15cqw }
-.spray .packaging small { font-size:.75em }
+.spray .packaging { inset:52% 32% 8% }
 .jar { --contact:71% 4% 15% }
-.jar .packaging { inset:48.8% 23% 25%; font-size:3.55cqw }
+.jar .packaging { inset:46.5% 12% 23.25% }
 .box { --contact:76% 2% 8%; --shadow-angle:skewY(2.5deg) }
 .box .packaging { inset:27% 34% 22% 24%; transform:skewY(2.5deg) }
 .pen { --contact:65% 0 22%; --shadow-angle:skewY(3.4deg) }

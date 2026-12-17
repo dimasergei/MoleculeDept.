@@ -5,6 +5,7 @@ const path = require('node:path');
 const sharp = require('sharp');
 const { createHash } = require('node:crypto');
 const {products} = require('../nextzy-app/lib/products.ts');
+const {catalogInk} = require('../nextzy-app/lib/ink.js');
 const catalog = require('../lib/catalog.json');
 const artwork = require('../assets/products-pure/manifest.json');
 
@@ -33,13 +34,12 @@ function names(name,max=22){
   }
   return lines;
 }
-function heroLabel(width,height,product,rear=false,flat=false){
-  const brandSize=Math.round(width*(flat?.08:.16)), x=Math.round(width*.17);
+function flatLabel(width,height,product){
+  const brandSize=Math.round(width*.08), x=Math.round(width*.17);
   // The visible mark spans x=6..26, y=7..25 of the original 32-unit glyph.
-  const brandY=Math.round(height*(flat?.22:.20));
+  const brandY=Math.round(height*.22);
   const scale=brandSize*.78/18;
   const brandX=Math.round(x+20*scale+brandSize*.14);
-  const reverse=rear&&!flat;
   const nameLines=names(product.name);
   const maxChars=Math.max(...nameLines.map(line=>line.length));
   const nameSize=Math.min(Math.round(width*.125),Math.floor((width-x-24)/(maxChars*.62)));
@@ -49,59 +49,34 @@ function heroLabel(width,height,product,rear=false,flat=false){
   const nameY=bottom-specSize-23-(nameLines.length-1)*(nameSize+5);
   const svg = content => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${content}</svg>`);
   const paper = `
-    <defs><linearGradient id="paper"><stop stop-color="#c6cad5"/><stop offset=".12" stop-color="#f8faff"/><stop offset=".4" stop-color="#fff"/><stop offset=".65" stop-color="#f2f4fa"/><stop offset=".83" stop-color="#d3d6e0"/><stop offset=".94" stop-color="#eeeef2"/><stop offset="1" stop-color="#c5c8d4"/></linearGradient></defs>
-    <rect width="${width}" height="${height}" rx="${Math.round(width*.04)}" fill="${flat?'#f7f8fa':'url(#paper)'}" stroke="#d3d6df" stroke-width="1"/>`;
+    <rect width="${width}" height="${height}" rx="${Math.round(width*.04)}" fill="#f7f8fa" stroke="#d3d6df" stroke-width="1"/>`;
   const ink = `
     <g font-family="Arial, Helvetica, sans-serif" fill="#070709">
       ${mark(x-6*scale,brandY-25*scale,scale)}
       <text x="${brandX}" y="${brandY}" font-size="${brandSize}" font-weight="700" letter-spacing="-2">Pure</text>
-      ${reverse?`<path stroke="#73757e" stroke-width="2" d="M${x} ${height*.29}H${width-x}"/>
-      <text x="${x}" y="${height*.39}" font-size="${Math.round(width*.054)}">Catalog code</text>
-      <text x="${x}" y="${height*.49}" font-size="${Math.round(width*.082)}" font-weight="700">${escape(product.code)}</text>`:''}
       ${nameLines.map((line,i)=>`<text x="${x}" y="${nameY+i*(nameSize+5)}" font-size="${nameSize}" font-weight="700" letter-spacing="-1">${escape(line)}</text>`).join('')}
       <text x="${x}" y="${bottom}" font-size="${specSize}">${escape(spec)}</text>
     </g>`;
-  return flat ? svg(paper + ink) : {paper:svg(paper), ink:svg(ink)};
+  return svg(paper + ink);
 }
 
-// Invert the camera's cylindrical projection into the flat, double-resolution
-// print. The paper and its reflections must stay fixed for the rotating viewer.
-async function wrapInk(ink,width,height){
-  const source=await sharp(ink,{density:144}).ensureAlpha().raw().toBuffer();
-  const input=Buffer.alloc(width*height*4), radius=width/2, stride=width*2*4;
-  const halfAngle=1.08, depth=radius*.11;
-  // Leave the blank reference row sampled by vial-turn.tsx untouched.
-  const first=Math.round(height*.05)+1, last=Math.round(height*.05)+Math.round(height*.90);
-  for(let x=0;x<width;x++){
-    const u=(x+.5-radius)/radius, angle=Math.asin(u);
-    if(Math.abs(angle)>=halfAngle)continue;
-    const sx=width*(1+angle/halfAngle)-.5;
-    if(sx<0||sx>=width*2-1)continue;
-    const sy=.5+2*depth*(1-Math.cos(angle));
-    const dx=sx-Math.floor(sx), dy=sy-Math.floor(sy);
-    const a=(1-dx)*(1-dy), b=dx*(1-dy), c=(1-dx)*dy, d=dx*dy;
-    for(let y=first;y<last;y++){
-      const i=(2*y+Math.floor(sy))*stride+Math.floor(sx)*4, j=i+stride;
-      // Interpolate in premultiplied alpha so fine strokes keep their colour.
-      const p=a*source[i+3], q=b*source[i+7], r=c*source[j+3], s=d*source[j+7];
-      const opacity=p+q+r+s;
-      if(opacity<.5)continue;
-      const out=(y*width+x)*4;
-      for(let k=0;k<3;k++){
-        input[out+k]=Math.round((p*source[i+k]+q*source[i+4+k]+r*source[j+k]+s*source[j+4+k])/opacity);
-      }
-      input[out+3]=Math.round(opacity);
-    }
-  }
-  return {input,raw:{width,height,channels:4}};
-}
+// Project the whole print before rasterizing so the selected size and the
+// studio image use identical outlines on every build machine. The first and
+// last 5% stay clear of ink for the paper sample and rotation in vial-turn.tsx.
 async function printVial(vial,product,rear,fill){
-  const layers=[];
-  if(fill)layers.push(fill);
   const {labelWidth:width,labelHeight:height,labelTop:top}=vial;
-  const {paper,ink}=heroLabel(width,height,product,rear);
-  const left=627-Math.floor(width/2);
-  layers.push({input:paper,left,top},{...await wrapInk(ink,width,height),left,top});
+  const ink=catalogInk(vial===water?'water':'vial',product.name,strengthLabel(product),rear?product.code:null);
+  if(ink.width!==width||ink.height!==height)throw Error('Unexpected label bounds for '+product.id);
+  const svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+    <defs><linearGradient id="paper"><stop stop-color="#c6cad5"/><stop offset=".12" stop-color="#f8faff"/><stop offset=".4" stop-color="#fff"/><stop offset=".65" stop-color="#f2f4fa"/><stop offset=".83" stop-color="#d3d6e0"/><stop offset=".94" stop-color="#eeeef2"/><stop offset="1" stop-color="#c5c8d4"/></linearGradient></defs>
+    <path d="${ink.paper}" fill="url(#paper)"/>
+    <path d="${ink.logo}" fill="#070709" stroke="#070709" stroke-width="1.2"/>
+    ${rear?`<path stroke="#73757e" stroke-width="2" fill="none" d="${ink.divider}"/>`:''}
+    <path d="${ink.rear+ink.title+ink.spec}" fill="#070709"/>
+  </svg>`);
+  const label=await sharp(svg,{density:144}).resize(width,height).png().toBuffer();
+  const layers=fill?[fill]:[];
+  layers.push({input:label,left:627-Math.floor(width/2),top});
   return encode(source(rear?vial.back:vial.front).composite(layers));
 }
 
@@ -111,12 +86,12 @@ const photoOnlySupplyIds = new Set([
   'insulin-syringes', 'vial-organizer', 'insulated-travel-pouch',
   'sharps-container', 'silicone-vial-caps', 'portable-peptide-fridge'
 ]);
-async function brandSupply(bytes,product,rear){
+async function brandSupply(bytes,product){
   const size=1254;
   const photo=await sharp(bytes).resize(940,940,{fit:'contain',background:'#fff'}).toBuffer();
   const photoOnly=photoOnlySupplyIds.has(product.id);
   const layers=[{input:photo,left:157,top:photoOnly?157:0}];
-  if(!photoOnly) layers.push({input:heroLabel(460,240,product,rear,true),left:397,top:985});
+  if(!photoOnly) layers.push({input:flatLabel(460,240,product),left:397,top:985});
   return encode(sharp({create:{width:size,height:size,channels:3,background:'#fff'}})
    .composite(layers));
 }
@@ -236,7 +211,7 @@ async function main() {
     const render = item => vial ? Promise.all([
       printVial(vial, item, false, pair?.front),
       printVial(vial, item, true, pair?.back)
-    ]) : Promise.all(photos.map((photo,index)=>brandSupply(photo,item,index===1)));
+    ]) : Promise.all(photos.map(photo=>brandSupply(photo,item)));
     const [data, back] = await render(product);
     if (!back || data.equals(back)) throw Error('Expected a distinct back view for ' + file);
     for (const view of [data, back]) unique.add(createHash('sha256').update(view).digest('hex'));

@@ -72,16 +72,17 @@
   background:center / 1.4em 1.4em no-repeat url(/assets/pure-studio-mark.svg);
   filter:brightness(0);
 }
-.pack-page .pack-bottle .pack-label { inset:43% 31% 18% }
-.pack-page .pack-spray .pack-label { inset:55% 37.4% 11.5%; font-size:2.65cqw }
-.pack-page .pack-jar .pack-label { inset:48.8% 23% 25%; font-size:3cqw }
+.pack-page .pack-label svg { display:block; width:100%; height:100% }
+.pack-page .pack-bottle .pack-label { inset:38.5% 22.5% 13.5% }
+.pack-page .pack-spray .pack-label { inset:52% 32% 8% }
+.pack-page .pack-jar .pack-label { inset:46.5% 12% 23.25% }
 .pack-page .pack-pen .pack-label { inset:38% 22% 33.5% 11%; transform:skewY(3deg) }
 .pack-page .pack-box .pack-label { inset:27% 34% 22% 24%; transform:skewY(3deg) }
 .pack-page .pack-shot:not(.pack-vial) img { filter:drop-shadow(0 2cqw 2cqw #18223915) }
 .pack-vial .pack-label {
-  inset:39% 28.55% 12%;
-  padding:4cqw 4cqw 7cqw 6cqw;
-  border-radius:4% / 2%;
+  inset:39.314% 28.55% 14.434%;
+  clip-path:polygon(0 0,2% 1%,10% 2.07%,25% 3%,38% 3.35%,50% 3.45%,62% 3.35%,75% 3%,90% 2.07%,98% 1%,100% 0,
+    100% 96.55%,98% 97.55%,90% 98.62%,75% 99.55%,62% 99.9%,50% 100%,38% 99.9%,25% 99.55%,10% 98.62%,2% 97.55%,0 96.55%);
   background:linear-gradient(90deg,#c6cad5,#f8faff 12%,#fff 40%,#f2f4fa 65%,#d3d6e0 83%,#eeeef2 94%,#c5c8d4);
 }
 .pack-art.is-stack .pack-shot { flex:none; width:60%; margin-inline:-14%; clip-path:inset(0 24%) }

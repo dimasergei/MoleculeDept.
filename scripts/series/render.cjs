@@ -73,7 +73,7 @@ track.innerHTML=gallery.map(([slug,title,category,description,label,href,display
  const order=(i+Math.floor(gallery.length/2))%gallery.length;
  const heading=lockups[slug]||display;
  return '<article data-slide="'+i+'" data-issue="'+slug+'" aria-roledescription="slide" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide'+(i===0?' on':'')+'" style="order:'+order+'">'+
-  '<img width="1600" height="900" loading="lazy" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
+  '<img width="1600" height="900" loading="eager" fetchpriority="'+(i===0?'auto':'low')+'" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
   '<a class="poster" href="'+href+'" draggable="false"><span class="badge">'+pureMark+'lab</span><h2 aria-label="'+display+'">'+heading+'</h2></a>'+
   '<div class="caption"><div class="byline"><a class="pill" href="'+(action||href)+'" draggable="false" aria-label="'+label+' — '+display+'">'+label+'</a>'+
   '<span class="meta"><strong>'+category+'</strong> · <span>'+description+'</span></span></div></div></article>';

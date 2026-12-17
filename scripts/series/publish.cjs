@@ -25,6 +25,27 @@ function scopeStyles(css) {
  return root.toString();
 }
 
+// Keep large paths out of the initial document. The catalog is static here,
+// so each distinct outline can be fetched once in a same-origin SVG sprite.
+// Leave the paint, paper, accessible names and sizing on the original SVG.
+function catalogLabels(catalog,asset){
+ const outlines=new Map(), links=[];
+ for(const path of catalog.querySelectorAll('svg[data-catalog-ink] path:not([fill])')){
+  const d=path.getAttribute('d');
+  assert(/^[MLQZ0-9 .-]+$/.test(d),'Invalid package outline');
+  if(!outlines.has(d))outlines.set(d,'ink'+outlines.size);
+  const use=path.ownerDocument.createElementNS(path.namespaceURI,'use');
+  for(const {name,value} of path.attributes)if(name!=='d')use.setAttribute(name,value);
+  use.append(...path.childNodes);
+  path.replaceWith(use);
+  links.push([use,outlines.get(d)]);
+ }
+ if(!links.length)return;
+ const body=[...outlines].map(([d,id])=>'<path id="'+id+'" d="'+d+'"/>').join('');
+ const url=asset('catalog-ink.svg','<svg xmlns="http://www.w3.org/2000/svg"><defs>'+body+'</defs></svg>');
+ for(const [use,id] of links)use.setAttribute('href',url+'#'+id);
+}
+
 function publish(doc,out){
  const page=doc.querySelector('.pure-page');
  const native=doc.querySelector('#catalog');
@@ -71,6 +92,7 @@ function publish(doc,out){
  require('./journal.cjs').publishIssues(out,gallery,root.querySelector('#PureMark').outerHTML,journalCss);
  const source=path.join(__dirname,'assets');
  const media=new Map(fs.readdirSync(source).map(k=>[k,asset(k,fs.readFileSync(path.join(source,k)))]));
+ media.set('aerosol.svg',asset('aerosol.svg',require('./aerosol.cjs')()));
  for(const image of root.querySelectorAll('image')){
   const file=image.getAttribute('href').match(/^@asset\((.+)\)$/)?.[1];
   assert(media.has(file),'Unknown series image '+file);
@@ -94,6 +116,7 @@ function publish(doc,out){
  const bridge=doc.createElement('div');bridge.hidden=true;
  bridge.innerHTML='<div class="pure-header"></div><div class="pure-dock"></div>';
  bridge.firstElementChild.append(trigger);bridge.lastElementChild.append(cart);
+ catalogLabels(native,asset);
  root.querySelector('#main').append(native);
  if(help)root.querySelector('#main').append(help);
  const data=doc.createElement('script');data.id='series-data';data.type='application/json';
@@ -116,6 +139,11 @@ function publish(doc,out){
  assert(root.querySelector('#tiles #prepkit image[href$="vial-organizer.webp"]'));
  assert.equal(new Set(gallery.map(([slug])=>slug)).size,9);
  assert.equal(root.querySelectorAll('#track article img').length,9);
+ assert.equal(root.querySelectorAll('#track article img[loading="eager"]').length,gallery.length);
+ for(const line of root.querySelectorAll('g[data-print]')){
+  assert(line.querySelector('path[d]')&&!line.querySelector('text'),'Labels must ship as complete outlines');
+  assert.equal(line.textContent,line.dataset.print);
+ }
  for(const [,,,,,href] of gallery)assert(fs.existsSync(path.join(out,href+'.html')),'Missing Journal article '+href);
  assert.equal(root.querySelectorAll('.hero .mark,.hero .series,.hero .status').length,0);
  assert.equal(root.querySelectorAll('.hero a,.hero button').length,1);

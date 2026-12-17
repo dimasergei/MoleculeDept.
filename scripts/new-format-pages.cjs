@@ -5,6 +5,7 @@ const {createHash} = require('node:crypto');
 const {transformSync} = require('esbuild');
 const {header,footer} = require('../lib/plain-shell.cjs');
 const {catalogPacks} = require('../nextzy-app/lib/catalog-packs.ts');
+const {catalogInk} = require('../nextzy-app/lib/ink.js');
 const groups = ['Products','Nasal sprays','Capsules','Pens','Creams','Supplies'];
 const escape = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 
@@ -26,7 +27,15 @@ function artwork(row,key,unit) {
   const shape = {products:unit==='bottle'?'bottle':'vial','nasal-sprays':'spray',capsules:'bottle',pens:'pen',creams:'jar',supplies:'box'}[key];
   const src = shape === 'vial' ? '/assets/pure-vial.webp' : '/packshots/'+shape+'.webp';
   const names = shape === 'vial' && row.variants[0].endsWith(' / 1 Stack') ? row.name.split(' + ') : [row.name];
-  const items = names.map(name=>`<span class="pack-shot pack-${shape}"><img src="${src}" alt="" width="600" height="600"><span class="pack-label"><b>Pure</b><span>${escape(name)}</span></span></span>`);
+  const items = names.map(name=>{
+    let label = `<b>Pure</b><span>${escape(name)}</span>`;
+    if (shape !== 'pen' && shape !== 'box') {
+      const ink = catalogInk(shape,name,'');
+      label = `<svg viewBox="0 0 ${ink.width} ${ink.height}" fill="currentColor"><title>Pure ${escape(name)}</title>`+
+        `<path d="${ink.logo}" stroke="currentColor" stroke-width="${ink.width*.0022}"/><path d="${ink.title}"/></svg>`;
+    }
+    return `<span class="pack-shot pack-${shape}"><img src="${src}" alt="" width="600" height="600"><span class="pack-label">${label}</span></span>`;
+  });
   const html = `<div class="pack-art${names.length>1?' is-stack':''}" aria-hidden="true">${items.join('')}</div>`;
   return {src,html};
 }

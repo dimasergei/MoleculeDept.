@@ -47,10 +47,6 @@
 <filter id="metal" color-interpolation-filters="sRGB"><feComponentTransfer>
  <feFuncR type="table" tableValues=".18 .74 .94 1"/><feFuncG type="table" tableValues=".19 .75 .95 1"/><feFuncB type="table" tableValues=".21 .78 .98 1"/><feFuncA type="identity"/>
 </feComponentTransfer></filter>
-<!-- Separate the sky paper from skin and white glass in the AeroMist photograph. -->
-<filter id="skyMatte" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
- <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  17 0 -17 1.86 0"/>
-</filter>
 <filter id="contrast" color-interpolation-filters="sRGB"><feComponentTransfer>
  <feFuncR type="linear" slope="1.57" intercept="-.57"/><feFuncG type="linear" slope="1.57" intercept="-.57"/><feFuncB type="linear" slope="1.57" intercept="-.57"/>
 </feComponentTransfer></filter>
