@@ -132,8 +132,10 @@ function publish(doc,out){
  doc.head.append(script);
  assert.equal(root.querySelectorAll('#nav [data-nav]').length,12);
  assert.equal(root.querySelectorAll('.panel').length,9);
- assert(root.querySelector('.blend h2 .mark use[href="#PureMark"]'));
- assert.equal(root.querySelectorAll('.panel .mark').length,1);
+ for(const id of ['corestack','pen']){
+  assert(root.querySelector('#'+id+' h2 > .mark:first-child[aria-hidden="true"] use[href="#PureMark"]'));
+ }
+ assert.equal(root.querySelectorAll('.panel .mark').length,2);
  assert.deepEqual([...root.querySelectorAll('#features > .panel')].map(el=>el.id),['','glp-1','blucu']);
  assert.deepEqual([...root.querySelectorAll('#tiles > .panel')].map(el=>el.id),
   ['corestack','neuromist','biocaps','hydraveil','prepkit','pen']);
