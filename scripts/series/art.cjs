@@ -72,7 +72,9 @@ const artwork={
  hero:svg('0 0 1320 487',lineup,'family'),
  duo:svg('-330 -18 660 520',leaning(-141,-1,'Retatrutide')+leaning(141,1,'Tirzepatide'),'pair'),
  copper:svg('0 -9 572 505',stand(407,411,.91,'Glow','70 mg',true)+stand(173,463,.96,'GHK-Cu','50 mg',true),'copperpair'),
- blend:svg('140 32 400 426',shadow(340,439,186,17,'rim')+stand(340,438,.90,'MOTS-c','10 mg'),'vial'),
+ blend:'<video id="stack-film" width="1920" height="1080" muted playsinline preload="none" aria-label="Glow 70 mg and Wolverine 5 mg / 5 mg"></video>'+
+  '<button class="film-toggle" type="button" hidden aria-controls="stack-film" aria-label="Play CoreStack video">'+
+  '<svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2l9 6-9 6z"/></svg></button>',
  nasal:hand('aeromist','A fine mist spraying from a frosted glass bottle held in one hand'),
  cream:svg('176 96 388 302',contact(370,376,185)+pos(156,28,.535,0,faceCream),'jar'),
  caps:svg('51 34 610 442',contact(503,423,157)+pos(281,10,.556,0,kpvCaps)+contact(217,454,162)+pos(-21,9,.60,0,bpcCaps),'paircaps'),

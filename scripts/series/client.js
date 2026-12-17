@@ -145,6 +145,59 @@ root.addEventListener('click',e=>{
 // Keep one copy of each issue, including when wrapping from the last to first.
 const win=$('#window'),play=$('#play'),slides=$$('#track .slide'),dots=$$('[data-dot]');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+// Start only when the product stage is visible. Hold the reveal on its
+// final frame until the visitor re-enters the section or chooses replay.
+const film=$('#stack-film'),filmToggle=$('.film-toggle');
+const filmPage=root.closest('.pure-page');
+let stageVisible=false,autoPlayFilm=!reduced.matches;
+film.muted=true;
+function paintFilm(){
+ const fr=document.documentElement.lang.startsWith('fr');
+ const action=film.ended?'Replay':film.paused?'Play':'Pause';
+ const label=fr?({Replay:'Revoir',Play:'Lire',Pause:'Suspendre'})[action]+' la vidéo CoreStack':action+' CoreStack video';
+ filmToggle.setAttribute('aria-label',label);
+ filmToggle.querySelector('path').setAttribute('d',film.paused?'M5 2l9 6-9 6z':'M4 3h3v10H4zM9 3h3v10H9z');
+}
+function playFilm(){
+ film.play().catch(error=>{
+  if(error.name==='AbortError')return;
+  autoPlayFilm=false;
+  film.poster=film.dataset.still;
+  paintFilm();
+ });
+}
+function syncFilm(){
+ if(!stageVisible||document.hidden||filmPage.inert||popup.open)film.pause();
+ else if(autoPlayFilm&&film.paused&&!film.ended)playFilm();
+}
+filmToggle.onclick=()=>{
+ autoPlayFilm=film.paused;
+ if(film.paused)playFilm();else film.pause();
+};
+for(const event of ['play','pause','ended'])film.addEventListener(event,paintFilm);
+function filmFallback(){film.poster=film.dataset.still;filmToggle.hidden=true}
+film.addEventListener('error',filmFallback);
+if(film.error||!film.canPlayType('video/mp4'))filmFallback();
+else{
+ filmToggle.hidden=false;
+ if(reduced.matches)film.poster=film.dataset.still;
+ reduced.addEventListener('change',()=>{
+  autoPlayFilm=!reduced.matches;
+  if(reduced.matches){film.pause();film.poster=film.dataset.still}
+  else syncFilm();
+ });
+ new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   stageVisible=entry.intersectionRatio>=.35;
+   if(!entry.isIntersecting&&film.ended&&autoPlayFilm)film.currentTime=0;
+  }
+  syncFilm();
+ },{threshold:[0,.35]}).observe(film.parentElement);
+ document.addEventListener('visibilitychange',syncFilm);
+ // Both the research gate and product dialogs can obscure a deep link.
+ new MutationObserver(syncFilm).observe(filmPage,{attributes:true,attributeFilter:['inert']});
+ new MutationObserver(syncFilm).observe(popup,{attributes:true,attributeFilter:['open']});
+}
 // One pass per document. Disconnect before decoding so scrolling back cannot restart it.
 if('IntersectionObserver' in window&&!reduced.matches){
  const card=$('#tiles .nasal');
@@ -408,7 +461,7 @@ function renderLanguage(el){
 const langControl=$('#language');
 langControl.onclick=()=>{
  french=!french;document.documentElement.lang=french?'fr-CA':'en';
- langControl.lang=french?'en':'fr-CA';renderLanguage(root);
+ langControl.lang=french?'en':'fr-CA';renderLanguage(root);paintFilm();
  for(const link of $$('#track a[href*="/guides/"],#directory a[href*="/guides/"]')){
   link.setAttribute('href',link.pathname.replace(/^\/(fr\/)?guides\//,french?'/fr/guides/':'/guides/'));
  }

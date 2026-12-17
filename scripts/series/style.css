@@ -85,10 +85,18 @@ main{overflow:clip}
   }
  }
 }
-/* Cast the shadow outside the inset so the floor fades naturally. */
+/* The film includes its own contact shadows. Extend its floor on wide cards. */
 .panel:not(.hero) .visual{filter:drop-shadow(0 18px 28px rgba(0,0,0,.14))}
-#tiles .blend .visual{filter:drop-shadow(0 20px 32px rgba(0,0,0,.65))}
-.blend .art{background:transparent;clip-path:inset(.5px round 2px);filter:drop-shadow(0 0 1px #09090b)}
+#tiles .blend .visual{filter:none;background:linear-gradient(transparent,#0a0a0a 25%,#090909 50%,#151515 63%,#242426 80%)}
+#stack-film{
+ flex:none;width:min(700px,184%);max-width:none;height:100%;object-fit:cover;object-position:50% 65%;
+ --edges:linear-gradient(90deg,transparent,#000 15% 85%,transparent),linear-gradient(transparent,#000 10%);
+ -webkit-mask-image:var(--edges);-webkit-mask-composite:source-in;mask-image:var(--edges);mask-composite:intersect
+}
+.film-toggle{position:absolute;z-index:3;right:12px;bottom:12px;pointer-events:auto;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;color:white;background:#ffffff24}
+.film-toggle:hover{background:#ffffff40}
+.film-toggle svg{width:18px;height:18px}
+@media(max-width:389px){.film-toggle{right:4px;bottom:4px;border:4px solid transparent;background-clip:padding-box}}
 .pen .sub{color:#6e6e73}
 /* The spray, pump and grip come from one photograph. Keep the whole
    product still and reveal only the droplets above the nozzle. */
