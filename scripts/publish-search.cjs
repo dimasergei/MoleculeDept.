@@ -248,7 +248,9 @@ function publish(out, products) {
     try { linkSupplies(doc, home.window.document, products); }
     finally { home.window.close(); }
   });
+  const index = require('./report-data.cjs');
   edit('coas', doc => {
+    index.linkArchive(doc, out);
     const count = doc.querySelector('main #report-count');
     if (count && !doc.getElementById('supplier-archive-title')) {
       count.insertAdjacentHTML('beforebegin', '<h2 id="supplier-archive-title">Supplier report archive</h2>');
@@ -280,7 +282,6 @@ function publish(out, products) {
   edit('research-documentation/storage-records-for-research-peptides', require('./record-questions.cjs').storage);
   edit('buying-in-canada', require('./canada-search.cjs').enhance);
   edit('research-library/cosmetic-labels', require('./copper-labels.cjs').enhance);
-  const index = require('./report-data.cjs');
   edit(index.page.slice(1), doc => index.publish(doc, out));
   related.build(out);
 }

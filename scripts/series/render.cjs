@@ -56,10 +56,10 @@ tiles.forEach(([key,heading,sub,a,b],i)=>{
 });
 // Keep existing #aeromist bookmarks aligned to the full-size panel.
 $('.nasal .cover').id='aeromist';
-const footerGroups=[['Shop and Learn',['Peptides','Vials'],...familyLinks,['Pen','Pens']],
+const footerGroups=[['Shop and Learn',['Collections','/collection-directory'],['Peptides','Vials'],...familyLinks,['Pen','Pens']],
 ['Your Account',['Sign in','/my-account'],['Shopping bag','/cart'],['Volume pricing','/volume-pricing']],
 ['Verify',['Certificates of analysis','/coas'],['Reading a COA','/guides/reading-coa'],['Research guides','/research-documentation'],['Free laboratory calculators','/research-tools'],['Research use','/research-use-policy']],
-['Help',['Customer care','/customer-care'],['Shipping policy','/shipping-policy'],['Buying in Canada','/buying-in-canada'],['Contact Pure','/contact']],
+['Help',['Customer care','/customer-care'],['Shipping policy','/shipping-policy'],['Buying in the U.S.','/buying-in-the-united-states'],['Buying in Canada','/buying-in-canada'],['Contact Pure','/contact']],
 ['About Pure',['About us','/about'],['Service directory','/service-directory'],['Privacy choices','/privacy-choices']]];
 $('#directory').innerHTML=footerGroups.map(([k,...m])=>'<details'+(k==='Verify'?' id="verify"':'')+'><summary>'+k+'</summary>'+m.map(e=>cta(...e)).join('')+'</details>').join('');
 // Preserve a single readable title when display type is set on multiple lines.

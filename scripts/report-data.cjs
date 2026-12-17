@@ -8,8 +8,57 @@ const {reports} = require('../data/supplier-coas.json');
 const review = '2026-12-16';
 const page = '/research-documentation/report-traceability';
 const file = '/downloads/research/supplier-lot-index-' + review + '.csv';
+const linksFile = '/downloads/research/supplier-report-links.json';
 const title = 'Lot codes in 87 supplier certificates of analysis';
 const identifier = site.origin + page + '#repeated-lot-codes';
+
+// The dated CSV remains immutable. Build the current reference list from the
+// public archive, never by serializing the supplier's entire stored record.
+function linkArchive(doc, out) {
+  const base = site.origin + '/coas';
+  const archive = doc.getElementById('report-results');
+  if (!archive || doc.querySelector('link[rel="canonical"]')?.href !== base)
+    throw Error('Missing public report archive');
+  const records = [];
+  const seen = new Set();
+  for (const report of reports.filter(r => r.scope === 'supplier_reference')) {
+    const id = 'report-' + report.id;
+    const row = doc.getElementById(id);
+    const cell = row?.querySelector('td[data-label="Report ID"]');
+    if (!row || !archive.contains(row) || row.dataset.pureReport !== report.id ||
+        !/^report-[a-z0-9-]+$/.test(id) || seen.has(id) ||
+        cell?.textContent.trim() !== report.report_id || report.inventory_lot_linked !== false)
+      throw Error('Check public supplier reference ' + id);
+    seen.add(id);
+    // Reuse the existing fragment handler, including keyboard focus. A full
+    // path drops active search filters when someone copies the report link.
+    const link = doc.createElement('a');
+    link.href = '/coas#' + id;
+    link.textContent = report.report_id;
+    cell.replaceChildren(link);
+    const source = row.querySelector('tr:first-child a[href^="https://"]')?.getAttribute('href');
+    if (![report.document_url, report.source_library_url].includes(source) || !source?.startsWith('https://'))
+      throw Error('Check published report link ' + id);
+    records.push({
+      report_id: report.report_id, archive_url: base + '#' + id,
+      source_url: source, scope: 'supplier_reference', inventory_lot_linked: false
+    });
+  }
+  if (!records.length || records.length !== archive.querySelectorAll('[data-pure-report]').length)
+    throw Error('Unexpected supplier archive size');
+  const scope = 'These supplier reports describe submitted samples. None is linked to PURE inventory or a fulfilled order. A repeated lot code does not establish a shared production batch.';
+  const destination = path.join(out, linksFile);
+  fs.mkdirSync(path.dirname(destination), {recursive:true});
+  fs.writeFileSync(destination, JSON.stringify({scope, records}, null, 2) + '\n');
+  doc.getElementById('report-links-download')?.remove();
+  const note = doc.createElement('p');
+  note.id = 'report-links-download';
+  const link = doc.createElement('a');
+  link.href = linksFile;
+  link.textContent = 'Download report links (JSON)';
+  note.append('Copy the link on a report ID to share that row. ', link);
+  archive.before(note);
+}
 
 function createIndex() {
   const rows = reports.filter(r => r.scope === 'supplier_reference' && r.reviewed_at <= review);
@@ -54,6 +103,10 @@ function publish(doc, out) {
   download.href = file;
   download.textContent = 'Download the 87 report records (CSV)';
   note.append(download, '. Each row links back to the supplier archive. Filter the classification column to count repeated, unique or unavailable lot codes. A blank lot means the report did not give a usable code.');
+  const links = doc.createElement('a');
+  links.href = linksFile;
+  links.textContent = 'Current supplier report links (JSON)';
+  note.append(' ', links, ' include direct links to the archive rows and their published sources. These supplier samples are not matched to PURE inventory or fulfilled orders.');
   table.after(note);
   const data = {
     '@context':'https://schema.org', '@type':'Dataset', '@id':site.origin + page + '#lot-index',
@@ -71,4 +124,4 @@ function publish(doc, out) {
   script.textContent=JSON.stringify(data).replaceAll('<','\\u003c');
   doc.head.append(script);
 }
-module.exports = {publish, createIndex, page, file};
+module.exports = {publish, createIndex, page, file, linkArchive, linksFile};
