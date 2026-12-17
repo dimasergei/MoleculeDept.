@@ -92,7 +92,11 @@ function publish(doc,out){
  assert.equal(root.querySelectorAll('#nav [data-nav]').length,12);
  assert.equal(root.querySelectorAll('.panel').length,9);
  assert(root.querySelector('.blend h2 .mark use[href="#PureMark"]'));
- assert.equal(root.querySelectorAll('.panel .mark').length,3);
+ assert.equal(root.querySelectorAll('.panel .mark').length,2);
+ assert(root.querySelector('.report h2 .mark use[href="#PureMark"]'));
+ assert.equal(root.querySelectorAll('.hero .mark,.hero .series,.hero .status').length,0);
+ assert.equal(root.querySelectorAll('.hero a,.hero button').length,1);
+ assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="#catalog"]').textContent,'Shop gifts');
  console.log('Series 01 storefront, '+catalog.length+' native product links.');
 }
 module.exports={publish};

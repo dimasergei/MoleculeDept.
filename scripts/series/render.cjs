@@ -14,7 +14,7 @@ function render(root) {
  const track=$('#track');
 $('#navlinks').innerHTML=names.map(k=>'<button aria-expanded="false" aria-controls="drop" data-nav="'+k+'">'+k+'</button>').join('');
 const tiles=[
- ['hero','Peptides','Individual compounds and blends.',['Learn more','PeptideOverview'],['Shop','#catalog'],1],
+ ['hero','Built for More.','Pure formulas for recovery, vitality, and daily optimization.',['Shop gifts','#catalog']],
  ['duo','Retatrutide','Retatrutide and Tirzepatide.',['Learn more','Compare'],['Buy','Metabolic peptides']],
  ['copper','GHK-Cu','Pure copper peptide in 50 mg and 100 mg.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu']],
  ['blend','Stack','Advance with MOTS-C and TB-500.',['Learn more','StackInfo'],['Buy','Stack']],
@@ -27,13 +27,11 @@ const tiles=[
 const pureMark='<svg aria-hidden="true" viewBox="0 0 30 27" class="mark"><use href="#PureMark"/></svg>';
 tiles.forEach(([key,title,sub,a,b,note],i)=>{
  const tag=i===0?'h1':'h2';
- const cover=cta('<span class="sr">'+title+'</span>',a[1],'cover').replace('class="cover"','class="cover" aria-hidden="true" tabindex="-1" ');
+ const cover=key==='hero'?'':cta('<span class="sr">'+title+'</span>',a[1],'cover').replace('class="cover"','class="cover" aria-hidden="true" tabindex="-1" ');
  const ref=note?'<sup><a aria-label="Footnote '+note+'" href="#fn'+note+'">'+(note===1?'¹':'²')+'</a></sup>':'';
- const semantic=key==='hero'?'<span class="sr">Research </span>':'';
- const titleArt=semantic+(key==='report'||key==='hero'||key==='blend'?pureMark:'')+title;
+ const titleArt=(key==='report'||key==='blend'?pureMark:'')+title;
  const buttons=cta(...a,'pill')+(b?cta(...b,'pill alt'):'');
- const tagLine=key==='hero'?'<div class="series">SERIES 01</div>':'';
- $(i<3?'#features':'#tiles').insertAdjacentHTML('beforeend','<section class="panel '+key+'" aria-labelledby="'+key+'Title">'+cover+'<div class="copy"><'+tag+' id="'+key+'Title">'+titleArt+ref+'</'+tag+'>'+tagLine+'<p class="sub">'+sub+'</p><div class="actions">'+buttons+'</div></div><div class="visual">'+artwork[key]+'</div></section>')
+ $(i<3?'#features':'#tiles').insertAdjacentHTML('beforeend','<section class="panel '+key+'" aria-labelledby="'+key+'Title">'+cover+'<div class="copy"><'+tag+' id="'+key+'Title">'+titleArt+ref+'</'+tag+'><p class="sub">'+sub+'</p><div class="actions">'+buttons+'</div></div><div class="visual">'+artwork[key]+'</div></section>')
 });
 const footerGroups=[['Shop and Learn',['Peptides','Vials'],['Retatrutide','Metabolic peptides'],['GHK-Cu','ghk-cu'],['Stack','Stack'],['Mist','Nasal sprays'],['Caps','Capsules'],['Dermal','Creams'],['Kit','Supplies'],['Pen','Pens']],
 ['Your Account',['Sign in','/my-account'],['Shopping bag','/cart'],['Volume pricing','/volume-pricing']],

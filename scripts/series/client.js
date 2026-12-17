@@ -177,7 +177,10 @@ syncRoute();
 const originalTitle=document.title;
 // Canadian French storefront. Catalogue entries keep the names used on the storefront.
 const messages={
- 'Shop':'Magasiner','Support':'Assistance','Learn more':'En savoir plus','Buy':'Acheter','SERIES 01':'SÉRIE 01',
+ 'Shop':'Magasiner','Support':'Assistance','Learn more':'En savoir plus','Buy':'Acheter',
+ 'Built for More.':'Pour aller plus loin.',
+ 'Pure formulas for recovery, vitality, and daily optimization.':'Des formules pures pour la récupération, la vitalité et le mieux-être au quotidien.',
+ 'Shop gifts':'Magasiner les cadeaux',
  'Individual compounds and blends.':'Composés individuels et mélanges.',
  'Retatrutide and Tirzepatide.':'Rétatrutide et tirzépatide.',
  'Pure copper peptide in 50 mg and 100 mg.':'Peptide de cuivre pur en formats de 50 mg et 100 mg.',
