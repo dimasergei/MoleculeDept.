@@ -222,6 +222,27 @@ function researchFeed(source, records) {
       if (!id || entries.has(id)) throw Error('Invalid or duplicate research GUID: ' + id);
       entries.set(id, item);
     }
+    // Publish only registered educational calculators. Use the first RSS
+    // release date for each item, retaining its identity on later rebuilds.
+    const {tools} = require('../../lib/research-tools.cjs');
+    const routes = new Set(records.map(row => row.url));
+    const launch = '2026-12-17';
+    const utc = date => new Date(date + 'T12:00:00Z').toUTCString();
+    for (const tool of tools) {
+      if (!routes.has(tool.route)) continue;
+      const id = origin + tool.route;
+      const current = entries.get(id);
+      const item = current || doc.createElement('item');
+      const date = current?.querySelector('pubDate')?.textContent || utc(launch);
+      item.replaceChildren(element(doc, 'title', tool.title), element(doc, 'link', id),
+        element(doc, 'guid', id, {isPermaLink:'true'}), element(doc, 'description', tool.description),
+        element(doc, 'pubDate', date));
+      if (!current) channel.insertBefore(item, channel.querySelector('item'));
+      entries.set(id, item);
+    }
+    const lastBuild = channel.querySelector('lastBuildDate');
+    const latest = [launch, ...tools.map(tool => tool.modified)].sort().at(-1);
+    if (lastBuild && Date.parse(lastBuild.textContent) < Date.parse(utc(latest))) lastBuild.textContent = utc(latest);
     for (const row of records) {
       if (!row.url.startsWith(prefix)) continue;
       const id = origin + row.url;

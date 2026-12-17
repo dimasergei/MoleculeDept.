@@ -276,6 +276,27 @@ function publish(out, products) {
       }
     });
   }
+  // Keep the calculation or evidence one click from the relevant comparison.
+  function guideLink(doc, section, href, label) {
+    const paragraph = doc.getElementById(section)?.querySelector('p');
+    if (!paragraph) throw Error('Missing guide paragraph in ' + section);
+    if (!fs.existsSync(file(href.slice(1).split('#')[0]))) throw Error('Missing resource ' + href);
+    if (paragraph.querySelector('a[href="' + href + '"]')) return;
+    const link = doc.createElement('a');
+    link.href = href;
+    link.textContent = label;
+    paragraph.append(' ', link, '.');
+  }
+  edit('research-library/measurement', doc => {
+    guideLink(doc, 'mass-units-on-labels--guide-step-0', '/research-tools/unit-conversion',
+      'Check the conversion between milligrams and micrograms');
+    guideLink(doc, 'compare-chromatograms--guide-step-2', index.page + '#repeated-lot-codes',
+      'See why a matching lot code alone cannot identify a sample');
+  });
+  edit('research-library/study-design', doc => {
+    guideLink(doc, 'reading-concentration-response-curves--guide-step-0', '/research-tools/molar-concentration',
+      'Convert µg/mL or ng/mL to µM using molar mass');
+  });
   edit('local', require('./waterloo-guides.cjs').enhance);
   edit('research-documentation/bpc-157-vs-tb-500', require('./compare-records.cjs').enhance);
   edit('research-documentation/coa-vs-sds', require('./record-questions.cjs').sds);
