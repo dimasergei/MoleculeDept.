@@ -1187,7 +1187,20 @@
     let saved;
     try { saved = JSON.parse(localStorage.getItem(localPreferenceKey()) || 'null'); } catch { return; }
     const model = window.PureStudioLocalModels?.find(row => row.id === saved?.model);
-    if (saved?.phone || window.PureStudioLocal?.isPhone?.()) return;
+    if (saved?.phone || window.PureStudioLocal?.isPhone?.()) {
+      if (!saved?.phone || !window.PureStudioLocal?.isPhone?.()) return;
+      const epoch=state.epoch, selection=state.selection;
+      void window.PureStudioLocal.reconnectPhone?.(state.identity,api,window.PureStudioLocalModels || []).then(result=>{
+        if (!result) return;
+        const found=result.rows.find(row=>row.id===saved.model);
+        if (!found || !alive(epoch,selection) || localSelection || locked() || $('dialog').open || $('input').value.trim()) {
+          result.close(); return;
+        }
+        selectLocalModel(window.PureStudioLocal.asInstalledModel(found),{phone:true,service:result.service,close:result.close,
+          threadId:uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined,auto:saved.auto===true});
+      }).catch(()=>{if(alive(epoch,selection))notice('Mac unavailable. Open Mac models to reconnect.',true);});
+      return;
+    }
     if (model) { selectLocalModel(model, {
       threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined, auto:saved.auto===true }); return; }
     // A custom installed model can restore without an entry in the pinned download catalog.
@@ -2967,7 +2980,10 @@
     $('app').hidden = false; $('login').hidden = true;
     if (state.identity === auth.username) { openPendingWorkspaceRoute(); scheduleViewportFit(); return; }
     reset(); state.identity = auth.username; resetHistoryView(); $('app').hidden = false; $('login').hidden = true; render();
-    if (/Mac/i.test(navigator.platform || navigator.userAgent)) window.PureStudioLocal?.start?.();
+    if (/Mac/i.test(navigator.platform || navigator.userAgent)) {
+      window.PureStudioLocal?.start?.();
+      void window.PureStudioLocal?.reconnectHost?.(state.identity,api).catch(()=>{});
+    }
     restoreLocalSelection();
     if (location.hash === '#local') openPendingWorkspaceRoute();
     const epoch = state.epoch;
