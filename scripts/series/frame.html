@@ -26,7 +26,6 @@
  Q0.867397 0.675174 0.829589 0.706497
  Q0.790137 0.708817 0.742466 0.679814Z"/>
 </clipPath>
-<clipPath id="folderContents"><rect width="750" height="424"/></clipPath>
 <clipPath id="darkCut" clipPathUnits="userSpaceOnUse">
  <path d="M141 25Q141 23 143 21L149 14Q150 13 155 13Q235 7 315 13Q320 13 321 14L327 21Q329 23 329 25V49Q329 51 326 51L319 53V92Q319 98 313 99L298 101V118C298 132 335 136 336 172V433Q336 451 311 453Q235 459 159 453Q134 451 134 433V172C135 136 172 132 172 118V101L157 99Q151 98 151 92V53L144 51Q141 51 141 49Z"/>
 </clipPath>
@@ -35,41 +34,7 @@
   <path d="M325 477 Q888 363 1374 269 C1404 263 1426 286 1434 317 C1443 352 1430 386 1406 392 L350 624 C327 630 304 600 298 558 C291 519 304 482 325 477Z"/>
   <path d="M538 591 Q1076 478 1571 376 C1604 370 1632 397 1640 439 C1647 477 1630 512 1606 516 L566 752 C543 757 516 722 509 674 C502 633 516 596 538 591Z"/>
 </clipPath>
-<clipPath id="travelCut" clipPathUnits="userSpaceOnUse">
- <path clip-rule="evenodd" d="
- M570 351
- C607 351 625 361 657 372
- Q741 402 782 424
- Q830 449 833 504
- Q864 512 878 535
- C900 571 917 615 923 663
- C930 725 939 774 966 824
- Q986 862 969 875L952 892
- Q939 904 922 890
- Q916 885 912 864
- C906 836 883 805 882 774
- C881 750 898 690 899 636
- Q900 597 887 574Q879 552 867 546
- L867 560Q875 566 873 582L872 628
- C870 645 836 647 830 623
- Q820 702 811 730Q805 757 789 773
- Q712 849 660 884
- Q618 914 565 901
- Q511 885 399 832
- Q355 812 344 785
- Q332 759 314 662
- L306 645Q292 628 291 603
- Q293 588 298 575Q299 559 308 548
- Q314 495 353 470Q394 438 462 391
- C501 365 534 351 570 351Z
- M893 576
- C909 600 916 623 920 660L924 683
- C934 754 942 816 940 862
- Q914 847 903 828
- Q895 762 902 702
- C908 640 902 604 893 576Z
- M847 544L855 540Q862 539 862 545L857 550L847 547Z"/>
-</clipPath>
+
 <!-- Pure mark from the three bars on the current GHK-Cu label -->
 <path id="PureMark" d="M5 6H11L6 21H0ZM16 0H22L13 27H7ZM24 3H30L23 24H17Z"/>
 <path id="searchicon" d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/>
@@ -80,9 +45,6 @@
  <stop offset=".17" stop-color="#2a2a2c"/><stop offset=".37" stop-color="#1c1c1e"/><stop offset=".72" stop-color="#111113"/>
  <stop offset=".87" stop-color="#080809"/><stop offset=".944" stop-color="#252528"/><stop offset=".981" stop-color="#444447"/><stop offset="1" stop-color="#131314"/>
 </linearGradient>
-<linearGradient id="paperCase" x1="0" y1="0" x2="1" y2=".35"><stop stop-color="#414144"/><stop offset=".45" stop-color="#242425"/><stop offset="1" stop-color="#131315"/></linearGradient>
-<image id="supplier" href="@asset(supplier.webp)" width="1082" height="1400"/>
-<image id="second" href="@asset(plot.webp)" width="1082" height="1400"/>
 <image id="recon" href="@asset(bac-water.webp)" width="470" height="470"/>
 <clipPath id="recut"><path d="M162 12Q235 7 308 12L309 47L304 51V93L284 103V124Q325 146 325 178V426Q324 448 297 448H172Q145 448 145 426V178Q145 146 186 124V103L164 93V51L161 47Z"/></clipPath>
 <clipPath id="powder"><path d="M133 397H337V434Q234 452 133 434Z"/></clipPath>
@@ -113,7 +75,6 @@
   <ellipse cx="706" cy="833" rx="104" ry="15"/><ellipse cx="863" cy="833" rx="104" ry="15"/>
  </g>
 </g>
-<image id="travel" href="@asset(travel-pouch.webp)" width="1254" height="1254"/>
 <clipPath id="cut"><path d="M140 24Q145 9 152 10Q235 5 317 10Q327 14 330 24V50L321 55V94L301 102V119Q339 143 338 173V436Q338 458 308 456H161Q131 456 131 436V173Q131 145 169 119V102L149 94V55L140 51Z"/></clipPath>
 <filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix values="0.32 0 0 0 0 0 0.62 0 0 0 0 0 1.08 0 0 0 0 0 1 0"/></filter>
 <radialGradient id="reflection"><stop stop-color="#111328" stop-opacity=".36"/><stop offset="1" stop-color="#404444" stop-opacity="0"/></radialGradient>
@@ -131,7 +92,7 @@
 <div id="shade" hidden></div>
 <main id="main">
 <div id="landing"><div id="features"></div><div id="tiles"></div>
-<section id="showcase" aria-label="Product gallery" aria-roledescription="carousel"><div id="window"><div id="track"></div></div><div class="controls"><div id="dots"></div><button id="play" aria-label="Pause gallery"></button></div></section>
+<section id="showcase" aria-label="Protocols &amp; Guides" aria-roledescription="carousel"><div id="window"><div id="track"></div></div><div class="controls"><div id="dots" role="group" aria-label="Choose a guide"></div><button id="play" aria-label="Pause gallery"></button></div></section>
 </div></main>
 <footer><div id="foot">
 <ol class="notes">

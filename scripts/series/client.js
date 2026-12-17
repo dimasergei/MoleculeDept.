@@ -1,6 +1,6 @@
 const root=document.getElementById('series');
 const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
-const {catalog,blends,gallery}=JSON.parse($('#series-data').textContent);
+const {catalog,blends}=JSON.parse($('#series-data').textContent);
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const ic=k=>'<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#'+k+'"/></svg>';
 const items=new Map(catalog.map(row=>[row[2],row])),cats=['Vials','Blends','Pens','Nasal sprays','Creams','Capsules','Supplies'];
@@ -8,7 +8,6 @@ const familyLinks=$$('[data-nav][data-family]').map(({dataset})=>[dataset.nav,da
 const brands={Vials:'Peptides',Blends:'Blends',Pens:'Pen',...Object.fromEntries(familyLinks.map(([name,target])=>[target,name]))};
 const brandName=k=>brands[k]||k;
 const group=k=>{
- if(k==='Essentials')return [...group('Creams'),...group('Capsules')];
  return catalog.filter(([category,,id])=>k==='All products'||(k==='Blends'?blends.includes(id):k==='Stack'?['mots-c','tb-500'].includes(id):k==='Metabolic peptides'?['retatrutide','tirzepatide'].includes(id):k===category));
 };
 
@@ -77,7 +76,7 @@ function showNav(k,trigger,focus=false){
  }else if(k==='search'){
  drop.innerHTML='<div class="wide quick"><label class="field">'+ic('searchicon')+'<input id="find" aria-label="Search Pure" type="search" autocomplete="off" placeholder="Search Pure"></label><div id="matches" aria-live="polite"></div></div>';
  const input=$('#find');input.oninput=()=>{const v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];
- if(v)choices.unshift(...[...familyLinks,['Essentials','Essentials']].filter(([name])=>name.toLowerCase().startsWith(v)));
+ if(v)choices.unshift(...[...familyLinks,['Pen','Pens']].filter(([name])=>name.toLowerCase().startsWith(v)));
  $('#matches').innerHTML='<h3>'+(v?'Search results':'Quick links')+'</h3>'+(choices.map(e=>cta('→　'+escape(e[0]),e[1])).join('')||'No matching products.')};
  input.onkeydown=e=>{if(e.key==='Enter')$('#matches :is(button,a)')?.click()};input.oninput();input.focus()
  }else{drop.innerHTML='<div class="wide mega">'+groups(links[k])+'</div>'}
@@ -99,6 +98,8 @@ document.addEventListener('keydown',e=>{
 function resetFooter(){closeNav();$$('details').forEach(d=>{d.open=!small.matches;d.querySelector('summary').tabIndex=small.matches?0:-1;d.querySelector('summary').onclick=e=>{if(!small.matches)e.preventDefault()}})}
 small.addEventListener('change',resetFooter);resetFooter();
 const summaries={
+ VerifyInfo:['Verify','Find a report by compound or lot, or learn how to read a certificate.',[['Reading a COA','/research-documentation/reading-a-coa'],['Certificates of analysis','/coas']]],
+ PenInfo:['Pen','Compare the available pen formats and product details.',list('Pens')],
  PeptideOverview:['Peptides','Series 01 brings individual compounds and blends together. Choose a product to compare the available vial sizes.',[['Individual compounds and blends','Vials'],['Blends','Blends'],['Browse all products','All products']]],
  StackInfo:[brandName('Stack'),'MOTS-c and TB-500 are separate products. Select a vial to see its available strengths.',[['MOTS-c','mots-c'],['TB-500','tb-500'],['All blends','Blends']]],
  MistInfo:[brandName('Nasal sprays'),'Compare twelve nasal sprays. Each listing includes the amount in the bottle.',[['Semax','format-nasal-sprays-semax-nasal-spray'],['Selank','format-nasal-sprays-selank-nasal-spray'],['Explore all sprays','Nasal sprays']]],
@@ -118,7 +119,7 @@ function dialog(k){
  const c=k==='Compare';pane.innerHTML='<h2 id="dialogTitle">'+(c?'Compare vial sizes':'Compare face creams')+'</h2><p>'+(c?'Labelled amount per vial.':'Both formulas contain GHK-Cu and hyaluronic acid.')+'</p>'+ (c?[['Retatrutide','10, 15, 20, 30, 40 and 60 mg','retatrutide'],['Tirzepatide','10, 15, 20, 30, 40 and 60 mg','tirzepatide']]:[['GHK-Cu','30 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid'],['GHK-Cu with Snap-8','60 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8']]).map(([n,z,id])=>'<div class="summary"><strong>'+n+'</strong><p>'+z+'</p>'+cta('View details ›',id,'product-link')+'</div>').join('')
  }else{
  const products=group(k);
- const tabs=k==='Essentials'?['Essentials','Creams','Capsules','All products']:['All products',...cats];
+ const tabs=['All products',...cats];
  pane.innerHTML='<h2 id="dialogTitle">'+brandName(k)+'</h2><div class="tabs">'+tabs.map(t=>cta(brandName(t),t).replace('<button ','<button aria-pressed="'+(t===k)+'" ')).join('')+'</div><div class="rows">'+products.map(([cat,name,id])=>cta(escape(name)+ic('chev'),'/product/'+id)).join('')+'</div>';
  }
  if(!popup.open)popup.showModal();popup.scrollTop=0;$('.close').focus({preventScroll:true})
@@ -131,6 +132,7 @@ root.addEventListener('click',e=>{
   closeNav();
   if(popup.open)popup.close();
   if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button)return;
+  if(b.hash==='#verify'){e.preventDefault();dialog('VerifyInfo');return}
   if(b.pathname==='/cart'){
    e.preventDefault();window.dispatchEvent(new Event('pure:open-cart'));
   }else if(b.pathname.startsWith('/product/')&&!b.search){
@@ -139,35 +141,112 @@ root.addEventListener('click',e=>{
   }
  }
 });
-let slide=0,isPlaying=!matchMedia('(prefers-reduced-motion: reduce)').matches,delay,locked=false,hold=false,inView=false;
-const track=$('#track'),win=$('#window'),play=$('#play');
-const allSlides=$$('.slide'),dots=$$('[data-dot]');
-function schedule(){clearTimeout(delay);if(inView&&isPlaying&&!hold&&!document.hidden&&!popup.open&&!opened)delay=setTimeout(()=>advance(slide+1),7500)}
-function position(n,instant=false){track.style.transition=instant?'none':'';track.style.transform='translate3d(calc(-1 * '+(n+1)+' * var(--step)),0,0)'}
-function advance(n,instant=false){
- if(locked&&!instant)return;
- slide=(n+gallery.length)%gallery.length;
- allSlides.forEach((s,i)=>{const yes=i===n+1;s.classList.toggle('on',yes);s.setAttribute('aria-hidden',!yes);s.querySelector('.pill').tabIndex=yes?0:-1});
- dots.forEach((d,i)=>d.setAttribute('aria-current',slide===i));
- position(n,instant);
- if(slide!==n){locked=true;setTimeout(()=>{locked=false;advance(slide,true)},matchMedia('(prefers-reduced-motion:reduce)').matches?0:810)}schedule()
+// Keep one copy of each issue, including when wrapping from the last to first.
+const win=$('#window'),play=$('#play'),slides=$$('#track .slide'),dots=$$('[data-dot]');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const count=slides.length, middle=Math.floor(count/2);
+let slide=0,isPlaying=!reduced.matches,hovered=false,inView=false,touching=false,delay,settling;
+function schedule(){
+ clearTimeout(delay);
+ if(inView&&isPlaying&&!document.hidden&&!hovered&&!touching&&!win.matches(':focus-within')&&!popup.open&&!opened){
+  delay=setTimeout(()=>advance(slide+1),7500);
+ }
 }
-function paintPlay(){play.innerHTML='<svg viewBox="0 0 16 16"><path fill="currentColor" d="'+(isPlaying?'M4 3h3v10H4zM9 3h3v10H9z':'M5 2l9 6-9 6z')+'"/></svg>';play.setAttribute('aria-label',isPlaying?'Pause gallery':'Play gallery');schedule()}
-play.onclick=()=>{isPlaying=!isPlaying;paintPlay()};dots.forEach((d,i)=>d.onclick=()=>advance(i));
-let down=0,dragged=false;
-win.addEventListener('pointerdown',e=>{down=e.clientX;dragged=false});
-win.addEventListener('pointerup',e=>{if(Math.abs(e.clientX-down)>45){dragged=true;advance(slide+(e.clientX<down?1:-1))}});
+function markActive(n){
+ slide=n;
+ slides.forEach((s,i)=>{
+  const active=i===slide;
+  s.classList.toggle('on',active);
+  s.setAttribute('aria-hidden',!active);
+  s.querySelector('.pill').tabIndex=active?0:-1;
+  dots[i].setAttribute('aria-current',active);
+ });
+}
+function distance(card){
+ const r=card.getBoundingClientRect(), frame=win.getBoundingClientRect();
+ return r.left-frame.left+(r.width-frame.width)/2;
+}
+function center(){
+ // Move only off-screen cards when the native scroll animation has settled.
+ slides.forEach((s,i)=>{s.style.order=(i-slide+count+middle)%count});
+ const delta=distance(slides[slide]);
+ if(Math.abs(delta)>.6)win.scrollLeft+=delta;
+}
+function advance(n){
+ clearTimeout(settling);
+ markActive((n+count)%count);
+ if(reduced.matches)center();
+ else win.scrollTo({left:win.scrollLeft+distance(slides[slide]),behavior:'smooth'});
+ schedule();
+}
+function settle(){
+ if(touching)return;
+ const nearest=slides.reduce((a,b)=>Math.abs(distance(a))<Math.abs(distance(b))?a:b);
+ if(nearest!==slides[slide])markActive(slides.indexOf(nearest));
+ center();
+ schedule();
+}
+function afterScroll(){
+ clearTimeout(settling);
+ if(!touching)settling=setTimeout(settle,150);
+}
+// Never rotate the track under a finger that is still resting on the screen.
+win.addEventListener('touchstart',()=>{
+ touching=true;
+ clearTimeout(settling);
+ clearTimeout(delay);
+},{passive:true});
+function release(e){
+ touching=e.touches.length>0;
+ afterScroll();
+}
+win.addEventListener('touchend',release,{passive:true});
+win.addEventListener('touchcancel',release,{passive:true});
+win.addEventListener('scroll',()=>{
+ clearTimeout(delay);
+ afterScroll();
+},{passive:true});
+function paintPlay(){
+ play.innerHTML='<svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="'+(isPlaying?'M4 3h3v10H4zM9 3h3v10H9z':'M5 2l9 6-9 6z')+'"/></svg>';
+ play.setAttribute('aria-label',isPlaying?'Pause gallery':'Play gallery');
+ schedule();
+}
+play.onclick=()=>{isPlaying=!isPlaying;paintPlay()};
+reduced.addEventListener('change',()=>{if(reduced.matches){isPlaying=false;paintPlay()}});
+dots.forEach((d,i)=>d.onclick=()=>advance(i));
+let down=null,dragged=false;
+win.addEventListener('pointerdown',e=>{down=e.pointerType==='mouse'?e.clientX:null;dragged=false});
+win.addEventListener('pointerup',e=>{
+ if(down!==null&&Math.abs(e.clientX-down)>45){
+  dragged=true;
+  advance(slide+(e.clientX<down?1:-1));
+ }
+ down=null;
+});
 win.addEventListener('click',e=>{
- if(dragged){e.preventDefault();e.stopPropagation();dragged=false;return}
- const a=e.target.closest('.slide');if(!a)return;
- if(!a.classList.contains('on')){e.preventDefault();e.stopPropagation();advance(allSlides.indexOf(a)-1)}
- else if(!e.target.closest('.pill'))a.querySelector('.pill').click();
+ if(dragged&&e.detail){e.preventDefault();e.stopPropagation();dragged=false;return}
+ const card=e.target.closest('.slide');
+ if(card&&!card.classList.contains('on'))advance(slides.indexOf(card));
 },true);
-win.onpointerenter=e=>{if(e.pointerType==='mouse'){hold=true;schedule()}};win.onpointerleave=()=>{hold=false;schedule()};win.onfocusin=()=>{hold=true;schedule()};win.onfocusout=()=>{hold=false;schedule()};
-$('#showcase').onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();advance(slide+(e.key==='ArrowRight'?1:-1));dots[slide].focus()}};
-document.addEventListener('visibilitychange',schedule);popup.addEventListener('close',schedule);
-syncGallery=schedule;new IntersectionObserver(entries=>{inView=entries[0].intersectionRatio>=.15;schedule()},{threshold:.15}).observe(win);
-paintPlay();advance(0,true);
+win.onpointerenter=e=>{if(e.pointerType==='mouse'){hovered=true;schedule()}};
+win.onpointerleave=()=>{hovered=false;schedule()};
+win.addEventListener('focusin',schedule);
+win.addEventListener('focusout',()=>queueMicrotask(schedule));
+$('#showcase').onkeydown=e=>{
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+  e.preventDefault();
+  advance(slide+(e.key==='ArrowRight'?1:-1));
+  dots[slide].focus({preventScroll:true});
+ }
+};
+document.addEventListener('visibilitychange',schedule);
+popup.addEventListener('close',schedule);
+syncGallery=schedule;
+new IntersectionObserver(entries=>{inView=entries[0].intersectionRatio>=.15;schedule()},{threshold:.15}).observe(win);
+new ResizeObserver(center).observe(win);
+markActive(0);
+center();
+paintPlay();
 
 // Keep the native count in sync after the checkout module replaces its trigger.
 const bag=$('.bag'),mount=document.querySelector('.pure-header');
@@ -180,6 +259,7 @@ function reflectCount(){
 new MutationObserver(reflectCount).observe(mount,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-label']});reflectCount();
 // A deep link may open the existing format drawer before the user enters the catalogue.
 function syncRoute(){
+ if(location.hash==='#verify')$('#verify').open=true;
  root.classList.toggle('catalog-mode',location.hash==='#catalog');
  if(location.hash==='#catalog')document.getElementById('catalog').scrollIntoView({block:'start'});
 }
@@ -201,12 +281,28 @@ const messages={
  'Daily oral essentials for gut health and inflammation balance.':'Des essentiels quotidiens pour la santé intestinale et l’équilibre inflammatoire.',
  'Topical copper peptide serum for hydration and skin elasticity.':'Sérum aux peptides de cuivre pour l’hydratation et l’élasticité de la peau.',
  'Precision reconstitution supplies and daily hardware.':'Matériel de précision pour la reconstitution et accessoires du quotidien.',
- 'Find certificates by compound or lot.':'Trouvez les certificats par composé ou par lot.',
- 'View all COAs':'Voir tous les certificats','Order now':'Commander','Explore':'Découvrir',
- 'Anodized travel case engineered for organized, temperature-stable storage.':'Étui de voyage anodisé pour un rangement organisé à température stable.',
- 'Calibrated delivery hardware in matte obsidian and brushed silver.':'Matériel de précision calibré en noir obsidienne mat et argent brossé.',
- 'Synergistic blends built for endurance, recovery, and cellular energy.':'Mélanges synergiques pour l’endurance, la récupération et l’énergie cellulaire.',
- 'Topical copper serum and daily capsules for everyday longevity.':'Sérum au cuivre et capsules pour favoriser la longévité au quotidien.',
+ 'Calibrated delivery systems for daily precision.':'Systèmes calibrés pour une précision au quotidien.',
+ 'Compare the available pen formats and product details.':'Comparez les formats de stylos et leurs caractéristiques.',
+ 'Explore':'Découvrir','Read guide':'Lire le guide','View guide':'Voir le guide','Shop edit':'Voir la sélection',
+ 'THE RECOVERY PROTOCOL':'LE PROTOCOLE DE RÉCUPÉRATION',
+ 'How targeted peptide stacks accelerate tissue repair and reduce downtime.':'Comment les combinaisons de peptides ciblées accélèrent la réparation des tissus et la récupération.',
+ 'CELLULAR LONGEVITY':'LONGÉVITÉ CELLULAIRE','Skin & Hair':'Peau et cheveux',
+ 'Inside the biology of copper peptides, collagen synthesis, and dermal renewal.':'Peptides de cuivre, synthèse du collagène et renouvellement cutané.',
+ 'METABOLIC ARCHITECTURE':'ARCHITECTURE MÉTABOLIQUE','Body Comp':'Composition corporelle',
+ 'Comparing next-generation dual and triple agonist pathways.':'Comparaison des voies des doubles et triples agonistes de nouvelle génération.',
+ 'THE FOCUS STACK':'LA CONCENTRATION','Cognitive':'Cognition',
+ 'Fast-acting intranasal delivery for mental clarity, calm, and neuroprotection.':'Administration intranasale à action rapide pour la clarté mentale, le calme et la neuroprotection.',
+ 'COLD CHAIN & HANDLING':'CHAÎNE DU FROID ET MANIPULATION','Hardware':'Matériel',
+ 'Best practices for reconstitution, temperature stability, and sterile storage.':'Bonnes pratiques de reconstitution, de stabilité thermique et de conservation stérile.',
+ 'READING A COA':'LIRE UN CERTIFICAT D’ANALYSE','Transparency':'Transparence',
+ 'How to verify HPLC purity, mass spectrometry, and batch-level lab reports.':'Comment vérifier la pureté par CLHP, la spectrométrie de masse et les rapports par lot.',
+ 'GUT & INFLAMMATION':'INTESTIN ET INFLAMMATION','Daily Wellness':'Bien-être quotidien',
+ 'Oral peptide pathways for digestive resilience and systemic balance.':'Les peptides oraux, la résilience digestive et l’équilibre systémique.',
+ 'MICRO-DOSING PRECISION':'PRÉCISION DU MICRODOSAGE','Delivery':'Administration',
+ 'Calibrated pen mechanics vs. traditional syringe measurement.':'Mécanique des stylos calibrés et mesure à la seringue classique.',
+ 'THE WINTER EDIT':'LA SÉLECTION D’HIVER','Curated':'Sélection',
+ 'Seasonal bundles engineered for peak recovery and daily optimization.':'Des ensembles saisonniers pour la récupération et le mieux-être au quotidien.',
+ 'Find a report by compound or lot, or learn how to read a certificate.':'Trouvez un rapport par composé ou par lot, ou apprenez à lire un certificat.',
  'For laboratory research only. Not for human or animal use. See the':'Pour la recherche en laboratoire uniquement. Ne pas utiliser chez les humains ni les animaux. Consultez notre',
  'research use policy':'politique de recherche',
  '. Product images and pen finishes are illustrative. Check the product page for current sizes and availability.':'. Les images et les finis des stylos sont présentés à titre indicatif. Consultez la page du produit pour connaître les formats et la disponibilité.',

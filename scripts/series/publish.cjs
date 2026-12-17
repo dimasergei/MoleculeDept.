@@ -45,6 +45,14 @@ function publish(doc,out){
  root.id='series';
  root.innerHTML=read('frame.html');
  render(root);
+ // The public site is served from the generated build directory.
+ const covers=path.join(out,'images','carousel');
+ fs.mkdirSync(covers,{recursive:true});
+ for(const [slug] of gallery){
+  assert.match(slug,/^[a-z0-9-]+$/);
+  const name=slug+'.webp';
+  fs.copyFileSync(path.resolve(__dirname,'../../public/images/carousel',name),path.join(covers,name));
+ }
  // Content-hash all new files, without changing the asset pipeline on other pages.
  const dir=path.join(out,'assets','series');
  fs.mkdirSync(dir,{recursive:true});
@@ -92,8 +100,12 @@ function publish(doc,out){
  assert.equal(root.querySelectorAll('#nav [data-nav]').length,12);
  assert.equal(root.querySelectorAll('.panel').length,9);
  assert(root.querySelector('.blend h2 .mark use[href="#PureMark"]'));
- assert.equal(root.querySelectorAll('.panel .mark').length,2);
- assert(root.querySelector('.report h2 .mark use[href="#PureMark"]'));
+ assert.equal(root.querySelectorAll('.panel .mark').length,1);
+ assert.equal(root.querySelectorAll('#tiles .panel').length,8);
+ assert(root.querySelector('#tiles #pen:last-child .pen-shot'));
+ assert.equal(new Set(gallery.map(([slug])=>slug)).size,9);
+ assert.equal(root.querySelectorAll('#track article img').length,9);
+ for(const [,,,,,href] of gallery)assert(root.querySelector(href),'Missing Journal destination '+href);
  assert.equal(root.querySelectorAll('.hero .mark,.hero .series,.hero .status').length,0);
  assert.equal(root.querySelectorAll('.hero a,.hero button').length,1);
  assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="#catalog"]').textContent,'Shop gifts');
