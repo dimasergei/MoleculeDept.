@@ -6,12 +6,12 @@
   const apps = new Set(['github', 'vercel', 'supabase', 'gmail', 'stripe', 'tavily', 'chrome', 'chromium', 'venice', 'openai']);
   const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
   modules.runs = ctx => {
-    let current = null, generation = 0, controller = null, timer = null, pending = false, hydrating = false, observing = null, pollFailures = 0, notificationKey = '', finishedId = null;
+    let current = null, generation = 0, controller = null, timer = null, pending = false, hydrating = false, observing = null, pollFailures = 0, notificationKey = '', finishedId = null, pendingInputResume = null;
     const snapshot = () => current;
     const active = () => Boolean(pending || (current && !terminal(current.status)));
     const live = ticket => ticket === generation && ctx.allowed();
     function detach(clear = true) {
-      generation++; if (controller) controller.abort(); controller = null; if (timer) clearTimeout(timer); timer = null; pending = false; hydrating = false; observing = null; pollFailures = 0; notificationKey = ''; finishedId = null;
+      generation++; if (controller) controller.abort(); controller = null; if (timer) clearTimeout(timer); timer = null; pending = false; hydrating = false; observing = null; pollFailures = 0; notificationKey = ''; finishedId = null; pendingInputResume = null;
       if (clear) current = null;
     }
     function notify() {
@@ -223,7 +223,9 @@
       } finally {
         if (live(ticket)) {
           pending = false; controller = null; notify();
-          if (current?.id && !terminal(current.status)) void updates(ticket);
+          const resumeId = pendingInputResume; pendingInputResume = null;
+          if (resumeId && current?.id === resumeId && current.status === 'waiting' && current.wait_reason === 'chrome_input' && !current.cancel_requested) void resume();
+          else if (current?.id && !terminal(current.status)) void updates(ticket);
         }
       }
     }
@@ -296,6 +298,13 @@
     // Foreground/online events reconcile only the missing events. Replaying the
     // entire history on every app resume used to rebuild all activity rows.
     const refresh = () => current?.id && ctx.allowed() ? updates(generation) : Promise.resolve();
-    return { snapshot, active, detach, reset: detach, load, refresh, cancel, approve, steered, start: body => execute('run_start', body), resume: () => current?.id && execute('run_continue', { run_id: current.id, request_id: crypto.randomUUID(), after_seq: current.seq || 0 }) };
+    // A submitted input may arrive before the paused request's event stream
+    // closes. Keep the requested continuation attached to the original run.
+    function resume() {
+      if (!current?.id || current.cancel_requested || terminal(current.status)) return;
+      if (pending && current.status === 'waiting' && current.wait_reason === 'chrome_input') { pendingInputResume=current.id; return; }
+      return execute('run_continue', { run_id: current.id, request_id: crypto.randomUUID(), after_seq: current.seq || 0 });
+    }
+    return { snapshot, active, detach, reset: detach, load, refresh, cancel, approve, steered, start: body => execute('run_start', body), resume };
   };
 })();

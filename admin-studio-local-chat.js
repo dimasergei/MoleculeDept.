@@ -131,7 +131,7 @@
     if (typeof api === 'function') settings.append(clear, confirmation, result);
     return { settings, preferences, remember, memory, temporaryInput, context, manage };
   }
-  function open({ container, model, api, service, phone = false, search, clock, identity, threadId, onSaved, onManageMemory, renderMarkdown, onBusy, onState, surface, workOptions }) {
+  function open({ container, model, auto = false, api, service, phone = false, search, clock, identity, threadId, onSaved, onManageMemory, renderMarkdown, onBusy, onState, surface, workOptions }) {
     if (typeof api !== 'function' || typeof identity !== 'string' || !identity) throw Error('Sign in to save your local conversations.');
     const { settings, preferences, remember, memory, temporaryInput, context, manage } = preferenceControls({
       identity, api, onManageMemory, onError: surface?.onError, onClear: clearRecall,
@@ -394,15 +394,23 @@
       const draft = message.value, text = draft.trim(), controller = active = new AbortController();
       message.value = '';
       const current = () => !disposed && active === controller && !controller.signal.aborted;
-      let reply, activity, generated = false; responseSources = []; clearRecall(); setBusy();
+      let reply, activity, generated = false, selectedModel=model, candidates=[model]; responseSources = []; clearRecall(); setBusy();
       status.textContent = '';
       try {
         addMessage('user', text); reply = addMessage('assistant', '');
         activity = activityFor(reply, Boolean(work));
         activity.update('Thinking');
         if (surface?.timeline) surface.timeline.scrollTop = surface.timeline.scrollHeight;
+        if(auto){
+          activity.update('Choosing an installed local model');
+          const rows=await service.installed(controller.signal);
+          candidates=window.PureStudioLocal.rankInstalledLocal(rows,text,Boolean(work));
+          if(!candidates.length)throw Error('No compatible installed local chat models are available. Reconnect your Mac.');
+          selectedModel=candidates[0];
+          activity.update('Selected '+selectedModel.name);
+        }
         if (!temporary && !thread) {
-          const created = await api('thread_save', { thread_id: null, version: null, title: text.slice(0, 80), focus: 'general', context: '', model: 'local/' + model.id }, { signal: controller.signal });
+          const created = await api('thread_save', { thread_id: null, version: null, title: text.slice(0, 80), focus: 'general', context: '', model: 'local/' + selectedModel.id }, { signal: controller.signal });
           if (!current()) return;
           thread = checked(created.thread); preferences.lastThread = thread.id; remember(); onSaved?.(thread); onState?.(snapshot());
         }
@@ -422,11 +430,27 @@
           onContext(value) { if (current()) showContext(value); },
           onSources(value) { if (current()) responseSources = references(value); }
         };
-        const answer = work ? await window.PureStudioLocalWork.run(model, request, {
+        let answer;
+        if(work)answer=await window.PureStudioLocalWork.run(selectedModel, request, {
           ...work, api, service, search, clock, taskId:window.crypto.randomUUID(), threadId:thread?.id,
+          fallbackModels:auto?candidates.slice(1):[],onModelSelected(value){selectedModel=value;},
           onSession(task_id, thread_id) { session = { task_id, thread_id }; },
           onTools(steps) { if (current()) { tools.splice(0, tools.length, ...steps); activity.steps(tools); } }
-        }) : !phone && typeof service.answer === 'function' ? await service.answer(model, { ...request, search, clock }) : await service.chat(model, request);
+        });
+        else{
+          // A chat-only generation may switch local models before any text
+          // arrived. Never replay a Work task or stream after partial results.
+          for(let index=0;index<candidates.length;index++){
+            selectedModel=candidates[index];
+            if(index){responseSources=[];activity.update('Trying '+selectedModel.name);}
+            try{
+              answer=!phone&&typeof service.answer==='function'?await service.answer(selectedModel,{...request,search,clock}):await service.chat(selectedModel,request);
+              break;
+            }catch(error){
+              if(!auto||controller.signal.aborted||reply.textContent||index===candidates.length-1)throw error;
+            }
+          }
+        }
         if (!current()) return;
         generated = true; paintText(reply, withoutSourceFooter(answer, responseSources)); sourceDetails(reply.parentElement, responseSources);
         const elapsed = activity.finish(tools); work?.complete();
@@ -434,7 +458,7 @@
           temporaryMessages.push({ role: 'user', content: text }, { role: 'assistant', content: answer, sources: responseSources, tools, elapsed_ms:elapsed });
           message.value = ''; draw(); status.textContent = surface ? '' : 'Temporary reply · Kept only in this panel';
         } else {
-          unsaved = { thread_id: thread.id, version: thread.version, request_id: window.crypto.randomUUID(), model: model.id, user: text, assistant: answer, sources: responseSources, ...(work ? {elapsed_ms:elapsed} : {}), ...(tools.length ? {tools} : {}) };
+          unsaved = { thread_id: thread.id, version: thread.version, request_id: window.crypto.randomUUID(), model: selectedModel.id, user: text, assistant: answer, sources: responseSources, ...(work ? {elapsed_ms:elapsed} : {}), ...(tools.length ? {tools} : {}) };
           draftCache.set(identity, { thread, unsaved }); state.textContent = 'Saving reply…'; setBusy();
           await saveReply();
         }

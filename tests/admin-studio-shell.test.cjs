@@ -60,8 +60,8 @@ test('desktop opens to Pure Studio with a collapsible, persistent sidebar', asyn
   assert.equal(h.$('history').querySelector('.st-sidebar-title').textContent, 'Pure Studio');
   assert.equal(h.$('empty').textContent, 'What are we working on?');
   assert.equal(h.$('input').placeholder, 'Ask Studio anything');
-  assert.equal(h.$('model-open').closest('.st-app-header') !== null, true);
-  assert.equal(h.$('composer').querySelector('#st-model-open'), null);
+  assert.equal(h.$('model-open').closest('.st-composer-actions') !== null, true);
+  assert.equal(h.$('composer').querySelector('#st-model-open'), h.$('model-open'));
   assert.ok(h.doc.querySelector('.st-back-admin[href="/admin-home.html"]'));
   h.$('header-settings').click(); assert.equal(h.$('dialog-title').textContent, 'Studio settings'); h.$('dialog-close').click();
   h.$('summary-open').click(); assert.equal(h.$('history').hidden, false); assert.equal(h.$('summary').hidden, false); assert.equal(h.$('conversation').inert, false);

@@ -357,16 +357,17 @@
       dialogCleanup = () => $('reasoning-home').append(reasoning);
     }
     if (enhanced()) {
-      if (window.PureStudioModules?.infrastructure) compute.append(button('Infrastructure', 'st-button', () => infrastructureDialog(settingsDialog)));
+      if (window.PureStudioModules?.infrastructure) compute.append(button('Compute and RunPod', 'st-button', () => infrastructureDialog(settingsDialog)));
       if (window.PureStudioModules?.workerPicker && !localSelection) {
         const workers = button('Choose workers', 'st-button', workerDialog);
         workers.disabled = locked();
         compute.append(workers);
       }
-      compute.append(button('API keys', 'st-button', providerSettings));
+      compute.append(button('Connect model providers', 'st-button', providerSettings));
     }
-    compute.append(button('Discover', 'st-button', () => discoveryDialog(settingsDialog)),
-      button('GPU', 'st-button', () => computeDialog(settingsDialog)));
+    if (!window.PureStudioModules?.infrastructure) {
+      compute.append(button('Discover', 'st-button', () => discoveryDialog(settingsDialog)), button('GPU', 'st-button', () => computeDialog(settingsDialog)));
+    }
     content.append(compute);
     content.append(button('Conversation tools','st-button',optionsDialog));
 
@@ -503,7 +504,7 @@
       $('connection').hidden = true; $('conversation').setAttribute('aria-busy', String(busy));
       $('model-open').disabled = busy;
       $('new').disabled = busy; $('new-top').disabled = busy;
-      $('model-label').textContent = compactModelName('local/' + localSelection.model.id);
+      $('model-label').textContent = localSelection.auto ? 'Auto Local' : compactModelName('local/' + localSelection.model.id);
       $('model-open').title = routingDescription() + (localSession?.snapshot()?.temporary ? ' · Temporary chat' : '');
       $('model-open').setAttribute('aria-label', 'Models and routing. Current: ' + $('model-open').title);
       $('send').title = 'Send to ' + modelName('local/' + localSelection.model.id);
@@ -1082,7 +1083,7 @@
   function saveLocalPreference() {
     if (!state.identity || !localSelection) return;
     try { localStorage.setItem(localPreferenceKey(), JSON.stringify({ model: localSelection.model.id,
-      phone: localSelection.phone, mode: state.mode, threadId: state.thread.id || null })); } catch {}
+      phone: localSelection.phone, auto: localSelection.auto === true, mode: state.mode, threadId: state.thread.id || null })); } catch {}
   }
   function releaseLocal(forget = false) {
     localRevision++;
@@ -1093,29 +1094,46 @@
     $('app').classList.remove('st-local-active'); $('input').readOnly = false; $('input').disabled = false;
     if (forget && state.identity) { try { localStorage.removeItem(localPreferenceKey()); } catch {} }
   }
-  function selectLocalModel(model, options = {}) {
+  async function selectLocalModel(model, options = {}) {
     if (!allowed() || locked() || !window.PureStudioLocalChat) return;
     const record = window.PureStudioLocal?.asInstalledModel?.(model);
     if (!record) { notice('This local model is unavailable. Choose an installed model.', true); return; }
-    const oldLocal = localSelection, threadId = options.threadId || (oldLocal && state.thread.id) || undefined;
+    const oldLocal = localSelection;
+    const sameConversation=!options.threadId || options.threadId===state.thread.id;
+    let threadId=options.threadId || state.thread.id || undefined;
+    const preservedDraft=sameConversation?$('input').value:'';
     const service = options.service || (options.phone ? oldLocal?.service : window.PureStudioOllama);
-    if (!service) { localDialog(window.PureStudioLocalModels, () => routingDialog('local'), { threadId, modelId: record.id }); return; }
-    voice?.stop(); cloudBrowser?.reset(); runs?.detach(); files?.clearSelection(); preserveDraft();
+    if (!service) { localDialog(window.PureStudioLocalModels, () => routingDialog('local'), { threadId, modelId: record.id, auto:options.auto }); return; }
+    // Changing model should update the existing stored thread, not create a
+    // separate conversation. The server still checks its optimistic version.
+    if(sameConversation && threadId && state.thread.model!=='local/'+record.id){
+      const epoch=state.epoch,selection=state.selection,prior=state.thread;
+      state.busy=true;controls();
+      try{
+        const result=await api('thread_save',{thread_id:prior.id,version:prior.version,title:prior.title,focus:prior.focus,context:prior.context,model:'local/'+record.id});
+        if(!alive(epoch,selection))return;
+        const saved=checkedThread(result.thread);
+        if(saved.id!==threadId||saved.model!=='local/'+record.id)throw Error('Could not switch the model in this conversation.');
+        upsert(saved);
+      }catch(error){if(alive(epoch,selection))notice(failure(error),true);return;}
+      finally{if(alive(epoch,selection)){state.busy=false;controls();}}
+    }
+    voice?.stop(); cloudBrowser?.reset(); runs?.detach(); if(!sameConversation)files?.clearSelection(); preserveDraft();
     const retainedClose = options.close || (oldLocal?.service === service ? oldLocal?.close : null);
     if (oldLocal?.service === service) oldLocal.close = null;
     releaseLocal(); closeDialog(false); closeMobilePanels(); clearReplyPaint();
     state.selection++; state.modeRevision++; state.loading = false; thinkHarder = false;
     state.thread = { ...blank(), model: 'local/' + record.id };
     state.routing = { mode: 'local', model_id: 'local/' + record.id, allow_paid: false };
-    localSelection = { model: record, service, phone: options.phone === true, close: retainedClose };
+    localSelection = { model: record, auto: options.auto === true, service, phone: options.phone === true, close: retainedClose };
     const epoch = state.epoch, revision = ++localRevision;
     const current = () => alive(epoch) && revision === localRevision && !!localSelection;
     localPanel = node('div', 'st-local-main-mount');
     $('timeline').after(localPanel); $('app').classList.add('st-local-active');
-    $('input').value = ''; $('messages').replaceChildren(); $('run').hidden = true; $('run').replaceChildren();
+    $('input').value = preservedDraft; $('messages').replaceChildren(); $('run').hidden = true; $('run').replaceChildren();
     $('artifacts').hidden = true; notice(); streamStatus();
     try {
-      localSession = window.PureStudioLocalChat.open({ container: localPanel, model: record, api, service,
+      localSession = window.PureStudioLocalChat.open({ container: localPanel, model: record, auto:localSelection.auto, api, service,
         phone: options.phone === true, identity: state.identity, threadId,
         workOptions: () => ({
           blocked: files?.requiresWorker?.() ? 'Choose a worker in Settings to use this file.' : '',
@@ -1170,13 +1188,13 @@
     const model = window.PureStudioLocalModels?.find(row => row.id === saved?.model);
     if (saved?.phone || window.PureStudioLocal?.isPhone?.()) return;
     if (model) { selectLocalModel(model, {
-      threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined }); return; }
+      threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined, auto:saved.auto===true }); return; }
     // A custom installed model can restore without an entry in the pinned download catalog.
     void window.PureStudioLocal?.installed?.().then(installed => {
       const found = installed.find(row => row.id === saved?.model);
       if (!found || localSelection || locked() || $('dialog').open) return;
       selectLocalModel(window.PureStudioLocal.asInstalledModel(found), {
-        threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined
+        threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined, auto:saved.auto===true
       });
     }).catch(() => {});
   }
@@ -1188,7 +1206,7 @@
     const epoch = state.epoch;
     dialogCleanup = window.PureStudioLocal.open({ content, models, back, api, identity: state.identity, autoConnect: !phone,
       initialModelId: saved.modelId,
-      onSelect(model, selection) { if (alive(epoch)) selectLocalModel(model, { ...selection, threadId: saved.threadId }); }
+      onSelect(model, selection) { if (alive(epoch)) selectLocalModel(model, { ...selection, threadId: saved.threadId, auto:saved.auto===true }); }
     });
   }
   function modelDialog() {
@@ -1490,19 +1508,23 @@
   async function chooseRouting(routing, context) {
     if (locked()) return;
     const previousLocal = localSelection;
-    // Commit a new hosted thread only after the save succeeds. A disconnected
-    // provider must leave the current local routing and transcript intact.
+    // A disconnected provider must leave the local transcript intact. A
+    // successful model switch keeps the current saved conversation.
     if (previousLocal) {
       const epoch = state.epoch, selection = state.selection, modal = state.modal;
       const content = $('dialog-content'); state.busy = true; controls(); modelDialogRefresh?.();
       try {
-        const result = await api('thread_save', { thread_id: null, version: null, title: 'New conversation',
-          focus: 'general', context: '', model: routing.model_id });
+        const prior=state.thread;
+        if(!prior.id && localSession?.snapshot()?.temporary)throw Error('Save or exit the temporary chat before switching it to a hosted model.');
+        const draft=$('input').value;
+        const result = await api('thread_save', { thread_id: prior.id||null, version: prior.version||null, title: prior.title||'New conversation',
+          focus: prior.focus||'general', context: prior.context||'', model: routing.model_id });
         if (!alive(epoch, selection) || state.modal !== modal || previousLocal !== localSelection) return;
         const thread = checkedThread(result.thread);
         if (thread.model !== routing.model_id) throw Error('The selected model could not be saved.');
+        if(prior.id&&thread.id!==prior.id)throw Error('The model switch returned a different conversation.');
         releaseLocal(true); state.selection++; state.modeRevision++; state.routing = routing;
-        accept(thread); $('input').value = ''; notice();
+        accept(thread); $('input').value = draft; notice();
         if (freeSelected()) freeContext(routing.model_id, context);
         closeDialog(false); selectionHaptic();
       } catch (error) { formError(epoch, modal, content, error); }
@@ -1681,7 +1703,7 @@
     return id==='studio-compute/team'||(typeof id==='string'&&id.startsWith('studio-compute/workflow/')&&id.endsWith('/team'));
   }
   function infrastructureDialog(back,adapter,openLibrary=false,compare=null,workflowJob=null) {
-    const content=openDialog('Infrastructure',$('model-open'));
+    const content=openDialog('Compute and RunPod',$('model-open'));
     const reopen=()=>infrastructureDialog(back);
     const reviewedFiles=localSelection?[]:files?.selected()||[];
     const reviewedImage=reviewedFiles.length===1?{...reviewedFiles[0]}:null;
@@ -1948,11 +1970,21 @@
       if (['all', 'free', 'local'].includes(category.value) && window.PureStudioLocalModels?.length) {
         const visible = localRows.filter(model => matchesType(model) && [model.id, model.name, 'local mac'].join(' ').toLowerCase().includes(term));
         localCount = visible.length;
+        if(!term || 'auto local automatic mac models'.includes(term)){
+          const auto=button('', 'st-model-option st-free-auto',()=>{
+            const seed=window.PureStudioLocal.rankInstalledLocal(localRows,'')[0];
+            if(seed) void selectLocalModel(seed,{auto:true,service:localService,phone,close:phone?localSelection?.close:null});
+          });
+          auto.dataset.localAuto='true';auto.disabled=busy||localChecking||!localRows.length;
+          auto.setAttribute('aria-pressed',String(localSelection?.auto===true));
+          auto.append(node('strong',null,'Auto Local'),node('small',null,localRows.length+' installed · Chooses on your Mac · No paid fallback'));
+          list.append(auto);localCount++;
+        }
         for (const model of visible) {
           const option = button('', 'st-model-option', () => selectLocalModel(model, { service: localService, phone,
             close: phone ? localSelection?.close : null }));
           option.dataset.localModel = model.id; option.disabled = busy;
-          option.setAttribute('aria-pressed', String(localSelection?.model.id === model.id));
+          option.setAttribute('aria-pressed', String(!localSelection?.auto && localSelection?.model.id === model.id));
           option.append(node('strong', '', model.name), node('small', '', 'Local · Installed on your Mac'));
           list.append(option);
         }
@@ -2137,9 +2169,62 @@
       current.finished.then(() => { if (animation === current) { details.open = opening; details.style.overflow = ''; animation = null; } }).catch(() => {});
     });
   }
+  let inputDialog=null, inputDialogKey='', inputAnswerId=null;
+  function pendingBrowserInput(run){
+    if(run?.status!=='waiting'||run.wait_reason!=='chrome_input')return null;
+    const reason=String(run.reason||'Complete the requested step on the existing browser page.');
+    if(reason.startsWith('STUDIO_INPUT:')){
+      try{const r=JSON.parse(reason.slice(13));if(typeof r.question==='string'&&['manual','text','choice','yesno'].includes(r.kind))return r;}catch{}
+    }
+    return {kind:'manual',question:reason};
+  }
+  function clearInputDialog(){inputDialog?.remove();inputDialog=null;inputDialogKey='';inputAnswerId=null;}
+  function browserInputDialog(run,request,open=true){
+    const key=JSON.stringify([run.id,request]);
+    if(inputDialogKey!==key){clearInputDialog();inputDialogKey=key;inputAnswerId=crypto.randomUUID();}
+    if(inputDialog){if(open&&!inputDialog.open)inputDialog.showModal();return;}
+    const panel=inputDialog=node('dialog','st-input-request');
+    panel.setAttribute('aria-label','Studio needs your input');
+    const form=node('form'),heading=node('h2',null,'Studio needs your input'),prompt=node('p',null,request.question);
+    form.append(heading,prompt);
+    let field;
+    if(request.kind==='text'){
+      field=node('input');field.type='text';field.required=true;field.maxLength=1000;
+      field.setAttribute('aria-label',request.question);field.autocomplete='off';form.append(field);
+    }else if(['choice','yesno'].includes(request.kind)){
+      const options=request.kind==='yesno'?['Yes','No']:(Array.isArray(request.options)?request.options.slice(0,6):[]);
+      for(const value of options){const label=node('label'),radio=node('input');radio.type='radio';radio.name='answer';radio.value=value;radio.required=true;label.append(radio,node('span',null,value));form.append(label);}
+    }
+    const actions=node('div','st-dialog-actions'),later=button('Later','st-button',()=>panel.close());
+    const submit=node('button','st-button st-primary',request.kind==='manual'?'Continue':'Submit and continue');submit.type='submit';
+    const status=node('p','st-notice');status.setAttribute('role','status');
+    actions.append(later,submit);form.append(actions,status);panel.append(form);document.body.append(panel);
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      const latest=runs?.snapshot(),pending=pendingBrowserInput(latest);
+      if(latest?.id!==run.id||JSON.stringify(pending)!==JSON.stringify(request)){clearInputDialog();return;}
+      if(submit.disabled)return;
+      submit.disabled=true;later.disabled=true;status.textContent='Continuing the saved task…';
+      try{
+        if(request.kind!=='manual'){
+          const answer=field?field.value.trim():new FormData(form).get('answer');
+          if(!answer){submit.disabled=false;later.disabled=false;return;}
+          const result=await api('run_steer',{run_id:run.id,request_id:inputAnswerId,text:'Answer to Studio’s pending question: '+answer});
+          runs.steered(run.id,result);
+        }
+        if(runs?.snapshot()?.id===run.id && runs?.snapshot()?.status==='waiting' && runs?.snapshot()?.wait_reason==='chrome_input') await runs.resume();
+        panel.close();
+      }catch(error){status.textContent=failure(error);submit.disabled=false;later.disabled=false;}
+    };
+    panel.addEventListener('cancel',event=>{event.preventDefault();panel.close();});
+    if(open)panel.showModal();
+  }
   function renderRun() {
-    if (localSelection) { $('run').hidden = true; $('run').replaceChildren(); return; }
-    const run = state.preparing || runs?.snapshot(), target = $('run'); if (!run) { for (const review of $('conversation').querySelectorAll(':scope > .st-run-confirmation')) review.remove(); window.PureStudioModules?.confirmation?.clear(); runViewKey = ''; target.hidden = true; target.replaceChildren(); delete target.dataset.runId; return; }
+    if (localSelection) { clearInputDialog();$('run').hidden = true; $('run').replaceChildren(); return; }
+    const run = state.preparing || runs?.snapshot(), target = $('run'); if (!run) { for (const review of $('conversation').querySelectorAll(':scope > .st-run-confirmation')) review.remove(); window.PureStudioModules?.confirmation?.clear(); runViewKey = ''; target.hidden = true; target.replaceChildren(); delete target.dataset.runId; clearInputDialog();return; }
+    const pendingInput=pendingBrowserInput(run);
+    if(!pendingInput)clearInputDialog();
+    else if(!inputDialog||inputDialogKey!==JSON.stringify([run.id,pendingInput]))browserInputDialog(run,pendingInput);
     const route = run.route || (run.selected_model ? { model: run.selected_model } : null);
     const auto = autoScope(run.routing?.model_id);
     const switching = auto && run.wait_reason === 'trying_another_free_model' && run.status === 'running';
@@ -2183,7 +2268,7 @@
     if (run.status === 'waiting' && run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) label = 'Waiting for the provider';
     if (switching) label = 'Switching free models…';
     else if (auto && !route && !liveStep && !run.response_started && run.status === 'running') label = 'Choosing a free model…';
-    if (run.status === 'waiting' && run.wait_reason === 'browser_handoff') label = 'Browser needs your input';
+    if (run.status === 'waiting' && ['browser_handoff','chrome_input'].includes(run.wait_reason)) label = 'Browser needs your input';
     if (run.status === 'waiting' && run.wait_reason === 'awaiting_tool' && run.device_wait?.connection_state === 'offline') { statusState = 'waiting'; label = 'Waiting for ' + (run.device_wait.name || window.PureStudioModules.apps?.get(run.device_wait.app)?.name || 'the computer') + ' to reconnect'; }
     const reconnecting = run.connection_state === 'reconnecting' && !terminal;
     if (reconnecting) { statusState = 'waiting'; label = 'Reconnecting'; }
@@ -2205,7 +2290,7 @@
       animateDisclosure(disclosure, toggle);
       disclosure.append(toggle); activity.append(disclosure);
     } else heading.append(status);
-    if (run.status === 'waiting' && run.retryable !== false && !run.approval && !(run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff'].includes(run.wait_reason)) { const resume = button('Continue', 'st-text-button', () => void runs.resume()); resume.dataset.runAction = 'continue'; resume.style.marginInlineStart='auto'; resume.disabled = Boolean(run.cancelling || run.cancel_requested); heading.append(resume); }
+    if (run.status === 'waiting' && run.retryable !== false && !run.approval && !(run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff','chrome_input'].includes(run.wait_reason)) { const resume = button('Continue', 'st-text-button', () => void runs.resume()); resume.dataset.runAction = 'continue'; resume.style.marginInlineStart='auto'; resume.disabled = Boolean(run.cancelling || run.cancel_requested); heading.append(resume); }
     if (heading.childElementCount) activity.append(heading);
     // The summary is the only live line. Keep receipts and progress available
     // on demand while actionable failures and approval controls stay visible.
@@ -2229,7 +2314,10 @@
       if (reconnecting) updates.append(node('p', 'st-progress-update is-current', 'The live connection was interrupted. Checking the saved task automatically.'));
       disclosure.append(updates);
     }
-    const explanation=run.reason==='approval_required'&&run.approval?run.error:run.reason||run.error;
+    if(pendingInput){
+      const prompt=node('section','st-notice st-run-confirmation');prompt.append(node('p',null,pendingInput.question),button('Respond','st-button st-primary',()=>browserInputDialog(run,pendingInput)));activity.append(prompt);
+    }
+    const explanation=pendingInput?'':run.reason==='approval_required'&&run.approval?run.error:run.reason||run.error;
     if (explanation && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff'].includes(run.wait_reason)) {
       const workerReply=run.status==='failed'&&workerId(run.routing?.model_id)&&run.text===explanation;
       (autoRetry||workerReply ? disclosure : activity).append(node('p', 'st-run-status', explanation));
@@ -2893,7 +2981,7 @@
   };
   if (window.PureStudioModules?.voice) voice = window.PureStudioModules.voice({ ...moduleContext,
     voiceHost: $('voice-session'), composerInput: $('input'),
-    voiceIdleTimeoutMs: 300000,
+    voiceIdleTimeoutMs: 0,
     voiceScope: () => state.epoch+'-'+state.selection,
     isVoiceWorkMode: () => state.mode === 'work' && runs?.snapshot()?.wait_reason !== 'browser_handoff',
     localVoiceOnly: () => Boolean(localSelection),

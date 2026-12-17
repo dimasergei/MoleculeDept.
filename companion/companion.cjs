@@ -4,9 +4,51 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
 const { createHash, randomUUID } = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const STATE = path.join(os.homedir(), '.pure-studio');
 const CONFIG = path.join(STATE, 'device.json');
+const LOCK=path.join(STATE,'companion.pid'),SERVICE='com.getpurelabs.studio.companion';
+const servicePlist=()=>path.join(os.homedir(),'Library','LaunchAgents',SERVICE+'.plist');
+const xml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+function makeServicePlist(node,script,stdout,stderr) {
+  const args=['/usr/bin/caffeinate','-s',node,script,'start'].map(x=>'<string>'+xml(x)+'</string>').join('');
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>Label</key><string>'+SERVICE+'</string><key>ProgramArguments</key><array>'+args+'</array><key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict><key>ThrottleInterval</key><integer>15</integer><key>StandardOutPath</key><string>'+xml(stdout)+'</string><key>StandardErrorPath</key><string>'+xml(stderr)+'</string></dict></plist>\n';
+}
+function launchctl(...args){const r=spawnSync('/bin/launchctl',args,{encoding:'utf8'});if(r.error)throw r.error;return r;}
+async function installService(){
+  if(process.platform!=='darwin')throw Error('Persistent login installation is supported on macOS.');
+  const config=JSON.parse(await fs.readFile(CONFIG,'utf8'));siteUrl(config.site);
+  if(!config.device_token)throw Error('Pair the companion first.');
+  const plist=servicePlist(),domain='gui/'+process.getuid(),id=domain+'/'+SERVICE;
+  await fs.mkdir(path.dirname(plist),{recursive:true,mode:0o700});
+  const logs=path.join(STATE,'logs');await fs.mkdir(logs,{recursive:true,mode:0o700});
+  const node=await fs.realpath(process.execPath),script=await fs.realpath(__filename);
+  const content=makeServicePlist(node,script,path.join(logs,'companion.log'),path.join(logs,'companion-error.log'));
+  const existing=await fs.readFile(plist,'utf8').catch(e=>{if(e.code==='ENOENT')return null;throw e;});
+  if(existing&&!existing.includes('<string>'+SERVICE+'</string>'))throw Error('A different launch service already uses this path.');
+  if(launchctl('print',id).status===0){if(existing===content){console.log('PURE Studio companion already starts at login.');return;}throw Error('Stop the current companion service before updating its installation.');}
+  const tmp=plist+'.'+randomUUID();await fs.writeFile(tmp,content,{mode:0o600});
+  const check=spawnSync('/usr/bin/plutil',['-lint',tmp],{encoding:'utf8'});if(check.status!==0){await fs.rm(tmp,{force:true});throw Error('macOS rejected the launch configuration.');}
+  await fs.rename(tmp,plist);
+  const result=launchctl('bootstrap',domain,plist);if(result.status!==0)throw Error('Could not start Studio at login: '+String(result.stderr||'').trim().slice(0,250));
+  console.log('PURE Studio companion now starts at login, stays awake on AC power and reconnects automatically.');
+}
+async function uninstallService(){
+  if(process.platform!=='darwin')throw Error('This command is only for macOS.');
+  const id='gui/'+process.getuid()+'/'+SERVICE;
+  if(launchctl('print',id).status===0){const r=launchctl('bootout',id);if(r.status!==0)throw Error('Could not stop the companion service.');}
+  await fs.rm(servicePlist(),{force:true});console.log('Companion login service removed; pairing and browser profile retained.');
+}
+async function acquireLock(){
+  await fs.mkdir(STATE,{recursive:true,mode:0o700});
+  for(let attempt=0;attempt<2;attempt++){
+    try{await fs.writeFile(LOCK,String(process.pid),{flag:'wx',mode:0o600});return;}
+    catch(e){if(e.code!=='EEXIST')throw e;const pid=Number(await fs.readFile(LOCK,'utf8'));if(Number.isSafeInteger(pid)&&pid>0){try{process.kill(pid,0);throw Error('The companion is already running.');}catch(err){if(err.code!=='ESRCH')throw err;}}await fs.rm(LOCK,{force:true});}
+  }
+  throw Error('Could not reserve the companion service.');
+}
+async function releaseLock(){try{if(await fs.readFile(LOCK,'utf8')===String(process.pid))await fs.rm(LOCK,{force:true});}catch{}}
+
 const hash = value => createHash('sha256').update(value).digest('hex');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let activeAbort;
@@ -173,6 +215,9 @@ async function runJob(config, job) {
   }
 }
 async function start() {
+  await acquireLock();try {return await startWorker();}finally{await releaseLock();}
+}
+async function startWorker() {
   const config = JSON.parse(await fs.readFile(CONFIG, 'utf8')); config.site = siteUrl(config.site);
   config.roots = await Promise.all(config.roots.map(root => fs.realpath(root)));
   process.stdout.write('PURE Studio companion online: ' + config.name + '\nFolders: ' + config.roots.join(', ') + '\nCapabilities: ' + config.capabilities.join(', ') + '\nPress Ctrl+C to stop access.\n');
@@ -189,16 +234,18 @@ async function start() {
   }
   while (!stopped) {
     try { const response = await api(config, 'device_poll', {}, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
-    catch (error) { if ([401, 403].includes(error.status)) throw Error('This computer was disconnected. Pair it again from Studio.'); process.stderr.write('Connection interrupted; reconnecting.\n'); await delay(8000); }
+    catch (error) { if ([401, 403].includes(error.status)) {process.stderr.write('This computer was disconnected. Pair it again from Studio.\n');await browserContext?.close().catch(()=>{});return;} process.stderr.write('Connection interrupted; reconnecting.\n'); await delay(8000); }
   }
 }
 async function main() {
   const opts = options(process.argv.slice(2)), command = opts._[0];
   if (command === 'pair') return pair(opts);
   if (command === 'start') return start();
+  if (command === 'install-service') return installService();
+  if (command === 'uninstall-service') return uninstallService();
   if (command === 'status') { const c = JSON.parse(await fs.readFile(CONFIG, 'utf8')); process.stdout.write(JSON.stringify({ site: c.site, name: c.name, roots: c.roots, capabilities: c.capabilities }, null, 2) + '\n'); return; }
   if (command === 'forget') { await fs.rm(CONFIG, { force: true }); process.stdout.write('Local pairing removed. Also disconnect this computer in Studio.\n'); return; }
   process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://getpurelabs.com --code CODE --root /your/work/folder [--shell] [--browser]\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\n');
 }
 if (require.main === module) main().catch(error => { process.stderr.write(String(error.message || error) + '\n'); process.exitCode = 1; });
-module.exports = { options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor };
+module.exports = { options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };

@@ -170,7 +170,7 @@ test('one tap opens models and Auto, with setup and tooling only in Settings', a
     assert.doesNotMatch(row.textContent, /credits|\/ 1M|token context/);
   }
   await h.settings();
-  for (const text of ['Infrastructure', 'Discover', 'GPU', 'API keys', 'Choose workers']) {
+  for (const text of ['Compute and RunPod', 'Connect model providers', 'Choose workers']) {
     assert.ok([...h.$('dialog-content').querySelectorAll('button')].some(b => b.textContent === text), text);
   }
   assert.equal(calls(h.api, 'run_start').length, 0); assert.equal(calls(h.api, 'thread_save').length, 0);
@@ -631,7 +631,7 @@ test('Free counts selectable routes, separates mirrors and keeps account setup w
   assert.deepEqual(rows.slice(0,4), ['free/apisfreellm/test',model.id,'free/aihorde/test','free/freeapillm/test']);
   assert.match(h.doc.querySelector('.st-free-summary').textContent, /4 of 7 hosted routes selectable/);
   assert.doesNotMatch(h.$('dialog-content').textContent, /API keys|Connect first/);
-  await h.settings(); h.click('API keys');
+  await h.settings(); h.click('Connect model providers');
   h.click('Connect first');
   assert.ok(h.doc.querySelector('input[type=password]'));
   assert.equal(calls(api, 'run_start').length, 0);
@@ -854,7 +854,7 @@ test('Free catalogue saves and removes one dedicated unfunded key per provider, 
   };
   const h = await harness(t, api); h.openModels(); filterModels(h, 'free');
   assert.equal(catalogOption(h, model).disabled, true);
-  await h.settings(); h.click('API keys');
+  await h.settings(); h.click('Connect model providers');
   assert.equal([...h.$('dialog-content').querySelectorAll('button')].filter(b => b.textContent === 'Connect Sample AI').length, 1);
   h.click('Connect Sample AI');
   const form = h.$('dialog-content').querySelector('form'), key = form.querySelector('input[type=password]'), agree = form.querySelector('input[type=checkbox]');
@@ -865,7 +865,7 @@ test('Free catalogue saves and removes one dedicated unfunded key per provider, 
   key.value = 'synthetic-key'; submit(h, form); await settle();
   assert.deepEqual(requests[1], { action: 'free_provider_save', body: { provider_id: 'sample', api_key: 'synthetic-key', unfunded: true } });
   h.$('dialog-close').click(); h.openModels(); assert.equal(catalogOption(h, model).disabled, false);
-  await h.settings(); h.click('API keys'); h.click('Disconnect Sample AI'); h.click('Disconnect'); await settle();
+  await h.settings(); h.click('Connect model providers'); h.click('Disconnect Sample AI'); h.click('Disconnect'); await settle();
   assert.deepEqual(requests[2], { action: 'free_provider_delete', body: { provider_id: 'sample' } });
   h.$('dialog-close').click(); h.openModels();
   assert.equal(catalogOption(h, model).disabled, true);
@@ -1452,7 +1452,7 @@ test('one primary composer slot switches voice, send, and stop across drafts, at
   const api = fixture(), h = await harness(t, api, true);
   const primary = expected => { assert.equal(h.$('composer').dataset.primaryAction, expected); assert.deepEqual(['voice-conversation', 'send', 'stop'].filter(id => !h.$(id).hidden), [expected === 'voice' ? 'voice-conversation' : expected]); };
   const draft = value => { h.$('input').value = value; h.$('input').dispatchEvent(new h.window.Event('input')); };
-  primary('voice'); assert.ok(h.$('model-open').closest('.st-app-header'));
+  primary('voice'); assert.ok(h.$('model-open').closest('.st-composer-actions'));
   draft('Please review this.'); primary('send'); assert.equal(h.$('send').disabled, false); draft(''); primary('voice');
   api.holdUpload = true; await h.upload(); primary('send'); assert.equal(h.$('send').disabled, true); api.releaseUpload(); await settle(); primary('send'); assert.equal(h.$('send').disabled, false);
   h.click('Detach'); primary('voice'); h.$('dialog-close').click(); api.mode = 'hold'; await h.send('Start the work.'); primary('stop');
@@ -2108,7 +2108,7 @@ test('Infrastructure verifies worker availability, holds and policy changes befo
   const h=await harness(t,api);
   assert.ok(!api.calls.some(c=>c.action==='compute_overview'));
   const original=h.$('model-label').textContent;
-  await h.settings();h.click('Infrastructure');await settle();
+  await h.settings();h.click('Compute and RunPod');await settle();
   const panel=h.$('dialog-content');
   assert.match(panel.textContent,/1 worker online/);
   assert.match(panel.textContent,/Reserved \$0.25/);
@@ -2145,7 +2145,7 @@ test('route comparison cannot send a draft or enable provider credits before the
       model:'Paid model',id:'test/paid',estimate_usd:0.01,maximum_usd:0.25,reason:'Fits.'}]});
   };
   const h=await harness(t,api);
-  await h.settings();h.click('Infrastructure');await settle();
+  await h.settings();h.click('Compute and RunPod');await settle();
   const draft='Answer in a sentence.';
   const panel=h.$('dialog-content'),task=panel.querySelector('textarea');
   task.value=draft;task.dispatchEvent(new h.window.Event('input'));
@@ -2215,7 +2215,7 @@ test('one-off Work requests keep private results away from the previously select
   require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
   const h=await harness(t,api,true);
   h.window.localStorage.setItem('pure-studio-read-aloud','true');
-  await h.settings();h.click('Infrastructure');await settle();
+  await h.settings();h.click('Compute and RunPod');await settle();
   const panel=h.$('dialog-content');
   panel.querySelector('select').value='profile/python';
   const task=panel.querySelector('textarea');
@@ -2321,7 +2321,7 @@ test('hosted vision review keeps the exact image in the composer until Send and 
   await h.upload('image/png');h.$('dialog-close').click();
   const panel=h.$('dialog-content');
   async function compare(){
-    await h.settings();h.click('Infrastructure');await settle();
+    await h.settings();h.click('Compute and RunPod');await settle();
     const task=panel.querySelector('textarea');
     task.value=draft;task.dispatchEvent(new h.window.Event('input'));
     const choices=panel.querySelector('.st-route-review');
@@ -2580,4 +2580,31 @@ for(const [kind,name,args,review,label,details] of [
   assert.equal(body.decision,'approve');
   assert.equal(body.step_key,key);
   assert.ok(!Object.hasOwn(body,'args')&&!Object.hasOwn(body,'review'));
+});
+
+
+test('structured browser choice pauses and resumes the same run without opening another task', async t => {
+  const api = fixture(); api.mode = 'hold'; const fetch = api.fetch;
+  api.fetch = async (input,options) => {
+    if (new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='run_steer') return fetch(input,options);
+    api.calls.push({action:'run_steer',body:JSON.parse(options.body)});
+    return Response.json({received:true,applied:true});
+  };
+  const h = await harness(t,api); await h.send('Complete this browser form.');
+  const run=api.runs[0];
+  run.status='waiting'; activityEvent(run,'waiting',{reason:'chrome_input',retryable:true,message:'STUDIO_INPUT:'+JSON.stringify({kind:'choice',question:'Select the region.',options:['Canada','Other']})});
+  await paintActivity();
+  const dialog=h.doc.querySelector('.st-input-request');
+  assert.equal(dialog.open,true); assert.match(dialog.textContent,/Select the region/);
+  dialog.querySelector('input[value="Canada"]').checked=true;
+  dialog.querySelector('form').dispatchEvent(new h.window.Event('submit',{bubbles:true,cancelable:true}));
+  await settle();
+  assert.equal(calls(api,'run_start').length,1);
+  assert.equal(calls(api,'run_steer').length,1);
+  assert.equal(calls(api,'run_steer')[0].body.run_id,run.id);
+  assert.match(calls(api,'run_steer')[0].body.text,/Canada/);
+  assert.equal(calls(api,'run_continue').length,0,'Do not overlap the previous execution stream');
+  run.controller.close(); run.emit=null; run.controller=null; await settle();
+  assert.equal(calls(api,'run_continue').length,1);
+  assert.equal(calls(api,'run_continue')[0].body.run_id,run.id);
 });
