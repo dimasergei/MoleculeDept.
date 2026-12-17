@@ -109,23 +109,30 @@ test('switching from hosted history to a local model preserves the hosted conver
   assert.equal(f.api.threads.length,1);
   const old = JSON.stringify(f.api.threads[0]);
   await f.chooseLocal(); await f.send('Local question');
-  assert.equal(f.api.threads.length,2);
-  assert.equal(JSON.stringify(f.api.threads[0]),old);
-  assert.ok(f.api.threads[1].model.startsWith('local/'));
+  assert.equal(f.api.threads.length,1);
+  const updated = f.api.threads[0], before = JSON.parse(old);
+  assert.equal(updated.id,before.id);
+  assert.ok(updated.model.startsWith('local/'));
+  assert.equal(JSON.stringify(updated.messages.slice(0,before.messages.length)),JSON.stringify(before.messages));
+  assert.equal(updated.messages.at(-2).content,'Local question');
 });
 
-test('explicit hosted selection starts a separate thread and leaves saved local replies unchanged', async t => {
+test('explicit hosted selection reuses the same thread and leaves saved local replies unchanged', async t => {
   const f = await setup(t); await f.chooseLocal(); await f.send('Local question');
   const old = JSON.stringify(f.api.threads[0]);
   f.el('model-open').click(); await settle();
   f.d.querySelector('[data-model="openai/gpt-6.2-astra"]').click(); await settle();
   assert.equal(f.el('app').classList.contains('st-local-active'),false);
-  assert.equal(JSON.stringify(f.api.threads[0]),old);
+  assert.equal(f.api.threads.length,1);
+  assert.equal(f.api.threads[0].id,JSON.parse(old).id);
+  assert.equal(JSON.stringify(f.api.threads[0].messages.slice(0,2)),JSON.stringify(JSON.parse(old).messages));
   assert.equal(f.w.localStorage.getItem('pure-studio-main-local-v1:ownerfixture'),null);
   await f.send('Hosted follow-up');
   assert.equal(f.answers().length,1);
   assert.equal(f.api.calls.filter(call=>call.action==='run_start').length,1);
-  assert.equal(JSON.stringify(f.api.threads[0]),old);
+  assert.equal(f.api.threads.length,1);
+  assert.equal(f.api.threads[0].id,JSON.parse(old).id);
+  assert.equal(JSON.stringify(f.api.threads[0].messages.slice(0,2)),JSON.stringify(JSON.parse(old).messages));
 });
 
 test('the main Stop button cancels local generation and no late reply is saved', async t => {
@@ -330,8 +337,9 @@ test('a rejected hosted thread save keeps the original local transcript, draft a
   f.el('input').value = draft; f.el('input').dispatchEvent(new f.w.Event('input'));
   f.el('model-open').click(); await settle();
   f.d.querySelector('[data-model="openai/gpt-6.2-astra"]').click(); await settle();
-  assert.equal(attempts.length, 1); assert.equal(attempts[0].thread_id, null);
-  assert.doesNotMatch(JSON.stringify(attempts), /Private|Toronto/);
+  assert.equal(attempts.length, 1); assert.equal(attempts[0].thread_id, JSON.parse(saved)[0].id);
+  assert.doesNotMatch(JSON.stringify(attempts), /Private follow-up|Toronto is the destination/);
+  assert.equal(attempts[0].messages,undefined);
   assert.equal(f.el('dialog').open, true);
   const error = f.el('dialog-content').querySelector('[role=alert]');
   assert.match(error.textContent, /Cannot save the hosted conversation/);
