@@ -137,7 +137,7 @@
       add(previous === 'browser_action' ? 4 : match(/browser|website|click|open|page|navigate/i),
         'browser_action(operation,args:object). browser_start/browser_open {url}, browser_snapshot/browser_accessibility {offset?,text_offset?}, browser_click {ref}, browser_fill {ref,text}, browser_key {key}, browser_choose {ref,value}, browser_scroll {direction,pixels}, browser_tabs {}, browser_select {index}, browser_back/browser_screenshot {}, browser_upload {ref,file_id}, browser_downloads {}, browser_download {download_id}, browser_handoff {} for login, browser_close {}. Use fresh refs. ');
       add(['computer_action','list_computers'].includes(previous) ? 5 : /browser|website|open|navigate|click|sign in|dashboard|tab|computer|device|mac|terminal|command|chrome|folder/i.test(text) ? 3 : 1,
-        'list_computers() then computer_action(device_id,operation,args:object). Granted only: list_files/read_file {path}, write_file {path,content,expected_sha256}, run_command {command,cwd?} if requested (approved Mac desktop apps: ~/.pure-studio/pure-desktop permissions, then launch/switch/inspect BUNDLE, click BUNDLE x y, scroll BUNDLE signedPixels or key BUNDLE key; never change app permissions), browser_open {url}, browser_snapshot/browser_accessibility/browser_screenshot/browser_tabs/browser_back/browser_close {}, browser_select {index}, browser_scroll {direction,pixels}, browser_key {key}, browser_click {selector}, browser_fill {selector,text}, browser_choose {selector,value}, browser_upload/browser_download {selector,path}. ');
+        'list_computers() then computer_action(device_id,operation,args:object). Granted only: list_files/read_file {path}, write_file {path,content,expected_sha256}, run_command {command,cwd?} if requested (Mac: ~/.pure-studio/pure-desktop apps, permissions, launch/switch/inspect BUNDLE, desktop-click front X Y for global display coordinates, shortcut front cmd+s or cmd+shift+t, click BUNDLE x y, scroll BUNDLE signedPixels or key BUNDLE key; never change app permissions), browser_open {url}, browser_snapshot/browser_accessibility/browser_screenshot/browser_tabs/browser_back/browser_close {}, browser_select {index}, browser_scroll {direction,pixels}, browser_key {key}, browser_click {selector}, browser_fill {selector,text}, browser_choose {selector,value}, browser_upload/browser_download {selector,path}. ');
     }
     if (external.has('schedule_task')) add(4,'schedule_task(name,prompt,start_at:ISO with timezone,interval_minutes?) uses free hosted worker. ');
     if (external.has('delegate_analysis')) add(4,'delegate_analysis(tasks:[{task}]) up to three free hosted analyses. ');
@@ -251,6 +251,7 @@
     let sessionStarted = false, revision = 0, selectedModel=model, candidateIndex=0;
     const candidates=[model,...fallbackModels.filter(row=>row.id!==model.id)];
     onModelSelected?.(selectedModel);
+    let completedActions = 0;
     const announce = () => { onSources?.(sources); onTools?.([...tools]); };
     let windowSize = request.contextLength === 'maximum' ? 8192 : request.contextLength || 4096;
     const context = detail => {
@@ -332,7 +333,7 @@
         }
         if (!uuid.test(taskId) || (threadId && !saved)) throw Error('Restart local Work to refresh the task ID.');
         if (isSession && !saved) throw Error('Use a saved conversation for a browser or computer session.');
-        const body = {tool, args, task_id:taskId, step:tools.length + 1,
+        const body = {tool, args, task_id:taskId, step:completedActions + 1,
           ...(saved ? {thread_id:threadId} : {}), ...(hosted ? {external:true} : {})};
         if (tool === 'browser_action' && !readOnly && !noSending && browserIntent(instruction,args,files)) body.intent = true;
         if (isSession && !sessionStarted) {
@@ -389,7 +390,12 @@
         const prefix = tool + ' ' + args.operation + ' ';
         results.push({plan:prefix + observationText(tool,args.operation,content), answer:prefix + JSON.stringify(content)});
       } else results.push(tool + ' ' + JSON.stringify(content));
-      tools.push(tool); announce();
+      completedActions++;
+      tools.push(tool);
+      // Bound only the UI and evidence retained per turn, never the task.
+      if (tools.length > 256) tools.shift();
+      if (results.length > 256) results.splice(0,results.length - 256);
+      announce();
       return true;
     }
     if (files.length > 4) throw Error('Attach up to four documents or images per local Work task.');

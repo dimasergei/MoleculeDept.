@@ -237,12 +237,10 @@ async function startWorker() {
     catch (error) { if ([401, 403].includes(error.status)) {process.stderr.write('This computer was disconnected. Pair it again from Studio.\n');await browserContext?.close().catch(()=>{});return;} process.stderr.write('Connection interrupted; reconnecting.\n'); await delay(8000); }
   }
 }
-const desktopApps = ['com.apple.TextEdit','com.apple.calculator','com.apple.Preview',
-  'com.apple.iWork.Pages','com.apple.iWork.Numbers','com.apple.iWork.Keynote',
-  'com.microsoft.Word','com.microsoft.Excel','com.microsoft.Powerpoint'];
 function desktopSelection(ids) {
-  if (!ids.length || ids.some(id=>!desktopApps.includes(id)))
-    throw Error('Choose one or more supported apps from '+desktopApps.join(', '));
+  if (!ids.length) return ['*'];
+  if (ids.some(id=>!/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(id)))
+    throw Error('Use setup-desktop without arguments for desktop access, or specify valid bundle identifiers.');
   return [...new Set(ids)];
 }
 async function setupDesktop(ids) {
@@ -266,7 +264,7 @@ async function main() {
   if (command === 'uninstall-service') return uninstallService();
   if (command === 'status') { const c = JSON.parse(await fs.readFile(CONFIG, 'utf8')); process.stdout.write(JSON.stringify({ site: c.site, name: c.name, roots: c.roots, capabilities: c.capabilities }, null, 2) + '\n'); return; }
   if (command === 'forget') { await fs.rm(CONFIG, { force: true }); process.stdout.write('Local pairing removed. Also disconnect this computer in Studio.\n'); return; }
-  process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://getpurelabs.com --code CODE --root /your/work/folder [--shell] [--browser]\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\n');
+  process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://getpurelabs.com --code CODE --root /your/work/folder [--shell] [--browser]\nDesktop: node companion.cjs setup-desktop (all Mac apps)\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\n');
 }
 if (require.main === module) main().catch(error => { process.stderr.write(String(error.message || error) + '\n'); process.exitCode = 1; });
 module.exports = { desktopSelection, options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };

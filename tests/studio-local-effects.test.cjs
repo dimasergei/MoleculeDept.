@@ -50,7 +50,7 @@ test('failed and uncertain steps stay reserved, and stopping before execution ha
   await assert.rejects(withEffect(body,ctx,async()=>{throw Error('Connection lost');}),/Connection lost/);
   assert.equal([...rows.values()][0].value.status,'failed');
   await assert.rejects(withEffect(body,ctx,assert.fail),{code:'LOCAL_STEP_CLAIMED'});
-  for (const bad of [{task_id:'id'}, {step:0}, {step:513}, {thread_id:'x'}, {step:'1'}]) {
+  for (const bad of [{task_id:'id'}, {step:0}, {step:Number.MAX_SAFE_INTEGER + 1}, {thread_id:'x'}, {step:'1'}]) {
     await assert.rejects(withEffect({...body,...bad},ctx,assert.fail),{code:'INVALID_LOCAL_STEP'});
   }
 });
@@ -73,7 +73,7 @@ test('local Work files reference only the owned thread, and temporary chats cann
 
 test('long tasks retain exactly one claim per step past 32', async () => {
   const {body,ctx} = task();
-  for (const step of [32,33,512]) {
+  for (const step of [32,33,512,513,1000000]) {
     await withEffect({...body,step},ctx,async()=>({ok:true}));
     await assert.rejects(withEffect({...body,step},ctx,assert.fail),{code:'LOCAL_STEP_CLAIMED'});
   }

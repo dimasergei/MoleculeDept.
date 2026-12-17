@@ -2,6 +2,10 @@
 
 An installed private iPhone app with native Home, Orders, Products and Menu navigation, PURE branding, and a retained Studio assistant panel. Existing business screens and authorization use the live PURE backend. There is no public sign-up or embedded credential. It is not a Safari shortcut.
 
+## Upload without GitHub Actions
+
+On a Mac signed in to the PURE team in Xcode 26 or later, run `./Upload-TestFlight.command` from this directory. The command archives the project and uploads only to internal TestFlight. Check processing and tester availability in App Store Connect.
+
 ## Install on your iPhone
 
 For releases started from a phone, use the [internal TestFlight workflow and setup guide](TESTFLIGHT.md). The hosted Mac builds the app; Apple API access and signing authorization must be configured before the first upload.
