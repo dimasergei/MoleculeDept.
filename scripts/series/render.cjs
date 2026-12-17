@@ -51,7 +51,8 @@ tiles.forEach(([key,heading,sub,a,b],i)=>{
  const anchor=i===0?'':' id="'+title.toLowerCase()+'"';
  const titleArt=(key==='blend'?pureMark:'')+(end?'<span class="compound">'+base+'<span class="accent">'+end+'</span></span>':base);
  const buttons=cta(...a,'pill')+(b?cta(...b,'pill alt'):'');
- $(i===0?'#features':'#tiles').insertAdjacentHTML('beforeend','<section'+anchor+' class="panel '+key+'" aria-labelledby="'+key+'Title">'+cover+(key==='hero'?ribbon:'')+'<div class="copy"><'+tag+' id="'+key+'Title">'+titleArt+'</'+tag+'><p class="sub">'+sub+'</p><div class="actions">'+buttons+'</div></div><div class="visual">'+artwork[key]+'</div></section>')
+ const section=['hero','duo','copper'].includes(key)?'#features':'#tiles';
+ $(section).insertAdjacentHTML('beforeend','<section'+anchor+' class="panel '+key+'" aria-labelledby="'+key+'Title">'+cover+(key==='hero'?ribbon:'')+'<div class="copy"><'+tag+' id="'+key+'Title">'+titleArt+'</'+tag+'><p class="sub">'+sub+'</p><div class="actions">'+buttons+'</div></div><div class="visual">'+artwork[key]+'</div></section>')
 });
 const footerGroups=[['Shop and Learn',['Peptides','Vials'],...familyLinks,['Pen','Pens']],
 ['Your Account',['Sign in','/my-account'],['Shopping bag','/cart'],['Volume pricing','/volume-pricing']],

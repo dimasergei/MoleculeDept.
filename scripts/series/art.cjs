@@ -23,6 +23,12 @@ function stand(x,y,s,name,qty,blue=false,extra=''){
  const water=name==='Recon';
  return pos(0,0,1,0,contact(x,y,(water?102:124)*s)+pos(x-235*s,y-(water?448:456)*s,s,0,vial(name,qty,blue)),extra);
 }
+// The outer edge of each leaning vial meets the floor. Its shadow stays horizontal.
+function leaning(x,side,name){
+ const base=x+side*74;
+ return shadow(x,461,174,17,'reflection')+shadow(base,462,84,8)+
+  pos(x,449,1,side*9,pos(-235,-456,1,0,vial(name,'30 mg')));
+}
 // Rotate each bottle around its own centre, leaving its shadow on the floor.
 function floating(x,y,s,angle,name,qty,wing=false){
  const bottle=pos(x,y,s,angle,pos(-235,-232,1,0,vial(name,qty,name==='GHK-Cu')));
@@ -55,8 +61,8 @@ function hand(product,alt){
 const artwork={
  pen:hand('pen','A matte black and brushed silver pen balanced on fingertips'),
  hero:svg('0 0 1320 487',lineup,'family'),
- duo:svg('70 29 750 480',pos(37,86,1.03,-9,vial('Retatrutide','30 mg'))+pos(382,0,1.00,9,vial('Tirzepatide','30 mg')),'pair'),
- copper:svg('240 44 499 425',stand(375,446,.885,'GHK-Cu','50 mg',true)+stand(604,446,.885,'GHK-Cu','100 mg',true),'copperpair'),
+ duo:svg('-330 -18 660 520',leaning(-141,-1,'Retatrutide')+leaning(141,1,'Tirzepatide'),'pair'),
+ copper:svg('0 -9 572 505',stand(144,456,1,'GHK-Cu','50 mg',true)+stand(428,456,1,'GHK-Cu','100 mg',true),'copperpair'),
  blend:svg('140 32 400 426',shadow(340,439,186,17,'rim')+stand(340,438,.90,'MOTS-c','10 mg'),'vial'),
  nasal:hand('aeromist','An upright frosted glass spray bottle held in one hand'),
  cream:svg('176 96 388 302',contact(370,376,185)+pos(156,28,.535,0,faceCream),'jar'),

@@ -30,14 +30,17 @@ main{overflow:clip}
 #features,#tiles{display:grid;grid-template-columns:100%;gap:var(--gap);background:#fff}
 #tiles{grid-template-columns:repeat(2,minmax(0,1fr));padding:var(--gap)}
 .panel{position:relative;text-align:center;isolation:isolate;overflow:hidden;background:var(--grey);display:flex;flex-direction:column}
-#features .panel{height:var(--hero);min-height:580px}
-#features .hero{padding-top:var(--pt)}
+#features .hero{height:var(--hero);min-height:580px;padding-top:var(--pt)}
+#features .panel:not(.hero){min-height:620px;padding-top:48px}
+#features h2{font-size:52px}
+#features .panel:not(.hero) .sub{font-size:22px;max-width:740px;margin-top:8px}
+#features .panel:not(.hero) .actions{margin-top:16px}
 #tiles{grid-auto-rows:1fr}
 #tiles .panel{min-height:var(--tile);justify-content:space-between}
 #tiles .copy{flex:none}
 #tiles .sub{min-height:2.7em;display:grid;align-content:center}
-#tiles h2 .compound{display:inline-block;white-space:nowrap;letter-spacing:inherit;word-spacing:0}
-#tiles .compound .accent{display:inline;margin:0;padding:0;letter-spacing:inherit}
+.panel h2 .compound{display:inline-block;white-space:nowrap;letter-spacing:inherit;word-spacing:0}
+.panel .compound .accent{display:inline;margin:0;padding:0;letter-spacing:inherit}
 #tiles .visual{height:320px;flex:0 0 320px;align-items:flex-end}
 #tiles .visual>.art{bottom:0;object-fit:contain;object-position:center bottom}
 
@@ -158,9 +161,6 @@ main{overflow:clip}
 #play{position:absolute;right:24px;border-radius:50%;width:32px;height:32px;color:var(--ink);background:#e8e8ed;display:grid;place-items:center}
 #play svg{width:16px;height:16px}
 #play:after{content:"";position:absolute;inset:-6px}
-@media(min-width:735px) and (max-width:1050px){
- .duo .art{width:127%;max-width:none}
-}
 @media(max-width:734px){
  #showcase{--gw:90vw;--space:12px}
  .slide{height:clamp(360px,98vw,445px);aspect-ratio:auto}
@@ -238,7 +238,10 @@ body:has(#series dialog[open]){overflow:hidden}
 }
 @media(max-width:734px){
  :root{--hero:500px;--pt:48px;--tile:500px}
- #features .panel{min-height:0}
+ #features .hero{min-height:0}
+ #features .panel:not(.hero){min-height:520px}
+ #features h2{font-size:36px}
+ #features .panel:not(.hero) .sub{font-size:17px;max-width:420px}
  #tiles{grid-template-columns:100%;padding-inline:0}
  .panel h1{font-size:34px}
  .panel h2{font-size:28px}
@@ -248,7 +251,7 @@ body:has(#series dialog[open]){overflow:hidden}
  .pill{font-size:14px;line-height:20px;padding:7px 15px;letter-spacing:-.016em}
  .hero .art{bottom:auto;width:106%;max-width:none}
  .hero .ribbon{height:68%;width:112%}
- .duo .art{width:140%;max-width:none}
+ .duo .art{height:min(100%,77vw)}
  #content{padding:56px 22px 36px}#content h2{font-size:30px}.rows{grid-template-columns:1fr}footer{padding-inline:16px}
 }
 @media(max-width:530px){

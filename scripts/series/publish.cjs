@@ -108,10 +108,12 @@ function publish(doc,out){
  assert.equal(root.querySelectorAll('.panel').length,9);
  assert(root.querySelector('.blend h2 .mark use[href="#PureMark"]'));
  assert.equal(root.querySelectorAll('.panel .mark').length,1);
- assert.equal(root.querySelectorAll('#tiles .panel').length,8);
+ assert.deepEqual([...root.querySelectorAll('#features > .panel')].map(el=>el.id),['','glp-1','blucu']);
+ assert.deepEqual([...root.querySelectorAll('#tiles > .panel')].map(el=>el.id),
+  ['corestack','aeromist','biocaps','hydraveil','prepkit','pen']);
  assert(root.querySelector('#tiles #pen:last-child img[src="/images/products/pen-hand.webp"]'));
- assert(root.querySelector('#tiles #aeromist:nth-child(4) img[src="/images/products/aeromist-hand.webp"]'));
- assert(root.querySelector('#tiles #prepkit:nth-child(7) image[href$="vial-organizer.webp"]'));
+ assert(root.querySelector('#tiles #aeromist img[src="/images/products/aeromist-hand.webp"]'));
+ assert(root.querySelector('#tiles #prepkit image[href$="vial-organizer.webp"]'));
  assert.equal(new Set(gallery.map(([slug])=>slug)).size,9);
  assert.equal(root.querySelectorAll('#track article img').length,9);
  for(const [,,,,,href] of gallery)assert(fs.existsSync(path.join(out,href+'.html')),'Missing Journal article '+href);
