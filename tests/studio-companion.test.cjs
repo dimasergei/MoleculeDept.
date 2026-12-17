@@ -48,8 +48,8 @@ test('download package is deterministic, complete, and its manifest matches ever
   const {build}=require('../studio-build.cjs'),root=path.resolve(__dirname,'..');await build({root,out});
   const bytes=await fs.readFile(path.join(out,'downloads/pure-studio-companion.zip')),manifest=JSON.parse(await fs.readFile(path.join(out,'downloads/pure-studio-companion-manifest.json'),'utf8'));
   assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest.archive_sha256);
-  const zip=await require('jszip').loadAsync(bytes);assert.equal(Object.keys(zip.files).length,5);
-  for(const [file,info]of Object.entries(manifest.files)){const content=await zip.file('pure-studio-companion/'+file).async('nodebuffer');assert.equal(content.length,info.bytes);assert.equal(createHash('sha256').update(content).digest('hex'),info.sha256);assert.deepEqual(content,await fs.readFile(path.join(root,'companion',file)));}
+  const zip=await require('jszip').loadAsync(bytes);assert.equal(Object.keys(zip.files).length,9);
+  for(const [file,info]of Object.entries(manifest.files)){const content=await zip.file('pure-studio-companion/'+file).async('nodebuffer');assert.equal(content.length,info.bytes);assert.equal(createHash('sha256').update(content).digest('hex'),info.sha256);assert.deepEqual(content,await fs.readFile(path.join(root,file.startsWith('admin-studio-')?'':'companion',file)));}
   const iosBytes=await fs.readFile(path.join(out,'downloads/pure-ios.zip')),iosManifest=JSON.parse(await fs.readFile(path.join(out,'downloads/pure-ios-manifest.json'),'utf8'));
   assert.equal(createHash('sha256').update(iosBytes).digest('hex'),iosManifest.archive_sha256);
   const iosZip=await require('jszip').loadAsync(iosBytes);
@@ -63,4 +63,23 @@ test('desktop setup supports all apps and preserves existing narrower grants',()
   assert.deepEqual(companion.desktopSelection(['com.apple.Terminal']),['com.apple.Terminal']);
   assert.throws(()=>companion.desktopSelection(['com.apple.TextEdit','*']));
   assert.deepEqual(companion.desktopSelection(['com.apple.TextEdit','com.apple.TextEdit']),['com.apple.TextEdit']);
+});
+
+test('background host reconnects and serves encrypted installed models without a browser',async t=>{
+  const name='huihui_ai/gpt-oss-abliterated:20b', digest='a'.repeat(64);
+  const runtime=await companion.phoneRuntime(async url=>Response.json(url.endsWith('/api/chat')?{model:name,done:true,message:{role:'assistant',content:'linked'}}:url.endsWith('/api/status')?
+    {cloud:{disabled:true}}:{models:[{name,digest,size:12345}]}),path.resolve(__dirname,'..'));
+  const boxes=new Map(),models=runtime.PureStudioLocalModels;
+  let offline=true;
+  async function api(action,{slot,packet}) {
+    if(offline){offline=false;throw Error('offline');}
+    if(action==='mac_send'){assert.ok(!packet.includes(name));boxes.set(slot,packet);return {ok:true};}
+    const result=boxes.get(slot)||null; boxes.delete(slot); return {packet:result};
+  }
+  const host=runtime.PureStudioMacLink.host({api,models,service:runtime.PureStudioOllama,background:true,resumeCode:'a'.repeat(32)});
+  const phone=runtime.PureStudioMacLink.join({api,models,code:host.code});
+  t.after(()=>{phone.close();host.close();});
+  const [model]=await phone.installed();
+  assert.equal(model.id,name);assert.equal(model.digest,digest);assert.equal(phone.supportsWork,true);
+  assert.equal(await phone.chat(model,{text:'Test',system:'Answer briefly'}),'linked');
 });

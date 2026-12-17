@@ -112,3 +112,17 @@ The downloaded ZIP contains source, not a prebuilt signed application.
 On macOS 14 or later, run `node companion.cjs setup-desktop` in the extracted directory. With no arguments this authorizes desktop-wide control. Review the macOS Accessibility and Screen Recording prompts. Existing installations keep their previous permissions until you run setup again. The paired computer must have shell access enabled.
 
 The helper lives at `~/.pure-studio/pure-desktop`. Use `apps` to find installed running applications and `permissions` to check OS grants. Use a bundle identifier or `front` for the active app. Available operations include launch, switch, inspect, screenshot, click, scroll, key and type. For desktop-wide mode, `desktop-click front X Y` uses global display coordinates and `shortcut front cmd+s` sends a keyboard shortcut. Secure input is blocked. Disconnect the paired computer in Studio to stop remote dispatch.
+
+## Background iPhone access on macOS
+
+Pair this companion once with command access on your own Mac. Finish the Mac
+Ollama login setup first. Stop any manually started companion with Ctrl+C.
+From this permanent folder run `node companion.cjs enable-phone` once.
+This restarts the companion login service. Keep the displayed code private.
+On iPhone disconnect any old tab link, then use Free → Mac models → Pair Mac.
+The new link works with Studio and Terminal closed, including after login.
+Keep the Mac awake, online and signed in. Desktop interaction needs an unlocked
+session and macOS permissions. The companion browser opens on demand.
+Use `node companion.cjs disable-phone` to remove the model code and restart
+the normal companion, or uninstall-service to stop both. Disconnect the device
+in Studio to revoke access. Re-pair after revocation or device token expiry.

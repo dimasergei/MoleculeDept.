@@ -54,8 +54,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 let activeAbort;
 function options(argv) { const out = { _: [] }; for (let i = 0; i < argv.length; i++) { if (argv[i].startsWith('--')) { const k = argv[i].slice(2); out[k] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true; } else out._.push(argv[i]); } return out; }
 function siteUrl(value) { const u = new URL(value); if (u.protocol !== 'https:' || u.username || u.password || u.pathname !== '/' || u.search || u.hash) throw Error('Use your Studio HTTPS site origin.'); return u.origin; }
-async function api(config, action, body, timeoutMs = 120000) {
-  const response = await fetch(config.site + '/api/customer-config?studio=' + action, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs), headers: { 'Content-Type': 'application/json', ...(config.device_token ? { Authorization: 'Bearer ' + config.device_token } : {}) }, body: JSON.stringify(body) });
+async function api(config, action, body, timeoutMs = 120000, signal) {
+  const response = await fetch(config.site + '/api/customer-config?studio=' + action, { method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal,AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs), headers: { 'Content-Type': 'application/json', ...(config.device_token ? { Authorization: 'Bearer ' + config.device_token } : {}) }, body: JSON.stringify(body) });
   const text = await response.text(); if (text.length > 4194304) throw Error('Studio returned an oversized response.');
   let data; try { data = JSON.parse(text); } catch { throw Error('Studio did not return JSON.'); }
   if (!response.ok) { const error = Error(data.error || 'Studio request failed.'); error.status = response.status; throw error; }
@@ -103,6 +103,7 @@ async function browser(config) {
   if (!browserContext) {
     let chromium; try { ({ chromium } = require('playwright')); } catch { throw Error('Install the companion browser with npm install, then npm run browser:install.'); }
     browserContext = await chromium.launchPersistentContext(path.join(STATE, 'browser-profile'), { headless: false, viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+    browserContext.once('close',()=>{browserContext=null;selectedPage=null;});
     browserContext.setDefaultTimeout(15000);
     selectedPage = browserContext.pages()[0] || await browserContext.newPage();
   }
@@ -217,14 +218,56 @@ async function runJob(config, job) {
 async function start() {
   await acquireLock();try {return await startWorker();}finally{await releaseLock();}
 }
+const PHONE = path.join(STATE,'phone.json');
+async function phoneRuntime(fetchImpl=fetch, dir=__dirname) {
+  const window = { crypto:require('node:crypto').webcrypto, fetch:fetchImpl };
+  const context = require('node:vm').createContext({window,TextEncoder,TextDecoder,DOMException,
+    AbortController,AbortSignal,URL,atob,btoa,setTimeout,clearTimeout,queueMicrotask,performance});
+  for (const filename of ['admin-studio-local-models.js','admin-studio-ollama.js','admin-studio-local-work.js','admin-studio-mac-link.js']) {
+    const source = await fs.readFile(path.join(dir,filename),'utf8');
+    require('node:vm').runInContext(source,context,{filename});
+  }
+  return window;
+}
+async function phoneSettings(config) {
+  const saved = await fs.readFile(PHONE,'utf8').catch(e=>{if(e.code!=='ENOENT')throw e;});
+  if (!saved) return;
+  const data = JSON.parse(saved);
+  if (data.device === config.device_id && /^[a-f0-9]{32}$/.test(data.code)) return data.code;
+}
+async function setupPhone(enable) {
+  if (process.platform !== 'darwin') throw Error('Run this on your Mac.');
+  const config = JSON.parse(await fs.readFile(CONFIG,'utf8'));
+  let code;
+  if (enable) {
+    if (!config.device_id || !config.capabilities.includes('shell')) throw Error('Pair your Mac with command access first.');
+    await phoneRuntime();
+    await api({...config,site:siteUrl(config.site)},'device_mac',{action:'mac_take',slot:require('node:crypto').randomBytes(32).toString('hex')},12000);
+    code = await phoneSettings(config) || require('node:crypto').randomBytes(16).toString('hex');
+    await writePrivate(PHONE,{device:config.device_id,code});
+  } else await fs.rm(PHONE,{force:true});
+  await uninstallService();
+  await installService();
+  if (enable) console.log('Private iPhone pairing code (keep secret): '+code);
+}
+async function startPhone(config) {
+  if (process.platform !== 'darwin' || !config.capabilities.includes('shell')) return;
+  const resumeCode = await phoneSettings(config);
+  if (!resumeCode) return;
+  const runtime = await phoneRuntime();
+  return runtime.PureStudioMacLink.host({service:runtime.PureStudioOllama,models:runtime.PureStudioLocalModels,
+    resumeCode,background:true,api:(action,body,{signal})=>api(config,'device_mac',{action,...body},12000,signal),
+    onStatus:(_,closed)=>{if(closed)console.error('Phone link stopped. Check pairing and restart the companion.');}});
+}
 async function startWorker() {
   const config = JSON.parse(await fs.readFile(CONFIG, 'utf8')); config.site = siteUrl(config.site);
   config.roots = await Promise.all(config.roots.map(root => fs.realpath(root)));
   process.stdout.write('PURE Studio companion online: ' + config.name + '\nFolders: ' + config.roots.join(', ') + '\nCapabilities: ' + config.capabilities.join(', ') + '\nPress Ctrl+C to stop access.\n');
-  if (config.capabilities.includes('browser')) await browser(config);
+  const phone = await startPhone(config);
+  try {
   let stopped = false;
-  process.once('SIGINT', () => { stopped = true; activeAbort?.abort(); browserContext?.close().catch(() => {}); });
-  process.once('SIGTERM', () => { stopped = true; activeAbort?.abort(); browserContext?.close().catch(() => {}); });
+  process.once('SIGINT', () => { stopped = true; phone?.close(); activeAbort?.abort(); browserContext?.close().catch(() => {}); });
+  process.once('SIGTERM', () => { stopped = true; phone?.close(); activeAbort?.abort(); browserContext?.close().catch(() => {}); });
   // Deliver completed results from a prior network outage without re-executing.
   await fs.mkdir(path.join(STATE, 'journal'), { recursive: true, mode: 0o700 });
   for (const name of await fs.readdir(path.join(STATE, 'journal'))) {
@@ -236,6 +279,7 @@ async function startWorker() {
     try { const response = await api(config, 'device_poll', {}, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
     catch (error) { if ([401, 403].includes(error.status)) {process.stderr.write('This computer was disconnected. Pair it again from Studio.\n');await browserContext?.close().catch(()=>{});return;} process.stderr.write('Connection interrupted; reconnecting.\n'); await delay(8000); }
   }
+  } finally { phone?.close(); }
 }
 function desktopSelection(ids) {
   if (!ids.length) return ['*'];
@@ -257,6 +301,7 @@ async function setupDesktop(ids) {
 }
 async function main() {
   const opts = options(process.argv.slice(2)), command = opts._[0];
+  if (command === 'enable-phone' || command === 'disable-phone') return setupPhone(command === 'enable-phone');
   if (command === 'setup-desktop') return setupDesktop(opts._.slice(1));
   if (command === 'pair') return pair(opts);
   if (command === 'start') return start();
@@ -267,4 +312,4 @@ async function main() {
   process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://getpurelabs.com --code CODE --root /your/work/folder [--shell] [--browser]\nDesktop: node companion.cjs setup-desktop (all Mac apps)\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\n');
 }
 if (require.main === module) main().catch(error => { process.stderr.write(String(error.message || error) + '\n'); process.exitCode = 1; });
-module.exports = { desktopSelection, options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };
+module.exports = { phoneRuntime, desktopSelection, options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };

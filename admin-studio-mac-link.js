@@ -116,6 +116,18 @@
   // fit in one packet. A trailing Work schema fingerprint, when there is
   // room, is ignored by older clients as an unknown digest. A missing or
   // mismatched fingerprint disables Work without changing ordinary Chat.
+  function addInstalled(known, rows) {
+    const extra = [];
+    for (const {id,digest,bytes} of rows) {
+      if (known.has(digest)) continue;
+      if (typeof id !== 'string' || id.length > 200 || !/^[a-z0-9][a-z0-9_./-]*:[a-z0-9][a-z0-9_.-]*$/i.test(id) ||
+          /\.\.|\/\/|:(cloud|remote)$/i.test(id) || typeof digest !== 'string' || !digestPattern.test(digest) ||
+          !Number.isSafeInteger(bytes) || bytes <= 0) invalid();
+      known.set(digest,{id,digest,bytes,name:id,installedOnly:true});
+      extra.push({id,digest,bytes});
+    }
+    return extra;
+  }
   function inventory(known, installed, fingerprint) {
     const bytes = new Uint8Array((known.size + 1) * 32);
     let length = 0;
@@ -307,7 +319,17 @@
         link.status(listing ? 'Checking installed models…' : 'Running a linked request on this Mac…');
         let result = null;
         try {
-          if (listing) result = inventory(known, await service.installed(job.signal), await workFingerprint(format));
+          if (listing) {
+            const rows = await service.installed(job.signal);
+            if (options.background) {
+              for (const [key,m] of known) if (m.installedOnly) known.delete(key);
+              const unique = [...new Map(rows.map(row=>[row.digest,row])).values()];
+              const extra = addInstalled(known,unique);
+              const catalog = inventory(known,unique,await workFingerprint(format));
+              const candidate = {catalog,extra};
+              result = extra.length && fits('reply',[link.expires(),candidate]) ? candidate : catalog;
+            } else result = inventory(known,rows,await workFingerprint(format));
+          }
           else {
             let context = null, sources = [];
             const options = { text: body.text, signal: job.signal };
@@ -408,7 +430,10 @@
         const result = await exchange('list', null, signal);
         link.active(signal);
         if (result === null) throw Error('Check that Ollama is running with cloud access off on your Mac.');
-        const inventory = unpack(link.known, result, await workFingerprint(schema));
+        const known = new Map(link.known);
+        const extended = Array.isArray(result?.extra);
+        if (extended) addInstalled(known,result.extra);
+        const inventory = unpack(known, extended ? result.catalog : result, await workFingerprint(schema));
         link.active(signal);
         installed = inventory.matched; supportsWork = inventory.work;
         return [...installed.values()];
