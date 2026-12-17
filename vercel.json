@@ -1769,6 +1769,16 @@
   },
   "redirects": [
     {
+      "source": "/learn/reading-a-coa",
+      "destination": "/research-documentation/reading-a-coa",
+      "statusCode": 301
+    },
+    {
+      "source": "/testing",
+      "destination": "/testing-process",
+      "statusCode": 301
+    },
+    {
       "source": "/shop",
       "destination": "/",
       "statusCode": 301
