@@ -58,9 +58,9 @@ test('download package is deterministic, complete, and its manifest matches ever
   await build({root,out});assert.deepEqual(await fs.readFile(path.join(out,'downloads/pure-studio-companion.zip')),bytes);assert.deepEqual(await fs.readFile(path.join(out,'downloads/pure-ios.zip')),iosBytes);
 });
 
-test('desktop setup accepts only explicit supported app IDs',()=>{
-  assert.throws(()=>companion.desktopSelection([]));
-  assert.throws(()=>companion.desktopSelection(['com.apple.Terminal']));
+test('desktop setup supports all apps and preserves existing narrower grants',()=>{
+  assert.deepEqual(companion.desktopSelection([]),['*']);
+  assert.deepEqual(companion.desktopSelection(['com.apple.Terminal']),['com.apple.Terminal']);
   assert.throws(()=>companion.desktopSelection(['com.apple.TextEdit','*']));
   assert.deepEqual(companion.desktopSelection(['com.apple.TextEdit','com.apple.TextEdit']),['com.apple.TextEdit']);
 });
