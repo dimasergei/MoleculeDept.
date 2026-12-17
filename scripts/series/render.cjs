@@ -14,10 +14,10 @@ const familyLinks=Object.values(families).map(([base,end,target])=>[base+end,tar
 const navigation=[['Shop'],['Peptides'],...familyLinks,['Verify'],['Pen'],['Support']];
 const cta=(label,to,cls='')=>/^[#\/]/.test(to)?'<a class="'+cls+'" href="'+to+'">'+label+'</a>':'<button type="button" class="'+cls+'" data-go="'+to+'">'+label+'</button>';
 const gallery=[
- ['pens','PEN','Calibrated delivery systems for daily precision.','Pens','Explore'],
- ['blends','STACK','Explore MOTS-c and TB-500.','Stack','Order now'],
- ['travel','KIT','Protective hard-shell travel and storage case.','insulated-travel-pouch','Order now'],
- ['verify','VERIFY','Independent purity reports by compound and lot.','/coas','View COAs']
+ ['travel','PREPKIT','Anodized travel case engineered for organized, temperature-stable storage.','insulated-travel-pouch','Order now'],
+ ['pens','PEN','Calibrated delivery hardware in matte obsidian and brushed silver.','Pens','Explore'],
+ ['blends','CORESTACK','Synergistic blends built for endurance, recovery, and cellular energy.','Stack','Shop CoreStack'],
+ ['essentials','ESSENTIALS','Topical copper serum and daily capsules for everyday longevity.','Essentials','Shop Essentials']
 ];
 
 function render(root) {
@@ -56,10 +56,11 @@ $('#directory').innerHTML=footerGroups.map(([k,...m])=>'<details><summary>'+k+'<
 function slideMarkup(i){
  const [art,title,desc,id,label]=gallery[i];
  const media=artwork[art];
- return '<article data-slide="'+i+'" aria-label="'+(i+1)+' of 4" class="slide '+art+'"><div class="media">'+media+'</div><div class="caption">'+cta(label,id,'pill')+'<span><b>'+title+'</b><i aria-hidden="true"> · </i><span>'+desc+'</span></span></div></article>'
+ return '<article data-slide="'+i+'" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide '+art+'"><div class="media">'+media+'</div><div class="caption"><b>'+title+'</b><span>'+desc+'</span>'+cta(label,id,'pill')+'</div></article>'
 }
-track.innerHTML=[3,0,1,2,3,0].map(slideMarkup).join('');
-$('#dots').innerHTML=gallery.map((t,i)=>'<button aria-label="Show '+(i===0?'Pen':t[1])+'" data-dot="'+i+'"></button>').join('');
+// Duplicate only the end positions for the continuous swipe transition.
+track.innerHTML=[gallery.length-1,...gallery.keys(),0].map(slideMarkup).join('');
+$('#dots').innerHTML=gallery.map(([,title],i)=>'<button aria-label="Show '+title+'" data-dot="'+i+'"></button>').join('');
 
  const first=$('[data-slide="0"]');
  first.classList.add('on');

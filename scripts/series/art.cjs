@@ -9,7 +9,6 @@ const shadow=(x,y,w,h,fill='ground')=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+w+'"
 const contact=(x,y,w)=>shadow(x,y+2,1.55*w,.145*w,'reflection')+shadow(x,y,w,.092*w);
 const filterArt=(id,art)=>'<g filter="url(#'+id+')">'+art+'</g>';
 const clip=(id,art)=>'<g clip-path="url(#'+id+')">'+art+'</g>';
-const mark=(x,y,k=1,c='white')=>'<g fill="'+c+'">'+use('PureMark',x,y,k)+'</g>';
 function vial(name,amount,blue=false){
  const water=name==='Recon', img=water?'recon':'blank';
  const width=water?182:210;
@@ -50,21 +49,28 @@ function pack(id,name,amount,finish=''){
 const folder= '<g class="paper">'+clip('folderContents',use('second',99,91,.376,-8)+use('supplier',187,18,.39,6))+'</g>'+
  '<path fill="url(#paperCase)" d="M88 270Q88 258 100 258H313Q320 258 327 265L355 289Q361 294 374 294H650Q662 294 662 306V583Q662 595 650 595H100Q88 595 88 583Z"/>'+
  type(127,361,23,'COA',600,'white','.18em')+type(127,424,40,'Certificate of Analysis',600);
-const penBrand=mark(1,2,1.76)+type(65,48,60,'Pen',700,'white','-.035em');
+// Position the products on a common floor using the cutout bounds inside each photo.
+function essential(id,x,floor,s,art){
+ const [bottom,half]=id==='jar'?[650,307]:[743,218];
+ return contact(x,floor,half*s)+pos(x-400*s,floor-bottom*s,s,0,art);
+}
+const faceCream=pack('jar','GHK-Cu','30 mL');
+const bpcCaps=pack('bottle','BPC-157','60 capsules');
+const kpvCaps=pack('bottle','KPV','60 capsules','metal');
 const artwork={
- pens:svg('0 0 1715 917',clip('penCut','<image href="@asset(pens-studio.webp)" width="1715" height="917"/>'),'pen-shot')+
-   svg('0 0 174 54',penBrand,'pen-wordmark'),
+ pens:svg('0 118 1715 700',clip('penCut','<image href="@asset(pens-studio.webp)" width="1715" height="917"/>'),'pen-shot'),
  hero:svg('0 0 1320 487',lineup,'family'),
- duo:svg('0 0 890 460',pos(37,86,1.03,-9,vial('Retatrutide','30 mg'))+pos(382,0,1.00,9,vial('Tirzepatide','30 mg')),'pair'),
- copper:svg('0 0 975 496',stand(375,446,.885,'GHK-Cu','50 mg',true)+stand(604,446,.885,'GHK-Cu','100 mg',true),'copperpair'),
- blend:svg('0 0 680 480',shadow(340,439,186,17,'rim')+stand(340,438,.90,'MOTS-c','10 mg'),'vial'),
- nasal:svg('0 0 680 490',contact(439,424,108)+pos(213,6,.562,0,pack('spray','Selank','20 mg','graphite'))+contact(236,454,119)+pos(-2,13,.595,0,pack('spray','Semax','30 mg')),'mist'),
- cream:svg('0 0 740 495',contact(370,382,205)+pos(156,28,.535,0,pack('jar','GHK-Cu','30 mL')),'jar'),
- caps:svg('0 0 720 480',contact(503,418,157)+pos(281,10,.556,0,pack('bottle','KPV','60 capsules','metal'))+contact(217,448,162)+pos(-21,9,.60,0,pack('bottle','BPC-157','60 capsules')),'paircaps'),
- storage:svg('0 0 1000 617',pos(-137,-320,1.018,0,use('trayShadow')+filterArt('contrast',clip('trayCut',use('tray')))),'storagecase'),
- report:svg('0 0 750 475',folder,'papers'),
- verify:svg('0 0 750 625',folder,'papers'),
- blends:svg('0 0 1250 668',stand(181,526,1.08,'MOTS-c','20 mg')+stand(1069,526,1.08,'TB-500','5 mg')+stand(477,557,1.15,'MOTS-c','10 mg')+stand(773,557,1.15,'TB-500','10 mg'),'group'),
- travel:svg('0 0 800 740',pos(-219,-222,.96,0,clip('travelCut',use('travel'))),'travel')};
+ duo:svg('70 29 750 455',pos(37,86,1.03,-9,vial('Retatrutide','30 mg'))+pos(382,0,1.00,9,vial('Tirzepatide','30 mg')),'pair'),
+ copper:svg('240 44 499 425',stand(375,446,.885,'GHK-Cu','50 mg',true)+stand(604,446,.885,'GHK-Cu','100 mg',true),'copperpair'),
+ blend:svg('140 32 400 426',shadow(340,439,186,17,'rim')+stand(340,438,.90,'MOTS-c','10 mg'),'vial'),
+ nasal:svg('103 22 470 454',contact(439,434,108)+pos(213,6,.562,0,pack('spray','Selank','20 mg','graphite'))+contact(236,468,119)+pos(-2,13,.595,0,pack('spray','Semax','30 mg')),'mist'),
+ cream:svg('176 96 388 302',contact(370,376,185)+pos(156,28,.535,0,faceCream),'jar'),
+ caps:svg('51 34 610 442',contact(503,423,157)+pos(281,10,.556,0,kpvCaps)+contact(217,454,162)+pos(-21,9,.60,0,bpcCaps),'paircaps'),
+ storage:svg('108 107 784 455',pos(-137,-320,1.018,0,use('trayShadow')+filterArt('contrast',clip('trayCut',use('tray')))),'storagecase'),
+ report:svg('0 10 750 475',folder,'papers'),
+ blends:svg('0 32 1250 566',stand(191,526,.93,'MOTS-c','20 mg')+stand(1059,526,.93,'TB-500','5 mg')+stand(477,557,1.15,'MOTS-c','10 mg')+stand(773,557,1.15,'TB-500','10 mg'),'group'),
+ essentials:svg('82 0 1036 535','<g class="extra-bottle">'+essential('bottle',928,454,.59,kpvCaps)+'</g>'+
+  '<g class="essential-pair">'+essential('bottle',640,481,.67,bpcCaps)+essential('jar',309,506,.54,faceCream)+'</g>','assortment'),
+ travel:svg('235 310 795 645',clip('travelCut',use('travel')),'travel')};
 
 module.exports=artwork;

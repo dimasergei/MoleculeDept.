@@ -7,7 +7,10 @@ const items=new Map(catalog.map(row=>[row[2],row])),cats=['Vials','Blends','Pens
 const familyLinks=$$('[data-nav][data-family]').map(({dataset})=>[dataset.nav,dataset.family]);
 const brands={Vials:'Peptides',Blends:'Blends',Pens:'Pen',...Object.fromEntries(familyLinks.map(([name,target])=>[target,name]))};
 const brandName=k=>brands[k]||k;
-const group=k=>catalog.filter(([category,name,id])=>k==='All products'||(k==='Blends'?blends.includes(id):k==='Stack'?['mots-c','tb-500'].includes(id):k==='Metabolic peptides'?['retatrutide','tirzepatide'].includes(id):k===category));
+const group=k=>{
+ if(k==='Essentials')return [...group('Creams'),...group('Capsules')];
+ return catalog.filter(([category,,id])=>k==='All products'||(k==='Blends'?blends.includes(id):k==='Stack'?['mots-c','tb-500'].includes(id):k==='Metabolic peptides'?['retatrutide','tirzepatide'].includes(id):k===category));
+};
 
 const cta=(label,to,cls='')=>/^[#\/]/.test(to)?'<a class="'+cls+'" href="'+to+'">'+label+'</a>':'<button type="button" class="'+cls+'" data-go="'+to+'">'+label+'</button>';
 const pick=(id,name)=>[name||escape(items.get(id)?.[1]||id),id];
@@ -74,7 +77,7 @@ function showNav(k,trigger,focus=false){
  }else if(k==='search'){
  drop.innerHTML='<div class="wide quick"><label class="field">'+ic('searchicon')+'<input id="find" aria-label="Search Pure" type="search" autocomplete="off" placeholder="Search Pure"></label><div id="matches" aria-live="polite"></div></div>';
  const input=$('#find');input.oninput=()=>{const v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];
- if(v)choices.unshift(...familyLinks.filter(([name])=>name.toLowerCase().startsWith(v)));
+ if(v)choices.unshift(...[...familyLinks,['Essentials','Essentials']].filter(([name])=>name.toLowerCase().startsWith(v)));
  $('#matches').innerHTML='<h3>'+(v?'Search results':'Quick links')+'</h3>'+(choices.map(e=>cta('→　'+escape(e[0]),e[1])).join('')||'No matching products.')};
  input.onkeydown=e=>{if(e.key==='Enter')$('#matches :is(button,a)')?.click()};input.oninput();input.focus()
  }else{drop.innerHTML='<div class="wide mega">'+groups(links[k])+'</div>'}
@@ -115,7 +118,8 @@ function dialog(k){
  const c=k==='Compare';pane.innerHTML='<h2 id="dialogTitle">'+(c?'Compare vial sizes':'Compare face creams')+'</h2><p>'+(c?'Labelled amount per vial.':'Both formulas contain GHK-Cu and hyaluronic acid.')+'</p>'+ (c?[['Retatrutide','10, 15, 20, 30, 40 and 60 mg','retatrutide'],['Tirzepatide','10, 15, 20, 30, 40 and 60 mg','tirzepatide']]:[['GHK-Cu','30 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid'],['GHK-Cu with Snap-8','60 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8']]).map(([n,z,id])=>'<div class="summary"><strong>'+n+'</strong><p>'+z+'</p>'+cta('View details ›',id,'product-link')+'</div>').join('')
  }else{
  const products=group(k);
- pane.innerHTML='<h2 id="dialogTitle">'+brandName(k)+'</h2><div class="tabs">'+['All products',...cats].map(t=>cta(brandName(t),t).replace('<button ','<button aria-pressed="'+(t===k)+'" ')).join('')+'</div><div class="rows">'+products.map(([cat,name,id])=>cta(escape(name)+ic('chev'),'/product/'+id)).join('')+'</div>';
+ const tabs=k==='Essentials'?['Essentials','Creams','Capsules','All products']:['All products',...cats];
+ pane.innerHTML='<h2 id="dialogTitle">'+brandName(k)+'</h2><div class="tabs">'+tabs.map(t=>cta(brandName(t),t).replace('<button ','<button aria-pressed="'+(t===k)+'" ')).join('')+'</div><div class="rows">'+products.map(([cat,name,id])=>cta(escape(name)+ic('chev'),'/product/'+id)).join('')+'</div>';
  }
  if(!popup.open)popup.showModal();popup.scrollTop=0;$('.close').focus({preventScroll:true})
 }
@@ -198,11 +202,11 @@ const messages={
  'Topical copper peptide serum for hydration and skin elasticity.':'Sérum aux peptides de cuivre pour l’hydratation et l’élasticité de la peau.',
  'Precision reconstitution supplies and daily hardware.':'Matériel de précision pour la reconstitution et accessoires du quotidien.',
  'Find certificates by compound or lot.':'Trouvez les certificats par composé ou par lot.',
- 'View all COAs':'Voir tous les certificats','Order now':'Commander','Explore':'Découvrir','View COAs':'Voir les certificats',
- 'Calibrated delivery systems for daily precision.':'Des systèmes calibrés pour la précision au quotidien.',
- 'Explore MOTS-c and TB-500.':'Découvrez MOTS-c et TB-500.',
- 'Protective hard-shell travel and storage case.':'Étui rigide de protection pour le transport et le rangement.',
- 'Independent purity reports by compound and lot.':'Rapports indépendants de pureté par composé et par lot.',
+ 'View all COAs':'Voir tous les certificats','Order now':'Commander','Explore':'Découvrir',
+ 'Anodized travel case engineered for organized, temperature-stable storage.':'Étui de voyage anodisé pour un rangement organisé à température stable.',
+ 'Calibrated delivery hardware in matte obsidian and brushed silver.':'Matériel de précision calibré en noir obsidienne mat et argent brossé.',
+ 'Synergistic blends built for endurance, recovery, and cellular energy.':'Mélanges synergiques pour l’endurance, la récupération et l’énergie cellulaire.',
+ 'Topical copper serum and daily capsules for everyday longevity.':'Sérum au cuivre et capsules pour favoriser la longévité au quotidien.',
  'For laboratory research only. Not for human or animal use. See the':'Pour la recherche en laboratoire uniquement. Ne pas utiliser chez les humains ni les animaux. Consultez notre',
  'research use policy':'politique de recherche',
  '. Product images and pen finishes are illustrative. Check the product page for current sizes and availability.':'. Les images et les finis des stylos sont présentés à titre indicatif. Consultez la page du produit pour connaître les formats et la disponibilité.',
