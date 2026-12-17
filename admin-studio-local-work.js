@@ -31,7 +31,7 @@
   const size = value => (encoder ||= new TextEncoder()).encode(value).length;
   const validObject = v => v && typeof v === 'object' && !Array.isArray(v);
   const check = signal => { if (signal?.aborted) throw new Error('Stopped.'); };
-  const limit = 24;
+  const progressInterval = 24;
   const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
   function clip(value, max) {
     if (size(value) <= max) return value;
@@ -220,7 +220,7 @@
       signal?.removeEventListener('abort',stop);
     }
   }
-  async function run(model, request, {service, api, clock, search, files = [], plugins = false, taskId, threadId, onTools, onArtifacts, onSession, onHandoff}) {
+  async function run(model, request, {service, api, clock, search, files = [], plugins = false, taskId, threadId, onTools, onArtifacts, onSession, onHandoff, fallbackModels=[], onModelSelected}) {
     const {text,signal,onStatus = () => {},onSources} = request, ollama = window.PureStudioOllama;
     check(signal);
     if (service?.supportsWork === false) throw Error('Refresh Studio on both devices and pair again to use local Work.');
@@ -246,7 +246,9 @@
     const noSending = /\b(?:do not|don['’]t|never|without)\b.{0,30}\b(?:send|post|publish|submit|reply|forward)\w*\b/i.test(instruction);
     const seen = new Set(), unavailable = new Set(), accounts = new Map(), discovered = new Map();
     const results = [], tools = [], sources = [];
-    let sessionStarted = false, revision = 0;
+    let sessionStarted = false, revision = 0, selectedModel=model, candidateIndex=0;
+    const candidates=[model,...fallbackModels.filter(row=>row.id!==model.id)];
+    onModelSelected?.(selectedModel);
     const announce = () => { onSources?.(sources); onTools?.([...tools]); };
     let windowSize = request.contextLength === 'maximum' ? 8192 : request.contextLength || 4096;
     const context = detail => {
@@ -266,12 +268,15 @@
         const room = available - size(intro);
         if (results.length && room < 140) throw Error('Choose a larger context in Memory and context or shorten the task to fit the tool results.');
         try {
-          const output = await service.chat(model, {...options, system:intro + evidence(results, room, planning), onContext:context});
+          const output = await service.chat(selectedModel, {...options, system:intro + evidence(results, room, planning), onContext:context});
           check(signal);
           return output;
         } catch (error) {
-          if (windowSize <= 4096 || !/does not fit the selected context window/i.test(error.message)) throw error;
-          windowSize = 4096;
+          if(windowSize>4096 && /does not fit the selected context window/i.test(error.message)){windowSize=4096;continue;}
+          if(planning && !signal?.aborted && !sessionStarted && !seen.size && !results.length && candidateIndex+1<candidates.length){
+            selectedModel=candidates[++candidateIndex];onModelSelected?.(selectedModel);onStatus('Trying '+selectedModel.name+' on your Mac…');continue;
+          }
+          throw error;
         }
       }
     }
@@ -396,8 +401,11 @@
       } else await execute('read_file',{file_id:file.id});
     }
     let decisions = 0;
-    while (decisions++ < limit) {
-      onStatus(results.length ? 'Reviewing results on your Mac…' : 'Planning on your Mac…');
+    // Keep a long task alive while tools make progress. Duplicate actions,
+    // explicit finish, an actual blocker, or cancellation still stop the loop.
+    while (!signal?.aborted) {
+      decisions++;
+      onStatus(decisions%progressInterval===0?'Continuing your long task on your Mac…':results.length ? 'Reviewing results on your Mac…' : 'Planning on your Mac…');
       const action = parse(await ask(true));
       if (!action) throw Error('The local model returned an invalid tool request. Try again or choose a larger local model.');
       if (action.tool === 'finish' || !await execute(action.tool, action.args)) break;

@@ -3,7 +3,7 @@ const db = chrome.storage.local,
   base = "https://getpurelabs.com",
   read = async (k) => (await db.get(k))[k];
 let busy = false,
-  epoch = 0;
+  epoch = 0, tickTimer;
 async function api(action, body) {
   const token = await read("token");
   const r = await fetch(base + "/api/customer-config?studio=device_" + action, {
@@ -22,6 +22,8 @@ async function api(action, body) {
     if(r.status===401 && token && action!=='exchange' && token === await read('token')){
       epoch++; await db.set({enabled:false,last:'Pairing no longer valid. Create a new Studio code.'});
       await db.remove('token'); await chrome.storage.session.clear();
+      const savedScopes=Object.keys(await db.get(null)).filter(k=>k.startsWith('scope:'));
+      if(savedScopes.length)await db.remove(savedScopes);
       // A revoked token cannot deliver its result. Retain the receipt separately; never replay it under the new identity.
       const receipt=await read('journal');if(receipt){await db.set({revokedReceipt:{job_id:receipt.job_id,status:receipt.status}});await db.remove('journal');}
     }
@@ -41,8 +43,25 @@ async function allowed(url) {
     throw Error("Chrome is withholding site access. Set PURE Studio site access to On all sites in Chrome extension settings.");
   return u.origin;
 }
-async function badge(text) {
-  await chrome.action.setBadgeText({ text });
+// Chrome owns its debugger warning. No routine Studio badge is required.
+async function badge() { await chrome.action.setBadgeText({text:''}); }
+function groupTitle(run) { return 'PURE Studio · '+String(run).slice(0,12); }
+function address(url) { try { const u=new URL(url);return u.origin+u.pathname; } catch { return ''; } }
+async function saveScope(s) {
+  const key='scope:'+s.run;
+  await chrome.storage.session.set({[key]:s});
+  await db.set({[key]:{run:s.run,title:s.title||groupTitle(s.run),selected:s.selected||''}});
+}
+async function refreshScope(s) {
+  const tabs=[];
+  for (const id of s.ids) {
+    try { const t=await owned(s,id); tabs.push(t); } catch {}
+  }
+  // Keep indexes stable during a run; only recover the active tab from a
+  // uniquely titled group after browser restart, when tab IDs may change.
+  if(!tabs.length)return s;
+  if(!tabs.some(t=>t.id===s.id))s.id=tabs[0].id;
+  return s;
 }
 async function check(job, e) {
   if (
@@ -55,14 +74,42 @@ async function check(job, e) {
 }
 async function scope(j) {
   const key = "scope:" + j.run_id;
-  const s = (await chrome.storage.session.get(key))[key];
-  return s?.run === j.run_id ? s : { run: j.run_id, ids: [], group: null };
+  const s=(await chrome.storage.session.get(key))[key];
+  if(s?.run===j.run_id){
+    if(!s.title && s.group!=null){
+      // Upgrade a still-open 0.3.4 group only after proving a tab belongs to it.
+      const t=await chrome.tabs.get(s.id).catch(()=>null);
+      if(t?.groupId===s.group){
+        s.title=groupTitle(j.run_id);
+        await chrome.tabGroups.update(s.group,{title:s.title}).catch(()=>{});
+        await saveScope(s);
+      }
+    }
+    return refreshScope(s);
+  }
+  const saved=await read(key);
+  if(saved?.run===j.run_id && saved.title===groupTitle(j.run_id)){
+    const groups=(await chrome.tabGroups.query({title:saved.title})).filter(g=>g.title===saved.title);
+    if(groups.length===1){
+      const tabs=(await chrome.tabs.query({groupId:groups[0].id})).filter(t=>/^https?:/.test(t.url||''));
+      if(tabs.length){
+        const active=tabs.find(t=>address(t.url)===saved.selected)||tabs.find(t=>t.active)||tabs[0];
+        const recovered={run:j.run_id,title:saved.title,ids:tabs.map(t=>t.id),group:groups[0].id,id:active.id,selected:address(active.url)};
+        await saveScope(recovered); await db.remove('document');
+        return recovered;
+      }
+    }
+  }
+  return {run:j.run_id,title:groupTitle(j.run_id),ids:[],group:null};
 }
 async function owned(s, id) {
   if (!s.ids.includes(id)) throw Error("Not a Studio tab");
   const t = await chrome.tabs.get(id);
-  if (t.groupId < 0 || t.groupId !== s.group)
-    throw Error("Tab left its Studio group");
+  if (t.groupId < 0 || t.groupId !== s.group) throw Error("Tab left its Studio group");
+  if(s.title){
+    const g=await chrome.tabGroups.get(t.groupId);
+    if(g.title!==s.title)throw Error('Studio tab group changed. Restore its original name to continue.');
+  }
   return t;
 }
 // Runs in Chrome's isolated world, never in the page's JS context. References are
@@ -176,6 +223,15 @@ async function act(j, e) {
   if (op === "browser_open") {
     await allowed(a.url);
     await check(j, e);
+    // Opening the same address is commonly requested by a model after it
+    // resumes. Inspect the already-open tab instead of erasing its form.
+    for(const id of s.ids){
+      const old=await owned(s,id).catch(()=>null);
+      if(old && (old.url===a.url || (a.url===address(old.url) && s.id===id))){
+        s.id=id;s.selected=address(old.url);await saveScope(s);
+        return {opened:true,reused:true,index:s.ids.indexOf(id),...(await act({...j,operation:'browser_snapshot',args:{}},e))};
+      }
+    }
     const window =
       s.group == null
         ? {}
@@ -193,13 +249,13 @@ async function act(j, e) {
           : { groupId: s.group, tabIds: [t.id] },
       );
       await chrome.tabGroups.update(group, {
-        title: "PURE Studio",
+        title: s.title||groupTitle(j.run_id),
         color: "grey",
       });
       s.group = group;
       s.ids.push(t.id);
       s.id = t.id;
-      await chrome.storage.session.set({ ["scope:" + j.run_id]: s });
+      s.title=s.title||groupTitle(j.run_id);s.selected=address(a.url);await saveScope(s);
       await owned(s, t.id);
       await check(j, e);
       await chrome.tabs.update(t.id, { url: a.url });
@@ -237,7 +293,7 @@ async function act(j, e) {
     const offset=a.offset||0;const end=Math.min(s.ids.length,offset+100);for(let index=offset;index<end;index++){const id=s.ids[index];
       try {
         const t = await owned(s, id);
-        tabs.push({ index, selected: id === s.id, group: s.group });
+        tabs.push({ index, selected: id === s.id, title:(t.title||'').slice(0,160), url:address(t.url) });
       } catch {}
     }
     return { tabs,next_offset:end<s.ids.length?end:null };
@@ -245,13 +301,15 @@ async function act(j, e) {
   if (op === "browser_select") {
     await owned(s, s.ids[a.index]);
     s.id = s.ids[a.index];
-    await chrome.storage.session.set({ ["scope:" + j.run_id]: s });
+    s.selected=address((await owned(s,s.id)).url);await saveScope(s);
     return { selected: a.index };
   }
+  if(s.id==null)throw Error('No existing Studio tab is available. List the work tabs; open a new page only if the previous tab cannot be restored.');
   const t = await owned(s, s.id),
     origin = await allowed(t.url);
+  if(s.selected!==address(t.url)){s.selected=address(t.url);await saveScope(s);}
   await check(j, e);
-  if(op==='browser_close'){await owned(s,s.id);if(e!==epoch)throw Error('Stopped');await chrome.tabs.remove(s.id);s.id=null;await chrome.storage.session.set({['scope:'+j.run_id]:s});return {closed:true};}
+  if(op==='browser_close'){await owned(s,s.id);if(e!==epoch)throw Error('Stopped');await chrome.tabs.remove(s.id);s.id=null;s.selected='';await saveScope(s);return {closed:true};}
   if (op === "browser_back") {
     await chrome.tabs.goBack(s.id);
     return { navigated: true };
@@ -308,14 +366,12 @@ async function act(j, e) {
     const { upload } = await chrome.storage.session.get("upload");
     if (
       !upload ||
-      upload.expires < Date.now() ||
-      upload.origin !== origin ||
-      upload.name !== a.path
-    )
-      throw Error(
-        "Choose that file by basename for this site in the extension",
-      );
-    await chrome.storage.session.remove("upload");
+      upload.origin !== origin || upload.name !== a.path || upload.run !== j.run_id
+    ){
+      await chrome.storage.session.set({uploadRequest:{origin,name:a.path,run:j.run_id}});
+      throw Error("File selection is needed. Open the PURE Studio extension to choose the requested file for this site, then continue the same task.");
+    }
+    await chrome.storage.session.remove(["upload","uploadRequest"]);
     a.file = upload;
   }
   if (effect && (!previous || previous.tab !== s.id))
@@ -368,10 +424,12 @@ async function act(j, e) {
 }
 async function tick() {
   if (busy) return;
+  clearTimeout(tickTimer);
   busy = true;
   const e = epoch;
   try {
     if (!(await read("token"))) return;
+    if(!await connectionReady())return;
     let journal = await read("journal");
     if (!journal) {
       if (!(await read("enabled"))) return;
@@ -411,7 +469,7 @@ async function tick() {
     }
     await api("result", journal);
     await db.remove("journal");
-    if(await read("enabled"))setTimeout(()=>void tick(),4000);
+
     await db.set({
       last:
         journal.status === "completed"
@@ -422,7 +480,9 @@ async function tick() {
     await db.set({ last: err.message });
   } finally {
     busy = false;
-    await badge((await read("enabled")) ? "ON" : "OFF");
+    await badge();
+    clearTimeout(tickTimer);
+    if(await read("enabled"))tickTimer=setTimeout(()=>void tick(),4000);
   }
 }
 chrome.runtime.onMessage.addListener((m, s, reply) => {
@@ -441,7 +501,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     } else if (m.op === "stop") {
       epoch++;
       await db.set({ enabled:false,stopped:true,last:"Stopped locally" });
-      await chrome.storage.session.remove("upload");
+      await chrome.storage.session.remove(["upload","uploadRequest"]);
       await badge("OFF");
     } else if (m.op === "start") {
       if (!(await read("token"))) throw Error("Pair first");
@@ -460,8 +520,15 @@ chrome.alarms.onAlarm.addListener((a) => {
 chrome.alarms.create("studio", { periodInMinutes: 0.5 });
 db.setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" });
 
-async function reconnect(){if(!await read('token')||await read('stopped')||!await chrome.permissions.contains({origins:['http://*/*','https://*/*']}))return;await db.set({enabled:true,last:'Connected'});await badge('ON');void tick();}
+async function connectionReady(){
+  const paired=Boolean(await read('token')), stopped=Boolean(await read('stopped'));
+  const granted=paired&&!stopped&&await chrome.permissions.contains({origins:['http://*/*','https://*/*']});
+  if(Boolean(await read('enabled'))!==granted)await db.set({enabled:granted,last:granted?'Connected':stopped?'Stopped locally':'Website access required'});
+  return granted;
+}
+async function reconnect(){if(await connectionReady()){await badge();void tick();}}
 chrome.permissions.onAdded.addListener(()=>void reconnect());
 chrome.runtime.onStartup.addListener(()=>void reconnect());
 chrome.permissions.onRemoved.addListener(async()=>{if(!await chrome.permissions.contains({origins:['http://*/*','https://*/*']})){epoch++;await db.set({enabled:false,last:'Website access revoked'});await badge('OFF');}});
 chrome.runtime.onInstalled.addListener(()=>void reconnect());
+void reconnect();

@@ -37,6 +37,19 @@ this program must remain running for local tasks to continue.
    that separate profile for later work; it does not copy another browser's
    cookies or passwords.
 
+## Keep the Mac connected
+
+After pairing the companion and testing it once, stop any foreground instance.
+On macOS run `node companion.cjs install-service` from its permanent directory.
+It installs a user LaunchAgent (no sudo), automatically starts at login,
+reconnects after network interruptions, restarts after a crash, and requests
+that macOS remain awake while connected to power. It cannot override lid
+closure, shutdown, logout, or system security permissions.
+
+Use `node companion.cjs uninstall-service` to stop/remove the login service.
+Your pairing, work folders, browser profile and completed receipts are retained.
+If updating, stop the service before replacing its source and reinstall it.
+
 ## What the permissions mean
 
 - **Files:** list/read text files, create or update files, and transfer browser

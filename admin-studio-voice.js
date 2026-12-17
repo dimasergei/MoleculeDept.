@@ -31,7 +31,7 @@
       stop() { if (this.running) nativeSpeech.stop(this.id); }
       abort() { if (!this.running) return; this.detach(); nativeSpeech.abort(this.id); }
     } : window.SpeechRecognition || window.webkitSpeechRecognition;
-    const idleTimeout = Math.min(60 * 60 * 1000, Math.max(10000, Number(ctx.voiceIdleTimeoutMs) || 5 * 60 * 1000));
+    const idleTimeout = ctx.voiceIdleTimeoutMs === 0 ? Infinity : Math.min(60 * 60 * 1000, Math.max(10000, Number(ctx.voiceIdleTimeoutMs) || 5 * 60 * 1000));
     // A recognizer's final result ends a phrase, not necessarily the user's turn.
     // Keep listening through a natural pause, independently of the idle timeout.
     const pauseTimeout = Math.min(10000, Math.max(1000, Number(ctx.voicePauseTimeoutMs) || 3000));
@@ -416,6 +416,7 @@
         if (!alive() || value.awaiting || speaking || value.userSpeaking || ['thinking', 'preparing', 'speaking'].includes(value.phase)) return;
         if (workActive()) { value.workSuspended = true; value.idleTimer = setTimeout(idle, 1000); return; }
         if (value.workSuspended) { value.workSuspended = false; value.lastInput = Date.now(); }
+        if(!Number.isFinite(idleTimeout))return;
         const remaining = idleTimeout - (Date.now() - value.lastInput);
         value.idleTimer = setTimeout(() => {
           if (!alive()) return;

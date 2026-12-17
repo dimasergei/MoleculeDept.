@@ -617,5 +617,26 @@
     returnButton.focus();
     return close;
   }
-  window.PureStudioLocal = Object.freeze({ open, isPhone, start, installed, stop, asInstalledModel });
+  // Select from the live installed inventory, never the download catalog.
+  // Model names are capability hints, not guarantees. Prefer compact models
+  // for short requests; favor reasoning or coding families for those tasks.
+  function rankInstalledLocal(rows,text='',work=false){
+    const task=String(text).toLowerCase().slice(0,16000);
+    const code=/\b(code|coding|programming|debug|typescript|javascript|python|sql|repository|github|terminal|compile|refactor|api)\b/.test(task);
+    const reason=/\b(reason|analy[sz]e|audit|math|calculate|compare|research|proof|complex|strategy|plan|investigate)\b/.test(task);
+    const long=task.length>650||code||reason||work;
+    const records=(Array.isArray(rows)?rows:[]).map(row=>asInstalledModel(row)).filter(Boolean)
+      .filter(row=>!/(?:embed(?:ding)?|rerank|whisper|tts|flux|stable.diffusion)/i.test(row.id));
+    const score=row=>{
+      const id=row.id.toLowerCase(),gb=Math.max(0.3,row.bytes/1e9);
+      const coding=/coder|codellama|codegemma|qwen|deepseek|starcoder|devstral/.test(id);
+      const thinking=/reason|deepseek.r1|gpt.oss|qwen3|qwq|nemotron|magistral/.test(id);
+      const general=/qwen|llama|gemma|mistral|gpt.oss|hermes|phi|command/.test(id);
+      return (long? Math.min(3,Math.log2(gb+1)) : -Math.min(3,Math.log2(gb+1)))
+        +(code&&coding?5:0)+(reason&&thinking?5:0)+(work&&general?3:0)
+        +(!long&&general?2:0);
+    };
+    return [...new Map(records.map(row=>[row.id.toLowerCase(),row])).values()].sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id));
+  }
+  window.PureStudioLocal = Object.freeze({ open, isPhone, start, installed, stop, asInstalledModel, rankInstalledLocal });
 })();
