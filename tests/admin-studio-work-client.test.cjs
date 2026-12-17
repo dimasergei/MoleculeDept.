@@ -170,7 +170,7 @@ test('one tap opens models and Auto, with setup and tooling only in Settings', a
     assert.doesNotMatch(row.textContent, /credits|\/ 1M|token context/);
   }
   await h.settings();
-  for (const text of ['Infrastructure', 'Discover', 'GPU', 'API keys', 'Choose workers']) {
+  for (const text of ['Compute and RunPod', 'Connect model providers', 'Choose workers']) {
     assert.ok([...h.$('dialog-content').querySelectorAll('button')].some(b => b.textContent === text), text);
   }
   assert.equal(calls(h.api, 'run_start').length, 0); assert.equal(calls(h.api, 'thread_save').length, 0);
@@ -2580,4 +2580,31 @@ for(const [kind,name,args,review,label,details] of [
   assert.equal(body.decision,'approve');
   assert.equal(body.step_key,key);
   assert.ok(!Object.hasOwn(body,'args')&&!Object.hasOwn(body,'review'));
+});
+
+
+test('structured browser choice pauses and resumes the same run without opening another task', async t => {
+  const api = fixture(); api.mode = 'hold'; const fetch = api.fetch;
+  api.fetch = async (input,options) => {
+    if (new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='run_steer') return fetch(input,options);
+    api.calls.push({action:'run_steer',body:JSON.parse(options.body)});
+    return Response.json({received:true,applied:true});
+  };
+  const h = await harness(t,api); await h.send('Complete this browser form.');
+  const run=api.runs[0];
+  run.status='waiting'; activityEvent(run,'waiting',{reason:'chrome_input',retryable:true,message:'STUDIO_INPUT:'+JSON.stringify({kind:'choice',question:'Select the region.',options:['Canada','Other']})});
+  await paintActivity();
+  const dialog=h.doc.querySelector('.st-input-request');
+  assert.equal(dialog.open,true); assert.match(dialog.textContent,/Select the region/);
+  dialog.querySelector('input[value="Canada"]').checked=true;
+  dialog.querySelector('form').dispatchEvent(new h.window.Event('submit',{bubbles:true,cancelable:true}));
+  await settle();
+  assert.equal(calls(api,'run_start').length,1);
+  assert.equal(calls(api,'run_steer').length,1);
+  assert.equal(calls(api,'run_steer')[0].body.run_id,run.id);
+  assert.match(calls(api,'run_steer')[0].body.text,/Canada/);
+  assert.equal(calls(api,'run_continue').length,0,'Do not overlap the previous execution stream');
+  run.controller.close(); run.emit=null; run.controller=null; await settle();
+  assert.equal(calls(api,'run_continue').length,1);
+  assert.equal(calls(api,'run_continue')[0].body.run_id,run.id);
 });
