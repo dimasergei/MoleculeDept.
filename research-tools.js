@@ -3,10 +3,17 @@
   'use strict';
   const api = window.PureLabCalculations;
   if (!api) return;
+  const perMillilitre = unit => unit === 'ug/mL' || unit === 'ng/mL';
+  function molarity(values) {
+    if (!perMillilitre(values.massUnit)) return api.molarConcentration(values);
+    // The input unit supplies the denominator. Keep the same validated
+    // arithmetic and dimensional steps as the mass and volume calculator.
+    return api.molarConcentration({...values, massUnit: values.massUnit.split('/')[0], volume: 1, volumeUnit: 'mL'});
+  }
   const calculators = Object.freeze({
     'unit-converter': api.convertUnits,
     'mass-concentration': api.massConcentration,
-    'molar-concentration': api.molarConcentration,
+    'molar-concentration': molarity,
     'peptide-molecular-weight': api.peptideMolecularWeight,
     dilution: api.dilution
   });
@@ -21,7 +28,10 @@
     dilution: ['dilutionMode','stockConcentration','targetConcentration','concentrationUnit','finalVolume','volumeUnit'],
     serial: ['dilutionMode','stockConcentration','concentrationUnit','finalVolume','volumeUnit','stockVolume','transferVolume','stages']
   };
-  const namesFor = (kind, values) => shareFields[kind === 'dilution' && values.dilutionMode === 'serial' ? 'serial' : kind];
+  function namesFor(kind,values) {
+    if (kind === 'molar-concentration' && perMillilitre(values.massUnit)) return ['mass','massUnit','molarMass','outputUnit'];
+    return shareFields[kind === 'dilution' && values.dilutionMode === 'serial' ? 'serial' : kind];
+  }
   const pathFor = kind => '/research-tools/' + (kind === 'unit-converter' ? 'unit-conversion' : kind);
   const maxFragment = 1024;
   function takeFragment() {
@@ -133,6 +143,20 @@
         toUnit: field('toUnit') && field('toUnit').value
       } : null;
       let exportUrl;
+      const initialMassUnit = field('massUnit')?.value;
+      function setMolarInput(unit = field('massUnit')?.value) {
+        if (kind !== 'molar-concentration') return;
+        const known = perMillilitre(unit);
+        const label = field('mass')?.closest('label')?.querySelector('span');
+        if (label) label.textContent = known ? 'Mass concentration' : 'Component mass';
+        for (const name of ['volume','volumeUnit']) {
+          const control = field(name);
+          if (!control) continue;
+          control.disabled = known;
+          const row = control.closest('label');
+          if (row) row.hidden = known;
+        }
+      }
       function setDilutionMode() {
         const mode = field('dilutionMode');
         if (kind !== 'dilution' || !mode) return;
@@ -198,6 +222,7 @@
       }
       function calculate(event) {
         event?.preventDefault();
+        setMolarInput();
         clear();
         const values = {};
         for (const node of form.elements) {
@@ -236,13 +261,15 @@
 
       form.addEventListener('submit', calculate);
       form.addEventListener('input', clear);
-      form.addEventListener('change', () => { clear(); conversionUnits(); setDilutionMode(); });
+      form.addEventListener('change', () => { clear(); conversionUnits(); setDilutionMode(); setMolarInput(); });
       form.addEventListener('reset', () => {
         clear();
         // Native reset applies default values after its event has run.
+        setMolarInput(initialMassUnit);
         queueMicrotask(() => { conversionUnits(initialConversionUnits); setDilutionMode(); });
       });
       conversionUnits();
+      setMolarInput();
       setDilutionMode();
       clear();
       function restore(fragment) {
@@ -255,6 +282,7 @@
             values.dilutionMode = params.get('dilutionMode');
             if (!['single','serial'].includes(values.dilutionMode)) throw Error();
           }
+          if (kind === 'molar-concentration') values.massUnit = params.get('massUnit');
           const names = namesFor(kind,values);
           if ([...params].length !== names.length + 2) throw Error();
           for (const name of names) {
