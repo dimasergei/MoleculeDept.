@@ -602,7 +602,7 @@
       meta.append(node('span', '', [purpose(m), m.installedOnly ? 'Installed on this Mac' : m.standard ? 'Standard' : 'Modified',
         size(m.bytes) + (m.installedOnly ? ' installed' : ' download'),
         !m.installedOnly && entry(m) ? size(entry(m).bytes) + ' installed' : ''].filter(Boolean).join(' · ')));
-      if (m.source) meta.append(link(publisher + ' ↗', m.source));
+      if (m.source) meta.append(link(publisher + ' \u2197', m.source));
       const context = node('p', 'st-local-hint', 'Native context checked after installation · Start at 4K until verified.');
       page.append(info, meta, node('p', 'st-local-hint', '16 GB Mac estimate · ' + suitability(m)), context);
       if (phone) {
