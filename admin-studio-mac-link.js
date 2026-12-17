@@ -4,7 +4,7 @@
   // The owner enters a fresh secret on the other device. Only opaque mailbox
   // addresses and AES-GCM packets ever pass through Studio. The Mac alone
   // resolves a digest to an installed Ollama name and talks to loopback.
-  const lifetime = 15 * 60 * 1000, poll = 2400, packetLimit = 62000, plainLimit = 45000;
+  const poll = 2400, packetLimit = 62000, plainLimit = 45000;
   const digestPattern = /^[a-f0-9]{64}$/, idPattern = /^[a-f0-9]{32}$/;
   const encode = text => new TextEncoder().encode(text);
   const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
@@ -168,7 +168,8 @@
     if (!idPattern.test(code)) throw Error('Enter the 32-character code shown on your Mac.');
     const known = new Map(models.filter(m => typeof m.id === 'string' && digestPattern.test(m.digest)).map(m => [m.digest, m]));
     const master = new AbortController(), signal = master.signal;
-    let ends = Date.now() + lifetime, timer;
+    // Retain compatibility with older peers that still advertise a deadline.
+    let ends = Number.MAX_SAFE_INTEGER, timer;
     const status = message => { if (!signal.aborted) onStatus?.(message, false); };
     function close(reason) {
       if (signal.aborted) return;
@@ -180,7 +181,7 @@
       if (!Number.isSafeInteger(value)) invalid();
       ends = Math.min(ends, value);
       clearTimeout(timer);
-      timer = setTimeout(() => close('Mac link expired. Pair again.'), Math.max(0, ends - Date.now()));
+      if (ends - Date.now() <= 2147483647) timer = setTimeout(() => close('Mac link expired. Pair again.'), Math.max(0, ends - Date.now()));
     }
     function active(s) {
       if (Date.now() >= ends) close('Mac link expired. Pair again.');
@@ -226,7 +227,18 @@
     async function take(address, s) {
       const where = await address;
       active(s);
-      const { packet } = await post('mac_take', { slot: where }, s);
+      let packet;
+      for (;;) {
+        try {
+          ({ packet } = await post('mac_take', { slot: where }, s));
+          break;
+        } catch (err) {
+          active(s);
+          if ([401,403].includes(Number(err?.status)) || /UNAUTHORIZED|FORBIDDEN|SESSION_EXPIRED/.test(err?.code || '')) throw err;
+          status('Waiting for the Mac link to reconnect…');
+          await pause(s);
+        }
+      }
       active(s);
       if (packet === null) return null;
       const bytes = decode(packet);
@@ -243,7 +255,7 @@
   }
 
   function host({ service, ...options }) {
-    const code = hex(random(16)), link = channel(code, options), seen = new Set();
+    const code = options.resumeCode || hex(random(16)), link = channel(code, options), seen = new Map();
     // Ordinary Chat may be wrapped with a web search helper. Work must call
     // the local generator directly for both decisions and final summaries.
     const ollama = window.PureStudioOllama;
@@ -252,7 +264,12 @@
     const lost = () => link.close('Mac link interrupted. Check Studio and pair again.');
     async function handle([id, , kind, body]) {
       if (seen.has(id)) return;
-      seen.add(id);
+      const now = Date.now();
+      for (const [key, at] of seen) {
+        if (now - at <= 90000) break;
+        seen.delete(key);
+      }
+      seen.set(id, now);
       const listing = kind === 'list' && body === null;
       const extended = !listing && extendedRequest(body);
       const work = extended && Object.hasOwn(body, 'format');
@@ -313,8 +330,17 @@
     }
     async function listen() {
       while (!signal.aborted) {
-        const msg = await take(link.inbox, signal);
-        if (msg) await handle(msg);
+        let msg;
+        try { msg = await take(link.inbox, signal); }
+        catch (err) {
+          if (signal.aborted || [401,403].includes(Number(err?.status)) || /UNAUTHORIZED|FORBIDDEN|SESSION_EXPIRED/.test(err?.code || '')) throw err;
+          await pause(signal);
+          continue;
+        }
+        if (msg) {
+          try { await handle(msg); }
+          catch { if (!signal.aborted) link.status('Request interrupted. Ready for the next request.'); }
+        }
         else await pause(signal);
       }
     }
@@ -350,7 +376,8 @@
         check(signal); check(link.signal);
         const message = job.signal.aborted ? 'Mac link timed out. Check the code and keep your Mac awake.' :
           'Could not verify the Mac link. Check both devices and pair again.';
-        link.close(message);
+        // A failed request must never replay a job or invalidate the paired channel.
+        if (!job.signal.aborted && !received) link.status(message);
         throw Error(message);
       } finally {
         if (!received && (kind === 'chat' || kind === 'work')) {

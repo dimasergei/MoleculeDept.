@@ -218,8 +218,16 @@
   }
   function stop() { manager?.dispose(); manager = null; }
 
-  function open({ content, models, back, api, autoConnect = false, initialModelId, onSelect }) {
+  function open({ content, models, back, api, identity, autoConnect = false, initialModelId, onSelect }) {
     const phone = isPhone(), bridge = window.PureStudioMacLink;
+    const key = identity && 'pure.mac.session.v2:' + identity + (phone ? ':phone' : ':host');
+    function remember(value) {
+      if (!key) return;
+      try { if (value) sessionStorage.setItem(key,value); else sessionStorage.removeItem(key); } catch {}
+    }
+    let resumeCode = '';
+    try { if (key) resumeCode = sessionStorage.getItem(key) || ''; } catch {}
+    if (!/^[a-f0-9]{32}$/.test(resumeCode)) resumeCode = '';
     const service = phone ? null : window.PureStudioOllama;
     const canPair = Boolean(bridge && api && window.crypto?.subtle);
     const catalogRows = models.filter(valid).map(m => ({ ...m }));
@@ -260,19 +268,20 @@
       previous?.close();
     }
     function endLink(message) {
+      remember(null); resumeCode = '';
       disconnect();
       if (disposed) return;
       notice.textContent = message;
       selected = null; if (mac) update(); else display();
     }
-    const hide = () => { if (pairing || linkSession) endLink('Mac connection closed.'); };
+    const hide = event => { if (event.type === 'pagehide' && !event.persisted) disconnect(); };
     const close = () => {
       disposed = true; mac?.listeners.delete(update); metadata?.abort(); disconnect(); root.remove();
       window.removeEventListener('pagehide', hide);
-      window.removeEventListener('pure-studio-background', hide);
+
     };
     window.addEventListener('pagehide', hide);
-    window.addEventListener('pure-studio-background', hide);
+
     const returnButton = button('‹ Back', () => {
       if (pairing) { disconnect(); notice.textContent = ''; display(); }
       else if (selected && !phone && linkSession) endLink('Sharing stopped.');
@@ -305,7 +314,7 @@
         if (controller !== pending) return;
         installed = new Map(local.map(m => [m.id.toLowerCase(), m]));
         refreshRows();
-        pairing = false; notice.textContent = 'Paired with your Mac.';
+        remember(resumeCode); pairing = false; notice.textContent = 'Paired with your Mac.';
       } catch (err) {
         if (controller !== pending) return;
         installed = null; linkSession?.close(); linkSession = null;
@@ -336,7 +345,8 @@
             throw error;
           }
         } } : service;
-        linkSession = bridge.host({ api, service: sharedService, models: catalog, onStatus: status });
+        linkSession = bridge.host({ api, resumeCode, service: sharedService, models: catalog, onStatus: status });
+        remember(linkSession.code);
         display();
       } catch { endLink('Unable to start sharing. Reopen Studio and try again.'); }
     }, 'st-text-button');
@@ -356,6 +366,7 @@
       installed = state.models && new Map(state.models.map(m => [m.id.toLowerCase(), m]));
       refreshRows();
       display();
+      if (resumeCode && installed?.size && canPair && !linkSession && !pending) share.click();
     }
     function progressText(job) {
       if (job.remove) return 'Removing model';
@@ -429,7 +440,7 @@
         page.append(node('strong', '', 'Share with iPhone'),
           node('p', 'st-local-hint', 'In the PURE app, choose Free → Mac models → Pair Mac. Paste this private code there. Keep this tab open and your Mac awake.'),
           command('Pairing code', linkSession.code),
-          node('p', 'st-local-hint', 'A signed-in device with this code can use installed models for 15 minutes. Messages are encrypted. Public search terms can go to Tavily. Closing this panel ends sharing.'),
+          node('p', 'st-local-hint', 'A signed-in device with this code can use installed models while sharing is active. Messages are encrypted. Public search terms can go to Tavily. Keep this panel open. Stop sharing clears this tab’s pairing.'),
           button('Stop sharing', () => endLink('Sharing stopped.')));
       } else if (pairing) pairForm();
       else if (selected) detail(selected);
@@ -463,7 +474,7 @@
         input.value = ''; submit.disabled = true; input.disabled = true;
         try {
           linkSession = bridge.join({ api, code, models: rows, onStatus: status });
-          void check();
+          resumeCode = code; void check();
         } catch { endLink('Could not connect. Check the code and try again.'); }
       };
       page.append(form);
@@ -596,7 +607,13 @@
     if (mac) {
       mac.listeners.add(update); update();
       if (autoConnect) void mac.refresh();
-    } else display();
+    } else {
+      display();
+      if (resumeCode && phone && canPair) {
+        linkSession = bridge.join({api,code:resumeCode,models:rows,onStatus:status});
+        void check();
+      }
+    }
     returnButton.focus();
     return close;
   }

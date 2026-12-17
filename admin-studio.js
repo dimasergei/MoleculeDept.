@@ -272,7 +272,7 @@
     const fingerprint = JSON.stringify(data); if (fingerprint === summaryFingerprint) return; summaryFingerprint = fingerprint;
     const target = $('summary-content'); target.replaceChildren();
     const details = node('dl', 'st-summary-list');
-    details.append(summaryRow('Project', data.project), summaryRow('Mode', freeSelected() ? (freeToolsAvailable(state.routing.model_id) ? 'Work · public tools' : 'Work · text only') : 'Work · connected tools'), summaryRow('Model', data.model), summaryRow('Cost policy', data.paid ? creditLabel() + (data.budget?' · $'+data.budget+' per run':state.status?.capabilities?.hosted_review?' · Review before sending':' · provider billing') : 'Free models only'), summaryRow('Focus', data.focus), summaryRow('Messages', String(data.messages)), summaryRow('Enabled connections', String(data.connections)));
+    details.append(summaryRow('Project', data.project), summaryRow('Mode', freeSelected() ? (freeToolsAvailable(state.routing.model_id) ? (connectedWorkEnabled(state.routing.model_id) ? 'Work · connected' : 'Work · public tools') : 'Work · text only') : 'Work · connected tools'), summaryRow('Model', data.model), summaryRow('Cost policy', data.paid ? creditLabel() + (data.budget?' · $'+data.budget+' per run':state.status?.capabilities?.hosted_review?' · Review before sending':' · provider billing') : 'Free models only'), summaryRow('Focus', data.focus), summaryRow('Messages', String(data.messages)), summaryRow('Enabled connections', String(data.connections)));
     target.append(details);
     if(data.budget)target.append(button('Review price on next send','st-text-button',()=>{
       priceGrant=null;
@@ -1186,7 +1186,7 @@
     const content = openDialog(phone ? 'Mac models' : 'On this Mac', $('model-open'));
     $('dialog').classList.add('st-local-dialog');
     const epoch = state.epoch;
-    dialogCleanup = window.PureStudioLocal.open({ content, models, back, api, autoConnect: !phone,
+    dialogCleanup = window.PureStudioLocal.open({ content, models, back, api, identity: state.identity, autoConnect: !phone,
       initialModelId: saved.modelId,
       onSelect(model, selection) { if (alive(epoch)) selectLocalModel(model, { ...selection, threadId: saved.threadId }); }
     });
@@ -1476,16 +1476,30 @@
       if (value === 'true' || value === 'false') return value === 'true';
     } catch {}
   }
+  function connectedWorkEnabled(id) {
+    try { return !!state.identity && localStorage.getItem('pure-connected-work:' + JSON.stringify([state.identity,id])) === 'true'; }
+    catch { return false; }
+  }
   function freeContextChoice(id) {
     const row = node('label', 'st-toggle-row st-free-context'), input = node('input');
     input.type = 'checkbox'; input.checked = freeContext(id) !== false;
     row.append(input, node('span', '', 'Keep conversation context'));
+    if (freeToolsAvailable(id)) {
+      const box = node('div'), access = node('label','st-toggle-row'), enabled = node('input');
+      enabled.type = 'checkbox'; enabled.checked = connectedWorkEnabled(id);
+      enabled.onchange = () => {
+        try { localStorage.setItem('pure-connected-work:' + JSON.stringify([state.identity,id]), String(enabled.checked)); }
+        catch { enabled.checked = false; notice('Could not save connected Work on this device.',true); }
+      };
+      access.append(enabled,node('span','','Connected Work · share enabled plugin and browser results with this model or Auto pool. Requires an enabled plugin.'));
+      box.append(row,access); return {row:box,input};
+    }
     return { row, input };
   }
   function freeContextNotice(recipient, work) {
     return node('p', 'st-dialog-description', recipient + ' can see your current message.' +
       (work ? ' Work also shares public web results, calculations, time and task progress.' : ' This selection supports text only, without tools.') +
-      ' With context on, recent Free messages and final replies in this conversation can go to the provider, even across Free models. Other conversations, paid chats, saved memory, files and connected accounts stay private.');
+      ' With context on, recent Free messages and final replies in this conversation can go to the provider, even across Free models. Connected Work can send private tool results to providers when enabled.');
   }
   async function chooseRouting(routing, context) {
     if (locked()) return;
@@ -2518,7 +2532,7 @@
           return false;
         }
       }
-      if (mode === 'work' && !isolated && !workerRoute) {
+      if (mode === 'work' && (!isolated || connectedWorkEnabled(state.routing.model_id)) && !workerRoute) {
         if (!workspace?.prepareRun) throw new Error('Workspace connection settings are unavailable. Reload Studio before starting work.');
         workContext = await workspace.prepareRun();
         if (!current()) return false;
@@ -3003,7 +3017,7 @@
   window.addEventListener('pure-admin-auth-change', event => { if (!event.detail?.authenticated || !allowed() || (state.identity && state.identity !== auth.username)) reset(); if (allowed()) void unlock(); });
   window.addEventListener('hashchange', receiveWorkspaceRoute);
   window.addEventListener('pure-studio-route', receiveWorkspaceRoute);
-  window.addEventListener('pagehide', () => { priceGrant=null; localSession?.stop(); localSelection?.close?.(); paintReply(); voice?.stop(); runs?.detach(false); if (state.streaming) state.streaming.controller.abort(); });
+  window.addEventListener('pagehide', event => { priceGrant=null; localSession?.stop(); if (!event.persisted) localSelection?.close?.(); paintReply(); voice?.stop(); runs?.detach(false); if (state.streaming) state.streaming.controller.abort(); });
   // Returning to the installed app or a suspended page only reads saved events.
   // It never posts a new task or a Continue request.
   const refreshSavedWork = () => { if (allowed() && document.visibilityState !== 'hidden') void runs?.refresh?.(); };
