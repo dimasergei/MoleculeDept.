@@ -32,7 +32,7 @@ function pair(t, { catalog = all.slice(0,2), installed, chat, transform, timeout
     const global = { window:{crypto:webcrypto}, URL, AbortController, DOMException, TextEncoder, TextDecoder, atob, btoa,
       Date:{ now: () => Date.now() + clock[role] },
       setTimeout(fn, ms) {
-        const delay = ms === 2400 ? 6 : Math.abs(ms-timeout) < 1000 ? 100 : ms;
+        const delay = ms === 2400 ? 6 : Math.abs(ms-timeout) < 1000 ? (timeout === 30000 ? 900 : 100) : ms;
         const timer = setTimeout(() => { timers.delete(timer); fn(); }, delay);
         timers.set(timer, ms);
         return timer;
