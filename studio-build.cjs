@@ -31,7 +31,7 @@ async function build({root=process.cwd(),out=path.join(root,'public-build')}={})
       else if(entry.isFile()) {
         const content=await fs.readFile(full);
         iosManifest.files[name]={bytes:content.length,sha256:createHash('sha256').update(content).digest('hex')};
-        ios.file('pure-ios/'+name,content,{date,unixPermissions:0o100644,createFolders:false});
+        ios.file('pure-ios/'+name,content,{date,unixPermissions:name.endsWith('.command')?0o100755:0o100644,createFolders:false});
       }
     }
   }
