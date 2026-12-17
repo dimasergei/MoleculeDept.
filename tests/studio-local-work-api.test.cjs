@@ -116,7 +116,7 @@ test('local Work requires the actual ADMIN session, CSRF, POST and strict JSON',
     [{ headers: { origin: 'https://foreign.example.org' } }, 403], [{ headers: { 'content-type': 'text/plain' } }, 415],
     [{ extra: { enabled_connection_ids: [other] } }, 400], [{ extra: { approved: true } }, 400], [{ extra: { intent: true } }, 400],
     [{ extra: { task_id: 'invalid' } }, 400], [{ extra: { thread_id: [] } }, 400], [{ extra: { step: 0 } }, 400],
-    [{ extra: { step: 33 } }, 400], [{ extra: { step: 1.5 } }, 400], [{ extra: { external: 'true' } }, 400],
+    [{ extra: { step: 513 } }, 400], [{ extra: { step: 1.5 } }, 400], [{ extra: { external: 'true' } }, 400],
     [{ close: true, extra: { task_id: id, thread_id: other, force: true } }, 400],
     [{ close: true, extra: { task_id: id, thread_id: other }, headers: { 'x-pure-admin-csrf': '' } }, 403]
   ]) assert.equal((await f.send('list_connections', {}, options)).statusCode, code);
@@ -224,7 +224,7 @@ test('owner-granted plugin writes dispatch once, never after revocation or with 
   const discovery = (await f.send('find_connection_tools', { connection_id: id })).data.content;
   assert.equal(discovery.connection.allow_writes, true);
   assert.ok(discovery.tools.some(row => row.name === 'send' && row.read_only === false));
-  const step = { extra: { step: 32 } };
+  const step = { extra: { step: 512 } };
   const [a, b] = await Promise.all([f.send('call_connection_tool', send, step), f.send('call_connection_tool', send, step)]);
   assert.deepEqual([a.statusCode, b.statusCode].sort(), [200, 409]);
   assert.deepEqual(f.calls, [{ name: 'send', arguments: send.arguments }]);
