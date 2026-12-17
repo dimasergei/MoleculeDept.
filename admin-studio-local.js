@@ -218,11 +218,56 @@
   }
   function stop() { manager?.dispose(); manager = null; }
 
+  // Serialize reconnect writes so a later Disconnect always wins.
+  let pairingQueue = Promise.resolve();
+  function pairingRecord(owner, action, secret) {
+    const run = async () => {
+      const db = await new Promise((resolve,reject) => {
+        const req = window.indexedDB.open('pure-studio-pairings',1);
+        req.onupgradeneeded = () => req.result.createObjectStore('devices');
+        req.onerror = req.onblocked = () => reject(Error('Storage unavailable'));
+        req.onsuccess = () => resolve(req.result);
+      });
+      try {
+        const crypto = window.crypto;
+        const data = new TextEncoder().encode(owner);
+        let record;
+        if (action === 'save') {
+          const key = await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const bytes = await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:data}, key, new TextEncoder().encode(secret));
+          record = { key, iv, bytes };
+        }
+        const saved = await new Promise((resolve,reject) => {
+          const tx = db.transaction('devices',action === 'read' ? 'readonly' : 'readwrite');
+          const table = tx.objectStore('devices');
+          const req = record ? table.put(record,owner) : action === 'read' ? table.get(owner) : table.delete(owner);
+          tx.oncomplete = () => resolve(req.result);
+          tx.onabort = () => reject(tx.error);
+        });
+        if (action !== 'read' || !saved) return '';
+        const raw = await crypto.subtle.decrypt({name:'AES-GCM',iv:saved.iv,additionalData:data},saved.key,saved.bytes);
+        const code = new TextDecoder().decode(raw);
+        return /^[a-f0-9]{32}$/.test(code) ? code : '';
+      } finally { db.close(); }
+    };
+    const result = pairingQueue.then(run);
+    pairingQueue = result.catch(() => {});
+    return result;
+  }
+
   function open({ content, models, back, api, identity, autoConnect = false, initialModelId, onSelect }) {
     const phone = isPhone(), bridge = window.PureStudioMacLink;
     const key = identity && 'pure.mac.session.v2:' + identity + (phone ? ':phone' : ':host');
+    let pairRevision = 0;
     function remember(value) {
+      pairRevision++;
       if (!key) return;
+      if (window.indexedDB) {
+        void pairingRecord(key,value ? 'save' : 'forget',value).catch(() => {
+          if (!disposed) notice.textContent = value ? 'Could not save this pairing for next time.' : 'Could not remove saved pairing. Clear Studio site data on this device.';
+        });
+      }
       try { if (value) sessionStorage.setItem(key,value); else sessionStorage.removeItem(key); } catch {}
     }
     let resumeCode = '';
@@ -295,6 +340,10 @@
       if (disposed || pending) return;
       if (phone && !linkSession) {
         if (!canPair) { notice.textContent = 'Open the latest Studio in the PURE app to pair your Mac.'; return; }
+        if (resumeCode && !pairing) {
+          linkSession = bridge.join({api,code:resumeCode,models:rows,onStatus:status});
+          void check(); return;
+        }
         pairing = true; notice.textContent = ''; display();
       } else if (phone) void check();
       else void mac.retry();
@@ -366,7 +415,7 @@
       installed = state.models && new Map(state.models.map(m => [m.id.toLowerCase(), m]));
       refreshRows();
       display();
-      if (resumeCode && installed?.size && canPair && !linkSession && !pending) share.click();
+      if (resumeCode && installed?.size && canPair && !linkSession && !pending && !share.hidden) share.click();
     }
     function progressText(job) {
       if (job.remove) return 'Removing model';
@@ -428,19 +477,19 @@
       metadata?.abort(); metadata = null;
       page.replaceChildren();
       returnButton.textContent = selected && !pairing ? '‹ Models' : '‹ Back';
-      connect.textContent = phone ? (installed ? 'Check again' : 'Pair Mac') : state.status ? 'Retry' : 'Connect Ollama';
+      connect.textContent = phone ? (installed ? 'Check again' : resumeCode && !pairing ? 'Reconnect Mac' : 'Pair Mac') : state.status ? 'Retry' : 'Connect Ollama';
       connect.disabled = false;
       const hosting = !phone && !!linkSession;
       connect.hidden = pairing || hosting || (!phone && (state.status === 'starting' || (state.status === 'ready' && state.free !== null)));
       share.hidden = phone || !canPair || !installed || hosting || !rows.some(ready);
       share.disabled = false;
-      unlink.hidden = !phone || !linkSession;
+      unlink.hidden = !phone || (!linkSession && !resumeCode);
       setupInfo();
       if (hosting) {
         page.append(node('strong', '', 'Share with iPhone'),
           node('p', 'st-local-hint', 'In the PURE app, choose Free → Mac models → Pair Mac. Paste this private code there. Keep this tab open and your Mac awake.'),
           command('Pairing code', linkSession.code),
-          node('p', 'st-local-hint', 'A signed-in device with this code can use installed models while sharing is active. Messages are encrypted. Public search terms can go to Tavily. Keep this panel open. Stop sharing clears this tab’s pairing.'),
+          node('p', 'st-local-hint', 'A signed-in device with this code can use installed models while sharing is active. Messages are encrypted. Public search terms can go to Tavily. Keep this panel open. Stop sharing removes this Mac’s saved pairing.'),
           button('Stop sharing', () => endLink('Sharing stopped.')));
       } else if (pairing) pairForm();
       else if (selected) detail(selected);
@@ -613,6 +662,16 @@
         linkSession = bridge.join({api,code:resumeCode,models:rows,onStatus:status});
         void check();
       }
+    }
+    if (key && canPair && !resumeCode && window.indexedDB && !pairRevision) {
+      void pairingRecord(key,'read').then(code => {
+        if (!code || disposed || pairRevision || pairing || linkSession || pending || resumeCode) return;
+        resumeCode = code;
+        if (phone) {
+          linkSession = bridge.join({api,code,models:rows,onStatus:status});
+          void check();
+        } else update();
+      }).catch(() => {});
     }
     returnButton.focus();
     return close;

@@ -195,20 +195,18 @@ test('Local errors are redacted and only the Mac can approve the final installed
   assert.ok(!JSON.stringify(sends).includes('private file path'));
 });
 
-test('The connection timeout, session deadline and suspended-tab expiry all end the link',async t=>{
-  const p=pair(t,{timeout:30000});
-  p.host.close();
+test('A stalled request expires independently and healthy peers stay paired past 15 minutes',async t=>{
+  let offline=false;
+  const p=pair(t,{timeout:30000,hang:(role,action)=>offline && role==='phone' && action==='mac_take'});
+  const before=Array.from(await p.phone.installed());
+  offline=true;
   await assert.rejects(p.phone.installed(),/timed out/);
-  assert.ok(p.statuses.some(s=>s.ended&&s.role==='phone'));
-  const q=pair(t,{timeout:900000});
-  await until(()=>q.statuses.filter(s=>s.ended).length===2);
-  assert.equal(q.timers.size,0);
-  const r=pair(t);
-  await r.phone.installed();
-  r.clock.phone=900001;
-  await assert.rejects(r.phone.chat(model,{text:'stale'}),{name:'AbortError'});
-  assert.ok(r.statuses.some(s=>s.ended&&s.role==='phone'));
-  assert.equal(r.calls.length,0);
+  assert.equal(p.statuses.some(s=>s.ended),false);
+  offline=false;
+  p.clock.host=p.clock.phone=900001;
+  assert.deepEqual(Array.from(await p.phone.installed()),before);
+  assert.equal(p.calls.length,0);
+  assert.equal([...p.timers.values()].includes(900000),false);
 });
 
 test('phone receives sanitized structured sources separately from the answer', async t => {

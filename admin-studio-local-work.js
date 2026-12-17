@@ -137,7 +137,7 @@
       add(previous === 'browser_action' ? 4 : match(/browser|website|click|open|page|navigate/i),
         'browser_action(operation,args:object). browser_start/browser_open {url}, browser_snapshot/browser_accessibility {offset?,text_offset?}, browser_click {ref}, browser_fill {ref,text}, browser_key {key}, browser_choose {ref,value}, browser_scroll {direction,pixels}, browser_tabs {}, browser_select {index}, browser_back/browser_screenshot {}, browser_upload {ref,file_id}, browser_downloads {}, browser_download {download_id}, browser_handoff {} for login, browser_close {}. Use fresh refs. ');
       add(['computer_action','list_computers'].includes(previous) ? 5 : /browser|website|open|navigate|click|sign in|dashboard|tab|computer|device|mac|terminal|command|chrome|folder/i.test(text) ? 3 : 1,
-        'list_computers() then computer_action(device_id,operation,args:object). Granted only: list_files/read_file {path}, write_file {path,content,expected_sha256}, run_command {command,cwd?} if requested, browser_open {url}, browser_snapshot/browser_accessibility/browser_screenshot/browser_tabs/browser_back/browser_close {}, browser_select {index}, browser_scroll {direction,pixels}, browser_key {key}, browser_click {selector}, browser_fill {selector,text}, browser_choose {selector,value}, browser_upload/browser_download {selector,path}. ');
+        'list_computers() then computer_action(device_id,operation,args:object). Granted only: list_files/read_file {path}, write_file {path,content,expected_sha256}, run_command {command,cwd?} if requested (approved Mac desktop apps: ~/.pure-studio/pure-desktop permissions, then launch/switch/inspect BUNDLE, click BUNDLE x y, scroll BUNDLE signedPixels or key BUNDLE key; never change app permissions), browser_open {url}, browser_snapshot/browser_accessibility/browser_screenshot/browser_tabs/browser_back/browser_close {}, browser_select {index}, browser_scroll {direction,pixels}, browser_key {key}, browser_click {selector}, browser_fill {selector,text}, browser_choose {selector,value}, browser_upload/browser_download {selector,path}. ');
     }
     if (external.has('schedule_task')) add(4,'schedule_task(name,prompt,start_at:ISO with timezone,interval_minutes?) uses free hosted worker. ');
     if (external.has('delegate_analysis')) add(4,'delegate_analysis(tasks:[{task}]) up to three free hosted analyses. ');
@@ -188,7 +188,7 @@
     let handedOff = false;
     const controller = new AbortController();
     const stop = () => controller.abort();
-    const timeout = setTimeout(stop,120000);
+    let timeout;
     signal?.addEventListener('abort',stop,{once:true});
     const stopped = new Promise((_,reject) => {
       controller.signal.addEventListener('abort',()=>reject(Error('Stopped.')),{once:true});
@@ -196,7 +196,9 @@
     try {
       for (;;) {
         check(signal); check(controller.signal);
+        timeout = setTimeout(stop,120000);
         const response = await Promise.race([api('local_work',body,{signal:controller.signal}),stopped]);
+        clearTimeout(timeout);
         check(signal); check(controller.signal);
         if (handedOff && !(response?.pending && response.content?.status === 'handoff')) {
           onStatus('Using ' + labels[body.tool] + '…');

@@ -31,7 +31,7 @@ For models downloaded to a Mac, sign in to the same PURE owner account on both d
 1. On the Mac, choose **Free → On this Mac**. Pick a model for the Ollama setup commands. Keep the listener bound to loopback with cloud access disabled.
 2. Choose **Connect Ollama → Share with iPhone**. Keep this tab open and the Mac awake.
 3. On the phone, choose **Free → Mac models → Pair Mac**. Paste the private code, tap **Connect to Mac**, select a ready model and tap **Send to Mac**.
-4. Choose **Stop sharing** on the Mac to revoke the code. Sharing expires after 15 minutes. Pair again for a new session or to share additional downloads.
+4. Choose **Stop sharing** on the Mac to revoke the code. Use **Disconnect** on the phone to clear its saved pairing. Studio can restore the pairing when you reopen Local models on both devices if device storage is available. The Mac sharing tab must remain active for inference. A timeout stops the request without resending it. Invalid encrypted packets close the link.
 
 The phone needs internet access to reach the Mac through PURE. Each request sends just the text entered in that panel. The devices encrypt each message with a fresh nonce using AES-GCM. Pairing secrets stay out of API requests, URLs and browser storage. The relay hands each encrypted packet out once and refuses it after 75 seconds. The Mac verifies the installed model digest and cloud setting on every run. No command access, public Ollama port, file permissions or companion installation is required.
 

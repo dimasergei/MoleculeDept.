@@ -9,7 +9,7 @@
   const encode = text => new TextEncoder().encode(text);
   const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
   const random = n => window.crypto.getRandomValues(new Uint8Array(n));
-  const invalid = () => { throw Error('The encrypted Mac link could not be verified. Pair again.'); };
+  const invalid = () => { throw Object.assign(Error('The encrypted Mac link could not be verified. Pair again.'), {code:'INVALID_MAC_PACKET'}); };
   const stopped = () => new DOMException('Mac request stopped.', 'AbortError');
   const check = signal => { if (signal?.aborted) throw stopped(); };
   const validText = text => typeof text === 'string' && text.trim() && encode(text).length <= 16384;
@@ -241,6 +241,14 @@
       }
       active(s);
       if (packet === null) return null;
+      try {
+        return await authenticate(packet, where, s);
+      } catch {
+        active(s);
+        invalid();
+      }
+    }
+    async function authenticate(packet, where, s) {
       const bytes = decode(packet);
       if (bytes.length < 30) invalid();
       const raw = await subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: encode(where) }, await key, bytes.slice(12));
@@ -333,13 +341,13 @@
         let msg;
         try { msg = await take(link.inbox, signal); }
         catch (err) {
-          if (signal.aborted || [401,403].includes(Number(err?.status)) || /UNAUTHORIZED|FORBIDDEN|SESSION_EXPIRED/.test(err?.code || '')) throw err;
+          if (signal.aborted || err?.code === 'INVALID_MAC_PACKET' || [401,403].includes(Number(err?.status)) || /UNAUTHORIZED|FORBIDDEN|SESSION_EXPIRED/.test(err?.code || '')) throw err;
           await pause(signal);
           continue;
         }
         if (msg) {
           try { await handle(msg); }
-          catch { if (!signal.aborted) link.status('Request interrupted. Ready for the next request.'); }
+          catch (err) { if (err?.code === 'INVALID_MAC_PACKET') throw err; if (!signal.aborted) link.status('Request interrupted. Ready for the next request.'); }
         }
         else await pause(signal);
       }
@@ -372,8 +380,13 @@
           }
           await pause(job.signal);
         }
-      } catch {
+      } catch (err) {
         check(signal); check(link.signal);
+        if (err?.code === 'INVALID_MAC_PACKET' || [401,403].includes(Number(err?.status))) {
+          const message = 'Could not verify the Mac link. Check both devices and pair again.';
+          link.close(message);
+          throw Error(message);
+        }
         const message = job.signal.aborted ? 'Mac link timed out. Check the code and keep your Mac awake.' :
           'Could not verify the Mac link. Check both devices and pair again.';
         // A failed request must never replay a job or invalidate the paired channel.

@@ -24,7 +24,8 @@
       if (reader) void reader.cancel().catch(() => {});
     };
     const download = path === '/api/pull';
-    const timer = setTimeout(abort, download ? 3600000 : body ? 180000 : 10000);
+    const idleMs = download ? 3600000 : body ? 180000 : 10000;
+    let timer = setTimeout(abort, idleMs);
     signal?.addEventListener('abort', abort, { once: true });
     try {
       const response = await window.fetch(origin + path, {
@@ -52,6 +53,10 @@
         const { value, done } = await reader.read();
         if (controller.signal.aborted) break;
         if (done) { consume(decoder.decode(), true); return; }
+        if (value.byteLength) {
+          clearTimeout(timer);
+          timer = setTimeout(abort, idleMs);
+        }
         size += value.byteLength;
         if (size > (download ? 16 : 2) * 1024 * 1024) fail('Ollama response exceeded the size limit.');
         consume(decoder.decode(value, { stream: true }), false);
