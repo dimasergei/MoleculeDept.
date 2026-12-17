@@ -1,0 +1,95 @@
+'use strict';
+// The existing home controller owns country checks, cart state, format links,
+// live prices and product overlays. Only replace the public presentation.
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
+const esbuild = require('esbuild');
+const postcss = require('postcss');
+const {render,gallery} = require('./render.cjs');
+const read = file=>fs.readFileSync(path.join(__dirname,file),'utf8');
+
+function scopeStyles(css) {
+ const root=postcss.parse(css);
+ root.walkRules(rule=>{
+  if(rule.parent.type==='atrule'&&rule.parent.name==='keyframes')return;
+  rule.selectors=rule.selectors.map(sel=>{
+   if(sel==='html')return 'html:has(#series)';
+   if(sel.startsWith('body:has('))return sel;
+   if(sel===':root'||sel==='body')return '#series';
+   if(sel==='*'||sel==='*:before'||sel==='*:after')return '#series '+sel;
+   return '#series '+sel;
+  });
+ });
+ return root.toString();
+}
+
+function publish(doc,out){
+ const page=doc.querySelector('.pure-page');
+ const native=doc.querySelector('#catalog');
+ const help=doc.querySelector('.pure-catalog-help');
+ const types=['Vials','Nasal sprays','Capsules','Pens','Creams','Supplies'];
+ const grids=Array.from(native.querySelectorAll('.pure-catalog-grid'));
+ assert.equal(grids.length,types.length);
+ const catalog=grids.flatMap((grid,i)=>Array.from(grid.querySelectorAll('a[href^="/product/"]'),link=>{
+  const id=link.getAttribute('href').split('/').pop();
+  assert.match(id,/^[a-z0-9-]+$/);
+  const name={'bac-10':'Reconstitution Solution 10 mL','bac-3':'Reconstitution Solution 3 mL'}[id]||
+   (link.querySelector(':scope>strong')||link).textContent.trim();
+  return [types[i],name,id];
+ }));
+ assert.equal(new Set(catalog.map(item=>item[2])).size,catalog.length);
+ const blends=['bpc-tb-500','glow','klow','cjc-ipamorelin','tesa-ipa','semax-selank'];
+ const root=doc.createElement('div');
+ root.id='series';
+ root.innerHTML=read('frame.html');
+ render(root);
+ // Content-hash all new files, without changing the asset pipeline on other pages.
+ const dir=path.join(out,'assets','series');
+ fs.mkdirSync(dir,{recursive:true});
+ function asset(name,bytes){
+  const hash=createHash('sha256').update(bytes).digest('hex').slice(0,12);
+  const file=hash+'-'+name;
+  fs.writeFileSync(path.join(dir,file),bytes);
+  return '/assets/series/'+file;
+ }
+ const source=path.join(__dirname,'assets');
+ const media=new Map(fs.readdirSync(source).map(k=>[k,asset(k,fs.readFileSync(path.join(source,k)))]));
+ for(const image of root.querySelectorAll('image')){
+  const file=image.getAttribute('href').match(/^@asset\((.+)\)$/)?.[1];
+  assert(media.has(file),'Unknown series image '+file);
+  image.setAttribute('href',media.get(file));
+ }
+ for(const hint of doc.querySelectorAll('link[rel=preload][as=image]'))hint.remove();
+ const preload=doc.createElement('link');
+ preload.rel='preload'; preload.href=media.get('retatrutide-3.webp');
+ preload.setAttribute('as','image'); preload.setAttribute('fetchpriority','high');doc.head.append(preload);
+ const css=scopeStyles(read('style.css')).replace(/url\(([0-9]+\.woff)\)/g,(_,name)=>'url('+media.get(name)+')');
+ const sheet=doc.createElement('link');
+ sheet.rel='stylesheet';
+ sheet.href=asset('store.css',esbuild.transformSync(css,{loader:'css',minify:true,target:'es2020'}).code);
+ doc.head.append(sheet);
+ // The controls are retained as the existing lazy-loaded checkout mount points.
+ const trigger=page.querySelector('.pure-header [aria-label^="Open checkout"]');
+ const cart=page.querySelector('.pure-dock [aria-label="Cart"]');
+ const bridge=doc.createElement('div');bridge.hidden=true;
+ bridge.innerHTML='<div class="pure-header"></div><div class="pure-dock"></div>';
+ bridge.firstElementChild.append(trigger);bridge.lastElementChild.append(cart);
+ root.querySelector('#main').append(native);
+ if(help)root.querySelector('#main').append(help);
+ const data=doc.createElement('script');data.id='series-data';data.type='application/json';
+ data.textContent=JSON.stringify({catalog,blends,gallery}).replace(/</g,'\\u003c');
+ root.append(data);
+ page.replaceChildren(root,bridge);
+ doc.body.id='top';
+ const script=doc.createElement('script');script.type='module';
+ script.src=asset('store.js',esbuild.transformSync(read('client.js'),{format:'esm',target:'es2020',minify:true}).code);
+ doc.head.append(script);
+ assert.equal(root.querySelectorAll('#nav [data-nav]').length,12);
+ assert.equal(root.querySelectorAll('.panel').length,9);
+ assert(root.querySelector('.blend h2 .mark use[href="#PureMark"]'));
+ assert.equal(root.querySelectorAll('.panel .mark').length,3);
+ console.log('Series 01 storefront, '+catalog.length+' native product links.');
+}
+module.exports={publish};

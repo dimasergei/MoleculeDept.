@@ -203,7 +203,7 @@ window.addEventListener('hashchange',restore);
 function featured({dataset:{item:id,size}}){
  openPanel({id,size,push:true,url:'/product/'+id+'?size='+encodeURIComponent(size)});
 }
-hero.addEventListener('click',()=>featured(scenes[slide]));
+hero?.addEventListener('click',()=>featured(scenes[slide]));
 for(const card of all('.pure-featured button'))card.addEventListener('click',()=>featured(card));
 catalog.addEventListener('click',event=>{
  if(event.defaultPrevented||event.button!==0||event.altKey||event.metaKey||event.shiftKey||event.ctrlKey)return;

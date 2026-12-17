@@ -90,19 +90,21 @@ function check(out, products) {
   const home = new JSDOM(read('index.html'));
   const anchors = new Set([...home.window.document.querySelectorAll('#catalog a')].map(a => a.getAttribute('href')));
   const doc = home.window.document;
-  const heroImages = [
-    ['/assets/pure-vial-mobile.webp','(max-width: 760px)'],
-    ['/assets/pure-vial.webp','(min-width: 761px)']
-  ];
-  for (const [href,media] of heroImages) {
-    const hints = doc.head.querySelectorAll('link[rel="preload"][as="image"][href="'+href+'"]');
-    assert.equal(hints.length, 1, 'Missing or duplicate preload for ' + href);
-    assert.equal(hints[0].getAttribute('media'), media);
-    assert.equal(hints[0].getAttribute('fetchpriority'), 'high');
-    assert.equal(fs.readFileSync(path.join(out,href)).toString('ascii',8,12), 'WEBP');
-  }
-  assert(fs.statSync(path.join(out,heroImages[0][0])).size < fs.statSync(path.join(out,heroImages[1][0])).size,
-    'Mobile hero must be smaller than the desktop image');
+  const hints = doc.querySelectorAll('link[rel="preload"][as="image"]');
+  assert.equal(hints.length, 1, 'Only the shared vial artwork should preload');
+  const file = hints[0].getAttribute('href');
+  assert.match(file, /^\/assets\/series\/[a-f0-9]+-retatrutide-3\.webp$/);
+  assert.equal(hints[0].getAttribute('fetchpriority'), 'high');
+  assert.equal(doc.querySelector('#blank').getAttribute('href'), file);
+  assert.equal(fs.readFileSync(path.join(out,file)).toString('ascii',8,12), 'WEBP');
+  assert(fs.statSync(path.join(out,file)).size < 120*1024, 'Hero preload budget');
+  assert(doc.querySelector('.hero .art use[href="#blank"]'));
+  assert(doc.querySelector('#series .blend h2 .mark use[href="#PureMark"]'));
+  assert.equal(doc.querySelectorAll('#series .panel').length,9);
+  assert.equal(doc.querySelectorAll('#nav [data-nav]').length,12);
+  assert(doc.querySelector('#pure-us-notice').content.querySelector('#gate-title'));
+  assert(doc.querySelector('.pure-header [aria-label^="Open checkout"]'));
+  assert(doc.querySelector('.pure-dock [aria-label="Cart"]'));
   assert.equal(doc.querySelectorAll('h1').length, 1);
   assert.match(doc.querySelector('h1').textContent, /research\s+peptides/i);
   assert.match(doc.title, /research peptides/i);

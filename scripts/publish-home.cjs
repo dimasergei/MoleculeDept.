@@ -97,6 +97,7 @@ async function publish(out){
    script.src=src;
    doc.head.append(script);
   }
+  require('./series/publish.cjs').publish(doc,out);
   fs.writeFileSync(home,dom.serialize());
   console.log('Verified '+count+' paired homepage prices and '+outputs[entry].bytes+' bytes of startup UI JavaScript.');
  }finally{dom.window.close();}

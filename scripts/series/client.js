@@ -1,0 +1,245 @@
+const root=document.getElementById('series');
+const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
+const {catalog,blends,gallery}=JSON.parse($('#series-data').textContent);
+const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const ic=k=>'<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#'+k+'"/></svg>';
+const items=new Map(catalog.map(row=>[row[2],row])),cats=['Vials','Blends','Pens','Nasal sprays','Creams','Capsules','Supplies'];
+const brands={'Vials':'Peptides','Blends':'Blends','Pens':'Pen','Nasal sprays':'Mist','Creams':'Dermal','Capsules':'Caps','Supplies':'Kit','Metabolic peptides':'Retatrutide','Stack':'Stack'};
+const brandName=k=>brands[k]||k;
+const group=k=>catalog.filter(([category,name,id])=>k==='All products'||(k==='Blends'?blends.includes(id):k==='Stack'?['mots-c','tb-500'].includes(id):k==='Metabolic peptides'?['retatrutide','tirzepatide'].includes(id):k===category));
+
+const cta=(label,to,cls='')=>/^[#\/]/.test(to)?'<a class="'+cls+'" href="'+to+'">'+label+'</a>':'<button type="button" class="'+cls+'" data-go="'+to+'">'+label+'</button>';
+const pick=(id,name)=>[name||escape(items.get(id)?.[1]||id),id];
+const product=id=>[escape(items.get(id)[1]).replace(/ (Premixed Pen|Capsules|Nasal Spray)$/,''),id];
+const list=c=>group(c).map(x=>product(x[2]));
+const help=[['Lab reports','/coas'],['Shipping','/shipping-policy'],['Contact support','/customer-care']];
+const sourceMenus={Shop:[
+ ['Shop',['Shop all products','#catalog'],...cats.map(c=>[c,c])],
+ ['Featured',pick('retatrutide'),pick('tirzepatide'),pick('bpc-tb-500'),pick('ghk-cu'),pick('bac-10','Reconstitution Solution')],
+ ['Shopping help',['Volume pricing','/volume-pricing'],['Your Account','/my-account'],...help.slice(1)]],
+ Vials:[['Explore vials',['Explore all vials','Vials'],...['retatrutide','tirzepatide','ghk-cu','bpc-157','tb-500','nad'].map(k=>pick(k))],['Shop vials',['Metabolic peptides','Metabolic peptides'],['Research blends','Blends'],['Vial storage','vial-organizer']],['More from Pure',...help]],
+ Blends:[['Explore blends',['Explore all blends','Blends'],...['bpc-tb-500','glow','klow','cjc-ipamorelin','tesa-ipa','semax-selank'].map(k=>pick(k))],['Shop blends',['Compare blends','/shop/blends'],['Premixed pens','Pens'],['Capsules','Capsules']],['More for blends',...help]],
+ Pens:[['Explore pens',['Explore all pens','Pens'],...list('Pens').sort((a,b)=>Number(b[0].startsWith('Reta'))-Number(a[0].startsWith('Reta')))],['Shop pens',['Reta pen sizes','format-pens-reta-glp-3-premixed-pen'],['Pen tips','format-supplies-pen-tips-4mm-32g'],['Lab supplies','Supplies']],['More for pens',...help]],
+ Creams:[['Explore creams',['Explore all creams','Creams'],['GHK-Cu with Hyaluronic Acid','format-creams-ghk-cu-face-cream-w-hyaluronic-acid'],['GHK-Cu with Snap-8','format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8']],['Shop by size',['30 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid'],['60 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8']],['More for creams',...help]],
+ Supplies:[['Explore supplies',['Explore all supplies','Supplies'],pick('vial-organizer','Multi-Vial Case'),pick('insulated-travel-pouch'),pick('portable-peptide-fridge'),pick('silicone-vial-caps')],['Solutions',pick('bac-3'),pick('bac-10'),pick('bacteriostatic-water')],['Accessories',...['format-supplies-pen-tips-4mm-32g','alcohol-prep-pads','insulin-syringes','sharps-container'].map(k=>pick(k))]],
+ Testing:[['Explore testing',['Find a lab report','/coas'],['Read a certificate','/research-documentation/reading-a-coa'],['Research guides','/research-documentation']],['Report details',['Purity and identity','/research-documentation/purity-identity-and-assay'],['Lot numbers','/research-documentation/report-traceability'],['Mismatched records','/research-documentation/investigating-mismatched-peptide-records']],['Get help',['Research use policy','/research-use-policy'],['Contact support','/customer-care']]],
+ Support:[['Explore support',['Customer care','/customer-care'],['Your Account','/my-account'],['Shipping','/shipping-policy'],['Lab reports','/coas']],['Shopping help',['Buying in Canada','/buying-in-canada'],['Volume pricing','/volume-pricing'],['Shopping bag','/cart']],['More from Pure',['About Pure','/about'],['Store terms','/store-terms'],['Privacy','/store-privacy']]]};
+for(const k of ['Nasal sprays','Capsules']){
+ const priority=k==='Capsules'?['BPC-157','KPV','BPC-157 + KPV','5-Amino-1MQ']:['Semax','Selank','BPC-157','TB-500','GLOW'];
+ const lines=list(k).sort((a,b)=>(priority.indexOf(a[0])+20)%21-(priority.indexOf(b[0])+20)%21);
+ const ranked=priority.map(v=>lines.find(x=>x[0]===v)).filter(Boolean).concat(lines.filter(x=>!priority.includes(x[0])));
+ sourceMenus[k]=[['Explore '+k.toLowerCase(),['Explore all '+k.toLowerCase(),k],...ranked.slice(0,6)],['More '+k.toLowerCase(),...ranked.slice(6)],['Support',...help]];
+}
+const reports=['Resources',...help];
+const menuFamily=(src,name,all,second)=>[
+ ['Explore '+name,[all,src],...sourceMenus[src][0].slice(2)],
+ [second||'Shop '+name,...sourceMenus[src][1].slice(1)],
+ sourceMenus[src][2]
+];
+const links={
+ Shop:[['Shop',['Shop all products','#catalog'],['Peptides','Vials'],['Retatrutide','Metabolic peptides'],['GHK-Cu','ghk-cu'],['Stack','Stack'],['Mist','Nasal sprays'],['Caps','Capsules'],['Dermal','Creams'],['Kit','Supplies'],['Pen','Pens']],sourceMenus.Shop[1],sourceMenus.Shop[2]],
+ Peptides:[['Explore Peptides',['Explore Series 01','PeptideOverview'],...sourceMenus.Vials[0].slice(2)],['Shop Peptides',['All peptides','Vials'],['All blends','Blends'],['MOTS-C and TB-500','Stack'],['Reconstitution solution','bac-10']],reports],
+ Retatrutide:[['Explore Retatrutide',pick('retatrutide'),pick('tirzepatide'),['Compare strengths','Compare']],['Shop Retatrutide',['Choose a vial','Metabolic peptides'],['Reta pen','format-pens-reta-glp-3-premixed-pen'],['Tirzepatide pen','format-pens-tirzepatide-premixed-pen']],reports],
+ 'GHK-Cu':[['Explore GHK-Cu',pick('ghk-cu'),pick('glow'),pick('klow'),['Dermal','Creams']],['Shop GHK-Cu',['50 mg vial','/product/ghk-cu?size=50mg'],['100 mg vial','/product/ghk-cu?size=100mg'],['Compare face creams','CreamCompare']],reports],
+ Stack:[['Explore Stack',['Explore the collection','StackInfo'],pick('mots-c'),pick('tb-500')],['Shop Stack',['View both compounds','Stack'],['All blends','Blends'],...sourceMenus.Blends[0].slice(2)],reports],
+ Mist:menuFamily('Nasal sprays','Mist','Explore all sprays','More from Mist'),
+ Caps:menuFamily('Capsules','Caps','Explore all capsules','More from Caps'),
+ Dermal:menuFamily('Creams','Dermal','Explore both formulas','Shop by size'),
+ Kit:menuFamily('Supplies','Kit','Explore the collection','Solutions'),
+ Verify:[['Explore Verify',...sourceMenus.Testing[0].slice(1)],...sourceMenus.Testing.slice(1)],
+ Pen:menuFamily('Pens','Pen','Explore the collection','Shop Pen'),
+ Support:sourceMenus.Support
+};
+
+const bar=$('#bar'),drop=$('#drop'),shade=$('#shade'),small=matchMedia('(max-width:833px)'),mobile=$('#hamb'),back=$('.back'),popup=$('#results'),pane=$('#content');
+const order=Object.keys(links);
+let opened='',closeTimer,openTimer,lastTrigger,syncGallery=()=>{};
+const groups=grouping=>grouping.map(([label,...more])=>'<section><h3>'+label+'</h3>'+more.map(e=>cta(...e)).join('')+'</section>').join('');
+function closeNav(restore=false){
+ clearTimeout(openTimer);clearTimeout(closeTimer);if(!opened)return;
+ opened='';bar.classList.remove('active');drop.hidden=shade.hidden=back.hidden=true;drop.innerHTML='';
+ $$('#nav [aria-expanded]').forEach(el=>el.setAttribute('aria-expanded',false));mobile.setAttribute('aria-label','Open menu');
+ syncGallery();if(restore)lastTrigger?.focus()
+}
+function showNav(k,trigger,focus=false){
+ clearTimeout(closeTimer);clearTimeout(openTimer);
+ if(opened===k)return;
+ lastTrigger=small.matches?mobile:trigger;opened=k;syncGallery();
+ bar.classList.add('active');drop.hidden=shade.hidden=false;
+ back.hidden=!(small.matches&&!['mobile','search'].includes(k));mobile.setAttribute('aria-label','Close menu');
+ $$('#nav [aria-expanded]').forEach(el=>el.setAttribute('aria-expanded',el===lastTrigger?'true':'false'));
+ if(k==='mobile'){
+ drop.innerHTML='<div class="mobilelist">'+order.map(n=>'<button data-mob="'+n+'">'+n+ic('chev')+'</button>').join('')+'</div>'
+ }else if(k==='search'){
+ drop.innerHTML='<div class="wide quick"><label class="field">'+ic('searchicon')+'<input id="find" aria-label="Search Pure" type="search" autocomplete="off" placeholder="Search Pure"></label><div id="matches" aria-live="polite"></div></div>';
+ const input=$('#find');input.oninput=()=>{let v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];$('#matches').innerHTML='<h3>'+(v?'Search results':'Quick links')+'</h3>'+(choices.map(e=>cta('→　'+escape(e[0]),e[1])).join('')||'No matching products.')};
+ input.onkeydown=e=>{if(e.key==='Enter')$('#matches :is(button,a)')?.click()};input.oninput();input.focus()
+ }else{drop.innerHTML='<div class="wide mega">'+groups(links[k])+'</div>'}
+ drop.scrollTop=0;if(focus&&k!=='search')drop.querySelector('button,a')?.focus()
+}
+$$('[data-nav]').forEach(b=>{
+ let k=b.dataset.nav;
+ b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!small.matches){clearTimeout(openTimer);clearTimeout(closeTimer);openTimer=setTimeout(()=>showNav(k,b),opened?45:145)}};
+ b.onclick=e=>showNav(k,b,e.detail===0);
+ b.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();showNav(k,b,true);drop.querySelector('button,a')?.focus()}}
+});
+bar.onpointerenter=()=>clearTimeout(closeTimer);bar.onpointerleave=e=>{clearTimeout(openTimer);if(!small.matches&&opened!=='search'&&e.pointerType==='mouse')closeTimer=setTimeout(()=>closeNav(),100)};
+shade.onclick=()=>closeNav();$('.brand').onclick=()=>closeNav();mobile.onclick=()=>opened?closeNav(true):showNav('mobile',mobile,true);back.onclick=()=>showNav('mobile',mobile,true);
+$('#searchButton').onclick=e=>opened==='search'?closeNav(true):showNav('search',e.currentTarget);
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&opened)closeNav(true);
+ if(e.key==='Tab'&&opened){let keys=[...bar.querySelectorAll('button,a,input')].filter(x=>x.offsetParent&&getComputedStyle(x).visibility!=='hidden');if(!keys.length)return;let first=keys[0],last=keys.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}
+});
+function resetFooter(){closeNav();$$('details').forEach(d=>{d.open=!small.matches;d.querySelector('summary').tabIndex=small.matches?0:-1;d.querySelector('summary').onclick=e=>{if(!small.matches)e.preventDefault()}})}
+small.addEventListener('change',resetFooter);resetFooter();
+const summaries={
+ PeptideOverview:['Peptides','Series 01 brings individual compounds and blends together. Choose a product to compare the available vial sizes.',[['Individual compounds and blends','Vials'],['Blends','Blends'],['Browse all products','All products']]],
+ StackInfo:['Stack','MOTS-C and TB-500 are separate products. Select a vial to see its available strengths.',[['MOTS-C','mots-c'],['TB-500','tb-500'],['All blends','Blends']]],
+ MistInfo:['Mist','Compare twelve nasal sprays. Each listing includes the amount in the bottle.',[['Semax','format-nasal-sprays-semax-nasal-spray'],['Selank','format-nasal-sprays-selank-nasal-spray'],['Explore all sprays','Nasal sprays']]],
+ CapsInfo:['Caps','Compare BPC-157 and KPV as individual capsules or in a combined formula.',[['BPC-157','format-capsules-bpc-157-capsules'],['KPV','format-capsules-kpv-capsules'],['BPC-157 + KPV','format-capsules-bpc-157-kpv-capsules'],['Explore all capsules','Capsules']]]};
+function dialog(k){
+ closeNav();
+ if(summaries[k]){
+ const [name,detail,choices]=summaries[k];
+ pane.innerHTML='<h2 id="dialogTitle">'+name+'</h2><p>'+detail+'</p><div class="rows">'+choices.map(([n,id])=>cta(n+ic('chev'),id)).join('')+'</div>';
+ }else if(items.has(k)){
+ const [cat,name,id,size]=items.get(k),variants={'mots-c':'10 mg, 20 mg or 40 mg','tb-500':'5 mg or 10 mg',retatrutide:'10, 15, 20, 30, 40 or 60 mg',tirzepatide:'10, 15, 20, 30, 40 or 60 mg','ghk-cu':'50 mg or 100 mg','bpc-tb-500':'5 mg + 5 mg, 10 mg + 10 mg or 15 mg + 15 mg','format-pens-reta-glp-3-premixed-pen':'16 mg or 40 mg per pen · Packs of 1, 3, 5 or 10',glow:'70 mg',klow:'80 mg','cjc-ipamorelin':'10 mg + 10 mg','tesa-ipa':'5 mg + 5 mg','semax-selank':'10 mg + 10 mg','vial-organizer':'10 slots · 67 × 46 × 41 mm · Vials sold separately'};
+ let info=variants[id]||size;
+ const price=document.querySelector('#catalog a[href="/product/'+CSS.escape(id)+'"]')?.closest('article, a:has([data-cad])')?.querySelector('[data-cad]')?.textContent;
+ if(price&&price!=='—')info=[info,price].filter(Boolean).join(' · ');
+ pane.innerHTML=cta('‹　'+brandName(cat),cat,'eyebrow')+'<h2 id="dialogTitle">'+escape(name)+'</h2>'+(info?'<div class="summary"><strong>'+(variants[id]?'Product details':'Featured format')+'</strong><p>'+escape(info)+'</p></div>':'')+'<p>Check current sizes, availability and pricing on the product page.</p><div class="buttons">'+cta('View product','/product/'+id,'pill')+cta('All '+cat.toLowerCase(),cat,'pill alt')+'</div>';
+ }else if(['Compare','CreamCompare'].includes(k)){
+ const c=k==='Compare';pane.innerHTML='<h2 id="dialogTitle">'+(c?'Compare vial sizes':'Compare face creams')+'</h2><p>'+(c?'Labelled amount per vial.':'Both formulas contain GHK-Cu and hyaluronic acid.')+'</p>'+ (c?[['Retatrutide','10, 15, 20, 30, 40 and 60 mg','retatrutide'],['Tirzepatide','10, 15, 20, 30, 40 and 60 mg','tirzepatide']]:[['GHK-Cu','30 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid'],['GHK-Cu with Snap-8','60 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8']]).map(([n,z,id])=>'<div class="summary"><strong>'+n+'</strong><p>'+z+'</p>'+cta('View details ›',id,'product-link')+'</div>').join('')
+ }else{
+ const products=group(k);
+ pane.innerHTML='<h2 id="dialogTitle">'+brandName(k)+'</h2><div class="tabs">'+['All products',...cats].map(t=>cta(brandName(t),t).replace('<button ','<button aria-pressed="'+(t===k)+'" ')).join('')+'</div><div class="rows">'+products.map(([cat,name,id])=>cta(escape(name)+ic('chev'),'/product/'+id)).join('')+'</div>';
+ }
+ if(!popup.open)popup.showModal();popup.scrollTop=0;$('.close').focus({preventScroll:true})
+}
+$('.close').onclick=()=>popup.close();popup.onclick=e=>{if(e.target===popup){const r=popup.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)popup.close()}};
+root.addEventListener('click',e=>{
+ if(e.target.closest('#catalog,.pure-catalog-help'))return;
+ const b=e.target.closest('[data-go],[data-mob],a');if(!b)return;
+ if(b.dataset.mob)showNav(b.dataset.mob,mobile,true);else if(b.dataset.go)dialog(b.dataset.go);else if(b.tagName==='A'){
+  closeNav();
+  if(popup.open)popup.close();
+  if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button)return;
+  if(b.pathname==='/cart'){
+   e.preventDefault();window.dispatchEvent(new Event('pure:open-cart'));
+  }else if(b.pathname.startsWith('/product/')&&!b.search){
+   const native=document.querySelector('#catalog a[href="'+CSS.escape(b.pathname)+'"][aria-haspopup="dialog"]');
+   if(native){e.preventDefault();native.click()}
+  }
+ }
+});
+let slide=0,isPlaying=!matchMedia('(prefers-reduced-motion: reduce)').matches,delay,locked=false,hold=false,inView=false;
+const track=$('#track'),win=$('#window'),play=$('#play');
+const allSlides=$$('.slide'),dots=$$('[data-dot]');
+function schedule(){clearTimeout(delay);if(inView&&isPlaying&&!hold&&!document.hidden&&!popup.open&&!opened)delay=setTimeout(()=>advance(slide+1),7500)}
+function position(n,instant=false){track.style.transition=instant?'none':'';track.style.transform='translate3d(calc(-1 * '+(n+1)+' * var(--step)),0,0)'}
+function advance(n,instant=false){
+ if(locked&&!instant)return;
+ slide=(n+4)%4;
+ allSlides.forEach((s,i)=>{const yes=i===n+1;s.classList.toggle('on',yes);s.setAttribute('aria-hidden',!yes);s.querySelector('button').tabIndex=yes?0:-1});
+ dots.forEach((d,i)=>d.setAttribute('aria-current',slide===i));
+ position(n,instant);
+ if(slide!==n){locked=true;setTimeout(()=>{locked=false;advance(slide,true)},matchMedia('(prefers-reduced-motion:reduce)').matches?0:810)}schedule()
+}
+function paintPlay(){play.innerHTML='<svg viewBox="0 0 16 16"><path fill="#444" d="'+(isPlaying?'M4 3h3v10H4zM9 3h3v10H9z':'M5 2l9 6-9 6z')+'"/></svg>';play.setAttribute('aria-label',isPlaying?'Pause gallery':'Play gallery');schedule()}
+play.onclick=()=>{isPlaying=!isPlaying;paintPlay()};dots.forEach((d,i)=>d.onclick=()=>advance(i));
+let down=0,dragged=false;
+win.addEventListener('pointerdown',e=>{down=e.clientX;dragged=false});
+win.addEventListener('pointerup',e=>{if(Math.abs(e.clientX-down)>45){dragged=true;advance(slide+(e.clientX<down?1:-1))}});
+win.addEventListener('click',e=>{if(dragged){e.stopPropagation();dragged=false;return}const a=e.target.closest('.slide');if(!a)return;if(!a.classList.contains('on')){e.stopPropagation();advance(allSlides.indexOf(a)-1)}else if(!e.target.closest('button'))dialog(gallery[slide][3])},true);
+win.onpointerenter=e=>{if(e.pointerType==='mouse'){hold=true;schedule()}};win.onpointerleave=()=>{hold=false;schedule()};win.onfocusin=()=>{hold=true;schedule()};win.onfocusout=()=>{hold=false;schedule()};
+$('#showcase').onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();advance(slide+(e.key==='ArrowRight'?1:-1));dots[slide].focus()}};
+document.addEventListener('visibilitychange',schedule);popup.addEventListener('close',schedule);
+syncGallery=schedule;new IntersectionObserver(entries=>{inView=entries[0].intersectionRatio>=.15;schedule()},{threshold:.15}).observe(win);
+paintPlay();advance(0,true);
+
+// Keep the native count in sync after the checkout module replaces its trigger.
+const bag=$('.bag'),mount=document.querySelector('.pure-header');
+function reflectCount(){
+ const label=mount.querySelector('button[aria-label^="Open checkout"]')?.getAttribute('aria-label');
+ const count=label?.match(/(\d+) item/)?.[1];
+ bag.setAttribute('aria-label',label||'Shopping bag');
+ if(+count>0)bag.dataset.qty=count;else delete bag.dataset.qty;
+}
+new MutationObserver(reflectCount).observe(mount,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-label']});reflectCount();
+// A deep link may open the existing format drawer before the user enters the catalogue.
+function syncRoute(){
+ root.classList.toggle('catalog-mode',location.hash==='#catalog');
+ if(location.hash==='#catalog')document.getElementById('catalog').scrollIntoView({block:'start'});
+}
+window.addEventListener('hashchange',syncRoute);
+window.addEventListener('popstate',syncRoute);
+syncRoute();
+const originalTitle=document.title;
+// Canadian French storefront. Catalogue entries keep the names used on the storefront.
+const messages={
+ 'Shop':'Magasiner','Support':'Assistance','Learn more':'En savoir plus','Buy':'Acheter','SERIES 01':'SÉRIE 01',
+ 'Individual compounds and blends.':'Composés individuels et mélanges.',
+ 'Supplier lab reports available.':'Rapports de laboratoire des fournisseurs disponibles.',
+ 'Retatrutide and Tirzepatide.':'Rétatrutide et tirzépatide.',
+ 'Pure copper peptide in 50 mg and 100 mg.':'Peptide de cuivre pur en formats de 50 mg et 100 mg.',
+ 'Advance with MOTS-C and TB-500.':'Allez plus loin avec MOTS-C et TB-500.',
+ 'Compare twelve nasal sprays.':'Comparez douze vaporisateurs nasaux.',
+ 'BPC-157, KPV, or both.':'BPC-157, KPV ou les deux.',
+ 'Hyaluronic acid with copper peptides.':'Acide hyaluronique et peptides de cuivre.',
+ 'Standardized accessories for research.':'Accessoires normalisés pour la recherche.',
+ 'Find certificates by compound or lot.':'Trouvez les certificats par composé ou par lot.',
+ 'View all COAs':'Voir tous les certificats','Order now':'Commander','HARDWARE':'MATÉRIEL',
+ 'Explore seven premixed pens.':'Découvrez sept stylos prémélangés.',
+ 'Explore MOTS-C and TB-500.':'Découvrez MOTS-C et TB-500.',
+ 'Keep vials together in a compact case.':'Rangez vos fioles dans un étui compact.',
+ 'Choose from seven premixed pens.':'Choisissez parmi sept stylos prémélangés.',
+ 'For laboratory research only. Not for human or animal use. See the':'Pour la recherche en laboratoire uniquement. Ne pas utiliser chez les humains ni les animaux. Consultez notre',
+ 'research use policy':'politique de recherche',
+ '. Product images and pen finishes are illustrative. Check the product page for current sizes and availability.':'. Les images et les finis des stylos sont présentés à titre indicatif. Consultez la page du produit pour connaître les formats et la disponibilité.',
+ 'Supplier reports':'rapports des fournisseurs',
+ 'cover the samples submitted for testing. They do not verify individual PURE orders. Learn':'décrivent les échantillons fournis et ne sont pas liés aux commandes individuelles de PURE. Découvrez',
+ 'how to read a certificate of analysis':'comment lire un certificat d’analyse',
+ 'Shop and Learn':'Magasiner et découvrir','Your Account':'Votre compte','Research':'Recherche','Help':'Aide','About Pure':'À propos de Pure',
+ 'Sign in':'Ouvrir une session','Shopping bag':'Panier','Volume pricing':'Prix de volume','Certificates of analysis':'Certificats d’analyse',
+ 'Reading a COA':'Lire un certificat','Research guides':'Guides de recherche','Research use':'Usage en recherche',
+ 'Customer care':'Service à la clientèle','Shipping policy':'Politique d’expédition','Buying in Canada':'Achats au Canada','Contact Pure':'Joindre Pure',
+ 'About us':'À propos','Service directory':'Répertoire des services','Privacy choices':'Choix de confidentialité',
+ 'More ways to shop':'Autres façons de magasiner','Browse all products':'Voir tous les produits','or':'ou','contact Pure support':'joindre l’assistance Pure',
+ 'Canada (English)':'Canada (Français)','Français':'English','Copyright © 2026 PURE. All rights reserved.':'© 2026 PURE. Tous droits réservés.',
+ 'Privacy Policy':'Politique de confidentialité','Use of Cookies':'Utilisation des témoins','Terms of Use':'Conditions d’utilisation','Sales and Refunds':'Ventes et remboursements','Legal':'Mentions légales','Site Map':'Plan du site',
+ 'Explore Peptides':'Découvrir Peptides','Explore Series 01':'Découvrir la série 01','Explore Retatrutide':'Découvrir Retatrutide','Compare strengths':'Comparer les teneurs',
+ 'Resources':'Ressources','More from Pure':'Autres liens','Lab reports':'Rapports de laboratoire','Shipping':'Expédition','Contact support':'Joindre l’assistance',
+ 'Shop all products':'Tous les produits','All products':'Tous les produits','Featured':'En vedette','Shopping help':'Aide aux achats','Your account':'Votre compte',
+ 'All peptides':'Tous les peptides','All blends':'Tous les mélanges','MOTS-C and TB-500':'MOTS-C et TB-500','Choose a vial':'Choisir une fiole','View both compounds':'Voir les deux composés',
+ 'Explore all sprays':'Tous les vaporisateurs','Explore all capsules':'Toutes les capsules','Explore both formulas':'Les deux formules','Shop by size':'Choisir un format','Explore the collection':'Découvrir la collection','Accessories':'Accessoires',
+ 'Find a lab report':'Trouver un rapport de laboratoire','Read a certificate':'Lire un certificat','Report details':'Détails du rapport','Get help':'Obtenir de l’aide',
+ 'View details ›':'Voir les détails ›','View product':'Voir le produit','Compare vial sizes':'Comparer les formats','Compare face creams':'Comparer les crèmes','Check current sizes, availability and pricing on the product page.':'Consultez la fiche du produit pour les formats, la disponibilité et les prix.',
+ 'Product details':'Détails du produit','Featured format':'Format présenté','Labelled amount per vial.':'Quantité par fiole selon l’étiquette.',
+ 'Quick links':'Liens rapides','Search results':'Résultats de recherche','Search Pure':'Rechercher dans Pure','No matching products.':'Aucun résultat.'
+};
+const originalText=new WeakMap();
+let french=false;
+function languageText(v){
+ const trimmed=v.trim();
+ if(!trimmed)return v;
+ const translated=messages[trimmed]||trimmed.replace(/^Explore /,'Découvrir ').replace(/^Shop /,'Magasiner ').replace(/^More from /,'Plus de ').replace(/^More for /,'À propos de ');
+ return v.replace(trimmed,translated)
+}
+function renderLanguage(el){
+ const walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+ for(let n=walker.nextNode();n;n=walker.nextNode()){
+  if(n.parentElement.closest('svg,style,script,#catalog,.pure-catalog-help'))continue;
+  if(!originalText.has(n))originalText.set(n,n.nodeValue);
+  const source=originalText.get(n), value=french?languageText(source):source;
+  if(n.nodeValue!==value)n.nodeValue=value;
+ }
+ if($('#find'))$('#find').placeholder=french?'Rechercher dans Pure':'Search Pure'
+}
+const langControl=$('#language');
+langControl.onclick=()=>{
+ french=!french;document.documentElement.lang=french?'fr-CA':'en-CA';
+ langControl.lang=french?'en-CA':'fr-CA';renderLanguage(root);
+ document.title=french?'Peptides et fournitures de laboratoire au Canada | PURE':originalTitle
+};
+const watchLanguage=new MutationObserver(()=>{if(french){renderLanguage(drop);renderLanguage(pane)}});
+for (const root of [drop,pane])watchLanguage.observe(root,{childList:true,subtree:true});

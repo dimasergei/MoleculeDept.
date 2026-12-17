@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<!-- Pure mark from the three bars on the current GHK-Cu label -->
+<path id="PureMark" d="M5 6H11L6 21H0ZM16 0H22L13 27H7ZM24 3H30L23 24H17Z"/>
+<path id="searchicon" d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/>
+<path id="bagicon" d="M5 7h14q1 0 1 1v12q0 1-1 1H5q-1 0-1-1V8q0-1 1-1ZM8 7C8 1 16 1 16 7"/>
+<path id="chev" d="m9 5 7 7-7 7"/>
+<linearGradient id="matte">
+ <stop stop-color="#101011"/><stop offset=".023" stop-color="#2a2a2c"/><stop offset=".09" stop-color="#49494c"/>
+ <stop offset=".17" stop-color="#2a2a2c"/><stop offset=".37" stop-color="#1c1c1e"/><stop offset=".72" stop-color="#111113"/>
+ <stop offset=".87" stop-color="#080809"/><stop offset=".944" stop-color="#252528"/><stop offset=".981" stop-color="#444447"/><stop offset="1" stop-color="#131314"/>
+</linearGradient>
+<linearGradient id="paperCase" x1="0" y1="0" x2="1" y2=".35"><stop stop-color="#414144"/><stop offset=".45" stop-color="#242425"/><stop offset="1" stop-color="#131315"/></linearGradient>
+<image id="supplier" href="@asset(supplier.webp)" width="1082" height="1400"/>
+<image id="second" href="@asset(plot.webp)" width="1082" height="1400"/>
+<image id="recon" href="@asset(bac-water.webp)" width="470" height="470"/>
+<clipPath id="recut"><path d="M162 12Q235 7 308 12L309 47L304 51V93L284 103V124Q325 146 325 178V426Q324 448 297 448H172Q145 448 145 426V178Q145 146 186 124V103L164 93V51L161 47Z"/></clipPath>
+<clipPath id="powder"><path d="M133 397H337V434Q234 452 133 434Z"/></clipPath>
+<clipPath id="sprayer"><rect x="242" y="0" width="306" height="326"/></clipPath>
+<clipPath id="lid"><rect x="150" y="0" width="493" height="192"/></clipPath>
+<filter id="metal" color-interpolation-filters="sRGB"><feComponentTransfer>
+ <feFuncR type="table" tableValues=".18 .74 .94 1"/><feFuncG type="table" tableValues=".19 .75 .95 1"/><feFuncB type="table" tableValues=".21 .78 .98 1"/><feFuncA type="identity"/>
+</feComponentTransfer></filter>
+<filter id="graphite" color-interpolation-filters="sRGB"><feComponentTransfer>
+ <feFuncR type="linear" slope=".35" intercept="0"/><feFuncG type="linear" slope=".35" intercept="0"/><feFuncB type="linear" slope=".36" intercept="0"/>
+</feComponentTransfer></filter>
+<filter id="contrast" color-interpolation-filters="sRGB"><feComponentTransfer>
+ <feFuncR type="linear" slope="1.57" intercept="-.57"/><feFuncG type="linear" slope="1.57" intercept="-.57"/><feFuncB type="linear" slope="1.57" intercept="-.57"/>
+</feComponentTransfer></filter>
+<image id="blank" href="@asset(retatrutide-3.webp)" width="470" height="470"/>
+<image id="jar" href="@asset(jar.webp)" width="800" height="800"/>
+<image id="spray" href="@asset(spray.webp)" width="800" height="800"/>
+<image id="bottle" href="@asset(bottle.webp)" width="800" height="800"/>
+<image id="pen" href="@asset(pen.webp)" width="800" height="800"/>
+<image id="tray" href="@asset(vial-organizer.webp)" width="1254" height="1254"/>
+<image id="travel" href="@asset(travel-pouch.webp)" width="1254" height="1254"/>
+<clipPath id="cut"><path d="M140 24Q145 9 152 10Q235 5 317 10Q327 14 330 24V50L321 55V94L301 102V119Q339 143 338 173V436Q338 458 308 456H161Q131 456 131 436V173Q131 145 169 119V102L149 94V55L140 51Z"/></clipPath>
+<filter id="tint" color-interpolation-filters="sRGB"><feColorMatrix values="0.32 0 0 0 0 0 0.62 0 0 0 0 0 1.08 0 0 0 0 0 1 0"/></filter>
+<radialGradient id="reflection"><stop stop-color="#111328" stop-opacity=".36"/><stop offset="1" stop-color="#404444" stop-opacity="0"/></radialGradient>
+<radialGradient id="ground"><stop stop-color="#000" stop-opacity=".46"/><stop offset=".48" stop-color="#111" stop-opacity=".24"/><stop offset="1" stop-color="#111" stop-opacity="0"/></radialGradient>
+<radialGradient id="rim"><stop stop-color="#ececf1" stop-opacity=".47"/><stop offset="1" stop-color="#a0a0a3" stop-opacity="0"/></radialGradient>
+</defs></svg>
+<a class="skip" href="#main">Skip to content</a>
+<header id="bar">
+<nav aria-label="Main" id="nav"><a class="brand" href="#top" aria-label="Pure home"><svg viewBox="0 0 30 27"><use href="#PureMark"/></svg></a><div id="navlinks"></div>
+<button id="searchButton" aria-label="Search" aria-expanded="false" aria-controls="drop"><svg class="ic" viewBox="0 0 24 24"><use href="#searchicon"/></svg></button>
+<a class="bag" aria-label="Shopping bag" href="/cart"><svg class="ic" viewBox="0 0 24 24"><use href="#bagicon"/></svg></a>
+<button id="hamb" aria-label="Open menu" aria-controls="drop" aria-expanded="false"><span></span><span></span></button></nav>
+<button class="back" aria-label="Back to main menu" hidden><svg class="ic" viewBox="0 0 24 24"><use href="#chev"/></svg></button><div id="drop" hidden></div>
+</header>
+<div id="shade" hidden></div>
+<main id="main">
+<div id="landing"><div id="features"></div><div id="tiles"></div>
+<section id="showcase" aria-label="Product gallery" aria-roledescription="carousel"><div id="window"><div id="track"></div></div><div class="controls"><div id="dots"></div><button id="play" aria-label="Pause gallery"></button></div></section>
+</div></main>
+<footer><div id="foot">
+<ol class="notes">
+ <li id="fn1" tabindex="-1">For laboratory research only. Not for human or animal use. See the <a href="/research-use-policy">research use policy</a>. Product images and pen finishes are illustrative. Check the product page for current sizes and availability.</li>
+ <li id="fn2" tabindex="-1"><a href="/coas">Supplier reports</a> cover the samples submitted for testing. They do not verify individual PURE orders. Learn <a href="/research-documentation/reading-a-coa">how to read a certificate of analysis</a>.</li>
+</ol>
+<nav id="directory" aria-label="Footer"></nav>
+<div class="help"><p><span>More ways to shop</span> &nbsp; <a href="#catalog">Browse all products</a> or <a href="/customer-care">contact Pure support</a>.</p><div class="country"><span>Canada (English)</span><button id="language" type="button" lang="fr-CA">Français</button></div></div>
+<div class="legal"><span>Copyright © 2026 PURE. All rights reserved.</span><nav aria-label="Legal">
+<a href="/privacy-policy">Privacy Policy</a><a href="/privacy-policy#:~:text=Cookies%20%26%20Tracking">Use of Cookies</a><a href="/terms-and-conditions">Terms of Use</a><a href="/refund-policy">Sales and Refunds</a><a href="/medical-disclaimer">Legal</a><a href="/service-directory">Site Map</a></nav></div>
+</div></footer>
+<dialog id="results" aria-labelledby="dialogTitle"><button class="close" aria-label="Close">×</button><div id="content"><h2 id="dialogTitle"></h2></div></dialog>
