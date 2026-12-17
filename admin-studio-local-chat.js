@@ -467,7 +467,10 @@
         if (disposed || active !== controller) return;
         if (unsaved) { draw(); saveFailure(error); }
         else if (controller.signal.aborted) status.textContent = surface ? '' : 'Stopped. The incomplete reply was not added to conversation history.';
-        else showError(error.message || 'The local reply could not complete.');
+        else {
+          showError(error.message || 'The local reply could not complete.');
+          if (error.memoryUnavailable && !temporary && !tools.length && current()) surface?.onLocalCapacity?.();
+        }
         if (reply && !generated) {
           activity?.finish(tools,controller.signal.aborted ? 'cancelled' : 'failed');
           if (!reply.textContent.trim() && !tools.length) { reply.parentElement.previousElementSibling?.remove(); reply.parentElement.remove(); }
