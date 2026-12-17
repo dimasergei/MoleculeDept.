@@ -188,7 +188,7 @@
     let handedOff = false;
     const controller = new AbortController();
     const stop = () => controller.abort();
-    const timeout = setTimeout(stop,120000);
+    let timeout;
     signal?.addEventListener('abort',stop,{once:true});
     const stopped = new Promise((_,reject) => {
       controller.signal.addEventListener('abort',()=>reject(Error('Stopped.')),{once:true});
@@ -196,7 +196,9 @@
     try {
       for (;;) {
         check(signal); check(controller.signal);
+        timeout = setTimeout(stop,120000);
         const response = await Promise.race([api('local_work',body,{signal:controller.signal}),stopped]);
+        clearTimeout(timeout);
         check(signal); check(controller.signal);
         if (handedOff && !(response?.pending && response.content?.status === 'handoff')) {
           onStatus('Using ' + labels[body.tool] + '…');
