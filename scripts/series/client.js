@@ -158,10 +158,24 @@ if('IntersectionObserver' in window&&!reduced.matches){
  },{threshold:.45});
  trigger.observe(card);
 }
-// The posters are small, low-priority downloads. Decode them ahead of
-// interaction so a swipe never waits for a lazy-loading threshold.
+// Warm all covers just before the carousel enters view so swiping stays responsive.
 const posters=slides.map(s=>s.querySelector('img'));
-posters.forEach(photo=>photo.decode?.().catch(()=>{}));
+function warmPosters(){
+ for(const photo of posters){
+  photo.loading='eager';
+  photo.decode?.().catch(()=>{});
+ }
+}
+if('IntersectionObserver' in window){
+ const warmup=new IntersectionObserver(entries=>{
+  if(!entries.some(entry=>entry.isIntersecting))return;
+  warmup.disconnect();
+  warmPosters();
+ },{rootMargin:'600px 0px'});
+ warmup.observe(win);
+}else{
+ warmPosters();
+}
 const count=slides.length, middle=Math.floor(count/2);
 let slide=0,requested=null,isPlaying=!reduced.matches,hovered=false,inView=false,touching=false,delay,settling;
 function schedule(){
@@ -314,37 +328,37 @@ const originalTitle=document.title;
 const messages={
  'Shop':'Magasiner','Support':'Assistance','Learn more':'En savoir plus','Buy':'Acheter',
  'Built for More.':'Pour aller plus loin.',
- 'Pure formulas for recovery, vitality, and daily optimization.':'Des formules pures pour la récupération, la vitalité et le mieux-être au quotidien.',
+ "For laboratory research only. Not for human or animal use.":"Pour la recherche en laboratoire uniquement. Ne pas utiliser chez les humains ni les animaux.",
  'Shop gifts':'Magasiner les cadeaux',
  'Individual compounds and blends.':'Composés individuels et mélanges.',
- 'Next-gen metabolic support with Retatrutide and Tirzepatide.':'Soutien métabolique de nouvelle génération avec le rétatrutide et le tirzépatide.',
- 'Pure copper peptide for skin, hair, and cellular renewal.':'Peptide de cuivre pur pour la peau, les cheveux et le renouvellement cellulaire.',
- 'Targeted blends for endurance, recovery, and cellular energy.':'Des mélanges ciblés pour l’endurance, la récupération et l’énergie cellulaire.',
- 'Fast-acting nasal sprays for focus, calm, and cognitive clarity.':'Des vaporisateurs nasaux à action rapide pour la concentration, le calme et la clarté mentale.',
- 'Daily oral essentials for gut health and inflammation balance.':'Des essentiels quotidiens pour la santé intestinale et l’équilibre inflammatoire.',
- 'Topical copper peptide serum for hydration and skin elasticity.':'Sérum aux peptides de cuivre pour l’hydratation et l’élasticité de la peau.',
- 'Precision reconstitution supplies and daily hardware.':'Matériel de précision pour la reconstitution et accessoires du quotidien.',
- 'Calibrated delivery systems for daily precision.':'Systèmes calibrés pour une précision au quotidien.',
+ "Retatrutide and tirzepatide laboratory research materials.":"Rétatrutide et tirzépatide destinés à la recherche en laboratoire.",
+ "Copper peptide labels and supplier documentation.":"Étiquettes et documents fournisseurs sur les peptides de cuivre.",
+ "Laboratory research compounds and blends.":"Composés et mélanges destinés à la recherche en laboratoire.",
+ "Label information and supplier documentation.":"Renseignements sur les étiquettes et documents des fournisseurs.",
+ "Capsule format and label information.":"Renseignements sur le format et les étiquettes des capsules.",
+ "Copper peptide creams and ingredient information.":"Crèmes aux peptides de cuivre et renseignements sur les ingrédients.",
+ "Laboratory storage and handling supplies.":"Fournitures de conservation et de manipulation en laboratoire.",
+ "Specifications and label information.":"Spécifications et renseignements sur les étiquettes.",
  'Compare the available pen formats and product details.':'Comparez les formats de stylos et leurs caractéristiques.',
  'Explore':'Découvrir','Read guide':'Lire le guide','View guide':'Voir le guide','Shop edit':'Voir la sélection',
  "Performance":"Performance",
- "Inside the peptide pathways engineered to rebuild tissue fast.":"Les mécanismes des peptides étudiés pour la réparation des tissus.",
+ "How researchers define recovery and what the evidence can show.":"Comment la recherche définit la récupération et ce que les données permettent de conclure.",
  "Cellular":"Cellulaire",
- "How copper peptides signal collagen, density, and dermal renewal.":"Peptides de cuivre, collagène, densité et renouvellement cutané.",
+ "How to distinguish cell studies from evidence in people.":"Comment distinguer les études sur les cellules des données chez l’humain.",
  "Body Comp":"Composition corporelle",
- "Next-generation dual and triple receptor signaling, decoded.":"Comprendre les mécanismes des doubles et triples agonistes.",
+ "What receptor studies measure and where their evidence stops.":"Ce que mesurent les études sur les récepteurs et les limites de leurs résultats.",
  "Cognitive":"Cognition",
- "Intranasal neuro-peptides built for calm, focus, and recall.":"Neuropeptides intranasaux, calme, concentration et mémoire.",
+ "How to evaluate claims about focus and recall.":"Comment évaluer les allégations sur la concentration et la mémoire.",
  "Hardware":"Matériel",
  "Precision storage, temperature stability, and sterile handling.":"Conservation, stabilité thermique et manipulation stérile.",
  "Transparency":"Transparence",
- "Inside our HPLC and mass spectrometry batch verification.":"Comprendre les rapports de lot par CLHP et spectrométrie de masse.",
+ "What supplier sample reports can tell you about identity and purity.":"Ce que les rapports sur les échantillons des fournisseurs indiquent sur l’identité et la pureté.",
  "Daily":"Au quotidien",
- "Oral peptide pathways supporting gut barrier and systemic balance.":"Peptides oraux, barrière intestinale et équilibre systémique.",
+ "How to read studies about the gut barrier and inflammation.":"Comment lire les études sur la barrière intestinale et l’inflammation.",
  "Delivery":"Administration",
- "Micro-dosing mechanics engineered for effortless daily accuracy.":"La mécanique du microdosage et la précision des mesures.",
+ "How measurement limits affect the results of laboratory work.":"Comment les limites de mesure influencent les résultats en laboratoire.",
  "Curated":"Sélection",
- "Limited seasonal kits built for recovery and peak output.":"Une sélection hivernale autour de la récupération et de la performance.",
+ "A guide to reading storage and handling records.":"Guide de lecture des documents de conservation et de manipulation.",
  'Find a report by compound or lot, or learn how to read a certificate.':'Trouvez un rapport par composé ou par lot, ou apprenez à lire un certificat.',
  'For laboratory research only. Not for human or animal use. See the':'Pour la recherche en laboratoire uniquement. Ne pas utiliser chez les humains ni les animaux. Consultez notre',
  'research use policy':'politique de recherche',
