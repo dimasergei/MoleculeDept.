@@ -92,6 +92,11 @@ function publish(doc,out){
  require('./journal.cjs').publishIssues(out,gallery,root.querySelector('#PureMark').outerHTML,journalCss);
  const source=path.join(__dirname,'assets');
  const media=new Map(fs.readdirSync(source).map(k=>[k,asset(k,fs.readFileSync(path.join(source,k)))]));
+ const film=root.querySelector('#corestack video');
+ for(const [attr,file] of [['src','corestack.mp4'],['poster','corestack-intro.webp'],['data-still','corestack-still.webp']]){
+  assert(media.has(file),'Missing CoreStack asset '+file);
+  film.setAttribute(attr,media.get(file));
+ }
  // Both parts of the NeuroMist photograph share one versioned request.
  const mistPath='/images/products/aeromist-hand.webp';
  const mistVersion=createHash('sha256').update(fs.readFileSync(path.join(out,mistPath))).digest('hex').slice(0,12);
