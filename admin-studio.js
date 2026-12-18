@@ -334,7 +334,7 @@
     }
     function link(title, open, disabled = false, target = group) {
       const item = button('', 'st-settings-link', open);
-      const arrow = node('span', null, '›');
+      const arrow = node('span','st-settings-chevron');
       arrow.setAttribute('aria-hidden','true');
       item.append(node('span', null, title), arrow);
       item.disabled = disabled;
@@ -355,13 +355,14 @@
     if (window.PureStudioLocalModels?.length && window.PureStudioLocal) {
       link('Local models',() => localDialog(window.PureStudioLocalModels,settingsDialog),locked());
     }
+    let runPod = null;
     if (enhanced()) {
       link('Plugins',() => workspacePanel('connections',$('workspace-open')));
       link('Browser & devices',() => workspacePanel('computer',$('workspace-open')));
-      if (modules.runPodSetting) group.append(modules.runPodSetting({
+      if (modules.runPodSetting) runPod = modules.runPodSetting({
         api,node,button,locked,
         openLimits:() => infrastructureDialog(settingsDialog,null,false,null,null,true)
-      }));
+      });
     }
     const advanced = node('details','st-settings-advanced');
     advanced.append(node('summary',null,'Advanced'));
@@ -375,7 +376,10 @@
       if (modules.infrastructure) link('Compute, usage & limits',() => infrastructureDialog(settingsDialog),false,more);
       else link('RunPod estimates',() => computeDialog(settingsDialog),false,more);
     }
-    advanced.append(more); content.append(group,advanced);
+    advanced.append(more);
+    content.append(group);
+    if (runPod) content.append(runPod);
+    content.append(advanced);
   }
   const freeSelected = () => isFreeCatalogId(enhanced() ? state.routing.model_id : state.thread.model);
   function voiceBlockReason() {

@@ -33,7 +33,7 @@
       toggle.textContent=enabled?'On':'Off';
       toggle.setAttribute('aria-checked',String(enabled));
       toggle.disabled=!policy||saving||locked();
-      status.textContent=enabled?'Remote jobs still need approval.':'Runs remotely. Doesn’t add VRAM to this device.';
+      status.textContent=enabled?'Each remote job still needs approval.':'Runs models remotely, not in your Mac’s memory.';
     }
     async function load(){
       try {
@@ -54,7 +54,7 @@
         review.append(button('Set limits','st-button',openLimits));
         return;
       }
-      const details=next?'Allow paid remote jobs within your saved limits. No GPU starts now.':'Block new paid GPU jobs. Active workers may stop at their next check.';
+      const details=next?'Use your saved limits. No GPU starts now.':'Blocks new jobs. Active workers may stop.';
       const apply=button(next?'Allow GPU jobs':'Turn off','st-button',async()=>{
         if(saving||locked()||current!==policy||!root.isConnected)return;
         saving=true;toggle.disabled=apply.disabled=true;
