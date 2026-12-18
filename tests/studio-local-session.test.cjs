@@ -94,6 +94,19 @@ test('computer claims and receipts deduplicate retries and artifacts without eve
   await assert.rejects(work.execute(command,ctx), {code:'STOPPED'});
 });
 
+test('Chrome busy heartbeat does not cancel its own queued local job before claim', async () => {
+  task.task_id = randomUUID();
+  const {device, command} = await paired();
+  const queued = await work.execute(command,ctx);
+  assert.equal(queued.pending,true);
+  const key = (await f.store.recordList({namespace:'job',prefix:device.key+':'})).find(row=>row.value.local_task_id===task.task_id).key;
+  const heartbeat = await devices.poll(device,ctx,{busy_job_id:key});
+  assert.equal(heartbeat.cancel_job_id,undefined,'A queued job owned by an active local task must remain claimable.');
+  const claimed = await devices.poll(device,ctx);
+  assert.equal(claimed.job.id,key);
+  assert.equal(claimed.job.operation,'browser_open');
+});
+
 test('paired actions reject missing grants, expired queues and logouts', async () => {
   const {device, command} = await paired();
   await assert.rejects(work.execute({...command, step:2, args:{...command.args,operation:'run_command'}},ctx), {code:'DEVICE_FORBIDDEN'});
