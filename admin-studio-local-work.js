@@ -63,7 +63,7 @@
       ...(text.match(/https:\/\/[^\s<>"'\x60]+/gi) || []),
       // Direct Chrome requests commonly omit the scheme. Treat an explicitly
       // named hostname as HTTPS rather than rejecting a valid destination.
-      ...[...text.matchAll(/(?<![@\w])(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[a-z0-9/_-]*)?/gi)].map(match => match[0])
+      ...[...text.matchAll(/(?<![@\w/:])(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[a-z0-9/_-]*)?/gi)].map(match => match[0])
     ];
     for (const candidate of candidates) {
       try {
