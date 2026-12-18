@@ -489,7 +489,7 @@
             onModelSelected(value) { if (receiving()) selectedModel = value; },
             onSession(task_id, thread_id) {
               if (!receiving()) return;
-              if (!threadId || task_id !== taskId || thread_id !== threadId) throw Error('Could not verify the local session.');
+              if (task_id !== taskId || thread_id !== (threadId || null)) throw Error('Could not verify the local session.');
               session = { task_id, thread_id };
               controller.signal.addEventListener('abort', closeSession, { once:true });
             },
