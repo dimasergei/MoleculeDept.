@@ -16,7 +16,9 @@ async function api(action, body) {
       "Content-Type": "application/json",
       ...(token ? { Authorization: "Bearer " + token } : {}),
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(action === "poll" ? {
+      ...body, chrome_protocol: 1, extension_version: chrome.runtime.getManifest().version
+    } : body),
   });
   if (!r.ok) {
     if(r.status===401 && token && action!=='exchange' && token === await read('token')){
@@ -26,6 +28,13 @@ async function api(action, body) {
       if(savedScopes.length)await db.remove(savedScopes);
       // A revoked token cannot deliver its result. Retain the receipt separately; never replay it under the new identity.
       const receipt=await read('journal');if(receipt){await db.set({revokedReceipt:{job_id:receipt.job_id,status:receipt.status}});await db.remove('journal');}
+    }
+    // The server permanently rejects late results after cancellation. Keep a
+    // minimal receipt, but don't block all future work resending a dead claim.
+    if (action === 'result' && r.status === 409 &&
+        (await r.json().catch(() => ({}))).code === 'DEVICE_FORBIDDEN') {
+      await db.set({cancelledReceipt:{job_id:body.job_id,status:'cancelled'}});
+      return {cancelled:true};
     }
     throw Error('Studio '+action+': HTTP '+r.status);
   }
@@ -118,6 +127,17 @@ function page(op, a, origin, seed) {
   if (location.origin !== origin) throw Error("Page changed");
   const g = globalThis,
     state = g.__pureSnapshot;
+  // Capture a stable destination in the isolated world. A selector is not a
+  // licence to submit a form or click an anchor whose destination changed.
+  function plainLink(el) {
+    if (!el.matches('a[href]') || el.matches('[download],[onclick],[ping]') ||
+        (el.target || document.querySelector('base[target]')?.target || '_self').toLowerCase() !== '_self') return '';
+    try {
+      const u = new URL(el.href);
+      return u.origin === origin && !u.username && !u.password &&
+        u.href === u.origin + u.pathname && u.href.length <= 512 ? u.href : '';
+    } catch { return ''; }
+  }
   const safe = (el) =>
     el &&
     !el.matches(
@@ -169,6 +189,14 @@ function page(op, a, origin, seed) {
     } else if (op === "browser_click") {
       if (el.matches("input[type=file]"))
         throw Error("Choose an upload file in the extension");
+      if (a.linkOnly) {
+        const destination = plainLink(el);
+        if (!destination || destination !== g.__pureLinks?.get(a.selector) ||
+            destination === location.origin + location.pathname || !el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))
+          throw Error("This is not the same visible same-site link from the last snapshot. No click was sent.");
+        el.click();
+        return { clicked:true, destination };
+      }
       el.click();
     } else {
       if (
@@ -186,6 +214,7 @@ function page(op, a, origin, seed) {
     scrollBy(0, (a.direction === "up" ? -1 : 1) * a.pixels);
   const map = new Map();
   g.__pureSnapshot = map;
+  const links = g.__pureLinks = new Map();
   const elements = []; let seen=0,more=false;const offset=a.offset||0, textOffset=a.text_offset||0;
   for (const el of document.querySelectorAll(
     "a[href],button,input,textarea,select,[role=button]",
@@ -194,8 +223,10 @@ function page(op, a, origin, seed) {
     if(seen++<offset)continue; if(elements.length===40){more=true;break;}
     const ref = `[data-pure-studio-ref="${seed + elements.length}"]`;
     map.set(ref, el);
+    const href = plainLink(el);
+    if (href) links.set(ref, href);
     elements.push({
-      ref,
+      ref, ...(href ? {href} : {}),
       tag: el.tagName.toLowerCase(),...(el.matches("select")?{options:Array.from(el.options).slice(0,25).map(o=>({label:o.label.slice(0,64),value:o.value.slice(0,100)}))}:{}),
       label: (
         el.getAttribute("aria-label") ||
@@ -207,19 +238,63 @@ function page(op, a, origin, seed) {
     });
 
   }
+  const heading=Array.from(document.querySelectorAll('h1,[role=heading][aria-level="1"]'))
+    .find(el=>el.getClientRects().length && el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) && el.innerText?.trim());
   const text=document.body.innerText;return {
     next_offset:more?offset+elements.length:null,next_text_offset:text.length>textOffset+3500?textOffset+3500:null,
     url: location.origin + location.pathname,
     title: document.title.slice(0, 160),
+    heading: heading?.innerText.trim().slice(0,240) || '',
     text: text.slice(textOffset,textOffset+3500),
     elements,
   };
 }
+async function assertVisible(s, id, e) {
+  const t = await owned(s,id);
+  const win = await chrome.windows.get(t.windowId);
+  if (epoch !== e || !t.active || !win.focused || win.state === 'minimized')
+    throw Error('The Studio tab or its Chrome window is no longer active.');
+  return t;
+}
+
+async function visiblePage(j, e, s, id, expected, effect) {
+  await check(j,e);
+  // Only explicit foreground opens may take focus. Clicking never takes it
+  // back if the owner has already switched away.
+  if (effect.opened) {
+    const t = await owned(s,id);
+    if (epoch !== e) throw Error('Stopped');
+    await chrome.tabs.update(id,{active:true});
+    await owned(s,id);
+    if (epoch !== e) throw Error('Stopped');
+    await chrome.windows.update(t.windowId,{focused:true});
+  }
+  const target = new URL(expected).href;
+  for (let i=0;i<100;i++) {
+    if (epoch !== e) throw Error('Stopped');
+    const t = await owned(s,id);
+    if (t.status === 'complete' && !t.pendingUrl && t.url === target) {
+      await assertVisible(s,id,e);
+      const snapshot = await act({...j,operation:'browser_snapshot',args:{}},e);
+      const actual = await assertVisible(s,id,e);
+      if (actual.status !== 'complete' || actual.pendingUrl || actual.url !== target ||
+          snapshot.url !== address(target) || snapshot.error || snapshot.snapshot_error ||
+          !(snapshot.heading || snapshot.text?.trim())) throw Error('Chrome could not verify the loaded page.');
+      return {...snapshot,...effect,transport:'chrome_extension',extension_version:chrome.runtime.getManifest().version,
+        index:s.ids.indexOf(id),active:true,focused:true,visible:true,verified:true};
+    }
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw Error('Chrome did not finish loading the expected address. Check for a redirect or sign-in page.');
+}
+
 async function act(j, e) {
   const op = j.operation,
     a = j.args || {},
     s = await scope(j);
   await check(j, e);
+  if ((a.visible || a.linkOnly) && j.chrome_protocol !== 1)
+    throw Error('Visible Chrome requires an explicit request in a saved Studio task.');
   if (op === "browser_open") {
     await allowed(a.url);
     await check(j, e);
@@ -227,8 +302,9 @@ async function act(j, e) {
     // resumes. Inspect the already-open tab instead of erasing its form.
     for(const id of s.ids){
       const old=await owned(s,id).catch(()=>null);
-      if(old && (old.url===a.url || (a.url===address(old.url) && s.id===id))){
+      if(old && (old.url===new URL(a.url).href || (!a.visible && a.url===address(old.url) && s.id===id))){
         s.id=id;s.selected=address(old.url);await saveScope(s);
+        if (a.visible) return visiblePage(j,e,s,id,a.url,{opened:true,reused:true});
         return {opened:true,reused:true,index:s.ids.indexOf(id),...(await act({...j,operation:'browser_snapshot',args:{}},e))};
       }
     }
@@ -259,6 +335,9 @@ async function act(j, e) {
       await owned(s, t.id);
       await check(j, e);
       await chrome.tabs.update(t.id, { url: a.url });
+      // Once navigation has been dispatched, never remove/reopen the tab if
+      // verification fails. The owner can inspect the actual result.
+      if (a.visible) return visiblePage(j,e,s,t.id,a.url,{opened:true});
       for (let n = 0; n < 30; n++) {
         if (epoch !== e) throw Error("Stopped");
         const current = await owned(s, t.id);
@@ -277,11 +356,8 @@ async function act(j, e) {
           ...(await act({ ...j, operation: "browser_snapshot", args: {} }, e)),
         };
       } catch (err) {
-        return {
-          opened: true,
-          index: s.ids.length - 1,
-          snapshot_error: err.message,
-        };
+        return { opened:true, index:s.ids.length-1, snapshot_error:err.message,
+          error:'Navigation attempted. Chrome could not read the page.' };
       }
     } catch (err) {
       await chrome.tabs.remove(t.id).catch(() => {});
@@ -374,7 +450,7 @@ async function act(j, e) {
     await chrome.storage.session.remove(["upload","uploadRequest"]);
     a.file = upload;
   }
-  if (effect && (!previous || previous.tab !== s.id))
+  if (effect && (!previous || previous.tab !== s.id || (a.linkOnly && previous.run !== j.run_id)))
     throw Error("Refresh snapshot before acting");
   const target = {
     tabId: s.id,
@@ -384,6 +460,11 @@ async function act(j, e) {
   if (!Number.isSafeInteger(seed)) throw Error("Reconnect the extension");
   await db.set({ seed });
   await owned(s, s.id);
+  if (a.linkOnly) {
+    const before = await assertVisible(s,s.id,e);
+    if (before.pendingUrl || before.status !== 'complete' || address(before.url) !== previous.url)
+      throw Error('The page changed before the requested click. No click was sent.');
+  }
   if (epoch !== e) throw Error("Stopped");
   let r;
   try {
@@ -419,7 +500,17 @@ async function act(j, e) {
       snapshot: fresh,
     };
   }
-  await db.set({ document: { tab: s.id, id: r.documentId } });
+  if (a.linkOnly) {
+    if (!r.result.clicked || !r.result.destination || new URL(r.result.destination).origin !== origin)
+      throw Error('No same-site navigation click was verified.');
+    await db.remove('document');
+    try {
+      return await visiblePage(j,e,s,s.id,r.result.destination,{clicked:true});
+    } catch (error) {
+      throw Error('Click sent, destination unverified. Do not repeat it. '+error.message);
+    }
+  }
+  await db.set({ document: { tab:s.id, id:r.documentId, run:j.run_id, url:r.result.url } });
   return r.result;
 }
 async function tick() {
@@ -448,7 +539,9 @@ async function tick() {
       await db.set({ last: job.operation + " · in progress" });
       try {
         const value = await act(job, e);
-        journal = value.shot
+        journal = value.error || value.snapshot_error
+          ? { ...journal, status:'failed', result:value }
+          : value.shot
           ? {
               ...journal,
               status: "completed",
@@ -467,11 +560,12 @@ async function tick() {
       }
       await db.set({ journal });
     }
-    await api("result", journal);
+    const acknowledged = await api("result", journal);
     await db.remove("journal");
 
     await db.set({
       last:
+        acknowledged?.cancelled ? 'Cancelled. Late result was discarded.' :
         journal.status === "completed"
           ? "Last operation completed"
           : journal.result.error,

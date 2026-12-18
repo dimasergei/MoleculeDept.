@@ -63,6 +63,19 @@
         !thread.model?.startsWith('local/') || !Array.isArray(thread.messages)) throw Error('This saved conversation is unavailable.');
     return thread;
   }
+  // A thread-shaped response can still be an old snapshot. Work saves must
+  // acknowledge this exact request, including the answer shown to the owner.
+  function confirmsSave(saved, payload) {
+    if (saved.id !== payload.thread_id || saved.version <= payload.version) return false;
+    const messages = saved.messages;
+    const index = messages.findIndex(row => row.role === 'assistant' && row.request_id === payload.request_id);
+    const legacy = index < 0 && payload.elapsed_ms === undefined && !messages.at(-1)?.request_id;
+    const end = legacy ? messages.length - 1 : index;
+    const matches = (row, role, text) => row?.role === role && row.status === 'completed' &&
+      (legacy ? !row.request_id : row.request_id === payload.request_id) &&
+      row.content === text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
+    return matches(messages[end-1], 'user', payload.user) && matches(messages[end], 'assistant', payload.assistant);
+  }
   // The same controls are available in Settings before and after choosing a
   // local model. Only preferences and the last saved ID belong in localStorage.
   function preferenceControls({ identity, api, onManageMemory, onError, onChange, onClear }) {
@@ -143,7 +156,7 @@
     const oldDraft = draftCache.get(identity);
     let thread = oldDraft?.unsaved && (!threadId || threadId === oldDraft.thread?.id) ? oldDraft.thread : null;
     let unsaved = thread ? oldDraft.unsaved : null, recoveryAllowed = !!(thread && oldDraft.recoveryAllowed), disposed = false, active = null, version = 0, loading = false;
-    let temporary = preferences.temporary && !thread, temporaryMessages = [], responseSources = [];
+    let temporary = preferences.temporary && !thread, temporaryMessages = [], loadedCount = thread?.messages.length || 0;
     temporaryInput.checked = temporary;
     const root = node('section', 'st-local-chat' + (surface ? ' st-local-main-controls' : '')), toolbar = node('div', 'st-local-line');
     const title = surface?.title || node('strong', 'st-local-chat-title', 'New local chat');
@@ -168,12 +181,26 @@
     const retry = button('Retry saving reply', () => void retrySave(), 'st-button st-primary');
     const recover = button('Save reply in a new chat', () => void recoverSave(), 'st-button');
     const status = node('p', 'st-local-status'); status.setAttribute('role', 'status');
+    const warnings = node('div', 'st-local-status'); warnings.setAttribute('role','alert'); warnings.hidden = true;
     const warning = node('p', 'st-local-hint', 'Adaptive context estimates what fits on a 16 GB Mac, capped by the model limit. Older messages in saved chats stay in history.');
     if (surface) { controls.append(retry, recover); settings.append(recall, contextStatus, warning, counter); root.append(controls, status); }
     else { controls.append(counter, send, stop, retry, recover); root.append(toolbar, chats, settings, deletion, transcript, recall, contextStatus, message, controls, status, warning); }
-    container.append(root);
+    root.append(warnings); container.append(root);
+    function warn(text) {
+      if (disposed || warnings.textContent.includes(text)) return;
+      const note = node('p', '', text + ' ');
+      note.append(button('Dismiss', () => { note.remove(); warnings.hidden = !warnings.childElementCount; }));
+      warnings.append(note); warnings.hidden = false;
+    }
+    // Rendering and attachment callbacks are observers, never action, save
+    // or close acknowledgements. A broken observer must not trigger a retry.
+    function notify(callback, ...args) {
+      if (disposed || typeof callback !== 'function') return;
+      const failed = () => warn('Some controls could not refresh. Check the activity before repeating any changes.');
+      try { Promise.resolve(callback(...args)).catch(failed); } catch { failed(); }
+    }
     function showError(text) {
-      if (surface?.onError) { status.textContent = ''; surface.onError(text); }
+      if (surface?.onError) { status.textContent = ''; notify(surface.onError, text); }
       else status.textContent = text;
     }
     function updateMetadata(updated) {
@@ -211,7 +238,7 @@
       remove.hidden = temporary || !thread?.id;
       memory.disabled = busy || !!unsaved || temporary;
       if (surface?.empty) surface.empty.hidden = transcript.childElementCount > 0;
-      if (emit) { onBusy?.(busy || !!unsaved); onState?.(snapshot()); }
+      if (emit) { notify(onBusy, busy || !!unsaved); notify(onState, snapshot()); }
     }
     function paintText(el, text) { if (typeof renderMarkdown === 'function') renderMarkdown(el, text); else el.textContent = text; }
     // Only known lifecycle events and tool names appear in the activity row.
@@ -285,8 +312,17 @@
     function draw() {
       title.textContent = temporary ? 'Temporary local chat' : thread?.title || 'New local chat';
       transcript.replaceChildren();
-      for (const item of temporary ? temporaryMessages : thread?.messages || []) if (typeof item.content === 'string' && ['user', 'assistant'].includes(item.role)) {
-        addMessage(item.role, item.content, item.sources || item.usage?.local_sources, item.tools || item.usage?.local_tools, item.elapsed_ms);
+      const messages = temporary ? temporaryMessages : thread?.messages || [];
+      for (const [index,item] of messages.entries()) if (typeof item.content === 'string' && ['user', 'assistant'].includes(item.role)) {
+        const tools = item.tools || item.usage?.local_tools || [];
+        const body = addMessage(item.role, item.content, item.sources || item.usage?.local_sources, tools, item.elapsed_ms);
+        // Historical text and tool names are evidence of a conversation, not
+        // a new check of what happened in the browser or external service.
+        if (!temporary && index < loadedCount && item.role === 'assistant' &&
+            (tools.some(name => ['browser_action','computer_action','call_connection_tool','schedule_task','cancel_scheduled_task','update_request','inventory_command'].includes(name)) ||
+             window.PureStudioLocalWork?.actionRequest?.(messages[index-1]?.content || ''))) {
+          body.before(node('p','st-local-hint','Saved reply · Action outcomes unverified on replay.'));
+        }
       }
       if (unsaved) { addMessage('user', unsaved.user); addMessage('assistant', unsaved.assistant, unsaved.sources, unsaved.tools, unsaved.elapsed_ms); }
       state.textContent = temporary ? 'Not saved' : unsaved ? 'Reply not saved · Retry below' : thread?.id ? 'Saved' : 'Saved in your private Studio account';
@@ -326,7 +362,7 @@
       try {
         const data = await api('thread&id=' + encodeURIComponent(id)); if (disposed || ticket !== version) return;
         if (data.thread?.id !== id) throw Error('Could not verify the requested conversation.');
-        thread = checked(data.thread); preferences.temporary = temporary = false; temporaryInput.checked = false; temporaryMessages = [];
+        thread = checked(data.thread); loadedCount = thread.messages.length; preferences.temporary = temporary = false; temporaryInput.checked = false; temporaryMessages = [];
         preferences.lastThread = thread.id; remember(); clearRecall(); draw(); chats.value = thread.id; status.textContent = '';
       } catch (error) {
         if (disposed || ticket !== version) return;
@@ -336,7 +372,7 @@
     }
     async function fresh() {
       if (active || unsaved || disposed) return;
-      version++; thread = null; preferences.lastThread = null; remember(); temporaryMessages = []; message.value = ''; deletion.hidden = true; clearRecall(); status.textContent = ''; chats.value = ''; draw(); if (!settings.closest('dialog[open]')) message.focus();
+      version++; loadedCount = 0; thread = null; preferences.lastThread = null; remember(); temporaryMessages = []; message.value = ''; deletion.hidden = true; clearRecall(); status.textContent = ''; chats.value = ''; draw(); if (!settings.closest('dialog[open]')) message.focus();
     }
     async function deleteCurrent() {
       if (!thread?.id || active || unsaved || disposed) return;
@@ -352,10 +388,10 @@
       const payload = unsaved; if (!payload || disposed) return;
       const data = await api('local_save', payload);
       const saved = checked(data.thread);
-      if (saved.id !== payload.thread_id) throw Error('Could not verify this saved reply.');
+      if (!confirmsSave(saved, payload)) throw Error('Could not verify this saved reply. Retry saving the reply only.');
       if (disposed || unsaved !== payload) return;
       thread = saved; unsaved = null; recoveryAllowed = false; draftCache.delete(identity);
-      preferences.lastThread = saved.id; remember(); onSaved?.(saved);
+      preferences.lastThread = saved.id; remember(); notify(onSaved, saved);
       if (!disposed) { message.value = ''; draw(); status.textContent = surface ? '' : 'Saved · Reply from your Mac'; void list().catch(() => {}); }
     }
     function saveFailure(error) {
@@ -370,7 +406,7 @@
       try {
         const created = await api('thread_save', { thread_id: null, version: null, title: (thread.title || 'Local chat').slice(0, 65) + ' · Continued', focus: 'general', context: '', model: 'local/' + payload.model }, { signal: controller.signal });
         if (disposed || controller.signal.aborted || unsaved !== payload) return;
-        thread = checked(created.thread);
+        thread = checked(created.thread); loadedCount = 0;
         unsaved = { ...payload, thread_id: thread.id, version: thread.version, request_id: window.crypto.randomUUID() };
         recoveryAllowed = false; draftCache.set(identity, { thread, unsaved });
         preferences.lastThread = thread.id; remember();
@@ -390,11 +426,22 @@
       if (disposed || send.disabled || active || loading || unsaved) return;
       const work = workOptions?.(), tools = [];
       if (work?.blocked) { status.textContent = work.blocked; return; }
-      let session;
+      let session, closing, result, settled = false, responseSources = [];
       const draft = message.value, text = draft.trim(), controller = active = new AbortController();
       message.value = '';
       const current = () => !disposed && active === controller && !controller.signal.aborted;
-      let reply, activity, generated = false, selectedModel=model, candidates=[model]; responseSources = []; clearRecall(); setBusy();
+      const receiving = () => !settled && current();
+      // Stop, detach, failure and normal completion share one close request.
+      // It deliberately uses its own API deadline, never the stopped signal.
+      function closeSession() {
+        if (!session) return;
+        if (!closing) closing = (async () => {
+          try { return (await api('local_work_close', session))?.closed === true; }
+          catch { return false; }
+        })();
+        return closing;
+      }
+      let reply, activity, generated = false, selectedModel=model, candidates=[model]; clearRecall(); setBusy();
       status.textContent = '';
       try {
         addMessage('user', text); reply = addMessage('assistant', '');
@@ -404,6 +451,7 @@
         if(auto){
           activity.update('Choosing an installed local model');
           const rows=await service.installed(controller.signal);
+          if (!current()) return;
           candidates=window.PureStudioLocal.rankInstalledLocal(rows,text,Boolean(work));
           if(!candidates.length)throw Error('No compatible installed local chat models are available. Reconnect your Mac.');
           selectedModel=candidates[0];
@@ -412,7 +460,8 @@
         if (!temporary && !thread) {
           const created = await api('thread_save', { thread_id: null, version: null, title: text.slice(0, 80), focus: 'general', context: '', model: 'local/' + selectedModel.id }, { signal: controller.signal });
           if (!current()) return;
-          thread = checked(created.thread); preferences.lastThread = thread.id; remember(); onSaved?.(thread); onState?.(snapshot());
+          thread = checked(created.thread); loadedCount = 0; preferences.lastThread = thread.id; remember(); notify(onSaved, thread); notify(onState, snapshot());
+          if (!current()) return;
         }
         const history = temporary ? historyFor({ messages: temporaryMessages }) : historyFor(thread);
         let memoryText = '';
@@ -425,18 +474,29 @@
         }
         activity.update('Thinking');
         const request = { text, history, memory: memoryText, contextLength: preferences.context, signal: controller.signal,
-          onText(part) { if (current()) { if (!reply.textContent) activity.update('Writing'); const follow = surface?.timeline && surface.timeline.scrollHeight - surface.timeline.scrollTop - surface.timeline.clientHeight < 160; reply.textContent += part; if (follow) surface.timeline.scrollTop = surface.timeline.scrollHeight; } },
-          onStatus(value) { if (current()) activity.update(value); },
-          onContext(value) { if (current()) showContext(value); },
-          onSources(value) { if (current()) responseSources = references(value); }
+          // Only the final Work result has passed the execution checks.
+          onText(part) { if (!work && receiving()) { if (!reply.textContent) activity.update('Writing'); const follow = surface?.timeline && surface.timeline.scrollHeight - surface.timeline.scrollTop - surface.timeline.clientHeight < 160; reply.textContent += part; if (follow) surface.timeline.scrollTop = surface.timeline.scrollHeight; } },
+          onStatus(value) { if (receiving()) activity.update(value); },
+          onContext(value) { if (receiving()) showContext(value); },
+          onSources(value) { if (receiving()) responseSources = references(value); }
         };
         let answer;
-        if(work)answer=await window.PureStudioLocalWork.run(selectedModel, request, {
-          ...work, api, service, search, clock, taskId:window.crypto.randomUUID(), threadId:thread?.id,
-          fallbackModels:auto?candidates.slice(1):[],onModelSelected(value){selectedModel=value;},
-          onSession(task_id, thread_id) { session = { task_id, thread_id }; },
-          onTools(steps) { if (current()) { tools.splice(0, tools.length, ...steps); activity.steps(tools); } }
-        });
+        if(work) {
+          const taskId = window.crypto.randomUUID(), threadId = thread?.id;
+          answer = await window.PureStudioLocalWork.run(selectedModel, request, {
+            ...work, api, service, search, clock, taskId, threadId,
+            fallbackModels:auto?candidates.slice(1):[],
+            onModelSelected(value) { if (receiving()) selectedModel = value; },
+            onSession(task_id, thread_id) {
+              if (!receiving()) return;
+              if (!threadId || task_id !== taskId || thread_id !== threadId) throw Error('Could not verify the local session.');
+              session = { task_id, thread_id };
+              controller.signal.addEventListener('abort', closeSession, { once:true });
+            },
+            onArtifacts(ids) { if (receiving()) notify(work.onArtifacts, ids); },
+            onTools(steps) { if (receiving()) { tools.splice(0, tools.length, ...steps); activity.steps(tools); } }
+          });
+        }
         else{
           // A chat-only generation may switch local models before any text
           // arrived. Never replay a Work task or stream after partial results.
@@ -451,9 +511,12 @@
             }
           }
         }
+        settled = true;
         if (!current()) return;
+        if (typeof answer !== 'string' || !answer.trim()) throw Error('No reply was returned.');
+        closeSession();
         generated = true; paintText(reply, withoutSourceFooter(answer, responseSources)); sourceDetails(reply.parentElement, responseSources);
-        const elapsed = activity.finish(tools); work?.complete();
+        const elapsed = activity.finish(tools); notify(work?.complete);
         if (temporary) {
           temporaryMessages.push({ role: 'user', content: text }, { role: 'assistant', content: answer, sources: responseSources, tools, elapsed_ms:elapsed });
           message.value = ''; draw(); status.textContent = surface ? '' : 'Temporary reply · Kept only in this panel';
@@ -462,8 +525,9 @@
           draftCache.set(identity, { thread, unsaved }); state.textContent = 'Saving reply…'; setBusy();
           await saveReply();
         }
-        if (current()) return withoutSourceFooter(answer, responseSources);
+        if (current()) result = withoutSourceFooter(answer, responseSources);
       } catch (error) {
+        settled = true;
         if (disposed || active !== controller) return;
         if (unsaved) { draw(); saveFailure(error); }
         else if (controller.signal.aborted) status.textContent = surface ? '' : 'Stopped. The incomplete reply was not added to conversation history.';
@@ -473,27 +537,27 @@
         }
         if (reply && !generated) {
           activity?.finish(tools,controller.signal.aborted ? 'cancelled' : 'failed');
-          if (!reply.textContent.trim() && !tools.length) { reply.parentElement.previousElementSibling?.remove(); reply.parentElement.remove(); }
+          if (!reply.textContent.trim() && !tools.length && !session) { reply.parentElement.previousElementSibling?.remove(); reply.parentElement.remove(); }
           else reply.parentElement.dataset.status = 'incomplete';
         }
       } finally {
         if (session) {
-          work.onSessionClosed?.();
-          // Stop must close the task even after its original signal was aborted.
-          void api('local_work_close', session).catch(() => {
-            if (!disposed && !active) showError('Could not confirm the session closed. Check the browser or paired device.');
-          });
+          const closed = await closeSession();
+          controller.signal.removeEventListener('abort', closeSession);
+          if (closed) notify(work.onSessionClosed);
+          else warn('Could not confirm the session closed. Check the browser or paired device.');
         }
         if (active === controller) active = null;
         if (!disposed) {
           if (!generated && !message.value) {
-            if (tools.length) showError('This task ended after running tools. Check the activity before repeating any changes.');
+            if (tools.length || session) warn('This task ended after a tool attempt. Check the activity before repeating any changes.');
             else message.value = draft;
           }
           if (controller.signal.aborted && surface && !unsaved) status.textContent = '';
           setBusy(); message.focus({ preventScroll: true });
         }
       }
+      if (!disposed && !controller.signal.aborted) return result;
     }
     chats.onchange = () => { if (chats.value) void load(chats.value); };
     if (!surface) {
