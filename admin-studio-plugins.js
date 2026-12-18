@@ -15,7 +15,7 @@
     ["Marketing", [
       ["Semrush", "Compare search visibility, keywords and competing domains", "https://developer.semrush.com/api/v4/semrush-mcp/server-setup/", "https://mcp.semrush.com/v2/mcp", {setup_note:'Semrush requires an eligible subscription with included MCP units. For a token connection, create a read-only Semrush API key and use API token authentication. Queries consume subscription units; do not buy additional units.'}],
       ["Ahrefs", "Check the Domain Rating and top-ranked domains using zero-unit API requests", "https://docs.ahrefs.com/en/api/reference/public/get-domain-rating-free", "https://api.ahrefs.com/v3/public/domain-rating-free", {native_provider:'ahrefs-free', auth_type:'bearer', cost_kind:'free', required_credentials:['Ahrefs APIv3 key'], setup_note:'On your existing free Ahrefs account, generate an APIv3 key under Account settings → API keys. This adapter only offers the two free Domain Rating reads. No API units are consumed.'}],
-      ["Supermetrics","Read marketing performance","https://docs.supermetrics.com/docs/supermetrics-mcp-server","",{"provider_only":true}],
+      ["Supermetrics","Read marketing performance","https://docs.supermetrics.com/docs/supermetrics-mcp-server","https://mcp.supermetrics.com/mcp"],
       ["ChatGPT Ads Manager","Review ChatGPT campaigns","https://openai.com/business/plugins/chatgpt-ads-manager/","",{"provider_only":true}],
       ["LinkedIn","Access LinkedIn tools","","",{"provider_only":true}],
     ]],
