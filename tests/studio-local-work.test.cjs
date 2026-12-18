@@ -88,7 +88,7 @@ function fixture(steps = []) {
 }
 test('direct paired Chrome tab requests carry visible owner authorization',async()=>{
   const f=fixture([action('computer_action',{device_id:plugin,operation:'browser_open',args:{url:'https://example.org/'}})]);
-  await f.run('Use my paired Chrome browser to open a new tab at https://example.org/');
+  await f.run('In my paired Chrome browser, open a new tab at https://example.org/');
   const body=f.bodies.find(row=>row.tool==='computer_action');
   assert.ok(body,'computer_action was dispatched');
   assert.equal(body.visible,true);
