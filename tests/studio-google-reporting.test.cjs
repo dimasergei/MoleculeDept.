@@ -9,6 +9,7 @@ const {ownerHash}=require('../lib/admin-auth');
 const ANALYTICS='https://analyticsdata.googleapis.com/mcp/v1', SEARCH='https://searchconsole.googleapis.com/mcp', GMAIL='https://gmailmcp.googleapis.com/mcp/v1';
 const AUTH='https://accounts.google.com/o/oauth2/v2/auth',TOKEN='https://oauth2.googleapis.com/token';
 const GA_SCOPE='https://www.googleapis.com/auth/analytics.readonly',SC_SCOPE='https://www.googleapis.com/auth/webmasters.readonly';
+const GA_EDIT='https://www.googleapis.com/auth/analytics.edit',SC_WRITE='https://www.googleapis.com/auth/webmasters';
 const env={SITE_URL:'https://getpurelabs.com',ADMIN_AUTH_SIGNING_SECRET:'test-admin-secret-for-oauth-reporting',ADMIN_AUTH_EMAIL:'owner@example.com',STUDIO_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url')};
 const owner=ownerHash(env);
 const actor={method:'session',role:'ADMIN',actor_role:'ADMIN',owner_hash:owner};
@@ -33,10 +34,11 @@ function fixture(){
   }
   return {store,deps,rows,calls,gmail,open,saveConnection,call};
 }
-test('existing reporting endpoints have fixed provider identities and never allow writes',()=>{
+test('existing reporting endpoints have fixed provider identities and remain read-only unless explicitly granted write scopes',()=>{
   for(const endpoint of [ANALYTICS,SEARCH]){
     assert.deepEqual(adapter.byEndpoint(endpoint).auth_type,'oauth');
     assert.equal(adapter.byEndpoint(endpoint).allow_writes,false);
+    assert.equal(adapter.byEndpoint(endpoint).supports_writes,true);
     assert.equal(adapter.byEndpoint(endpoint).cost_kind,'free');
     const result=adapter.listTools({endpoint,access_token:'test-token'});
     assert.ok(result.tools.length>0&&result.tools.every(t=>t.read_only===true&&t.destructive===false));
@@ -77,7 +79,9 @@ test('new saved OAuth records need authorization and never start a provider prob
   const saved=await f.saveConnection(ANALYTICS);
   assert.equal(saved.state,'needs_authorization');assert.equal(saved.transport,'rest');assert.equal(saved.tool_count,0);
   assert.equal(f.calls.length,0);
-  await assert.rejects(f.saveConnection(SEARCH,{allow_writes:true}),{code:'INVALID_CONNECTION'});
+  const writable=await f.saveConnection(SEARCH,{allow_writes:true});
+  assert.equal(writable.state,'needs_authorization');assert.equal(writable.tool_count,0);
+  assert.equal(writable.confirm_writes,true);assert.equal(f.calls.length,0);
   await assert.rejects(f.saveConnection(SEARCH,{cost_kind:'paid'}),{code:'INVALID_CONNECTION'});
   await assert.rejects(f.saveConnection(ANALYTICS),{code:'CONNECTION_EXISTS'});
   assert.equal((await f.call('connection_authorize',{id:saved.id,version:saved.version})).data.code,'OAUTH_REGISTRATION_UNAVAILABLE');
@@ -117,8 +121,8 @@ test('Google authorization and callback bind fixed endpoints and scopes and sepa
   }
 });
 test('scope mismatch or missing Google permission never becomes connected',async()=>{
-  for(const scenario of ['scope mismatch','provider denied']){
-    const f=fixture();await f.gmail();const saved=await f.saveConnection(SEARCH,{reuse_google_oauth_client:true}),started=await f.call('connection_authorize',{id:saved.id,version:saved.version});
+  for(const scenario of ['scope mismatch','provider denied','write grant narrowed']){
+    const f=fixture();await f.gmail();const saved=await f.saveConnection(SEARCH,{reuse_google_oauth_client:true,allow_writes:scenario==='write grant narrowed'}),started=await f.call('connection_authorize',{id:saved.id,version:saved.version});
     const url=new URL(started.data.authorization_url);
     f.deps.json=async(u)=>u===TOKEN?{status:200,data:{access_token:'separate-google-token',scope:scenario==='scope mismatch'?GA_SCOPE:SC_SCOPE,expires_in:3600}}:{status:403,data:{}};
     await f.call('oauth_callback',{code:'code',state:url.searchParams.get('state')},started.headers['set-cookie'].split(';')[0]);
@@ -152,4 +156,88 @@ test('expired reporting tokens refresh only at the fixed Google token endpoint a
     assert.equal(options.headers.Authorization,'Bearer new-ga-token');return {status:200,data:fakeReport};
   };
   assert.equal((await connections.test(saved.id,f.deps)).state,'connected');assert.equal(calls,2);
+});
+
+
+test('write tools are property-scoped, authenticated, and individually confirmed',async()=>{
+  const sc={endpoint:SEARCH,access_token:'test-token',allow_writes:true,granted_scopes:[SC_WRITE]};
+  const ga={endpoint:ANALYTICS,access_token:'test-token',allow_writes:true,granted_scopes:[GA_SCOPE,GA_EDIT]};
+  const scTools=adapter.listTools(sc).tools, gaTools=adapter.listTools(ga).tools;
+  assert.deepEqual(scTools.filter(t=>!t.read_only).map(t=>t.name).sort(),['delete_sitemap','submit_sitemap']);
+  assert.deepEqual(gaTools.filter(t=>!t.read_only).map(t=>t.name),['update_property']);
+  for(const t of [...scTools,...gaTools].filter(t=>!t.read_only))assert.equal(t.requires_approval,true);
+  assert.equal(scTools.find(t=>t.name==='delete_sitemap').destructive,true);
+  const calls=[];
+  const deps={approved:true,connection_approval:{id:'test-binding'},json:async(url,opts)=>{
+    calls.push({url,method:opts.method,body:opts.body&&JSON.parse(opts.body)});
+    assert.equal(opts.headers.Authorization,'Bearer test-token');
+    if(opts.method==='PATCH')return{status:200,data:{name:'properties/567971585',displayName:'PURE Reporting'}};
+    return{status:204,data:null};
+  }};
+  const sitemap_url='https://getpurelabs.com/sitemap.xml';
+  await assert.rejects(adapter.callTool(sc,'submit_sitemap',{sitemap_url},{...deps,approved:false,connection_approval:undefined}),{code:'PLUGIN_APPROVAL_REQUIRED'});
+  await assert.rejects(adapter.callTool({...sc,allow_writes:false},'submit_sitemap',{sitemap_url},deps));
+  await assert.rejects(adapter.callTool({...sc,granted_scopes:[SC_SCOPE]},'submit_sitemap',{sitemap_url},deps));
+  for(const bad of ['https://other.example/sitemap.xml','https://getpurelabs.com.evil.example/sitemap.xml','https://getpurelabs.com/sitemap.xml?secret=x','https://getpurelabs.com/sitemap.xml#hidden','http://getpurelabs.com/sitemap.xml'])
+    await assert.rejects(adapter.callTool(sc,'submit_sitemap',{sitemap_url:bad},deps));
+  await assert.rejects(adapter.callTool(sc,'submit_sitemap',{site_url:'sc-domain:other.example',sitemap_url},deps));
+  await assert.rejects(adapter.callTool(ga,'update_property',{property:'properties/other',display_name:'PURE Reporting'},deps));
+  await assert.rejects(adapter.callTool(ga,'update_property',{},deps));
+  assert.equal(calls.length,0);
+  await adapter.callTool(sc,'submit_sitemap',{sitemap_url},deps);
+  await adapter.callTool(sc,'delete_sitemap',{sitemap_url},deps);
+  await adapter.callTool(ga,'update_property',{display_name:'PURE Reporting'},deps);
+  const sitemapTarget='https://www.googleapis.com/webmasters/v3/sites/'+encodeURIComponent('https://getpurelabs.com/')+'/sitemaps/'+encodeURIComponent(sitemap_url);
+  assert.deepEqual(calls.slice(0,2),[
+    {url:sitemapTarget,method:'PUT',body:undefined},
+    {url:sitemapTarget,method:'DELETE',body:undefined}
+  ]);
+  const target=new URL(calls[2].url);
+  assert.equal(target.origin+target.pathname,'https://analyticsadmin.googleapis.com/v1beta/properties/567971585');
+  assert.equal(target.searchParams.get('updateMask'),'display_name');
+  assert.equal(calls[2].method,'PATCH');assert.deepEqual(calls[2].body,{displayName:'PURE Reporting'});
+});
+
+test('independent Google write consent flows can complete in the same browser without clobbering, and replay is rejected',async()=>{
+  const f=fixture();await f.gmail();
+  const ga=await f.saveConnection(ANALYTICS,{reuse_google_oauth_client:true,allow_writes:true});
+  const sc=await f.saveConnection(SEARCH,{reuse_google_oauth_client:true,allow_writes:true});
+  const first=await f.call('connection_authorize',{id:ga.id,version:ga.version});
+  const second=await f.call('connection_authorize',{id:sc.id,version:sc.version});
+  assert.equal(first.code,200);assert.equal(second.code,200);
+  const ag=new URL(first.data.authorization_url), sg=new URL(second.data.authorization_url);
+  assert.deepEqual(ag.searchParams.get('scope').split(/\s+/).sort(),[GA_SCOPE,GA_EDIT].sort());
+  assert.equal(sg.searchParams.get('scope'),SC_WRITE);
+  const ac=first.headers['set-cookie'].split(';')[0], bc=second.headers['set-cookie'].split(';')[0];
+  assert.notEqual(ac.split('=')[0],bc.split('=')[0]);
+  assert.match(ac,/^__Host-pure_studio_oauth_[a-f0-9]{64}=[a-f0-9]{64}$/);
+  const cookie=ac+'; '+bc, tokenCalls=[];
+  f.deps.json=async(u,opts)=>{
+    if(u===TOKEN){
+      const code=new URLSearchParams(opts.body).get('code');tokenCalls.push(code);
+      return {status:200,data:{access_token:'write-'+code,refresh_token:'refresh-'+code,scope:code==='ga-code'?GA_SCOPE+' '+GA_EDIT:SC_WRITE,expires_in:3600}};
+    }
+    assert.ok(!['PUT','DELETE','PATCH'].includes(opts.method),'OAuth connection tests must not perform account mutations');
+    if(u.startsWith('https://analyticsdata.googleapis.com/'))return {status:200,data:fakeReport};
+    if(u.startsWith('https://analyticsadmin.googleapis.com/'))return {status:200,data:{name:'properties/567971585',displayName:'PURE',industryCategory:'OTHER'}};
+    return u.endsWith('/sites')?{status:200,data:{siteEntry:[{siteUrl:'https://getpurelabs.com/',permissionLevel:'siteOwner'}]}}:{status:200,data:{rows:[]}};
+  };
+  const gaParams={state:ag.searchParams.get('state'),code:'ga-code'};
+  const scParams={state:sg.searchParams.get('state'),code:'sc-code'};
+  assert.equal((await f.call('oauth_callback',gaParams,bc)).code,403);
+  const agFinish=await f.call('oauth_callback',gaParams,cookie);
+  assert.equal(agFinish.code,303);
+  assert.equal((await f.call('oauth_callback',scParams,bc)).code,303);
+  assert.equal((await f.call('oauth_callback',gaParams,ac)).code,409);
+  assert.deepEqual(tokenCalls,['ga-code','sc-code']);
+  for(const saved of [ga,sc]){
+    const row=await f.store.recordGet({namespace:'connection',key:saved.id});
+    assert.equal(row.value.state,'connected');assert.equal(row.value.allow_writes,true);
+    assert.equal(row.value.confirm_writes,true);assert.ok(row.value.tool_count>0);
+  }
+  const scTool=await connections.approvalFor(sc.id,'submit_sitemap',f.deps);
+  assert.ok(scTool);
+  const count=tokenCalls.length;
+  await assert.rejects(connections.invoke(sc.id,'submit_sitemap',{sitemap_url:'https://getpurelabs.com/sitemap.xml'},f.deps),{code:'PLUGIN_APPROVAL_REQUIRED'});
+  assert.equal(tokenCalls.length,count);
 });

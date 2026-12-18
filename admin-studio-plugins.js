@@ -33,8 +33,8 @@
       ["Ahrefs Free", "Check the Domain Rating and top-ranked domains using zero-unit API requests", "https://docs.ahrefs.com/en/api/reference/public/get-domain-rating-free", "https://api.ahrefs.com/v3/public/domain-rating-free", {native_provider:'ahrefs-free', auth_type:'bearer', cost_kind:'free', required_credentials:['Ahrefs APIv3 key'], setup_note:'On your existing free Ahrefs account, generate an APIv3 key under Account settings → API keys. This adapter only offers the two free Domain Rating reads. No API units are consumed.'}],
       ["Ahrefs", "Research backlinks, keyword difficulty and competitor rankings (eligible paid subscription required for MCP)", "https://docs.ahrefs.com/en/mcp/docs/introduction", "https://api.ahrefs.com/mcp/mcp", {cost_kind:'paid'}],
       ["Semrush", "Compare search visibility, keywords and competing domains", "https://developer.semrush.com/api/v4/semrush-mcp/server-setup/", "https://mcp.semrush.com/v2/mcp", {setup_note:'Semrush requires an eligible subscription with included MCP units. For a token connection, create a read-only Semrush API key and use API token authentication. Queries consume subscription units; do not buy additional units.'}],
-      ["Google Search Console", "Check PURE search queries, page clicks and indexing issues", "https://developers.google.com/webmaster-tools/v1/getting-started", "https://searchconsole.googleapis.com/mcp", {native_provider:"google-search-console",auth_type:"oauth",cost_kind:"free",setup_note:"Authorize Google’s free Search Console API for PURE."}],
-      ["Google Analytics 4", "Review PURE traffic, events and conversions", "https://developers.google.com/analytics/devguides/reporting/data/v1", "https://analyticsdata.googleapis.com/mcp/v1", {native_provider:"google-analytics-4",auth_type:"oauth",cost_kind:"free",setup_note:"Authorize Google’s free Analytics Data API for PURE."}],
+      ["Google Search Console", "Check PURE search queries, page clicks and indexing issues", "https://developers.google.com/webmaster-tools/v1/getting-started", "https://searchconsole.googleapis.com/mcp", {native_provider:"google-search-console",auth_type:"oauth",cost_kind:"free",write_capable:true,setup_note:"Authorize Google’s Search Console API for PURE. Read and write access can use supported sitemap actions after Google consent."}],
+      ["Google Analytics 4", "Review PURE traffic, events and conversions", "https://developers.google.com/analytics/devguides/reporting/data/v1", "https://analyticsdata.googleapis.com/mcp/v1", {native_provider:"google-analytics-4",auth_type:"oauth",cost_kind:"free",write_capable:true,setup_note:"Enable Google Analytics Data API and Google Analytics Admin API in the OAuth client’s Google Cloud project. Read and write access can update the PURE property name and industry category after Google consent."}],
       ["Similarweb", "Compare website traffic and audience acquisition channels", "https://docs.similarweb.com/api-v5/mcp-setup", "https://mcp.similarweb.com"],
       ["Firecrawl", "Extract structured content from web pages", "https://www.firecrawl.dev/blog/firecrawl-mcp-in-cursor", "https://mcp.firecrawl.dev/v2/mcp-oauth"],
       ["Exa", "Find relevant web pages and sources for research", "https://exa.ai/mcp", "https://mcp.exa.ai/mcp"],
@@ -219,7 +219,10 @@
     name: plugin.name, endpoint: plugin.endpoint, guide: plugin.guide, native_provider: plugin.native_provider, setup_note: plugin.setup_note,
     auth_type: plugin.auth_type || (plugin.native_provider || ['github','browserbase-playwright-mcp'].includes(plugin.id) ? 'bearer' : 'oauth'),
     cost_kind: plugin.cost_kind || (plugin.native_provider || ['gmail','stripe'].includes(plugin.id) ? 'free' : 'unknown'),
-    allow_writes: false
+    // A permission request, not a guarantee of provider support. Native read-only
+    // adapters and Semrush's reporting token stay read only; OAuth still requires consent.
+    allow_writes: plugin.native_provider ? plugin.write_capable === true : plugin.id !== 'semrush',
+    confirm_writes: true
   });
 
   const endpointKey = value => {
