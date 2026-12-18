@@ -94,6 +94,26 @@ test('computer claims and receipts deduplicate retries and artifacts without eve
   await assert.rejects(work.execute(command,ctx), {code:'STOPPED'});
 });
 
+test('native Chrome Local Work receipts retain the device job ID required by browser verification', async () => {
+  const start = await devices.pairStart({name:'Chrome',allow_browser:true},ctx);
+  const grant = await devices.exchange({pairing_code:start.pairing_code,platform:'Chrome MV3',roots:[],capabilities:['browser']},ctx);
+  const device = await devices.authenticate({headers:{authorization:'Bearer '+grant.device_token}},ctx);
+  const command = {...task,step:1,tool:'computer_action',visible:true,
+    args:{device_id:device.key,operation:'browser_open',args:{url:'https://example.org/'}}};
+  const queued = await work.execute(command,ctx);
+  assert.equal(queued.pending,true);
+  const {job} = await devices.poll(device,ctx);
+  assert.ok(job);
+  const page = {url:'https://example.org/',title:'Example Domain',heading:'Example Domain',
+    text:'Example Domain page text',opened:true,transport:'chrome_extension',extension_version:'0.3.6',
+    verified:true,visible:true,active:true,focused:true,index:0};
+  await devices.result(device,{job_id:job.id,claim_token:job.claim_token,status:'completed',result:page},ctx);
+  const completed = await work.execute(command,ctx);
+  assert.equal(completed.receipt.job_id,job.id);
+  assert.equal(completed.receipt.device_id,device.key);
+  assert.equal(completed.receipt.operation,'browser_open');
+  assert.ok(Number.isFinite(Date.parse(completed.receipt.completed_at)));
+});
 test('Chrome busy heartbeat does not cancel its own queued local job before claim', async () => {
   task.task_id = randomUUID();
   const {device, command} = await paired();
