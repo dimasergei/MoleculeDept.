@@ -40,11 +40,17 @@ function publish(out) {
     contentType: 'application/xml'
   });
   const rows = [];
+  let routing;
   try {
     for (const loc of sitemap.window.document.querySelectorAll('url > loc')) {
       const url = new URL(loc.textContent.trim()).pathname;
       // Show one result per item, as in the original search index.
       if (url.startsWith('/ca/product/')) continue;
+      if (Object.hasOwn(topics,url)){
+        routing??=JSON.parse(fs.readFileSync(path.join(__dirname,'../vercel.json'),'utf8'));
+        rows.push(publishSnippet(out,url,routing));
+        continue;
+      }
       if (url !== '/' && !url.startsWith('/product/') && url !== '/shop/supplies' && url !== '/delivery') {
         if (!previous.has(url)) throw Error('Missing site search entry for ' + url);
         rows.push(previous.get(url));
