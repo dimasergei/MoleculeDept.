@@ -32,7 +32,7 @@ const asRoute = value => new URL(value,origin).pathname.replace(/\/$/,'') || '/'
 const localFile = route => path.join(out,route==='/'?'index.html':route.slice(1)+'.html');
 const fallbackFile = route => path.join(out,route.slice(1),'index.html');
 const nativeFile = route => fs.existsSync(localFile(route)) ? localFile(route) : fs.existsSync(fallbackFile(route)) ? fallbackFile(route) : null;
-const protectedPage = route => /^\/(?:cart|checkout|account|my-account|track-order|bulk-orders|volume-pricing|gift-cards|partner-program|memberships|monthly-orders|subscribe-and-save|spin-and-save|contact)(?:\/|$)/.test(route);
+const protectedPage = route => route === '/delivery' || /^\/(?:cart|checkout|account|my-account|track-order|bulk-orders|volume-pricing|gift-cards|partner-program|memberships|monthly-orders|subscribe-and-save|spin-and-save|contact)(?:\/|$)/.test(route);
 const infoPage = route => route==='/about'||route==='/local'||/(?:-policy|-terms|-disclaimer|-conditions|-options|-protection)$/.test(route);
 const legacyCanonicals = {'/bulk-orders':'/volume-pricing','/checkout':'/my-account','/account':'/my-account','/research-documentation/unit-converter':'/research-tools/unit-conversion','/tools/mass-concentration':'/research-tools/mass-concentration'};
 
@@ -156,6 +156,8 @@ async function build() {
   const manifest=sourceManifest.filter(row=>!retiredRoutes.has(row.clean));
   const aliases=Object.fromEntries(Object.entries(json(path.join(bundle,'redirects.json'))).filter(([from,to])=>!retiredRoutes.has(from)&&!retiredRoutes.has(to)));const baseConfig=json(path.join(__dirname,'native-vercel.json'));
   if(sourceManifest.length!==312||new Set(sourceManifest.map(row=>row.clean)).size!==312)throw Error('Expected every route from the 312-page source package.');
+  // Register the native public delivery document before constructing route records and the release graph.
+  require('../scripts/us-delivery-preview.cjs').publish(out);
   const sourceSitemap=read(path.join(out,'sitemap.xml'));
   const nativeIndexed=[...sourceSitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match=>asRoute(match[1])).filter(route=>!retiredRoutes.has(route));
   const allNativeRoutes=new Set([...nativeIndexed,...manifest.map(row=>row.clean),'/my-account','/checkout','/cart','/contact','/track-order','/privacy-policy','/corrections-policy']);

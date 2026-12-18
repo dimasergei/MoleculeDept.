@@ -72,6 +72,10 @@
   },
   "rewrites": [
     {
+      "source": "/delivery",
+      "destination": "/delivery.html"
+    },
+    {
       "source": "/guides/:issue(recovery-protocol|cellular-longevity|metabolic-architecture|focus-stack|cold-chain|gut-inflammation|micro-dosing|winter-edit)",
       "destination": "/guides/:issue.html"
     },
@@ -224,6 +228,16 @@
     "deploymentEnabled": false
   },
   "redirects": [
+    {
+      "source": "/delivery/",
+      "destination": "/delivery",
+      "statusCode": 301
+    },
+    {
+      "source": "/delivery.html",
+      "destination": "/delivery",
+      "statusCode": 301
+    },
     {
       "source": "/guides/reading-coa",
       "destination": "/research-documentation/reading-a-coa",

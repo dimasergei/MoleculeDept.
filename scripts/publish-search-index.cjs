@@ -45,7 +45,7 @@ function publish(out) {
       const url = new URL(loc.textContent.trim()).pathname;
       // Show one result per item, as in the original search index.
       if (url.startsWith('/ca/product/')) continue;
-      if (url !== '/' && !url.startsWith('/product/') && url !== '/shop/supplies') {
+      if (url !== '/' && !url.startsWith('/product/') && url !== '/shop/supplies' && url !== '/delivery') {
         if (!previous.has(url)) throw Error('Missing site search entry for ' + url);
         rows.push(previous.get(url));
         continue;
@@ -56,7 +56,7 @@ function publish(out) {
       const title = page.querySelector('h1')?.textContent.trim().replace(/\s+/g, ' ');
       const description = page.querySelector('meta[name="description"]')?.content.trim();
       if (!title || !description) throw Error('Incomplete site search entry for ' + url);
-      const type = url.startsWith('/product/') ? 'Product' : 'Collection';
+      const type = url === '/delivery' ? 'Support' : url.startsWith('/product/') ? 'Product' : 'Collection';
       const keywords = url === '/' ? 'shop catalog' : url.replace(/[/-]/g, ' ').trim();
       rows.push({url, title, description, type, keywords});
     }

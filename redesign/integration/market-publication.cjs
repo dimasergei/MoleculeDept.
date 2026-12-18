@@ -1,10 +1,9 @@
 'use strict';
 
-const {site} = require('../../config/site.ts');
 const {caGuide, frGuide, usGuide, equivalents, languageForRoute} = require('../../lib/public-markets.cjs');
 
 const usGuideTitle = 'Buying Research Peptides in the United States | PURE';
-const usGuideDescription = 'Check US ordering eligibility, USD totals, carrier options, customs charges and returns for research materials shipped from Waterloo, Ontario.';
+const usGuideDescription = 'Check U.S. ordering eligibility, USD totals, domestic delivery options and returns.';
 const origin = 'https://getpurelabs.com';
 
 const {reportCoverage} = require('./report-coverage.cjs');
@@ -81,14 +80,14 @@ function renderUSGuide(document) {
   const main = document.querySelector('main');
   main.innerHTML = `<section class="ed-page ed-national">
     <header class="ed-hero"><div><nav class="ed-crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / US buying guide</nav>
-    <h1>Buying research peptides in the United States</h1><p>PURE ships eligible research orders to US addresses from Waterloo, Ontario, Canada. Check the item, its supplier documentation and your laboratory’s receiving requirements before requesting a shipping quote.</p></div></header>
+    <h1>Buying research peptides in the United States</h1><p>U.S. orders ship from within the United States. No import charges apply to those domestic shipments. Check your receiving requirements and the services available for your address.</p></div></header>
     <div class="ed-article">
     <section class="ed-box"><h2>Check the material and intended use</h2><p>Compare the named compound and vial size in the <a href="/shop/research-peptides">research peptide collection</a>. In the <a href="/coas">supplier report library</a>, check the product, strength, laboratory and sample identifier. Ask for the corresponding fulfilled lot if you need to connect that report to your order.</p><p>Laboratory research only. Not for human or animal use. Review the <a href="/research-use-policy">purchaser and use restrictions</a> and confirm your institution can receive the material at its US address.</p></section>
     <section class="ed-box"><h2>Which sizes have a supplier report?</h2>
     <p>The <a href="/coas">report library</a> lists ${coverage.reportCount} supplier reports covering ${coverage.coveredVariantCount} of ${coverage.variantCount} product and size combinations across the full catalog. Several reports can cover the same size.</p>
     <p>For example, a report for a 5 mg vial cannot establish the contents of a 10 mg vial. Even when the size matches, <a href="/research-documentation/reading-a-coa">read the certificate of analysis</a> and <a href="/research-documentation/report-traceability">compare the lot identifiers</a>. If the connection is missing, record the lot as unverified. Use the <a href="/research-documentation/supplier-checklist">supplier checklist</a> to document what you still need.</p></section>
     <section class="ed-box"><h2>Verify your US address and USD total</h2><p>Enter the receiving contact, street and suite or department, city, state and ZIP code. Use the address where the carrier can deliver the parcel. Checkout determines available services for the selected items and destination. A catalog listing alone does not establish US delivery eligibility.</p><p>The US catalog displays US dollars. Before payment, review the order currency, discounted merchandise subtotal, shipping, optional protection, applicable tax and final payable total. Your confirmed checkout quote governs the amount. See the <a href="/research-documentation/currency-and-order-totals">currency and order totals guide</a> and <a href="/payment-options">payment options</a>.</p></section>
-    <section class="ed-box"><h2>Plan for dispatch and cross-border transit</h2><p>${site.shipping.processingEstimate} Transit begins when the carrier receives the parcel. Check the estimate for the service offered to your address. Customs review and the receiving location can affect arrival.</p><p>Import duties, brokerage or other destination charges may apply separately. Confirm requirements with your institution and carrier. Read the <a href="/shipping-policy">shipping policy</a> before payment and use <a href="/track-order">order tracking</a> after dispatch.</p></section>
+    <section class="ed-box"><h2>Plan for dispatch and U.S. transit</h2><p>Dispatch is the point when the parcel is handed to the carrier. Transit starts after dispatch and does not include order preparation. Check the available service for your address and see <a href="/delivery">U.S. delivery and tracking</a>, the <a href="/shipping-policy">shipping policy</a> and <a href="/track-order">order tracking</a>.</p></section>
     <section class="ed-box"><h2>Returns and receiving questions</h2><p>Check the <a href="/refund-policy">return eligibility, time limits and exclusions</a> before placing an order. Keep the order confirmation, packaging and vial identifiers. <a href="/contact">Contact PURE</a> if a carrier option is unavailable or the delivered material differs from your records.</p></section>
     </div></section>`;
   document.title = usGuideTitle;
