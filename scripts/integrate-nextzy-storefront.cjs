@@ -189,6 +189,7 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./publish-search.cjs').publish(destination,products))
  .then(()=>require('./regional-artwork.cjs').publish(destination,products))
  .then(()=>require('./new-format-pages.cjs').publish(destination,products))
+ .then(()=>require('./us-delivery-preview.cjs').publish(destination))
  .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>require('./publish-home.cjs').publish(destination))
  .then(()=>{
