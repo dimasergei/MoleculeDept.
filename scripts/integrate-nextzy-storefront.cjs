@@ -195,6 +195,10 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
    sharedProducts.publish(destination,config,rollout,products);
    if(rollout.size)fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
  })
+ .then(()=>{
+   require('./public-route-consolidation.cjs').publish(destination,config);
+   fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
+ })
  .then(()=>catalogUrl.publish(destination,config))
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
  .then(()=>sharedProducts.publishRollback(destination,fullPlan,rollout))
