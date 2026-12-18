@@ -370,7 +370,11 @@
         }
         if (!uuid.test(taskId) || (threadId && !saved)) throw Error('Restart local Work to refresh the task ID.');
         if (isSession && !saved) throw Error('Use a saved conversation for a browser or computer session.');
-        const body = {...flags, tool, args, task_id:taskId, step:completedActions + 1,
+        const directChromeTabOpen = tool === 'computer_action' && args.operation === 'browser_open' &&
+          /\b(?:chrome|paired browser)\b/i.test(instruction) &&
+          /\b(?:open|new|create)\b.{0,30}\btab\b/i.test(instruction) &&
+          !/\b(?:in the background|hidden|without (?:focus|switching)|do not (?:focus|switch|activate|show))\b/i.test(instruction);
+        const body = {...flags, ...(directChromeTabOpen ? {visible:true} : {}), tool, args, task_id:taskId, step:completedActions + 1,
           ...(saved ? {thread_id:threadId} : {}), ...(hosted ? {external:true} : {})};
         if (tool === 'browser_action' && !readOnly && !noSending && browserIntent(instruction,args,files)) body.intent = true;
         if (isSession && !sessionStarted) {
