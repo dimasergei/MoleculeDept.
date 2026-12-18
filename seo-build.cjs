@@ -347,7 +347,7 @@ function buildHeadSEO(out, site) {
         graph.push(productSchema(product, canonical, currency, imageForVariant, site.name));
       }
       const faq = visibleFAQs(main, canonical);
-      if (faq && !noindex.has(route)) graph.push(faq);
+      if (faq && !noindex.has(route) && !graph.some(node => node['@type'] === 'FAQPage')) graph.push(faq);
       const tags = ['<title>' + escape(title) + '</title>', meta('name', 'description', description)];
       if (route === '/' && site.googleSiteVerification && ![...document.head.querySelectorAll('meta[name="google-site-verification"]')].some(tag => tag.content === site.googleSiteVerification)) {
         tags.push(meta('name', 'google-site-verification', site.googleSiteVerification));
