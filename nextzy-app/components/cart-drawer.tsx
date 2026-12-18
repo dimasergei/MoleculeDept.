@@ -9,6 +9,7 @@ import {ChevronLeft,Check,CreditCard} from "lucide-react";
 import Bag from "./bag";
 import PureMark from "./pure-mark";
 import {useLocaleMoney} from "@/lib/use-locale";
+import {markCheckoutFunnel} from "@/lib/checkout-funnel";
 import {CartLine,cartCount,readCart,writeCart} from "@/lib/cart";
 import {
  CheckoutPublicData,CheckoutTotals,GuestCheckoutPayload,checkoutTotals,totalsMatch,
@@ -46,6 +47,9 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
  const open=controlledOpen??internalOpen;
  const hasItems=lines.length>0;
  const unpriced=lines.some(line=>line.price===null);
+ useEffect(()=>{
+  if(open&&hasItems&&!recovery)markCheckoutFunnel("cart");
+ },[open,hasItems,recovery]);
  const setOpen=useCallback((value:boolean)=>{
   if(!value&&submitting.current)return;
   if(controlledOpen===undefined)setInternalOpen(value);
@@ -137,6 +141,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
  function end(){submitting.current=false;setBusy(false);}
  async function submit(){
   if(!complete||!data||!method||!totals||!begin())return;
+  markCheckoutFunnel("checkout");
   let receipt="";
   let accepted=false;
   try{
@@ -211,7 +216,8 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
      </section>
      <CheckoutSummary lines={lines} busy={busy} totals={null} showShipping={false} coupon="" changeCode={()=>{}} error="" retry={()=>{}}/>
     </main>:<main className="pure-grid" data-empty={!hasItems}>
-     <form id="pure-order" onSubmit={e=>{e.preventDefault();void submit();}}>
+     <form id="pure-order" onInputCapture={e=>{if(e.nativeEvent.isTrusted&&open&&hasItems&&!recovery)markCheckoutFunnel("checkout");}}
+      onSubmit={e=>{e.preventDefault();void submit();}}>
       <fieldset disabled={busy} className="relative min-w-0">
        {hasItems&&open&&data&&method&&totals?.publishableKey&&<ExpressWallets lines={lines} method={method} country={address.country}
         totals={totals} version={data.config.version} busy={busy} recover={setRecovery} begin={begin} end={end}
