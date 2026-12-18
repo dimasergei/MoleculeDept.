@@ -89,6 +89,9 @@
         !/\b(?:then|also|and) (?:post|publish|send|open|submit)\b/i.test(s)) return false;
     return /\b(?:open|navigate|visit|click|browse|paired chrome|new tab|browser|send|submit|publish|post|upload|schedule|deploy|run command|start|cancel|delete|launch|keep (?:going|running)|still running|background|task status|what(?:'s| is) the status|backlinks?)\b/i.test(s);
   }
+  function simpleTabRequest(text) {
+    return /^(?:please\s+)?(?:open|create)\s+(?:(?:a|one)\s+)?(?:new\s+)?(?:visible\s+)?(?:(?:chrome|browser)\s+)?tab(?:\s+in\s+(?:(?:my|the)\s+)?(?:paired\s+)?chrome)?\s*[.!]?$/i.test(text.trim());
+  }
   function visibleRequest(text) {
     const s = String(text || '');
     const chrome = /\b(?:chrome|paired browser|native browser)\b/i.test(s);
@@ -264,6 +267,14 @@
   async function run(model, request, {service, api, clock, search, files = [], plugins = false, taskId, threadId, onTools, onArtifacts, onSession, onHandoff, fallbackModels=[], onModelSelected}) {
     const {text,signal,onStatus = () => {},onSources} = request, ollama = window.PureStudioOllama;
     check(signal);
+    // Social messages don't need Work planning, even when Work is selected.
+    // Use ordinary local chat without a tool schema or any provider fallback.
+    if (!files.length && typeof service?.chat === 'function' && /^(?:hi|hello|hey)(?: there)?[.!?]*$|^good (?:morning|afternoon|evening)[.!?]*$|^(?:thanks|thank you)[.!?]*$/i.test(String(text || '').trim())) {
+      const response=await service.chat(model,{...request,format:undefined,onText:undefined,system:'Reply naturally in one short line. No tools were needed or used.'});
+      check(signal);
+      if (typeof response === 'string' && response.trim() && !/^\s*(?:```|\{)/.test(response)) return response;
+      return /^(?:thanks|thank you)/i.test(text.trim()) ? 'You’re welcome.' : 'Hi. What can I help with?';
+    }
     if (service?.supportsWork === false) throw Error('Refresh Studio on both devices and pair again to use local Work.');
     const guarded = actionRequest(text);
     if (!guarded && !files.length && ollama?.clockRequest?.(text)) {
@@ -278,7 +289,8 @@
     // A direct visible paired-Chrome request is local device work, not an
     // online-model request. Do not let the selected model's offline/search
     // classifier suppress the deterministic native-browser execution path.
-    const directVisibleChrome = visibleRequest(instructionOnly(text));
+    const plainTab = simpleTabRequest(instructionOnly(text));
+    const directVisibleChrome = plainTab || visibleRequest(instructionOnly(text));
     const online = (!ollama?.offlineRequest?.(text) && !recall) || directVisibleChrome;
     const urls = online ? urlsIn(text) : new Set();
     const web = online && !files.length && !!ollama?.canSearch?.(text);
@@ -300,7 +312,7 @@
     onModelSelected?.(selectedModel);
     let completedActions = 0, lastResult;
     const activity = [];
-    const visible = visibleRequest(instruction);
+    const visible = directVisibleChrome;
     const announce = () => { onSources?.(sources); onTools?.([...tools]); };
     let windowSize = request.contextLength === 'maximum' ? 8192 : request.contextLength || 4096;
     const context = detail => {
@@ -481,7 +493,9 @@
     // a hosted browser, a model-selected URL or a different device.
     if (visible) {
       if (!saved || !online) return 'Visible Chrome needs a saved conversation and online access. No navigation verified.';
-      const targets = [...urlsIn(instruction)];
+      // A bare request opens one visible tab on a neutral public start page.
+      // No model-generated destinations or new device permissions are used.
+      const targets = plainTab ? ['https://example.org/'] : [...urlsIn(instruction)];
       if (targets.length !== 1 || /[?#]/.test(targets[0])) return 'Provide one public HTTPS address without query parameters. No navigation verified.';
       await execute('list_computers',{});
       const devices = Array.isArray(lastResult?.content) ? lastResult.content.filter(d =>

@@ -331,7 +331,8 @@
     for (const [value,title] of [['light','Light'],['dark','Dark']]) {
       const choice = button(title,'st-button',() => {
         window.PureAdminTheme?.set(value);
-        for (const item of themes.children) item.setAttribute('aria-pressed',String(item.dataset.theme === value));
+        const applied = window.PureAdminTheme?.get() || document.documentElement.dataset.adminTheme || 'dark';
+        for (const item of themes.children) item.setAttribute('aria-pressed',String(item.dataset.theme === applied));
       });
       choice.dataset.theme = value;
       choice.setAttribute('aria-pressed',String((window.PureAdminTheme?.get() || document.documentElement.dataset.adminTheme || 'dark') === value));
@@ -1988,8 +1989,12 @@
           list.append(option);
         }
         if (category.value === 'local') {
-          const status = node('p', 'st-history-empty', localChecking ? 'Checking installed models…' : localError || (!localRows.length ? phone ? 'Pair your Mac in Settings → Local models.' : 'No installed models. Open Settings → Local models.' : ''));
+          const status = node('p', 'st-history-empty', localChecking ? 'Checking installed models…' : localError || (!localRows.length ? phone ? 'Pair your Mac to see installed models.' : 'No installed Ollama models detected.' : ''));
           if (status.textContent) { status.setAttribute('role', 'status'); list.append(status); }
+          if (!localChecking && (localError || !localRows.length) && window.PureStudioLocal && window.PureStudioOllama) {
+            const setup = button(phone ? 'Pair your Mac' : 'Set up Ollama', 'st-button', () => localDialog(window.PureStudioLocalModels, back));
+            setup.disabled = busy; list.append(setup);
+          }
         }
       }
       if (category.value === 'free') {
