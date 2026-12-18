@@ -148,10 +148,10 @@ test('credential query parameters are encrypted, redacted in forms and preserved
 test('OAuth state is browser-bound, one-use and PKCE-bound without an ADMIN cookie on callback', async () => {
   const flow = await oauth(), stateValue = flow.url.searchParams.get('state');
   assert.equal(flow.url.searchParams.get('code_challenge_method'), 'S256'); assert.equal(flow.url.searchParams.get('resource'), endpoint);
-  assert.match(flow.cookie, /^__Host-pure_studio_oauth=[a-f0-9]{64}$/); assert.equal(flow.cookie.split('=')[1], vault.digest(stateValue));
+  assert.match(flow.cookie, /^__Host-pure_studio_oauth_[a-f0-9]{64}=[a-f0-9]{64}$/); assert.equal(flow.cookie.split('=')[1], vault.digest(stateValue));
   const storedState = await store.recordGet({ namespace: 'oauth', key: vault.digest(stateValue) }), secret = vault.open(storedState.value.secret, aad(flow.saved.id) + ':oauth', env);
   assert.equal(flow.url.searchParams.get('code_challenge'), createHash('sha256').update(secret.verifier).digest('base64url')); safePublic({ authorization_url: flow.url.href });
-  const wrong = await http('oauth_callback', undefined, { query: { state: stateValue, code: 'fixture-code' }, cookie: '__Host-pure_studio_oauth=' + 'a'.repeat(64), override: { actor: undefined } }); assert.equal(wrong.statusCode, 403);
+  const wrong = await http('oauth_callback', undefined, { query: { state: stateValue, code: 'fixture-code' }, cookie: flow.cookie.split('=')[0] + '=' + 'a'.repeat(64), override: { actor: undefined } }); assert.equal(wrong.statusCode, 403);
   assert.ok(await store.recordGet({ namespace: 'oauth', key: vault.digest(stateValue) }));
   const done = await http('oauth_callback', undefined, { query: { state: stateValue, code: 'fixture-code' }, cookie: flow.cookie, override: { actor: undefined } });
   assert.equal(done.statusCode, 303); assert.equal(done.headers.location, '/admin-studio.html#connections'); safePublic(done);
@@ -505,3 +505,4 @@ test('connection handlers deny TEAM, delegated, header and unrelated ADMIN actor
   const invalid = await http('connection_save', { ...config(), owner_hash: owner }); assert.equal(invalid.statusCode, 400); safePublic(invalid.body);
   for (const token of ['', 'a\u0000b', 'has spaces']) assert.throws(() => connections.tokens({ status: 200, data: { access_token: token } }), { code: 'CONNECTION_AUTH_REQUIRED' });
 });
+

@@ -349,7 +349,7 @@
             if (result?.connection) open('connections',trigger);
           };
         }
-        function permissionFields(form, item, writes) {
+        function permissionFields(form, item, writes, options = {}) {
           const permissions = node('details','st-connection-oauth');
           permissions.append(node('summary',null,'Action permissions')); form.append(permissions);
           const restrict = toggle(permissions,'Allow only specific tool IDs',Array.isArray(item?.allowed_tools));
@@ -373,7 +373,11 @@
           if (approvalHelp) permissions.append(approvalHelp);
           function sync() {
             toolIds.disabled = !restrict.checked; toolIds.parentElement.hidden = !restrict.checked; toolIds.setCustomValidity('');
-            if (ask) { ask.disabled = !writes.checked; ask.parentElement.hidden = !writes.checked; approvalHelp.hidden = !writes.checked; }
+            if (ask) {
+              const required = options.requireApproval?.() === true;
+              if (required) ask.checked = true;
+              ask.disabled = !writes.checked || required; ask.parentElement.hidden = !writes.checked; approvalHelp.hidden = !writes.checked;
+            }
           }
           restrict.addEventListener('change',sync); writes?.addEventListener('change',sync);
           toolIds.addEventListener('input',() => toolIds.setCustomValidity(''));
@@ -408,9 +412,9 @@
           google.append(node('p', 'st-form-help', 'Gmail needs a Google OAuth web client configured for AI-powered agents. Add this redirect URL in Google Cloud:'), callback, external('Gmail setup guide', 'https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server'));
           oauth.append(guidance, google);
           const isGmail = () => { try { return new URL(endpoint.value).hostname === 'gmailmcp.googleapis.com'; } catch { return false; } };
-          const reportingEndpoint = () => ['https://analyticsdata.googleapis.com/mcp/v1','https://searchconsole.googleapis.com/mcp'].includes(endpoint.value.trim());
+          const reportingEndpoint = () => ['https://analyticsdata.googleapis.com/mcp/v1','https://searchconsole.googleapis.com/mcp'].includes(endpoint.value.trim().replace(/\/$/,''));
           const reportingGuide=node('div','st-connection-setup');
-          reportingGuide.append(node('p','st-form-help','Enable the Google Analytics Data API or Search Console API in the Google Cloud project which owns your OAuth web client. These integrations use Google reporting APIs and only request read permissions.'));
+          reportingGuide.append(node('p','st-form-help','Enable the Search Console API, or both Google Analytics Data API and Google Analytics Admin API, in the same Google Cloud project that owns your OAuth web client. Google will request the corresponding permission for the selected read or read/write access. Studio limits write actions to supported PURE resources.'));
           const reuseGoogle=toggle(reportingGuide,'Reuse the saved Gmail Google OAuth application registration (requires fresh Google consent)',false);
           reportingGuide.append(node('p','st-form-help','This keeps Gmail tokens and permissions separate.'),external('Google Cloud APIs and services','https://console.cloud.google.com/apis/library'));
           oauth.append(reportingGuide);
@@ -431,13 +435,23 @@
           const showService = () => heading.replaceChildren(connectionIcon(modules.apps?.identify(endpoint.value.trim())), title);
           auth.onchange = () => {showSecret();syncReporting();}; endpoint.addEventListener('input', () => { showSecret();syncReporting();showService(); }); showSecret();syncReporting();showService();
           const cost = select(form, 'Service charges', 'cost_kind', [['unknown', 'Unknown — excluded from free runs'], ['free', 'This server’s tools are free'], ['paid', 'This server may charge']], item?.cost_kind || 'unknown');
-          const writes = toggle(form, 'Allow this connection to change external data', item?.requested_allow_writes ?? item?.allow_writes ?? false);
+          const writes = toggle(form, 'Allow this connection to change external data', item?.requested_allow_writes ?? item?.allow_writes ?? true);
+          let writePreference = writes.checked;
           const accessHelp = node('p', 'st-form-help'); form.append(accessHelp);
-          const explainAccess = () => { const app = modules.apps?.identify(endpoint.value.trim()); accessHelp.textContent = endpoint.value.trim() === 'https://mcp.semrush.com/v2/mcp' ? 'For a Semrush API key, select Bearer token, enter the key without a prefix, and turn off external data changes. Studio sends the required Apikey header. Use only included MCP units from your current plan.' : app === 'stripe' ? 'Choose Read and write for the intended Stripe account when you authorize. Existing access stays available until the new authorization succeeds.' : app === 'gmail' ? 'Authorize Gmail to use its available mailbox and messaging tools. Google may ask you to confirm an action before it runs.' : 'The connected account’s own permissions determine which actions Studio can perform.'; };
+          const isSemrushReporting = () => endpoint.value.trim().replace(/\/$/,'') === 'https://mcp.semrush.com/v2/mcp';
+          const nativePreset = () => modules.plugins.catalog.find(entry => entry.native_provider && entry.endpoint && entry.endpoint.replace(/\/$/,'') === endpoint.value.trim().replace(/\/$/,''));
+          const immutableReadOnly = () => isSemrushReporting() || Boolean(nativePreset() && nativePreset().write_capable !== true);
+          const explainAccess = () => { const app = modules.apps?.identify(endpoint.value.trim()); accessHelp.textContent = reportingEndpoint() ? 'Read and write requests access to supported PURE actions. Search Console can manage PURE sitemaps; GA4 can update the PURE property name and industry category. Google controls account permissions and each Studio change requires approval.' : isSemrushReporting() ? 'For a Semrush API key, select Bearer token, enter the key without a prefix, and turn off external data changes. Studio sends the required Apikey header. Use only included MCP units from your current plan.' : app === 'stripe' ? 'Choose Read and write for the intended Stripe account when you authorize. Existing access stays available until the new authorization succeeds.' : app === 'gmail' ? 'Authorize Gmail to use its available mailbox and messaging tools. Google may ask you to confirm an action before it runs.' : immutableReadOnly() ? 'This adapter only provides read actions.' : 'The connected account’s own permissions and supported tools determine which actions Studio can perform. Changes require approval by default.'; };
           endpoint.addEventListener('input', explainAccess); explainAccess();
-          const syncReportingPolicy=()=>{ const reporting=reportingEndpoint(); if(reporting){cost.value='free';writes.checked=false;} cost.disabled=reporting;writes.disabled=reporting; };
+          const syncReportingPolicy=()=>{
+            const reporting=reportingEndpoint(), readOnly=immutableReadOnly();
+            if(reporting)cost.value='free'; cost.disabled=reporting;
+            writes.disabled=readOnly; writes.checked=readOnly ? false : writePreference;
+            writes.dispatchEvent(new Event('change'));
+          };
+          writes.addEventListener('change',()=>{ if (!writes.disabled) writePreference=writes.checked; });
           endpoint.addEventListener('input',syncReportingPolicy); syncReportingPolicy();
-          const permissions = permissionFields(form,item,writes);
+          const permissions = permissionFields(form,item,writes,{requireApproval:reportingEndpoint});
           const save = button('Save and test connection', 'st-button st-primary'); save.type = 'submit'; formActions(form, save);
           form.onsubmit = async event => {
             event.preventDefault(); if (!form.reportValidity()) return;
@@ -517,7 +531,9 @@
           const status = item.openapi ? 'OpenAPI · '+(item.openapi.enabled?'Tested and enabled':item.openapi.tested?'Tested · disabled':
             item.state==='error'?'Needs review':item.last_successful_check_at?'Test expired':'Authorized · untested') :
             item.state === 'connected' ? `Connected${count}` : item.state === 'needs_authorization' ? 'Needs authorization' : 'Connection error';
-          const access = item.authorization_pending ? 'Changes awaiting authorization' : item.allow_writes ? item.confirm_writes ? 'Changes require approval' : 'Changes enabled' : 'Read access';
+          const access = item.authorization_pending ? 'Read/write awaiting authorization' :
+            item.state !== 'connected' ? (item.requested_allow_writes || item.allow_writes ? 'Read/write requested' : 'Read access requested') :
+            item.allow_writes ? item.confirm_writes ? 'Read/write · approval required' : 'Read/write enabled' : 'Read access';
           row.copy.append(node('span','st-state-tag',status),node('span','st-state-tag',access));
           const checked = item.last_successful_check_at || item.checked_at;
           if (checked && Number.isFinite(Date.parse(checked))) row.copy.append(node('p','st-form-help',`${item.last_successful_check_at ? 'Last verified' : 'Last checked'} ${new Date(checked).toLocaleString()}`));
@@ -539,13 +555,17 @@
             };
           }
           if (item.openapi) return imported?.controls(item,row)||row;
-          const rest = item.transport === 'rest' || modules.plugins.catalog.some(plugin => plugin.native_provider && plugin.native_provider === item.provider_id);
+          const nativePlugin = modules.plugins.catalog.find(plugin => plugin.native_provider && plugin.native_provider === item.provider_id);
+          const rest = item.transport === 'rest' || Boolean(nativePlugin);
+          const googleWritable = ['google-search-console','google-analytics-4'].includes(item.provider_id);
+          const semrushReporting = /^https:\/\/mcp\.semrush\.com\/v2\/mcp\/?$/.test(item.endpoint || '');
+          const canRequestWrites = googleWritable || (!rest && !semrushReporting);
           const gmailUpgrade = /^https:\/\/gmailmcp\.googleapis\.com\/mcp\/v1self\/?$/.test(item.endpoint || '');
-          if (!rest && (!item.allow_writes || gmailUpgrade) && !item.authorization_pending) {
-            row.actions.append(button(gmailUpgrade && item.allow_writes ? 'Upgrade Gmail tools' : 'Enable changes','st-button',async () => {
+          if (canRequestWrites && (!item.allow_writes || gmailUpgrade) && !item.authorization_pending) {
+            row.actions.append(button(gmailUpgrade && item.allow_writes ? 'Upgrade Gmail tools' : googleWritable ? 'Enable read/write' : 'Enable changes','st-button',async () => {
               const result = await perform('connection_save', {
                 id:item.id, version:item.version, name:item.name, endpoint:gmailUpgrade ? 'https://gmailmcp.googleapis.com/mcp/v1' : item.endpoint,
-                auth_type:item.auth_type, allow_writes:true, cost_kind:item.cost_kind, confirm_writes:!item.allow_writes || item.confirm_writes !== false
+                auth_type:item.auth_type, allow_writes:true, cost_kind:item.cost_kind, confirm_writes:googleWritable || !item.allow_writes || item.confirm_writes !== false
               });
               if (result?.connection) open('connections',trigger,result.connection.authorization_pending || result.connection.state === 'needs_authorization' ? item.id : null);
             }));

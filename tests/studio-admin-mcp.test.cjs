@@ -105,5 +105,6 @@ test('provider consent preserves IncomingMessage headers and validates the owner
   assert.equal(url.searchParams.get('code_challenge_method'),'S256');
   const digest=createHash('sha256').update(url.searchParams.get('state')).digest('hex');
   assert.equal(store.rows.get('oauth:'+digest).value.connection_id,id);
-  assert.equal(res.headers['set-cookie'],'__Host-pure_studio_oauth='+digest+'; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax');
+  assert.equal(res.headers['set-cookie'],'__Host-pure_studio_oauth_'+digest+'='+digest+'; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax');
 });
+
