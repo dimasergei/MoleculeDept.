@@ -12,7 +12,7 @@ import {choicesFor,priceCents,startingOffer,type SizeChoice} from "@/lib/product
 import {addCartLine,addFormatLine,cartCount,readCart} from "@/lib/cart";
 import {products,type Product} from "@/lib/products";
 import {productImage,productMarkup} from "@/lib/product-markup";
-import {productPath,viewerOfferPath} from "@/lib/product-location";
+import {productPath,readProductPath,viewerOfferPath} from "@/lib/product-location";
 import {useLocaleMoney} from "@/lib/use-locale";
 import styles from "./product-drawer.module.css";
 
@@ -148,6 +148,11 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  }
 
  function openBag(){
+  if(readProductPath(window.location.pathname)?.viewer){
+   // Cart's route mounts the existing signed checkout after navigation.
+   window.location.assign("/cart");
+   return;
+  }
   onOpenChange(false);
   window.setTimeout(()=>window.dispatchEvent(new Event("pure:open-cart")),0);
  }
