@@ -6,6 +6,8 @@ const path = require('node:path');
 const os = require('node:os');
 const {JSDOM} = require('jsdom');
 const {site} = require('../config/site.ts');
+const {safeUrl} = require('../supplier-coas.js');
+const {transformCommerce} = require('../redesign/integration/commerce.cjs');
 const {reports} = require('../data/supplier-coas.json');
 const {linkArchive, linksFile} = require('../scripts/report-data.cjs');
 
@@ -13,24 +15,13 @@ test('supplier permalinks are filter-independent, point to rendered rows and cit
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pure-reports-'));
   const base = site.origin + '/coas';
   const rows = reports.filter(r => r.scope === 'supplier_reference');
-  const dom = new JSDOM('<link rel="canonical" href="' + base + '"><main><div id="report-results"><table></table></div></main>', {url:base + '?q=other'});
+  const dom = new JSDOM('<link rel="canonical" href="' + base + '"><main><div class="report-filters"><select id="report-lab"></select></div><p id="report-count"></p><div id="report-results"></div></main>', {url:base + '?q=other'});
   t.after(() => {
     dom.window.close();
     fs.rmSync(out, {recursive:true, force:true});
   });
   const doc = dom.window.document;
-  for (const report of rows) {
-    const body = doc.querySelector('table').createTBody();
-    body.id = 'report-' + report.id;
-    body.dataset.pureReport = report.id;
-    const tr = body.insertRow();
-    const id = tr.insertCell();
-    id.dataset.label = 'Report ID';
-    id.textContent = report.report_id;
-    const source = doc.createElement('a');
-    source.href = report.document_type === 'images' ? report.source_library_url : report.document_url;
-    tr.insertCell().append(source);
-  }
+  transformCommerce({document: doc, route: '/coas', context: {catalog: [], byId: new Map(), reports: rows, safeUrl}});
   linkArchive(doc, out);
   linkArchive(doc, out);
   const json = JSON.parse(fs.readFileSync(path.join(out, linksFile), 'utf8'));
@@ -41,14 +32,27 @@ test('supplier permalinks are filter-independent, point to rendered rows and cit
   for (const item of json.records) {
     const row = doc.getElementById(new URL(item.archive_url).hash.slice(1));
     assert.equal(item.archive_url, base + '#' + row.id);
-    assert.equal(row.querySelector('td a').href, item.archive_url);
-    assert.equal(row.querySelector('td a').textContent, item.report_id);
-    assert.equal(row.querySelector('td:last-child a').href, item.source_url);
+    assert.equal(row.querySelector('td[data-label="Report ID"] a').href, item.archive_url);
+    assert.equal(row.querySelector('td[data-label="Report ID"] a').textContent, item.report_id);
+    assert.equal(row.querySelector('tr:first-child td:last-child a').href, item.source_url);
     assert.equal(item.inventory_lot_linked, false);
     assert.equal(item.scope, 'supplier_reference');
     assert.deepEqual(Object.keys(item).sort(), ['archive_url', 'inventory_lot_linked', 'report_id', 'scope', 'source_url']);
   }
-  doc.querySelector('tbody td:last-child a').href = 'https://example.com/unrelated';
+  for (const term of doc.querySelector('tbody').querySelectorAll('.report-metadata dt')) {
+    const field = term.nextElementSibling;
+    const saved = field.textContent;
+    field.textContent = 'Different record';
+    assert.throws(() => linkArchive(doc, out), /Check published/);
+    field.textContent = saved;
+  }
+  const verification = rows.find(row => row.verification_url);
+  const link = doc.getElementById('report-' + verification.id).querySelector('a[href="' + verification.verification_url + '"]');
+  link.href = 'https://example.com/unrelated';
+  assert.throws(() => linkArchive(doc, out), /Check published report link/);
+  link.href = verification.verification_url;
+  // A generic supplier library cannot replace an available original PDF.
+  doc.querySelector('tbody td:last-child a').href = rows[0].source_library_url;
   assert.throws(() => linkArchive(doc, out), /Check published report link/);
   doc.querySelector('tbody').remove();
   assert.throws(() => linkArchive(doc, out), /Check public supplier reference/);

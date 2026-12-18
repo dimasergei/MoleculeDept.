@@ -11,6 +11,28 @@ const file = '/downloads/research/supplier-lot-index-' + review + '.csv';
 const linksFile = '/downloads/research/supplier-report-links.json';
 const title = 'Lot codes in 87 supplier certificates of analysis';
 const identifier = site.origin + page + '#repeated-lot-codes';
+const snapshot = reports.filter(r => r.scope === 'supplier_reference' && r.reviewed_at <= review);
+const lot = row => /^(?:NA\b|not provided\b|not stated\b)/i.test(row.lot) ? '' : row.lot;
+
+function checkSource(row, report) {
+  const fields = new Map([...row.querySelectorAll('.report-metadata div')].map(field =>
+    [field.querySelector('dt')?.textContent.trim(), field.querySelector('dd')?.textContent.trim()]));
+  const expected = {'Report ID': report.report_id, 'Printed lot': report.lot, 'Laboratory': report.lab_name,
+    'Report client': report.report_client, 'Certificate publisher': report.publisher,
+    'Supplier source': report.supplier, 'Date issued': report.report_date || 'Not stated'};
+  for (const [key, value] of Object.entries(expected)) {
+    if (!value || fields.get(key) !== value)
+      throw Error('Check published ' + key + ' for ' + report.id);
+  }
+  const source = row.querySelector('tr:first-child a[href^="https://"]')?.getAttribute('href');
+  const original = report.document_type === 'images' ? report.source_library_url : report.document_url;
+  const actions = [...row.querySelectorAll('.report-actions a[href^="https://"]')].map(a => a.getAttribute('href'));
+  const references = [report.source_library_url, report.verification_url].filter(Boolean);
+  if (!source || source !== original || actions.length !== references.length ||
+      references.some(url => !actions.includes(url)))
+    throw Error('Check published report link ' + report.id);
+  return source;
+}
 
 // The dated CSV remains immutable. Build the current reference list from the
 // public archive, never by serializing the supplier's entire stored record.
@@ -21,24 +43,25 @@ function linkArchive(doc, out) {
     throw Error('Missing public report archive');
   const records = [];
   const seen = new Set();
+  const reportIds = new Set();
   for (const report of reports.filter(r => r.scope === 'supplier_reference')) {
     const id = 'report-' + report.id;
     const row = doc.getElementById(id);
     const cell = row?.querySelector('td[data-label="Report ID"]');
     if (!row || !archive.contains(row) || row.dataset.pureReport !== report.id ||
         !/^report-[a-z0-9-]+$/.test(id) || seen.has(id) ||
-        cell?.textContent.trim() !== report.report_id || report.inventory_lot_linked !== false)
+        cell?.textContent.trim() !== report.report_id || reportIds.has(report.report_id) ||
+        report.inventory_lot_linked !== false)
       throw Error('Check public supplier reference ' + id);
     seen.add(id);
+    reportIds.add(report.report_id);
+    const source = checkSource(row, report);
     // Reuse the existing fragment handler, including keyboard focus. A full
     // path drops active search filters when someone copies the report link.
     const link = doc.createElement('a');
     link.href = '/coas#' + id;
     link.textContent = report.report_id;
     cell.replaceChildren(link);
-    const source = row.querySelector('tr:first-child a[href^="https://"]')?.getAttribute('href');
-    if (![report.document_url, report.source_library_url].includes(source) || !source?.startsWith('https://'))
-      throw Error('Check published report link ' + id);
     records.push({
       report_id: report.report_id, archive_url: base + '#' + id,
       source_url: source, scope: 'supplier_reference', inventory_lot_linked: false
@@ -61,9 +84,8 @@ function linkArchive(doc, out) {
 }
 
 function createIndex() {
-  const rows = reports.filter(r => r.scope === 'supplier_reference' && r.reviewed_at <= review);
+  const rows = snapshot;
   const counts = new Map();
-  const lot = row => /^(?:NA\b|not provided\b|not stated\b)/i.test(row.lot) ? '' : row.lot;
   for (const r of rows) {
     const key = lot(r);
     if (key) counts.set(key, (counts.get(key) || 0) + 1);
@@ -84,6 +106,36 @@ function createIndex() {
     return '"' + String(v).replaceAll('"','""') + '"';
   };
   return table.map(r => r.map(quote).join(',')).join('\r\n') + '\r\n';
+}
+
+function compareReports(doc, table) {
+  // Count each unordered pair once. Never match blanks or sample-only labels.
+  let pairs = 0, different = 0, example;
+  for (const [i, first] of snapshot.entries()) {
+    if (!lot(first)) continue;
+    for (const second of snapshot.slice(i + 1)) {
+      if (lot(first) !== lot(second)) continue;
+      pairs++;
+      if (first.product_id !== second.product_id) {
+        different++;
+        example ||= [first, second];
+      }
+    }
+  }
+  if (!example) throw Error('Missing cross-product lot example');
+  const links = example.map(report => {
+    const link = doc.createElement('a');
+    link.href = '/coas#report-' + report.id;
+    link.textContent = report.report_id;
+    return link;
+  });
+  doc.getElementById('lot-pairs')?.remove();
+  const note = doc.createElement('p');
+  note.id = 'lot-pairs';
+  note.append('Matching on lot text alone gives ' + pairs + ' pairs of reports. In ' + different +
+    ' pairs the reports name different catalogue products. We counted each pair once and excluded missing codes. Compare ',
+    links[0], ' and ', links[1], '. Both show ' + lot(example[0]) + '. Check the report ID, client and sample name on each original.');
+  table.after(note);
 }
 
 function publish(doc, out) {
@@ -108,6 +160,7 @@ function publish(doc, out) {
   links.textContent = 'Current supplier report links (JSON)';
   note.append(' ', links, ' include direct links to the archive rows and their published sources. These supplier samples are not matched to PURE inventory or fulfilled orders.');
   table.after(note);
+  compareReports(doc, table);
   const data = {
     '@context':'https://schema.org', '@type':'Dataset', '@id':site.origin + page + '#lot-index',
     name:title, url:identifier, datePublished:review, version:review, inLanguage:'en',

@@ -85,6 +85,18 @@ test('the download reproduces the visible findings and links to each supplier re
   for (let i=0; i<2; i++) data.publish(doc,out);
   assert.equal(doc.querySelectorAll('#lot-index-download').length,1);
   assert.equal(doc.querySelectorAll('#lot-index-data').length,1);
+  assert.equal(doc.querySelectorAll('#lot-pairs').length, 1);
+  const pairs = doc.querySelector('#lot-pairs');
+  assert.match(pairs.textContent, /228 pairs of reports.*225 pairs.*different catalogue products/);
+  const examples = [...pairs.querySelectorAll('a')].map(a => {
+    const report = snapshot.find(r => r.report_id === a.textContent);
+    assert.equal(a.getAttribute('href'), '/coas#report-' + report.id);
+    return report;
+  });
+  assert.equal(examples.length, 2);
+  assert.equal(examples[0].lot, examples[1].lot);
+  assert.ok(pairs.textContent.includes(examples[0].lot));
+  assert.notEqual(examples[0].product_id, examples[1].product_id);
   const dataset = JSON.parse(doc.querySelector('#lot-index-data').textContent);
   assert.equal(dataset['@type'],'Dataset');
   assert.equal(dataset.distribution.contentUrl, site.origin+doc.querySelector('#lot-index-download a').href);

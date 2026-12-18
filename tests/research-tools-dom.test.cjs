@@ -363,3 +363,31 @@ test('known mass concentration uses two inputs, shares only those inputs and res
   assert.equal(f.w.document.activeElement, field('molarMass'));
   assert.deepEqual([...f.calls, ...restored.calls, ...invalid.calls], []);
 });
+
+test('known concentrations round-trip across both volume scales without a stale volume', async t => {
+  const kind = 'molar-concentration';
+  const tool = require('../lib/research-tools.cjs').tools.find(x => x.kind === kind);
+  const options = {url: 'https://getpurelabs.com' + tool.route, markup: tool.body, guardPrivacy: true};
+  const f = await fixture(t, kind, options);
+  let copy;
+  f.w.navigator.clipboard = {writeText: async link => { copy = link; }};
+  f.set({massUnit: 'g', volume: 5, volumeUnit: 'L'});
+  f.fire(f.fields.namedItem('massUnit'), 'change');
+  for (const [massUnit, mass] of [['mg/mL', 0.002], ['mg/L', 2], ['g/L', 0.002], ['ng/mL', 2000], ['ug/mL', 2]]) {
+    f.set({massUnit, mass, molarMass: 500});
+    f.fire(f.fields.namedItem('massUnit'), 'change');
+    f.submit();
+    assert.equal(f.fields.namedItem('volume').disabled, true);
+    assert.equal(f.result.querySelector('.lab-result-value').textContent, '4 µmol/L (µM)');
+    assert.ok(f.result.querySelector('.lab-result-formula').textContent.includes(massUnit.replace('ug', 'µg')));
+    f.result.querySelector('[data-lab-share]').click();
+    await tick();
+    assert.doesNotMatch(copy, /volume/);
+    const restored = await fixture(t, kind, {...options, url: copy});
+    assert.equal(restored.fields.namedItem('massUnit').value, massUnit);
+    for (const selector of ['.lab-result-value', '.lab-result-formula', '.lab-result-note'])
+      assert.equal(restored.result.querySelector(selector).textContent, f.result.querySelector(selector).textContent);
+    assert.deepEqual(restored.calls, []);
+  }
+  assert.deepEqual(f.calls, []);
+});

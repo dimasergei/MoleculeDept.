@@ -191,3 +191,33 @@ test('serial calculations reject incompatible dimensions, impossible quantities 
   assert.equal(one.stockRemaining, 0);
   assert.equal(one.rows[0].remaining, 8);
 });
+
+test('equivalent mass concentrations give the same molarity in every output unit', () => {
+  const reference = {mass: 2, massUnit: 'ug/mL', molarMass: 500, outputUnit: 'uM'};
+  for (const [massUnit, mass] of Object.entries({'ug/mL': 2, 'ng/mL': 2000, 'mg/L': 2, 'mg/mL': 0.002, 'g/L': 0.002})) {
+    approximately(lab.massConcentration({mass: 2, massUnit: 'ug', volume: 1, volumeUnit: 'mL', outputUnit: massUnit}).value, mass);
+    for (const [outputUnit, expected] of Object.entries({M: 0.000004, mM: 0.004, uM: 4, nM: 4000})) {
+      const result = lab.molarConcentration({...reference, mass, massUnit, outputUnit});
+      approximately(result.value, expected);
+      assert.ok(result.equation.includes(lab.units.massConcentration[massUnit].label));
+    }
+  }
+  approximately(lab.molarConcentration({...reference, mass: '1e306', molarMass: '1e306'}).value, 1000);
+  for (const extra of [{volume: 1}, {volumeUnit: 'mL'}, {massUnit: 'constructor'}, {massUnit: 'Mg/mL'}])
+    fails(() => lab.molarConcentration({...reference, ...extra}), 'massUnit');
+  for (const mass of [0, -1, '2 mg/L', '1e-400', Infinity]) fails(() => lab.molarConcentration({...reference, mass}), 'mass');
+});
+
+test('each published molar validation case is reproducible from the CSV input', () => {
+  const csv = require('node:fs').readFileSync(require.resolve('../downloads/research/calculator-validation.csv'), 'utf8');
+  const cases = csv.trim().split(/\r?\n/).filter(row => row.startsWith('Molar Concentration Calculator,'));
+  assert.equal(cases.length, 6);
+  for (const row of cases) {
+    const fields = row.split(',');
+    assert.equal(fields.length, 6);
+    const [, , input, expected, outputUnit] = fields;
+    const [mass, massUnit, at, molarMass, basis] = input.split(' ');
+    assert.deepEqual([at, basis], ['at', 'g/mol']);
+    approximately(lab.molarConcentration({mass, massUnit, molarMass, outputUnit}).value, Number(expected));
+  }
+});

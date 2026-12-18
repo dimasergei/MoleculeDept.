@@ -351,4 +351,4 @@ function transformResources({document, route, nativeDocument, root, manifest, na
   return true;
 }
 
-module.exports = {transformResources};
+module.exports = {transformResources, ALIASES};

@@ -14,6 +14,16 @@ const {skuKey} = require('../lib/commerce-eligibility.js');
 const bySize = new Intl.Collator('en', {numeric:true});
 const usd = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 
+// These pack identifiers exist only in the public JSON-LD. Merchant listings
+// accept 1–50 characters for both id and item_group_id. Preserve shorter keys
+// verbatim and hash the entire key so long siblings keep distinct identities.
+function listingId(key) {
+  if (!key) throw Error('Missing public pack identifier');
+  if (key.length <= 50) return key;
+  const suffix = createHash('sha256').update(key).digest('hex').slice(0,16);
+  return key.slice(0,33).replace(/-+$/, '') + '-' + suffix;
+}
+
 // Only the pack suffix identifies sale units. Strengths and capsule counts
 // in the description must never be used as pack quantities.
 function quantity(label) {
@@ -95,7 +105,7 @@ function packOptions(row,key,slug,url,target,image,unit) {
     const count = quantity(label);
     const link = url+'?size='+encodeURIComponent(label);
     const item = {'@type':'Product',name:row.name+' '+label,size:label,
-      sku:skuKey(slug,label),url:link,image,brand:{'@type':'Brand',name:'PURE'}};
+      sku:listingId(skuKey(slug,label)),url:link,image,brand:{'@type':'Brand',name:'PURE'}};
     let cell = '<td>Unavailable</td><td>—</td>';
     let option = escape(label);
     if (price) {
@@ -358,7 +368,7 @@ function render(page,pages,assets) {
   const {table,variants} = packOptions(row,key,slug,url,target,image,copy.unit);
   const data = {'@context':'https://schema.org',category:format,description,image,
     ...(variants.length===1 ? variants[0] : {'@type':'ProductGroup','@id':url+'#product-group',name:row.name,url,
-      productGroupID:slug,variesBy:['https://schema.org/size'],hasVariant:variants})};
+      productGroupID:listingId(slug),variesBy:['https://schema.org/size'],hasVariant:variants})};
   return `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escape(title)}</title><meta name="description" content="${escape(description)}">

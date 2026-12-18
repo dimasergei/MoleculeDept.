@@ -11,7 +11,7 @@
   const units = Object.freeze({
     mass: freezeUnits([['g', 'g', 0], ['mg', 'mg', -3], ['ug', 'µg', -6], ['ng', 'ng', -9]]),
     volume: freezeUnits([['L', 'L', 0], ['mL', 'mL', -3], ['uL', 'µL', -6]]),
-    massConcentration: freezeUnits([['g/L', 'g/L', 0], ['mg/mL', 'mg/mL', 0], ['ug/mL', 'µg/mL', -3], ['mg/L', 'mg/L', -3]]),
+    massConcentration: freezeUnits([['g/L', 'g/L', 0], ['mg/mL', 'mg/mL', 0], ['ug/mL', 'µg/mL', -3], ['mg/L', 'mg/L', -3], ['ng/mL', 'ng/mL', -6]]),
     molarConcentration: freezeUnits([['M', 'mol/L (M)', 0], ['mM', 'mmol/L (mM)', -3], ['uM', 'µmol/L (µM)', -6], ['nM', 'nmol/L (nM)', -9]])
   });
 
@@ -145,17 +145,29 @@
 
   function molarConcentration(input) {
     input = input || {};
-    const mass = number(input.mass, 'the mass', 'mass');
-    const volume = number(input.volume, 'the final solution volume', 'volume');
+    const known = typeof input.massUnit === 'string' && Object.prototype.hasOwnProperty.call(units.massConcentration, input.massUnit);
+    const mass = number(input.mass, known ? 'the mass concentration' : 'the mass', 'mass');
+    const massUnit = unit(known ? units.massConcentration : units.mass, input.massUnit, 'massUnit');
     const molarMass = number(input.molarMass, 'the molar mass in g/mol', 'molarMass');
-    const massUnit = unit(units.mass, input.massUnit, 'massUnit');
-    const volumeUnit = unit(units.volume, input.volumeUnit, 'volumeUnit');
     const outputUnit = unit(units.molarConcentration, input.outputUnit, 'outputUnit');
-    const concentration = ratio([mass], [volume, molarMass], massUnit.exponent - volumeUnit.exponent - outputUnit.exponent);
+    const quotient = '(' + formatNumber(mass) + ' ' + massUnit.label + ' ÷ ' + formatNumber(molarMass) + ' g/mol)';
+    let concentration, equation;
+    if (known) {
+      if (input.volume !== undefined || input.volumeUnit !== undefined)
+        throw new CalculationError('A mass concentration already includes volume.', 'massUnit');
+      // Scale the input to g/L and the result from mol/L in a single step.
+      concentration = ratio([mass], [molarMass], massUnit.exponent - outputUnit.exponent);
+      equation = 'c = ' + quotient;
+    } else {
+      const volume = number(input.volume, 'the final solution volume', 'volume');
+      const volumeUnit = unit(units.volume, input.volumeUnit, 'volumeUnit');
+      concentration = ratio([mass], [volume, molarMass], massUnit.exponent - volumeUnit.exponent - outputUnit.exponent);
+      equation = 'c = (m / M) / V = ' + quotient + ' ÷ ' + formatNumber(volume) + ' ' + volumeUnit.label;
+    }
     return Object.freeze({
       value: concentration,
       unit: outputUnit.label,
-      equation: 'c = (m / M) / V = (' + formatNumber(mass) + ' ' + massUnit.label + ' ÷ ' + formatNumber(molarMass) + ' g/mol) ÷ ' + formatNumber(volume) + ' ' + volumeUnit.label + ' = ' + formatNumber(concentration) + ' ' + outputUnit.label,
+      equation: equation + ' = ' + formatNumber(concentration) + ' ' + outputUnit.label,
       note: 'Use the molar mass of the exact chemical form. This ideal calculation makes no correction for purity, counterions, water content or measurement uncertainty.'
     });
   }

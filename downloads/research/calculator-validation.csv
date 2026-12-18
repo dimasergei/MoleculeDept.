@@ -8,3 +8,9 @@ Laboratory Dilution Calculator,serial stage 1,16 mg/L start; 2 mL transferred pe
 Laboratory Dilution Calculator,serial stage 2,same series,1,mg/L,factor 16; transfer 2 mL; add 6 mL; retain 6 mL
 Laboratory Dilution Calculator,serial stage 3,same series,0.25,mg/L,factor 64; transfer 2 mL; add 6 mL; retain 8 mL
 Laboratory Dilution Calculator,stock remaining,same series with initial stock volume of 5 mL,3,mL,5 minus 2; total volume remaining across stock and three stages is 23 mL
+Molar Concentration Calculator,micrograms per millilitre,2 ug/mL at 500 g/mol,4,uM,2 times 1000 divided by 500
+Molar Concentration Calculator,nanograms per millilitre,2 ng/mL at 500 g/mol,0.004,uM,2 divided by 500
+Molar Concentration Calculator,equivalent nanograms,2000 ng/mL at 500 g/mol,4,uM,2000 divided by 500
+Molar Concentration Calculator,milligrams per litre,2 mg/L at 500 g/mol,4,uM,2 times 1000 divided by 500
+Molar Concentration Calculator,milligrams per millilitre,0.002 mg/mL at 500 g/mol,4,uM,0.002 times 1000000 divided by 500
+Molar Concentration Calculator,grams per litre,0.002 g/L at 500 g/mol,4,uM,0.002 times 1000000 divided by 500

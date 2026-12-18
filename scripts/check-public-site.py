@@ -21,7 +21,9 @@ MAX_RESOURCES = 500
 MAX_BODY = 2 * 1024 * 1024
 MAX_SECONDS = 8 * 60
 PRIVATE = re.compile(r'^/(?:admin(?:[-/.]|$)|api(?:[/.]|$)|account(?:[/.]|$)|my-account(?:[/.]|$)|track-order(?:[/.]|$)|checkout(?:[-/.]|$)|pay(?:[-/.]|$)|invoice(?:[-/.]|$)|cart(?:[/.]|$)|bulk-orders/checkout|subscribe-and-save/checkout)')
-VARIANTS = ['/shop/', '/local/', '/about/', '/coas/', '/product/bpc-157/', '/collections/peptide-blends/', '/collections/peptide-blends.html']
+# The catalogue moved to the homepage. Keep this in sync with catalog-url.cjs.
+CATALOG_ALIASES = ('/shop', '/shop/', '/shop.html')
+VARIANTS = [*CATALOG_ALIASES, '/local/', '/about/', '/coas/', '/product/bpc-157/', '/collections/peptide-blends/', '/collections/peptide-blends.html']
 
 
 class PublicRedirects(urllib.request.HTTPRedirectHandler):
@@ -191,7 +193,10 @@ def run(fetcher=fetch, workers=4):
         for name, values in [('title', doc.titles), ('description', doc.descriptions), ('h1', doc.h1)]:
             if len(values) != 1 or not values[0].strip(): problem(url, name + '_count', 'Expected exactly one nonempty ' + name)
             elif name in metadata: metadata[name].setdefault(values[0], []).append(url)
-        if doc.canonicals != [url]: problem(url, 'canonical_mismatch', str(doc.canonicals))
+        # An empty HTTPS path and "/" identify the same homepage. Keep exact
+        # path, scheme, host and cardinality checks for all other canonicals.
+        root_match = url == ORIGIN + '/' and doc.canonicals == [ORIGIN]
+        if doc.canonicals != [url] and not root_match: problem(url, 'canonical_mismatch', str(doc.canonicals))
         directives = doc.robots + [response.get('headers', {}).get('x-robots-tag', '')]
         if any(re.search(r'\bnoindex\b|\bnone\b', text, re.I) for text in directives): problem(url, 'noindex_in_sitemap', 'A sitemap page forbids indexing')
         for error in doc.schema_errors: problem(url, 'invalid_schema_json', error)
@@ -217,7 +222,8 @@ def run(fetcher=fetch, workers=4):
     with ThreadPoolExecutor(max_workers=workers) as pool:
         variants = list(pool.map(check_resource, [ORIGIN + path for path in VARIANTS]))
     for response in variants:
-        expected = response['url'].removesuffix('/').removesuffix('.html')
+        path = response['url'].removeprefix(ORIGIN)
+        expected = ORIGIN + ('/' if path in CATALOG_ALIASES else path.removesuffix('/').removesuffix('.html'))
         if response.get('status') != 200 or response.get('final_url') != expected:
             problem(response['url'], 'public_variant_redirect', 'Expected redirect to ' + expected)
     missing_url = ORIGIN + '/_pure-public-health-missing-page'

@@ -23,7 +23,8 @@ class PublicSiteHealthTests(unittest.TestCase):
             elif path == '/public-image.webp': response['status'] = resource_status
             elif path in health.VARIANTS:
                 response['status'] = slash_status
-                if slash_status == 200: response['final_url'] = url.removesuffix('/').removesuffix('.html')
+                if slash_status == 200:
+                    response['final_url'] = origin + '/' if path in ('/shop', '/shop/', '/shop.html') else url.removesuffix('/').removesuffix('.html')
             elif path == '/_pure-public-health-missing-page': response['status'] = missing_status
             else: raise AssertionError('Unexpected network target: ' + url)
             return response
@@ -37,6 +38,22 @@ class PublicSiteHealthTests(unittest.TestCase):
         self.assertEqual(report['resource_count'], 1)
         self.assertTrue(all(url.startswith(health.ORIGIN) and '/account' not in url and '/api/' not in url for url, method in calls))
         self.assertTrue(all(method in ('GET', 'HEAD') for url, method in calls))
+
+    def test_only_the_bare_origin_is_an_equivalent_root_and_catalog_aliases_must_land_there(self):
+        origin = health.ORIGIN
+        base = '<title>Home</title><meta name="description" content="Home"><h1>Home</h1>'
+        for values, valid in [([origin], True), ([origin, origin + '/'], False), ([origin + '/?x=1'], False),
+                              ([origin.replace('https:', 'http:')], False), ([origin + '/shop'], False)]:
+            with self.subTest(values=values):
+                fetcher, _ = self.fixture(page=base + ''.join('<link rel="canonical" href="' + v + '">' for v in values))
+                self.assertEqual(health.run(fetcher, workers=1)['ok'], valid)
+        fetcher, _ = self.fixture()
+        def stale(url, method='GET'):
+            response = fetcher(url, method)
+            if url == origin + '/shop/': response['final_url'] = origin + '/shop'
+            return response
+        issues = health.run(stale, workers=1)['issues']
+        self.assertEqual([(i['url'], i['code']) for i in issues], [(origin + '/shop/', 'public_variant_redirect')])
 
     def test_real_failure_modes_fail_the_run(self):
         source = '<title>Documentation</title><meta name="description" content="Description"><meta name="robots" content="noindex"><link rel="canonical" href="https://getpurelabs.com/wrong"><h1>Documentation</h1><script type="application/ld+json">{bad}</script><img src="/public-image.webp">'

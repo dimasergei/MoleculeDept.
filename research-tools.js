@@ -3,17 +3,11 @@
   'use strict';
   const api = window.PureLabCalculations;
   if (!api) return;
-  const perMillilitre = unit => unit === 'ug/mL' || unit === 'ng/mL';
-  function molarity(values) {
-    if (!perMillilitre(values.massUnit)) return api.molarConcentration(values);
-    // The input unit supplies the denominator. Keep the same validated
-    // arithmetic and dimensional steps as the mass and volume calculator.
-    return api.molarConcentration({...values, massUnit: values.massUnit.split('/')[0], volume: 1, volumeUnit: 'mL'});
-  }
+  const knownConcentration = unit => Object.prototype.hasOwnProperty.call(api.units.massConcentration, unit);
   const calculators = Object.freeze({
     'unit-converter': api.convertUnits,
     'mass-concentration': api.massConcentration,
-    'molar-concentration': molarity,
+    'molar-concentration': api.molarConcentration,
     'peptide-molecular-weight': api.peptideMolecularWeight,
     dilution: api.dilution
   });
@@ -29,7 +23,7 @@
     serial: ['dilutionMode','stockConcentration','concentrationUnit','finalVolume','volumeUnit','stockVolume','transferVolume','stages']
   };
   function namesFor(kind,values) {
-    if (kind === 'molar-concentration' && perMillilitre(values.massUnit)) return ['mass','massUnit','molarMass','outputUnit'];
+    if (kind === 'molar-concentration' && knownConcentration(values.massUnit)) return ['mass','massUnit','molarMass','outputUnit'];
     return shareFields[kind === 'dilution' && values.dilutionMode === 'serial' ? 'serial' : kind];
   }
   const pathFor = kind => '/research-tools/' + (kind === 'unit-converter' ? 'unit-conversion' : kind);
@@ -146,7 +140,7 @@
       const initialMassUnit = field('massUnit')?.value;
       function setMolarInput(unit = field('massUnit')?.value) {
         if (kind !== 'molar-concentration') return;
-        const known = perMillilitre(unit);
+        const known = knownConcentration(unit);
         const label = field('mass')?.closest('label')?.querySelector('span');
         if (label) label.textContent = known ? 'Mass concentration' : 'Component mass';
         for (const name of ['volume','volumeUnit']) {

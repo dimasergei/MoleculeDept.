@@ -165,7 +165,7 @@ async function build() {
   const nativeDocuments=new Map();const nativeDoms=[];
   for(const route of allNativeRoutes){let file=nativeFile(route==='/volume-pricing'?'/bulk-orders':route);if(['/my-account','/checkout'].includes(route))file=path.join(out,'account.html');if(file&&fs.existsSync(file)){const dom=new JSDOM(route==='/'?nativeHomepageInput():read(file));restoreDelivery(dom.window.document,previousAssets);nativeDoms.push(dom);nativeDocuments.set(route,dom.window.document);}}
   const {createCommerceContext,transformCommerce}=require('./integration/commerce.cjs');
-  const {transformResources}=require('./integration/resources.cjs');
+  const {transformResources, ALIASES: toolAliases}=require('./integration/resources.cjs');
   const editorial=require('./integration/editorial.cjs');
   const alternatives = new Map();
   const canonicalOverrides={...legacyCanonicals,...(editorial.canonicalOverrides||{})};
@@ -329,7 +329,7 @@ async function build() {
       const href = anchor.getAttribute('href');
       if (href.startsWith('#')) continue;
       const url = new URL(href,origin);
-      const preferred = editorial.canonicalOverrides[url.pathname];
+      const preferred = editorial.canonicalOverrides[url.pathname] || (!operational && toolAliases[url.pathname]);
       if (url.origin === origin && preferred) anchor.setAttribute('href', preferred+url.search+url.hash);
     }
     // Archived pages and native templates can contain older absolute or preview links.

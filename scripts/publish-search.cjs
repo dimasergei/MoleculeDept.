@@ -16,7 +16,8 @@ const guideEdits = new Map([
   [origin + '/research-documentation/storage-records-for-research-peptides', '2026-12-16'],
   [origin + '/buying-in-canada', '2026-12-16'],
   [origin + '/research-documentation', '2026-12-16'],
-  [origin + '/research-documentation/report-traceability', '2026-12-16'],
+  [origin + '/research-documentation/report-traceability', '2026-12-17'],
+  [origin + '/research-library/measurement', '2026-12-17'],
   [origin + '/research-documentation/batch-numbers-and-lot-labels', '2026-12-16'],
   [origin + '/research-documentation/dispatch-vs-delivery', '2026-12-16'],
   [origin + '/research-library/cosmetic-labels', '2026-12-16']
@@ -290,6 +291,12 @@ function publish(out, products) {
   edit('research-library/measurement', doc => {
     guideLink(doc, 'mass-units-on-labels--guide-step-0', '/research-tools/unit-conversion',
       'Check the conversion between milligrams and micrograms');
+    guideLink(doc, 'mass-units-on-labels--guide-step-1', '/research-tools/mass-concentration',
+      'Calculate mass per unit volume');
+    guideLink(doc, 'mass-units-on-labels--guide-step-1', '/research-tools/molar-concentration',
+      'Convert mg/mL to µM using the molar mass of the same material');
+    guideLink(doc, 'what-confirms-a-peptide-sequence--guide-step-2', '/research-tools/peptide-molecular-weight#validation',
+      'Compare two sequences with the same calculated mass');
     guideLink(doc, 'compare-chromatograms--guide-step-2', index.page + '#repeated-lot-codes',
       'See why a matching lot code alone cannot identify a sample');
   });

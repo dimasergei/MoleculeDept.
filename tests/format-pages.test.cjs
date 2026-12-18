@@ -8,6 +8,7 @@ const {JSDOM} = require('jsdom');
 const {publish} = require('../scripts/new-format-pages.cjs');
 const {products} = require('../nextzy-app/lib/products.ts');
 const {supplyPrice} = require('../nextzy-app/lib/supply-prices.ts');
+const {skuKey} = require('../lib/commerce-eligibility.js');
 
 function exportPages(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'pure-format-'));
@@ -32,6 +33,13 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
   const slugs = fs.readdirSync(path.join(dir,'product'));
   assert.equal(slugs.length,53);
   const unique = new Set(), titles = new Set(), descriptions = new Set();
+  const listingKeys = new Map();
+  function checkIdentifier(key, value) {
+    assert.match(value, /^[a-z0-9-]{1,50}$/);
+    if (key.length <= 50) assert.equal(value,key);
+    if (listingKeys.has(key)) assert.equal(value,listingKeys.get(key));
+    listingKeys.set(key,value);
+  }
   const names = new Map(), incoming = new Map(), guides = new Set(), examples = new Set();
   const resources = new Set(['/shop/supplies','/research-library/cosmetic-labels',
     '/research-documentation/single-materials-and-blends','/research-documentation/batch-numbers-and-lot-labels']);
@@ -173,6 +181,8 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
         assert.equal(data.image,photo.src,'Missing pack or group preview for '+slug);
         assert.equal(data.description,description);
         assert.equal(data['@type'],rows.length===1?'Product':'ProductGroup');
+        const productId = path.basename(slug,'.html');
+        if (data.hasVariant) checkIdentifier(productId,data.productGroupID);
         const variants = data.hasVariant||[data];
         assert.equal(rows.length,variants.length);
         assert.equal(doc.querySelector('[data-pack-currency]').textContent,currency);
@@ -180,7 +190,7 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
           const label = cells[0].textContent;
           const item = variants[index];
           assert.equal(item.size,label);
-          assert.ok(item.sku);
+          checkIdentifier(skuKey(productId,label),item.sku);
           assert.equal(item.image,photo.src,'Incorrect product image for '+item.sku);
           assert.equal(item.url,url+'?size='+encodeURIComponent(label));
           const price = prices[index];
@@ -227,6 +237,11 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
     } finally {dom.window.close();}
   }
   assert.equal(unique.size,245);
+  assert.equal(new Set(listingKeys.values()).size,listingKeys.size);
+  assert.equal(listingKeys.get('format-capsules-5-amino-1mq-capsules-60-caps-50mg-each-1-bottle'),
+    'format-capsules-5-amino-1mq-capsu-52fc77669463d20e');
+  assert.equal(listingKeys.get('format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8'),
+    'format-creams-ghk-cu-face-cream-w-8c9efb3aefd8ae6f');
   assert.equal(examples.size,46);
   assert.deepEqual(new Set(incoming.keys()),new Set(names.keys()),'Links must cover exactly the published pack routes');
   for (const [route,sources] of incoming) {
