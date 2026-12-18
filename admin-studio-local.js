@@ -753,26 +753,39 @@
     returnButton.focus();
     return close;
   }
-  // Select from the live installed inventory, never the download catalog.
-  // Model names are capability hints, not guarantees. Prefer compact models
-  // for short requests; favor reasoning or coding families for those tasks.
+  // Rank live installed text models only; labels suggest a specialty and
+  // weight size approximates memory pressure, not measured latency or quality.
   function rankInstalledLocal(rows,text='',work=false){
     const task=String(text).toLowerCase().slice(0,16000);
-    const code=/\b(code|coding|programming|debug|typescript|javascript|python|sql|repository|github|terminal|compile|refactor|api)\b/.test(task);
-    const reason=/\b(reason|analy[sz]e|audit|math|calculate|compare|research|proof|complex|strategy|plan|investigate)\b/.test(task);
-    const long=task.length>650||code||reason||work;
+    const code=/\b(?:code|coding|programming|debug(?:ging)?|typescript|javascript|python|sql|compile|refactor|unit tests?|stack trace)\b|\b(?:build|fix|implement|patch|write)\b[^.!?\n]{0,60}\b(?:api|repo(?:sitory)?|function|script|component)\b/.test(task);
+    const reason=/\b(?:reason(?:ing)?|analy[sz]e|audit|math|calculate|compare|research|proof|prove|complex|strategy|plan|investigate)\b/.test(task);
+    const browser=work && /\b(?:open|navigate|visit|click|read|look up|check)\b/.test(task) &&
+      /\b(?:chrome|browser|tab|page title|https?)\b/.test(task);
+    const long=task.length>650 && !browser;
     const records=(Array.isArray(rows)?rows:[]).map(row=>asInstalledModel(row)).filter(Boolean)
       .filter(row=>!/(?:embed(?:ding)?|rerank|whisper|tts|flux|stable.diffusion)/i.test(row.id));
-    const score=row=>{
-      const id=row.id.toLowerCase(),gb=Math.max(0.3,row.bytes/1e9);
-      const coding=/coder|codellama|codegemma|qwen|deepseek|starcoder|devstral/.test(id);
-      const thinking=/reason|deepseek.r1|gpt.oss|qwen3|qwq|nemotron|magistral/.test(id);
-      const general=/qwen|llama|gemma|mistral|gpt.oss|hermes|phi|command/.test(id);
-      return (long? Math.min(3,Math.log2(gb+1)) : -Math.min(3,Math.log2(gb+1)))
-        +(code&&coding?5:0)+(reason&&thinking?5:0)+(work&&general?3:0)
-        +(!long&&general?2:0);
+    const sortKey=row=>{
+      const id=row.id.toLowerCase(),gb=row.bytes/1e9;
+      const coder=/coder|codellama|codegemma|starcoder|devstral|deepseek[-_.]?code/.test(id);
+      const thinker=/reason|deepseek[-_.]?r1|qwq|magistral|gpt[-_.]?oss/.test(id);
+      const general=/qwen|llama|gemma|mistral|gpt[-_.]?oss|hermes|phi|command/.test(id);
+      const fit=code?(coder?4:general?2:1):reason?(thinker?4:general?2:1):general?2:1;
+      const footprint=Math.log2(1+gb);
+      const quality=(code||reason||long)?Math.min(3,footprint)-Math.max(0,footprint-3):0;
+      // For routine turns, avoid specialized reasoning models' extra generation
+      // and keep the footprint signal dominant. Work mode alone adds no weight.
+      return (code||reason||long) ? fit+quality : -footprint + (general ? .25 : 0) - (thinker?1:0);
     };
-    return [...new Map(records.map(row=>[row.id.toLowerCase(),row])).values()].sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id));
+    const compare=(a,b)=>a<b?-1:a>b?1:0;
+    const ranked=records.map(row=>({row,score:sortKey(row)})).sort((a,b)=>b.score-a.score ||
+      a.row.bytes-b.row.bytes || compare(a.row.id.toLowerCase(),b.row.id.toLowerCase()) ||
+      compare(a.row.digest,b.row.digest) || compare(a.row.id,b.row.id));
+    const seen=new Set();
+    return ranked.flatMap(({row})=>{
+      const key=row.id.toLowerCase();
+      if(seen.has(key))return [];
+      seen.add(key);return [row];
+    });
   }
   window.PureStudioLocal = Object.freeze({ open, isPhone, start, installed, stop, reconnectHost, reconnectPhone, asInstalledModel, rankInstalledLocal });
 })();

@@ -89,8 +89,19 @@
         !/\b(?:then|also|and) (?:post|publish|send|open|submit)\b/i.test(s)) return false;
     return /\b(?:open|navigate|visit|click|browse|paired chrome|new tab|browser|send|submit|publish|post|upload|schedule|deploy|run command|start|cancel|delete|launch|keep (?:going|running)|still running|background|task status|what(?:'s| is) the status|backlinks?)\b/i.test(s);
   }
-  function simpleTabRequest(text) {
-    return /^(?:please\s+)?(?:open|create)\s+(?:(?:a|one)\s+)?(?:new\s+)?(?:visible\s+)?(?:(?:chrome|browser)\s+)?tab(?:\s+in\s+(?:(?:my|the)\s+)?(?:paired\s+)?chrome)?\s*[.!]?$/i.test(text.trim());
+  function simpleTabTarget(text) {
+    const base = /^(?:please\s+)?(?:open|create)\s+(?:(?:a|one)\s+)?(?:new\s+)?(?:visible\s+)?(?:(?:chrome|browser)\s+)?tab(?:\s+in\s+(?:(?:my|the)\s+)?(?:paired\s+)?chrome)?(?:\s+(?:to|at|for|with|on)\s+(\S+))?\s*[.!]?$/i;
+    const match = text.trim().match(base);
+    if (!match) return null;
+    if (!match[1]) return {url:'https://example.org/'};
+    const value = match[1].replace(/[.!]$/, '');
+    // A standalone, literal public destination needs no model-authored arguments.
+    // Require a complete hostname, and leave the existing device/receipt checks in place.
+    if (!/^(?:https:\/\/)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s<>"'\x60\\]*)?$/i.test(value)) return {url:''};
+    try {
+      const url = new URL(/^https:\/\//i.test(value) ? value : 'https://' + value);
+      return {url:url.href};
+    } catch { return {url:''}; }
   }
   function visibleRequest(text) {
     const s = String(text || '');
@@ -332,8 +343,8 @@
     // A direct visible paired-Chrome request is local device work, not an
     // online-model request. Do not let the selected model's offline/search
     // classifier suppress the deterministic native-browser execution path.
-    const plainTab = simpleTabRequest(instructionOnly(text));
-    const directVisibleChrome = plainTab || visibleRequest(instructionOnly(text));
+    const tabTarget = simpleTabTarget(instructionOnly(text));
+    const directVisibleChrome = !!tabTarget || visibleRequest(instructionOnly(text));
     const online = (!ollama?.offlineRequest?.(text) && !recall) || directVisibleChrome;
     const urls = online ? urlsIn(text) : new Set();
     const web = online && !files.length && !!ollama?.canSearch?.(text);
@@ -540,7 +551,7 @@
       if (!saved || !online) return 'Visible Chrome needs a saved conversation and online access. No navigation verified.';
       // A bare request opens one visible tab on a neutral public start page.
       // No model-generated destinations or new device permissions are used.
-      const targets = plainTab ? ['https://example.org/'] : [...urlsIn(instruction)];
+      const targets = tabTarget ? [tabTarget.url].filter(Boolean) : [...urlsIn(instruction)];
       if (targets.length !== 1 || /[?#]/.test(targets[0])) return 'Provide one public HTTPS address without query parameters. No navigation verified.';
       await execute('list_computers',{});
       const devices = Array.isArray(lastResult?.content) ? lastResult.content.filter(d =>

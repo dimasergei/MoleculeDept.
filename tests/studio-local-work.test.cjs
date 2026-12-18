@@ -421,18 +421,32 @@ test('one local task opens verified visible Chrome, then reads a requested plugi
   }
 });
 
-test('bare tab requests open one verified paired Chrome tab without a model inventing tool arguments',async()=>{
-  for(const text of ['open a tab','Open a new Chrome tab','Please open a tab in my paired Chrome.']){
+test('standalone tab requests open one verified paired Chrome tab without a model inventing tool arguments',async()=>{
+  for(const [text,url] of [
+    ['open a tab','https://example.org/'],
+    ['Open a new Chrome tab','https://example.org/'],
+    ['Please open a tab in my paired Chrome.','https://example.org/'],
+    ['open a tab to getpurelabs.com','https://getpurelabs.com/'],
+    ['Open a tab at https://getpurelabs.com/research-tools.','https://getpurelabs.com/research-tools'],
+    ['Open a tab for getpurelabs.com/verify','https://getpurelabs.com/verify'],
+  ]){
     const f=fixture([action('finish')]);const calls=[];
     const answer=await f.run(text,{api:async(_,body)=>{
       calls.push(body.tool);
       if(body.tool==='list_computers')return {content:[{id:plugin,state:'online',platform:'Chrome MV3',transport:'chrome_extension',allowed_operations:['browser_open']}]};
       assert.equal(body.tool,'computer_action');assert.equal(body.visible,true);assert.equal(body.args.operation,'browser_open');
-      assert.equal(body.args.args.url,'https://example.org/');
+      assert.equal(body.args.args.url,url);
       return {receipt:{task_id:task,thread_id:thread,step:body.step,tool:body.tool,device_id:plugin,operation:'browser_open',completed_at:new Date().toISOString()},
-        content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:true,url:'https://example.org/',elements:[]}};
+        content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:true,url:url,elements:[]}};
     }});
     assert.deepEqual(calls,['list_computers','computer_action']);assert.match(answer,/Opened tab/);assert.equal(f.plans.length,0);
+  }
+});
+
+test('standalone tab requests do not navigate to malformed destinations',async()=>{
+  for(const input of ['open a tab to localhost','open a tab to http://getpurelabs.com','open a tab to https://getpurelabs.com/a?x=1','open a tab to https://getpurelabs.com@elsewhere.com','open a tab to https://getpurelabs.com\\elsewhere.com']){
+    const f=fixture([action('finish')]);const answer=await f.run(input);
+    assert.match(answer,/No navigation verified/);assert.deepEqual(f.calls,[]);assert.equal(f.plans.length,0);
   }
 });
 
