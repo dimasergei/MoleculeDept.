@@ -1196,10 +1196,6 @@
       "destination": "/__pure_design/pages/local/index.html"
     },
     {
-      "source": "/skin-research",
-      "destination": "/__pure_design/pages/skin-research/index.html"
-    },
-    {
       "source": "/collection-directory",
       "destination": "/__pure_design/pages/collection-directory/index.html"
     },
@@ -1372,10 +1368,6 @@
       "destination": "/__pure_design/pages/collections/cellular-ageing-research/index.html"
     },
     {
-      "source": "/collections/metabolic-signalling",
-      "destination": "/__pure_design/pages/collections/metabolic-signalling/index.html"
-    },
-    {
       "source": "/collections/metabolic-reference",
       "destination": "/__pure_design/pages/collections/metabolic-reference/index.html"
     },
@@ -1542,10 +1534,6 @@
     {
       "source": "/assortment/dihexa",
       "destination": "/__pure_design/pages/assortment/dihexa/index.html"
-    },
-    {
-      "source": "/collections/peptide-blends",
-      "destination": "/__pure_design/pages/collections/peptide-blends/index.html"
     },
     {
       "source": "/commercial-terms",
@@ -2329,10 +2317,6 @@
       "destination": "/account.html"
     },
     {
-      "source": "/collections/peptide-blends",
-      "destination": "/collections/peptide-blends.html"
-    },
-    {
       "source": "/product/insulin-syringes/view",
       "destination": "/product/insulin-syringes/view.html"
     },
@@ -2449,6 +2433,66 @@
     "deploymentEnabled": false
   },
   "redirects": [
+    {
+      "source": "/guides/cold-chain",
+      "destination": "/research-documentation/storage-records-for-research-peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/guides/cold-chain/",
+      "destination": "/research-documentation/storage-records-for-research-peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/guides/cold-chain.html",
+      "destination": "/research-documentation/storage-records-for-research-peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/collections/peptide-blends",
+      "destination": "/shop/blends",
+      "statusCode": 301
+    },
+    {
+      "source": "/collections/peptide-blends/",
+      "destination": "/shop/blends",
+      "statusCode": 301
+    },
+    {
+      "source": "/collections/peptide-blends.html",
+      "destination": "/shop/blends",
+      "statusCode": 301
+    },
+    {
+      "source": "/collections/metabolic-signalling",
+      "destination": "/shop/metabolic-research",
+      "statusCode": 301
+    },
+    {
+      "source": "/collections/metabolic-signalling/",
+      "destination": "/shop/metabolic-research",
+      "statusCode": 301
+    },
+    {
+      "source": "/collections/metabolic-signalling.html",
+      "destination": "/shop/metabolic-research",
+      "statusCode": 301
+    },
+    {
+      "source": "/skin-research",
+      "destination": "/shop/skin-research",
+      "statusCode": 301
+    },
+    {
+      "source": "/skin-research/",
+      "destination": "/shop/skin-research",
+      "statusCode": 301
+    },
+    {
+      "source": "/skin-research.html",
+      "destination": "/shop/skin-research",
+      "statusCode": 301
+    },
     {
       "source": "/delivery/",
       "destination": "/delivery",
@@ -3267,16 +3311,6 @@
     {
       "source": "/product/:slug/",
       "destination": "/product/:slug",
-      "statusCode": 301
-    },
-    {
-      "source": "/collections/peptide-blends/",
-      "destination": "/collections/peptide-blends",
-      "statusCode": 301
-    },
-    {
-      "source": "/collections/peptide-blends.html",
-      "destination": "/collections/peptide-blends",
       "statusCode": 301
     },
     {
