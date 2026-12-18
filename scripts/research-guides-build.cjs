@@ -114,7 +114,7 @@ function publishProductComparisonLinks(out) {
 }
 
 function publishResourceAssets(out) {
-  for (const asset of ['research-tools.css', 'resource-browser.js', 'downloads/research/calculator-validation.csv', 'favicon-pure.svg', 'assets/fonts/archivo-latin-variable.woff']) {
+  for (const asset of ['research-tools.css', 'resource-browser.js', 'downloads/research/calculator-validation.csv', 'downloads/research/supplier-verification-rubric.pdf', 'favicon-pure.svg', 'assets/fonts/archivo-latin-variable.woff']) {
     const target = path.join(out, asset);
     fs.mkdirSync(path.dirname(target), {recursive: true});
     fs.copyFileSync(path.join(__dirname, '..', asset === 'favicon-pure.svg' ? 'assets/pure-icon.svg' : asset), target);
