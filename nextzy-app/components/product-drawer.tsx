@@ -71,7 +71,8 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  const linked=initialSize&&product.variants.some(item=>item.size===initialSize)
   ?{id:productId,size:initialSize,pack:0}:null;
  const previewed=isSolution&&selection?.id!==productId?null:selection;
- const active=previewed??linked??startingOffer(product,currency,convertUsdAmount).selection;
+ const initialOffer=startingOffer(product,currency,convertUsdAmount);
+ const active=previewed??linked??initialOffer.selection;
  const selected=choices.find(item=>item.id===active?.id&&item.size===active?.size)
   ??choices.find(item=>item.id===productId)??choices[0];
  const option=selected.packs[active?.pack??0]??selected.packs[0];
@@ -149,7 +150,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  }
 
  return <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={`viewer-title-${productId}`} className={`pure-viewer fixed inset-0 z-[45] overflow-y-auto ${styles.viewer}`}>
-  <script type="application/ld+json" dangerouslySetInnerHTML={{__html:productMarkup(product,currency,convertUsdAmount)}}/>
+  <script type="application/ld+json" dangerouslySetInnerHTML={{__html:productMarkup(product,currency,convertUsdAmount,initialOffer.scheduled)}}/>
   <p className="sr-only">Full-screen product viewer with image navigation, size selection, information and checkout controls.</p>
   <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between">
    <button type="button" onClick={()=>onOpenChange(false)} aria-label="Back to catalog" className="grid size-11 place-items-center"><ChevronLeft size={24} strokeWidth={1.8}/></button>

@@ -10,13 +10,14 @@ export function productImage(product:Product,size:string){
 
 // Build from the same selected product and money formatter as the viewer.
 // Each variant URL must resolve to its exact size key, including slash-delimited blends.
-export function productMarkup(product:Product,currency:string,convertUsdAmount:(price:number)=>number){
+export function productMarkup(product:Product,currency:string,convertUsdAmount:(price:number)=>number,startsOnPack=false){
  const canonical=origin+"/product/"+product.id;
  const brand={"@type":"Brand",name:"PURE"};
  const grouped=product.variants.length>1;
  const variants=product.variants.map(variant=>{
   const image=origin+productImage(product,variant.size);
-  const url=grouped?canonical+"?size="+encodeURIComponent(variant.size):canonical;
+  // A single regular size can share its page with a cheaper, separately priced pack.
+  const url=grouped||startsOnPack?canonical+"?size="+encodeURIComponent(variant.size):canonical;
   const size=variant.sizeLabel??variant.size;
   const sku=product.id+"-"+variant.size.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
   const price=convertUsdAmount(variant.priceUSD);

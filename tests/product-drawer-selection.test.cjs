@@ -71,6 +71,16 @@ test('original viewer previews every size and pack without touching the bag, the
   const expected=Math.min(...product.variants.map(v=>convertUsdCents(Math.round(v.priceUSD*100))),...linked.map(row=>row.cadCents));
   const offer=startingOffer(product,'CAD',convert);
   assert.equal(offer.cents,expected,product.id+' starting CAD');
+  const schema=()=>JSON.parse(query('.pure-viewer script[type="application/ld+json"]').textContent);
+  const published=schema();
+  const entries=published.hasVariant??[published];
+  assert.equal(entries.length,product.variants.length);
+  for(const [i,variant] of product.variants.entries()){
+   const direct='https://getpurelabs.com/product/'+product.id;
+   const destination=entries.length>1||offer.scheduled?direct+'?size='+encodeURIComponent(variant.size):direct;
+   assert.equal(entries[i].url,destination,product.id+' product destination');
+   assert.equal(entries[i].offers.url,destination,product.id+' offer destination');
+  }
   assert.equal(startingOffer(product,'USD',value=>value).cents,
    Math.min(...product.variants.map(v=>Math.round(v.priceUSD*100)),...linked.map(row=>row.usdCents)),product.id+' starting USD');
   assert.equal(amount(),cad.format(expected/100),product.id+' starting price');
@@ -86,6 +96,7 @@ test('original viewer previews every size and pack without touching the bag, the
    // A linked original size takes precedence over the lower default pack.
    await act(async()=>render(product.id,product.variants[0].size));
    assert.equal(amount(),cad.format(convert(product.variants[0].priceUSD)));
+   assert.deepEqual(schema(),published,'A linked size must not change the advertised URLs');
   }
   for(const [index,variant] of product.variants.entries()){
    const button=find('Size',variant.sizeLabel??variant.size);

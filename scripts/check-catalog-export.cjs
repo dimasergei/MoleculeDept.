@@ -161,6 +161,8 @@ function check(out, products) {
       }
       const schema = JSON.parse(doc.querySelector('.pure-viewer script[type="application/ld+json"]').textContent);
       const variants = schema.hasVariant || [schema];
+      const selected = doc.querySelector('.pure-viewer [aria-label="Size"] button[aria-pressed="true"]');
+      const sizeKey = label => label.replace(/\s+/g, '').toLowerCase();
       assert.equal(variants.length, product.variants.length);
       variants.forEach((item, index) => {
         assert(item.sku && !skus.has(item.sku), 'Duplicate SKU on ' + route);
@@ -174,7 +176,10 @@ function check(out, products) {
         assert(!front.equals(back), 'Duplicate views for ' + item.sku);
         assert.equal(item.offers.price, variant.priceUSD.toFixed(2));
         assert.equal(item.offers.priceCurrency, 'USD');
-        assert.equal(item.offers.url, url + (variants.length > 1 ? '?size=' + encodeURIComponent(variant.size) : ''));
+        const otherSize = selected && sizeKey(selected.textContent) !== sizeKey(variant.sizeLabel ?? variant.size);
+        const destination = url + (variants.length > 1 || otherSize ? '?size=' + encodeURIComponent(variant.size) : '');
+        assert.equal(item.url, destination, item.sku);
+        assert.equal(item.offers.url, destination, item.sku);
       });
     } finally { dom.window.close(); }
   }
