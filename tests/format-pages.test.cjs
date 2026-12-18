@@ -6,6 +6,8 @@ const path = require('node:path');
 const os = require('node:os');
 const {JSDOM} = require('jsdom');
 const {publish} = require('../scripts/new-format-pages.cjs');
+const publicSlugs = require('../config/format-public-slugs.json');
+const {skuKey} = require('../lib/commerce-eligibility.js');
 const {products} = require('../nextzy-app/lib/products.ts');
 const {supplyPrice} = require('../nextzy-app/lib/supply-prices.ts');
 
@@ -16,6 +18,7 @@ function exportPages(t) {
   fs.writeFileSync(sitemap,'<urlset></urlset>');
   publish(dir,products);
   const first = fs.readFileSync(sitemap,'utf8');
+  assert.equal([...first.matchAll(/<loc>[^<]+\/format-/g)].length,2);
   publish(dir,products);
   assert.equal(fs.readFileSync(sitemap,'utf8'),first);
   assert.equal(new Set(first.match(/<loc>[^<]+/g)).size,53);
@@ -35,9 +38,11 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
   const names = new Map(), incoming = new Map(), guides = new Set(), examples = new Set();
   const resources = new Set(['/shop/supplies','/research-library/cosmetic-labels',
     '/research-documentation/single-materials-and-blends','/research-documentation/batch-numbers-and-lot-labels']);
-  for (const slug of slugs) {
-    const url = 'https://getpurelabs.com/product/'+slug.replace(/\.html$/,'');
-    const dom = new JSDOM(fs.readFileSync(path.join(dir,'product',slug),'utf8'),{url,runScripts:'outside-only'});
+  const identities = new Map(Object.entries(publicSlugs).map(([legacy,clean])=>[clean+'.html',legacy+'.html']));
+  for (const filename of slugs) {
+    const slug = identities.get(filename)||filename;
+    const url = 'https://getpurelabs.com/product/'+filename.replace(/\.html$/,'');
+    const dom = new JSDOM(fs.readFileSync(path.join(dir,'product',filename),'utf8'),{url,runScripts:'outside-only'});
     try {
       const doc=dom.window.document;
       assert.equal(doc.querySelector('link[rel="canonical"]').href,url);
@@ -180,7 +185,7 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
           const label = cells[0].textContent;
           const item = variants[index];
           assert.equal(item.size,label);
-          assert.ok(item.sku);
+          assert.equal(item.sku,skuKey(slug.replace(/\.html$/,''),label));
           assert.equal(item.image,photo.src,'Incorrect product image for '+item.sku);
           assert.equal(item.url,url+'?size='+encodeURIComponent(label));
           const price = prices[index];

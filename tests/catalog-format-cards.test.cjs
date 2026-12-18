@@ -14,6 +14,7 @@ function catalog(){
  return box.exports;
 }
 const prices=require('../nextzy-app/lib/supply-pack-schedule.json');
+const publicSlugs=require('../config/format-public-slugs.json');
 test('all six formats render in the same grid with exact added options and no linked duplicate cards',()=>{
  const {Storefront,FormatPhoto,formatNames,formats,formatId,catalogPacks,getProduct}=catalog();
  const dom=new JSDOM(renderToStaticMarkup(React.createElement(Storefront)));
@@ -48,7 +49,9 @@ test('all six formats render in the same grid with exact added options and no li
    const photo=article.querySelector('.pure-catalog-photo');
    assert(photo && photo.getAttribute('aria-hidden')==='true',row.name);
    const target=article.querySelector('h2 a').getAttribute('href');
-   assert.match(target,/^\/product\/format-[a-z0-9-]+$/);
+   const slug=row.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+   const identity='format-'+group.toLowerCase().replaceAll(' ','-')+'-'+slug;
+   assert.equal(target,'/product/'+(publicSlugs[identity]??identity));
    assert.equal(article.querySelector('h2 a').textContent,row.name);
    for(const selected of row.variants){
     sample.innerHTML=renderToStaticMarkup(React.createElement(FormatPhoto,{name:row.name,group,selected}));
