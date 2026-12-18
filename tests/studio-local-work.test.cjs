@@ -35,6 +35,11 @@ test('paired Chrome normalizes cloud-browser start aliases before enum validatio
     const normalized=validateStep({...base,tool:'browser_action',args:{operation,args:{url:'https://example.org/'}}});
     assert.equal(normalized.args.operation,'browser_open',operation);
   }
+  for (const operation of ['open a tab','open chrome tab','open a new chrome tab','start browser tab']) {
+    const normalized=validateStep({...base,tool:'computer_action',args:{device_id:plugin,operation,args:{}}});
+    assert.equal(normalized.args.operation,'browser_open',operation);
+    assert.equal(normalized.args.args.url,'https://example.org/');
+  }
 });
 function fixture(steps = []) {
   const window = {};
