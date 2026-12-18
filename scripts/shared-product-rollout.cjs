@@ -78,7 +78,62 @@ function attachOfferNavigation(doc, route, viewer) {
   stylesheet.rel='stylesheet';stylesheet.href='/assets/shared-product.css';doc.head.append(stylesheet);
 }
 
-function publish(out, config, plan) {
+// Match the region exporter: approved offer order chooses the exact packaged
+// variant. Never fall back to the old merchant PNG/SVG or a different size.
+function verifiedArtwork(product, read) {
+  if(!product?.variants?.length)throw Error('Missing approved offer artwork catalog');
+  const bySize=new Map();
+  for(const [index,offer] of product.variants.entries()) {
+    const asset=product.variants.length>1 ? '/assets/pure-variants/'+product.id+'-'+index+'.webp' : product.image;
+    if(typeof offer.size!=='string'||!offer.size||bySize.has(offer.size)||!/^\/assets\/(?:pure-variants|yeezy-products)\/[a-z0-9-]+\.webp$/.test(asset))
+      throw Error('Invalid approved artwork mapping '+product.id+' '+offer.size);
+    const bytes=read(asset);
+    if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WEBP')
+      throw Error('Artwork is not WebP for '+product.id+' '+offer.size+': '+asset);
+    bySize.set(offer.size,origin+asset);
+  }
+  return bySize;
+}
+
+function publishArtwork(doc, route, artwork) {
+  const selected=doc.querySelector('#detail-size option[selected]')?.value;
+  const selectedImage=artwork.get(selected);
+  if(!selectedImage)throw Error('Unmapped selected size on '+route+': '+selected);
+  const emitted=new Set();
+  let groups=0;
+  for(const script of doc.head.querySelectorAll('script[type="application/ld+json"]')) {
+    const record=JSON.parse(script.textContent);
+    for(const item of record['@graph']||[record]) {
+      if(!['Product','ProductGroup'].includes(item['@type']))continue;
+      groups++;
+      for(const variant of item.hasVariant||[item]) {
+        const size=variant.size || (variant.url && new URL(variant.url,origin).searchParams.get('size'));
+        const image=artwork.get(size);
+        if(!image || emitted.has(size))throw Error('Unmapped or duplicate structured offer on '+route+': '+size);
+        variant.image=image;
+        emitted.add(size);
+      }
+      item.image=selectedImage;
+    }
+    script.textContent=JSON.stringify(record).replace(/</g,'\\u003c');
+  }
+  if(groups!==1||emitted.size!==artwork.size)throw Error('Incomplete structured offers on '+route);
+  const image=doc.createElement('img');
+  image.src=new URL(selectedImage).pathname;
+  image.alt=doc.querySelector('[data-detail-product] h1').textContent.trim();
+  image.decoding='async';
+  image.className='shared-product-image';
+  doc.querySelector('[data-detail-product] h1').before(image);
+  for(const selector of ['meta[property="og:image"]','meta[name="twitter:image"]']) {
+    const tag=doc.querySelector(selector);
+    if(!tag)throw Error('Missing share image on '+route);
+    tag.content=selectedImage;
+  }
+  doc.querySelector('meta[property="og:image:type"]')?.setAttribute('content','image/webp');
+  for(const name of ['og:image:width','og:image:height'])doc.querySelector('meta[property="'+name+'"]')?.remove();
+}
+
+function publish(out, config, plan, products) {
   if (!plan.size) return;
   const {JSDOM} = require('jsdom');
   const write = (relative,html) => {
@@ -86,19 +141,15 @@ function publish(out, config, plan) {
     fs.mkdirSync(path.dirname(name),{recursive:true});
     fs.writeFileSync(name,html);
   };
+  const catalog=new Map(products.map(product=>[product.id,product]));
   for (const [id, {route,primary,variants,viewer}] of plan) {
+    const artwork=verifiedArtwork(catalog.get(id),asset=>fs.readFileSync(path.join(out,asset)));
     const legacy=fs.readFileSync(path.join(out,'product',id+'.html'),'utf8');
     const legacyDOM=new JSDOM(legacy);
-    let artwork;
     try {
       const doc=legacyDOM.window.document;
       if(!doc.querySelector('.pure-viewer') || doc.querySelector('link[rel="canonical"]')?.href!==origin+route)
         throw Error('Invalid legacy viewer '+route);
-      const metadata = [...doc.querySelectorAll('script[type="application/ld+json"]')].flatMap(script=>{
-        const record=JSON.parse(script.textContent);
-        return record['@graph']||[record];
-      });
-      artwork = new Map(metadata.find(record=>record['@type']==='ProductGroup')?.hasVariant?.map(v=>[v.sku,v.image])||[]);
       for (const node of doc.querySelectorAll('meta[name="robots"],meta[name="googlebot"],link[rel="alternate"][hreflang]')) node.remove();
       const robots=doc.createElement('meta');robots.name='robots';robots.content='noindex,follow';doc.head.append(robots);
       write(viewer.destination,legacyDOM.serialize());
@@ -111,35 +162,7 @@ function publish(out, config, plan) {
           throw Error('Incorrect market or canonical on '+rule.destination);
         attachOfferNavigation(doc,route,viewer);
         attachLotLookup(doc,route);
-        const selected=doc.querySelector('#detail-size option[selected]')?.value;
-        let selectedImage;
-        for(const script of doc.head.querySelectorAll('script[type="application/ld+json"]')) {
-          const record=JSON.parse(script.textContent);
-          for(const item of record['@graph']||[record]) {
-            if(item['@type']!=='ProductGroup')continue;
-            for(const variant of item.hasVariant||[]) {
-              const candidate=artwork.get(variant.sku);
-              const asset=candidate ? new URL(candidate,origin) : null;
-              if(asset?.origin===origin && asset.pathname.endsWith('.webp') && fs.existsSync(path.join(out,asset.pathname))) variant.image=asset.href;
-            }
-            const active=item.hasVariant?.find(variant=>selected && variant.url && new URL(variant.url,origin).searchParams.get('size')===selected) || item.hasVariant?.[0];
-            selectedImage=active?.image;
-            if(selectedImage)item.image=selectedImage;
-          }
-          script.textContent=JSON.stringify(record).replace(/</g,'\\u003c');
-        }
-        if(selectedImage) {
-          const image=doc.createElement('img');
-          image.src=new URL(selectedImage).pathname;
-          image.alt=doc.querySelector('[data-detail-product] h1').textContent.trim();
-          image.decoding='async';
-          image.className='shared-product-image';
-          doc.querySelector('[data-detail-product] h1').before(image);
-          doc.querySelector('meta[property="og:image"]')?.setAttribute('content',selectedImage);
-          doc.querySelector('meta[name="twitter:image"]')?.setAttribute('content',selectedImage);
-          doc.querySelector('meta[property="og:image:type"]')?.setAttribute('content','image/webp');
-          for (const name of ['og:image:width','og:image:height']) doc.querySelector('meta[property="'+name+'"]')?.remove();
-        }
+        publishArtwork(doc,route,artwork);
         write(rule.destination,dom.serialize());
       } finally { dom.window.close(); }
     }
@@ -154,4 +177,4 @@ function publish(out, config, plan) {
   for (const asset of ['us-product-entry.js','shared-product.css'])
     fs.copyFileSync(path.join(__dirname,asset),path.join(out,'assets',asset));
 }
-module.exports={cohort,routesFor,publish,attachOfferNavigation,attachLotLookup};
+module.exports={cohort,routesFor,publish,attachOfferNavigation,attachLotLookup,verifiedArtwork,publishArtwork};

@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {cohort,routesFor,attachOfferNavigation,attachLotLookup}=require('../scripts/shared-product-rollout.cjs');
+const {cohort,routesFor,attachOfferNavigation,attachLotLookup,verifiedArtwork,publishArtwork}=require('../scripts/shared-product-rollout.cjs');
 const ids=['bpc-157',...Array.from({length:19},(_,i)=>'item-'+i)];
 test('stable nested pilots, default includes BPC and zero rolls back',()=>{
  const first=cohort(ids), half=cohort(ids,50), all=cohort(ids,100);
@@ -38,4 +38,30 @@ test('document shell uses native size radios and explicit viewer, rejects a bloc
   doc.querySelector('main').insertAdjacentHTML('beforeend','<section aria-modal="true"></section>');
   assert.throws(()=>attachOfferNavigation(doc,'/product/bpc-157',{source:'/product/bpc-157/view'}),/Invalid document/);
  }finally{window.close();}
+});
+
+test('single and multiple approved offers use exact WebP artwork, never merchant image fallbacks',()=>{
+ const webp=Buffer.from('RIFF1234WEBP');
+ const singles={id:'pt-141',image:'/assets/yeezy-products/pt-141.webp',variants:[{size:'10mg'}]};
+ assert.equal(verifiedArtwork(singles,()=>webp).get('10mg'),'https://getpurelabs.com/assets/yeezy-products/pt-141.webp');
+ assert.throws(()=>verifiedArtwork(singles,()=>Buffer.from('RIFF1234PNG!')),/Artwork is not WebP/);
+ const multiple={id:'bpc-157',variants:[{size:'5mg'},{size:'10mg'}]};
+ const expected=verifiedArtwork(multiple,()=>webp);
+ assert.equal(expected.get('10mg'),'https://getpurelabs.com/assets/pure-variants/bpc-157-1.webp');
+ const {JSDOM}=require('jsdom');
+ for(const [product,map,wanted] of [
+  [{ '@type':'Product',size:'10mg',image:'/merchant.png' },verifiedArtwork(singles,()=>webp),'10mg'],
+  [{ '@type':'ProductGroup',hasVariant:[{size:'5mg',image:'/old.svg'},{size:'10mg',image:'/merchant.png'}] },expected,'10mg']
+ ]){
+  const {window}=new JSDOM('<meta property="og:image"><meta name="twitter:image"><script type="application/ld+json">'+JSON.stringify(product)+'</script><main data-detail-product><h1>Product</h1><select id="detail-size"><option selected>'+wanted+'</option></select></main>');
+  try{
+   const doc=window.document;
+   publishArtwork(doc,'/product/example',map);
+   const result=JSON.parse(doc.querySelector('script').textContent);
+   assert.equal(result.image,map.get(wanted));
+   assert.equal(doc.querySelector('meta[property="og:image"]').content,map.get(wanted));
+   for(const row of result.hasVariant||[result])assert.equal(row.image,map.get(row.size));
+   assert.throws(()=>publishArtwork(doc,'/product/example',new Map([...map,['invalid-size','x']])),/Incomplete structured offers/);
+  }finally{window.close();}
+ }
 });

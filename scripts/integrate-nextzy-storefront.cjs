@@ -176,7 +176,7 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>require('./publish-home.cjs').publish(destination))
  .then(()=>{
-   sharedProducts.publish(destination,config,rollout);
+   sharedProducts.publish(destination,config,rollout,products);
    if(rollout.size)fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
  })
  .then(()=>catalogUrl.publish(destination,config))
