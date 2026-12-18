@@ -1353,3 +1353,21 @@ body.st-body #st-composer:has(.st-model-button) {grid-template-columns:36px minm
 .st-input-request label{display:flex;align-items:center;gap:8px;min-height:30px;}
 .st-input-request .st-dialog-actions{display:flex;justify-content:flex-end;gap:8px;}
 .st-input-request .st-notice:empty{display:none}
+
+/* Settings: one compact list, with the less-used controls behind Advanced. */
+.st-settings-compact .st-settings-list { display:grid; gap:0; min-width:0; }
+.st-settings-compact :is(.st-settings-row,.st-settings-link,.st-settings-advanced>summary) { min-height:44px; }
+.st-settings-compact :is(.st-settings-row,.st-settings-link) { display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid var(--st-line); }
+.st-settings-compact :is(.st-settings-row,.st-settings-link,.st-settings-advanced>summary) { padding:4px 2px; line-height:1.3; font-size:14px; }
+.st-settings-compact .st-settings-link { text-align:left; width:100%; border-inline:0; border-top:0; border-radius:0; font:inherit; color:var(--st-text); background:none; cursor:pointer; }
+.st-settings-compact .st-settings-link:hover:not(:disabled) { background:var(--st-soft); }
+.st-settings-compact .st-settings-link:disabled { color:var(--st-muted); cursor:default; }
+.st-settings-compact .st-settings-link>span:last-child { color:var(--st-muted); font-size:19px; }
+.st-settings-compact .st-theme-choices .st-button,.st-settings-compact .st-settings-switch { min-height:34px; padding:4px 10px; }
+.st-settings-compact .st-settings-switch { min-width:54px; }
+.st-settings-compact .st-settings-switch[aria-checked="true"] { background:var(--st-text); color:var(--st-surface); }
+.st-settings-compact .st-settings-gpu { border-bottom:1px solid var(--st-line); }
+.st-settings-compact .st-settings-gpu .st-settings-row { border-bottom:0; }
+.st-settings-compact .st-settings-hint { margin:0 0 8px; font-size:12px; line-height:1.4; color:var(--st-muted); }
+.st-settings-compact .st-settings-gpu-review:not(:empty) { margin-bottom:10px; }
+.st-settings-compact .st-settings-advanced>summary { cursor:pointer; align-content:center; font-weight:600; }
