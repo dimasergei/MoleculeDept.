@@ -535,7 +535,17 @@ async function tick() {
     let journal = await read("journal");
     if (!journal) {
       if (!(await read("enabled"))) return;
-      const { job } = await api("poll", {});
+      let response;
+      try {
+        response = await api("poll", {});
+      } catch (err) {
+        await db.set({bridgePollError:true});
+        throw err;
+      }
+      const now=Date.now();
+      if(await read('bridgePollError') || now-Number(await read('bridgePollAt')||0)>=30000)
+        await db.set({bridgePollAt:now,bridgePollError:false});
+      const { job } = response;
       if (!job) return;
       journal = {
         job_id: job.id,
@@ -582,7 +592,7 @@ async function tick() {
           : journal.result.error,
     });
   } catch (err) {
-    await db.set({ last: err.message });
+    if (await read("token")) await db.set({ last: err.message });
   } finally {
     busy = false;
     await badge();
@@ -602,7 +612,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
         capabilities: ["browser", "files"],
         platform: "Chrome MV3",
       });
-      await db.set({ token:r.device_token, stopped:false, enabled:false, last:"Paired" });await reconnect();
+      await db.set({ token:r.device_token, stopped:false, enabled:false, last:"Paired",bridgePollAt:0,bridgePollError:false });await reconnect();
     } else if (m.op === "stop") {
       epoch++;
       await db.set({ enabled:false,stopped:true,last:"Stopped locally" });
