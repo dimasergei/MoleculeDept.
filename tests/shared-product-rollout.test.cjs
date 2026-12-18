@@ -33,6 +33,7 @@ test('document shell uses native size radios and explicit viewer, rejects a bloc
   assert(doc.querySelector('[data-product-template="shared-us"] h1'));
   assert.equal(doc.querySelector('a.plain-viewer-link').getAttribute('href'),'/product/bpc-157/view');
   assert.equal(doc.querySelector('noscript a[aria-current="page"]').getAttribute('href'),'/product/bpc-157?size=5mg');
+  assert.match(doc.querySelector('noscript').outerHTML,/<a href="\/product\/bpc-157\?size=5mg" aria-current="page">/);
   assert.equal(doc.querySelectorAll('fieldset input').length,2);
   doc.querySelector('main').insertAdjacentHTML('beforeend','<section aria-modal="true"></section>');
   assert.throws(()=>attachOfferNavigation(doc,'/product/bpc-157',{source:'/product/bpc-157/view'}),/Invalid document/);

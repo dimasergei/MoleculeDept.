@@ -60,7 +60,7 @@ function attachOfferNavigation(doc, route, viewer) {
     staticNav.append(link, doc.createTextNode(' '));
   }
   const noscript=doc.createElement('noscript');
-  noscript.innerHTML=staticNav.outerHTML;
+  noscript.append(staticNav);
   fieldset.after(noscript);
   if (doc.getElementById('reviews')) {
     for (const rating of detail.querySelectorAll('[data-product-rating]')) rating.setAttribute('href','#reviews');
