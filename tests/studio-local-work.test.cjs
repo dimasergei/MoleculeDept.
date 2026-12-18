@@ -267,3 +267,55 @@ test('action numbering survives the activity window and former server ceiling',a
   assert.deepEqual(f.bodies.map(b=>b.step),Array.from({length:1025},(_,i)=>i+1));
   assert.equal(f.final.length,1);
 });
+const fake = 'Opened 14 Chrome tabs and published 145 links. The task is still running.';
+for (const [label, steps] of [
+  ['no tools', []],
+  ['discovery', [action('list_computers')]],
+  ['math', [action('calculate', {operation:'product', values:[15,2]})]],
+  ['business', [action('business_overview')]],
+  ['duplicate', [action('list_computers'), action('list_computers')]]
+]) {
+  test('no invented execution after ' + label, async () => {
+    const f = fixture();
+    const service = {async chat(_, req) {
+      if (req.format) return steps.shift() || action('finish');
+      return fake;
+    }};
+    const result = await f.run('Open a visible tab in paired Chrome and inspect https://getpurelabs.com/research-tools. Report completed actions.', {service});
+    assert.ok(!f.calls.some(x => ['browser_action','computer_action'].includes(x)));
+    assert.ok(!JSON.stringify(result).includes(fake), 'unverified model claim reached the response');
+  });
+}
+test('a calculator cannot verify a browser objective', () => {
+  const b = require('../lib/studio-objectives');
+  const board = b.extract('Verify the paired Chrome tab.\nCheck the page title.\nCheck the current browser URL.');
+  const receipt = 'tool:1:1';
+  board.receipts[receipt] = {tool:'calculate',step_id:'fixture',summary:'30'};
+  b.update(board,{id:1,state:'verified',receipt,note:'Browser checked.'});
+  assert.ok(!['verified','completed'].includes(board.items[0].state));
+});
+
+test('visible paired Chrome opens one exact URL and verifies one same-site click without model claims',async()=>{
+  const url='https://getpurelabs.com/research-tools', href=url+'/molar-concentration';
+  const prompt='Open a visible tab in my paired Chrome at '+url+'. Read the heading, then click the same-site link to the molar concentration calculator. I authorize that one navigation click. Report the final URL and visible heading. Do not submit any forms, change data, or create a background job.';
+  for(const fault of ['','offline','wrongTask','otherDestination','denied','missingReceipt','stale']) {
+    const f=fixture(), calls=[];
+    const answer=await f.run(prompt,{api:async (_,body)=>{
+      calls.push(body);
+      if(body.tool==='list_computers') return {content:[{id:plugin,state:fault==='offline'?'offline':'online',platform:'Chrome MV3',transport:'chrome_extension',allowed_operations:['browser_open','browser_click']}]};
+      assert.equal(body.tool,'computer_action');
+      const click=body.args.operation==='browser_click';
+      if(click) {assert.equal(body.linkOnly,true);assert.equal(body.args.args.selector,'a1');}
+      else {assert.equal(body.visible,true);assert.equal(body.args.args.url,url);}
+      return {receipt:fault==='missingReceipt'?null:{task_id:fault==='wrongTask'?plugin:task,thread_id:thread,step:body.step,tool:body.tool,device_id:plugin,
+        operation:body.args.operation,completed_at:new Date(fault==='stale'?0:Date.now()).toISOString()},
+        content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:!click,clicked:click,
+          url:click?(fault==='otherDestination'?url:href):url,heading:click?'Molar concentration':'Research tools',
+          elements:[{ref:'a1',label:'µg/mL or ng/mL to µM Calculator',href:fault==='denied'?'https://elsewhere.org/':href}]}};
+    }});
+    assert.equal(f.final.length,0);
+    assert.equal(answer.includes('Clicked link'),!fault);
+    assert.equal(calls.length,fault==='offline'?1:!fault||fault==='otherDestination'?3:2);
+    if(!fault){assert.ok(answer.includes(href));assert.match(answer,/Research tools/);}
+  }
+});

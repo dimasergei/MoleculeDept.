@@ -1842,3 +1842,39 @@ test('Work saves distinct public discovery approvals and a reproducible offline 
   assert(calls.every(step=>step.status==='completed'&&Number(step.actual_usd)===0));
   publicSafe(agent.sanitizedEvents((await store.events(run.id)).events));
 });
+
+test('hosted browser attempts never stream, save or replay invented device success', async () => {
+  const fake = 'Opened 14 Chrome tabs and published 145 links. The task is still running.';
+  generation = async () => stream({content:fake, calls: posts.length === 1 ? [callTool()] : []});
+  const {run} = await start({p_text:'Open a visible tab in paired Chrome and inspect https://getpurelabs.com/research-tools.'});
+  const result = await slice(run);
+  const saved = await store.get(run.id), events = (await store.events(run.id)).events;
+  assert.equal(result.run.status,'completed');
+  assert.match(result.messages.at(-1).content,/No browser action was verified/);
+  assert.ok(!JSON.stringify([saved.messages,events,result]).includes(fake));
+  assert.ok(!events.some(e=>['text_delta','assistant_commentary'].includes(e.type)));
+  assert.equal(toolCalls.length,1);
+});
+
+test('only scoped device receipts can verify a visible Chrome objective', () => {
+  const b = require('../lib/studio-objectives');
+  const url = 'https://getpurelabs.com/research-tools';
+  const run = {text:'Open a visible tab in paired Chrome at '+url, created_at:new Date().toISOString()};
+  const board = b.extract('Verify the visible Chrome tab.\nCheck the page title.\nCheck the current browser URL.');
+  const step = {id:randomUUID(),idempotency_key:randomUUID()}, device_id=randomUUID();
+  const args = {device_id,operation:'browser_open',args:{url}};
+  const receipt = {device_id,job_id:device_id+':'+createHash('sha256').update(step.idempotency_key).digest('hex'),completed_at:run.created_at};
+  const content = {url,opened:true,active:true,focused:true,visible:true,verified:true,index:0,transport:'chrome_extension',extension_version:'0.3.6',title:'Research tools'};
+  const verify = () => b.update(board,{id:1,state:'verified',receipt:'tool:1:1',note:'Browser checked.'});
+  board.scope='current';
+  board.receipts['tool:1:1']={scope:'current',tool:'calculate',step_id:'fixture',summary:'30'};
+  assert.ok(verify().error);
+  for (const extra of [{scope:'other'},{result:{receipt,content:{...content,focused:false}}},
+    {result:{receipt,content:{...content,snapshot_error:'failure'}}},{result:{receipt:{...receipt,job_id:'stale'},content}},
+    {result:{receipt,content:{...content,url:'https://different.test/'}}}]) {
+    board.receipts['tool:1:1']=b.proof({scope:'current',run,step,tool:'computer_action',args,app:'chrome',result:{receipt,content},...extra});
+    assert.ok(verify().error);
+  }
+  board.receipts['tool:1:1']=b.proof({scope:'current',run,step,tool:'computer_action',args,app:'chrome',result:{receipt,content}});
+  assert.equal(verify().state,'verified');
+});

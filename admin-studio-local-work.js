@@ -75,6 +75,33 @@
   };
   // Quoted examples, tool data and earlier messages cannot grant an operation.
   const instructionOnly = text => text.replace(/```[\s\S]*?```|`[^`]*`|"[^"]*"|“[^”]*”|^>.*$/gm, ' ');
+  // Protect action and status requests even when a small planner just emits finish.
+  function actionRequest(text) {
+    const s = instructionOnly(text).trim();
+    if (/^(?:please )?(?:draft|compose|explain|rewrite|translate|how (?:do|can|would) I|write a draft)\b/i.test(s) &&
+        !/\b(?:then|also|and) (?:post|publish|send|open|submit)\b/i.test(s)) return false;
+    return /\b(?:open|navigate|visit|click|browse|paired chrome|new tab|browser|send|submit|publish|post|upload|schedule|deploy|run command|start|cancel|delete|launch|keep (?:going|running)|still running|background|task status|what(?:'s| is) the status|backlinks?)\b/i.test(s);
+  }
+  function visibleRequest(text) {
+    return /\bchrome\b/i.test(text) && /\b(?:visible|foreground|watch|show me)\b/i.test(text) &&
+      /^(?:please\s+|can you\s+|could you\s+)?(?:open|navigate|visit|show|use|go to)\b/i.test(text.trim()) &&
+      !/\b(?:without|never|do not|don't|avoid|no)\b[^.]{0,45}\b(?:visible|open|focus|navigate|activate)\b/i.test(text);
+  }
+  function matchingLink(page, text) {
+    const match = text.match(/\bclick (?:on )?(?:the )?(?:same[- ](?:site|origin) )?(?:link (?:to|for) )?(?:the )?([^.!?\n]+)/i);
+    if (!match || /\b(?:never|do not|don't|avoid|no|without)\b[^.]{0,40}\bclick\b/i.test(text)) return;
+    const normalize = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+    const wanted = normalize(match[1].replace(/\s+(?:link|and then .*)$/i,''));
+    if (wanted.length < 3 || !Array.isArray(page.elements)) return;
+    const links = page.elements.filter(el => {
+      try {
+        const url = new URL(el.href);
+        return el.ref && url.origin === new URL(page.url).origin && el.href === url.origin+url.pathname &&
+          (normalize(el.label) === wanted || normalize(url.pathname.split('/').pop()) === wanted.replace(/ (?:calculator|tool|page)$/, ''));
+      } catch { return false; }
+    });
+    if (links.length === 1) return links[0];
+  }
   const observations = new Set(['browser_snapshot','browser_accessibility','browser_screenshot','browser_tabs','browser_downloads','list_files','read_file']);
   const navigation = new Set(['browser_start','browser_open','browser_select','browser_scroll','browser_back','browser_close']);
   const uploadRequested = text => /\b(?:upload|attach|share (?:this|the|my) (?:file|image|document))\b/i.test(text) &&
@@ -226,13 +253,14 @@
     const {text,signal,onStatus = () => {},onSources} = request, ollama = window.PureStudioOllama;
     check(signal);
     if (service?.supportsWork === false) throw Error('Refresh Studio on both devices and pair again to use local Work.');
-    if (!files.length && ollama?.clockRequest?.(text)) {
+    const guarded = actionRequest(text);
+    if (!guarded && !files.length && ollama?.clockRequest?.(text)) {
       const answer = await ollama.answer(model, {...request, clock});
       check(signal); onTools?.(['current_time']); return answer;
     }
     if (!service?.chat) throw Error('Reconnect Ollama to run Work on your Mac.');
     const recall = ollama?.dialogueRecall?.(text);
-    if (!files.length && recall) {
+    if (!guarded && !files.length && recall) {
       return service.chat(model, {...request, system:'Answer from the conversation and saved context. No online search was performed.'});
     }
     const online = !ollama?.offlineRequest?.(text) && !recall;
@@ -251,7 +279,9 @@
     let sessionStarted = false, revision = 0, selectedModel=model, candidateIndex=0;
     const candidates=[model,...fallbackModels.filter(row=>row.id!==model.id)];
     onModelSelected?.(selectedModel);
-    let completedActions = 0;
+    let completedActions = 0, lastResult;
+    const activity = [];
+    const visible = visibleRequest(instruction);
     const announce = () => { onSources?.(sources); onTools?.([...tools]); };
     let windowSize = request.contextLength === 'maximum' ? 8192 : request.contextLength || 4096;
     const context = detail => {
@@ -260,7 +290,7 @@
     };
     async function ask(planning) {
       // History and saved memory are for final synthesis only.
-      const options = planning ? {text,signal,contextLength:request.contextLength,format} : request;
+      const options = planning ? {text,signal,contextLength:request.contextLength,format} : {...request, onText:undefined};
       for (;;) {
         check(signal);
         const available = Math.min(16200, windowSize - Math.min(2048, windowSize / 4) - size(text) - 600);
@@ -283,7 +313,7 @@
         }
       }
     }
-    async function execute(tool, args) {
+    async function execute(tool, args, flags = {}) {
       check(signal);
       const isSession = tool === 'browser_action' || tool === 'computer_action';
       const observation = isSession && observations.has(args.operation);
@@ -333,7 +363,7 @@
         }
         if (!uuid.test(taskId) || (threadId && !saved)) throw Error('Restart local Work to refresh the task ID.');
         if (isSession && !saved) throw Error('Use a saved conversation for a browser or computer session.');
-        const body = {tool, args, task_id:taskId, step:completedActions + 1,
+        const body = {...flags, tool, args, task_id:taskId, step:completedActions + 1,
           ...(saved ? {thread_id:threadId} : {}), ...(hosted ? {external:true} : {})};
         if (tool === 'browser_action' && !readOnly && !noSending && browserIntent(instruction,args,files)) body.intent = true;
         if (isSession && !sessionStarted) {
@@ -356,6 +386,17 @@
           throw Error(labels[tool] + ' returned no completed result.');
         }
         content = response.content;
+        lastResult = response;
+        if (isSession && (content.snapshot_error || content.error || ['failed','cancelled'].includes(content.status))) {
+          const reason = typeof content.error === 'string' && /0\.3\.6|upgrade|update the extension/i.test(content.error)
+            ? ' Update the paired Chrome extension to 0.3.6 or later.' : '';
+          throw Error(labels[tool] + ' did not complete the requested action.' + reason);
+        }
+        const pluginWrite = tool === 'call_connection_tool' && !discovered.get(JSON.stringify([args.connection_id,args.tool_name]))?.read_only;
+        if (isSession || pluginWrite || ['schedule_task','cancel_scheduled_task','create_artifact','update_request','inventory_command','remember'].includes(tool)) {
+          activity.push(labels[tool] + (isSession ? ' · ' + String(args.operation).replaceAll('_',' ') : '') +
+            (tool === 'create_artifact' && response.artifact_ids?.some(id=>uuid.test(id)) ? ' · file saved.' : ' · response received. Final effect unverified.'));
+        }
         if (isSession && ['failed','cancelled'].includes(content.status)) throw Error(labels[tool] + ' did not complete the requested action.');
         if (isSession && !observation) revision++;
         if (Array.isArray(response.artifact_ids)) {
@@ -408,6 +449,56 @@
         await execute('inspect_image',{file_id:file.id,question:text});
       } else await execute('read_file',{file_id:file.id});
     }
+    // Navigation with a literal URL has a deterministic route. Never substitute
+    // a hosted browser, a model-selected URL or a different device.
+    if (visible) {
+      if (!saved || !online) return 'Visible Chrome needs a saved conversation and online access. No navigation verified.';
+      const targets = [...urlsIn(instruction)];
+      if (targets.length !== 1 || /[?#]/.test(targets[0])) return 'Provide one public HTTPS address without query parameters. No navigation verified.';
+      await execute('list_computers',{});
+      const devices = Array.isArray(lastResult?.content) ? lastResult.content.filter(d =>
+        d?.transport === 'chrome_extension' && d.platform === 'Chrome MV3' && uuid.test(d.id)) : [];
+      const eligible = devices.filter(d => d.state === 'online' && d.allowed_operations?.includes('browser_open'));
+      if (eligible.length !== 1) return (eligible.length ? 'Multiple online Chrome devices. Select one first.' :
+        !devices.length ? 'No paired Chrome extension found.' : devices.some(d=>d.state==='online') ?
+        'Paired Chrome has no browser permission.' : 'Paired Chrome is offline.') + ' No navigation verified.';
+      const device = eligible[0], log = [];
+      async function navigate(operation, args, target, flag) {
+        lastResult = null;
+        const start = Date.now();
+        await execute('computer_action',{device_id:device.id,operation,args},{[flag]:true});
+        const {content:p,receipt:r} = lastResult || {};
+        const at = Date.parse(r?.completed_at);
+        if (!r || r.task_id !== taskId || r.thread_id !== threadId || r.step !== completedActions ||
+            r.tool !== 'computer_action' || r.device_id !== device.id || r.operation !== operation ||
+            !Number.isFinite(at) || at < start-60000 || at > Date.now()+60000 ||
+            p?.transport !== 'chrome_extension' || p.verified !== true || p.active !== true || p.focused !== true ||
+            p.visible !== true || p.url !== target || (flag === 'visible' ? p.opened !== true : p.clicked !== true)) return;
+        const url = new URL(target);
+        const safe = url.hostname === 'getpurelabs.com' && /^\/research-tools(?:\/[a-z-]+)?$/.test(url.pathname);
+        const heading = safe && typeof p.heading === 'string' && /^[\p{L}\p{N} .,:’'()&+%–/—-]{1,120}$/u.test(p.heading) ? p.heading : '';
+        log.push('Paired Chrome · ' + (flag === 'visible' ? (p.reused ? 'Reused tab' : 'Opened tab') : 'Clicked link') +
+          ' · ' + new Date(at).toISOString() + '\n' + (safe ? target : url.origin + '/…') + (heading ? '\nHeading “' + heading + '”' : ''));
+        return p;
+      }
+      const page = await navigate('browser_open',{url:targets[0]},targets[0],'visible');
+      if (!page) return 'Paired Chrome did not confirm a visible loaded tab. Check the extension and tab before retrying.';
+      if (/\bclick\b/i.test(instruction)) {
+        const link = matchingLink(page,instruction);
+        if (!link || readOnly || !device.allowed_operations.includes('browser_click')) {
+          log.push('No click made. A single matching same-site link and click permission are required.');
+        } else {
+          try {
+            if (!await navigate('browser_click',{selector:link.ref},link.href,'linkOnly'))
+              log.push('Click outcome unverified. Inspect the tab before retrying.');
+          } catch (error) {
+            check(signal);
+            log.push('Click outcome unverified. Inspect the tab before retrying.');
+          }
+        }
+      }
+      return log.join('\n\n') + '\nOnly the listed actions were verified. Local Work has stopped.';
+    }
     let decisions = 0;
     // Keep a long task alive while tools make progress. Duplicate actions,
     // explicit finish, an actual blocker, or cancellation still stop the loop.
@@ -420,7 +511,17 @@
     }
     check(signal);
     onStatus('Writing on your Mac…');
+    // No action or scheduler assertions from a language model are evidence.
+    // Keep normal questions and drafts usable without streaming unverified text.
+    if (guarded || activity.length) {
+      if (!guarded || !/\b(?:open|click|publish|post|submit|keep running|background|paired chrome)\b/i.test(instruction)) {
+        // Retain the model's normal synthesis pass for read and write tools, but never expose its execution claims.
+        try { await ask(false); } catch { check(signal); }
+      }
+      return [...activity, ...(unavailable.size ? ['Unavailable tools · ' + [...unavailable].map(t=>labels[t]).join(', ')] : []),
+        'No further action or background run verified. Local Work has stopped.'].join('\n');
+    }
     return ask(false);
   }
-  window.PureStudioLocalWork = Object.freeze({format, labels, run});
+  window.PureStudioLocalWork = Object.freeze({format, labels, run, actionRequest});
 })();
