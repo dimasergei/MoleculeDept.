@@ -19,9 +19,9 @@
   const isLocalModelId = id => typeof id === 'string' && id.startsWith('local/');
   const autoScope = id => /^free\/auto\/(all|standard|modified)$/.exec(id)?.[1];
   const autoName = scope => scope === 'standard' ? 'Auto · Standard' : scope === 'modified' ? 'Auto · Modified' : 'Auto';
-  const modelCategory = id => isLocalModelId(id) ? 'local' : 'venice';
+  const modelCategory = id => isLocalModelId(id) ? 'local' : isFreeCatalogId(id) ? 'free' : id?.startsWith('openai/') ? 'openai' : 'venice';
   // Free and worker choices belong to the conversation and must never become paid requests.
-  const threadRouting = id => workerId(id) ? workerRouting(id) : isLocalModelId(id) ? { mode: 'fixed_free', model_id: id, allow_paid: false, budget_usd: 0 } : { mode: 'fixed_paid', model_id: id, provider_scope: 'venice', allow_paid: true };
+  const threadRouting = id => workerId(id) ? workerRouting(id) : isLocalModelId(id) ? { mode: 'fixed_free', model_id: id, allow_paid: false, budget_usd: 0 } : { mode: 'fixed_paid', model_id: state.models.some(model => model.id === id && modelCategory(id) === 'venice') ? id : defaultModel.id, provider_scope: 'venice', allow_paid: true };
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const blank = () => ({ id: null, version: null, title: 'New conversation', focus: 'general', model: '', context: '', messages: [], active_request: null });
   const state = { mode: 'work', modeRevision: 0, runRevision: 0, preparing: null, routing: defaultRouting(), projectId: null, epoch: 0, selection: 0, identity: '', thread: blank(), threads: [], models: [], status: null, modelError: '', busy: false, loading: false, streaming: null, search: '', modal: 0, limits: { title: 120, context: 12000, message: 16000, assistant: 64000 } };
