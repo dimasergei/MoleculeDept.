@@ -6,6 +6,15 @@ const {randomUUID}=require('node:crypto');
 const {digest}=require('../lib/studio-crypto');
 const objectives=require('../lib/studio-objectives');
 
+test('opening a Chrome tab is treated as an explicit visible action',()=>{
+  for (const prompt of [
+    'Open a Chrome tab at https://example.org/',
+    'Open a new tab in my paired Chrome browser.',
+    'Open chrome tab'
+  ]) assert.equal(objectives.intent(prompt).visible,true,prompt);
+  assert.equal(objectives.intent('Open a Chrome tab in the background.').visible,false);
+});
+
 test('a visible open remains verified when a legacy Chrome snapshot omits foreground metadata',()=>{
   const device=randomUUID(),step={id:randomUUID(),idempotency_key:'local:legacy:2'};
   const run={created_at:new Date().toISOString(),text:'Open a visible page in my paired Chrome browser.'};
