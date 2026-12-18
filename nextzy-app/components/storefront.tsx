@@ -10,6 +10,7 @@ import {productImage} from "@/lib/product-markup";
 import FormatVariants,{type Format,formatNames,labelFor} from "./format-variants";
 import {getProduct,products} from "@/lib/products";
 import {useLocaleMoney} from "@/lib/use-locale";
+import {productPath,readProductPath,closeViewerPath} from "@/lib/product-location";
 
 type Props={initialProductId?:string|null};
 type Density="six"|"four";
@@ -17,20 +18,14 @@ type Density="six"|"four";
 // Keep the full server-rendered catalog available to links and search engines.
 // Keep price updates local to the cards, without rerendering the whole page.
 const FormatCards=memo(FormatVariants);
-const ProductCards=memo(function ProductCards({item,openProduct}:{
- item:"Products"|"Supplies";openProduct:(id:string)=>void;
-}){
+const ProductCards=memo(function ProductCards({item}:{item:"Products"|"Supplies"}){
  const {currency,convertUsdAmount,ready}=useLocaleMoney();
  const money=useMemo(()=>new Intl.NumberFormat("en-CA",{style:"currency",currency,currencyDisplay:"narrowSymbol"}),[currency]);
  return <>{products.filter(product=>product.group===item&&product.id!=="bac-10").map(product=>{
   const offer=startingOffer(product,currency,convertUsdAmount);
   const solution=product.id==="bac-3";
   const price=ready?money.format(offer.cents/100):"—";
-  const card=<a aria-haspopup="dialog" key={product.id} href={`/product/${product.id}`} onClick={event=>{
-   if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-   event.preventDefault();
-   openProduct(product.id);
-  }} aria-label={ready?`Open ${product.name}, starting at ${price}`:undefined}>
+  const card=<a key={product.id} href={productPath(product.id)} aria-label={ready?`Open ${product.name}, starting at ${price}`:undefined}>
    {offer.scheduled?<FormatPhoto group={product.group} name={product.name} selected={offer.size}/>:
     <span className="pure-catalog-photo"><img src={productImage(product,offer.size)} alt="" loading="lazy" decoding="async"/></span>}
    <strong>{product.name}</strong>
@@ -85,30 +80,21 @@ export default function Storefront({initialProductId=null}:Props){
   setFocusId("");
  },[focusId,group]);
 
- const openProduct=useCallback((id:string,size?:string)=>{
-  const product=getProduct(id);
-  if(product)setGroup(product.group);
-  setFeaturedSize(size);
-  setSelectedId(id);
-  const destination=`/product/${id}`+(size?"?size="+encodeURIComponent(size):"");
-  if(window.location.pathname+window.location.search!==destination){
-   window.history.pushState({pureProductOverlay:true,id},"",destination);
-  }
- },[]);
-
  const closeProduct=useCallback(()=>{
   setCatalogMounted(true);
   setSelectedId(null);
   if(!window.location.pathname.startsWith("/product/"))return;
+  const documentPath=closeViewerPath(window.location.href);
+  if(documentPath){window.location.replace(documentPath);return;}
   if(window.history.state?.pureProductOverlay)window.history.back();
   else window.history.replaceState(null,"","/");
  },[]);
 
  useEffect(()=>{
   const syncFromLocation=()=>{
-   const match=window.location.pathname.match(/^\/product\/([^/]+)\/?$/);
-   if(!match){setCatalogMounted(true);setSelectedId(null);return;}
-   const id=decodeURIComponent(match[1]);
+   const route=readProductPath(window.location.pathname);
+   if(!route){setCatalogMounted(true);setSelectedId(null);return;}
+   const id=route.slug;
    const product=getProduct(id);
    if(!product)setCatalogMounted(true);
    const sizes=new URLSearchParams(window.location.search).getAll("size");
@@ -131,7 +117,7 @@ export default function Storefront({initialProductId=null}:Props){
  return <div className="pure-page">
   <StoreHeader viewerOnly={!catalogMounted}/>
   {catalogMounted&&<main>
-   <StoreHero open={openProduct} productOpen={Boolean(selectedProduct)}/>
+   <StoreHero productOpen={Boolean(selectedProduct)}/>
    <section id="catalog" aria-label={labelFor(group)+" catalog"}>
     <div className="pure-catalog-controls">
      <nav aria-label="Catalog groups">
@@ -142,7 +128,7 @@ export default function Storefront({initialProductId=null}:Props){
      </button>
     </div>
     {formatNames.map(item=><div key={item} className="pure-catalog-grid" hidden={group!==item} data-density={density}>
-     {(item==="Products"||item==="Supplies")&&<ProductCards item={item} openProduct={openProduct}/>}
+     {(item==="Products"||item==="Supplies")&&<ProductCards item={item}/>}
      <FormatCards group={item}/>
     </div>)}
    </section>
@@ -167,12 +153,12 @@ export default function Storefront({initialProductId=null}:Props){
     <details>
      <summary>Which size and pack count am I looking at?</summary>
      <p>Start with the format at the top of the catalog. A name can appear under more than one tab. The same search may bring up a vial, a capsule bottle and a premixed blend. Open the listing to see which unit the price covers.</p>
-     <p>For example, the <a href="/product/format-capsules-bpc-157-capsules">BPC-157 capsule listing</a> gives a count per bottle and a separate number of bottles. Five bottles of one hundred and twenty contain the same number of capsules as ten bottles of sixty. The package sizes differ, which matters if your purchase request specifies a particular bottle size. Check both fields against the request before comparing totals.</p>
+     <p>For example, the <a href="/product/bpc-157-capsules">BPC-157 capsule listing</a> gives a count per bottle and a separate number of bottles. Five bottles of one hundred and twenty contain the same number of capsules as ten bottles of sixty. The package sizes differ, which matters if your purchase request specifies a particular bottle size. Check both fields against the request before comparing totals.</p>
      <p>With equipment, the count can describe capacity. The ten slots in the <a href="/product/vial-organizer">clear organizer</a> describe one case. The vials are sold separately.</p>
     </details>
     <details>
      <summary>How do I tell a blend from a set of separate items?</summary>
-     <p>A plus sign tells you which names appear together. Look at the container description to see how they are packaged. For example, <a href="/product/bpc-tb-500">Wolverine</a> lists two amounts for one premixed vial. The <a href="/product/format-products-bpc-157-tb-500-kpv">BPC-157, TB-500 and KPV stack</a> groups three separate entries under a single price.</p>
+     <p>A plus sign tells you which names appear together. Look at the container description to see how they are packaged. For example, <a href="/product/bpc-tb-500">Wolverine</a> lists two amounts for one premixed vial. The <a href="/product/bpc-157-tb-500-kpv">BPC-157, TB-500 and KPV stack</a> groups three separate entries under a single price.</p>
      <p>For a blend, compare the complete name and each listed component with the sample description. A report for one component cannot establish the composition of the finished blend. For a set, keep each label with its own documentation. A single order confirmation can cover several different lot numbers.</p>
     </details>
     <details>

@@ -479,7 +479,7 @@ async function build() {
     for(const suffix of ['/', '.html'])moved.push({source:source+suffix,destination:hub.route+'#:page',statusCode:301});
   }
   for(const rule of aliasRules)rule.destination=guides.destination(rule.destination);
-  const config={...baseConfig,git:{...baseConfig.git,deploymentEnabled:false},rewrites:[...rewriteRules,...(baseConfig.rewrites||[])],redirects:[...(baseConfig.redirects||[]),...shortRedirects(context.catalog),...moved,...canonicalRedirects,...aliasRules],headers};
+  const config={...baseConfig,git:{...baseConfig.git,deploymentEnabled:false},rewrites:[{source:'/coas',has:[{type:'query',key:'product'},{type:'query',key:'lot'}],destination:'/api/customer-config?catalog_view=coas&view=lot'},...rewriteRules,...(baseConfig.rewrites||[])],redirects:[...(baseConfig.redirects||[]),...shortRedirects(context.catalog),...moved,...canonicalRedirects,...aliasRules],headers};
   write(path.join(root,'vercel.json'),JSON.stringify(config,null,2)+'\n');
   publishHomepage();
   require('./preview-review.cjs')(out);

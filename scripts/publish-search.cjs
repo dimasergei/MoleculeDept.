@@ -54,8 +54,7 @@ function homepageSchema(html, site) {
   return html.slice(0, end) + script + html.slice(end);
 }
 
-// Work from the final product exports. The earlier sitemap predates the
-// storefront and still lists /shop, which serves the canonical homepage.
+// Work from the final product exports and retain the dedicated catalog route.
 function publishCatalog(out, products) {
   const urls = new Set();
   // The old sitemap dates describe the superseded catalog. These exports and
@@ -72,13 +71,6 @@ function publishCatalog(out, products) {
       const root = doc.documentElement;
       for (const loc of Array.from(doc.getElementsByTagName('loc'))) {
         const href = loc.textContent.trim();
-        if (href === origin + '/shop') {
-          const entry = loc.parentNode;
-          const space = entry.previousSibling;
-          if (space?.nodeType === 3 && !space.textContent.trim()) space.remove();
-          entry.remove();
-          continue;
-        }
         if (urls.has(href)) throw Error('Duplicate sitemap URL ' + href);
         if (replaced.has(href)) loc.parentNode.querySelector('lastmod')?.remove();
         const modified = loc.parentNode.querySelector('lastmod');
@@ -87,6 +79,7 @@ function publishCatalog(out, products) {
         urls.add(href);
       }
       if (!urls.has(origin + '/')) throw Error('Canonical homepage missing from sitemap');
+      if (!urls.has(origin + '/shop')) throw Error('Canonical catalog missing from sitemap');
       for (const product of products) {
         const href = origin + '/product/' + product.id;
         if (urls.has(href)) continue;
@@ -109,8 +102,7 @@ function publishCatalog(out, products) {
       return '<?xml version="1.0" encoding="UTF-8"?>\n' + dom.serialize() + '\n';
     } finally { dom.window.close(); }
   });
-  update(path.join(out, 'llms.txt'), body => body.replaceAll('(' + origin + '/shop)', '(' + origin + '/)')
-    .replace(/(\(https:\/\/getpurelabs\.com\/shop\/supplies\): )[^\r\n]*/, '$1' + suppliesDescription));
+  update(path.join(out, 'llms.txt'), body => body.replace(/(\(https:\/\/getpurelabs\.com\/shop\/supplies\): )[^\r\n]*/, '$1' + suppliesDescription));
   return urls;
 }
 

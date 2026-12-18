@@ -106,7 +106,8 @@ function publishDiscovery(out,issues){
    for(const fr of [false,true]){
     const url=(fr?'/fr':'')+href;
     assert(!articles.has(url),'Duplicate Journal page '+url);
-    if(!existing.has(origin+url))entries.push('  <url><loc>'+origin+url+'</loc>'+alternates+'</url>');
+    if(slug==='reading-coa'&&!fr)continue;
+    if(!existing.has(origin+url))entries.push('  <url><loc>'+origin+url+'</loc>'+(slug==='reading-coa'?'':alternates)+'</url>');
     articles.set(url,{url,title:nameOf(issue,fr),description:(fr?french:english)[slug].dek,
      type:'Guide',keywords:'PURE Journal '+(fr?topics[category]:category)+' '+slug.replaceAll('-',' ')});
    }
@@ -114,7 +115,9 @@ function publishDiscovery(out,issues){
  }finally{sitemap.window.close();}
  // Refresh prior Journal alternates on incremental builds without changing
  // regional storefront links or unrelated sitemap entries.
- let nextXml=xml.replace(/<xhtml:link\b[^>]*>/g,tag=>{
+ let nextXml=xml.replace(/<url>\s*<loc>https:\/\/getpurelabs\.com\/guides\/reading-coa<\/loc>(?:(?!<\/url>)[\s\S])*<\/url>\s*/g,'')
+  .replace(/<xhtml:link\b(?=[^>]*\bhref="https:\/\/getpurelabs\.com\/guides\/reading-coa")[^>]*\/>/gi,'')
+  .replace(/<xhtml:link\b[^>]*>/g,tag=>{
   const href=tag.match(/\bhref="([^"]+)"/)?.[1];
   if(!href?.startsWith(origin+'/guides/')||!articles.has(href.slice(origin.length)))return tag;
   return tag.replace('hreflang="en-CA"','hreflang="en"');
@@ -124,7 +127,7 @@ function publishDiscovery(out,issues){
   nextXml=nextXml.replace(/<\/urlset>\s*$/,entries.join('\n')+'\n</urlset>\n');
  }
  if(nextXml!==xml)fs.writeFileSync(mapPath,nextXml);
- const next=rows.filter(row=>!articles.has(row.url)).concat([...articles.values()]);
+ const next=rows.filter(row=>row.url!=='/guides/reading-coa'&&!articles.has(row.url)).concat([...articles.values()]);
  fs.writeFileSync(indexPath,JSON.stringify(next)+'\n');
 }
 function publishIssues(out,issues,mark,style){
@@ -133,6 +136,7 @@ function publishIssues(out,issues,mark,style){
   fs.mkdirSync(dir,{recursive:true});
   issues.forEach(([slug,,,,,href],i)=>{
    assert.equal(href,'/guides/'+slug);
+   if(slug==='reading-coa'&&!fr)return;
    assert.deepEqual(english[slug].sources.map(s=>s.url),french[slug].sources.map(s=>s.url));
    fs.writeFileSync(path.join(dir,slug+'.html'),renderIssue(issues,i,mark,style,fr));
   });

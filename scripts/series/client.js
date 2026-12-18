@@ -463,7 +463,11 @@ langControl.onclick=()=>{
  french=!french;document.documentElement.lang=french?'fr-CA':'en';
  langControl.lang=french?'en':'fr-CA';renderLanguage(root);paintFilm();
  for(const link of $$('#track a[href*="/guides/"],#directory a[href*="/guides/"]')){
+  if(link.hasAttribute('data-coa-english'))continue;
   link.setAttribute('href',link.pathname.replace(/^\/(fr\/)?guides\//,french?'/fr/guides/':'/guides/'));
+ }
+ for(const link of $$('a[data-coa-english][data-coa-french]')){
+  link.setAttribute('href',french?link.dataset.coaFrench:link.dataset.coaEnglish);
  }
  slides.forEach((card,i)=>{
   const action=card.querySelector('.pill'),title=card.querySelector('h2').textContent;
