@@ -50,3 +50,15 @@ test('registers the native delivery route before early graph construction and pr
  const check=late.indexOf("require('./us-delivery-preview.cjs').verifyPublished(destination,config)");
  assert(check>0 && check<late.indexOf("require('./publish-search-index.cjs').publish(destination)"));
 });
+
+test('twelve address references do not claim service, fees, timing or standalone pages',()=>{
+ const html=render();
+ assert.equal((html.match(/id="state-[a-z]{2}"/g)||[]).length,12);
+ assert.match(html,/id="state-ny">New York<\/th><td>NY<\/td>/);
+ assert.match(html,/id="state-tx">Texas<\/th><td>TX<\/td>/);
+ assert.match(html,/not a list of places we guarantee to serve/);
+ assert.match(html,/calculates shipping charges based on the location/);
+ assert.match(html,/The carrier varies by shipment/);
+ assert.match(html,/pe\.usps\.com\/text\/pub28\/28apb\.htm/);
+ assert.doesNotMatch(html,/href="\/delivery\/[a-z]|[0-9]+[–-][0-9]+ business days|duties prepaid|free shipping/i);
+});
