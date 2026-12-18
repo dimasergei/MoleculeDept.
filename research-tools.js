@@ -144,9 +144,11 @@
       } : null;
       let exportUrl;
       const initialMassUnit = field('massUnit')?.value;
+      const molarModes = kind === 'molar-concentration' ? Array.from(form.querySelectorAll('button[data-lab-molar-mode]')) : [];
       function setMolarInput(unit = field('massUnit')?.value) {
         if (kind !== 'molar-concentration') return;
         const known = perMillilitre(unit);
+        for (const mode of molarModes) mode.setAttribute('aria-pressed', String(mode.dataset.labMolarMode === (known ? 'known' : 'mass')));
         const label = field('mass')?.closest('label')?.querySelector('span');
         if (label) label.textContent = known ? 'Mass concentration' : 'Component mass';
         for (const name of ['volume','volumeUnit']) {
@@ -259,6 +261,21 @@
         }
       }
 
+      for (const mode of molarModes) {
+        mode.disabled = false;
+        mode.addEventListener('click', () => {
+          const inputUnit = field('massUnit');
+          const known = mode.dataset.labMolarMode === 'known';
+          if (!inputUnit || known === perMillilitre(inputUnit.value)) return;
+          // Crossing quantity types would reinterpret the old number. Keep
+          // the independent molar mass, but ask for a new mass/concentration.
+          inputUnit.value = known ? 'ug/mL' : 'g';
+          field('mass').value = '';
+          clear();
+          setMolarInput();
+          field('mass').focus();
+        });
+      }
       form.addEventListener('submit', calculate);
       form.addEventListener('input', clear);
       form.addEventListener('change', () => { clear(); conversionUnits(); setDilutionMode(); setMolarInput(); });
