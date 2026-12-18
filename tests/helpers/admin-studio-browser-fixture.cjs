@@ -14,7 +14,7 @@ function browserFixture(api, frames = { challenge: emptyImage, verified: emptyIm
     const run = state.run, item = { run_id: run.id, seq: ++run.last_seq, type, payload: clone(payload) };
     run.events.push(item); run.emit?.(item); return item;
   };
-  const frame = () => ({ session: clone(state.session), image: frames[state.verified ? 'verified' : 'challenge'], url: 'https://supplier.example.test/orders/4821', title: 'Northline · Order #4821', controls: state.verified ? [] : [{ ref: 'field-security-code', role: 'textbox', type: 'password', label: 'Security code', sensitive: true }], snapshot_id: 'fixture-snapshot-' + state.revision });
+  const frame = () => ({ session: clone(state.session), image: frames[state.verified ? 'verified' : 'challenge'], url: state.selected_tab === 1 ? 'https://supplier.example.test/orders/4821/invoice' : 'https://supplier.example.test/orders/4821', title: state.selected_tab === 1 ? 'Northline · Invoice #4821' : 'Northline · Order #4821', controls: state.verified ? [] : [{ ref: 'field-security-code', role: 'textbox', type: 'password', label: 'Security code', sensitive: true }], tabs: [{ index: 0, url: 'https://supplier.example.test/orders/4821', title: 'Northline · Order #4821', active: state.selected_tab !== 1 }, { index: 1, url: 'https://supplier.example.test/orders/4821/invoice', title: 'Northline · Invoice #4821', active: state.selected_tab === 1 }], snapshot_id: 'fixture-snapshot-' + state.revision });
   state.start = run => {
     state.run = run; state.verified = state.typed = false; state.revision++;
     state.session = { id: id(800 + api.runs.length), thread_id: run.thread_id, run_id: run.id, state: 'active', resumable: false, provider: 'Browserbase', created_at: '2026-12-01T00:00:00Z', expires_at: '2099-01-01T00:00:00Z', last_active_at: '2026-12-01T00:00:00Z', url: 'https://supplier.example.test/orders/4821', title: 'Northline · Order #4821', mobile_input: true };
@@ -51,6 +51,7 @@ function browserFixture(api, frames = { challenge: emptyImage, verified: emptyIm
       assert.equal(state.session.state, 'human', 'Watching cannot send browser input.');
       assert.match(body.request_id, /^[a-f0-9-]{36}$/i); assert.ok(!state.inputs.some(value => value.request_id === body.request_id));
       state.inputs.push(clone(body)); state.revision++;
+      if (body.operation === 'tab') { assert.equal(body.args.index, 1); state.selected_tab = 1; }
       if (body.operation === 'type') { assert.equal(body.args.text, '246810'); assert.equal(body.args.ref, 'field-security-code'); state.typed = true; }
       if (body.operation === 'key' && body.args.key === 'Enter' || body.operation === 'click') { assert.ok(state.typed, 'Enter the synthetic security code first.'); state.verified = true; }
       return json(frame());
