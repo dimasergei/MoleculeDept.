@@ -357,9 +357,9 @@ test('fully qualified HTTPS Chrome URLs are parsed once, not duplicated as bare 
   assert.equal(f.final.length,0);
 });
 test('multi-step Chrome prompts work in task-saved sessions before a conversation thread exists',async()=>{
-  const url='https://example.com/';
+  const url='https://getpurelabs.com/research-tools';
   const f=fixture();
-  const answer=await f.run('Use ONLY my paired native Chrome extension through the MacBook.\\n\\n1. Open a new visible Chrome tab at '+url+'.\\n2. Read the page title.',{
+  const answer=await f.run('Use ONLY my paired native Chrome extension through the MacBook.\n\n1. Open a new visible Chrome tab at '+url+'.\n2. Read the page title.',{
     threadId:null,
     api:async(_,body)=>{
       if(body.tool==='list_computers') return {content:[{id:plugin,state:'online',platform:'Chrome MV3',transport:'chrome_extension',allowed_operations:['browser_open']}]};
@@ -367,11 +367,11 @@ test('multi-step Chrome prompts work in task-saved sessions before a conversatio
       assert.equal(body.visible,true);
       assert.equal(body.thread_id,null);
       return {receipt:{task_id:task,thread_id:null,step:body.step,tool:body.tool,device_id:plugin,operation:'browser_open',completed_at:new Date().toISOString()},
-        content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:true,url,heading:'Example Domain',elements:[]}};
+        content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:true,url,heading:'Research tools',elements:[]}};
     }
   });
   assert.match(answer,/Opened tab/);
-  assert.match(answer,/Example Domain/);
+  assert.match(answer,/Research tools/);
 });
 test('visible paired Chrome opens one exact URL and verifies one same-site click without model claims',async()=>{
   const url='https://getpurelabs.com/research-tools', href=url+'/molar-concentration';
@@ -395,5 +395,28 @@ test('visible paired Chrome opens one exact URL and verifies one same-site click
     assert.equal(answer.includes('Clicked link'),!fault);
     assert.equal(calls.length,fault==='offline'?1:!fault||fault==='otherDestination'?3:2);
     if(!fault){assert.ok(answer.includes(href));assert.match(answer,/Research tools/);}
+  }
+});
+
+test('one local task opens verified visible Chrome, then reads a requested plugin without sending browser evidence',async()=>{
+  const url='https://getpurelabs.com/research-tools';
+  const input='Open a visible tab in my paired Chrome at '+url+'. Then use the Notes plugin to find a note.';
+  for (const fault of ['', 'browser', 'write', 'disabled']) {
+    const f=fixture([action('find_connection_tools',{connection_id:plugin,query:'find'}),action('call_connection_tool',{connection_id:plugin,tool_name:fault==='write'?'remove':'find',arguments:{query:'a note'}})]);
+    const calls=[];
+    const answer=await f.run(input,{plugins:fault!=='disabled',api:async(_,body)=>{
+      calls.push(body.tool);
+      if(body.tool==='list_computers')return {content:[{id:plugin,state:'online',platform:'Chrome MV3',transport:'chrome_extension',allowed_operations:['browser_open']}]};
+      if(body.tool==='computer_action')return {receipt:{task_id:task,thread_id:thread,step:body.step,tool:body.tool,device_id:plugin,operation:'browser_open',completed_at:new Date().toISOString()},
+        content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:fault!=='browser',opened:true,url,heading:'Browser data must not reach planner',elements:[]}};
+      if(body.tool==='list_connections')return {content:[{id:plugin,name:'Notes',state:'connected',cost_kind:'free',allow_writes:true}]};
+      if(body.tool==='find_connection_tools')return {content:{connection:{allow_writes:true},tools:[{name:'find',read_only:true},{name:'remove',read_only:false}]}};
+      if(body.tool==='call_connection_tool'){assert.equal(body.args.tool_name,'find');assert.equal(body.step,5);return {content:{text:'verified note'}};}
+      throw Error('Unexpected tool '+body.tool);
+    }});
+    assert.deepEqual(calls,fault==='browser'||fault==='disabled'?['list_computers','computer_action']:fault==='write'?['list_computers','computer_action','list_connections','find_connection_tools']:['list_computers','computer_action','list_connections','find_connection_tools','call_connection_tool']);
+    assert.doesNotMatch(f.plans.join(' '),/Browser data must not reach planner/);
+    if(!fault){assert.match(answer,/Opened tab/);assert.match(answer,/Plugin read completed/);assert.match(answer,/verified note/);}
+    if(fault==='write')assert.match(answer,/No plugin write was made/);
   }
 });

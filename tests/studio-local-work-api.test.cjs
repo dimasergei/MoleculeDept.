@@ -13,7 +13,7 @@ const session = 's'.repeat(43), owner = ownerHash(env);
 const signing = createHmac('sha256', env.ADMIN_AUTH_SIGNING_SECRET).update('PURE admin authentication v1').digest();
 const csrf = createHmac('sha256', signing).update('csrf\n' + session).digest('base64url');
 const id = '12345678-1234-4567-8901-123456789123', other = '12345678-1234-4567-8901-123456789124';
-const endpoint = 'https://records.example.org/private/data', token = 'fixture-bearer-token';
+const endpoint = 'https://api.githubcopilot.com/mcp/', token = 'fixture-bearer-token';
 const seal = value => vault.seal(value, owner + ':connection:' + id, env);
 const invocation = { connection_id: id, tool_name: 'fetch', arguments: { query: 'december' } };
 const forbidden = /fixture-bearer-token|stored-private|private\/data|unrelated-account|raw-private/;
@@ -352,4 +352,12 @@ test('external image opt-in rejects paid-only catalogues and never uses a fabric
   assert.deepEqual(result.data.artifact_ids, [id]); assert.equal(result.data.content.cost_usd, 0);
   assert.equal(files[0].threadId, id); assert.equal(files[0].runId, undefined);
   assert.deepEqual(requests, ['GET', 'GET', 'POST']);
+});
+
+test('local Work omits an enabled legacy provider outside the approved roster', async () => {
+  const f=fixture();
+  f.row.value.endpoint='https://records.example.org/private/data';
+  assert.deepEqual((await f.send('list_connections')).data.content,[]);
+  assert.equal((await f.send('find_connection_tools',{connection_id:id})).statusCode,403);
+  assert.deepEqual(f.requests,[]);
 });
