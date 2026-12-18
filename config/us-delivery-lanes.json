@@ -1,14 +1,50 @@
 [
-  "New York",
-  "Pennsylvania",
-  "Massachusetts",
-  "Illinois",
-  "Ohio",
-  "Georgia",
-  "North Carolina",
-  "Florida",
-  "Texas",
-  "Arizona",
-  "California",
-  "Washington"
+  {
+    "state": "Arizona",
+    "code": "AZ"
+  },
+  {
+    "state": "California",
+    "code": "CA"
+  },
+  {
+    "state": "Florida",
+    "code": "FL"
+  },
+  {
+    "state": "Georgia",
+    "code": "GA"
+  },
+  {
+    "state": "Illinois",
+    "code": "IL"
+  },
+  {
+    "state": "Massachusetts",
+    "code": "MA"
+  },
+  {
+    "state": "New York",
+    "code": "NY"
+  },
+  {
+    "state": "North Carolina",
+    "code": "NC"
+  },
+  {
+    "state": "Ohio",
+    "code": "OH"
+  },
+  {
+    "state": "Pennsylvania",
+    "code": "PA"
+  },
+  {
+    "state": "Texas",
+    "code": "TX"
+  },
+  {
+    "state": "Washington",
+    "code": "WA"
+  }
 ]
