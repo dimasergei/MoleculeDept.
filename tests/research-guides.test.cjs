@@ -32,6 +32,9 @@ test('documentation is readable without JavaScript and connects relevant public 
   buildResearchGuides(out, site);
   assert.equal(fs.readFileSync(path.join(out, 'shop.html'), 'utf8'), unrelated);
   const routes = new Set([...guidePages.map(page => page.route), ...toolPages.map(page => page.route), ...worksheets.flatMap(sheet=>[sheet.html,sheet.csv]), '/research-guides.xml', '/faq', '/contact', '/', '/shop', '/coas', '/local', '/privacy-policy', '/shipping-policy', ...guides.flatMap(guide => (guide.productIds || []).map(id => '/product/' + id))]);
+  const printable = require('../lib/supplier-verification-rubric.cjs').pdf;
+  assert.ok(fs.readFileSync(path.join(out, printable.slice(1))).subarray(0,5).equals(Buffer.from('%PDF-')), 'rubric PDF is present in the generated public output');
+  routes.add(printable);
   const references = new Set(Object.values({...sources,...glossarySources}).map(source => source.url));
   for (const page of documentationPages) {
     const dom = new JSDOM(fs.readFileSync(path.join(out, page.route.slice(1) + '.html'), 'utf8'), {url: site.origin + page.route});
