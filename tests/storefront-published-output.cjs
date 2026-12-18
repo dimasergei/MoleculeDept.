@@ -34,12 +34,25 @@ assert.ok(config.rewrites.some(r=>r.source==='/memberships'));assert.ok(!config.
 assert.equal(config.redirects.find(r=>r.source==='/research-builder')?.destination,'/subscribe-and-save');
 assert.equal(config.redirects.find(r=>r.source==='/research-checkout')?.destination,'/memberships');
 assert.ok(config.rewrites.some(r=>r.source==='/subscribe-and-save'));
-// Retired offers must reach the current catalogue in one permanent hop.
-for (const source of ['/offers','/offers.html','/catalog','/shop']) {
- const rule=config.redirects.find(r=>r.source===source);
- assert.equal(rule?.destination,'/',source+' must resolve to the canonical catalogue');
- assert.ok(rule.permanent===true || rule.statusCode===301,'Permanent redirect required for '+source);
+// The checked-in catalog route selects the separate document generated during
+// postbuild. This early stage verifies the routing contract; the final export
+// verifier checks the actual HTML canonical, metadata and sitemap inclusion.
+assert.deepEqual(config.rewrites.filter(r=>r.source==='/shop'),[
+ {source:'/shop',destination:'/__pure_design/pages/shop/index.html'}
+]);
+assert.ok(!config.redirects.some(r=>r.source==='/shop'),'The canonical catalogue must not redirect');
+for (const source of ['/shop/','/shop.html']) {
+ assert.deepEqual(config.redirects.filter(r=>r.source===source),[{source,destination:'/shop',statusCode:301}]);
  assert.ok(!config.rewrites.some(r=>r.source===source),'Duplicate catalogue rewrite on '+source);
+}
+// Retired offer shortcuts keep their existing permanent homepage redirects.
+for (const source of ['/offers','/offers.html','/catalog']) {
+ const rules=config.redirects.filter(r=>r.source===source);
+ assert.equal(rules.length,1,'Expected one retired offer redirect for '+source);
+ const [rule]=rules;
+ assert.equal(rule.destination,'/',source+' must still resolve to the homepage');
+ assert.ok(rule.permanent===true || rule.statusCode===301,'Permanent redirect required for '+source);
+ assert.ok(!config.rewrites.some(r=>r.source===source),'Duplicate retired offer rewrite on '+source);
 }
 const forbiddenCopy=/\bBOGO\b|buy\s+more.{0,15}get\s+more|shop\s+the\s+(?:BOGO\s+)?sale|Alta Gold|Alta Platinum|PURE GOLD|PURE PLATINUM/i;
 let pages=0;

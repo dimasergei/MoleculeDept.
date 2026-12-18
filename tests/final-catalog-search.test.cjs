@@ -237,6 +237,17 @@ test('an absolute origin with or without its root slash identifies the homepage 
   }
 });
 
+test('final catalog checks the dedicated document and rejects a homepage shadow', t => {
+  const out = temporaryOutput(t);
+  const page = route => '<head><link rel="canonical" href="' + origin + route +
+    '"><meta name="description" content="Catalog"></head>';
+  put(out,'index.html',page('/'));
+  put(out,'__pure_design/pages/shop/index.html',page('/shop'));
+  const urls = new Set([origin + '/', origin + '/shop']);
+  checkSearchOutput(out,urls,[{source:'/shop',destination:'/__pure_design/pages/shop/index.html'}]);
+  assert.throws(() => checkSearchOutput(out,urls,[{source:'/shop',destination:'/index.html'}]), /Wrong canonical on \/shop/);
+});
+
 test('final verification catches an absent description, a duplicate canonical or a missing image file', t => {
   const out = temporaryOutput(t);
   const canonical = '<link rel="canonical" href="' + origin + '/">';
