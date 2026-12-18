@@ -75,7 +75,7 @@ function put(out,name,content) {
 test('final catalog drops only superseded dates and retains regional links on repeat publication', t => {
   const {publishCatalog} = require('../scripts/publish-search.cjs');
   const out = temporaryOutput(t);
-  const paths = ['/','/product/sample','/ca/product/sample','/product/other','/fr/guide-achat-canada',
+  const paths = ['/','/shop','/product/sample','/ca/product/sample','/product/other','/fr/guide-achat-canada',
     '/research-documentation/dispatch-vs-delivery','/research-library/cosmetic-labels'];
   const rows = paths.map(route => '<url><loc>' + origin + route + '</loc><lastmod>2026-12-10</lastmod>' +
     (route === '/product/sample' ? '<xhtml:link rel="alternate" hreflang="en-CA" href="' + origin + '/ca/product/sample"/>' : '') +
@@ -94,7 +94,7 @@ test('final catalog drops only superseded dates and retains regional links on re
   const doc = dom.window.document;
   assert.deepEqual([...doc.querySelectorAll('lastmod')].map(date =>
     [date.parentNode.querySelector('loc').textContent, date.textContent]), [
-    [origin + '/product/other','2026-12-10'],[origin + '/fr/guide-achat-canada','2026-12-10'],
+    [origin + '/shop','2026-12-10'],[origin + '/product/other','2026-12-10'],[origin + '/fr/guide-achat-canada','2026-12-10'],
     [origin + '/research-documentation/dispatch-vs-delivery','2026-12-16'],
     [origin + '/research-library/cosmetic-labels','2026-12-16']
   ]);
@@ -235,6 +235,17 @@ test('an absolute origin with or without its root slash identifies the homepage 
     if (suffix === '' || suffix === '/') check();
     else assert.throws(check,/Wrong canonical/);
   }
+});
+
+test('final catalog checks the dedicated document and rejects a homepage shadow', t => {
+  const out = temporaryOutput(t);
+  const page = route => '<head><link rel="canonical" href="' + origin + route +
+    '"><meta name="description" content="Catalog"></head>';
+  put(out,'index.html',page('/'));
+  put(out,'__pure_design/pages/shop/index.html',page('/shop'));
+  const urls = new Set([origin + '/', origin + '/shop']);
+  checkSearchOutput(out,urls,[{source:'/shop',destination:'/__pure_design/pages/shop/index.html'}]);
+  assert.throws(() => checkSearchOutput(out,urls,[{source:'/shop',destination:'/index.html'}]), /Wrong canonical on \/shop/);
 });
 
 test('final verification catches an absent description, a duplicate canonical or a missing image file', t => {

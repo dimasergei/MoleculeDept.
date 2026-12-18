@@ -44,6 +44,8 @@
     }
   },
   "rewrites": [
+    {"source":"/guides/:issue(recovery-protocol|cellular-longevity|metabolic-architecture|focus-stack|cold-chain|gut-inflammation|micro-dosing|winter-edit)","destination":"/guides/:issue.html"},
+    {"source":"/fr/guides/:issue(recovery-protocol|cellular-longevity|metabolic-architecture|focus-stack|cold-chain|reading-coa|gut-inflammation|micro-dosing|winter-edit)","destination":"/fr/guides/:issue.html"},
     {
       "source": "/studio-oauth-client.json",
       "destination": "/api/customer-config?studio=oauth_client_metadata"
@@ -189,6 +191,13 @@
     "deploymentEnabled": false
   },
   "redirects": [
+    {"source":"/guides/reading-coa","destination":"/research-documentation/reading-a-coa","statusCode":301},
+    {"source":"/guides/reading-coa/","destination":"/research-documentation/reading-a-coa","statusCode":301},
+    {"source":"/guides/reading-coa.html","destination":"/research-documentation/reading-a-coa","statusCode":301},
+    {"source":"/learn/reading-a-coa","destination":"/research-documentation/reading-a-coa","statusCode":301},
+    {"source":"/shop/","destination":"/shop","statusCode":301},
+    {"source":"/shop.html","destination":"/shop","statusCode":301},
+    {"source":"/catalog","destination":"/","statusCode":301},
     {
       "source": "/bulk-orders",
       "destination": "/volume-pricing",
@@ -271,12 +280,12 @@
     },
     {
       "source": "/offers",
-      "destination": "/shop",
+      "destination": "/",
       "permanent": true
     },
     {
       "source": "/offers.html",
-      "destination": "/shop",
+      "destination": "/",
       "permanent": true
     },
     {

@@ -10,6 +10,31 @@ const postcss = require('postcss');
 const {render,gallery} = require('./render.cjs');
 const read = file=>fs.readFileSync(path.join(__dirname,file),'utf8');
 
+const retiredCoa = '/guides/reading-coa';
+const liveCoa = '/research-documentation/reading-a-coa';
+const frenchCoa = '/fr' + retiredCoa;
+function verifyJournalRoutes(out, issues, exists = fs.existsSync, readFile = fs.readFileSync) {
+ const config=JSON.parse(readFile(path.resolve(__dirname,'../../vercel.json'),'utf8'));
+ for(const [slug,,,,,href] of issues){
+  assert.equal(href,'/guides/'+slug);
+  assert(exists(path.join(out,'/fr'+href+'.html')),'Missing French Journal article '+href);
+  if(href!==retiredCoa) {
+   assert(exists(path.join(out,href+'.html')),'Missing Journal article '+href);
+   continue;
+  }
+  for(const source of [retiredCoa,retiredCoa+'/',retiredCoa+'.html']){
+   assert.deepEqual(config.redirects.filter(r=>r.source===source),[
+    {source,destination:liveCoa,statusCode:301}
+   ],'The retired English COA guide must redirect directly to the new guide');
+  }
+  assert(!config.redirects.some(r=>r.source===liveCoa||r.source===frenchCoa),'A live COA guide must not redirect');
+  const target=config.rewrites.find(r=>r.source===liveCoa&&!r.has?.length&&!r.missing?.length);
+  assert.equal(target?.destination,'/__pure_design/pages'+liveCoa+'/index.html','Canonical COA rewrite missing');
+  assert(exists(path.join(out,target.destination)),'Missing canonical COA guide '+liveCoa);
+  assert(!exists(path.join(out,retiredCoa+'.html')),'The retired English COA document must not be published');
+ }
+}
+
 function scopeStyles(css) {
  const root=postcss.parse(css);
  root.walkRules(rule=>{
@@ -66,6 +91,13 @@ function publish(doc,out){
  root.id='series';
  root.innerHTML=read('frame.html');
  render(root);
+ const localizedCoaLinks=[...root.querySelectorAll('#track a[href="'+retiredCoa+'"],#directory a[href="'+retiredCoa+'"]')];
+ assert.equal(localizedCoaLinks.length,2,'Expected the COA poster and directory links');
+ for(const link of localizedCoaLinks){
+  link.href=liveCoa;
+  link.dataset.coaEnglish=liveCoa;
+  link.dataset.coaFrench=frenchCoa;
+ }
  // The public site is served from the generated build directory.
  const covers=path.join(out,'images','carousel');
  fs.mkdirSync(covers,{recursive:true});
@@ -162,10 +194,10 @@ function publish(doc,out){
   assert(line.querySelector('path[d]')&&!line.querySelector('text'),'Labels must ship as complete outlines');
   assert.equal(line.textContent,line.dataset.print);
  }
- for(const [,,,,,href] of gallery)assert(fs.existsSync(path.join(out,href+'.html')),'Missing Journal article '+href);
+ verifyJournalRoutes(out,gallery);
  assert.equal(root.querySelectorAll('.hero .mark,.hero .series,.hero .status').length,0);
  assert.equal(root.querySelectorAll('.hero a,.hero button').length,1);
  assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="#catalog"]').textContent,'Shop gifts');
  console.log('Series 01 storefront, '+catalog.length+' native product links.');
 }
-module.exports={publish};
+module.exports={publish,verifyJournalRoutes};

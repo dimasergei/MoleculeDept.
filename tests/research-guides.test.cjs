@@ -32,6 +32,9 @@ test('documentation is readable without JavaScript and connects relevant public 
   buildResearchGuides(out, site);
   assert.equal(fs.readFileSync(path.join(out, 'shop.html'), 'utf8'), unrelated);
   const routes = new Set([...guidePages.map(page => page.route), ...toolPages.map(page => page.route), ...worksheets.flatMap(sheet=>[sheet.html,sheet.csv]), '/research-guides.xml', '/faq', '/contact', '/', '/shop', '/coas', '/local', '/privacy-policy', '/shipping-policy', ...guides.flatMap(guide => (guide.productIds || []).map(id => '/product/' + id))]);
+  const printable = require('../lib/supplier-verification-rubric.cjs').pdf;
+  assert.ok(fs.readFileSync(path.join(out, printable.slice(1))).subarray(0,5).equals(Buffer.from('%PDF-')), 'rubric PDF is present in the generated public output');
+  routes.add(printable);
   const references = new Set(Object.values({...sources,...glossarySources}).map(source => source.url));
   for (const page of documentationPages) {
     const dom = new JSDOM(fs.readFileSync(path.join(out, page.route.slice(1) + '.html'), 'utf8'), {url: site.origin + page.route});
@@ -122,7 +125,15 @@ test('published metadata, schema and sitemap match the visible neutral documents
     assert.equal(schema.url, canonical);
     assert.equal(schema.dateModified, page.modified);
     assert.ok(doc.querySelector('time[datetime="' + schema.dateModified + '"]'));
-    assert.ok(graph.every(node => ['Article', 'CollectionPage', 'DefinedTermSet', 'BreadcrumbList'].includes(node['@type'])));
+    const types = ['Article', 'CollectionPage', 'DefinedTermSet', 'BreadcrumbList'];
+    if (page.route === '/research-documentation/reading-a-coa') types.push('FAQPage');
+    assert.ok(graph.every(node => types.includes(node['@type'])));
+    if (page.route === '/research-documentation/reading-a-coa') {
+      const faq = graph.find(node => node['@type'] === 'FAQPage');
+      assert.deepEqual(faq.mainEntity.map(item => [item.name,item.acceptedAnswer.text]), [...doc.querySelectorAll('#common-coa-questions ~ details')].slice(0,5).map(el => [el.querySelector('summary').textContent,el.querySelector('p').textContent]));
+      assert.equal(graph.filter(node => node['@type'] === 'FAQPage').length,1);
+      assert.equal(faq.mainEntity.length,5);
+    }
     if (page.published && page.route !== glossary.route) {
       assert.equal(schema.headline, doc.querySelector('h1').textContent);
       assert.equal(schema.datePublished, page.published);
@@ -163,11 +174,15 @@ test('the worked COA example preserves the public report identifiers and sample-
   }
   assert.equal(sourceRecord.inventory_lot_linked, false);
   assert.equal(sourceRecord.report_date, '2026-07-29');
-  assert.equal(guide.modified, '2026-12-10');
+  assert.equal(guide.modified, '2026-12-18');
   assert.ok(example.querySelector('a[href="' + sources.bpcExample.url + '"]'));
   assert.ok(example.querySelector('a[href="' + sources.bpcExampleRecord.url + '"]'));
-  assert.match(example.textContent, /RP-HPLC: 99\.64%, compared with a ≥98\.0% specification/);
-  assert.match(example.textContent, /no measured milligram content, sterility or endotoxin result/);
+  assert.equal(example.querySelectorAll('tr[data-coa-field]').length,9);
+  assert.match(example.textContent, /Purity by RP-HPLC/i);
+  assert.match(example.textContent, /≥98\.0%/);
+  assert.match(example.textContent, /99\.64%.*PASS/);
+  assert.match(example.textContent, /not a separately measured amount/);
+  assert.match(example.textContent, /does not list separate sterility, endotoxin, or measured content results/);
   assert.match(example.textContent, /no documented link to PURE inventory or a fulfilled order/);
   assert.ok(example.querySelector('a[href="/coas"]'));
   assert.ok(example.querySelector('a[href="/product/bpc-157"]'));
