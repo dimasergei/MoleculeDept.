@@ -1,3 +1,5 @@
+import {checkoutFunnelDay} from "./checkout-funnel";
+
 export type CheckoutMethod={
  id:string;
  label:string;
@@ -47,7 +49,8 @@ export async function quoteGuestOrder(payload:GuestCheckoutPayload):Promise<Chec
  }));
 }
 export async function placeGuestOrder(payload:GuestCheckoutPayload,quote:CheckoutQuote):Promise<Record<string,unknown>>{
- const request={...payload,...(quote.fx_quote?{fx_quote:quote.fx_quote}:{}),
+ const funnelDay=checkoutFunnelDay();
+ const request={...payload,...(funnelDay?{funnel_day:funnelDay}:{}),...(quote.fx_quote?{fx_quote:quote.fx_quote}:{}),
   ...(quote.shipping_fx_quote?{shipping_fx_quote:quote.shipping_fx_quote}:{})};
  const placed=await json<Record<string,unknown>>(await fetch("/api/customer-config?checkout=guest&storefront=1",{
   method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},
