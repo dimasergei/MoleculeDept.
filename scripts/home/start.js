@@ -16,7 +16,7 @@ const compact=one('.pure-catalog-controls > button');
 const header=one('.pure-header [aria-label^="Open checkout"]');
 const dock=one('.pure-dock [aria-label="Cart"]');
 const slides=all('.pure-slides button'),scenes=all('.pure-scene');
-const hero=one('.pure-vial-link');
+const hero=one('a.pure-vial-link');
 const status=document.createElement('span');
 status.setAttribute('role','status');
 status.className='sr-only';
@@ -85,18 +85,17 @@ compact.addEventListener('click',()=>{
  try{localStorage.setItem('pure:catalog-density',small?'six':'four');}catch{}
 });
 
-let slide=0;
 slides.forEach((button,index)=>button.addEventListener('click',()=>{
- slide=index;
  one('.pure-hero').dataset.scene=String(index);
  for(const [i,scene] of scenes.entries()){
   scene.dataset.active=String(i===index);
   slides[i].setAttribute('aria-pressed',String(i===index));
   for(const img of scene.querySelectorAll('img'))img.fetchPriority=i===index?'auto':'low';
  }
- const label=scenes[index].dataset.label;
+ const {item,size,label}=scenes[index].dataset;
  one('.pure-hero [aria-live]').textContent=label;
- hero.setAttribute('aria-label','View '+label);
+ hero?.setAttribute('aria-label','View '+label);
+ hero?.setAttribute('href','/product/'+item+'?size='+encodeURIComponent(size));
 }));
 
 // Load the exact saved-cart parser only for returning customers.
@@ -159,26 +158,19 @@ async function openPanel(request){
   panels=await import('./viewer.jsx');
   if(token!==epoch)return;
   status.textContent='';
-  const {id,size,anchor,push}=request;
-  if(anchor){
-   const index=grids.indexOf(anchor.closest('.pure-catalog-grid'));
-   select(index);
-   if(push){
-    const url=new URL(location.href);
-    url.searchParams.delete('size');
-    url.hash=encodeURIComponent(anchor.id);
-    history.pushState({pureFormatOverlay:anchor.id},'',url);
-   }else{
-    anchor.closest('article').scrollIntoView({block:'center'});
-    anchor.focus({preventScroll:true});
-   }
-   panels.showFormat(index,anchor.id);
+  const {anchor,push}=request;
+  const index=grids.indexOf(anchor.closest('.pure-catalog-grid'));
+  select(index);
+  if(push){
+   const url=new URL(location.href);
+   url.searchParams.delete('size');
+   url.hash=encodeURIComponent(anchor.id);
+   history.pushState({pureFormatOverlay:anchor.id},'',url);
   }else{
-   const link=one('#catalog a[href="/product/'+CSS.escape(id)+'"]');
-   if(link)select(grids.indexOf(link.closest('.pure-catalog-grid')));
-   if(push)history.pushState({pureProductOverlay:true,id},'',request.url);
-   panels.showProduct(id,size);
+   anchor.closest('article').scrollIntoView({block:'center'});
+   anchor.focus({preventScroll:true});
   }
+  panels.showFormat(index,anchor.id);
  }catch{
   if(token===epoch)showFailure(request.url);
  }
@@ -189,29 +181,18 @@ function restore(){
  try{id=decodeURIComponent(location.hash.slice(1));}catch{}
  const anchor=id.startsWith('option-format-')&&document.getElementById(id);
  if(anchor&&catalog.contains(anchor))return openPanel({anchor,url:anchor.href});
- const match=location.pathname.match(/^\/product\/([a-z0-9-]+)\/?$/);
- if(match){
-  const sizes=new URLSearchParams(location.search).getAll('size');
-  return openPanel({id:match[1],size:sizes.length===1?sizes[0]:undefined,url:location.href});
- }
  epoch++;status.textContent='';
  panels?.hide();
 }
 window.addEventListener('popstate',restore);
 window.addEventListener('hashchange',restore);
 
-function featured({dataset:{item:id,size}}){
- openPanel({id,size,push:true,url:'/product/'+id+'?size='+encodeURIComponent(size)});
-}
-hero?.addEventListener('click',()=>featured(scenes[slide]));
-for(const card of all('.pure-featured button'))card.addEventListener('click',()=>featured(card));
 catalog.addEventListener('click',event=>{
  if(event.defaultPrevented||event.button!==0||event.altKey||event.metaKey||event.shiftKey||event.ctrlKey)return;
- const link=event.target.closest('a[aria-haspopup="dialog"]');
+ const link=event.target.closest('a[id^="option-format-"][aria-haspopup="dialog"]');
  if(!link)return;
  event.preventDefault();
- if(link.id.startsWith('option-format-'))openPanel({anchor:link,url:link.href,push:true});
- else openPanel({id:link.pathname.slice('/product/'.length),url:link.href,push:true});
+ openPanel({anchor:link,url:link.href,push:true});
 });
 if(location.pathname==='/checkout'||location.pathname==='/cart')openBag();
 else restore();

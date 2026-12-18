@@ -1,6 +1,6 @@
 'use strict';
 // The existing home controller owns country checks, cart state, format links,
-// live prices and product overlays. Only replace the public presentation.
+// live prices and native product links. Only replace the public presentation.
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
