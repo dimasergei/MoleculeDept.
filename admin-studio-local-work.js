@@ -286,7 +286,10 @@
     const reference = online && !files.length && !!ollama?.canSearch?.(referenceText);
     const allowPlugins = plugins && online;
     const external = requestedExternal(text, !online);
-    const saved = !!threadId && uuid.test(threadId);
+    // Work tasks are durably persisted by taskId even before a conversation
+    // thread is finalized. Permit visible Chrome in that persisted task; do
+    // not falsely reject it as an unsaved conversation.
+    const saved = (!!threadId && uuid.test(threadId)) || (!!taskId && uuid.test(taskId));
     const instruction = instructionOnly(text);
     const readOnly = /\b(?:read[ -]only|no (?:writes|changes|edits)|(?:do not|don['’]t|never) (?:modify|change|edit|save|write|make changes))\b/i.test(instruction);
     const noSending = /\b(?:do not|don['’]t|never|without)\b.{0,30}\b(?:send|post|publish|submit|reply|forward)\w*\b/i.test(instruction);
