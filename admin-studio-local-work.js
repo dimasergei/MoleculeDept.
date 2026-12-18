@@ -272,7 +272,11 @@
     if (!guarded && !files.length && recall) {
       return service.chat(model, {...request, system:'Answer from the conversation and saved context. No online search was performed.'});
     }
-    const online = !ollama?.offlineRequest?.(text) && !recall;
+    // A direct visible paired-Chrome request is local device work, not an
+    // online-model request. Do not let the selected model's offline/search
+    // classifier suppress the deterministic native-browser execution path.
+    const directVisibleChrome = visibleRequest(instructionOnly(text));
+    const online = (!ollama?.offlineRequest?.(text) && !recall) || directVisibleChrome;
     const urls = online ? urlsIn(text) : new Set();
     const web = online && !files.length && !!ollama?.canSearch?.(text);
     const referenceText = /\b(?:wikipedia|encyclopedia)\b/i.test(text) ? 'Search for ' + text : text;
