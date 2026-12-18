@@ -12,6 +12,7 @@ import {choicesFor,priceCents,startingOffer,type SizeChoice} from "@/lib/product
 import {addCartLine,addFormatLine,cartCount,readCart} from "@/lib/cart";
 import {products,type Product} from "@/lib/products";
 import {productImage,productMarkup} from "@/lib/product-markup";
+import {productPath,readProductPath,viewerOfferPath} from "@/lib/product-location";
 import {useLocaleMoney} from "@/lib/use-locale";
 import styles from "./product-drawer.module.css";
 
@@ -119,11 +120,14 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
   setError("");
   setSelection({id:choice.id,size:choice.size,pack});
   if(choice.id!==selected.id||choice.size!==selected.size)setHalfTurns(0);
-  if(isSolution&&choice.id!==productId){
-   if(!onProductChange){window.location.replace("/product/"+choice.id);return;}
+  const explicitViewer=viewerOfferPath(window.location.href,choice.id,choice.size);
+  const changedProduct=isSolution&&choice.id!==productId;
+  if(changedProduct||explicitViewer){
+   const href=explicitViewer||productPath(choice.id);
+   if(changedProduct&&!onProductChange){window.location.replace(href);return;}
    const state=window.history.state?.pureProductOverlay?{...window.history.state,id:choice.id}:window.history.state;
-   window.history.replaceState(state,"","/product/"+choice.id);
-   onProductChange(choice.id);
+   window.history.replaceState(state,"",href);
+   if(changedProduct)onProductChange?.(choice.id);
   }
  }
 
@@ -144,6 +148,11 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  }
 
  function openBag(){
+  if(readProductPath(window.location.pathname)?.viewer){
+   // Cart's route mounts the existing signed checkout after navigation.
+   window.location.assign("/cart");
+   return;
+  }
   onOpenChange(false);
   window.setTimeout(()=>window.dispatchEvent(new Event("pure:open-cart")),0);
  }

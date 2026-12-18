@@ -136,9 +136,6 @@ root.addEventListener('click',e=>{
   if(b.hash==='#verify'){e.preventDefault();dialog('VerifyInfo');return}
   if(b.pathname==='/cart'){
    e.preventDefault();window.dispatchEvent(new Event('pure:open-cart'));
-  }else if(b.pathname.startsWith('/product/')&&!b.search){
-   const native=document.querySelector('#catalog a[href="'+CSS.escape(b.pathname)+'"][aria-haspopup="dialog"]');
-   if(native){e.preventDefault();native.click()}
   }
  }
 });

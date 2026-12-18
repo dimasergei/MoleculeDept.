@@ -46,7 +46,7 @@ function checkSearchOutput(out, urls, rewrites) {
     assert.equal(head.querySelector('meta[name="twitter:image"]')?.content, social, route);
     image(social,route);
     // Next emits product markup in the viewer. Other layouts put it in head.
-    const source = route.startsWith('/product/') && !route.startsWith('/product/format-')
+    const source = route.startsWith('/product/') && !route.startsWith('/product/format-') && !name.startsWith('/__pure_design/')
       ? JSDOM.fragment(html.slice(end)) : head;
     const records = [...source.querySelectorAll('script[type="application/ld+json"]')].flatMap(script => {
       const data = JSON.parse(script.textContent);
