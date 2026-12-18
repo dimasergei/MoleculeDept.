@@ -71,7 +71,7 @@ test('site search uses final products, one catalog shortcut and no regional dupl
   assert.equal(requests, 0);
   assert.equal(list.firstElementChild, first);
   assert.ok((await results('vial case')).includes('/product/vial-organizer'));
-  assert.ok((await results('BPC157 capsules')).includes('/product/format-capsules-bpc-157-capsules'));
+  assert.ok((await results('BPC157 capsules')).includes('/product/bpc-157-capsules'));
   await results('');
   assert.equal(list.innerHTML, initial);
   assert.equal(requests, 1);

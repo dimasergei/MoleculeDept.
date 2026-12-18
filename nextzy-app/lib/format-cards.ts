@@ -1,3 +1,4 @@
+import formatPublicSlugs from "../../config/format-public-slugs.json";
 import {formats,formatId,type Row,type Format} from "./format-options";
 import {getProduct} from "./products";
 import {catalogPacks} from "./catalog-packs";
@@ -12,7 +13,8 @@ export function cardsFor(group:Format){
   .map(({name,variants})=>{
    const id=formatId(group,name);
    const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-   const href="/product/format-"+group.toLowerCase().replaceAll(" ","-")+"-"+slug;
+   const identity="format-"+group.toLowerCase().replaceAll(" ","-")+"-"+slug;
+   const href="/product/"+((formatPublicSlugs as Record<string,string>)[identity]??identity);
    return {id,name,group,href,target:"option-"+id,choices:variants.slice().sort(natural.compare)};
   }).sort((a,b)=>natural.compare(a.name,b.name));
 }
