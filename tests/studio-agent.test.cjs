@@ -1576,6 +1576,9 @@ test('cloud browser handoff preserves one started ledger step and resumes its re
   const browser = cloudBrowserFixture();
   generation = async payload => {
     assert.ok(payload.tools.some(row => row.function.name === 'browser_action'));
+    assert.match(payload.messages[0].content, /use browser_action \\(the built-in cloud browser\\) by default/i);
+    assert.match(payload.messages[0].content, /use computer_action only when the owner explicitly requests the paired Chrome\\/Companion device/i);
+    assert.doesNotMatch(payload.messages[0].content, /paired Chrome extension uses computer_action even without a separate browser_action function/i);
     return posts.length === 1 ? stream({ calls: [callTool('browser_action', { operation: 'browser_handoff', args: {} })] }) : stream({ content: 'The owner returned control after signing in.' });
   };
   const { run } = await start();
