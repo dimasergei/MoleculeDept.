@@ -131,6 +131,7 @@ test('published metadata, schema and sitemap match the visible neutral documents
     if (page.route === '/research-documentation/reading-a-coa') {
       const faq = graph.find(node => node['@type'] === 'FAQPage');
       assert.deepEqual(faq.mainEntity.map(item => [item.name,item.acceptedAnswer.text]), [...doc.querySelectorAll('#common-coa-questions ~ details')].slice(0,5).map(el => [el.querySelector('summary').textContent,el.querySelector('p').textContent]));
+      assert.equal(graph.filter(node => node['@type'] === 'FAQPage').length,1);
       assert.equal(faq.mainEntity.length,5);
     }
     if (page.published && page.route !== glossary.route) {
