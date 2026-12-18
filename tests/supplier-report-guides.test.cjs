@@ -22,8 +22,9 @@ function guideDocument(t, slug) {
   t.after(() => {native.window.close(); page.window.close();});
   const document = page.window.document;
   transformResources({document, route, nativeDocument: native.window.document, root: path.resolve(__dirname, '..')});
-  assert.equal(guide.modified, '2026-12-16');
-  assert.ok(document.querySelector('time[datetime="2026-12-16"]'));
+  const revised = slug === 'report-traceability' ? '2026-12-17' : '2026-12-16';
+  assert.equal(guide.modified, revised);
+  assert.equal(document.querySelector('.guide-meta time:last-of-type').dateTime, revised);
   return document;
 }
 
@@ -99,6 +100,9 @@ test('the download reproduces the visible findings and links to each supplier re
   assert.notEqual(examples[0].product_id, examples[1].product_id);
   const dataset = JSON.parse(doc.querySelector('#lot-index-data').textContent);
   assert.equal(dataset['@type'],'Dataset');
+  assert.equal(dataset.datePublished, '2026-12-16');
+  assert.equal(dataset.version, '2026-12-16');
+  assert.match(doc.querySelector('.guide-table caption').textContent, /December 16, 2026/);
   assert.equal(dataset.distribution.contentUrl, site.origin+doc.querySelector('#lot-index-download a').href);
   assert.ok(doc.querySelector(new URL(dataset.url).hash));
   const csv = fs.readFileSync(path.join(out,data.file),'utf8');

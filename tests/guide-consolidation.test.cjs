@@ -161,7 +161,8 @@ test('six featured guides retain source links, publication dates, report matches
     }).find(n=>n['@type']==='Article');
     assert.equal(article.datePublished,g.published);
     assert.deepEqual(article.citation,documentationSchema(g,site)[0].citation);
-    assert.equal(article.dateModified,'2026-12-10');
+    // A later guide revision must survive the December 10 reading aids.
+    assert.equal(article.dateModified, g.modified > '2026-12-10' ? g.modified : '2026-12-10');
     assert.deepEqual([...doc.querySelectorAll('.guide-meta time')].map(t=>t.dateTime), [g.published, article.dateModified]);
     if (g.productIds) {
       assert.equal(doc.querySelectorAll('.labs-compare').length, 1);
