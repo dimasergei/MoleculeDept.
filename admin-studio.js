@@ -323,54 +323,63 @@
   }
   function settingsDialog(event) {
     closeMobilePanels();
-    const content = openDialog('Studio settings', event?.currentTarget || (panelMobile() ? $('workspace-open') : $('rail-settings')));
-    $('dialog').classList.add('st-settings-dialog');
-    const appearance = node('section', 'st-settings-section'); appearance.append(node('h3', null, 'Appearance'));
-    const themes = node('div', 'st-theme-choices');
-    for (const [value, title] of [['light', 'Light'], ['dark', 'Dark']]) { const choice = button(title, 'st-button', () => { window.PureAdminTheme?.set(value); for (const item of themes.children) item.setAttribute('aria-pressed', String(item.dataset.theme === value)); }); choice.dataset.theme = value; choice.setAttribute('aria-pressed', String((window.PureAdminTheme?.get() || document.documentElement.dataset.adminTheme || 'dark') === value)); themes.append(choice); }
-    appearance.append(themes); content.append(appearance);
-    const personal = node('section', 'st-settings-section st-options');
-    personal.append(button('Memory and context', 'st-button', memoryDialog));
-    if (window.PureStudioLocalModels?.length && window.PureStudioLocal) {
-      const models = button('Local models', 'st-button', () => localDialog(window.PureStudioLocalModels, settingsDialog));
-      models.disabled = locked(); personal.append(models);
+    const content = openDialog('Settings', event?.currentTarget || (panelMobile() ? $('workspace-open') : $('rail-settings')));
+    $('dialog').classList.add('st-settings-dialog','st-settings-compact');
+    const modules = window.PureStudioModules || {};
+    const group = node('div','st-settings-list');
+    function row(title, controls, target = group) {
+      const line = node('div','st-settings-row');
+      line.append(node('span',null,title),controls);
+      target.append(line);
     }
-    const voiceSettings = button('Voice and dictation', 'st-button', () => voice?.open(dialogTrigger));
-    voiceSettings.disabled = !voice; personal.append(voiceSettings);
-    content.append(personal);
-    const workspaceOptions = node('section', 'st-settings-section'); workspaceOptions.append(node('h3', null, 'Workspace'));
-    const options = node('div', 'st-options');
-    for (const [tab, label] of [['projects', 'Projects and instructions'], ['tasks', 'Scheduled tasks'], ['connections', 'Plugins'], ['computer', 'Computer access']]) { const item = button(label, 'st-button', () => workspacePanel(tab, $('workspace-open'))); item.disabled = !enhanced(); options.append(item); }
-    workspaceOptions.append(options); content.append(workspaceOptions);
-    const compute = node('section', 'st-settings-section st-options');
-    compute.append(node('h3', null, 'Models and compute'));
-    if (supportsThinkHarder() && !localSelection) {
-      const reasoning = $('reasoning-control');
-      const toggle = button('Think harder', 'st-button', () => {
-        if (locked() || !supportsThinkHarder()) return;
-        $('think-harder').click();
-        toggle.setAttribute('aria-pressed', String(thinkHarder));
+    function link(title, open, disabled = false, target = group) {
+      const item = button('', 'st-settings-link', open);
+      const arrow = node('span','st-settings-chevron');
+      arrow.setAttribute('aria-hidden','true');
+      item.append(node('span', null, title), arrow);
+      item.disabled = disabled;
+      target.append(item);
+    }
+    const themes = node('div','st-theme-choices');
+    themes.setAttribute('role','group'); themes.setAttribute('aria-label','Theme');
+    for (const [value,title] of [['light','Light'],['dark','Dark']]) {
+      const choice = button(title,'st-button',() => {
+        window.PureAdminTheme?.set(value);
+        for (const item of themes.children) item.setAttribute('aria-pressed',String(item.dataset.theme === value));
       });
-      toggle.disabled = locked();
-      toggle.setAttribute('aria-pressed', String(thinkHarder));
-      compute.append(toggle, reasoning);
-      dialogCleanup = () => $('reasoning-home').append(reasoning);
+      choice.dataset.theme = value;
+      choice.setAttribute('aria-pressed',String((window.PureAdminTheme?.get() || document.documentElement.dataset.adminTheme || 'dark') === value));
+      themes.append(choice);
     }
+    row('Appearance',themes);
+    if (window.PureStudioLocalModels?.length && window.PureStudioLocal) {
+      link('Local models',() => localDialog(window.PureStudioLocalModels,settingsDialog),locked());
+    }
+    let runPod = null;
     if (enhanced()) {
-      if (window.PureStudioModules?.infrastructure) compute.append(button('Compute and RunPod', 'st-button', () => infrastructureDialog(settingsDialog)));
-      if (window.PureStudioModules?.workerPicker && !localSelection) {
-        const workers = button('Choose workers', 'st-button', workerDialog);
-        workers.disabled = locked();
-        compute.append(workers);
-      }
-      compute.append(button('Connect model providers', 'st-button', providerSettings));
+      link('Plugins',() => workspacePanel('connections',$('workspace-open')));
+      link('Browser & devices',() => workspacePanel('computer',$('workspace-open')));
+      if (modules.runPodSetting) runPod = modules.runPodSetting({
+        api,node,button,locked,
+        openLimits:() => infrastructureDialog(settingsDialog,null,false,null,null,true)
+      });
     }
-    if (!window.PureStudioModules?.infrastructure) {
-      compute.append(button('Discover', 'st-button', () => discoveryDialog(settingsDialog)), button('GPU', 'st-button', () => computeDialog(settingsDialog)));
+    const advanced = node('details','st-settings-advanced');
+    advanced.append(node('summary',null,'Advanced'));
+    const more = node('div','st-settings-list');
+    link('Memory & context',memoryDialog,false,more);
+    if (voice) link('Voice & dictation',() => voice.open(dialogTrigger),false,more);
+    if (enhanced()) {
+      link('Projects & instructions',() => workspacePanel('projects',$('workspace-open')),false,more);
+      link('Scheduled tasks',() => workspacePanel('tasks',$('workspace-open')),false,more);
+      link('Model provider keys',providerSettings,false,more);
+      if (modules.infrastructure) link('Compute, usage & limits',() => infrastructureDialog(settingsDialog),false,more);
+      else link('RunPod estimates',() => computeDialog(settingsDialog),false,more);
     }
-    content.append(compute);
-    content.append(button('Conversation tools','st-button',optionsDialog));
-
+    advanced.append(more);
+    content.append(group);
+    if (runPod) content.append(runPod);
+    content.append(advanced);
   }
   const freeSelected = () => isFreeCatalogId(enhanced() ? state.routing.model_id : state.thread.model);
   function voiceBlockReason() {
@@ -1716,14 +1725,14 @@
   function specialistRoute(id){
     return id==='studio-compute/team'||(typeof id==='string'&&id.startsWith('studio-compute/workflow/')&&id.endsWith('/team'));
   }
-  function infrastructureDialog(back,adapter,openLibrary=false,compare=null,workflowJob=null) {
+  function infrastructureDialog(back,adapter,openLibrary=false,compare=null,workflowJob=null,openLimits=false) {
     const content=openDialog('Compute and RunPod',$('model-open'));
     const reopen=()=>infrastructureDialog(back);
     const reviewedFiles=localSelection?[]:files?.selected()||[];
     const reviewedImage=reviewedFiles.length===1?{...reviewedFiles[0]}:null;
     const canRun=()=>enhanced() && allowed() && !locked() && !localSelection && !files?.busy() && workspace?.canRun()!==false;
     dialogCleanup=window.PureStudioModules.infrastructure({
-      content,node,button,api,back,canRun,adapter,openLibrary,compare,workflowJob,privacy:workerScope(state.routing.model_id),draft:localSelection?'':$('input').value,files:reviewedFiles,
+      content,node,button,api,back,canRun,adapter,openLibrary,compare,workflowJob,openLimits,privacy:workerScope(state.routing.model_id),draft:localSelection?'':$('input').value,files:reviewedFiles,
       discover:()=>discoveryDialog(reopen),gpu:()=>computeDialog(reopen),discoveryTasks,
       pickModel:id=>{
         const local=isLocalModelId(id);

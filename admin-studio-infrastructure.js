@@ -12,6 +12,71 @@
     ['runtime_seconds','Job timeout (seconds)',10,86400],['concurrency','Concurrent jobs',1,16],
     ['download_bytes','Single download (MiB)',0,65536],['storage_bytes','Model storage (MiB)',0,1048576]
   ];
+  // RunPod is an execution permission, not GPU power or a VRAM extension.
+  // Opening Settings never provisions a worker or edits resource limits.
+  modules.runPodSetting=({api,node,button,openLimits,locked=()=>false})=>{
+    const root=node('div','st-settings-gpu'), line=node('div','st-settings-row');
+    const status=node('p','st-settings-hint','Checking RunPod…'), review=node('div','st-settings-gpu-review');
+    const name = node('span', null, 'RunPod GPU');
+    const toggle=button('Off','st-button st-settings-switch');
+    toggle.disabled=true;
+    toggle.setAttribute('role','switch');
+    toggle.setAttribute('aria-label','Allow RunPod GPU jobs');
+    toggle.setAttribute('aria-checked','false');
+    status.setAttribute('role','status');
+    line.append(name,toggle);
+    root.append(line,status,review);
+    const money=fields.filter(([key])=>key.endsWith('_usd')).map(([key])=>key);
+    let policy=null, saving=false;
+    function display(){
+      const enabled=policy?.gpu_enabled===true;
+      toggle.textContent=enabled?'On':'Off';
+      toggle.setAttribute('aria-checked',String(enabled));
+      toggle.disabled=!policy||saving||locked();
+      status.textContent=enabled?'Each remote job still needs approval.':'Runs models remotely, not in your Mac’s memory.';
+    }
+    async function load(){
+      try {
+        const result=await api('resource_limits');
+        if(!root.isConnected)return;
+        if(!Number.isSafeInteger(result?.policy?.version))throw Error('No policy version');
+        policy=result.policy; display();
+      }catch {
+        if(root.isConnected)status.textContent='RunPod status unavailable.';
+      }
+    }
+    toggle.onclick=()=>{
+      if(!policy||saving||locked())return;
+      if(review.childElementCount){review.replaceChildren();return;}
+      const current=policy, next=!current.gpu_enabled;
+      if(next&&!money.every(key=>Number.isFinite(current[key])&&current[key]>0)){
+        status.textContent='Set spending limits before allowing GPU jobs.';
+        review.append(button('Set limits','st-button',openLimits));
+        return;
+      }
+      const details=next?'Use your saved limits. No GPU starts now.':'Blocks new jobs. Active workers may stop.';
+      const apply=button(next?'Allow GPU jobs':'Turn off','st-button',async()=>{
+        if(saving||locked()||current!==policy||!root.isConnected)return;
+        saving=true;toggle.disabled=apply.disabled=true;
+        const limits=Object.fromEntries(fields.map(([key])=>[key,current[key]]));
+        limits.gpu_enabled=next;
+        try {
+          await api('resource_limits',{version:current.version,limits,confirm:true});
+          if(!root.isConnected)return;
+          review.replaceChildren();
+          policy=null;saving=false;await load();
+        } catch {
+          if(!root.isConnected)return;
+          review.replaceChildren(); policy=null;saving=false;await load();
+          if(root.isConnected)status.textContent='Couldn’t save. Review the latest setting and try again.';
+        }
+      });
+      review.append(node('p','st-settings-hint',details),apply);
+      apply.focus();
+    };
+    queueMicrotask(()=>void load());
+    return root;
+  };
   modules.infrastructure=ctx=>{
     const {node,button,api,content}=ctx;
     content.classList.add('st-infrastructure');
@@ -27,7 +92,7 @@
       box.append(node('strong',null,title),node('small',null,subtitle));return box;
     };
     let revoked=false,revision=0;
-    const open=new Set();
+    const open=new Set(ctx.openLimits?['limits']:[]);
     function section(id,title,expanded=false) {
       const box=node('details'),heading=node('summary',null,title),panel=node('div','st-compute-panel');
       box.open=open.has(id)||expanded;
@@ -88,7 +153,7 @@
     }
 
     function launch(rows) {
-      const panel=section('execute',rows.length?'Run a worker in Work':'Find a route in Work',!!rows.length||!!ctx.compare);
+      const panel=section('execute',rows.length?'Run a worker in Work':'Find a route in Work',!!ctx.compare);
       const form=node('form');
       const label=node('label','st-field','Worker'),select=node('select');
       const option=(value,title)=>{const item=node('option',null,title);item.value=value;select.append(item);};
@@ -223,7 +288,7 @@
       const runners=ready.filter(p=>p.engine!=='extension');
       if(runners.length||modules.routes)launch(runners);
       if(runners.some(p=>p.specialists?.length))modules.specialists?.(ctx,section('team','Specialist workflows'),runners,{text,line});
-      const models=section('models','Models and workers · '+runners.filter(p=>p.engine!=='cache').length+' ready',!ready.length&&!ctx.compare);
+      const models=section('models','Models and workers · '+runners.filter(p=>p.engine!=='cache').length+' ready');
       if(!profiles.length&&!data.library) models.append(text(data.invalid?'Worker configuration could not be validated.':'No workers configured. An operator can connect the signed Studio worker using a reviewed profile.'));
       for(const w of workers) models.append(row(w.id,line(w.online?'Online':'Offline','Last seen '+when(w.seen_at))));
       modules.modelRegistry?.(ctx,models,data,{line,text,when,size,usd,clean});
@@ -336,8 +401,7 @@
       const logs=section('logs','Activity log');
       if(!events.length)logs.append(text('No recent worker events.'));
       for(const event of events)logs.append(row(line(event.worker_id,clean(event.state)),line(when(event.created_at),event.job_id)));
-      const integrations=section('connections','Integrations');
-      integrations.append(text('Review connected accounts and permissions in Plugins.'),button('Open Plugins','st-button',ctx.connections));
+
     }
     async function load(prefix='') {
       const ticket=++revision;
