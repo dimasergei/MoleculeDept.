@@ -1,5 +1,7 @@
 "use client";
 
+import {markCheckoutFunnel} from "@/lib/checkout-funnel";
+
 import {useEffect,useRef,useState} from "react";
 import type {StripeExpressCheckoutElement} from "@stripe/stripe-js";
 // The bag is already lazy-loaded. Bind the CommonJS export at build time so
@@ -87,6 +89,7 @@ export default function ExpressWallets(props:Props){
     }
     setMessage("");
     opened=true;
+    markCheckoutFunnel("checkout");
     event.resolve({shippingRates:rates()});
    });
    element.on("shippingaddresschange",async event=>{
