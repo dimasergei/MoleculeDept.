@@ -52,7 +52,6 @@ for(const file of ['payment-options-public.js','payment-options-ui.js'])patch(fi
  .replaceAll('invoice requests','checkout').replaceAll('Request an invoice','Proceed to checkout').replaceAll('/account/invoices?new=goods&','/checkout?').replaceAll('/account/invoices?new=goods','/checkout'));
 for(const entry of fs.readdirSync(out,{withFileTypes:true}))if(entry.isFile()&&entry.name.endsWith('.html')&&!entry.name.startsWith('admin-'))patch(entry.name,s=>s.replaceAll('Online checkout is paused.','US checkout is available.').replaceAll('Online checkout is currently paused','US checkout is available').replaceAll('Invoice requests','Checkout').replaceAll('request an invoice','check out').replaceAll('/account/invoices?new=goods&','/checkout?').replaceAll('/account/invoices?new=goods','/checkout'));
 for(const file of fs.readdirSync(path.join(out,'product')))patch('product/'+file,s=>s.replaceAll('Online checkout is paused.','US checkout is available.'));
-patch('robots.txt',s=>s+'Disallow: /checkout\nDisallow: /pay.html\n');
 // Only the first-party receipt bridge runs on forms and payment pages.
 for (const file of ['account.html','pay.html','guest-interac-pay.html']) {
  patch(file, page => page.includes('/purchase-receipt.js') ? page : page.replace('</head>', '<script src="/purchase-receipt.js" defer></script></head>'));

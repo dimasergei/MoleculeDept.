@@ -3,6 +3,15 @@ Disallow: /admin-
 Disallow: /account
 Disallow: /my-account
 Disallow: /api/
-Sitemap: https://getpurelabs.com/sitemap.xml
 Disallow: /checkout
 Disallow: /pay.html
+Disallow: /cart$
+Disallow: /invoice
+Disallow: /track-order
+Disallow: /bulk-checkout
+Disallow: /monthly-checkout
+Disallow: /monthly-orders
+Disallow: /bulk-orders/checkout
+Disallow: /subscribe-and-save/checkout
+
+Sitemap: https://getpurelabs.com/sitemap.xml
