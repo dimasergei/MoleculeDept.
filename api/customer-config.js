@@ -42,6 +42,7 @@ module.exports=async(req,res)=>{
     second_unit:await require('../lib/second-unit-offer').available()});
   } catch {return res.status(503).json({error:'Offers are temporarily unavailable.'});}
  }
+ if(url.searchParams.get('reviews')==='link')return require('../lib/product-review-link-page.cjs').read(req,res);
  if(url.searchParams.get('reviews')==='guest')return require('../lib/guest-product-reviews').handle(req,res);
  if(['product','products'].includes(url.searchParams.get('reviews')))return require('../lib/product-reviews').read(req,res,url.searchParams);
  if(url.searchParams.has('reviews')){
