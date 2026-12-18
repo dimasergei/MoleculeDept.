@@ -17,6 +17,36 @@ function exactLink(parent,href){
  return [...parent.querySelectorAll('a[href]')].find(node=>node.getAttribute('href')===href);
 }
 
+// Match the two published supply records in nextzy-app/lib/products.ts.
+// Keep the original product anchors, and don't infer fit from nominal volume.
+function compareVialCases(main){
+ if(main.querySelector('#vial-case-comparison'))return;
+ const source=[...main.querySelectorAll('h2')].find(node=>node.textContent.trim()==='Other laboratory supplies')?.parentElement;
+ const organizer=source&&exactLink(source,'/product/vial-organizer');
+ const travel=source&&exactLink(source,'/product/insulated-travel-pouch');
+ if(!organizer||!travel)throw Error('Existing vial case links are missing from the supplies list');
+ const doc=main.ownerDocument;
+ const section=doc.createElement('section');
+ section.id='vial-case-comparison';section.setAttribute('aria-labelledby','vial-case-comparison-title');
+ section.innerHTML='<h2 id="vial-case-comparison-title">Compare laboratory vial storage cases</h2>'
+  +'<p>Check the vial’s outside diameter and its height with the cap on. The volume in mL alone does not tell you whether the vial will fit.</p>'
+  +'<table class="shop-specs"><caption>Published case capacities and specifications</caption>'
+  +'<thead><tr><th scope="col">Case</th><th scope="col">Capacity</th><th scope="col">Published specifications</th></tr></thead>'
+  +'<tbody><tr><th scope="row"></th><td>10 slots</td><td>Clear plastic with a removable lid. Case dimensions: 67 × 46 × 41 mm. Vials sold separately.</td></tr>'
+  +'<tr><th scope="row"></th><td>9 slots: six for 3 mL vials, three for 10 mL vials</td><td>Zippered case with a mesh pocket and foam insert. Case dimensions are not published.</td></tr></tbody></table>'
+  +'<p>Slot diameter, clearance for capped vials and validated temperature-control performance are not specified for either case.</p>';
+ const cells=section.querySelectorAll('th[scope="row"]');
+ for(const [i,link] of [organizer,travel].entries()){
+  const next=link.nextSibling;
+  const previous=link.previousSibling;
+  const divider=node=>node?.nodeType===3&&/^\s*·\s*$/.test(node.textContent);
+  if(divider(next))next.remove();
+  else if(divider(previous))previous.remove();
+  cells[i].append(link);
+ }
+ source.before(section);
+}
+
 function refine(doc,url){
  const data=topics[url];
  const main=doc.querySelector('main');
@@ -51,6 +81,7 @@ function refine(doc,url){
   const intro=main.querySelector('.shop-intro h1 + p');
   if(!intro||!main.querySelector('a[href="/product/vial-organizer"]'))throw Error('Supplies page no longer offers the verified organizer listing');
   intro.textContent='Compare lab storage and handling supplies by capacity, pack size and design. Open an individual listing to check its exact specification and current price.';
+  compareVialCases(main);
  }
  return {url,title:data.heading,description:data.description,type:data.type,keywords:data.keywords};
 }
