@@ -5,7 +5,7 @@ Disallow: /my-account
 Disallow: /api/
 Disallow: /checkout
 Disallow: /pay.html
-Disallow: /cart
+Disallow: /cart$
 Disallow: /invoice
 Disallow: /track-order
 Disallow: /bulk-checkout
