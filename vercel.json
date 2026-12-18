@@ -289,6 +289,10 @@
   },
   "rewrites": [
     {
+      "source": "/delivery",
+      "destination": "/delivery.html"
+    },
+    {
       "source": "/coas",
       "has": [
         {
@@ -2445,6 +2449,16 @@
     "deploymentEnabled": false
   },
   "redirects": [
+    {
+      "source": "/delivery/",
+      "destination": "/delivery",
+      "statusCode": 301
+    },
+    {
+      "source": "/delivery.html",
+      "destination": "/delivery",
+      "statusCode": 301
+    },
     {
       "source": "/guides/reading-coa",
       "destination": "/research-documentation/reading-a-coa",

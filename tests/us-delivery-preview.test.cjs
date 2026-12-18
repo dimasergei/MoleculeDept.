@@ -1,42 +1,40 @@
 'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const {publishPreview, routes, validateLanes, render} = require('../scripts/us-delivery-preview.cjs');
-const lanes = require('../config/us-delivery-lanes.json');
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {render,publish}=require('../scripts/us-delivery-preview.cjs');
 
-test('delivery preview cannot alter the public production build even when the feature flag is set',()=>{
-  for(const VERCEL_ENV of ['production','development',undefined]){
-    const config={rewrites:[{source:'/buying-in-the-united-states',destination:'/existing.html'}]};
-    assert.deepEqual(publishPreview('/fake',config,{VERCEL_ENV,PURE_DELIVERY_PREVIEW:'1'},{}),[]);
-    assert.deepEqual(config,{rewrites:[{source:'/buying-in-the-united-states',destination:'/existing.html'}]});
-  }
-  assert.deepEqual(publishPreview('/fake',{}, {VERCEL_ENV:'preview'},{}),[]);
+test('hub has the owner-confirmed domestic facts, not a new shipping guarantee',()=>{
+ const html=render();
+ assert.match(html,/U\.S\. orders ship from within the United States/);
+ assert.match(html,/No import charges apply to those domestic shipments/);
+ assert.match(html,/applicable sales tax or the delivery charges/);
+ assert.match(html,/transit begins at that point/i);
+ assert.match(html,/<link rel="canonical" href="https:\/\/getpurelabs\.com\/delivery">/);
+ assert.doesNotMatch(html,/Waterloo|prepaid|cutoff|PO box|\b\d[–-]\d business days|href="\/product\//i);
+ for(const route of ['/shipping-policy','/commercial-terms','/track-order','/refund-policy'])assert(html.includes('href="'+route+'"'));
 });
 
-test('preview renders 13 undiscoverable pages, preserving the Canadian and legacy US routes',()=>{
-  validateLanes();
-  const config={rewrites:[{source:'/delivery/ontario',destination:'/existing.html'}],redirects:[{source:'/legacy',destination:'/buying-in-the-united-states'}]};
-  const writes=new Map();
-  const io={mkdirSync(){},writeFileSync(file,data){writes.set(file,data);}};
-  const rewrites=publishPreview('/fake',config,{VERCEL_ENV:'preview',PURE_DELIVERY_PREVIEW:'1'},io);
-  assert.equal(writes.size,13);
-  assert.deepEqual(rewrites.map(x=>x.source),routes);
-  for(const r of rewrites){
-    const doc=writes.get('/fake'+r.destination);
-    assert.match(doc,/<meta name="robots" content="noindex,follow">/);
-    assert(doc.includes('https://getpurelabs.com'+r.source+'"'));
-    assert.match(doc,/<th scope="col">/);
-    assert.match(doc,/href="\/shipping-policy"/);
-    assert.doesNotMatch(doc,/href="\/(?:product|checkout)\/|duties are prepaid|UPS or FedEx/i);
-  }
-  assert.deepEqual(config.rewrites.at(-1),{source:'/delivery/ontario',destination:'/existing.html'});
-  assert.deepEqual(config.redirects,[{source:'/legacy',destination:'/buying-in-the-united-states'}]);
+test('publishes only hub, once, into final sitemap',()=>{
+ const map=new Map([['/fixture/sitemap.xml','<?xml version="1.0"?><urlset><url><loc>https://getpurelabs.com/delivery/ontario</loc></url></urlset>\n']]);
+ const io={readFileSync:file=>map.get(file),writeFileSync:(file,data)=>map.set(file,data)};
+ publish('/fixture',io);publish('/fixture',io);
+ assert.deepEqual([...map.keys()],['/fixture/sitemap.xml','/fixture/delivery.html']);
+ assert.equal((map.get('/fixture/sitemap.xml').match(/<loc>https:\/\/getpurelabs\.com\/delivery<\/loc>/g)||[]).length,1);
+ assert.match(map.get('/fixture/sitemap.xml'),/\/delivery\/ontario/);
 });
 
-test('detects disabled lane claims and duplicate routing; Texas has three distinct estimates',()=>{
-  const tx=lanes.find(lane=>lane.code==='TX');
-  const text=render(tx);
-  for(const range of ['5–6','5–7','6–7']) assert(text.includes(range+' business days'));
-  assert.equal((text.match(/href="\/delivery\//g)||[]).length,3);
-  assert.throws(()=>publishPreview('/fake',{rewrites:[{source:'/delivery'}]}, {VERCEL_ENV:'preview',PURE_DELIVERY_PREVIEW:'1'},{}),/already exists/);
+test('both host configs and existing public policy agree with the hub',()=>{
+ const root=path.join(__dirname,'..');
+ for(const file of ['vercel.json','redesign/native-vercel.json']){
+  const config=JSON.parse(fs.readFileSync(path.join(root,file),'utf8'));
+  assert.deepEqual(config.rewrites.filter(x=>x.source==='/delivery'),[{source:'/delivery',destination:'/delivery.html'}]);
+  assert.deepEqual(config.redirects.filter(x=>x.destination==='/delivery').map(x=>[x.source,x.statusCode]),[['/delivery/',301],['/delivery.html',301]]);
+ }
+ for(const file of ['shipping-policy.html','redesign/integration/market-publication.cjs']){
+  const text=fs.readFileSync(path.join(root,file),'utf8');
+  assert.match(text,/No import charges apply to those domestic shipments/);
+  assert.match(text,/href="\/delivery"/);
+ }
 });

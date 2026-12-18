@@ -173,7 +173,6 @@ config.outputDirectory='public-build';
 config.rewrites=[...storefrontRewrites,...preserved];
 const catalogUrl=require('./catalog-url.cjs');
 catalogUrl.canonicalRoutes(config);
-require('./us-delivery-preview.cjs').publishPreview(destination,config);
 fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
 
 for(const route of textRoutes){
@@ -190,6 +189,7 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./publish-search.cjs').publish(destination,products))
  .then(()=>require('./regional-artwork.cjs').publish(destination,products))
  .then(()=>require('./new-format-pages.cjs').publish(destination,products))
+ .then(()=>require('./us-delivery-preview.cjs').publish(destination))
  .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>require('./publish-home.cjs').publish(destination))
  .then(()=>{
