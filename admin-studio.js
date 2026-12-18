@@ -9,8 +9,8 @@
   const endpoint = '/api/customer-config?studio=';
   const focuses = { general: 'General', suppliers: 'Suppliers', logistics: 'Logistics', fulfillment: 'Fulfillment', strategy: 'Strategy' };
   // Keep the existing start model. Work enables tools, never a provider switch.
-  const defaultModel = { id: 'openai/gpt-6.2-astra', name: 'GPT-6.2 Astra' };
-  const defaultRouting = () => ({ mode: 'fixed_paid', model_id: defaultModel.id, allow_paid: true });
+  const defaultModel = { id: 'deepseek-v4-1-flash-uncensored', name: 'DeepSeek V4.1 Flash Uncensored' };
+  const defaultRouting = () => ({ mode: 'fixed_paid', model_id: defaultModel.id, provider_scope: 'venice', allow_paid: true });
   const isFreeCatalogId = id => typeof id === 'string' && id.startsWith('free/');
   const workerId = id => typeof id === 'string' && id.startsWith('studio-compute/');
   const workerScope = id => id==='studio-compute/local'?'local':id==='studio-compute/auto'?'workers':null;
@@ -19,9 +19,9 @@
   const isLocalModelId = id => typeof id === 'string' && id.startsWith('local/');
   const autoScope = id => /^free\/auto\/(all|standard|modified)$/.exec(id)?.[1];
   const autoName = scope => scope === 'standard' ? 'Auto · Standard' : scope === 'modified' ? 'Auto · Modified' : 'Auto';
-  const modelCategory = id => isLocalModelId(id) ? 'local' : isFreeCatalogId(id) ? 'free' : id?.startsWith('openai/') ? 'openai' : 'venice';
+  const modelCategory = id => isLocalModelId(id) ? 'local' : 'venice';
   // Free and worker choices belong to the conversation and must never become paid requests.
-  const threadRouting = id => workerId(id) ? workerRouting(id) : isFreeCatalogId(id) ? { mode: 'fixed_free', model_id: id } : defaultRouting();
+  const threadRouting = id => workerId(id) ? workerRouting(id) : isLocalModelId(id) ? { mode: 'fixed_free', model_id: id, allow_paid: false, budget_usd: 0 } : { mode: 'fixed_paid', model_id: id, provider_scope: 'venice', allow_paid: true };
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const blank = () => ({ id: null, version: null, title: 'New conversation', focus: 'general', model: '', context: '', messages: [], active_request: null });
   const state = { mode: 'work', modeRevision: 0, runRevision: 0, preparing: null, routing: defaultRouting(), projectId: null, epoch: 0, selection: 0, identity: '', thread: blank(), threads: [], models: [], status: null, modelError: '', busy: false, loading: false, streaming: null, search: '', modal: 0, limits: { title: 120, context: 12000, message: 16000, assistant: 64000 } };
@@ -48,7 +48,7 @@
   const readyToSend = () => state.status?.configured === true && state.status?.connected === true;
   const composerReady = () => workerSelected()?enhanced():readyToSend();
   const modelConnectionReady = () => readyToSend() && modelsConfigured !== false;
-  const hasProviderStatus = () => Array.isArray(state.status?.providers) && state.status.providers.some(p => ['openai', 'free'].includes(p.id));
+  const hasProviderStatus = () => Array.isArray(state.status?.providers) && state.status.providers.some(p => p.id === 'venice');
   const providerReady = id => hasProviderStatus() ? state.status.providers.some(p => p.id === id && p.connected === true) : id !== 'free' && readyToSend();
   const providerName = id => id === 'openai' ? 'OpenAI' : id === 'both' ? 'OpenAI + Venice' : 'Venice';
   const creditLabel = () => state.routing.mode==='fixed_paid' ? (state.routing.model_id?.startsWith('openai/')?'OpenAI credits':'Venice credits') : hasProviderStatus() ? providerName(state.routing.provider_scope || 'venice')+' credits' : 'Venice credits';
@@ -1043,7 +1043,7 @@
       return 1;
     };
     const free = state.models.filter(model => isFreeCatalogId(model.id)).sort((a, b) => freeRank(a) - freeRank(b));
-    return [...venice, ...state.models.filter(model => modelCategory(model.id) === 'openai'), ...free];
+    return venice;
   }
   const supportsWork = model => model.supported_parameters?.includes('tools') === true;
   function freeModelProblem(model) {
@@ -1957,7 +1957,7 @@
     const label = node('label', 'st-search'), search = node('input'); search.type = 'search'; search.placeholder = 'Search models'; search.setAttribute('aria-label', 'Search models'); label.append(search);
     const filter = node('label', 'st-field'), category = node('select');
     category.setAttribute('aria-label', 'Filter models');
-    for (const [value, text] of [['all', 'All'], ['openai', 'OpenAI'], ['venice', 'Venice'], ['free', 'Free'], ['local', 'Local']]) {
+    for (const [value, text] of [['all', 'All'], ['venice', 'Venice'], ['local', 'Local']]) {
       const option = node('option', null, text); option.value = value; category.append(option);
     }
     filter.append(category);
@@ -1977,15 +1977,14 @@
       list.replaceChildren();
       const busy = locked(), term = search.value.trim().toLowerCase();
       list.setAttribute('aria-busy', String(modelsLoading)); category.disabled = busy; search.disabled = busy; refresh.disabled = modelsLoading || busy; refresh.textContent = modelsLoading ? 'Refreshing…' : 'Refresh';
-      kinds.hidden = category.value !== 'free';
+      kinds.hidden = true;
       for (const item of kinds.children) item.setAttribute('aria-pressed', String(item.dataset.kind === freeType));
       const matchesType = model => kinds.hidden || freeType === 'all' || (model.standard === true) === (freeType === 'standard');
-      const choices = orderedModels().filter(model => matchesType(model) && (category.value === 'all' || category.value === modelCategory(model.id)) && [model.id, model.name, model.provider, model.free_limit, capabilities(model)].join(' ').toLowerCase().includes(term));
-      const showAuto = ['all', 'free'].includes(category.value) && state.models.some(m => m.auto_eligible === true && isFreeCatalogId(m.id)) &&
-        ('free ' + autoName(kinds.hidden ? 'all' : freeType).toLowerCase()).includes(term);
+      const choices = orderedModels().filter(model => (category.value === 'all' || category.value === 'venice') && [model.id, model.name, model.provider, capabilities(model)].join(' ').toLowerCase().includes(term));
+      const showAuto = false;
       if (showAuto) list.append(freeAutoOption(kinds.hidden ? 'all' : freeType, back));
       let localCount = 0;
-      if (['all', 'free', 'local'].includes(category.value) && window.PureStudioLocalModels?.length) {
+      if (['all', 'local'].includes(category.value) && window.PureStudioLocalModels?.length) {
         const visible = localRows.filter(model => matchesType(model) && [model.id, model.name, 'local mac'].join(' ').toLowerCase().includes(term));
         localCount = visible.length;
         if(!term || 'auto local automatic mac models'.includes(term)){
@@ -2929,7 +2928,10 @@
     try {
       const data = await api('models&include_free=1');
       if (!current()) return;
-      state.models = Array.isArray(data.models) ? data.models.filter(model => model && typeof model.id === 'string') : [];
+      // Only Venice-hosted models belong in the remote catalogue. Local Ollama
+      // models are supplied separately from the verified on-device inventory.
+      // OpenAI and free-aggregator routes are intentionally not selectable.
+      state.models = Array.isArray(data.models) ? data.models.filter(model => model && typeof model.id === 'string' && modelCategory(model.id) === 'venice') : [];
       state.modelError = ''; modelsUpdated = data.updated_at || new Date().toISOString();
       modelsConfigured = typeof data.configured === 'boolean' ? data.configured : null;
       // The combined catalogue already includes fresh per-provider checks.
