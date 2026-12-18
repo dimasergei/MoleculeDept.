@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const rest = require('../lib/studio-rest-plugins');
 const shipping = require('../lib/studio-shipping-plugins');
+const google = require('../lib/studio-google-reporting');
 
 // Optional input is a projection of the owner-only Studio responses:
 // {connections: [...public summaries], plugin_ids: [...], enabled_connection_ids: [...]}.
@@ -42,8 +43,8 @@ async function nativeActions(plugin) {
   if (!plugin.native_provider) return null;
   // For Chit Chats only, provide a synthetic account ID to select the schema.
   const endpoint = plugin.endpoint || 'https://chitchats.com/api/v1/clients/000000/';
-  const adapter = rest.byEndpoint(endpoint) ? rest : shipping;
-  if (adapter.byEndpoint(endpoint)?.id !== plugin.native_provider) throw Error('Missing adapter for ' + plugin.id);
+  const adapter = [rest, shipping, google].find(candidate => candidate.byEndpoint(endpoint));
+  if (adapter?.byEndpoint(endpoint)?.id !== plugin.native_provider) throw Error('Missing adapter for ' + plugin.id);
   const config = plugin.auth_type === 'none' ? { endpoint } : { endpoint, access_token: 'catalogue-audit-placeholder' };
   const { tools } = await adapter.listTools(config);
   return tools.map(tool => ({ name: tool.name, read_only: tool.read_only === true }));

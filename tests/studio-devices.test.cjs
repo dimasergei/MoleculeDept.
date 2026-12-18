@@ -78,3 +78,58 @@ test('device mailbox requires a paired command-enabled Mac and consumes each pac
   assert.deepEqual((await handle('device_mac',take,auth)).body,{packet:send.packet});
   assert.deepEqual((await handle('device_mac',take,auth)).body,{packet:null});
 });
+
+async function pairedChrome() {
+  const request = await devices.pairStart({name:'Chrome', allow_browser:true},deps);
+  const grant = await devices.exchange({pairing_code:request.pairing_code,platform:'Chrome MV3',roots:[],capabilities:['browser']},deps);
+  return {device:await devices.authenticate({headers:{authorization:'Bearer '+grant.device_token}},deps)};
+}
+const updatedChrome = {chrome_protocol:1,extension_version:'0.3.6'};
+const testUrl = 'https://example.com/research';
+test('only the owner controller can opt into foreground Chrome, with a separate operation fingerprint', async()=>{
+  const p=await pairedChrome(), r=await running(), open=command(p,r,{operation:'browser_open',args:{url:testUrl}});
+  for (const args of [{url:testUrl,visible:true},{url:testUrl,linkOnly:true},{url:'file:///etc/hosts'},{url:'https://name:pw@example.com'}])
+    await assert.rejects(devices.queue({...open,args},deps),{code:'INVALID_DEVICE_TOOL'});
+  await assert.rejects(devices.queue({...open,operation:'browser_click',args:{selector:'[data-pure-studio-ref="77"]',linkOnly:true}},deps),{code:'INVALID_DEVICE_TOOL'});
+  await assert.rejects(devices.queue({...open,device_id:(await paired()).device.key},{...deps,visible:true}),{code:'DEVICE_FORBIDDEN'});
+  const guarded={...deps,visible:true};
+  await devices.queue(open,guarded);
+  await assert.rejects(devices.queue(open,deps),{code:'JOB_CONFLICT'});
+  const {job}=await devices.poll(p.device,deps,updatedChrome);
+  assert.equal(job.chrome_protocol,1);
+  assert.deepEqual(job.args,{url:testUrl,visible:true});
+  const result={url:testUrl,heading:'Research',opened:true,active:true,focused:true,visible:true,verified:true,
+    extension_version:'0.3.6',transport:'chrome_extension'};
+  await devices.result(p.device,{job_id:job.id,claim_token:job.claim_token,status:'completed',result},deps);
+  const replay=await devices.queue(open,guarded);
+  assert.deepEqual(replay.content,result);
+  assert.equal(replay.receipt.operation,'browser_open');
+  assert.equal(replay.receipt.device_id,p.device.key);
+  assert.equal((await devices.poll(p.device,deps,updatedChrome)).job,null);
+});
+test('legacy poll cannot claim a guarded click, even after a current Chrome heartbeat', async()=>{
+  const p=await pairedChrome(),r=await running(),guarded={...deps,linkOnly:true};
+  const click=command(p,r,{operation:'browser_click',args:{selector:'[data-pure-studio-ref="45"]'}});
+  await devices.poll(p.device,deps,updatedChrome);
+  await devices.queue(click,guarded);
+  assert.equal((await devices.poll(p.device,deps)).job,null);
+  assert.equal((await devices.poll(p.device,deps,updatedChrome)).job,null);
+  const replay=await devices.queue(click,guarded);
+  assert.equal(replay.content.status,'failed');
+  assert.match(replay.content.error,/Update.*0\.3\.6/);
+  assert.equal(replay.receipt.completed_at,undefined);
+});
+test('completed envelopes without page proof, with another URL, or with a snapshot failure remain unverified', async()=>{
+  const p=await pairedChrome(),r=await running(),guarded={...deps,visible:true};
+  for (const result of [{opened:true},{opened:true,snapshot_error:'Denied'},
+    {opened:true,visible:true,active:true,focused:true,verified:true,url:testUrl+'/login',heading:'Sign in',
+      transport:'chrome_extension',extension_version:'0.3.6'}]) {
+    const open=command(p,r,{operation:'browser_open',args:{url:testUrl}});
+    await devices.queue(open,guarded);
+    const {job}=await devices.poll(p.device,deps,updatedChrome);
+    await devices.result(p.device,{job_id:job.id,claim_token:job.claim_token,status:'completed',result},deps);
+    const replay=await devices.queue(open,guarded);
+    assert.equal(replay.content.status,'failed');
+    assert.equal(replay.receipt,undefined);
+  }
+});

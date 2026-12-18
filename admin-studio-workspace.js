@@ -388,7 +388,7 @@
         }
         function edit(item = null) {
           const plugin = modules.plugins.catalog.find(plugin => plugin.native_provider && plugin.native_provider === (item?.provider_id || item?.native_provider));
-          if (plugin) return editNative(item,plugin);
+          if (plugin && plugin.auth_type !== 'oauth') return editNative(item,plugin);
           const form = node('form', 'st-form'), heading = node('h3', 'st-service-identity'), title = node('span', null, item?.id ? 'Edit connection' : 'Connect an MCP server'); body.replaceChildren(heading, form);
           if (item?.guide) {
             const intro = node('p','st-form-help',item.endpoint
@@ -408,14 +408,35 @@
           google.append(node('p', 'st-form-help', 'Gmail needs a Google OAuth web client configured for AI-powered agents. Add this redirect URL in Google Cloud:'), callback, external('Gmail setup guide', 'https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server'));
           oauth.append(guidance, google);
           const isGmail = () => { try { return new URL(endpoint.value).hostname === 'gmailmcp.googleapis.com'; } catch { return false; } };
+          const reportingEndpoint = () => ['https://analyticsdata.googleapis.com/mcp/v1','https://searchconsole.googleapis.com/mcp'].includes(endpoint.value.trim());
+          const reportingGuide=node('div','st-connection-setup');
+          reportingGuide.append(node('p','st-form-help','Enable the Google Analytics Data API or Search Console API in the Google Cloud project which owns your OAuth web client. These integrations use Google reporting APIs and only request read permissions.'));
+          const reuseGoogle=toggle(reportingGuide,'Reuse the saved Gmail Google OAuth application registration (requires fresh Google consent)',false);
+          reportingGuide.append(node('p','st-form-help','This keeps Gmail tokens and permissions separate.'),external('Google Cloud APIs and services','https://console.cloud.google.com/apis/library'));
+          oauth.append(reportingGuide);
           const showSecret = () => { const custom = auth.value === 'oauth', gmail = custom && isGmail(); secret.parentElement.hidden = auth.value !== 'bearer'; secret.disabled = auth.value !== 'bearer'; secret.required = auth.value === 'bearer' && !item?.id; oauth.hidden = !custom; clientId.disabled = clientSecret.disabled = !custom; clientId.required = clientSecret.required = gmail && !item?.oauth_client_configured; google.hidden = !gmail; guidance.textContent = gmail ? 'Enter the client ID and secret from your Google Cloud OAuth client, then authorize Gmail. Studio shows the tools your account actually allows.' : 'Most services handle OAuth automatically. Only add credentials when the service requires your own OAuth client.'; if (gmail) oauth.open = true; };
+          const syncReporting = () => {
+            const reporting=reportingEndpoint();
+            reportingGuide.hidden=!reporting||auth.value!=='oauth';
+            reuseGoogle.disabled=!reporting||auth.value!=='oauth';
+            if(reuseGoogle.disabled)reuseGoogle.checked=false;
+            if(reporting && auth.value==='oauth'){
+              oauth.open=true;
+              guidance.textContent='Choose whether to reuse the saved Gmail application, or enter a Google OAuth web client ID and secret.';
+              clientId.required=clientSecret.required=!reuseGoogle.checked&&!item?.oauth_client_configured;
+              clientId.disabled=clientSecret.disabled=reuseGoogle.checked;
+            }
+          };
+          reuseGoogle.addEventListener('change',()=>{showSecret();syncReporting();});
           const showService = () => heading.replaceChildren(connectionIcon(modules.apps?.identify(endpoint.value.trim())), title);
-          auth.onchange = showSecret; endpoint.addEventListener('input', () => { showSecret(); showService(); }); showSecret(); showService();
+          auth.onchange = () => {showSecret();syncReporting();}; endpoint.addEventListener('input', () => { showSecret();syncReporting();showService(); }); showSecret();syncReporting();showService();
           const cost = select(form, 'Service charges', 'cost_kind', [['unknown', 'Unknown — excluded from free runs'], ['free', 'This server’s tools are free'], ['paid', 'This server may charge']], item?.cost_kind || 'unknown');
           const writes = toggle(form, 'Allow this connection to change external data', item?.requested_allow_writes ?? item?.allow_writes ?? false);
           const accessHelp = node('p', 'st-form-help'); form.append(accessHelp);
-          const explainAccess = () => { const app = modules.apps?.identify(endpoint.value.trim()); accessHelp.textContent = app === 'stripe' ? 'Choose Read and write for the intended Stripe account when you authorize. Existing access stays available until the new authorization succeeds.' : app === 'gmail' ? 'Authorize Gmail to use its available mailbox and messaging tools. Google may ask you to confirm an action before it runs.' : 'The connected account’s own permissions determine which actions Studio can perform.'; };
+          const explainAccess = () => { const app = modules.apps?.identify(endpoint.value.trim()); accessHelp.textContent = endpoint.value.trim() === 'https://mcp.semrush.com/v2/mcp' ? 'For a Semrush API key, select Bearer token, enter the key without a prefix, and turn off external data changes. Studio sends the required Apikey header. Use only included MCP units from your current plan.' : app === 'stripe' ? 'Choose Read and write for the intended Stripe account when you authorize. Existing access stays available until the new authorization succeeds.' : app === 'gmail' ? 'Authorize Gmail to use its available mailbox and messaging tools. Google may ask you to confirm an action before it runs.' : 'The connected account’s own permissions determine which actions Studio can perform.'; };
           endpoint.addEventListener('input', explainAccess); explainAccess();
+          const syncReportingPolicy=()=>{ const reporting=reportingEndpoint(); if(reporting){cost.value='free';writes.checked=false;} cost.disabled=reporting;writes.disabled=reporting; };
+          endpoint.addEventListener('input',syncReportingPolicy); syncReportingPolicy();
           const permissions = permissionFields(form,item,writes);
           const save = button('Save and test connection', 'st-button st-primary'); save.type = 'submit'; formActions(form, save);
           form.onsubmit = async event => {
@@ -424,8 +445,11 @@
             const payload = { id:item?.id || null, version:item?.version || null, name:name.value.trim(), endpoint:endpoint.value.trim(), auth_type:auth.value, allow_writes:writes.checked, cost_kind:cost.value, ...policy };
             if (secret.value && auth.value === 'bearer') payload.bearer_token = secret.value;
             if (auth.value === 'oauth') {
-              if (clientId.value.trim()) payload.oauth_client_id = clientId.value.trim();
-              if (clientSecret.value) payload.oauth_client_secret = clientSecret.value;
+              if (reportingEndpoint() && reuseGoogle.checked) payload.reuse_google_oauth_client=true;
+              else {
+                if (clientId.value.trim()) payload.oauth_client_id = clientId.value.trim();
+                if (clientSecret.value) payload.oauth_client_secret = clientSecret.value;
+              }
             }
             secret.value = ''; clientSecret.value = '';
             const result = await perform('connection_save',payload);

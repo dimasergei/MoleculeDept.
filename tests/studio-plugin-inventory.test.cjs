@@ -6,10 +6,10 @@ const { inventory } = require('../scripts/studio-plugin-inventory.cjs');
 
 test('the complete plugin catalogue distinguishes native adapters, remote endpoints and configuration requirements', async () => {
   const { counts, entries } = await inventory();
-  assert.equal(entries.length, 175);
+  assert.equal(entries.length, 176);
   assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
   assert.equal(new Set(entries.map(entry => entry.category)).size, 14);
-  assert.equal(counts.native, 12);
+  assert.equal(counts.native, 15);
   assert.equal(counts.total, counts.native + counts.remote_mcp + counts.custom_mcp + counts.provider_support);
   for (const entry of entries) {
     assert.equal(new URL(entry.guide).protocol, 'https:');
@@ -27,6 +27,13 @@ test('the complete plugin catalogue distinguishes native adapters, remote endpoi
     if (entry.setup_kind === 'provider_support' || entry.setup_kind === 'custom_mcp') assert.equal(entry.endpoint, null);
   }
   const byId = Object.fromEntries(entries.map(entry => [entry.id, entry]));
+  for (const [id, count] of [['ahrefs-free',2],['google-analytics-4',2],['google-search-console',4]]) {
+    assert.equal(byId[id]?.setup_kind, 'native', id);
+    assert.equal(byId[id]?.documented_cost, 'free', id);
+    assert.equal(byId[id]?.available_actions.length, count, id);
+    assert.ok(byId[id].available_actions.every(action=>action.read_only), id);
+  }
+  assert.equal(byId.ahrefs.documented_cost,'paid');
   for (const id of ['chit-chats', 'stallion-express', 'openhands', 'stagehand', 'trigger-dev', 'langfuse', 'letta', 'e2b', 'litellm', 'braintrust', 'modal', 'cognee', 'inngest', 'arize-phoenix', 'mem0', 'portkey', 'daytona', 'fireworks-ai', 'groq', 'cerebras', 'mastra', 'babylovegrowth', 'holo-ai', 'ripdrip-dm']) {
     assert.ok(byId[id], id);
   }
