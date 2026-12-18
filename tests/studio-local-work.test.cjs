@@ -112,6 +112,18 @@ test('the fixed plan schema exposes all free owner tools and uses actual device 
     assert.ok(f.plans[0].includes(op), op);
   }
 });
+test('Local Work sends argument-free Chrome accessibility calls and directs page reading to snapshots',async()=>{
+  const f=fixture([action('computer_action',{device_id:plugin,operation:'browser_accessibility',args:{offset:40,text_offset:1200}})]);
+  await f.run('Inspect the page in my paired Chrome browser',{api:async(operation,body)=>{
+    assert.equal(operation,'local_work');
+    assert.equal(body.tool,'computer_action');
+    assert.equal(body.args.operation,'browser_accessibility');
+    assert.deepEqual(body.args.args,{});
+    return {content:{roles:[{role:'RootWebArea'}],notice:'Structural roles only.'}};
+  }});
+  assert.match(f.plans[0],/browser_snapshot \{offset\?,text_offset\?\} to read page title and visible text/);
+  assert.match(f.plans[0],/browser_accessibility \{\} only for structural roles \(no arguments\)/);
+});
 test('plugin reads and writes respect discovery and grants without Studio prompts',async()=>{
   const args={connection_id:plugin,tool_name:'find',arguments:{query:'Hello'}};
   const discovery=[action('list_connections'),action('find_connection_tools',{connection_id:plugin})];
