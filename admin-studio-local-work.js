@@ -90,11 +90,14 @@
     return /\b(?:open|navigate|visit|click|browse|paired chrome|new tab|browser|send|submit|publish|post|upload|schedule|deploy|run command|start|cancel|delete|launch|keep (?:going|running)|still running|background|task status|what(?:'s| is) the status|backlinks?)\b/i.test(s);
   }
   function visibleRequest(text) {
-    const openTab = /\b(?:open|new|create)\b.{0,30}\btab\b/i.test(text);
-    return /\bchrome\b/i.test(text) &&
-      (/\b(?:visible|foreground|watch|show me)\b/i.test(text) || openTab) &&
-      /^(?:please\s+|can you\s+|could you\s+)?(?:open|navigate|visit|show|use|go to)\b/i.test(text.trim()) &&
-      !/\b(?:in the background|hidden|without (?:focus|switching)|never|do not|don't|avoid|no)\b[^.]{0,45}\b(?:visible|open|focus|navigate|activate)\b/i.test(text);
+    const s = String(text || '').trim();
+    const chrome = /\b(?:chrome|paired browser|native browser)\b/i.test(s);
+    const openTab = /\b(?:open|new|create)\b[\s\S]{0,100}\btab\b/i.test(s) ||
+      /\btab\b[\s\S]{0,100}\b(?:open|create|navigate)\b/i.test(s);
+    const foreground = /\b(?:visible|foreground|watch|show me)\b/i.test(s) || openTab;
+    const explicit = /^(?:(?:please|can you|could you|use|in|with|through)\s+){0,4}/i.test(s);
+    return chrome && foreground && explicit && openTab &&
+      !/\b(?:in the background|hidden|without (?:focus|switching)|do not (?:focus|switch|activate|show)|don't (?:focus|switch|activate|show))\b/i.test(s);
   }
   function matchingLink(page, text) {
     const match = text.match(/\bclick (?:on )?(?:the )?(?:same[- ](?:site|origin) )?(?:link (?:to|for) )?(?:the )?([^.!?\n]+)/i);
