@@ -9,7 +9,7 @@
   const size = bytes => bytes < 1e9 ? Math.ceil(bytes / 1e6) + ' MB' : (bytes / 1e9).toFixed(2) + ' GB';
   const preferred = 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b';
   const mIsPick = m => m?.id === preferred;
-  const picks = ['huihui_ai/qwen3.5-abliterated:35b-a3b-q4_K', 'huihui_ai/gpt-oss-abliterated:20b', preferred, 'qwen3:0.6b', 'qwen2.5-coder:7b', 'deepseek-r1:8b', 'gemma3:4b', 'qwen3:8b'];
+  const picks = [preferred, 'qwen3:0.6b', 'qwen2.5-coder:7b', 'deepseek-r1:8b', 'gemma3:4b', 'qwen3:8b'];
   function purpose(m) {
     if (mIsPick(m)) return 'Main model';
     if (/coder|code|coding/i.test(m.name)) return 'Coding';
@@ -21,6 +21,7 @@
     return m.bytes < 5700000000 ? 'Likely a good fit' : 'Tighter fit · close other large apps';
   }
   function valid(m) {
+    if (['huihui_ai/qwen3.5-abliterated:35b-a3b-q4_k','huihui_ai/gpt-oss-abliterated:20b'].includes(String(m?.id || '').toLowerCase())) return false;
     if (m?.installedOnly === true) {
       return typeof m.id === 'string' && m.id.length <= 200 &&
         /^[a-z0-9][a-z0-9_.\/-]*:[a-z0-9][a-z0-9_.-]*$/i.test(m.id) &&
