@@ -189,6 +189,7 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./publish-search.cjs').publish(destination,products))
  .then(()=>require('./regional-artwork.cjs').publish(destination,products))
  .then(()=>require('./new-format-pages.cjs').publish(destination,products))
+ .then(()=>require('./us-delivery-preview.cjs').publish(destination))
  .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>require('./publish-home.cjs').publish(destination))
  .then(()=>{
@@ -196,6 +197,7 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
    if(rollout.size)fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
  })
  .then(()=>catalogUrl.publish(destination,config))
+ .then(()=>require('./public-entity-graph.cjs').publish(destination,config))
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
  .then(()=>sharedProducts.publishRollback(destination,fullPlan,rollout))
  .catch(error => { console.error(error); process.exitCode = 1; });
