@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const {JSDOM}=require('jsdom');
 const esbuild=require('esbuild');
+const {restoreHomeAnalytics}=require('./home/analytics.cjs');
 const root=path.resolve(__dirname,'..');
 const tsconfig=path.join(root,'nextzy-app/tsconfig.json');
 
@@ -98,6 +99,8 @@ async function publish(out){
    doc.head.append(script);
   }
   require('./series/publish.cjs').publish(doc,out);
+  assert(fs.existsSync(path.join(out,'marketing-analytics.js')),'Missing previously built public analytics loader');
+  restoreHomeAnalytics(doc);
   fs.writeFileSync(home,dom.serialize());
   console.log('Verified '+count+' paired homepage prices and '+outputs[entry].bytes+' bytes of startup UI JavaScript.');
  }finally{dom.window.close();}

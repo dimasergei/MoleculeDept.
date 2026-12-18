@@ -46,9 +46,16 @@ function inventory(){
   }
   for(const component of ['storage','browser','raster']){
     const lock=JSON.parse(read(component==='raster'?'../../package-lock.json':component+'/package-lock.json')).packages;
-    const keys=component==='raster'?['studio-sharp','@img/colour','detect-libc','semver',
-      'studio-sharp/node_modules/@img/sharp-linux-x64','studio-sharp/node_modules/@img/sharp-libvips-linux-x64']
-      .map(name=>'node_modules/'+name):Object.keys(lock).filter(Boolean);
+    // npm may hoist the exact platform pins when the storefront and Studio
+    // share a sharp release. Resolve from the alias first, then the root.
+    const keys=component==='raster'?['node_modules/studio-sharp',...['@img/colour','detect-libc','semver',
+      '@img/sharp-linux-x64','@img/sharp-libvips-linux-x64'].map(name=>{
+        const nested='node_modules/studio-sharp/node_modules/'+name;
+        const key=Object.hasOwn(lock,nested)?nested:'node_modules/'+name;
+        check(lock[key] && (!name.startsWith('@img/sharp-') ||
+          lock[key].version===lock['node_modules/studio-sharp']?.optionalDependencies?.[name]));
+        return key;
+      })]:Object.keys(lock).filter(Boolean);
     for(const key of keys){
       const item=lock[key],name=item?.name||key.split('node_modules/').pop();
       check(/^(@[\w.-]+\/)?[\w.-]+$/.test(name)&&/^[\d][a-zA-Z0-9.+-]*$/.test(item.version)&&
