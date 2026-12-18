@@ -267,6 +267,14 @@
   async function run(model, request, {service, api, clock, search, files = [], plugins = false, taskId, threadId, onTools, onArtifacts, onSession, onHandoff, fallbackModels=[], onModelSelected}) {
     const {text,signal,onStatus = () => {},onSources} = request, ollama = window.PureStudioOllama;
     check(signal);
+    // Social messages don't need Work planning, even when Work is selected.
+    // Use ordinary local chat without a tool schema or any provider fallback.
+    if (!files.length && typeof service?.chat === 'function' && /^(?:hi|hello|hey)(?: there)?[.!?]*$|^good (?:morning|afternoon|evening)[.!?]*$|^(?:thanks|thank you)[.!?]*$/i.test(String(text || '').trim())) {
+      const response=await service.chat(model,{...request,format:undefined,onText:undefined,system:'Reply naturally in one short line. No tools were needed or used.'});
+      check(signal);
+      if (typeof response === 'string' && response.trim() && !/^\s*(?:```|\{)/.test(response)) return response;
+      return /^(?:thanks|thank you)/i.test(text.trim()) ? 'You’re welcome.' : 'Hi. What can I help with?';
+    }
     if (service?.supportsWork === false) throw Error('Refresh Studio on both devices and pair again to use local Work.');
     const guarded = actionRequest(text);
     if (!guarded && !files.length && ollama?.clockRequest?.(text)) {

@@ -435,3 +435,15 @@ test('bare tab requests open one verified paired Chrome tab without a model inve
     assert.deepEqual(calls,['list_computers','computer_action']);assert.match(answer,/Opened tab/);assert.equal(f.plans.length,0);
   }
 });
+
+test('simple greetings in local Work bypass the tool planner and use the selected local model once',async()=>{
+  for(const text of ['hi','hello','Hey there!','Good morning.','thank you']){
+    const f=fixture([action('calculate',{operation:'sum',values:[1,2]})]);
+    assert.equal(await f.run(text,{plugins:true}),'Work answer');
+    assert.deepEqual(f.calls,[]);assert.equal(f.plans.length,0);assert.equal(f.final.length,1);
+    assert.match(f.final[0].system,/No tools were needed or used/);
+  }
+  const f=fixture([action('calculate',{operation:'sum',values:[1,2]})]);
+  await f.run('Hi, please calculate 1 plus 2.');
+  assert.deepEqual(f.calls,['calculate']);
+});
