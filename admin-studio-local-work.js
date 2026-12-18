@@ -162,7 +162,7 @@
       'stripe_account(), stripe_balance(), stripe_list(resource=payment_intents/charges/customers/invoices/refunds/subscriptions/products/prices,limit?,starting_after?), stripe_retrieve(resource,id). ');
     if (saved && online) {
       add(previous === 'browser_action' ? 4 : match(/browser|website|click|open|page|navigate/i),
-        'browser_action(operation,args:object). browser_start/browser_open {url}, browser_snapshot/browser_accessibility {offset?,text_offset?}, browser_click {ref}, browser_fill {ref,text}, browser_key {key}, browser_choose {ref,value}, browser_scroll {direction,pixels}, browser_tabs {}, browser_select {index}, browser_back/browser_screenshot {}, browser_upload {ref,file_id}, browser_downloads {}, browser_download {download_id}, browser_handoff {} for login, browser_close {}. Use fresh refs. ');
+        'browser_action(operation,args:object). browser_start/browser_open {url}, browser_snapshot {offset?,text_offset?} to read page title and visible text; browser_accessibility {} only for structural roles (no arguments), browser_click {ref}, browser_fill {ref,text}, browser_key {key}, browser_choose {ref,value}, browser_scroll {direction,pixels}, browser_tabs {}, browser_select {index}, browser_back/browser_screenshot {}, browser_upload {ref,file_id}, browser_downloads {}, browser_download {download_id}, browser_handoff {} for login, browser_close {}. Use fresh refs. ');
       add(['computer_action','list_computers'].includes(previous) ? 5 : /browser|website|open|navigate|click|sign in|dashboard|tab|computer|device|mac|terminal|command|chrome|folder/i.test(text) ? 3 : 1,
         'list_computers() then computer_action(device_id,operation,args:object). Granted only: list_files/read_file {path}, write_file {path,content,expected_sha256}, run_command {command,cwd?} if requested (Mac: ~/.pure-studio/pure-desktop apps, permissions, launch/switch/inspect BUNDLE, desktop-click front X Y for global display coordinates, shortcut front cmd+s or cmd+shift+t, click BUNDLE x y, scroll BUNDLE signedPixels or key BUNDLE key; never change app permissions), browser_open {url}, browser_snapshot/browser_accessibility/browser_screenshot/browser_tabs/browser_back/browser_close {}, browser_select {index}, browser_scroll {direction,pixels}, browser_key {key}, browser_click {selector}, browser_fill {selector,text}, browser_choose {selector,value}, browser_upload/browser_download {selector,path}. ');
     }
@@ -316,6 +316,11 @@
     async function execute(tool, args, flags = {}) {
       check(signal);
       const isSession = tool === 'browser_action' || tool === 'computer_action';
+      args = {...args};
+      // Chrome's native accessibility operation is deliberately argument-free.
+      // Some local models copy snapshot offsets into it; normalize those harmless
+      // extras rather than turning a successful page load into a failed task.
+      if (isSession && args.operation === 'browser_accessibility') args.args = {};
       const observation = isSession && observations.has(args.operation);
       const signature = JSON.stringify([tool,canonical(args), observation ? revision : 0]);
       if (seen.has(signature)) return false;
