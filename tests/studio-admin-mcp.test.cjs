@@ -54,3 +54,56 @@ test('MCP descriptors require scoped OAuth and do not expose secrets or generic 
   assert.equal(m.TOOLS.length,8);
   for(const t of m.TOOLS){assert.equal(t.securitySchemes[0].type,'oauth2');assert.ok(!/secret|token|sql|invoke/.test(t.name));assert.equal(t.inputSchema.additionalProperties,false);}
 });
+test('provider consent preserves IncomingMessage headers and validates the owner request before discovery',async()=>{
+  const {IncomingMessage}=require('node:http'),auth=require('../lib/admin-auth');
+  const config={...env,ADMIN_AUTH_EMAIL:'owner@example.test',ADMIN_AUTH_SIGNING_SECRET:'test-only-'.repeat(5),
+    STUDIO_ENCRYPTION_KEY:Buffer.alloc(32,31).toString('base64url')};
+  const id='11111111-1111-4111-8111-111111111111',store=fake();
+  const endpoint='https://tools.fixture.com/mcp',issuer='https://auth.fixture.com';
+  store.rows.set('connection:'+id,{key:id,version:3,value:{endpoint,auth_type:'oauth',allow_writes:false}});
+  let probes=0;
+  const deps={env:config,store,
+    db:{rpc:async name=>{
+      assert.equal(name,'pure_admin_resolve_workspace_session');
+      return {data:{role:'ADMIN',username:'owner',owner_hash:auth.ownerHash(config),expires_at:new Date(Date.now()+60000).toISOString()}};
+    }},
+    mcp:{listTools:async()=>{probes++;return {tools:[]};}},
+    json:async url=>({status:200,data:url.includes('/.well-known/oauth-protected-resource')
+      ? {resource:endpoint,authorization_servers:[issuer]}
+      : {issuer,authorization_endpoint:issuer+'/authorize',token_endpoint:issuer+'/token',
+        code_challenge_methods_supported:['S256'],client_id_metadata_document_supported:true}})};
+  function response(){
+    return {headers:{},setHeader(name,value){this.headers[name.toLowerCase()]=value;},
+      status(code){this.code=code;return this;},json(value){this.body=value;return this;}};
+  }
+  const cookie=auth.COOKIE+'='+'c'.repeat(43),session=response();
+  await auth.handle({method:'GET',url:'/api/customer-config?admin_auth=session',headers:{cookie}},session,deps);
+  assert.ok(session.body.csrf_token);
+  async function post(headers={},fields={}){
+    const req=new IncomingMessage(null),res=response();
+    req.method='POST';
+    req.headers={cookie,origin:config.SITE_URL,'x-pure-admin-csrf':session.body.csrf_token,
+      'content-type':'application/json; charset=utf-8',...headers};
+    req.body={id,version:3,...fields};
+    await m.handle(req,res,new URLSearchParams({studio_admin_mcp:'provider'}),deps);
+    return res;
+  }
+  assert.equal((await post({cookie:''})).code,401);
+  assert.equal((await post({'x-pure-admin-csrf':'invalid'})).code,403);
+  assert.equal((await post({origin:'https://foreign.example'})).code,403);
+  assert.equal((await post({'content-type':'text/plain'})).code,415);
+  assert.equal((await post({},{endpoint})).code,400);
+  assert.equal((await post({},{version:2})).code,409);
+  assert.equal(probes,0);
+  const res=await post();
+  assert.equal(res.code,200);
+  assert.equal(probes,1);
+  assert.deepEqual(Object.keys(res.body),['redirect']);
+  const url=new URL(res.body.redirect);
+  assert.equal(url.origin+url.pathname,issuer+'/authorize');
+  assert.equal(url.searchParams.get('resource'),endpoint);
+  assert.equal(url.searchParams.get('code_challenge_method'),'S256');
+  const digest=createHash('sha256').update(url.searchParams.get('state')).digest('hex');
+  assert.equal(store.rows.get('oauth:'+digest).value.connection_id,id);
+  assert.equal(res.headers['set-cookie'],'__Host-pure_studio_oauth='+digest+'; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax');
+});
