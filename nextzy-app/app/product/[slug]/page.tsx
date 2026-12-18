@@ -1,6 +1,8 @@
 import type {Metadata} from "next";
 import {notFound} from "next/navigation";
 import Storefront from "@/components/storefront";
+import SupplyDetail from "@/components/supply-detail";
+import {isStandardSupply} from "@/lib/supply-detail";
 import {getProduct,products} from "@/lib/products";
 import {productImage} from "@/lib/product-markup";
 
@@ -34,6 +36,7 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
 
 export default async function ProductPage({params}:{params:Promise<{slug:string}>}){
  const {slug}=await params;
- if(!products.some(product=>product.id===slug))notFound();
- return <Storefront initialProductId={slug}/>;
+ const product=getProduct(slug);
+ if(!product)notFound();
+ return isStandardSupply(slug)&&process.env.PURE_US_DETAIL_ROLLOUT!=="0"?<SupplyDetail product={product}/>:<Storefront initialProductId={slug}/>;
 }

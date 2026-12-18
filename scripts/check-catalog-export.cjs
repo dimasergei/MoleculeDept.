@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const {JSDOM} = require('jsdom');
+const {isStandardSupply}=require('../nextzy-app/lib/supply-detail.ts');
 
 // Run after the Next export and the regional and pack publishers. The earlier
 // redesign checks run before the final HTML exists.
@@ -136,9 +137,27 @@ function check(out, products) {
     const route = '/product/' + product.id;
     const url = 'https://getpurelabs.com' + route;
     assert(anchors.has(route) && urls.has(url), 'Undiscoverable product ' + route);
-    const dom = new JSDOM(read(route + '.html'));
+    const supply=isStandardSupply(product.id);
+    if(supply&&process.env.PURE_US_DETAIL_ROLLOUT!=='0'){
+      const normal=new JSDOM(read(route+'.html'));
+      try{
+        const source=normal.window.document, page=source.querySelector('main[data-product-template="standard-us-supply"]');
+        assert(page && !page.querySelector('[aria-modal="true"]'), 'Missing standard reading document '+route);
+        assert.equal(source.querySelectorAll('h1').length,1,route);
+        assert.equal(source.querySelector('link[rel="canonical"]').href,url);
+        assert.equal(source.querySelectorAll('link[hreflang]').length,0,'Unexpected regional alternate '+route);
+        assert(page.querySelector('a[href="'+route+'/view"]'),'Missing explicit viewer '+route);
+        const schema=JSON.parse(page.querySelector('script[type="application/ld+json"]').textContent);
+        assert.equal(schema.offers.price,product.variants[0].priceUSD.toFixed(2));
+        assert.equal(schema.offers.priceCurrency,'USD');
+        assert.equal(schema.image,'https://getpurelabs.com'+product.image);
+        assert.equal(page.querySelector('img')?.getAttribute('src'),product.image);
+      }finally{normal.window.close();}
+    }
+    const dom = new JSDOM(read(route + (supply?'/view':'') + '.html'));
     try {
       const doc = dom.window.document;
+      if(supply)assert.match(doc.querySelector('meta[name="robots"]').content,/noindex/);
       assert.equal(doc.querySelector('#catalog'), null, 'Hidden catalog duplicated on ' + route);
       assert.equal(doc.querySelector('.pure-dock,.pure-links'),null,'Hidden catalog navigation duplicated on '+route);
       assert(doc.querySelector('.pure-viewer button[aria-label^="Open checkout"]'),'Missing viewer bag on '+route);

@@ -7,6 +7,8 @@ const exported=path.join(root,'nextzy-app','out');
 const destination=path.join(root,'public-build');
 const configPath=path.join(root,'vercel.json');
 const {products}=require('../nextzy-app/lib/products.ts');
+const {isStandardSupply,standardSupplyIds}=require('../nextzy-app/lib/supply-detail.ts');
+const supplyStandard=process.env.PURE_US_DETAIL_ROLLOUT!=='0';
 const ids=products.map(p=>p.id);
 const supplies=products.filter(p=>p.group==='Supplies').map(p=>p.id);
 const owners=require('../config/catalog-availability-20261209.json').variants;
@@ -75,7 +77,18 @@ if(!labels || brands<labels || brands!==(homepage.match(/class="pure-label-mark"
    (homepage.match(/class="pure-label"><strong class="pure-print">/g)||[]).length!==labels)
  throw Error('Each vial needs a mark before Pure and none in the strength line.');
 for(const id of ids){
- const html=fs.readFileSync(path.join(destination,'product',id+'.html'),'utf8');
+ const supply=isStandardSupply(id);
+ const viewer=path.join(destination,'product',id,'view.html');
+ if(supply&&!fs.existsSync(viewer)){
+  const nested=path.join(destination,'product',id,'view','index.html');
+  assertExists(nested,'explicit viewer /product/'+id+'/view');
+  fs.copyFileSync(nested,viewer);
+ }
+ if(supply&&supplyStandard){
+  const standard=fs.readFileSync(path.join(destination,'product',id+'.html'),'utf8');
+  if(!standard.includes('data-product-template="standard-us-supply"'))throw Error('Missing standard supply markup on '+id);
+ }
+ const html=fs.readFileSync(supplyStandard&&supply?viewer:path.join(destination,'product',id+'.html'),'utf8');
  for(const marker of ['pure-viewer','pure-header','/assets/pure-light.css','Open checkout','Back to catalog']){
   if(!html.includes(marker))throw Error('Product '+id+' is missing '+marker);
  }
@@ -147,6 +160,7 @@ const storefrontRewrites=[
    const promoted=rollout.get(id);
    return promoted?[...promoted.variants,promoted.primary,promoted.viewer]:[{source:'/product/'+id,destination:'/product/'+id+'.html'}];
  }),
+ ...standardSupplyIds.map(id=>({source:'/product/'+id+'/view',destination:'/product/'+id+'/view.html'})),
  ...textRoutes.map(route=>({source:'/'+route,destination:'/'+route+'/index.html'})),
  // Keep the sitemap's full contact, terms and privacy documents on their
  // existing rewrites. The shorter storefront pages have separate canonicals.
