@@ -3,7 +3,7 @@
 // The research library combines archived chapters, newer articles and
 // structured citations. Publish the same permanent identifier in all three.
 const goldBookTerms = new Set([
-  '08014','08022','08051','09050','12214','12466','A00279','A00295',
+  '08014','08022','08051','09050','12466','A00279','A00295',
   'C01071','C01075','E02065','H02716','L03540','M03713','M03749',
   'M03752','P04479','P04524','P04795','R05359','S05530','S05740'
 ]);

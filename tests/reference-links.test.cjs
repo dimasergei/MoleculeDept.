@@ -26,3 +26,16 @@ test('research source links and structured citations use the same verified desti
     assert.equal(referenceLinks(render(terms+key)),render(terms+key));
   }
 });
+
+test('molar mass citations point to the definition in NIST section 8.6.4', () => {
+  const {toolSources, tools} = require('../lib/research-tools.cjs');
+  const {glossarySources} = require('../lib/research-glossary.cjs');
+  assert.deepEqual(toolSources.toolMolarMass, glossarySources.glossaryMolarMass);
+  assert.match(toolSources.toolMolarMass.title, /8\.6\.4/);
+  assert.equal(toolSources.toolMolarMass.url, 'https://www.nist.gov/pml/special-publication-811/nist-guide-si-chapter-8');
+  for (const tool of tools.filter(t => t.sources.includes('toolMolarMass')))
+    assert.match(tool.body, /href="#source-toolMolarMass">NIST definition of molar mass/);
+  // This DOI resolves to the Gold Book homepage, not the term.
+  const link = '<a href="https://goldbook.iupac.org/terms/view/12214">term</a>';
+  assert.equal(referenceLinks(link), link);
+});
