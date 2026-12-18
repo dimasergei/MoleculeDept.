@@ -90,14 +90,14 @@
     return /\b(?:open|navigate|visit|click|browse|paired chrome|new tab|browser|send|submit|publish|post|upload|schedule|deploy|run command|start|cancel|delete|launch|keep (?:going|running)|still running|background|task status|what(?:'s| is) the status|backlinks?)\b/i.test(s);
   }
   function visibleRequest(text) {
-    const s = String(text || '').trim();
+    const s = String(text || '');
     const chrome = /\b(?:chrome|paired browser|native browser)\b/i.test(s);
-    const openTab = /\b(?:open|new|create)\b[\s\S]{0,100}\btab\b/i.test(s) ||
-      /\btab\b[\s\S]{0,100}\b(?:open|create|navigate)\b/i.test(s);
+    const openTab = /\b(?:open|create|new)\b[\s\S]{0,100}\btab\b/i.test(s);
     const foreground = /\b(?:visible|foreground|watch|show me)\b/i.test(s) || openTab;
-    const explicit = /^(?:(?:please|can you|could you|use|in|with|through)\s+){0,4}/i.test(s);
-    return chrome && foreground && explicit && openTab &&
-      !/\b(?:in the background|hidden|without (?:focus|switching)|do not (?:focus|switch|activate|show)|don't (?:focus|switch|activate|show))\b/i.test(s);
+    const negated = /\b(?:in the background|hidden|without (?:focus|switching)|do not (?:focus|switch|activate|show)|don't (?:focus|switch|activate|show))\b/i.test(s);
+    // Multi-step prompts often begin with "Use ONLY..." or an explanation.
+    // Detect the explicit open-tab command anywhere in the current request.
+    return chrome && foreground && openTab && !negated;
   }
   function matchingLink(page, text) {
     const match = text.match(/\bclick (?:on )?(?:the )?(?:same[- ](?:site|origin) )?(?:link (?:to|for) )?(?:the )?([^.!?\n]+)/i);
