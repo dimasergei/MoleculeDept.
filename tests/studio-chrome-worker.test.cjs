@@ -81,6 +81,21 @@ test('visible open and reuse activate only one owned tab, then an actual link cl
     assert.deepEqual(f.calls.filter(x=>x.url).map(x=>x.url),[url]);
   }
 });
+test('visible Chrome preserves verifiable foreground metadata on later snapshots',async()=>{
+  const f=await fixture();
+  const opened=await f.send(open);
+  assert.equal(opened.result.verified,true);
+  const snapshot=await f.send({operation:'browser_snapshot',args:{}});
+  assert.equal(snapshot.status,'completed');
+  assert.equal(snapshot.result.url,url);
+  assert.equal(snapshot.result.title,'Research tools');
+  assert.equal(snapshot.result.visible,true);
+  assert.equal(snapshot.result.active,true);
+  assert.equal(snapshot.result.focused,true);
+  assert.equal(snapshot.result.verified,true);
+  assert.equal(snapshot.result.transport,'chrome_extension');
+  assert.equal(snapshot.result.extension_version,manifest.version);
+});
 test('background opens leave focus alone and failed snapshots never count as completed',async()=>{
   const f=await fixture();
   f.state.denySnapshot=true;

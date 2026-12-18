@@ -59,7 +59,7 @@ function address(url) { try { const u=new URL(url);return u.origin+u.pathname; }
 async function saveScope(s) {
   const key='scope:'+s.run;
   await chrome.storage.session.set({[key]:s});
-  await db.set({[key]:{run:s.run,title:s.title||groupTitle(s.run),selected:s.selected||''}});
+  await db.set({[key]:{run:s.run,title:s.title||groupTitle(s.run),selected:s.selected||'',visible:s.visible===true}});
 }
 async function refreshScope(s) {
   const tabs=[];
@@ -103,7 +103,7 @@ async function scope(j) {
       const tabs=(await chrome.tabs.query({groupId:groups[0].id})).filter(t=>/^https?:/.test(t.url||''));
       if(tabs.length){
         const active=tabs.find(t=>address(t.url)===saved.selected)||tabs.find(t=>t.active)||tabs[0];
-        const recovered={run:j.run_id,title:saved.title,ids:tabs.map(t=>t.id),group:groups[0].id,id:active.id,selected:address(active.url)};
+        const recovered={run:j.run_id,title:saved.title,ids:tabs.map(t=>t.id),group:groups[0].id,id:active.id,selected:address(active.url),visible:saved.visible===true};
         await saveScope(recovered); await db.remove('document');
         return recovered;
       }
@@ -259,6 +259,8 @@ async function assertVisible(s, id, e) {
 
 async function visiblePage(j, e, s, id, expected, effect) {
   await check(j,e);
+  s.visible=true;
+  await saveScope(s);
   // Only explicit foreground opens may take focus. Clicking never takes it
   // back if the owner has already switched away.
   if (effect.opened) {
@@ -490,6 +492,15 @@ async function act(j, e) {
     throw err;
   }
   if (!r?.result) throw Error("Document no longer available");
+  if (s.visible && ['browser_snapshot','browser_accessibility'].includes(op)) {
+    const actual=await assertVisible(s,s.id,e);
+    const url=address(actual.url);
+    if(actual.status!=='complete'||actual.pendingUrl||!url||
+      (r.result.url && address(r.result.url)!==url)) throw Error('The visible Studio tab changed before inspection completed.');
+    r.result={...r.result,url,title:r.result.title||actual.title||'',transport:'chrome_extension',
+      extension_version:chrome.runtime.getManifest().version,index:s.ids.indexOf(s.id),
+      active:true,focused:true,visible:true,verified:true};
+  }
   if (r.result.stale) {
     const fresh = await act(
       { ...j, operation: "browser_snapshot", args: {} },
