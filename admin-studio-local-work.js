@@ -61,19 +61,9 @@
     const urls = new Set();
     const candidates = [
       ...(text.match(/https:\/\/[^\s<>"'\x60]+/gi) || []),
-      // A direct "open a Chrome tab to example.com" request is an explicit
-      // destination even when the user omits the scheme. Default it to HTTPS.
-      ...[...(text.matchAll(/(?<![@\w])(?:https?:\/\/)?(?:www\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?:\/[a-z0-9._~!  function urlsIn(text) {
-    const urls = new Set();
-    for (const match of text.match(/https:\/\/[^\s<>"'\x60]+/gi) || []) {
-      try {
-        const url = new URL(match.replace(/[.,;:!?)\]]+$/, ''));
-        if (!url.username && !url.password && !url.port) urls.add(url.href);
-      } catch { /* Not a complete URL. */ }
-    }
-    return urls;
-  }'()*+,;=:@%/?#-]*)?/gi))]
-        .map(match => match[0])
+      // Direct Chrome requests commonly omit the scheme. Treat an explicitly
+      // named hostname as HTTPS rather than rejecting a valid destination.
+      ...[...text.matchAll(/(?<![@\w])(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[a-z0-9/_-]*)?/gi)].map(match => match[0])
     ];
     for (const candidate of candidates) {
       try {
