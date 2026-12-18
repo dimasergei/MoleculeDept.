@@ -478,7 +478,6 @@
         const imported=modules.openapi?.({node,button,body,field,select,toggle,formActions,perform,say,resetScroll,
           back:()=>open('connections',trigger),confirm});
         refreshPlugins = modules.plugins.mount({
-          importApi:imported?.discover,
           root: body, node, button, edit, selected, resetScroll, guideLink:external,
           connectedAccounts: () => accountsLoaded ? connections : null,
           renderAccount: item => connectionCard(item).row,
@@ -586,15 +585,17 @@
         }
         void request('connections').then(result => {
           if (!result) return;
-          loaded(list); connections = result.connections || []; accountsLoaded = true; nativeServices(result.native_services);
-          if (!connections.length && !list.children.length) list.append(node('p','st-muted','No connected accounts yet.'));
-          let authorizeAfterRender = null;
-          for (const item of connections) {
-            const row = connectionCard(item); list.append(row.row);
-            if (item.id === authorizeId && item.auth_type === 'oauth') authorizeAfterRender = () => authorizeConnection(item,row);
-          }
+          loaded(list); connections = (result.connections || []).filter(modules.plugins.matchConnection); accountsLoaded = true; list.hidden = true;
           refreshPlugins();
-          if (authorizeAfterRender) void authorizeAfterRender();
+          if (authorizeId) {
+            const item = connections.find(account => account.id === authorizeId && account.auth_type === 'oauth');
+            if (item) {
+              const row = connectionCard(item);
+              list.hidden = false;
+              list.replaceChildren(row.row);
+              void authorizeConnection(item,row);
+            }
+          }
         }).catch(error => loadFailed(list,error));
       } else {
         body.append(node('p', 'st-dialog-description', 'Pair Chrome for browser tabs or Companion for files, shell access and a separate browser profile.'));
