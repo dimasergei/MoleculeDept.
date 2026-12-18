@@ -45,6 +45,21 @@ async function harness(t) {
   };
 }
 
+test('browser viewer exposes open tabs and allows tab selection only after manual takeover', async t => {
+  const h = await harness(t), chip = await h.start();
+  chip.click(); await settle();
+  const tabs = () => [...h.doc.querySelectorAll('.st-browser-tab')];
+  assert.equal(tabs().length, 2);
+  assert.equal(tabs()[0].getAttribute('aria-current'), 'page');
+  assert.equal(tabs()[1].disabled, true, 'Watch mode cannot control the browser.');
+  h.click('Take control'); await paint();
+  assert.equal(tabs()[1].disabled, false);
+  tabs()[1].click(); await paint();
+  assert.equal(h.browser.inputs.at(-1).operation, 'tab');
+  assert.equal(tabs()[1].getAttribute('aria-current'), 'page');
+  assert.match(h.doc.querySelector('.st-browser-address').value, /invoice/);
+});
+
 test('Work browser stays read-only until takeover, keeps private typing out of chat, and resumes the same run', async t => {
   const h = await harness(t), chip = await h.start();
   assert.equal(chip.hidden, false); assert.ok(chip.closest('.st-activity')); assert.equal(chip.dataset.state, 'active');
