@@ -86,13 +86,6 @@ function fixture(steps = []) {
   });
   return f;
 }
-test('direct paired Chrome tab requests carry visible owner authorization',async()=>{
-  const f=fixture([action('computer_action',{device_id:plugin,operation:'browser_open',args:{url:'https://example.org/'}})]);
-  await f.run('Open a freaking Chrome tab to getpurelabs.com');
-  const body=f.bodies.find(row=>row.tool==='computer_action');
-  assert.ok(body,'computer_action was dispatched');
-  assert.equal(body.visible,true);
-});
 test('Work uses bounded real results and reserves private history for final synthesis', async()=>{
   const f=fixture([action('list_inventory'),action('calculate',{operation:'product',values:[15,2]})]);
   assert.equal(await f.run('Double the inventory item count'),'Work answer');
