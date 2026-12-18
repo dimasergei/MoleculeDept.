@@ -1,21 +1,38 @@
 const $=id=>document.getElementById(id);
 const origins=['http://*/*','https://*/*'];
+let render=0;
+$('version').textContent='Version '+chrome.runtime.getManifest().version;
 async function show(){
-  const {token,stopped}=await chrome.storage.local.get(['token','stopped']);
-  const granted=await chrome.permissions.contains({origins});
-  const {uploadRequest}=await chrome.storage.session.get('uploadRequest');
-  $('setup').hidden=Boolean(token);$('access').hidden=!token||granted;
-  $('resume').hidden=!token||!granted||!stopped;
-  $('upload').hidden=!token||!granted||Boolean(stopped)||!uploadRequest;
-  $('quiet').hidden=!token||!granted||Boolean(stopped)||Boolean(uploadRequest);
+  const change=++render;
+  const [{token,stopped,last,bridgePollAt,bridgePollError},granted,{uploadRequest}]=await Promise.all([
+    chrome.storage.local.get(['token','stopped','last','bridgePollAt','bridgePollError']),
+    chrome.permissions.contains({origins}), chrome.storage.session.get('uploadRequest')
+  ]);
+  if (change!==render) return;
+  const paired=Boolean(token), active=paired&&granted&&!stopped;
+  $('setup').hidden=paired;
+  $('access').hidden=!paired||granted;
+  $('controls').hidden=!paired;
+  $('site').textContent=granted?'Site access: On all sites':'Site access: Restricted by Chrome';
+  $('start').hidden=!paired||!granted||!stopped;
+  $('reconnect').hidden=!active;
+  $('stop').hidden=!paired||Boolean(stopped);
+  $('upload').hidden=!active||!uploadRequest;
+  const age=Date.now()-Number(bridgePollAt||0);
+  $('connection').textContent=!paired ? (/Pairing no longer valid/.test(last||'')?'Pairing expired. Use a new Studio code.':'Not paired.') :
+    stopped?'Browser work is stopped.':!granted?'Chrome is withholding site access.':
+    bridgePollError?'Cannot reach Studio. Try Reconnect Studio.':
+    age>=0&&age<90000?'Connected to Studio.':'Waiting for Studio to respond…';
   if(uploadRequest)$('request').textContent='Studio needs '+uploadRequest.name+' for '+uploadRequest.origin+'.';
 }
 async function message(op,code){const r=await chrome.runtime.sendMessage({op,code});if(r?.error)throw Error(r.error);}
-async function grant(){if(!await chrome.permissions.contains({origins})&&!await chrome.permissions.request({origins}))throw Error('Website access was not granted');}
+async function grant(){if(!await chrome.permissions.request({origins}))throw Error('Website access was not granted. Check PURE Studio site access in Chrome.');}
 function click(id,fn){$(id).onclick=async()=>{try{$('status').textContent='';await fn();await show();}catch(error){$('status').textContent=error.message;}};}
 click('pair',async()=>{await grant();await message('pair',$('code').value.trim());$('code').value='';});
 click('grant',async()=>{await grant();await message('activate');});
 click('start',async()=>message('start'));
+click('reconnect',async()=>message('activate'));
+click('stop',async()=>message('stop'));
 $('file').onchange=async()=>{
   try{
     const f=$('file').files[0],{uploadRequest:r}=await chrome.storage.session.get('uploadRequest');
@@ -28,4 +45,7 @@ $('file').onchange=async()=>{
     $('status').textContent='File ready. Continue in Studio.';$('file').value='';
   }catch(error){$('status').textContent=error.message;}
 };
-chrome.storage.onChanged.addListener(()=>void show());void show();
+chrome.storage.onChanged.addListener(()=>void show());
+chrome.permissions.onAdded.addListener(()=>void show());
+chrome.permissions.onRemoved.addListener(()=>void show());
+void show();

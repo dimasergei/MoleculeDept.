@@ -3,10 +3,10 @@
 <style>
 :root{color-scheme:light dark;font:14px system-ui}body{box-sizing:border-box;width:280px;margin:0;padding:20px}h1{font-size:18px;font-weight:650;margin:0 0 14px}p{line-height:1.5;margin:8px 0}label,input,button{display:block;width:100%;box-sizing:border-box}input,button{padding:10px;margin:8px 0;border-radius:8px;border:1px solid GrayText;font:inherit}button{cursor:pointer}output{overflow-wrap:anywhere;display:block;line-height:1.5}small{display:block;color:GrayText;line-height:1.4}[hidden]{display:none!important}
 </style>
-<h1>PURE Studio</h1>
+<h1>PURE Studio</h1><small id="version"></small>
 <section id="setup" hidden><p>Pair once to let Studio work in Chrome.</p><label>Pairing code<input id="code" autocomplete="off" type="password"></label><button id="pair">Connect Studio</button></section>
 <section id="access" hidden><p>Chrome requires website access to continue.</p><button id="grant">Allow all websites</button></section>
-<section id="resume" hidden><button id="start">Reconnect Studio</button></section>
+<section id="controls" hidden><small id="site"></small><button id="reconnect" hidden>Reconnect Studio</button><button id="start" hidden>Resume browser work</button><button id="stop" hidden>Stop browser work</button></section>
 <section id="upload" hidden><p id="request"></p><label>Choose the requested file<input id="file" type="file"></label><small>Then continue your task in Studio.</small></section>
-<p id="quiet" hidden>Connected. Manage access in Studio.</p><output id="status" aria-live="polite"></output>
+<p id="connection" role="status"></p><output id="status" aria-live="polite"></output>
 <script src="controls.js"></script></html>

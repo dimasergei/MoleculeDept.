@@ -36,6 +36,7 @@ async function fixture() {
     }}};
   const fetch=async(path,{body})=>{
     const payload=JSON.parse(body);
+    if(path.endsWith('poll')&&state.pollFails)return {ok:false,status:503,json:async()=>({})};
     if(path.endsWith('result')) {
       results.push(payload);
       if(state.cancelled) return {ok:false,status:409,json:async()=>({code:'DEVICE_FORBIDDEN'})};
@@ -55,7 +56,7 @@ async function fixture() {
   async function click() {
     return send({operation:'browser_click',args:{linkOnly:true,selector:results.at(-1).result.elements[0].ref}});
   }
-  return {send,click,link,tabs,calls,state,local};
+  return {send,click,link,tabs,calls,state,local,tick:()=>context.tick()};
 }
 
 test('visible open and reuse activate only one owned tab, then an actual link click verifies the new page',async()=>{
@@ -128,4 +129,14 @@ test('a redirect after click stays unverified and a rejected cancelled result ca
   f.state.cancelled=false;
   assert.equal((await f.send({operation:'browser_tabs',args:{}})).status,'completed');
   assert.equal(f.state.clicks,1);
+});
+
+test('popup connection telemetry requires a successful poll and clears after recovery',async()=>{
+  const f=await fixture();
+  assert.equal((await f.local.get('bridgePollAt')).bridgePollAt,undefined);
+  f.state.pollFails=true; await f.tick();
+  assert.equal((await f.local.get('bridgePollError')).bridgePollError,true);
+  f.state.pollFails=false; await f.tick();
+  assert.equal((await f.local.get('bridgePollError')).bridgePollError,false);
+  assert.ok((await f.local.get('bridgePollAt')).bridgePollAt>0);
 });
