@@ -88,11 +88,12 @@ function documentationSchema(page, site) {
     primary = {'@type':'CollectionPage', ...common, hasPart:members.map(item => ({'@type':item.route === glossary.route ? 'DefinedTermSet' : item.published ? 'Article' : item.kind ? 'WebPage' : 'CollectionPage', '@id':new URL(item.route,site.origin).href + '#document', url:new URL(item.route,site.origin).href, name:item.title}))};
   }
   if (page.route === collection.route) return [primary];
+  const faq = page.faq?.length ? [{'@type':'FAQPage','@id':canonical + '#common-coa-questions', mainEntity:page.faq.map(([name,text])=>({'@type':'Question',name,acceptedAnswer:{'@type':'Answer',text}}))}] : [];
   const parent = page.kind ? toolCollection : collection;
   return [primary, {'@type':'BreadcrumbList','@id':canonical + '#breadcrumbs',itemListElement:[
     {'@type':'ListItem',position:1,name:page.kind ? 'Calculators' : 'Resources',item:new URL(parent.route,site.origin).href},
     {'@type':'ListItem',position:2,name:page.title,item:canonical}
-  ]}];
+  ]}, ...faq];
 }
 
 function publishProductComparisonLinks(out) {

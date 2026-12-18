@@ -23,3 +23,18 @@ test('the guide renderer retains the scorecard and ungated link',()=>{
   const builder=fs.readFileSync(require.resolve('../scripts/research-guides-build.cjs'),'utf8');
   assert.ok(builder.includes("'"+r.pdf.slice(1)+"'"));
 });
+test('the issuer COA worked example labels nine fields and uses the same five visible FAQ answers in its schema',()=>{
+  const page=guides.find(g=>g.route==='/research-documentation/reading-a-coa');
+  const site={origin:'https://getpurelabs.com',name:'PURE Labs',support:{email:'test@example.test'}};
+  const schema=require('../scripts/research-guides-build.cjs').documentationSchema(page,site);
+  assert.equal(page.body.match(/<tr data-coa-field>/g).length,9);
+  assert.match(page.body,/1070-TSBN\/TSBN-112A/);
+  assert.match(page.body,/99\.64%/);
+  const faq=schema.find(entry=>entry['@type']==='FAQPage');
+  assert.equal(faq.mainEntity.length,5);
+  for(const item of faq.mainEntity){
+    assert.ok(page.body.includes('<summary>'+item.name+'</summary>'));
+    assert.ok(page.body.includes('<p>'+item.acceptedAnswer.text+'</p>'));
+  }
+  assert.match(schema.find(entry=>entry['@type']==='Article').author['@type'],/Organization/);
+});
