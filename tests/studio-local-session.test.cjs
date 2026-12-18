@@ -98,7 +98,9 @@ test('paired actions reject missing grants, expired queues and logouts', async (
   const {device, command} = await paired();
   await assert.rejects(work.execute({...command, step:2, args:{...command.args,operation:'run_command'}},ctx), {code:'DEVICE_FORBIDDEN'});
   await work.execute(command,ctx);
-  const expired = {...ctx, now:() => Date.now()+91000};
+  const withinLease = {...ctx, now:() => Date.now()+91000};
+  assert.ok((await devices.poll(device,withinLease)).job, 'A queued local task remains claimable throughout the 120-second Studio wait window.');
+  const expired = {...ctx, now:() => Date.now()+181000};
   assert.equal((await devices.poll(device,expired)).job,null);
   assert.deepEqual(await f.store.pendingDeviceJobs(device.key),[]);
   await work.execute({...command,step:3},ctx);
