@@ -69,7 +69,7 @@ test('the blend collection exposes only genuine catalog variants and source-deri
  for(const route of ['/research-documentation/glow-vs-klow','/research-documentation/reading-a-coa','/coas','/volume-pricing','/shipping-policy'])assert.ok(d.querySelector('main a[href="'+route+'"]'),route);
 });
 
-test('the collection has its own canonical, route, metadata and factual list schema',t=>{
+test('the source collection keeps its canonical and factual schema before final redirect publication',t=>{
  const {d,out,file,html}=build(t);
  const page=collectionPages[0];
  assert.equal(d.title,page.title+' | '+site.name);
@@ -81,10 +81,36 @@ test('the collection has its own canonical, route, metadata and factual list sch
  assert.equal(graph[0]['@type'],'CollectionPage');
  assert.equal(graph[0].mainEntity.numberOfItems,6);
  assert.deepEqual(graph[0].mainEntity.itemListElement.map(item=>item.url),page.productIds.map(id=>site.origin+'/product/'+id));
- assert.ok(require('../vercel.json').rewrites.some(rule=>rule.source===page.route&&rule.destination===page.route+'.html'));
+ assert.equal(page.route,'/collections/peptide-blends','the final redirect has a real source document to consolidate');
  assert.equal(d.querySelectorAll('script[src="/marketing-analytics.js"]').length,1);
  buildCollections(out,site);
  assert.equal(fs.readFileSync(file,'utf8'),html,'rebuilding has no duplicate cards, scripts or wrappers');
+});
+
+
+test('only the two verified classic collections redirect; every distinct collection still rewrites',()=>{
+ const {redirects,rewrites}=require('../vercel.json');
+ const moved={
+  '/collections/peptide-blends':'/shop/blends',
+  '/collections/metabolic-signalling':'/shop/metabolic-research',
+ };
+ for(const [url,destination] of Object.entries(moved)){
+  for(const source of [url,url+'/',url+'.html'])
+   assert.deepEqual(redirects.filter(rule=>rule.source===source),[{source,destination,statusCode:301}]);
+  assert(!rewrites.some(rule=>rule.source===url),'No competing rewrite for '+url);
+ }
+ const distinct=[
+  'multi-item-research-sets','featured-compounds','cellular-ageing-research',
+  'metabolic-reference','laboratory-support','tissue-reference','solution-formats',
+  'tb500-identity','assortment-requests','launch-enquiries','digital-gifts',
+ ];
+ for(const slug of distinct){
+  const source='/collections/'+slug;
+  assert(rewrites.some(rule=>rule.source===source&&rule.destination==='/__pure_design/pages'+source+'/index.html'),'Missing standalone collection '+source);
+  assert(!redirects.some(rule=>rule.source===source||rule.source===source+'/'||rule.source===source+'.html'),'Distinct collection unexpectedly redirected '+source);
+ }
+ assert(!redirects.some(rule=>rule.source.startsWith('/collections/')&&
+  !/^\/collections\/:page\([a-z0-9|-]+\)(?:\/|\.html)$/.test(rule.source)&&/[:*]/.test(rule.source)),'No blanket collection redirects');
 });
 
 test('six blend cards keep each price, size and regional destination together on explicit currency switches',async t=>{

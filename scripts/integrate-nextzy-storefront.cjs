@@ -190,12 +190,16 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./regional-artwork.cjs').publish(destination,products))
  .then(()=>require('./new-format-pages.cjs').publish(destination,products))
  .then(()=>require('./us-delivery-preview.cjs').verifyPublished(destination,config))
- .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>require('./publish-home.cjs').publish(destination))
  .then(()=>{
    sharedProducts.publish(destination,config,rollout,products);
    if(rollout.size)fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
  })
+ .then(()=>{
+   require('./public-route-consolidation.cjs').publish(destination,config);
+   fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
+ })
+ .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>catalogUrl.publish(destination,config))
  .then(()=>require('./public-entity-graph.cjs').publish(destination,config))
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
