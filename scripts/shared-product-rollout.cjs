@@ -34,6 +34,16 @@ function routesFor(ids, rewrites, percent) {
   return plan;
 }
 
+function attachLotLookup(doc, route) {
+  const reports=doc.getElementById('panel-documents');
+  if(!reports)throw Error('Missing report section '+route);
+  const section=doc.createElement('section');
+  section.id='lot-lookup';
+  section.innerHTML='<h3>Look up a lot report</h3><form action="/coas" method="get"><input type="hidden" name="product"><label for="pure-lot-number">Lot number</label><input id="pure-lot-number" name="lot" type="text" autocapitalize="off" spellcheck="false" required maxlength="120"><button type="submit">Find report</button></form>';
+  section.querySelector('[name="product"]').value=route.slice('/product/'.length);
+  reports.append(section);
+}
+
 function attachOfferNavigation(doc, route, viewer) {
   const detail = doc.querySelector('[data-detail-product]');
   const fieldset = detail?.querySelector('fieldset.pure-size-options');
@@ -100,6 +110,7 @@ function publish(out, config, plan) {
         if (doc.documentElement.lang!=='en-US'||doc.querySelector('link[rel="canonical"]')?.href!==origin+route)
           throw Error('Incorrect market or canonical on '+rule.destination);
         attachOfferNavigation(doc,route,viewer);
+        attachLotLookup(doc,route);
         const selected=doc.querySelector('#detail-size option[selected]')?.value;
         let selectedImage;
         for(const script of doc.head.querySelectorAll('script[type="application/ld+json"]')) {
@@ -143,4 +154,4 @@ function publish(out, config, plan) {
   for (const asset of ['us-product-entry.js','shared-product.css'])
     fs.copyFileSync(path.join(__dirname,asset),path.join(out,'assets',asset));
 }
-module.exports={cohort,routesFor,publish,attachOfferNavigation};
+module.exports={cohort,routesFor,publish,attachOfferNavigation,attachLotLookup};

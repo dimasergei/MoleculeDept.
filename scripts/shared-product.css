@@ -2,3 +2,7 @@
 .shared-product-image{display:block;width:min(220px,60%);height:auto;aspect-ratio:1;object-fit:contain;margin:0 0 .75rem}
 .plain-viewer-link{display:inline-block;margin:0 0 .75rem;text-decoration:underline;text-underline-offset:.18em}
 @media (max-width:600px){.shared-product-image{width:96px;margin-bottom:.5rem}}
+#lot-lookup{margin-block:1.25rem}
+#lot-lookup form{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+#lot-lookup input[type=text]{min-height:44px;max-width:100%}
+#lot-lookup button{min-height:44px}

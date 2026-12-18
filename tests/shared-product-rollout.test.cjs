@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {cohort,routesFor,attachOfferNavigation}=require('../scripts/shared-product-rollout.cjs');
+const {cohort,routesFor,attachOfferNavigation,attachLotLookup}=require('../scripts/shared-product-rollout.cjs');
 const ids=['bpc-157',...Array.from({length:19},(_,i)=>'item-'+i)];
 test('stable nested pilots, default includes BPC and zero rolls back',()=>{
  const first=cohort(ids), half=cohort(ids,50), all=cohort(ids,100);
@@ -22,10 +22,14 @@ test('US canonical and query rules are retained; viewer is separate; CA untouche
 });
 test('document shell uses native size radios and explicit viewer, rejects a blocking dialog',()=>{
  const {JSDOM}=require('jsdom');
- const {window}=new JSDOM('<main><section data-detail-product><h1>Product</h1><fieldset class="pure-size-options"><input type="radio" value="5mg" data-size-choice checked><input type="radio" value="10mg" data-size-choice></fieldset></section></main><dialog id="ap-age-dialog"><button data-action="age-confirm">Confirm</button></dialog>');
+ const {window}=new JSDOM('<main><section data-detail-product><h1>Product</h1><fieldset class="pure-size-options"><input type="radio" value="5mg" data-size-choice checked><input type="radio" value="10mg" data-size-choice></fieldset><section id="panel-documents"></section></section></main><dialog id="ap-age-dialog"><button data-action="age-confirm">Confirm</button></dialog>');
  try{
   const doc=window.document;
   attachOfferNavigation(doc,'/product/bpc-157',{source:'/product/bpc-157/view'});
+  attachLotLookup(doc,'/product/bpc-157');
+  assert.equal(doc.querySelector('#panel-documents #lot-lookup form').getAttribute('action'),'/coas');
+  assert.equal(doc.querySelector('#lot-lookup [name="product"]').value,'bpc-157');
+  assert.equal(doc.querySelector('#lot-lookup [name="lot"]').maxLength,120);
   assert(doc.querySelector('[data-product-template="shared-us"] h1'));
   assert.equal(doc.querySelector('a.plain-viewer-link').getAttribute('href'),'/product/bpc-157/view');
   assert.equal(doc.querySelector('noscript a[aria-current="page"]').getAttribute('href'),'/product/bpc-157?size=5mg');
