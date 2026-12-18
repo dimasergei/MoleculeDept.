@@ -566,6 +566,7 @@
    ['Research use only and who can order','/research-documentation/research-use-only-and-who-can-order','research use only RUO eligibility qualified laboratory ordering'],
    ['What are peptides?','/research-documentation/what-are-peptides','what are peptides amino acids sequence protein peptide definition'],
    ['Measurement uncertainty and detection limits','/research-documentation/measurement-uncertainty-and-detection-limits','measurement uncertainty detection limits LOD LOQ quantification accuracy precision'],
+   ['How to Check Laboratory Concentration Units','/research-documentation/checking-lab-concentration-units','check laboratory concentration units sodium chloride molarity measurement record'],
    ['How to read research studies','/research-documentation/reading-research-studies','read reading research studies scientific evidence methods endpoints sample limitations clinical preclinical'],
    ['BPC-157 vs TB-500','/research-documentation/bpc-157-vs-tb-500','BPC157 BPC-157 TB500 TB-500 comparison compare thymosin'],
    ['GLOW vs KLOW','/research-documentation/glow-vs-klow','GLOW KLOW comparison compare blend components total mass'],

@@ -108,7 +108,7 @@
       "destination": "/faq.html"
     },
     {
-      "source": "/research-documentation/:guide(reading-a-coa|purity-identity-and-assay|report-traceability|batch-numbers-and-lot-labels|supplier-checklist|research-use-only-and-who-can-order|what-are-peptides|measurement-uncertainty-and-detection-limits|reading-research-studies|bpc-157-vs-tb-500|glow-vs-klow|tirzepatide-vs-retatrutide)",
+      "source": "/research-documentation/:guide(reading-a-coa|purity-identity-and-assay|report-traceability|batch-numbers-and-lot-labels|supplier-checklist|research-use-only-and-who-can-order|what-are-peptides|measurement-uncertainty-and-detection-limits|reading-research-studies|checking-lab-concentration-units|bpc-157-vs-tb-500|glow-vs-klow|tirzepatide-vs-retatrutide)",
       "destination": "/research-documentation/:guide.html"
     },
     {
@@ -1184,12 +1184,12 @@
       "statusCode": 301
     },
     {
-      "source": "/research-documentation/:guide(reading-a-coa|purity-identity-and-assay|report-traceability|batch-numbers-and-lot-labels|supplier-checklist|research-use-only-and-who-can-order|what-are-peptides|measurement-uncertainty-and-detection-limits|reading-research-studies|bpc-157-vs-tb-500|glow-vs-klow|tirzepatide-vs-retatrutide)/",
+      "source": "/research-documentation/:guide(reading-a-coa|purity-identity-and-assay|report-traceability|batch-numbers-and-lot-labels|supplier-checklist|research-use-only-and-who-can-order|what-are-peptides|measurement-uncertainty-and-detection-limits|reading-research-studies|checking-lab-concentration-units|bpc-157-vs-tb-500|glow-vs-klow|tirzepatide-vs-retatrutide)/",
       "destination": "/research-documentation/:guide",
       "statusCode": 301
     },
     {
-      "source": "/research-documentation/:guide(reading-a-coa|purity-identity-and-assay|report-traceability|batch-numbers-and-lot-labels|supplier-checklist|research-use-only-and-who-can-order|what-are-peptides|measurement-uncertainty-and-detection-limits|reading-research-studies|bpc-157-vs-tb-500|glow-vs-klow|tirzepatide-vs-retatrutide).html",
+      "source": "/research-documentation/:guide(reading-a-coa|purity-identity-and-assay|report-traceability|batch-numbers-and-lot-labels|supplier-checklist|research-use-only-and-who-can-order|what-are-peptides|measurement-uncertainty-and-detection-limits|reading-research-studies|checking-lab-concentration-units|bpc-157-vs-tb-500|glow-vs-klow|tirzepatide-vs-retatrutide).html",
       "destination": "/research-documentation/:guide",
       "statusCode": 301
     },

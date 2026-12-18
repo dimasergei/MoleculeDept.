@@ -27,7 +27,7 @@ test('the live storefront search finds carrier shipping, blends and every publis
     ['who can order','/research-documentation/research-use-only-and-who-can-order'],['what are peptides','/research-documentation/what-are-peptides'],
     ['BPC-157 vs TB-500','/research-documentation/bpc-157-vs-tb-500'],['GLOW vs KLOW','/research-documentation/glow-vs-klow'],
     ['Tirzepatide vs Retatrutide','/research-documentation/tirzepatide-vs-retatrutide'],
-    ['measurement uncertainty','/research-documentation/measurement-uncertainty-and-detection-limits'],['research studies','/research-documentation/reading-research-studies'],
+    ['measurement uncertainty','/research-documentation/measurement-uncertainty-and-detection-limits'],['check laboratory concentration units','/research-documentation/checking-lab-concentration-units'],['research studies','/research-documentation/reading-research-studies'],
     ['laboratory calculators','/research-tools'],['unit converter','/research-tools/unit-conversion'],['mass concentration','/research-tools/mass-concentration'],
     ['peptide molecular weight','/research-tools/peptide-molecular-weight'],['molar concentration','/research-tools/molar-concentration'],['dilution calculator','/research-tools/dilution'],['scientific glossary','/research-glossary'],
     ['learning questions','/faq#learning-questions'],['COA worksheet','/downloads/research/coa-review-worksheet.html'],['supplier worksheet','/downloads/research/supplier-comparison-worksheet.html']

@@ -25,13 +25,16 @@ function assertDestination(href) {
       assert.ok(dom.window.document.getElementById(url.hash.slice(1)), 'linked section exists: ' + href);
       dom.window.close();
     }
+  } else if(url.pathname==='/research-documentation/storage-records-for-research-peptides') {
+    assert.ok(require('../vercel.json').rewrites.some(rule=>rule.source===url.pathname&&rule.destination==='/__pure_design/pages'+url.pathname+'/index.html'),'linked storage guide has a live route');
   } else assert.ok(toolRoutes.has(url.pathname), 'known guide, tool or download: ' + href);
 }
 
 test('existing guide destinations survive and new guides have distinct scopes', () => {
   for (const slug of originalSlugs) assert.ok(pages.has(collection.route + '/' + slug), slug);
   const additions = guides.filter(page => !originalSlugs.includes(page.route.split('/').at(-1)));
-  assert.equal(additions.length, 2);
+  assert.equal(additions.length, 3);
+  assert.ok(additions.some(page => page.route.endsWith('/checking-lab-concentration-units')));
   assert.ok(additions.some(page => page.route.endsWith('/measurement-uncertainty-and-detection-limits')));
   assert.ok(additions.some(page => page.route.endsWith('/reading-research-studies')));
   for (const page of guides) assert.ok(['fundamentals', 'analytical', 'records', 'comparisons'].includes(page.category));

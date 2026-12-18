@@ -31,7 +31,7 @@ test('documentation is readable without JavaScript and connects relevant public 
   fs.writeFileSync(path.join(out, 'shop.html'), unrelated);
   buildResearchGuides(out, site);
   assert.equal(fs.readFileSync(path.join(out, 'shop.html'), 'utf8'), unrelated);
-  const routes = new Set([...guidePages.map(page => page.route), ...toolPages.map(page => page.route), ...worksheets.flatMap(sheet=>[sheet.html,sheet.csv]), '/research-guides.xml', '/faq', '/contact', '/', '/shop', '/coas', '/local', '/privacy-policy', '/shipping-policy', ...guides.flatMap(guide => (guide.productIds || []).map(id => '/product/' + id))]);
+  const routes = new Set([...guidePages.map(page => page.route), ...toolPages.map(page => page.route), ...worksheets.flatMap(sheet=>[sheet.html,sheet.csv]), '/research-guides.xml', '/faq', '/contact', '/', '/shop', '/coas', '/local', '/privacy-policy', '/shipping-policy', '/research-documentation/storage-records-for-research-peptides', ...guides.flatMap(guide => (guide.productIds || []).map(id => '/product/' + id))]);
   const printable = require('../lib/supplier-verification-rubric.cjs').pdf;
   assert.ok(fs.readFileSync(path.join(out, printable.slice(1))).subarray(0,5).equals(Buffer.from('%PDF-')), 'rubric PDF is present in the generated public output');
   routes.add(printable);
@@ -52,7 +52,12 @@ test('documentation is readable without JavaScript and connects relevant public 
       assert.ok(doc.querySelector('header nav a[href="' + destination + '"]'), page.route + ' has site navigation to ' + destination);
     }
     if (page.published) {
-      assert.ok(doc.querySelector('article .guide-practical a[href="/coas"]'), 'guide links to available report records');
+      if(page.route==='/research-documentation/checking-lab-concentration-units') {
+        assert.ok(doc.querySelector('article .guide-practical a[href="/research-tools/molar-concentration"]'),'measurement article links to the existing calculator');
+        assert.ok(doc.querySelector('article .guide-practical a[href="/research-tools/unit-conversion"]'),'measurement article links to the existing converter');
+      } else {
+        assert.ok(doc.querySelector('article .guide-practical a[href="/coas"]'), 'guide links to available report records');
+      }
       for (const id of page.productIds || []) assert.ok(doc.querySelector('article .guide-practical a[href="/product/' + id + '"]'), 'comparison links to the relevant product');
     }
     for (const link of doc.querySelectorAll('a[href]')) {
@@ -236,4 +241,23 @@ test('priority worked cases preserve sample limits and give readers an independe
     assert.equal(record.lot, 'KIZN072426');
     assert.equal(record.inventory_lot_linked, false);
   }
+});
+
+test('laboratory concentration article is a sourced standalone measurement audit',()=>{
+ const route='/research-documentation/checking-lab-concentration-units';
+ const page=guides.find(item=>item.route===route);
+ assert.ok(page);
+ const env=new JSDOM(renderDocumentationPage(page,site),{url:site.origin+route});
+ try{
+  const doc=env.window.document;
+  assert.equal(doc.querySelector('link[rel=canonical]').href,site.origin+route);
+  assert.equal(doc.querySelector('h1').textContent,'How to Check Laboratory Concentration Units');
+  assert.match(doc.querySelector('.guide-meta').textContent,/Published by PURE/);
+  assert.equal(doc.querySelectorAll('article table tbody tr').length,6);
+  assert.match(doc.querySelector('#worked-record + p').textContent,/0\.58443 g.*100\.0 mL.*58\.443 g\/mol.*0\.1000 mol\/L/);
+  assert(doc.querySelector('a[href="https://webbook.nist.gov/cgi/cbook.cgi?ID=7647-14-5"]'));
+  assert(doc.querySelector('a[href="https://goldbook.iupac.org/terms/view/A00295"]'));
+  assert(doc.querySelector('article a[href="/research-documentation/storage-records-for-research-peptides"]'));
+  assert.equal(doc.querySelectorAll('article a[href^="/product/"],article a[href^="/checkout"],article form').length,0);
+ }finally{env.window.close();}
 });
