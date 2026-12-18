@@ -75,7 +75,7 @@ function put(out,name,content) {
 test('final catalog drops only superseded dates and retains regional links on repeat publication', t => {
   const {publishCatalog} = require('../scripts/publish-search.cjs');
   const out = temporaryOutput(t);
-  const paths = ['/','/product/sample','/ca/product/sample','/product/other','/fr/guide-achat-canada',
+  const paths = ['/','/shop','/product/sample','/ca/product/sample','/product/other','/fr/guide-achat-canada',
     '/research-documentation/dispatch-vs-delivery','/research-library/cosmetic-labels'];
   const rows = paths.map(route => '<url><loc>' + origin + route + '</loc><lastmod>2026-12-10</lastmod>' +
     (route === '/product/sample' ? '<xhtml:link rel="alternate" hreflang="en-CA" href="' + origin + '/ca/product/sample"/>' : '') +
@@ -94,7 +94,7 @@ test('final catalog drops only superseded dates and retains regional links on re
   const doc = dom.window.document;
   assert.deepEqual([...doc.querySelectorAll('lastmod')].map(date =>
     [date.parentNode.querySelector('loc').textContent, date.textContent]), [
-    [origin + '/product/other','2026-12-10'],[origin + '/fr/guide-achat-canada','2026-12-10'],
+    [origin + '/shop','2026-12-10'],[origin + '/product/other','2026-12-10'],[origin + '/fr/guide-achat-canada','2026-12-10'],
     [origin + '/research-documentation/dispatch-vs-delivery','2026-12-16'],
     [origin + '/research-library/cosmetic-labels','2026-12-16']
   ]);

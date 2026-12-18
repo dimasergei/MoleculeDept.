@@ -136,6 +136,7 @@ function publishIssues(out,issues,mark,style){
   fs.mkdirSync(dir,{recursive:true});
   issues.forEach(([slug,,,,,href],i)=>{
    assert.equal(href,'/guides/'+slug);
+   if(slug==='reading-coa'&&!fr)return;
    assert.deepEqual(english[slug].sources.map(s=>s.url),french[slug].sources.map(s=>s.url));
    fs.writeFileSync(path.join(dir,slug+'.html'),renderIssue(issues,i,mark,style,fr));
   });
