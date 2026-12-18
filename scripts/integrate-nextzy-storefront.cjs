@@ -7,6 +7,8 @@ const exported=path.join(root,'nextzy-app','out');
 const destination=path.join(root,'public-build');
 const configPath=path.join(root,'vercel.json');
 const {products}=require('../nextzy-app/lib/products.ts');
+const {isStandardSupply,standardSupplyIds}=require('../nextzy-app/lib/supply-detail.ts');
+const supplyStandard=process.env.PURE_US_DETAIL_ROLLOUT!=='0';
 const ids=products.map(p=>p.id);
 const supplies=products.filter(p=>p.group==='Supplies').map(p=>p.id);
 const owners=require('../config/catalog-availability-20261209.json').variants;
@@ -75,7 +77,18 @@ if(!labels || brands<labels || brands!==(homepage.match(/class="pure-label-mark"
    (homepage.match(/class="pure-label"><strong class="pure-print">/g)||[]).length!==labels)
  throw Error('Each vial needs a mark before Pure and none in the strength line.');
 for(const id of ids){
- const html=fs.readFileSync(path.join(destination,'product',id+'.html'),'utf8');
+ const supply=isStandardSupply(id);
+ const viewer=path.join(destination,'product',id,'view.html');
+ if(supply&&!fs.existsSync(viewer)){
+  const nested=path.join(destination,'product',id,'view','index.html');
+  assertExists(nested,'explicit viewer /product/'+id+'/view');
+  fs.copyFileSync(nested,viewer);
+ }
+ if(supply&&supplyStandard){
+  const standard=fs.readFileSync(path.join(destination,'product',id+'.html'),'utf8');
+  if(!standard.includes('data-product-template="standard-us-supply"'))throw Error('Missing standard supply markup on '+id);
+ }
+ const html=fs.readFileSync(supplyStandard&&supply?viewer:path.join(destination,'product',id+'.html'),'utf8');
  for(const marker of ['pure-viewer','pure-header','/assets/pure-light.css','Open checkout','Back to catalog']){
   if(!html.includes(marker))throw Error('Product '+id+' is missing '+marker);
  }
@@ -135,11 +148,19 @@ const browserCatalog=fs.readFileSync(browserCatalogPath,'utf8');
 for(const id of supplies)if(!browserCatalog.includes(`id: "${id}"`))throw new Error('Native cart browser catalog missing supply: '+id);
 
 const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
+const sharedProducts=require('./shared-product-rollout.cjs');
+const fullPlan=sharedProducts.routesFor(ids,config.rewrites||[],100);
+sharedProducts.assertMirror(config,fullPlan);
+const rollout=sharedProducts.routesFor(ids,config.rewrites||[],process.env.PURE_US_DETAIL_ROLLOUT);
 const storefrontRewrites=[
  {source:'/',destination:'/index.html'},
  {source:'/cart',destination:'/index.html'},
  {source:'/checkout',destination:'/index.html'},
- ...ids.map(id=>({source:'/product/'+id,destination:'/product/'+id+'.html'})),
+ ...ids.flatMap(id=>{
+   const promoted=rollout.get(id);
+   return promoted?[...promoted.variants,promoted.primary,promoted.viewer]:[{source:'/product/'+id,destination:'/product/'+id+'.html'}];
+ }),
+ ...standardSupplyIds.map(id=>({source:'/product/'+id+'/view',destination:'/product/'+id+'/view.html'})),
  ...textRoutes.map(route=>({source:'/'+route,destination:'/'+route+'/index.html'})),
  // Keep the sitemap's full contact, terms and privacy documents on their
  // existing rewrites. The shorter storefront pages have separate canonicals.
@@ -163,13 +184,18 @@ if(!config.rewrites.some(entry=>entry.source==='/cart'&&entry.destination==='/in
 
 console.log(`Pure storefront integration verified: ${ids.length} product pages, shared catalog and document navigation, icon-only bag, provider-hosted wallets and unified checkout.`);
 
-require('./plain-pages.cjs').build()
+require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./page-guides.cjs').publish(destination))
  .then(()=>require('./publish-search.cjs').publish(destination,products))
  .then(()=>require('./regional-artwork.cjs').publish(destination,products))
  .then(()=>require('./new-format-pages.cjs').publish(destination,products))
  .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>require('./publish-home.cjs').publish(destination))
+ .then(()=>{
+   sharedProducts.publish(destination,config,rollout,products);
+   if(rollout.size)fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
+ })
  .then(()=>catalogUrl.publish(destination,config))
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
+ .then(()=>sharedProducts.publishRollback(destination,fullPlan,rollout))
  .catch(error => { console.error(error); process.exitCode = 1; });

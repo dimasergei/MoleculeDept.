@@ -17,6 +17,35 @@ function priceLists(){
  return [mod.exports.offers('USD'),mod.exports.offers('CAD')];
 }
 
+const featureOffers=[['bpc-157','10mg'],['tb-500','10mg'],['ghk-cu','50mg']];
+const featurePath=(id,size)=>'/product/'+id+'?size='+encodeURIComponent(size);
+
+function verifyFeatureLinks(doc){
+ const scenes=[...doc.querySelectorAll('.pure-scene[data-item][data-size][data-label]')];
+ const slides=[...doc.querySelectorAll('.pure-slides button')];
+ const featured=[...doc.querySelectorAll('.pure-featured a[data-item][data-size]')];
+ assert.equal(scenes.length,featureOffers.length,'Missing feature scenes');
+ assert.equal(slides.length,featureOffers.length,'Missing featured scene controls');
+ assert.equal(featured.length,featureOffers.length,'Missing native featured links');
+ for(const [i,[id,size]] of featureOffers.entries()){
+  const scene=scenes[i],link=featured[i];
+  assert.equal(scene.dataset.item,id);
+  assert.equal(scene.dataset.size,size);
+  assert(scene.dataset.label.trim());
+  assert.equal(scene.dataset.active,String(i===0));
+  assert.equal(slides[i].getAttribute('aria-pressed'),String(i===0));
+  assert.equal(link.dataset.item,id);
+  assert.equal(link.dataset.size,size);
+  assert.equal(link.getAttribute('href'),featurePath(id,size));
+  assert(!link.hasAttribute('aria-haspopup'),'Standard product link must not offer a dialog');
+ }
+ const hero=doc.querySelector('a.pure-vial-link');
+ assert.equal(hero?.getAttribute('href'),featurePath(...featureOffers[0]));
+ assert(!hero.hasAttribute('aria-haspopup'));
+ const onCatalog=[...doc.querySelectorAll('#catalog a[href^="/product/"]:not([id^="option-format-"])')];
+ assert(onCatalog.length && onCatalog.every(link=>!link.hasAttribute('aria-haspopup')),'Product catalog links must navigate to the documents');
+}
+
 function prepare(doc){
  const catalog=doc.querySelector('#catalog');
  const [usd,cad]=priceLists();
@@ -38,8 +67,7 @@ function prepare(doc){
  }
  const groups=catalog.querySelectorAll('.pure-catalog-grid');
  assert.equal(groups.length,6);
- assert.equal(doc.querySelectorAll('.pure-scene[data-item][data-size][data-label]').length,3);
- assert.equal(doc.querySelectorAll('.pure-featured button[data-item][data-size]').length,3);
+ verifyFeatureLinks(doc);
  assert(doc.querySelector('#pure-us-notice').content.querySelector('[aria-labelledby="gate-title"] button'));
  assert(doc.querySelector('.pure-header [aria-label^="Open checkout"]'));
  // The exported HTML and CSS are the UI. Only this document uses the small
@@ -105,4 +133,4 @@ async function publish(out){
   console.log('Verified '+count+' paired homepage prices and '+outputs[entry].bytes+' bytes of startup UI JavaScript.');
  }finally{dom.window.close();}
 }
-module.exports={publish,priceLists,prepare,compactLocale};
+module.exports={publish,priceLists,prepare,compactLocale,verifyFeatureLinks};

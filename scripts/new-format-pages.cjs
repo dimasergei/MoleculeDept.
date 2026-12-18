@@ -1,4 +1,5 @@
 'use strict';
+const publicSlugs = require('../config/format-public-slugs.json');
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
@@ -345,7 +346,7 @@ function relatedLinks(related) {
 }
 
 function render(page,pages,assets) {
-  const {row,key,url,slug,format,copy} = page;
+  const {row,key,url,slug,identitySlug,format,copy} = page;
   const related = relatedPages(page,pages);
   // The select ID contains an encoded name. Escape the whole ID for a URL fragment.
   const target = '/#'+encodeURIComponent('option-format-'+key+'-'+encodeURIComponent(row.name));
@@ -355,10 +356,11 @@ function render(page,pages,assets) {
   const description = copy.description;
   const {src,html} = artwork(row,key,copy.unit);
   const image = new URL(src,url).href;
-  const {table,variants} = packOptions(row,key,slug,url,target,image,copy.unit);
+  const {table,variants} = packOptions(row,key,identitySlug,url,target,image,copy.unit);
   const data = {'@context':'https://schema.org',category:format,description,image,
     ...(variants.length===1 ? variants[0] : {'@type':'ProductGroup','@id':url+'#product-group',name:row.name,url,
-      productGroupID:slug,variesBy:['https://schema.org/size'],hasVariant:variants})};
+      productGroupID:identitySlug,variesBy:['https://schema.org/size'],hasVariant:variants})};
+  const schema = `<script type="application/ld+json" data-pack-schema>${JSON.stringify(data).replaceAll('<','\\u003c')}</script>`;
   return `<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escape(title)}</title><meta name="description" content="${escape(description)}">
@@ -372,8 +374,8 @@ function render(page,pages,assets) {
 <script defer src="/assets/plain-store.js"></script>
 <script defer src="${assets.pricing}"></script><script defer src="${assets.locale}"></script>
 <script defer src="/assets/format-page-prices.js"></script>
-<script type="application/ld+json" data-pack-schema>${JSON.stringify(data).replaceAll('<','\\u003c')}</script>
-</head><body>${productHeader}<main class="pack-page">
+${slug===identitySlug?schema:''}
+</head><body>${slug!==identitySlug?schema:''}${productHeader}<main class="pack-page">
 <div class="pack-intro">
   <p class="pack-category"><a href="/#catalog">Catalog</a> / ${format}</p>
   <h1>${escape(row.name)}</h1>
@@ -399,6 +401,9 @@ function publish(destination, products) {
   const ids = new Set(products.map(product=>product.id));
   const routes = new Map();
   const entries = [];
+  const migrated = new Map();
+  const candidates = Object.values(publicSlugs);
+  if (new Set(candidates).size!==candidates.length) throw Error('Non-bijective format URL map');
   const assets = publishAssets(destination);
   fs.mkdirSync(path.join(destination,'product'),{recursive:true});
   for (const group of groups) {
@@ -407,22 +412,37 @@ function publish(destination, products) {
     for (const source of rows) {
       const row = {...source, variants:[...source.variants].sort(bySize.compare)};
       if (ids.has(row.productId) || row.variants.every(label=>catalogPacks.some(p=>p.name===row.name && p.label===label))) continue;
-      const slug = 'format-'+key+'-'+row.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+      const identitySlug = 'format-'+key+'-'+row.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+      const slug = Object.hasOwn(publicSlugs,identitySlug) ? publicSlugs[identitySlug] : identitySlug;
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw Error('Invalid format URL '+slug);
+      if (slug!==identitySlug) migrated.set(identitySlug,slug);
       if (routes.has(slug) || ids.has(slug)) throw Error('Duplicate product route '+slug);
       const url = 'https://getpurelabs.com/product/'+slug;
       const copy = packCopy(row,key);
       const format = key==='products'?{vial:'Vials',stack:'Stacks',bottle:'Bottles'}[copy.unit]:group;
       const family = ['Pens','Supplies'].includes(format)?'Pens and supplies'
         : ['Creams','Bottles'].includes(format)?'Volume in millilitres':format;
-      routes.set(slug,{row,key,url,slug,format,copy,family});
+      routes.set(slug,{row,key,url,slug,identitySlug,format,copy,family});
       if (!xml.includes('<loc>'+url+'</loc>')) entries.push('  <url><loc>'+url+'</loc></url>');
     }
   }
+  if (migrated.size!==Object.keys(publicSlugs).length) throw Error('Stale format URL mapping');
   const pages = [...routes.values()];
   for (const page of pages) {
     fs.writeFileSync(path.join(destination,'product',page.slug+'.html'),render(page,pages,assets));
   }
-  if (entries.length) fs.writeFileSync(sitemap,xml.replace('</urlset>',entries.join('\n')+'\n</urlset>'));
+  const clean = xml.replace(/<url>\s*<loc>https:\/\/getpurelabs\.com\/product\/([a-z0-9-]+)<\/loc>(?:(?!<\/url>)[\s\S])*<\/url>\s*/g,
+    (record,slug)=>Object.hasOwn(publicSlugs,slug) ? '' : record);
+  for (const [old] of migrated) {
+    const file=path.join(destination,'product',old+'.html');
+    if (!fs.existsSync(file)) continue;
+    const html=fs.readFileSync(file,'utf8');
+    if (!html.includes('data-pack-schema')||!html.includes('https://getpurelabs.com/product/'+old))
+      throw Error('Refusing to overwrite non-format product '+old);
+    fs.unlinkSync(file);
+  }
+  const next = entries.length ? clean.replace('</urlset>',entries.join('\n')+'\n</urlset>') : clean;
+  if (next!==xml) fs.writeFileSync(sitemap,next);
   console.log('Published '+routes.size+' format pages and added '+entries.length+' sitemap entries.');
 }
 module.exports = {publish};
