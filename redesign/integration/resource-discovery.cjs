@@ -55,17 +55,17 @@ function sitemap(records, alternatives, origin, xml) {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + entries.join('\n') + '\n</urlset>\n';
 }
 
-function publicResourceIndex(records, origin) {
+function publicResourceIndex(records, origin, {supplierRubric=false}={}) {
+  const publicPages = records.filter(row => row.indexable && row.canonical === row.url);
   const groups = [
-    ['Research documentation', ['/research-documentation', '/research-glossary', '/research-tools', ...records.map(row => row.url).filter(route => route.startsWith('/research-tools/')).sort()]],
-    ['Reports, citations and traceability', ['/coas', '/testing-process','/research-documentation/reading-a-coa','/research-documentation/purity-identity-and-assay', '/research-documentation/report-traceability', '/research-documentation/batch-numbers-and-lot-labels']],
-    ['Catalog', ['/shop', '/shop/research-peptides', '/shop/supplies', '/collection-directory', '/volume-pricing']],
-    ['US and Canadian receiving', ['/buying-in-the-united-states', '/buying-in-canada', '/fr/guide-achat-canada', '/locations']],
+    ['Research documentation', ['/research-documentation', '/research-glossary', '/research-tools', ...publicPages.map(row => row.url).filter(route => /^\/research-tools\/[a-z0-9-]+$/.test(route)).sort()]],
+    ['Reports, citations and traceability', ['/coas', '/testing-process','/research-documentation/reading-a-coa','/research-documentation/purity-identity-and-assay', '/research-documentation/report-traceability', '/research-documentation/batch-numbers-and-lot-labels', '/research-documentation/supplier-checklist']],
+    ['US and Canadian receiving', [...(publicPages.some(row=>row.url==='/delivery') ? ['/delivery'] : []), '/buying-in-canada', '/fr/guide-achat-canada', '/locations']],
     ['Policies', ['/research-use-policy', '/shipping-policy', '/refund-policy', '/privacy-policy']],
     ['About PURE', ['/about', '/corrections-policy', '/contact']]
   ];
-  const pages = new Map(records.map(row => [row.url, row]));
-  const lines = ['# PURE Labs', '', '> PURE Labs (getpurelabs.com) publishes a research catalog for eligible US and Canadian destinations. Orders ship from Waterloo, Ontario. Check the item and address at checkout. Laboratory research only. Not for human or animal use.', '', 'Supplier reports describe the submitted sample. Check the issuer’s original document and confirm the fulfilled lot. Scientific guides cite their sources. Laboratory calculators document their assumptions, units and limits.', ''];
+  const pages = new Map(publicPages.map(row => [row.url, row]));
+  const lines = ['# PURE Labs', '', '> PURE Labs (getpurelabs.com) publishes laboratory research documentation, supplier reports and tools. Laboratory research only. Not for human or animal use.', '', 'Supplier reports describe the submitted sample. Use the public lookup and match the exact fulfilled lot to an original issuer’s document; a sample report does not verify a different lot. Scientific guides cite their sources. Laboratory calculators document their assumptions, units and limits.', ''];
   for (const [section, routes] of groups) {
     lines.push('## ' + section, '');
     for (const route of routes) {
@@ -76,6 +76,7 @@ function publicResourceIndex(records, origin) {
     }
     lines.push('');
   }
+  if (supplierRubric) lines.push('## Downloadable evidence checklist', '', '- [Supplier verification rubric (PDF)](' + origin + '/downloads/research/supplier-verification-rubric.pdf): Checklist for recording supplier, document and lot evidence before reaching a conclusion.', '');
   lines.push('## Discovery', '', '- [XML sitemap](' + origin + '/sitemap.xml): All published indexable pages.', '- [Research guide RSS feed](' + origin + '/research-guides.xml): Research library updates.', '');
   return lines.join('\n');
 }

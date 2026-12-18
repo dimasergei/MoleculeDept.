@@ -7,7 +7,7 @@ const origin = 'https://getpurelabs.com';
 const pages = manifest.pages.filter(page => page.indexable);
 
 test('public resource links come from the canonical release, including new tools', () => {
-  const tool = {...pages.find(page => page.url.startsWith('/research-tools/')), url: '/research-tools/new-calculator'};
+  const tool = {...pages.find(page => page.url.startsWith('/research-tools/')), url: '/research-tools/new-calculator', canonical: '/research-tools/new-calculator'};
   const index = publicResourceIndex([...pages, tool], origin);
   for (const [, url] of index.matchAll(/\]\((https:[^)]+)\)/g)) {
     assert.ok([tool.url, '/sitemap.xml', '/research-guides.xml', ...pages.map(page => page.url)].includes(new URL(url).pathname));
@@ -46,4 +46,19 @@ test('sitemap publishes only canonical science revision dates corroborated by vi
   time.dateTime='2026-02-30';write(url,time.dateTime);assert.equal(scienceLastModified(doc,url),null);
   doc.querySelector('main').textContent='';assert.equal(scienceLastModified(doc,url),null);
   doc.defaultView.close();
+});
+
+test('includes the released U.S. hub and verified public PDF, never private or aliased records', () => {
+ const extra=[
+  {url:'/delivery',canonical:'/delivery',indexable:true,title:'U.S. delivery',description:'Read domestic fulfillment and tracking details.'},
+  {url:'/research-tools/private-test',canonical:'/research-tools/private-test',indexable:false,title:'Private',description:'Private'},
+  {url:'/research-tools/alias-test',canonical:'/research-tools',indexable:true,title:'Alias',description:'Alias'},
+  {url:'/api/customer-config',canonical:'/api/customer-config',indexable:true,title:'API',description:'API'}
+ ];
+ const out=publicResourceIndex([...pages.filter(row=>row.url!=='/delivery'),...extra],origin,{supplierRubric:true});
+ assert.match(out,/https:\/\/getpurelabs\.com\/delivery\)/);
+ assert.match(out,/supplier-verification-rubric\.pdf/);
+ assert.match(out,/supplier-checklist/);
+ assert.doesNotMatch(out,/shipped from Waterloo|private-test|alias-test|customer-config|\?lot=/);
+ assert.doesNotMatch(publicResourceIndex(pages,origin),/supplier-verification-rubric\.pdf/);
 });
