@@ -14,6 +14,17 @@ module.exports=async(req,res)=>{
  if(url.searchParams.has('display_locale'))return require('../lib/display-locale').handle(req,res,url.searchParams);
  if(url.searchParams.has('admin_auth'))return require('../lib/admin-auth').handle(req,res);
  if(url.searchParams.has('studio_admin_mcp'))return require('../lib/studio-admin-mcp').handle(req,res,url.searchParams);
+ // Some OAuth providers append ?code= to a redirect URI that already has a query.
+ // Normalize only the unambiguous callback shape. The normal handler validates state and PKCE.
+ const query=url.searchParams;
+ if(req.method==='GET' && query.getAll('studio').length===1 &&
+    query.getAll('state').length===1 && query.get('state') && !query.has('code') && !query.has('error')){
+   const nested=/^oauth_callback\?code=([^\s&#]{1,8192})$/.exec(query.get('studio')||'');
+   if(nested){
+     query.set('studio','oauth_callback');
+     query.set('code',nested[1]);
+   }
+ }
  if(url.searchParams.has('studio'))return require('../lib/admin-studio').handle(req,res,url.searchParams);
  if(url.searchParams.has('inventory'))return require('../lib/standalone-inventory').handle(req,res);
  if(url.searchParams.has('research_builder'))return require('../lib/research-builder-handler')(req,res);
