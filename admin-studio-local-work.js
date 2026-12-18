@@ -83,9 +83,11 @@
     return /\b(?:open|navigate|visit|click|browse|paired chrome|new tab|browser|send|submit|publish|post|upload|schedule|deploy|run command|start|cancel|delete|launch|keep (?:going|running)|still running|background|task status|what(?:'s| is) the status|backlinks?)\b/i.test(s);
   }
   function visibleRequest(text) {
-    return /\bchrome\b/i.test(text) && /\b(?:visible|foreground|watch|show me)\b/i.test(text) &&
+    const openTab = /\b(?:open|new|create)\b.{0,30}\btab\b/i.test(text);
+    return /\bchrome\b/i.test(text) &&
+      (/\b(?:visible|foreground|watch|show me)\b/i.test(text) || openTab) &&
       /^(?:please\s+|can you\s+|could you\s+)?(?:open|navigate|visit|show|use|go to)\b/i.test(text.trim()) &&
-      !/\b(?:without|never|do not|don't|avoid|no)\b[^.]{0,45}\b(?:visible|open|focus|navigate|activate)\b/i.test(text);
+      !/\b(?:in the background|hidden|without (?:focus|switching)|never|do not|don't|avoid|no)\b[^.]{0,45}\b(?:visible|open|focus|navigate|activate)\b/i.test(text);
   }
   function matchingLink(page, text) {
     const match = text.match(/\bclick (?:on )?(?:the )?(?:same[- ](?:site|origin) )?(?:link (?:to|for) )?(?:the )?([^.!?\n]+)/i);
