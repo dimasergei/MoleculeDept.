@@ -102,3 +102,9 @@ node scripts/profile-public-assets.cjs /path/to/baseline/public-build /path/to/c
 ```
 
 The JSON array follows the input order. Each profile includes per-page and aggregate first-party tag counts, distinct cold requests per page, fingerprint counts and byte sizes. The median is calculated across indexable pages. URLs with different query strings count as separate requests. Gzip level 6 and Brotli quality 5 are local transfer-size estimates, verified by decoding each representation. The separate CDN negotiation check above measures actual edge responses. Inline code, third-party responses and resources fetched by running scripts are outside this file-size measurement.
+
+### Public evidence discovery
+
+`/llms.txt` lists factual, indexable site resources. It includes the supplier verification rubric only when its PDF is in the build. The U.S. delivery hub appears only if it is a released self-canonical page; the index does not infer any state coverage. Robots rules apply to public crawlers and keep transaction, order and administrative paths excluded; access control and noindex remain separate.
+
+IndexNow ownership proof is optional and emitted only in a Vercel production build, without overwriting another artifact. The build does not send URL notifications to IndexNow or any search engine.

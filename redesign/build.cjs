@@ -455,7 +455,7 @@ async function build() {
   }
   const canonicalRecords=records.filter(row=>row.indexable);
   write(path.join(out,'sitemap.xml'), sitemap(canonicalRecords, alternatives, origin, xml));
-  write(path.join(out,'llms.txt'), publicResourceIndex(canonicalRecords, origin));
+  write(path.join(out,'llms.txt'), publicResourceIndex(canonicalRecords, origin, {supplierRubric:fs.existsSync(path.join(out,'downloads/research/supplier-verification-rubric.pdf'))}));
   const searchIndex=canonicalRecords.filter(row=>!row.url.startsWith('/ca/product/')).map(row=>({url:row.url,title:row.heading||row.title.replace(/\s*\|\s*PURE$/,''),description:row.description,type:(row.url.startsWith('/product/') || row.url.startsWith('/assortment/'))?'Product':row.url.startsWith('/research-tools')?'Calculator':row.url==='/research-glossary'?'Glossary':row.url.startsWith('/research-documentation/')?'Guide':row.url.startsWith('/shop')||row.url.startsWith('/collections')?'Collection':'Page',keywords:row.url.replaceAll('/',' ').replaceAll('-',' ')}));
   write(path.join(assetDir,'search-index.json'),JSON.stringify(searchIndex)+'\n');
   const feed = guides.researchFeed(read(path.join(out,'research-guides.xml')), [...canonicalRecords,...archive.values()]);
