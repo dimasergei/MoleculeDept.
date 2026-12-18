@@ -1,0 +1,231 @@
+[
+  {
+    "code": "NY",
+    "state": "New York",
+    "slug": "new-york",
+    "metros": [
+      {
+        "area": "New York City and the lower Hudson Valley",
+        "fromDays": 2,
+        "toDays": 4
+      },
+      {
+        "area": "Buffalo and Rochester",
+        "fromDays": 3,
+        "toDays": 4
+      }
+    ],
+    "nearby": [
+      "PA",
+      "MA",
+      "OH"
+    ]
+  },
+  {
+    "code": "PA",
+    "state": "Pennsylvania",
+    "slug": "pennsylvania",
+    "metros": [
+      {
+        "area": "Philadelphia and Pittsburgh",
+        "fromDays": 2,
+        "toDays": 4
+      },
+      {
+        "area": "Other Pennsylvania destinations",
+        "fromDays": 3,
+        "toDays": 5
+      }
+    ],
+    "nearby": [
+      "NY",
+      "OH",
+      "MA"
+    ]
+  },
+  {
+    "code": "MA",
+    "state": "Massachusetts",
+    "slug": "massachusetts",
+    "metros": [
+      {
+        "area": "Boston, Cambridge and Worcester",
+        "fromDays": 2,
+        "toDays": 4
+      }
+    ],
+    "nearby": [
+      "NY",
+      "PA",
+      "OH"
+    ]
+  },
+  {
+    "code": "IL",
+    "state": "Illinois",
+    "slug": "illinois",
+    "metros": [
+      {
+        "area": "Chicago and nearby counties",
+        "fromDays": 2,
+        "toDays": 4
+      },
+      {
+        "area": "Downstate Illinois",
+        "fromDays": 3,
+        "toDays": 5
+      }
+    ],
+    "nearby": [
+      "OH",
+      "PA",
+      "GA"
+    ]
+  },
+  {
+    "code": "OH",
+    "state": "Ohio",
+    "slug": "ohio",
+    "metros": [
+      {
+        "area": "Columbus, Cleveland and Cincinnati",
+        "fromDays": 3,
+        "toDays": 5
+      }
+    ],
+    "nearby": [
+      "PA",
+      "IL",
+      "NY"
+    ]
+  },
+  {
+    "code": "GA",
+    "state": "Georgia",
+    "slug": "georgia",
+    "metros": [
+      {
+        "area": "Atlanta metro",
+        "fromDays": 4,
+        "toDays": 6
+      }
+    ],
+    "nearby": [
+      "FL",
+      "NC",
+      "TX"
+    ]
+  },
+  {
+    "code": "NC",
+    "state": "North Carolina",
+    "slug": "north-carolina",
+    "metros": [
+      {
+        "area": "Charlotte, Raleigh and the Research Triangle",
+        "fromDays": 4,
+        "toDays": 6
+      }
+    ],
+    "nearby": [
+      "GA",
+      "FL",
+      "OH"
+    ]
+  },
+  {
+    "code": "FL",
+    "state": "Florida",
+    "slug": "florida",
+    "metros": [
+      {
+        "area": "Miami, Orlando and Tampa",
+        "fromDays": 4,
+        "toDays": 7
+      }
+    ],
+    "nearby": [
+      "GA",
+      "NC",
+      "TX"
+    ]
+  },
+  {
+    "code": "TX",
+    "state": "Texas",
+    "slug": "texas",
+    "metros": [
+      {
+        "area": "Dallas–Fort Worth and Houston",
+        "fromDays": 5,
+        "toDays": 6
+      },
+      {
+        "area": "Austin and San Antonio",
+        "fromDays": 5,
+        "toDays": 7
+      },
+      {
+        "area": "El Paso",
+        "fromDays": 6,
+        "toDays": 7
+      }
+    ],
+    "nearby": [
+      "AZ",
+      "GA",
+      "FL"
+    ]
+  },
+  {
+    "code": "AZ",
+    "state": "Arizona",
+    "slug": "arizona",
+    "metros": [
+      {
+        "area": "Phoenix and Tucson",
+        "fromDays": 5,
+        "toDays": 8
+      }
+    ],
+    "nearby": [
+      "CA",
+      "TX",
+      "WA"
+    ]
+  },
+  {
+    "code": "CA",
+    "state": "California",
+    "slug": "california",
+    "metros": [
+      {
+        "area": "Los Angeles, San Diego and the Bay Area",
+        "fromDays": 5,
+        "toDays": 8
+      }
+    ],
+    "nearby": [
+      "AZ",
+      "WA",
+      "TX"
+    ]
+  },
+  {
+    "code": "WA",
+    "state": "Washington",
+    "slug": "washington",
+    "metros": [
+      {
+        "area": "Seattle and the Puget Sound corridor",
+        "fromDays": 5,
+        "toDays": 8
+      }
+    ],
+    "nearby": [
+      "CA",
+      "AZ",
+      "IL"
+    ]
+  }
+]
