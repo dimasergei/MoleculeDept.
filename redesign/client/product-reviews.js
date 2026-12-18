@@ -121,11 +121,14 @@
     throw Error('Choose a smaller photo.');
   }
 
-  // The QR and email use one constant URL. The private code is only ever
-  // carried in the body of a same-origin POST. No order lookup by email.
+  // Private codes use POST. Signed fragments only run on the dedicated
+  // tracking-free landing page and are removed before the form opens.
   function openReview() {
-    if (location.pathname !== '/shop' || location.hash !== '#write-review') return;
     const main = document.querySelector('main');
+    const signedPage = main?.hasAttribute('data-signed-review-link');
+    if (!signedPage && (location.pathname !== '/shop' || location.hash !== '#write-review')) return;
+    let signed = signedPage ? /^#review=([A-Za-z0-9_-]{1,300}\.[A-Za-z0-9_-]{43})$/.exec(location.hash)?.[1] || '' : '';
+    if (signedPage && location.hash) history.replaceState(null,'',location.pathname+location.search);
     if (!main || document.getElementById('write-review')) return;
     const box = element('section');
     box.id = 'write-review';
@@ -144,6 +147,19 @@
     const status = box.querySelector('[role=status]');
     const input = gate.elements.code;
     let code;
+    if (signedPage) {
+      box.querySelector('p').textContent = 'This optional, unpaid invitation is for one delivered item. Positive and critical feedback are equally welcome.';
+      input.required = false;
+      input.disabled = true;
+      input.closest('label').hidden = true;
+      gate.querySelector('[data-stop]').remove();
+      gate.querySelector('[type=submit]').textContent = 'Open review form';
+      if (!signed) {
+        gate.remove();
+        status.textContent = 'Open the complete private product review link again.';
+        return;
+      }
+    }
     async function send(form, payload) {
       if (form.getAttribute('aria-busy') === 'true') return;
       form.setAttribute('aria-busy','true');
@@ -152,7 +168,7 @@
       try {
         const response = await fetch(endpoint + '?reviews=guest', {
           method:'POST', credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer',
-          headers:{'Content-Type':'application/json'}, body:JSON.stringify({...payload,code})
+          headers:{'Content-Type':'application/json'}, body:JSON.stringify({...payload,...(signedPage?{review_link:signed}:{code})})
         });
         const data = await response.json();
         if (!response.ok) throw Error(data.error || 'Check the code and try again.');
@@ -167,12 +183,14 @@
     }
     function finish(message) {
       code = '';
+      signed = '';
       input.value = '';
       box.querySelector('form')?.remove();
       status.textContent = message;
       status.focus();
     }
-    gate.querySelector('[data-stop]').onclick = async () => {
+    const stopButton = gate.querySelector('[data-stop]');
+    if (stopButton) stopButton.onclick = async () => {
       if (!gate.reportValidity()) return;
       code = input.value.trim();
       if ((await send(gate,{action:'stop'}))?.stopped) finish('Review reminders for this order are off.');
