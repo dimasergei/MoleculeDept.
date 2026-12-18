@@ -47,7 +47,7 @@ function fixture(steps = []) {
   for (const file of ['admin-studio-ollama.js','admin-studio-local-work.js'])
     vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),browser);
   const c = new AbortController();
-  const f = {calls:[],bodies:[],statuses:[],plans:[], final:[], tools:[], queries:[],sources:[], controller:c, work:window.PureStudioLocalWork};
+  const f = {calls:[],bodies:[],statuses:[],plans:[], final:[], tools:[], queries:[],sources:[], controller:c, window, work:window.PureStudioLocalWork};
   const service = {async chat(selected, request) {
     assert.equal(selected,model);
     assert.equal(request.signal,c.signal);
@@ -446,4 +446,37 @@ test('simple greetings in local Work bypass the tool planner and use the selecte
   const f=fixture([action('calculate',{operation:'sum',values:[1,2]})]);
   await f.run('Hi, please calculate 1 plus 2.');
   assert.deepEqual(f.calls,['calculate']);
+});
+
+test('plain conversation uses one local completion with no tool planner or discovery',async()=>{
+ for(const prompt of ['Tell me a short story about a pilot.','Explain what a Chrome browser is.','Rewrite this sentence: I finished the report.']){
+  const f=fixture([action('calculate',{operation:'sum',values:[1,2]})]);
+  assert.equal(await f.run(prompt,{plugins:true}),'Work answer');
+  assert.equal(f.final.length,1);assert.equal(f.plans.length,0);assert.deepEqual(f.calls,[]);
+ }
+});
+test('routes math to the calculator and rejects a proposed plugin call without requesting it',async()=>{
+ const f=fixture([action('list_connections'),action('calculate',{operation:'sum',values:[1,2]}),action('finish')]);
+ await f.run('Calculate the total of 1 and 2.',{plugins:true});
+ assert.deepEqual(f.calls,['calculate']);
+ assert.match(f.plans[0],/Allowed: calculate/);
+ assert.doesNotMatch(f.plans[0],/list_connections|browser_action|1\+2/);
+ assert.equal(f.final.length,1);
+});
+test('explicit plugin reads get discovery and call hints, not a browser or calculator prompt',async()=>{
+ const f=fixture([action('list_connections'),action('find_connection_tools',{connection_id:plugin,query:'find'}),action('call_connection_tool',{connection_id:plugin,tool_name:'find',arguments:{query:'repo description'}}),action('finish')]);
+ await f.run('Use the GitHub plugin to read a repository description.',{plugins:true});
+ assert.deepEqual(f.calls,['list_connections','find_connection_tools','call_connection_tool']);
+ assert.match(f.plans[0],/find_connection_tools/);
+ assert.doesNotMatch(f.plans[0],/computer_action|browser_action|calculate/);
+});
+
+test('direct Ollama receives only the action enum needed for this task',async()=>{
+ const f=fixture();
+ const service={async chat(model,request){
+   if(request.format){assert.deepEqual(Array.from(request.format.properties.action.enum),['finish','calculate']);return action('finish');}
+   assert.equal(request.format,undefined);return 'local result';
+ }};
+ f.window.PureStudioOllama=service;
+ assert.equal(await f.run('Calculate 1 plus 2.',{service}),'local result');
 });
