@@ -356,6 +356,23 @@ test('fully qualified HTTPS Chrome URLs are parsed once, not duplicated as bare 
   assert.match(answer,/Research tools/);
   assert.equal(f.final.length,0);
 });
+test('multi-step Chrome prompts work in task-saved sessions before a conversation thread exists',async()=>{
+  const url='https://example.com/';
+  const f=fixture();
+  const answer=await f.run('Use ONLY my paired native Chrome extension through the MacBook.\\n\\n1. Open a new visible Chrome tab at '+url+'.\\n2. Read the page title.',{
+    threadId:null,
+    api:async(_,body)=>{
+      if(body.tool==='list_computers') return {content:[{id:plugin,state:'online',platform:'Chrome MV3',transport:'chrome_extension',allowed_operations:['browser_open']}]};
+      assert.equal(body.tool,'computer_action');
+      assert.equal(body.visible,true);
+      assert.equal(body.thread_id,null);
+      return {receipt:{task_id:task,thread_id:null,step:body.step,tool:body.tool,device_id:plugin,operation:'browser_open',completed_at:new Date().toISOString()},
+        content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:true,url,heading:'Example Domain',elements:[]}};
+    }
+  });
+  assert.match(answer,/Opened tab/);
+  assert.match(answer,/Example Domain/);
+});
 test('visible paired Chrome opens one exact URL and verifies one same-site click without model claims',async()=>{
   const url='https://getpurelabs.com/research-tools', href=url+'/molar-concentration';
   const prompt='Open a visible tab in my paired Chrome at getpurelabs.com/research-tools. Read the heading, then click the same-site link to the molar concentration calculator. I authorize that one navigation click. Report the final URL and visible heading. Do not submit any forms, change data, or create a background job.';
