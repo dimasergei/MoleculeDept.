@@ -1561,7 +1561,7 @@
   }
   function selectPaidModel(model) {
     if (locked() || isFreeCatalogId(model.id) || !modelRunnable(model)) return;
-    void chooseRouting({ mode: 'fixed_paid', model_id: model.id, allow_paid: true });
+    void chooseRouting({ mode: 'fixed_paid', model_id: model.id, provider_scope: 'venice', allow_paid: true });
   }
   // Only the server's reviewed set may participate. Scope is saved with the
   // thread, independently of the search text or the last model that answered.
