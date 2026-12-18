@@ -1878,3 +1878,15 @@ test('only scoped device receipts can verify a visible Chrome objective', () => 
   board.receipts['tool:1:1']=b.proof({scope:'current',run,step,tool:'computer_action',args,app:'chrome',result:{receipt,content}});
   assert.equal(verify().state,'verified');
 });
+
+
+test('visible Chrome foreground authority survives owner run continuation but is never granted to background workers', () => {
+  const run = { request_id: randomUUID() };
+  const owner = { method: 'session', role: 'ADMIN', actor_role: 'ADMIN', impersonating: null };
+  assert.equal(agent.foregroundChromeRequest('run_start', run, owner), run.request_id);
+  assert.equal(agent.foregroundChromeRequest('run_continue', run, owner), run.request_id);
+  assert.equal(agent.foregroundChromeRequest('run_continue', run, { ...owner, method: 'worker' }), null);
+  assert.equal(agent.foregroundChromeRequest('run_continue', run, { ...owner, method: 'device' }), null);
+  assert.equal(agent.foregroundChromeRequest('run_cancel', run, owner), null);
+  assert.equal(agent.foregroundChromeRequest('run_approve', run, owner), null);
+});
