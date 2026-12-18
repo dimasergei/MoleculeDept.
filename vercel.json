@@ -275,7 +275,7 @@
       "destination": "/__pure_design/pages/shop/index.html"
     },
     {
-      "source": "/guides/:issue(recovery-protocol|cellular-longevity|metabolic-architecture|focus-stack|cold-chain|reading-coa|gut-inflammation|micro-dosing|winter-edit)",
+      "source": "/guides/:issue(recovery-protocol|cellular-longevity|metabolic-architecture|focus-stack|cold-chain|gut-inflammation|micro-dosing|winter-edit)",
       "destination": "/guides/:issue.html"
     },
     {

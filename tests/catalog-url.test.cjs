@@ -34,3 +34,28 @@ test('COA links preserve anchors and query strings, but not obsolete hreflang',(
  assert.equal(linkCatalog(expected),expected);
  assert.equal(linkCatalog('<link rel="alternate" hreflang="en" href="https://getpurelabs.com/guides/reading-coa">'),'');
 });
+
+test('Native config preserves COA redirects and both Journal locales when the root config regenerates',()=>{
+ const input=require('../redesign/native-vercel.json');
+ const legacy=['/guides/reading-coa','/guides/reading-coa/','/guides/reading-coa.html','/learn/reading-a-coa'];
+ for(const source of legacy){
+  assert.deepEqual(input.redirects.filter(r=>r.source===source),[{source,destination:target,statusCode:301}]);
+ }
+ for(const source of ['/catalog','/offers','/offers.html']){
+  const matches=input.redirects.filter(r=>r.source===source);
+  assert.equal(matches.length,1);
+  assert.equal(matches[0].destination,'/');
+ }
+ for(const cfg of [input,config]){
+  const journal=cfg.rewrites.filter(r=>r.source.includes('/guides/:issue('));
+  assert.equal(journal.length,2);
+  const en=journal.find(r=>r.destination==='/guides/:issue.html');
+  const fr=journal.find(r=>r.destination==='/fr/guides/:issue.html');
+  const match=(r,url)=>new RegExp('^'+r.source.replace(':issue','')+'$').test(url);
+  assert.ok(match(en,'/guides/cold-chain'));
+  assert.ok(!match(en,'/guides/reading-coa'));
+  assert.ok(match(fr,'/fr/guides/cold-chain'));
+  assert.ok(match(fr,'/fr/guides/reading-coa'));
+  assert.ok(!cfg.redirects.some(r=>r.source===target || r.source==='/fr/guides/reading-coa'));
+ }
+});
