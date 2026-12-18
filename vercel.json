@@ -2325,6 +2325,38 @@
       "destination": "/collections/peptide-blends.html"
     },
     {
+      "source": "/product/insulin-syringes/view",
+      "destination": "/product/insulin-syringes/view.html"
+    },
+    {
+      "source": "/product/alcohol-prep-pads/view",
+      "destination": "/product/alcohol-prep-pads/view.html"
+    },
+    {
+      "source": "/product/bacteriostatic-water/view",
+      "destination": "/product/bacteriostatic-water/view.html"
+    },
+    {
+      "source": "/product/vial-organizer/view",
+      "destination": "/product/vial-organizer/view.html"
+    },
+    {
+      "source": "/product/insulated-travel-pouch/view",
+      "destination": "/product/insulated-travel-pouch/view.html"
+    },
+    {
+      "source": "/product/sharps-container/view",
+      "destination": "/product/sharps-container/view.html"
+    },
+    {
+      "source": "/product/silicone-vial-caps/view",
+      "destination": "/product/silicone-vial-caps/view.html"
+    },
+    {
+      "source": "/product/portable-peptide-fridge/view",
+      "destination": "/product/portable-peptide-fridge/view.html"
+    },
+    {
       "source": "/product/:slug",
       "destination": "/product/:slug.html"
     },
