@@ -45,7 +45,19 @@
       (Array.isArray(result.controls) ? result.controls : []).filter(control => control.role === 'textbox' || ['password', 'email', 'search', 'text', 'tel', 'url', 'number', 'textarea'].includes(control.type)).slice(0, 50).forEach(control => {
         if (typeof control.ref !== 'string' || typeof control.label !== 'string') return;
         const option = el('option', '', control.label.slice(0, 100) + (control.sensitive ? ' · private' : '')); option.value = control.ref; option.dataset.label = control.label; if (selectedRef === control.ref) option.selected = true; ui.field.append(option);
-      }); paint();
+      });
+      ui.tabs.replaceChildren();
+      (Array.isArray(result.tabs) ? result.tabs : []).slice(0, 30).forEach(tab => {
+        if (!Number.isSafeInteger(tab.index) || tab.index < 0) return;
+        const label = (typeof tab.title === 'string' && tab.title.trim() ? tab.title : tab.url || 'Untitled tab').slice(0, 72);
+        const item = button(label, 'st-browser-tab', () => { if (session?.state === 'human' && !busy) void input('tab', { index: tab.index }); });
+        item.disabled = session?.state !== 'human' || busy;
+        item.setAttribute('aria-current', tab.active ? 'page' : 'false');
+        item.title = typeof tab.url === 'string' ? tab.url : label;
+        ui.tabs.append(item);
+      });
+      ui.tabs.hidden = !ui.tabs.childElementCount;
+      paint();
     }
     function schedule() {
       clearTimeout(timer); timer = null; if (!viewer || document.hidden || destroyed || session && !running(session)) return;
@@ -98,6 +110,7 @@
       const panel = el('section', 'st-browser-panel'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', 'Cloud browser');
       const heading = el('header', 'st-browser-header'), titleBlock = el('div', 'st-browser-heading');
       const title = el('h2', 'st-browser-title', 'Cloud browser'), state = el('p', 'st-browser-state', 'Opening browser view…'); titleBlock.append(title, state);
+      const tabs = el('nav', 'st-browser-tabs'); tabs.setAttribute('aria-label', 'Open browser tabs'); tabs.hidden = true;
       const close = button('×', 'st-browser-close', hide); close.setAttribute('aria-label', 'Close browser view'); heading.append(titleBlock, close);
       const location = el('form', 'st-browser-location'), address = el('input', 'st-browser-address'); address.type = 'url'; address.autocomplete = 'off'; address.spellcheck = false; address.setAttribute('aria-label', 'Website address'); address.placeholder = 'https://';
       const go = button('Go', 'st-browser-button', () => void input('navigate', { url: address.value.trim() })); location.append(address, go); location.onsubmit = event => { event.preventDefault(); if (session?.state === 'human') void input('navigate', { url: address.value.trim() }); };
@@ -120,9 +133,9 @@
       for (const [direction, label] of [['up', '↑'], ['down', '↓'], ['left', '←'], ['right', '\u2192']]) { const action = button(label, 'st-browser-button', () => void input('scroll', { direction, pixels: 450 })); action.setAttribute('aria-label', 'Scroll ' + direction); scrolling.append(action); }
       manual.append(keys, scrolling);
       const footer = el('footer', 'st-browser-footer'), endButton = button('End browser', 'st-browser-end', () => void end()); endButton.title = 'End the browser session and stop its current task'; footer.append(endButton);
-      panel.append(heading, location, actions, status, canvas, manual, footer); viewer.append(panel); document.body.append(viewer);
+      panel.append(heading, tabs, location, actions, status, canvas, manual, footer); viewer.append(panel); document.body.append(viewer);
       viewer.onkeydown = keydown; viewer.onclick = event => { if (event.target === viewer) hide(); };
-      ui = { title, state, message: status, image, field, text, address, go, input: manual, takeover: take, resume: back, refresh: refreshButton, end: endButton };
+      ui = { title, state, message: status, image, field, text, address, go, tabs, input: manual, takeover: take, resume: back, refresh: refreshButton, end: endButton };
       fit(); paint(); chip.setAttribute('aria-expanded', 'true'); close.focus(); await loadFrame(); schedule();
     }
     async function refresh() {
