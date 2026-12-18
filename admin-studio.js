@@ -325,21 +325,7 @@
     closeMobilePanels();
     const content = openDialog('Settings', event?.currentTarget || (panelMobile() ? $('workspace-open') : $('rail-settings')));
     $('dialog').classList.add('st-settings-dialog','st-settings-compact');
-    const modules = window.PureStudioModules || {};
-    const group = node('div','st-settings-list');
-    function row(title, controls, target = group) {
-      const line = node('div','st-settings-row');
-      line.append(node('span',null,title),controls);
-      target.append(line);
-    }
-    function link(title, open, disabled = false, target = group) {
-      const item = button('', 'st-settings-link', open);
-      const arrow = node('span','st-settings-chevron');
-      arrow.setAttribute('aria-hidden','true');
-      item.append(node('span', null, title), arrow);
-      item.disabled = disabled;
-      target.append(item);
-    }
+    const panel = node('div','st-settings-list');
     const themes = node('div','st-theme-choices');
     themes.setAttribute('role','group'); themes.setAttribute('aria-label','Theme');
     for (const [value,title] of [['light','Light'],['dark','Dark']]) {
@@ -351,35 +337,22 @@
       choice.setAttribute('aria-pressed',String((window.PureAdminTheme?.get() || document.documentElement.dataset.adminTheme || 'dark') === value));
       themes.append(choice);
     }
-    row('Appearance',themes);
-    if (window.PureStudioLocalModels?.length && window.PureStudioLocal) {
-      link('Local models',() => localDialog(window.PureStudioLocalModels,settingsDialog),locked());
-    }
-    let runPod = null;
+    const appearance = node('div','st-settings-row');
+    appearance.append(node('span',null,'Appearance'),themes);
+    panel.append(appearance);
     if (enhanced()) {
-      link('Plugins',() => workspacePanel('connections',$('workspace-open')));
-      link('Browser & devices',() => workspacePanel('computer',$('workspace-open')));
-      if (modules.runPodSetting) runPod = modules.runPodSetting({
+      const runPod = window.PureStudioModules?.runPodSetting;
+      if (runPod) panel.append(runPod({
         api,node,button,locked,
         openLimits:() => infrastructureDialog(settingsDialog,null,false,null,null,true)
-      });
+      }));
+      const browser = button('', 'st-settings-link', () => workspacePanel('computer',$('workspace-open')));
+      const arrow = node('span','st-settings-chevron');
+      arrow.setAttribute('aria-hidden','true');
+      browser.append(node('span',null,'Browser & devices'),arrow);
+      panel.append(browser);
     }
-    const advanced = node('details','st-settings-advanced');
-    advanced.append(node('summary',null,'Advanced'));
-    const more = node('div','st-settings-list');
-    link('Memory & context',memoryDialog,false,more);
-    if (voice) link('Voice & dictation',() => voice.open(dialogTrigger),false,more);
-    if (enhanced()) {
-      link('Projects & instructions',() => workspacePanel('projects',$('workspace-open')),false,more);
-      link('Scheduled tasks',() => workspacePanel('tasks',$('workspace-open')),false,more);
-      link('Model provider keys',providerSettings,false,more);
-      if (modules.infrastructure) link('Compute, usage & limits',() => infrastructureDialog(settingsDialog),false,more);
-      else link('RunPod estimates',() => computeDialog(settingsDialog),false,more);
-    }
-    advanced.append(more);
-    content.append(group);
-    if (runPod) content.append(runPod);
-    content.append(advanced);
+    content.append(panel);
   }
   const freeSelected = () => isFreeCatalogId(enhanced() ? state.routing.model_id : state.thread.model);
   function voiceBlockReason() {
