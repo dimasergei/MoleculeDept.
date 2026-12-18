@@ -24,4 +24,12 @@ function publish(output,io=fs){
   io.writeFileSync(target,render());
   if(!xml.includes(entry))io.writeFileSync(sitemap,xml.replace(/<\/urlset>(\s*)$/,'<url>'+entry+'</url>\n</urlset>$1'));
 }
-module.exports={render,publish};
+function verifyPublished(output,config,io=fs){
+  const rewrite=(config.rewrites || []).find(rule=>rule.source==='/delivery'&&!rule.has?.length&&!rule.missing?.length);
+  assert.equal(rewrite?.destination,'/delivery.html','Early release has no native delivery rewrite');
+  const doc=io.readFileSync(path.join(output,rewrite.destination.slice(1)),'utf8');
+  assert(doc.includes(url) && doc.includes('No import charges apply to those domestic shipments'),'Early release has no domestic delivery document');
+  const sitemap=io.readFileSync(path.join(output,'sitemap.xml'),'utf8');
+  assert.equal(sitemap.split('<loc>'+url+'</loc>').length,2,'Delivery must appear once in the final sitemap');
+}
+module.exports={render,publish,verifyPublished};

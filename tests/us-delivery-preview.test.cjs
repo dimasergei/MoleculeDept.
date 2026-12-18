@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {render,publish}=require('../scripts/us-delivery-preview.cjs');
+const {render,publish,verifyPublished}=require('../scripts/us-delivery-preview.cjs');
 
 test('hub has the owner-confirmed domestic facts, not a new shipping guarantee',()=>{
  const html=render();
@@ -23,6 +23,8 @@ test('publishes only hub, once, into final sitemap',()=>{
  assert.deepEqual([...map.keys()],['/fixture/sitemap.xml','/fixture/delivery.html']);
  assert.equal((map.get('/fixture/sitemap.xml').match(/<loc>https:\/\/getpurelabs\.com\/delivery<\/loc>/g)||[]).length,1);
  assert.match(map.get('/fixture/sitemap.xml'),/\/delivery\/ontario/);
+ verifyPublished('/fixture',{rewrites:[{source:'/delivery',destination:'/delivery.html'}]},io);
+ assert.throws(()=>verifyPublished('/fixture',{rewrites:[]},io),/Early release has no native delivery rewrite/);
 });
 
 test('both host configs and existing public policy agree with the hub',()=>{
@@ -37,4 +39,14 @@ test('both host configs and existing public policy agree with the hub',()=>{
   assert.match(text,/No import charges apply to those domestic shipments/);
   assert.match(text,/href="\/delivery"/);
  }
+});
+
+test('registers the native delivery route before early graph construction and preserves it through final search',()=>{
+ const early=fs.readFileSync(path.join(__dirname,'../redesign/build.cjs'),'utf8');
+ assert.match(early,/const protectedPage = route =>[^\n]*delivery/);
+ const writer=early.indexOf("require('../scripts/us-delivery-preview.cjs').publish(out)");
+ assert(writer>0 && writer<early.indexOf('const sourceSitemap=') && writer<early.indexOf('const routes=new Map'));
+ const late=fs.readFileSync(path.join(__dirname,'../scripts/integrate-nextzy-storefront.cjs'),'utf8');
+ const check=late.indexOf("require('./us-delivery-preview.cjs').verifyPublished(destination,config)");
+ assert(check>0 && check<late.indexOf("require('./publish-search-index.cjs').publish(destination)"));
 });
