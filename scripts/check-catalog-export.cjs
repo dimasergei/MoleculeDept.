@@ -46,7 +46,7 @@ function checkSearchOutput(out, urls, rewrites) {
     assert.equal(head.querySelector('meta[name="twitter:image"]')?.content, social, route);
     image(social,route);
     // Next emits product markup in the viewer. Other layouts put it in head.
-    const source = route.startsWith('/product/') && !route.startsWith('/product/format-')
+    const source = route.startsWith('/product/') && !route.startsWith('/product/format-') && !name.startsWith('/__pure_design/')
       ? JSDOM.fragment(html.slice(end)) : head;
     const records = [...source.querySelectorAll('script[type="application/ld+json"]')].flatMap(script => {
       const data = JSON.parse(script.textContent);
@@ -84,7 +84,10 @@ function check(out, products) {
   const sitemap = new JSDOM(read('sitemap.xml'), {contentType:'application/xml'});
   const urls = new Set([...sitemap.window.document.querySelectorAll('loc')].map(loc => loc.textContent.trim()));
   sitemap.window.close();
-  assert(!urls.has('https://getpurelabs.com/shop'));
+  assert(urls.has('https://getpurelabs.com/shop'));
+  assert(urls.has('https://getpurelabs.com/research-documentation/reading-a-coa'));
+  assert(!urls.has('https://getpurelabs.com/guides/reading-coa'));
+  assert(urls.has('https://getpurelabs.com/fr/guides/reading-coa'));
   const config = JSON.parse(fs.readFileSync(path.join(__dirname,'../vercel.json'),'utf8'));
   checkSearchOutput(out, urls, config.rewrites);
   const home = new JSDOM(read('index.html'));

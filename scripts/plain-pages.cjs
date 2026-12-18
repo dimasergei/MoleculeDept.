@@ -89,7 +89,7 @@ function disclosure(node, label) {
   details.append(summary,node);
 }
 
-function adapt(html, name, assets, navigation) {
+function adapt(html, name, assets, navigation,usProducts) {
   const dom = new JSDOM(html);
   try {
     const doc = dom.window.document;
@@ -137,7 +137,8 @@ function adapt(html, name, assets, navigation) {
     theme.content='#f6f7fc';
     doc.head.append(theme);
     doc.head.insertAdjacentHTML('beforeend',assets);
-    const isProduct = /^__pure_design\/(?:pages|variants)\/ca\/product\//.test(name);
+    const usId = /^__pure_design\/(?:pages|variants)\/product\/([a-z0-9-]+)\//.exec(name)?.[1];
+    const isProduct = (usId && usProducts.has(usId)) || /^__pure_design\/(?:pages|variants)\/ca\/product\//.test(name);
     main.insertAdjacentHTML('beforebegin',isProduct ? productHeader : header);
     // The subscription planner opens its persisted cart via this button after
     // adding a plan. Keep its native dialog trigger on the restyled header.
@@ -172,7 +173,7 @@ function adapt(html, name, assets, navigation) {
   } finally { dom.window.close(); }
 }
 
-async function build() {
+async function build({usProducts=new Set()}={}) {
   const assets = publishAssets();
   const source = JSON.parse(read(path.join(root,'redesign/release-manifest.json'))).assets['navigation.js'];
   if (!source || !fs.existsSync(path.join(out,source))) throw Error('Missing navigation script');
@@ -182,7 +183,7 @@ async function build() {
   function render(html,name) {
     const result=html.includes('/assets/plain-store.css')
       ? html.replace(/<link rel="stylesheet" href="\/assets\/plain-store\.css[^"]*">(?:<link rel="stylesheet" href="\/assets\/pure-light\.css">)?\s*<script defer(?:="")? src="\/assets\/plain-store\.js[^"]*"><\/script>/,assets)
-      : adapt(html,name,assets,navigation);
+      : adapt(html,name,assets,navigation,usProducts);
     if (!result.includes(assets) || !result.includes('data-plain-bag') || !result.includes('data-plain-back')) {
       throw Error('Incomplete storefront styling on '+name);
     }
