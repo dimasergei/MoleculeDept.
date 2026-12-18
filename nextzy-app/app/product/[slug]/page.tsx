@@ -15,7 +15,7 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
  const product=getProduct(slug);
  if(!product)return {title:"Product not found | PURE",robots:{index:false,follow:false}};
  const solution=product.id==="bac-3"||product.id==="bac-10";
- const title=product.group==="Supplies"?`${product.name}${solution?" "+product.variants[0].size:""} | PURE`:`${product.name} Research Compound | PURE`;
+ const title=product.group==="Supplies"?`${product.name}${solution?" "+product.variants[0].size:""} | PURE Labs`:`${product.name} Research Compound | PURE Labs`;
  const canonical=`/product/${product.id}`;
  const hasCanadianPage=product.group==="Products"||solution;
  const sizes=product.variants.map(v=>v.sizeLabel??v.size).join(", ");
@@ -28,7 +28,7 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
    canonical,
    ...(hasCanadianPage?{languages:{"en-US":canonical,"en-CA":"/ca"+canonical,"x-default":canonical}}:{})
   },
-  openGraph:{title,description,url:canonical,siteName:"PURE",type:"website",images:[{url:image,alt:product.name}]},
+  openGraph:{title,description,url:canonical,siteName:"PURE Labs",type:"website",images:[{url:image,alt:product.name}]},
   twitter:{card:"summary",title,description,images:[image]},
   robots:{index:true,follow:true}
  };

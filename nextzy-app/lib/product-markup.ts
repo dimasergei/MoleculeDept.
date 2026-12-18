@@ -12,7 +12,7 @@ export function productImage(product:Product,size:string){
 // Each variant URL must resolve to its exact size key, including slash-delimited blends.
 export function productMarkup(product:Product,currency:string,convertUsdAmount:(price:number)=>number){
  const canonical=origin+"/product/"+product.id;
- const brand={"@type":"Brand",name:"PURE"};
+ const brand={"@type":"Brand",name:"PURE Labs"};
  const grouped=product.variants.length>1;
  const variants=product.variants.map(variant=>{
   const image=origin+productImage(product,variant.size);
