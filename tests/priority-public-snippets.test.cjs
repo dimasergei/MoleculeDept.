@@ -48,3 +48,19 @@ test('publishing never uses the conditional COA endpoint or updates an unrelated
  assert.match(fs.readFileSync(file,'utf8'),/COA Lookup By Lot or Report Number/);
  assert.throws(()=>publishSnippet(out,route,{rewrites:[config.rewrites[0]]}),/Expected public route artifact/);
 });
+
+test('final search publication reads priority descriptions from all three edited pages',t=>{
+ const {publish}=require('../scripts/publish-search-index.cjs');
+ const out=fs.mkdtempSync(path.join(os.tmpdir(),'priority-snippet-search-'));
+ t.after(()=>fs.rmSync(out,{recursive:true,force:true}));
+ const put=(name,data)=>{const file=path.join(out,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,data);};
+ const rewrites=Object.keys(topics).map(source=>({source,destination:'/__pure_design/pages'+source+'/index.html'}));
+ for(const row of rewrites)put(row.destination,html(row.source));
+ put('sitemap.xml','<urlset>'+rewrites.map(row=>'<url><loc>'+origin+row.source+'</loc></url>').join('')+'</urlset>');
+ put('assets/pure-design/search-index.json','[]');
+ put('__pure_design/pages/search/index.html','<ul data-pure-full-results></ul><p data-pure-full-count></p>');
+ publish(out,{rewrites});
+ const rows=JSON.parse(fs.readFileSync(path.join(out,'assets/pure-design/search-index.json'),'utf8'));
+ assert.equal(rows.length,3);
+ for(const row of rows)assert.equal(row.description,topics[row.url].description);
+});

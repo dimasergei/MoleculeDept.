@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {JSDOM} = require('jsdom');
+const {publishSnippet,topics}=require('./priority-public-snippets.cjs');
 
 // Use the same shortcuts and index order as the empty query in navigation.js.
 // Deliver the final list with the page so it never pushes the footer down.
@@ -33,14 +34,13 @@ function publishShortcuts(out, rows) {
 
 // The initial index predates the storefront export, standalone supplies and
 // pack pages. Use the final sitemap so aliases and retired products drop out.
-function publish(out) {
+function publish(out,routing) {
   const file = path.join(out, 'assets/pure-design/search-index.json');
   const previous = new Map(JSON.parse(fs.readFileSync(file, 'utf8')).map(row => [row.url, row]));
   const sitemap = new JSDOM(fs.readFileSync(path.join(out, 'sitemap.xml'), 'utf8'), {
     contentType: 'application/xml'
   });
   const rows = [];
-  let routing;
   try {
     for (const loc of sitemap.window.document.querySelectorAll('url > loc')) {
       const url = new URL(loc.textContent.trim()).pathname;
