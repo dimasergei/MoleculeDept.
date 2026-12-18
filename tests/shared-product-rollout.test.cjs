@@ -4,10 +4,10 @@ const test=require('node:test');
 const {cohort,routesFor,attachOfferNavigation,attachLotLookup,verifiedArtwork,publishArtwork}=require('../scripts/shared-product-rollout.cjs');
 const ids=['bpc-157',...Array.from({length:19},(_,i)=>'item-'+i)];
 test('stable nested pilots, default includes BPC and zero rolls back',()=>{
- const first=cohort(ids), half=cohort(ids,50), all=cohort(ids,100);
+ const first=cohort(ids,10), half=cohort(ids,50), all=cohort(ids,100);
  assert.equal(first.size,2); assert(first.has('bpc-157'));
  assert.deepEqual(first,cohort([...ids].reverse(),10));
- assert.equal(half.size,10); assert.equal(all.size,20);
+ assert.equal(half.size,10); assert.equal(all.size,20); assert.deepEqual(cohort(ids),all);
  assert([...first].every(x=>half.has(x))); assert([...half].every(x=>all.has(x)));
  assert.equal(cohort(ids,0).size,0); assert.throws(()=>cohort(ids,12),/must be/);
 });
@@ -64,4 +64,17 @@ test('single and multiple approved offers use exact WebP artwork, never merchant
    assert.throws(()=>publishArtwork(doc,'/product/example',new Map([...map,['invalid-size','x']])),/Incomplete structured offers/);
   }finally{window.close();}
  }
+});
+
+test('pinned mirror contains every USD size, viewer and lot path before catchalls',()=>{
+ const {assertMirror,viewerHeader,directHeader,lotRewrite}=require('../scripts/shared-product-rollout.cjs');
+ const pass={source:'/product/example',destination:'/__pure_design/pages/product/example/index.html'};
+ const ca={source:'/ca/product/example',destination:'/__pure_design/pages/ca/product/example/index.html'};
+ const view={source:'/product/example/view',destination:'/__pure_viewer/example.html'};
+ const wildcard={source:'/product/:slug',destination:'/product/:slug.html'};
+ const config={rewrites:[lotRewrite,pass,view,wildcard,ca],headers:[viewerHeader,directHeader]};
+ assert.equal(assertMirror(config).size,1);
+ assert.throws(()=>assertMirror({...config,rewrites:[wildcard,pass,view,ca,lotRewrite]}),/shadowed/);
+ assert.throws(()=>assertMirror({...config,headers:[viewerHeader]}),/noindex header/);
+ assert.throws(()=>assertMirror({...config,rewrites:[pass,view,wildcard,ca]}),/Exact lot path/);
 });

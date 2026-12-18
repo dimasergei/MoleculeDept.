@@ -136,6 +136,8 @@ for(const id of supplies)if(!browserCatalog.includes(`id: "${id}"`))throw new Er
 
 const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
 const sharedProducts=require('./shared-product-rollout.cjs');
+const fullPlan=sharedProducts.routesFor(ids,config.rewrites||[],100);
+sharedProducts.assertMirror(config,fullPlan);
 const rollout=sharedProducts.routesFor(ids,config.rewrites||[],process.env.PURE_US_DETAIL_ROLLOUT);
 const storefrontRewrites=[
  {source:'/',destination:'/index.html'},
@@ -181,4 +183,5 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  })
  .then(()=>catalogUrl.publish(destination,config))
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
+ .then(()=>sharedProducts.publishRollback(destination,fullPlan,rollout))
  .catch(error => { console.error(error); process.exitCode = 1; });

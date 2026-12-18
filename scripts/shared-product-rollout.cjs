@@ -12,7 +12,7 @@ const sharedDestination = /^\/__pure_design\/(?:pages|variants)\/product\//;
 const digest = value => createHash('sha256').update(value).digest('hex');
 
 function cohort(ids, level) {
-  const percent = Number(level ?? 10);
+  const percent = Number(level ?? 100);
   if (![0, 10, 50, 100].includes(percent)) throw Error('PURE_US_DETAIL_ROLLOUT must be 0, 10, 50 or 100.');
   const order = [...new Set(ids)].sort((a,b) => a===b ? 0 : a===pilot ? -1 : b===pilot ? 1 : digest(a).localeCompare(digest(b), 'en'));
   return new Set(order.slice(0, Math.ceil(order.length * percent / 100)));
@@ -32,6 +32,51 @@ function routesFor(ids, rewrites, percent) {
     plan.set(id, {route, primary, variants, viewer: {source:route+'/view',destination:'/__pure_viewer/'+id+'.html'}});
   }
   return plan;
+}
+
+const lotRewrite={source:'/coas',has:[{type:'query',key:'product'},{type:'query',key:'lot'}],destination:'/api/customer-config?catalog_view=coas&view=lot'};
+const viewerHeader={source:'/product/:productSlug/view',headers:[{key:'X-Robots-Tag',value:'noindex, follow'}]};
+const directHeader={...viewerHeader,source:'/__pure_viewer/:path*'};
+const orderedRoutes=({variants,primary,viewer})=>[...variants,primary,viewer];
+
+// Vercel can snapshot checked-in routes before its build. The regional
+// renderer indexes USD and CAD variants in the same order.
+function mirrorPlan(rewrites) {
+  const regional=rewrites.filter(row=>/^\/ca\/product\/[a-z0-9-]+$/.test(row.source)&&/^\/__pure_design\/(pages|variants)\/ca\/product\//.test(row.destination));
+  const american=regional.map(row=>({...row,source:row.source.slice(3),destination:row.destination.replace(/^(\/__pure_design\/(?:pages|variants))\/ca\//,'$1/')}));
+  return routesFor(american.filter(row=>!row.has&&!row.missing).map(row=>row.source.slice('/product/'.length)),american,100);
+}
+
+function assertMirror(config,actual) {
+  const expected=mirrorPlan(config.rewrites);
+  if(!expected.size)throw Error('No eligible US product routes in Vercel config');
+  for(const [id,entry] of expected){
+    const rules=orderedRoutes(entry);
+    if(actual){
+      const found=actual.get(id);
+      if(!found||JSON.stringify(orderedRoutes(found))!==JSON.stringify(rules))throw Error('Generated USD routes diverge for '+id);
+    }else{
+      const wildcard=config.rewrites.findIndex(row=>row.source==='/product/:slug'&&row.destination==='/product/:slug.html');
+      const found=config.rewrites.filter(row=>row.source===entry.route||row.source===entry.viewer.source);
+      if(wildcard<0||JSON.stringify(found)!==JSON.stringify(rules)||found.some(row=>config.rewrites.indexOf(row)>=wildcard))
+        throw Error('Missing or shadowed pinned USD route '+id);
+    }
+  }
+  if(actual&&actual.size!==expected.size)throw Error('Generated USD catalog has unmirrored products');
+  if(!actual){
+    if(JSON.stringify(config.rewrites.find(row=>row.source==='/coas'))!==JSON.stringify(lotRewrite))throw Error('Exact lot path must precede the archive');
+    for(const header of [viewerHeader,directHeader])if(!config.headers.some(row=>JSON.stringify(row)===JSON.stringify(header)))throw Error('Missing viewer noindex header '+header.source);
+  }
+  return expected;
+}
+
+// The original page must also be served from pinned destinations when the
+// env switch rolls back a cohort, after generated-output validation finishes.
+function publishRollback(out,fullPlan,promoted){
+  for(const [id,entry] of fullPlan){
+    if(promoted.has(id))continue;
+    for(const {destination} of [entry.primary,...entry.variants])fs.copyFileSync(path.join(out,'product',id+'.html'),path.join(out,destination));
+  }
 }
 
 function attachLotLookup(doc, route) {
@@ -168,8 +213,6 @@ function publish(out, config, plan, products) {
     }
   }
   const views=[...plan.values()].map(entry=>entry.viewer.source);
-  const viewerHeader={source:'/product/:productSlug/view',headers:[{key:'X-Robots-Tag',value:'noindex, follow'}]};
-  const directHeader={...viewerHeader,source:'/__pure_viewer/:path*'};
   config.headers=[...(config.headers||[]).filter(row=>![viewerHeader.source,directHeader.source].includes(row.source)),viewerHeader,directHeader];
   // Do not add viewer routes to sitemap or alternate relationships.
   if(views.some(route=>fs.readFileSync(path.join(out,'sitemap.xml'),'utf8').includes(origin+route+'</loc>')))
@@ -177,4 +220,4 @@ function publish(out, config, plan, products) {
   for (const asset of ['us-product-entry.js','shared-product.css'])
     fs.copyFileSync(path.join(__dirname,asset),path.join(out,'assets',asset));
 }
-module.exports={cohort,routesFor,publish,attachOfferNavigation,attachLotLookup,verifiedArtwork,publishArtwork};
+module.exports={cohort,routesFor,publish,attachOfferNavigation,attachLotLookup,verifiedArtwork,publishArtwork,assertMirror,mirrorPlan,orderedRoutes,publishRollback,lotRewrite,viewerHeader,directHeader};
