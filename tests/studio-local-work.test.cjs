@@ -8,6 +8,24 @@ const model = {id:'qwen3:0.6b'};
 const plugin = '11111111-1111-4111-a111-111111111111';
 const task = '22222222-2222-4222-a222-222222222222';
 const thread = '33333333-3333-4333-a333-333333333333';
+
+test('paired Chrome normalizes cloud-browser start aliases before enum validation',()=>{
+  const {validateStep}=require('../lib/studio-local-work');
+  const base={task_id:task,step:1};
+  const native=validateStep({...base,tool:'computer_action',args:{
+    device_id:plugin,operation:'browser_start',args:{url:'https://example.org/',new_tab:true}
+  }});
+  assert.equal(native.args.operation,'browser_open');
+  assert.deepEqual(native.args.args,{url:'https://example.org/'});
+  const alias=validateStep({...base,tool:'computer_action',args:{
+    device_id:plugin,operation:'new_tab',args:{url:'https://example.org/'}
+  }});
+  assert.equal(alias.args.operation,'browser_open');
+  const cloud=validateStep({...base,tool:'browser_action',args:{
+    operation:'browser_start',args:{}
+  }});
+  assert.equal(cloud.args.operation,'browser_start');
+});
 function fixture(steps = []) {
   const window = {};
   const browser = vm.createContext({window, URL, TextEncoder, TextDecoder, AbortController, DOMException, setTimeout:(fn,ms)=>setTimeout(fn, [1000,3000].includes(ms) ? 1 : ms), clearTimeout});
