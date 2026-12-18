@@ -135,11 +135,16 @@ const browserCatalog=fs.readFileSync(browserCatalogPath,'utf8');
 for(const id of supplies)if(!browserCatalog.includes(`id: "${id}"`))throw new Error('Native cart browser catalog missing supply: '+id);
 
 const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
+const sharedProducts=require('./shared-product-rollout.cjs');
+const rollout=sharedProducts.routesFor(ids,config.rewrites||[],process.env.PURE_US_DETAIL_ROLLOUT);
 const storefrontRewrites=[
  {source:'/',destination:'/index.html'},
  {source:'/cart',destination:'/index.html'},
  {source:'/checkout',destination:'/index.html'},
- ...ids.map(id=>({source:'/product/'+id,destination:'/product/'+id+'.html'})),
+ ...ids.flatMap(id=>{
+   const promoted=rollout.get(id);
+   return promoted?[...promoted.variants,promoted.primary,promoted.viewer]:[{source:'/product/'+id,destination:'/product/'+id+'.html'}];
+ }),
  ...textRoutes.map(route=>({source:'/'+route,destination:'/'+route+'/index.html'})),
  // Keep the sitemap's full contact, terms and privacy documents on their
  // existing rewrites. The shorter storefront pages have separate canonicals.
@@ -163,13 +168,17 @@ if(!config.rewrites.some(entry=>entry.source==='/cart'&&entry.destination==='/in
 
 console.log(`Pure storefront integration verified: ${ids.length} product pages, shared catalog and document navigation, icon-only bag, provider-hosted wallets and unified checkout.`);
 
-require('./plain-pages.cjs').build()
+require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./page-guides.cjs').publish(destination))
  .then(()=>require('./publish-search.cjs').publish(destination,products))
  .then(()=>require('./regional-artwork.cjs').publish(destination,products))
  .then(()=>require('./new-format-pages.cjs').publish(destination,products))
  .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>require('./publish-home.cjs').publish(destination))
+ .then(()=>{
+   sharedProducts.publish(destination,config,rollout,products);
+   if(rollout.size)fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
+ })
  .then(()=>catalogUrl.publish(destination,config))
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
  .catch(error => { console.error(error); process.exitCode = 1; });
