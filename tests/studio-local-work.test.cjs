@@ -88,7 +88,7 @@ function fixture(steps = []) {
 }
 test('direct paired Chrome tab requests carry visible owner authorization',async()=>{
   const f=fixture([action('computer_action',{device_id:plugin,operation:'browser_open',args:{url:'https://example.org/'}})]);
-  await f.run('In my paired Chrome browser, open a new tab at https://example.org/');
+  await f.run('Open a freaking Chrome tab to getpurelabs.com');
   const body=f.bodies.find(row=>row.tool==='computer_action');
   assert.ok(body,'computer_action was dispatched');
   assert.equal(body.visible,true);
@@ -349,7 +349,7 @@ test('a calculator cannot verify a browser objective', () => {
 
 test('visible paired Chrome opens one exact URL and verifies one same-site click without model claims',async()=>{
   const url='https://getpurelabs.com/research-tools', href=url+'/molar-concentration';
-  const prompt='Open a visible tab in my paired Chrome at '+url+'. Read the heading, then click the same-site link to the molar concentration calculator. I authorize that one navigation click. Report the final URL and visible heading. Do not submit any forms, change data, or create a background job.';
+  const prompt='Open a visible tab in my paired Chrome at getpurelabs.com/research-tools. Read the heading, then click the same-site link to the molar concentration calculator. I authorize that one navigation click. Report the final URL and visible heading. Do not submit any forms, change data, or create a background job.';
   for(const fault of ['','offline','wrongTask','otherDestination','denied','missingReceipt','stale']) {
     const f=fixture(), calls=[];
     const answer=await f.run(prompt,{api:async (_,body)=>{
