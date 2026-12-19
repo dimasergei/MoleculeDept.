@@ -110,7 +110,8 @@ function check(out, products) {
   assert.deepEqual(actualNav,expectedNav,'Every primary navigation entry must be an accessible direct link');
   assert(doc.querySelector('#pure-us-notice').content.querySelector('#gate-title'));
   assert(doc.querySelector('.pure-header [aria-label^="Open checkout"]'));
-  assert(doc.querySelector('.pure-dock [aria-label="Cart"]'));
+  assert.equal(doc.querySelector('.pure-dock'),null,'Legacy bottom dock returned to the homepage');
+  assert.equal(doc.querySelectorAll('#series #nav a[href="/cart"][aria-label="Shopping bag"]').length,1,'Homepage needs one visible top bag');
   assert.equal(doc.querySelectorAll('h1').length, 1);
   assert.equal(doc.querySelector('.hero h1').textContent, 'Built for More.');
   assert.equal(doc.querySelector('.hero .sub').textContent, 'Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.');
