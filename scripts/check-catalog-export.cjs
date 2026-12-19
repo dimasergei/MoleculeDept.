@@ -116,7 +116,9 @@ function check(out, products) {
   assert.equal(doc.querySelector('.hero h1').textContent, 'Built for More.');
   assert.equal(doc.querySelector('.hero .sub').textContent, 'Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.');
   assert.equal(doc.querySelectorAll('.hero .actions > *').length, 1);
-  assert.equal(doc.querySelector('.hero .actions a.pill[href="/shop"]')?.textContent, 'Shop gifts', 'Hero Shop gifts must link to the shop, not checkout');
+  assert.equal(doc.querySelector('.hero .actions a.pill[href="#catalog"]')?.textContent, 'Shop gifts', 'Hero Shop gifts must open the visual catalog');
+  assert(doc.querySelectorAll('#catalog .pure-catalog-grid a[href^="/product/"]').length>50,'Photo catalog must contain the storefront products');
+  assert(doc.querySelectorAll('#catalog .pure-catalog-photo').length>50,'Photo catalog must retain product imagery');
   assert.match(doc.title, /research peptides/i);
   assert.equal(doc.querySelector('meta[property="og:title"]').content, doc.title);
   assert.equal(doc.querySelector('meta[property="og:description"]').content, doc.querySelector('meta[name="description"]').content);
@@ -174,7 +176,7 @@ function check(out, products) {
       }
       assert.equal(doc.querySelectorAll('.pure-links').length,1,'Duplicate desktop navigation on '+route);
       assert.equal(header.querySelectorAll('button[aria-label^="Open checkout"]').length,1,'Wrong visible viewer bag count on '+route);
-      assert.equal(header.querySelectorAll('button[aria-label="Back to catalog"]').length,1,'Wrong Back control on '+route);
+      assert.equal(header.querySelectorAll('[aria-label="Back to catalog"], [aria-label="Go back"], .pure-account').length,0,'Legacy navigation shortcut on '+route);
       assert.equal(doc.querySelectorAll('h1').length, 1, route);
       const heading = doc.querySelector('h1').textContent.trim();
       assert(heading && !headings.has(heading) && doc.title && !titles.has(doc.title), 'Duplicate heading or title for ' + route);

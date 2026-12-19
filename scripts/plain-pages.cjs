@@ -164,7 +164,7 @@ function adapt(html, name, assets, navigation) {
     if (!doc.getElementById('year')) doc.querySelector('.plain-footer').insertAdjacentHTML('beforeend','<span id="year" hidden></span>');
     if (doc.documentElement.lang.startsWith('fr')) {
       skip.textContent='Aller au contenu';
-      doc.querySelector('[data-plain-back]').setAttribute('aria-label','Retour');
+      doc.querySelector('[data-plain-back]')?.setAttribute('aria-label','Retour');
       for (const bag of doc.querySelectorAll('[data-plain-bag]')) bag.setAttribute('aria-label','Ouvrir le panier');
     }
     if (!doc.querySelector('meta[name="viewport"]')) doc.head.insertAdjacentHTML('afterbegin','<meta name="viewport" content="width=device-width, initial-scale=1">');
@@ -188,7 +188,7 @@ async function build() {
       result=result.replace(/<header\b[^>]*\bclass="[^"]*\bplain-top\b[^"]*"[^>]*>[\s\S]*?<\/header>/,publicHeader);
     }
     if (!isPrivateShell(name)) result=result.replace(/<nav\b[^>]*\bclass="[^"]*\bpure-dock\b[^"]*"[^>]*>[\s\S]*?<\/nav>/g,'');
-    if (!result.includes(assets) || !result.includes('data-plain-bag') || !result.includes('data-plain-back')) {
+    if (!result.includes(assets) || !result.includes('data-plain-bag') || (isPrivateShell(name) && !result.includes('data-plain-back'))) {
       throw Error('Incomplete storefront styling on '+name);
     }
     // Only regional products include the review widget. Change the rating

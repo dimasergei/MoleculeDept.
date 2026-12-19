@@ -1,7 +1,6 @@
 "use client";
 
-import {ChevronLeft,Search,UserRound} from "lucide-react";
-import {useRouter} from "next/navigation";
+import {Search} from "lucide-react";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {cartCount,readCart} from "@/lib/cart";
 import Bag from "./bag";
@@ -53,18 +52,15 @@ function CheckoutButton(){
  </>;
 }
 
-export function StoreHeader({back=false,viewerOnly=false}:{back?:boolean;viewerOnly?:boolean}){
- const router=useRouter();
+export function StoreHeader({viewerOnly=false}:{back?:boolean;viewerOnly?:boolean}){
  // Keep the bag mounted across the transition from a direct product visit.
  return <header className={viewerOnly?"pure-header":"pure-header pure-public-header"} inert={viewerOnly||undefined}>
   {!viewerOnly&&<div className="pure-identity">
-   {back&&<button type="button" onClick={()=>router.back()} aria-label="Go back"><ChevronLeft/></button>}
    <PureMark home/>
   </div>}
   {!viewerOnly&&<StoreNavigation/>}
   <div className="pure-actions">
    {!viewerOnly&&<a href="/search" aria-label="Search"><Search/></a>}
-   {!viewerOnly&&<a className="pure-account" href="/my-account" aria-label="My account"><UserRound/></a>}
    <CheckoutButton/>
    {!viewerOnly&&<StoreMobileNavigation/>}
   </div>

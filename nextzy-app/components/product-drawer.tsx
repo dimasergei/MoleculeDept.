@@ -178,7 +178,6 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
   <p className="sr-only">Full-screen product viewer with image navigation, size selection, information and checkout controls.</p>
   <header className="pure-header pure-public-header pure-viewer-header">
    <div className="pure-identity">
-    <button type="button" onClick={()=>onOpenChange(false)} aria-label="Back to catalog" className="grid size-11 place-items-center"><ChevronLeft size={24} strokeWidth={1.8}/></button>
     <PureMark home/>
    </div>
    <StoreNavigation/>

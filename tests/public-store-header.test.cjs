@@ -16,7 +16,9 @@ test('public server masthead shares the homepage mark and complete desktop/mobil
   assert.equal(publicHeader.split('data-primary-link href="'+href+'"').length-1,2,href);
  }
  assert.match(publicHeader,/<details class="pure-public-menu">/);
- assert.match(publicHeader,/aria-label="Go back" data-plain-back/);
+ assert.doesNotMatch(publicHeader,/data-plain-back|class="pure-account"/);
+ assert.match(header,/data-plain-back|class="pure-account"/);
+ assert.match(publicHeader,/aria-label="Show Support links"[\s\S]*href="\/my-account">Your Account<\/a>/);
  assert.match(publicHeader,/href="\/cart" aria-label="Open checkout" data-plain-bag/);
  const client=read('nextzy-app/components/store-shell.tsx');
  assert.match(client,/<PureMark home\/>/);
@@ -27,7 +29,6 @@ test('public server masthead shares the homepage mark and complete desktop/mobil
  assert.match(shared,/storeLinks\("desktop"\)/);
  assert.match(shared,/storeLinks\("mobile"\)/);
  assert.match(client,/inert=\{viewerOnly\|\|undefined\}/);
- assert.match(read('nextzy-app/components/product-drawer.tsx'),/Back to catalog/);
 });
 test('private and stateful routes keep existing native navigation and isolated processor shell',()=>{
  for(const name of ['account.html','checkout-result.html','pay.html','cart.html','guest-interac-pay.html','subscribe-and-save.html','__pure_design/pages/my-account/index.html','admin-studio.html'])assert(isPrivateShell(name),name);
@@ -42,7 +43,7 @@ test('full screen viewer has one masthead, shared links, preserved back/bag and 
  const headers=[...src.matchAll(/<header\b[^>]*>[\s\S]*?<\/header>/g)];
  assert.equal(headers.length,1);
  const header=headers[0][0];
- for(const marker of ['pure-public-header','<StoreNavigation/>','<StoreMobileNavigation/>','<PureMark home/>','Back to catalog','onClick={openBag}','href="/search"']) assert(header.includes(marker),marker);
+ for(const marker of ['pure-public-header','<StoreNavigation/>','<StoreMobileNavigation/>','<PureMark home/>','onClick={openBag}','href="/search"']) assert(header.includes(marker),marker);
  assert.match(src,/viewer-header \.pure-public-menu\[open\]/);
  assert.match(src,/menu\.open=false;\s*menu\.querySelector\("summary"\)\?\.focus\(\);\s*return;/);
  assert.match(src,/if\(canRotate&&!headerFocus/);
@@ -76,7 +77,9 @@ test('restored branded menus share normal links, disclosure groups and safe pane
    }
   }
  }
- assert.equal((publicHeader.match(/name="pure-submenu-desktop"/g)||[]).length,navigation.filter(([key])=>Object.hasOwn(submenus,key)).length);
+ const desktop=publicHeader.slice(publicHeader.indexOf('<nav class="pure-links"'),publicHeader.indexOf('<div class="pure-actions"'));
+ assert.equal((desktop.match(/class="pure-submenu-panel"/g)||[]).length,navigation.length);
+ assert.doesNotMatch(desktop,/<summary|<details|<button/);
  assert.equal((publicHeader.match(/name="pure-submenu-mobile"/g)||[]).length,navigation.filter(([key])=>Object.hasOwn(submenus,key)).length);
 });
 
@@ -84,4 +87,23 @@ test('the product mark does not overlay the restored desktop navigation',()=>{
  const css=read('nextzy-app/app/globals.css');
  assert.doesNotMatch(css,/\.pure-viewer\s+\.pure-wordmark\s*[,\{]/);
  assert.match(css,/\.pure-bar\s+\.pure-wordmark\s*\{[^}]*position:absolute/);
+});
+
+test('desktop reveals groups on pointer hover and focus without a dedicated control',()=>{
+ const css=read('scripts/pure-light.css');
+ assert.match(css,/:focus-within > \.pure-submenu-panel/);
+ assert.match(css,/:hover > \.pure-submenu-panel/);
+ const mounts={};
+ const anchored={focus(){this.focused=true;}};
+ const focused={closest(sel){return sel.includes('.pure-links')?item:null;}};
+ const item={dataset:{},contains(node){return node===focused;},closest(){return null;},querySelector(sel){
+  return sel.includes('primary')?anchored:{getClientRects:()=>[{}]};
+ }};
+ const document={documentElement:{dataset:{}},activeElement:focused,getElementById:()=>null,addEventListener:(key,handler)=>{mounts[key]=handler;}};
+ let handled=0;
+ require('node:vm').runInNewContext(read('public-build/public-store-nav.js'),{document});
+ mounts.keydown({key:'Escape',preventDefault(){handled++;},stopPropagation(){}});
+ assert.equal(handled,1);
+ assert.equal(item.dataset.menuDismissed,'true');
+ assert.equal(anchored.focused,true);
 });

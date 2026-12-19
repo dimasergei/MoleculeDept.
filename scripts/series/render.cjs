@@ -35,7 +35,7 @@ $('#navlinks').innerHTML=publicNavigation.map(([label,href])=>{
  return '<a data-primary-link href="'+href+'" aria-expanded="false" aria-controls="drop" data-nav="'+label+'"'+(family?' data-family="'+family+'"':'')+'>'+label.replaceAll('&','&amp;')+'</a>';
 }).join('');
 const tiles=[
- ['hero','Built for More.','Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.',['Shop gifts','/shop']],
+ ['hero','Built for More.','Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.',['Shop gifts','#catalog']],
  ['duo',null,'Compare catalog formats, labeled quantities, and available sample reports.',['Learn more','Compare'],['Buy','Metabolic peptides']],
  ['copper',null,'Copper peptide catalog entries, labeled quantities, and documentation.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu']],
  ['blend',null,'Compare listed components and labeled quantities for laboratory research blends.',['Learn more','StackInfo'],['Buy','Stack']],
