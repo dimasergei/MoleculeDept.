@@ -146,7 +146,7 @@ async function openBag(){
  }
 }
 header.addEventListener('click',openBag);
-dock.addEventListener('click',()=>window.dispatchEvent(new Event('pure:open-cart')));
+dock?.addEventListener('click',()=>window.dispatchEvent(new Event('pure:open-cart')));
 window.addEventListener('pure:open-cart',openBag);
 
 let panels,epoch=0;

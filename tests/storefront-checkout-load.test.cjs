@@ -135,7 +135,8 @@ test('load checkout only when requested and retain the same drawer after closing
  await close();
  assert.equal(get('#pure-summary'),null);
  assert.equal(get(button).getAttribute('aria-label'),'Open checkout, 3 items');
- await click('.pure-dock [aria-label="Cart"]');
+ assert.equal(get('.pure-dock'),null,'The top bag is the only storefront shortcut');
+ await click(button);
  assert.ok(get('#pure-summary'));
  await close();
  await click(button);

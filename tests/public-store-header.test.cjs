@@ -48,3 +48,14 @@ test('full screen viewer has one masthead, shared links, preserved back/bag and 
  assert.match(src,/querySelectorAll<HTMLElement>\("a\[href\],button:not\(:disabled\),summary"\)/);
  assert.match(src,/window\.location\.assign\("\/cart"\)/);
 });
+
+test('public footer keeps useful links but has no duplicate mobile docking controls',()=>{
+ const shell=require('../lib/plain-shell.cjs');
+ assert.doesNotMatch(shell.publicFooter,/pure-dock|data-plain-bag/);
+ assert.match(shell.publicFooter,/href="\/customer-care"/);
+ assert.match(shell.footer,/pure-dock/,'Private/legacy shell remains unchanged');
+ assert.match(shell.publicHeader,/href="\/cart" aria-label="Open checkout" data-plain-bag/);
+ assert.doesNotMatch(read('nextzy-app/components/store-shell.tsx'),/className="pure-dock"/);
+ assert.match(read('scripts/home/start.js'),/dock\?\.addEventListener/);
+ assert.match(read('scripts/plain-pages.cjs'),/isPrivateShell\(name\)\?footer:publicFooter/);
+});
