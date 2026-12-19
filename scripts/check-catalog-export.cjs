@@ -71,6 +71,9 @@ function checkSearchOutput(out, urls, rewrites) {
       assert.equal(record.image,social,'Mismatched product preview on ' + route);
       for (const variant of record.hasVariant || [record]) {
         assert(variant.image, 'Missing image for ' + variant.sku + ' on ' + route);
+        for (const offer of Array.isArray(variant.offers) ? variant.offers : (variant.offers ? [variant.offers] : [])) {
+          assert(['https://schema.org/InStock','https://schema.org/OutOfStock'].includes(offer.availability), 'Missing or invalid stock status for ' + variant.sku + ' on ' + route);
+        }
         image(variant.image,route);
         count++;
       }
