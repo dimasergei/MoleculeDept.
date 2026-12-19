@@ -79,3 +79,9 @@ test('restored branded menus share normal links, disclosure groups and safe pane
  assert.equal((publicHeader.match(/name="pure-submenu-desktop"/g)||[]).length,navigation.filter(([key])=>Object.hasOwn(submenus,key)).length);
  assert.equal((publicHeader.match(/name="pure-submenu-mobile"/g)||[]).length,navigation.filter(([key])=>Object.hasOwn(submenus,key)).length);
 });
+
+test('the product mark does not overlay the restored desktop navigation',()=>{
+ const css=read('nextzy-app/app/globals.css');
+ assert.doesNotMatch(css,/\.pure-viewer\s+\.pure-wordmark\s*[,\{]/);
+ assert.match(css,/\.pure-bar\s+\.pure-wordmark\s*\{[^}]*position:absolute/);
+});
