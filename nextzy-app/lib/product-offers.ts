@@ -40,6 +40,14 @@ function buildChoices(product:Product){
  }
  for(const choice of choices)choice.packs.sort((a,b)=>a.units-b.units);
  if(pads)choices.sort((a,b)=>a.packs[0].units-b.packs[0].units);
+ if(product.group==="Products"){
+  const strengths=choices.map(choice=>/^(\d+(?:\.\d+)?)\s*(mg|mcg|IU)$/i.exec(choice.size));
+  const unit=strengths[0]?.[2].toLowerCase();
+  // Do not compare blends or unlike units. Sort all comparable choices, even
+  // when one strength is supplied by a separate fixed-price listing.
+  if(unit&&strengths.every(match=>match?.[2].toLowerCase()===unit))
+   choices.sort((a,b)=>parseFloat(a.size)-parseFloat(b.size));
+ }
  return choices;
 }
 
