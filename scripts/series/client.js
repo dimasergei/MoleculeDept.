@@ -83,7 +83,7 @@ function showNav(k,trigger,focus=false){
  }else{drop.innerHTML='<div class="wide mega">'+groups(links[k])+'</div>'}
  drop.scrollTop=0;if(focus&&k!=='search')drop.querySelector('button,a')?.focus()
 }
-$('#navlinks a[data-nav]').forEach(b=>{
+$$('#navlinks a[data-nav]').forEach(b=>{
  let k=b.dataset.nav;
  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!small.matches){clearTimeout(openTimer);clearTimeout(closeTimer);openTimer=setTimeout(()=>showNav(k,b),opened?45:145)}};
  b.onclick=e=>{
