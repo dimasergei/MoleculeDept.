@@ -40,7 +40,7 @@ const tiles=[
  ['nasal',null,'Compare catalog formats and available product documentation.',['Learn more','MistInfo'],['Buy','Nasal sprays']],
  ['caps',null,'Compare catalog package sizes, label details, and documentation.',['Learn more','CapsInfo'],['Buy','Capsules']],
  ['cream',null,'Compare listed format, package size, and label details.',['Learn more','CreamCompare'],['Buy','Creams']],
- ['storage',null,'Laboratory storage cases and accessories with size and fit details.',['Learn more','vial-organizer'],['Shop','Supplies']],
+ ['storage',null,'Precision reconstitution supplies and daily hardware.',['Learn more','vial-organizer'],['Shop','Supplies']],
  ['pen','Pen','Compare device dimensions and product documentation.',['Learn more','PenInfo'],['Explore','Pens']]
 ];
 const pureMark='<svg aria-hidden="true" viewBox="0 0 30 27" class="mark"><use href="#PureMark"/></svg>';
