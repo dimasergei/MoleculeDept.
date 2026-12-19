@@ -176,7 +176,7 @@ function check(out, products) {
       }
       assert.equal(doc.querySelectorAll('.pure-links').length,1,'Duplicate desktop navigation on '+route);
       assert.equal(header.querySelectorAll('button[aria-label^="Open checkout"]').length,1,'Wrong visible viewer bag count on '+route);
-      assert.equal(header.querySelectorAll('button[aria-label="Back to catalog"]').length,1,'Wrong Back control on '+route);
+      assert.equal(header.querySelectorAll('[aria-label="Back to catalog"], [aria-label="Go back"], .pure-account').length,0,'Legacy navigation shortcut on '+route);
       assert.equal(doc.querySelectorAll('h1').length, 1, route);
       const heading = doc.querySelector('h1').textContent.trim();
       assert(heading && !headings.has(heading) && doc.title && !titles.has(doc.title), 'Duplicate heading or title for ' + route);
