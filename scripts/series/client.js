@@ -58,7 +58,7 @@ const links={
 const bar=$('#bar'),drop=$('#drop'),shade=$('#shade'),small=matchMedia('(max-width:833px)'),mobile=$('#hamb'),back=$('.back'),popup=$('#results'),pane=$('#content');
 const order=Object.keys(links);
 let opened='',closeTimer,openTimer,lastTrigger,syncGallery=()=>{};
-const groups=grouping=>grouping.map(([label,...more])=>'<section><h3>'+label+'</h3>'+more.map(e=>cta(...e)).join('')+'</section>').join('');
+const groups=grouping=>grouping.map(([label,...more])=>'<section><h3>'+label+'</h3>'+more.map(([name,target])=>cta(name,items.has(target)?'/product/'+target:target)).join('')+'</section>').join('');
 function closeNav(restore=false){
  clearTimeout(openTimer);clearTimeout(closeTimer);if(!opened)return;
  opened='';bar.classList.remove('active');drop.hidden=shade.hidden=back.hidden=true;drop.innerHTML='';
@@ -73,7 +73,7 @@ function showNav(k,trigger,focus=false){
  back.hidden=!(small.matches&&!['mobile','search'].includes(k));mobile.setAttribute('aria-label','Close menu');
  $$('#nav [aria-expanded]').forEach(el=>el.setAttribute('aria-expanded',el===lastTrigger?'true':'false'));
  if(k==='mobile'){
- drop.innerHTML='<div class="mobilelist">'+$$('[data-primary-link]').map(link=>link.outerHTML).join('')+'</div>'
+ drop.innerHTML='<div class="mobilelist">'+order.map(n=>'<button type="button" data-mob="'+n+'">'+n+ic('chev')+'</button>').join('')+'</div>'
  }else if(k==='search'){
  drop.innerHTML='<div class="wide quick"><label class="field">'+ic('searchicon')+'<input id="find" aria-label="Search Pure" type="search" autocomplete="off" placeholder="Search Pure"></label><div id="matches" aria-live="polite"></div></div>';
  const input=$('#find');input.oninput=()=>{const v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];
@@ -83,10 +83,14 @@ function showNav(k,trigger,focus=false){
  }else{drop.innerHTML='<div class="wide mega">'+groups(links[k])+'</div>'}
  drop.scrollTop=0;if(focus&&k!=='search')drop.querySelector('button,a')?.focus()
 }
-$$('button[data-nav]').forEach(b=>{
+$('#navlinks a[data-nav]').forEach(b=>{
  let k=b.dataset.nav;
  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!small.matches){clearTimeout(openTimer);clearTimeout(closeTimer);openTimer=setTimeout(()=>showNav(k,b),opened?45:145)}};
- b.onclick=e=>showNav(k,b,e.detail===0);
+ b.onclick=e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||e.shiftKey||e.button)return;
+  e.preventDefault();e.stopPropagation();
+  showNav(k,b,e.detail===0);
+ };
  b.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();showNav(k,b,true);drop.querySelector('button,a')?.focus()}}
 });
 bar.onpointerenter=()=>clearTimeout(closeTimer);bar.onpointerleave=e=>{clearTimeout(openTimer);if(!small.matches&&opened!=='search'&&e.pointerType==='mouse')closeTimer=setTimeout(()=>closeNav(),100)};
@@ -521,3 +525,13 @@ preferences?.ready?.then?.(updateMarketLabel);
 updateMarketLabel();
 const watchLanguage=new MutationObserver(()=>{if(french){renderLanguage(drop);renderLanguage(pane)}});
 for (const root of [drop,pane])watchLanguage.observe(root,{childList:true,subtree:true});
+
+const linkedPanel=marketQuery.get('panel');
+const approvedPanels=new Set(['PeptideOverview','Compare','StackInfo','CreamCompare','Metabolic peptides','Stack','Vials','Blends','Pens','Nasal sprays','Capsules','Creams','Supplies']);
+if(approvedPanels.has(linkedPanel)){
+ const openLinkedPanel=()=>{if(!filmPage.inert)dialog(linkedPanel);else{
+  const wait=new MutationObserver(()=>{if(!filmPage.inert){wait.disconnect();dialog(linkedPanel);}});
+  wait.observe(filmPage,{attributes:true,attributeFilter:['inert']});
+ }};
+ requestAnimationFrame(openLinkedPanel);
+}
