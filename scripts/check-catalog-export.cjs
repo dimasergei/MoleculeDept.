@@ -235,6 +235,15 @@ function check(out, products) {
     const rate = 1426200;
     assert.equal(priceLines(lines,'member','CAD',rate).subtotal_cents, Math.round(cents * rate / 1000000) * qty);
   }
+  for(const product of catalog.filter(product=>product.category==='injectables'&&!product.premixed_blend&&!product.variants.some(variant=>variant.size.includes('/')))){
+    for(const variant of products.find(item=>item.id===product.id)?.variants??[]){
+      if(!/^\d+(?:\.\d+)?(?:mg|mcg|IU)$/.test(variant.size))continue;
+      for(const qty of [3,5,10]){
+        const key=JSON.stringify([product.id,variant.size,qty]);
+        assert(seen.has(key),'Missing approved vial pack ' + key);
+      }
+    }
+  }
   console.log('Verified ' + seen.size + ' whole-unit pack selections against regular checkout in both currencies.');
   console.log('Verified '+urls.size+' sitemap URLs, '+titles.size+' product titles, '+skus.size+' SKUs and '+count+' reference variants with '+matches+' matching local labels.');
 }
