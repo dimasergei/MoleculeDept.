@@ -73,7 +73,7 @@ function showNav(k,trigger,focus=false){
  back.hidden=!(small.matches&&!['mobile','search'].includes(k));mobile.setAttribute('aria-label','Close menu');
  $$('#nav [aria-expanded]').forEach(el=>el.setAttribute('aria-expanded',el===lastTrigger?'true':'false'));
  if(k==='mobile'){
- drop.innerHTML='<div class="mobilelist">'+$('[data-primary-link]').map(link=>link.outerHTML).join('')+'</div>'
+ drop.innerHTML='<div class="mobilelist">'+$$('[data-primary-link]').map(link=>link.outerHTML).join('')+'</div>'
  }else if(k==='search'){
  drop.innerHTML='<div class="wide quick"><label class="field">'+ic('searchicon')+'<input id="find" aria-label="Search Pure" type="search" autocomplete="off" placeholder="Search Pure"></label><div id="matches" aria-live="polite"></div></div>';
  const input=$('#find');input.oninput=()=>{const v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];
@@ -83,7 +83,7 @@ function showNav(k,trigger,focus=false){
  }else{drop.innerHTML='<div class="wide mega">'+groups(links[k])+'</div>'}
  drop.scrollTop=0;if(focus&&k!=='search')drop.querySelector('button,a')?.focus()
 }
-$('button[data-nav]').forEach(b=>{
+$$('button[data-nav]').forEach(b=>{
  let k=b.dataset.nav;
  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!small.matches){clearTimeout(openTimer);clearTimeout(closeTimer);openTimer=setTimeout(()=>showNav(k,b),opened?45:145)}};
  b.onclick=e=>showNav(k,b,e.detail===0);
@@ -482,7 +482,7 @@ const marketLabel=$('#market-label');
 function updateMarketLabel(){
  const cad=window.AltaLocale?.effectiveCurrency==='CAD';
  marketLabel.textContent=french?'Canada (Français / CAD)':cad?'Canada (English / CAD)':'United States (English / USD)';
- for(const link of $('[data-home-market]')){
+ for(const link of $$('[data-home-market]')){
   const active=link.dataset.homeMarket===(french?'fr':cad?'ca':'us');
   if(active)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');
  }
@@ -508,7 +508,7 @@ const marketQuery=new URLSearchParams(location.search);
 const preferences=window.AltaLocale;
 if(marketQuery.get('lang')==='fr')setHomeLanguage(true);
 else if(preferences?.language==='fr')setHomeLanguage(true);
-for(const link of $('[data-home-market]'))link.addEventListener('click',event=>{
+for(const link of $$('[data-home-market]'))link.addEventListener('click',event=>{
  if(!preferences||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  event.preventDefault();
  const selected=link.dataset.homeMarket;

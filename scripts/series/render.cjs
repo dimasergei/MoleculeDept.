@@ -33,7 +33,7 @@ $('#navlinks').innerHTML=publicNavigation.map(([label,href])=>'<a data-primary-l
 // Quick catalog panels use the family metadata independently of the public navigation.
 $('#navlinks').insertAdjacentHTML('beforeend','<div hidden>'+familyLinks.map(([name,target])=>'<span data-nav="'+name+'" data-family="'+target+'"></span>').join('')+'</div>');
 const tiles=[
- ['hero','Built for More.','Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.',['Browse catalog','#catalog']],
+ ['hero','Built for More.','Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.',['Shop gifts','#catalog']],
  ['duo',null,'Compare catalog formats, labeled quantities, and available sample reports.',['Learn more','Compare'],['Buy','Metabolic peptides']],
  ['copper',null,'Copper peptide catalog entries, labeled quantities, and documentation.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu']],
  ['blend',null,'Compare listed components and labeled quantities for laboratory research blends.',['Learn more','StackInfo'],['Buy','Stack']],
@@ -71,6 +71,15 @@ const lockups={
  'cold-chain':'COLD <span>CHAIN</span>',
  'reading-coa':'<em>Pure</em> Verified',
  'winter-edit':'<em>The</em> Winter <span>Edit</span>'
+};
+// Give the neutral editorial headlines the original layered poster typography.
+const editorialLockups = {
+ 'recovery-protocol':'READING <span>RECOVERY STUDIES</span>',
+ 'cellular-longevity':'Copper <em>peptide</em><span>studies</span>',
+ 'metabolic-architecture':'RECEPTOR <span>SIGNALING</span>',
+ 'focus-stack':'NEUROPEPTIDE <span>STUDIES</span>',
+ 'gut-inflammation':'Reading <span>barrier research</span>',
+ 'micro-dosing':'Measurement <span>precision</span>'
 };
 const homeGuides = {
  "recovery-protocol": [
@@ -135,7 +144,7 @@ const homeGallery=gallery.map(([slug,title,topic,summary,label,href,display,acti
 // Render each issue once. CSS order keeps both adjacent covers in view at the ends.
 track.innerHTML=homeGallery.map(([slug,title,category,description,label,href,display,action,changedHeading],i)=>{
  const order=(i+Math.floor(gallery.length/2))%gallery.length;
- const heading=changedHeading?display:lockups[slug]||display;
+ const heading=(changedHeading?editorialLockups[slug]:lockups[slug])||display;
  return '<article data-slide="'+i+'" data-issue="'+slug+'" aria-roledescription="slide" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide'+(i===0?' on':'')+'" style="order:'+order+'">'+
   '<img width="1600" height="900" loading="lazy" fetchpriority="low" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
   '<a class="poster" href="'+href+'" draggable="false"><span class="badge">'+pureMark+'lab</span><h2 aria-label="'+display+'">'+heading+'</h2></a>'+
