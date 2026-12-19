@@ -64,11 +64,12 @@ for(const entry of fs.readdirSync(exported,{withFileTypes:true})){
 }
 
 const homepage=fs.readFileSync(path.join(destination,'index.html'),'utf8');
+if (homepage.includes('class="pure-dock"')) throw Error('Legacy dock on the storefront homepage.');
 for(const marker of ['Vials','Nasal sprays','Capsules','Pens','Creams','Supplies','Customer Care','Terms','Privacy','Do Not Sell or Share My Personal Information','Open checkout']){
  if(!homepage.includes(marker))throw new Error('Homepage marker missing: '+marker);
 }
 if(homepage.includes('Bag ('))throw new Error('Text BAG trigger survived the icon-only checkout refactor.');
-for(const marker of ['pure-header','pure-links','pure-dock','pure-footer','/assets/pure-light.css','pure-hero','Shop Catalog','pure-catalog-grid','pure-vial-link','pure-label-mark']){
+for(const marker of ['pure-header','pure-links','pure-footer','/assets/pure-light.css','pure-hero','Shop Catalog','pure-catalog-grid','pure-vial-link','pure-label-mark']){
  if(!homepage.includes(marker))throw Error('Missing Pure storefront element: '+marker);
 }
 const labels=(homepage.match(/class="pure-label"/g)||[]).length;
@@ -89,6 +90,7 @@ for(const id of ids){
   if(!standard.includes('data-product-template="standard-us-supply"'))throw Error('Missing standard supply markup on '+id);
  }
  const html=fs.readFileSync(supplyStandard&&supply?viewer:path.join(destination,'product',id+'.html'),'utf8');
+ if (html.includes('class="pure-dock"')) throw Error('Legacy dock on public product '+id);
  for(const marker of ['pure-viewer','pure-header','/assets/pure-light.css','Open checkout','Back to catalog']){
   if(!html.includes(marker))throw Error('Product '+id+' is missing '+marker);
  }
@@ -127,7 +129,8 @@ for(const file of fs.readdirSync(photos).filter(name=>name.endsWith('.webp')&&!n
 }
 for(const route of textRoutes){
  const html=fs.readFileSync(path.join(destination,route,'index.html'),'utf8');
- for(const marker of ['Go back','Open checkout','pure-header','pure-footer','pure-dock','pure-reading','/assets/pure-light.css']){
+ if (html.includes('class="pure-dock"')) throw Error('Legacy dock on the public reading page '+route);
+ for(const marker of ['Go back','Open checkout','pure-header','pure-footer','pure-reading','/assets/pure-light.css']){
   if(!html.includes(marker))throw Error('Missing '+marker+' on '+route);
  }
 }

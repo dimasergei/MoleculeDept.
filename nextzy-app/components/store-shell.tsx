@@ -1,6 +1,6 @@
 "use client";
 
-import {ChevronLeft,House,LayoutGrid,Search,ShoppingCart,UserRound} from "lucide-react";
+import {ChevronLeft,Search,UserRound} from "lucide-react";
 import {useRouter} from "next/navigation";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {cartCount,readCart} from "@/lib/cart";
@@ -84,11 +84,5 @@ export function StoreFooter(){
     <a href="/privacy-choices">Do Not Sell or Share My Personal Information</a>
    </nav>
   </footer>
-  <nav aria-label="Quick links" className="pure-dock">
-   <a href="/" aria-label="Home"><House/></a>
-   <a href="/#catalog" aria-label="Catalog"><LayoutGrid/></a>
-   <button type="button" aria-label="Cart" onClick={()=>window.dispatchEvent(new Event("pure:open-cart"))}><ShoppingCart/></button>
-   <a href="/my-account" aria-label="My account"><UserRound/></a>
-  </nav>
  </>;
 }

@@ -7,7 +7,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {transformSync} = require('esbuild');
 const {JSDOM} = require('jsdom');
-const {header,publicHeader,isPrivateShell,footer} = require('../lib/plain-shell.cjs');
+const {header,publicHeader,isPrivateShell,footer,publicFooter} = require('../lib/plain-shell.cjs');
 const {referenceLinks} = require('./reference-links.cjs');
 const {refreshAccountChrome} = require('./account-public-chrome.cjs');
 const root = path.resolve(__dirname,'..');
@@ -159,7 +159,7 @@ function adapt(html, name, assets, navigation) {
     skip.href='#'+main.id;
     skip.textContent='Skip to content';
     doc.body.prepend(skip);
-    main.insertAdjacentHTML('afterend',footer);
+    main.insertAdjacentHTML('afterend',isPrivateShell(name)?footer:publicFooter);
     if (directory) doc.querySelector('.plain-footer').prepend(directory);
     if (!doc.getElementById('year')) doc.querySelector('.plain-footer').insertAdjacentHTML('beforeend','<span id="year" hidden></span>');
     if (doc.documentElement.lang.startsWith('fr')) {
@@ -187,6 +187,7 @@ async function build() {
     if (!isPrivateShell(name) && !result.includes('pure-public-header')) {
       result=result.replace(/<header\b[^>]*\bclass="[^"]*\bplain-top\b[^"]*"[^>]*>[\s\S]*?<\/header>/,publicHeader);
     }
+    if (!isPrivateShell(name)) result=result.replace(/<nav\b[^>]*\bclass="[^"]*\bpure-dock\b[^"]*"[^>]*>[\s\S]*?<\/nav>/g,'');
     if (!result.includes(assets) || !result.includes('data-plain-bag') || !result.includes('data-plain-back')) {
       throw Error('Incomplete storefront styling on '+name);
     }
