@@ -75,8 +75,9 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
   setExtraInformation(details?.innerHTML??"");
  },[productId]);
  const choices=(isSolution?solutions:[product]).flatMap(choicesFor);
- const linked=initialSize&&product.variants.some(item=>item.size===initialSize)
-  ?{id:productId,size:initialSize,pack:0}:null;
+ const linkedChoice=initialSize&&(choices.find(item=>item.id===productId&&item.size===initialSize)
+  ??choices.find(item=>item.size===initialSize));
+ const linked=linkedChoice?{id:linkedChoice.id,size:linkedChoice.size,pack:0}:null;
  const previewed=isSolution&&selection?.id!==productId?null:selection;
  const active=previewed??linked??startingOffer(product,currency,convertUsdAmount).selection;
  const selected=choices.find(item=>item.id===active?.id&&item.size===active?.size)
@@ -134,8 +135,9 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
   setError("");
   setSelection({id:choice.id,size:choice.size,pack});
   if(choice.id!==selected.id||choice.size!==selected.size)setHalfTurns(0);
-  const explicitViewer=viewerOfferPath(window.location.href,choice.id,choice.size);
   const changedProduct=isSolution&&choice.id!==productId;
+  // Fixed-price pack SKUs belong in the bag, not in the public viewer URL.
+  const explicitViewer=viewerOfferPath(window.location.href,changedProduct?choice.id:productId,choice.size);
   if(changedProduct||explicitViewer){
    const href=explicitViewer||productPath(choice.id);
    if(changedProduct&&!onProductChange){window.location.replace(href);return;}
