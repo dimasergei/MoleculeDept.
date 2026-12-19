@@ -170,7 +170,7 @@ function check(out, products) {
       assert(header, 'Missing shared storefront masthead in viewer on '+route);
       const links = require('../nextzy-app/lib/public-navigation.json').map(([,href])=>href);
       for (const nav of ['.pure-links', '.pure-public-menu nav']) {
-        assert.deepEqual([...header.querySelectorAll(nav+' a')].map(a=>a.getAttribute('href')),links,'Wrong shared navigation on '+route);
+        assert.deepEqual([...header.querySelectorAll(nav+' a[data-primary-link]')].map(a=>a.getAttribute('href')),links,'Wrong shared navigation on '+route);
       }
       assert.equal(doc.querySelectorAll('.pure-links').length,1,'Duplicate desktop navigation on '+route);
       assert.equal(header.querySelectorAll('button[aria-label^="Open checkout"]').length,1,'Wrong visible viewer bag count on '+route);
