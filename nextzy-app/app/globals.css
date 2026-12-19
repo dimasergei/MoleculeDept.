@@ -156,7 +156,7 @@ a { color:inherit; text-decoration:none }
 .pure-reading li+li { margin-top:8px }
 .pure-viewer { background:radial-gradient(ellipse at center,#fff,var(--pure-bg)); color:var(--pure-ink) }
 .pure-viewer header,.pure-checkout .pure-bar { padding-inline:var(--pure-gutter); background:var(--pure-glass); backdrop-filter:blur(24px); border-bottom:1px solid #dedfec99 }
-.pure-viewer .pure-wordmark,.pure-bar .pure-wordmark { position:absolute; left:50%; transform:translateX(-50%); font-size:30px }
+.pure-bar .pure-wordmark { position:absolute; left:50%; transform:translateX(-50%); font-size:30px }
 .pure-viewer img { mix-blend-mode:multiply }
 .pure-select-size { margin-top:18px; min-width:175px }
 .pure-sizes button { background:white; border:1px solid var(--pure-line); border-radius:30px; min-width:92px; box-shadow:var(--pure-shadow) }
