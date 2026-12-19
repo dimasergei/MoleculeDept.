@@ -11,6 +11,7 @@ import FormatVariants,{type Format,formatNames,labelFor} from "./format-variants
 import {getProduct,products} from "@/lib/products";
 import {useLocaleMoney} from "@/lib/use-locale";
 import {productPath,readProductPath} from "@/lib/product-location";
+import {choicesFor} from "@/lib/product-offers";
 
 type Props={initialProductId?:string|null};
 type Density="six"|"four";
@@ -96,7 +97,7 @@ export default function Storefront({initialProductId=null}:Props){
    const product=getProduct(id);
    if(!product)setCatalogMounted(true);
    const sizes=new URLSearchParams(window.location.search).getAll("size");
-   const exact=sizes.length===1?product?.variants.find(v=>v.size===sizes[0]):undefined;
+   const exact=sizes.length===1&&product?choicesFor(product).find(v=>v.size===sizes[0]):undefined;
    setFeaturedSize(exact?.size);
    setSelectedId(product?id:null);
    if(product)setGroup(product.group);
