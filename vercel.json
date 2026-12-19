@@ -289,6 +289,10 @@
   },
   "rewrites": [
     {
+      "source": "/lab-catalog/:material(bpc-157|tirzepatide|retatrutide|ghk-cu|kpv|nad|tb-500|cagrilintide|mots-c|ipamorelin)/:guide(measurements|unit-prices)",
+      "destination": "/lab-catalog/:material/:guide.html"
+    },
+    {
       "source": "/delivery",
       "destination": "/delivery.html"
     },
