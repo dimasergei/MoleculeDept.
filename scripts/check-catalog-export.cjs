@@ -115,7 +115,7 @@ function check(out, products) {
   assert.equal(doc.querySelector('.hero h1').textContent, 'Built for More.');
   assert.equal(doc.querySelector('.hero .sub').textContent, 'Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.');
   assert.equal(doc.querySelectorAll('.hero .actions > *').length, 1);
-  assert.equal(doc.querySelector('.hero .actions a.pill[href="#catalog"]').textContent, 'Browse catalog');
+  assert.equal(doc.querySelector('.hero .actions a.pill[href="#catalog"]').textContent, 'Shop gifts');
   assert.match(doc.title, /research peptides/i);
   assert.equal(doc.querySelector('meta[property="og:title"]').content, doc.title);
   assert.equal(doc.querySelector('meta[property="og:description"]').content, doc.querySelector('meta[name="description"]').content);
