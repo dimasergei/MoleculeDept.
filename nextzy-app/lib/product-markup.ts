@@ -24,7 +24,7 @@ export function productMarkup(product:Product,currency:string,convertUsdAmount:(
    "@type":"Product",name:product.name+" "+size,
    description:product.description,sku,size,image,brand,url,
    ...(Number.isFinite(price)&&price>0&&/^[A-Z]{3}$/.test(currency)?{
-    offers:{"@type":"Offer",price:price.toFixed(2),priceCurrency:currency,url}
+    offers:{"@type":"Offer",price:price.toFixed(2),priceCurrency:currency,url,availability:"https://schema.org/InStock"}
    }:{})
   };
  });
