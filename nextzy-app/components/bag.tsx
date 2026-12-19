@@ -1,8 +1,7 @@
 export function BagIcon({className}:{className?:string}){
- return <svg aria-hidden="true" focusable="false" className={className} viewBox="0 0 14 16"
-  width=".875em" height="1em" fill="none" stroke="currentColor" strokeWidth="2">
-  <path d="M4 5V4a3 3 0 0 1 6 0v1"/>
-  <rect x="1" y="5" width="12" height="10" rx="2"/>
+ return <svg aria-hidden="true" focusable="false" className={className} viewBox="0 0 24 24"
+  width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+  <path d="M5 7h14q1 0 1 1v12q0 1-1 1H5q-1 0-1-1V8q0-1 1-1ZM8 7C8 1 16 1 16 7"/>
  </svg>;
 }
 
