@@ -154,12 +154,12 @@ function publish(doc,out){
  sheet.rel='stylesheet';
  sheet.href=asset('store.css',esbuild.transformSync(css,{loader:'css',minify:true,target:'es2020'}).code);
  doc.head.append(sheet);
- // The controls are retained as the existing lazy-loaded checkout mount points.
+ // Keep the one hidden native mount point for the top bag.
  const trigger=page.querySelector('.pure-header [aria-label^="Open checkout"]');
- const cart=page.querySelector('.pure-dock [aria-label="Cart"]');
+ assert(trigger,'Missing native top Bag checkout mount point');
  const bridge=doc.createElement('div');bridge.hidden=true;
- bridge.innerHTML='<div class="pure-header"></div><div class="pure-dock"></div>';
- bridge.firstElementChild.append(trigger);bridge.lastElementChild.append(cart);
+ const checkoutMount=doc.createElement('div');checkoutMount.className='pure-header';
+ checkoutMount.append(trigger);bridge.append(checkoutMount);
  catalogLabels(native,asset);
  root.querySelector('#main').append(native);
  if(help)root.querySelector('#main').append(help);
