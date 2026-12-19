@@ -238,5 +238,6 @@ function publish(out,config){
   }finally{dom.window.close();}
  }
  publishLlms(out,csvRows);
+ require('./catalog-reference-pages.cjs').publishPages(out,config,csvRows,fileFor);
 }
 module.exports={publish,testingHub,productDocumentation,addFaq,fileFor,publicOffers,publishLlms,comparisonSection};

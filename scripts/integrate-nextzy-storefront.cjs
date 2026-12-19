@@ -202,7 +202,10 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./publish-search-index.cjs').publish(destination))
  .then(()=>catalogUrl.publish(destination,config))
  .then(()=>require('./public-entity-graph.cjs').publish(destination,config))
- .then(()=>require('./us-discovery-build.cjs').publish(destination,config))
+ .then(()=>{
+   require('./us-discovery-build.cjs').publish(destination,config);
+   fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
+ })
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
  .then(()=>sharedProducts.publishRollback(destination,fullPlan,rollout))
  .catch(error => { console.error(error); process.exitCode = 1; });
