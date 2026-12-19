@@ -745,8 +745,7 @@
  }
  async function initializeWelcome(){
   if(!age||/^\/(?:my-account|account)(?:\/|$)/.test(location.pathname))return;
-  // Country is a display hint only. Show the nonmodal age notice to detected
-  // U.S. visitors; Canadian and other visitors never receive a blocking gate.
+  // Prepare the US notice for an explicit purchase flow; never open it on entry.
   try{await window.AltaLocale?.countryReady;}catch{return;}
   if(window.AltaLocale?.country!=='US')return;
   const prior=read('ap-age-verified',null);
@@ -765,10 +764,7 @@
    if(loading)loading.hidden=true;
    if(options)options.hidden=false;
    $$('button',age).forEach(button=>{button.disabled=false;});
-   // Dismissing the banner never marks the user as verified.
-   let dismissed=false;
-   try{dismissed=localStorage.getItem('pure-age-notice-v1')==='dismissed';}catch{}
-   if(!dismissed)requireAgeConfirmation();
+
   }
  }
  initializeWelcome().catch(()=>{});
