@@ -119,3 +119,29 @@
  .pure-payment .pure-card strong { font-size:15px }
  .pure-payment .pure-card small { font-size:12px }
 }
+
+/* Public reading pages use the same compact navigation as the front page. */
+.pure-header.pure-public-header {
+ --pure-masthead-height:44px;
+ grid-template-columns:auto minmax(0,1fr) auto;
+ gap:clamp(8px,1.4vw,24px);
+ min-height:var(--pure-masthead-height);
+ max-width:none;
+ background:rgba(251,251,253,.8);
+ border-bottom:0;
+}
+.pure-public-header .pure-wordmark { display:grid; place-items:center; width:44px; min-height:44px; }
+.pure-public-header .pure-wordmark svg { width:15px; height:15px; }
+.pure-public-header .pure-links { justify-content:space-evenly; gap:clamp(4px,1vw,20px); white-space:nowrap; font-size:12px; }
+.pure-public-header .pure-links a { padding:10px 0; }
+.pure-public-menu { display:none; }
+@media(max-width:833px) {
+ .pure-header.pure-public-header { --pure-masthead-height:48px; grid-template-columns:1fr auto; }
+ .pure-public-header .pure-links,.pure-public-header .pure-actions .pure-account { display:none; }
+ .pure-public-menu { display:block; }
+ .pure-public-menu summary { display:grid; place-items:center; min-width:44px; min-height:44px; list-style:none; cursor:pointer; }
+ .pure-public-menu summary::-webkit-details-marker { display:none; }
+ .pure-public-menu nav { position:absolute; inset-inline:0; top:100%; display:grid; max-height:calc(100dvh - var(--pure-masthead-height)); overflow:auto; padding:12px var(--pure-gutter) 24px; background:#fafafc; box-shadow:0 14px 22px rgb(0 0 0/.08); }
+ .pure-public-menu nav a { padding:8px 0; color:#1d1d1f; font-size:24px; font-weight:600; letter-spacing:-.018em; }
+ .pure-public-menu:not([open]) nav { display:none; }
+}

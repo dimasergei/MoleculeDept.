@@ -1,0 +1,33 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {header,publicHeader,isPrivateShell,page}=require('../lib/plain-shell.cjs');
+const navigation=require('../nextzy-app/lib/public-navigation.json');
+const root=path.join(__dirname,'..');
+const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+test('public server masthead shares the homepage mark and complete desktop/mobile navigation',()=>{
+ const home=read('scripts/series/frame.html');
+ const mark=home.match(/id="PureMark" d="([^"]+)"/)[1];
+ assert(publicHeader.includes('d="'+mark+'"'));
+ assert.match(publicHeader,/pure-public-header/);
+ for(const [,href] of navigation){
+  assert.equal(publicHeader.split('href="'+href+'"').length-1,2,href);
+ }
+ assert.match(publicHeader,/<details class="pure-public-menu">/);
+ assert.match(publicHeader,/aria-label="Go back" data-plain-back/);
+ assert.match(publicHeader,/href="\/cart" aria-label="Open checkout" data-plain-bag/);
+ const client=read('nextzy-app/components/store-shell.tsx');
+ assert.match(client,/<PureMark home\/>/);
+ assert.equal((client.match(/publicNavigation\.map/g)||[]).length,2);
+ assert.match(client,/inert=\{viewerOnly\|\|undefined\}/);
+ assert.match(read('nextzy-app/components/product-drawer.tsx'),/Back to catalog/);
+});
+test('private and stateful routes keep existing native navigation and isolated processor shell',()=>{
+ for(const name of ['account.html','checkout-result.html','pay.html','cart.html','guest-interac-pay.html','subscribe-and-save.html','__pure_design/pages/my-account/index.html','admin-studio.html'])assert(isPrivateShell(name),name);
+ for(const name of ['delivery.html','shipping-policy.html','coas.html','__pure_design/pages/research-documentation/reading-a-coa/index.html','__pure_design/pages/ca/product/example/index.html'])assert(!isPrivateShell(name),name);
+ assert.doesNotMatch(header,/pure-public-header/);
+ assert.doesNotMatch(page('Private receipt','<p>Fixture</p>'),/pure-public-header/);
+ assert.match(read('scripts/plain-pages.cjs'),/isPrivateShell\(name\)\?header:publicHeader/);
+});

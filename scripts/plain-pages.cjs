@@ -7,7 +7,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {transformSync} = require('esbuild');
 const {JSDOM} = require('jsdom');
-const {header,productHeader,footer} = require('../lib/plain-shell.cjs');
+const {header,publicHeader,isPrivateShell,footer} = require('../lib/plain-shell.cjs');
 const {referenceLinks} = require('./reference-links.cjs');
 const root = path.resolve(__dirname,'..');
 const out = path.join(root,'public-build');
@@ -89,7 +89,7 @@ function disclosure(node, label) {
   details.append(summary,node);
 }
 
-function adapt(html, name, assets, navigation,usProducts) {
+function adapt(html, name, assets, navigation) {
   const dom = new JSDOM(html);
   try {
     const doc = dom.window.document;
@@ -137,9 +137,7 @@ function adapt(html, name, assets, navigation,usProducts) {
     theme.content='#f6f7fc';
     doc.head.append(theme);
     doc.head.insertAdjacentHTML('beforeend',assets);
-    const usId = /^__pure_design\/(?:pages|variants)\/product\/([a-z0-9-]+)\//.exec(name)?.[1];
-    const isProduct = (usId && usProducts.has(usId)) || /^__pure_design\/(?:pages|variants)\/ca\/product\//.test(name);
-    main.insertAdjacentHTML('beforebegin',isProduct ? productHeader : header);
+    main.insertAdjacentHTML('beforebegin',isPrivateShell(name)?header:publicHeader);
     // The subscription planner opens its persisted cart via this button after
     // adding a plan. Keep its native dialog trigger on the restyled header.
     if (name==='subscribe-and-save.html' && doc.querySelector('#ap-cart-dialog')) {
@@ -173,7 +171,7 @@ function adapt(html, name, assets, navigation,usProducts) {
   } finally { dom.window.close(); }
 }
 
-async function build({usProducts=new Set()}={}) {
+async function build() {
   const assets = publishAssets();
   const source = JSON.parse(read(path.join(root,'redesign/release-manifest.json'))).assets['navigation.js'];
   if (!source || !fs.existsSync(path.join(out,source))) throw Error('Missing navigation script');
@@ -181,9 +179,13 @@ async function build({usProducts=new Set()}={}) {
   const navigation = '/assets/pure-design/navigation.'+hash(code)+'.js';
   fs.writeFileSync(path.join(out,navigation),code);
   function render(html,name) {
-    const result=html.includes('/assets/plain-store.css')
+    let result=html.includes('/assets/plain-store.css')
       ? html.replace(/<link rel="stylesheet" href="\/assets\/plain-store\.css[^"]*">(?:<link rel="stylesheet" href="\/assets\/pure-light\.css">)?\s*<script defer(?:="")? src="\/assets\/plain-store\.js[^"]*"><\/script>/,assets)
-      : adapt(html,name,assets,navigation,usProducts);
+      : adapt(html,name,assets,navigation);
+    // A repeat publish or checked-in search shell may still carry the old public masthead.
+    if (!isPrivateShell(name) && !result.includes('pure-public-header')) {
+      result=result.replace(/<header\b[^>]*\bclass="[^"]*\bplain-top\b[^"]*"[^>]*>[\s\S]*?<\/header>/,publicHeader);
+    }
     if (!result.includes(assets) || !result.includes('data-plain-bag') || !result.includes('data-plain-back')) {
       throw Error('Incomplete storefront styling on '+name);
     }

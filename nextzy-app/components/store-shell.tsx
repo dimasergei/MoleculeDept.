@@ -5,6 +5,7 @@ import {useRouter} from "next/navigation";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {cartCount,readCart} from "@/lib/cart";
 import Bag from "./bag";
+import PureMark from "./pure-mark";
 import "./checkout.css";
 import publicNavigation from "@/lib/public-navigation.json";
 
@@ -55,10 +56,10 @@ function CheckoutButton(){
 export function StoreHeader({back=false,viewerOnly=false}:{back?:boolean;viewerOnly?:boolean}){
  const router=useRouter();
  // Keep the bag mounted across the transition from a direct product visit.
- return <header className="pure-header" inert={viewerOnly||undefined}>
+ return <header className={viewerOnly?"pure-header":"pure-header pure-public-header"} inert={viewerOnly||undefined}>
   {!viewerOnly&&<div className="pure-identity">
    {back&&<button type="button" onClick={()=>router.back()} aria-label="Go back"><ChevronLeft/></button>}
-   <a className="pure-wordmark" href="/" aria-label="Pure home">Pure</a>
+   <PureMark home/>
   </div>}
   {!viewerOnly&&<nav className="pure-links" aria-label="Store">
    {publicNavigation.map(([label,href])=><a key={href} href={href}>{label}</a>)}
@@ -67,6 +68,10 @@ export function StoreHeader({back=false,viewerOnly=false}:{back?:boolean;viewerO
    {!viewerOnly&&<a href="/search" aria-label="Search"><Search/></a>}
    {!viewerOnly&&<a className="pure-account" href="/my-account" aria-label="My account"><UserRound/></a>}
    <CheckoutButton/>
+   {!viewerOnly&&<details className="pure-public-menu">
+    <summary aria-label="Open navigation"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round"><path d="M4 9h16M4 15h16"/></svg></summary>
+    <nav aria-label="Mobile store navigation">{publicNavigation.map(([label,href])=><a key={href} href={href}>{label}</a>)}</nav>
+   </details>}
   </div>
  </header>;
 }
