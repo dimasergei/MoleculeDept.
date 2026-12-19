@@ -137,4 +137,29 @@ function catalogInk(shape, name, strength, code) {
   return {width, height, paper, logo, rear, divider, spec, title: block(title, 600)};
 }
 
-module.exports = {measure, project, catalogInk};
+// Rear print is independent of the product and selected strength.
+function catalogBackInk(shape) {
+  if (shape !== 'vial' && shape !== 'water') throw Error('Expected a vial label shape');
+  const [width, height, drop] = panels[shape];
+  const r = width / 2;
+  const edge = Math.round(height * .035), bottomEdge = height - edge;
+  const paper = 'M0 0A' + r + ' ' + edge + ' 0 0 0 ' + width + ' 0V' + bottomEdge +
+    'A' + r + ' ' + edge + ' 0 0 1 0 ' + bottomEdge + 'Z';
+  const scale = width * .005;
+  function point(x, y) {
+    const t = (x - 15) * scale / r;
+    return (r + r * Math.sin(t)).toFixed(2) + ' ' +
+      (height * .50 + (y - 13.5) * scale - drop * (1 - Math.cos(t))).toFixed(2);
+  }
+  const logo = [[5,6,11,6,6,21,0,21],[16,0,22,0,13,27,7,27],[24,3,30,3,23,24,17,24]]
+    .map(([a,b,c,d,e,f,g,h]) => 'M' + point(a,b) + 'L' + point(c,d) +
+      'L' + point(e,f) + 'L' + point(g,h) + 'Z').join('');
+  const text = 'research use only';
+  const size = width * .036, half = measure(text, 400) * size / (2 * r);
+  const span = r * Math.sin(half);
+  const notice = project(text, 400, {left: 0, width, drop, start: r - span,
+    end: r + span, baseline: height * .885, size}).path;
+  return {width, height, paper, logo, notice};
+}
+
+module.exports = {measure, project, catalogInk, catalogBackInk};
