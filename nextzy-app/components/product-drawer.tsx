@@ -43,6 +43,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  const [panel,setPanel]=useState<PanelMode>("sizes");
  const [bagCount,setBagCount]=useState(0);
  const [error,setError]=useState("");
+ const [extraInformation,setExtraInformation]=useState("");
  const dialog=useRef<HTMLDivElement>(null);
 
  useEffect(()=>{
@@ -68,6 +69,10 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  },[]);
 
  const productId=product.id;
+ useEffect(()=>{
+  const details=document.querySelector<HTMLTemplateElement>(`template[data-viewer-information="${productId}"]`);
+  setExtraInformation(details?.innerHTML??"");
+ },[productId]);
  const choices=(isSolution?solutions:[product]).flatMap(choicesFor);
  const linked=initialSize&&product.variants.some(item=>item.size===initialSize)
   ?{id:productId,size:initialSize,pack:0}:null;
@@ -148,7 +153,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  }
 
  function openBag(){
-  if(readProductPath(window.location.pathname)?.viewer){
+  if(readProductPath(window.location.pathname)&&!window.history.state?.pureProductOverlay){
    // Cart's route mounts the existing signed checkout after navigation.
    window.location.assign("/cart");
    return;
@@ -234,6 +239,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      <div id="pure-product-information" hidden={panel!=="information"} className="mx-auto max-w-[620px] px-5 text-sm leading-6">
       <p>{product.description}</p>
       <ProductReference product={product}/>
+      {extraInformation&&<div className="pure-record" dangerouslySetInnerHTML={{__html:extraInformation}}/>}
      </div>
     </div>
     <p className="text-[13px] text-neutral-600">For laboratory research only. Not for human or animal use.</p>
