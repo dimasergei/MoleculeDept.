@@ -20,11 +20,13 @@
  container-type:size;
  overflow:hidden;
 }
-.view { object-fit:contain;opacity:1 }
+.view { object-fit:contain;opacity:1;filter:brightness(1.008) }
+/* Packshots have near-white backdrops baked into their image files.
+   Blend that field into the viewer surface, not a separate white card. */
+.photo { mix-blend-mode:multiply }
 .view[aria-hidden=true] { opacity:0;pointer-events:none }
 /* Blend the photographed glass, rotating paper and powder as a single vial.
    The opaque front beneath the rear keeps the cap solid throughout the turn. */
-.vial { mix-blend-mode:multiply }
 .vial .view { mix-blend-mode:normal }
 .vial .view:first-child { opacity:1 }
 .turn {
