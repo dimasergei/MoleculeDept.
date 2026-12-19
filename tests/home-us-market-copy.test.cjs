@@ -10,6 +10,14 @@ test('homepage frame keeps distinct market choices and does not point to dosing 
  render(doc);
  const hero=doc.querySelector('.hero');
  assert.match(hero.textContent,/Not for human or animal use/);
+ assert.equal(hero.querySelector('.actions > a[href="#catalog"]').textContent,'Shop gifts');
+ assert.equal(doc.querySelector('#showcase').getAttribute('aria-label'),'Protocols & Guides');
+ assert.equal(doc.querySelectorAll('#track .slide').length,9);
+ for(const issue of ['recovery-protocol','cellular-longevity','metabolic-architecture','focus-stack','gut-inflammation','micro-dosing']){
+  const title=doc.querySelector('[data-issue="'+issue+'"] .poster h2');
+  assert(title.getAttribute('aria-label'));
+  assert(title.querySelector('span'),'Restore the editorial poster line break');
+ }
  assert.equal(doc.querySelectorAll('[data-home-market]').length,3);
  assert.match(doc.querySelector('#market-label').textContent,/United States.*USD/);
  assert(doc.querySelector('#directory a[href="/local"]'));
