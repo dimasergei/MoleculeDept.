@@ -16,8 +16,9 @@ export function closeViewerPath(href:string){
 
 export function viewerOfferPath(href:string,slug:string,size:string){
  const url=new URL(href);
- if(!readProductPath(url.pathname)?.viewer)return null;
- url.pathname=productPath(slug)+"/view";
+ const route=readProductPath(url.pathname);
+ if(!route)return null;
+ url.pathname=productPath(slug)+(route.viewer?"/view":"");
  url.searchParams.set("size",size);
  return url.pathname+url.search;
 }

@@ -10,7 +10,7 @@ import {productImage} from "@/lib/product-markup";
 import FormatVariants,{type Format,formatNames,labelFor} from "./format-variants";
 import {getProduct,products} from "@/lib/products";
 import {useLocaleMoney} from "@/lib/use-locale";
-import {productPath,readProductPath,closeViewerPath} from "@/lib/product-location";
+import {productPath,readProductPath} from "@/lib/product-location";
 
 type Props={initialProductId?:string|null};
 type Density="six"|"four";
@@ -84,10 +84,8 @@ export default function Storefront({initialProductId=null}:Props){
   setCatalogMounted(true);
   setSelectedId(null);
   if(!window.location.pathname.startsWith("/product/"))return;
-  const documentPath=closeViewerPath(window.location.href);
-  if(documentPath){window.location.replace(documentPath);return;}
   if(window.history.state?.pureProductOverlay)window.history.back();
-  else window.history.replaceState(null,"","/");
+  else window.location.replace("/#catalog");
  },[]);
 
  useEffect(()=>{

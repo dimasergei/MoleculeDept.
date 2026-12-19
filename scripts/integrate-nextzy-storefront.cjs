@@ -207,5 +207,6 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
    fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
  })
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
+ .then(()=>require('./single-product-viewer.cjs').publish(destination,rollout,supplyStandard?standardSupplyIds:[]))
  .then(()=>sharedProducts.publishRollback(destination,fullPlan,rollout))
  .catch(error => { console.error(error); process.exitCode = 1; });

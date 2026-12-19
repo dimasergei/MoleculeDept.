@@ -1,4 +1,6 @@
 import vials from "./variants/vials.json" with {type:"json"};
+import catalog from "../../lib/catalog.json" with {type:"json"};
+import availability from "../../config/catalog-availability-20261209.json" with {type:"json"};
 import supplies from "./variants/supplies.json" with {type:"json"};
 
 // Only whole multiples of an exact existing item can go through regular checkout.
@@ -27,4 +29,23 @@ function resolvePacks(rows:Row[]):Pack[]{
  }
  return result;
 }
-export const catalogPacks=resolvePacks([...vials,...supplies]);
+const existing=resolvePacks([...vials,...supplies]);
+const confirmed=new Set(availability.variants.map(row=>row.product_id+"|"+row.size));
+const key=(id:string,size:string,qty:number)=>JSON.stringify([id,size,qty]);
+const indexed=new Map(existing.map(pack=>[key(pack.id,pack.size,pack.qty),pack]));
+const vialLabels=[[3,"3 Vials"],[5,"5 Vials"],[10,"10 Pack"]] as const;
+for(const product of catalog as {id:string;name:string;category:string;premixed_blend?:boolean;variants:{size:string;price:number;stock_status?:string}[]}[]){
+ // Extend ordinary multiples of an approved single vial only; existing compound
+ // blends and independently priced formats keep their explicit pack mapping.
+ if(product.category!=="injectables"||product.premixed_blend||product.variants.some(variant=>variant.size.includes("/")))continue;
+ const name=vials.find(row=>row.productId===product.id)?.name??product.name;
+ for(const {size,price,stock_status} of product.variants){
+  if(!/^\d+(?:\.\d+)?(?:mg|mcg|IU)$/.test(size)||!confirmed.has(product.id+"|"+size)||
+     !Number.isFinite(price)||price<=0||(stock_status&&stock_status!=="in_stock"))continue;
+  for(const [qty,suffix] of vialLabels){
+   const id=key(product.id,size,qty);
+   if(!indexed.has(id))indexed.set(id,{id:product.id,size,qty,label:size+" / "+suffix,name});
+  }
+ }
+}
+export const catalogPacks=[...indexed.values()];
