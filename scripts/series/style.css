@@ -6,7 +6,7 @@ body{isolation:isolate;font-size:16px;letter-spacing:normal;line-height:1.47;bac
 [hidden]{display:none!important}.skip{position:fixed;top:0;left:0;transform:translateY(-160%);z-index:20;background:#fff;padding:10px 20px}.skip:focus{transform:none}
 #bar{position:sticky;z-index:10;top:0;background:rgba(251,251,253,.8);border-bottom:none;margin-bottom:0;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 #nav,.wide{max-width:1024px;padding:0 22px;margin:auto}
-#nav{display:flex;height:var(--nav);align-items:center;justify-content:space-between;font-size:12px;letter-spacing:-.01em;color:var(--ink)}
+#nav{display:flex;height:var(--nav);align-items:center;justify-content:space-between;font-size:12px;font-family:var(--pure-masthead-font,var(--pure-font));letter-spacing:var(--pure-masthead-track,-.01em);color:var(--pure-masthead-ink,var(--ink))}
 #navlinks{display:contents}#nav button,#nav a{height:100%;display:flex;align-items:center;justify-content:center;padding:0 8px;white-space:nowrap;opacity:.8;transition:opacity .18s}
 #nav a:first-child{margin-left:-8px}#nav .bag{margin-right:-8px}
 #nav button:hover,#nav a:hover,#nav button[aria-expanded=true]{color:var(--ink)}
