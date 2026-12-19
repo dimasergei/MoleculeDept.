@@ -1,0 +1,29 @@
+'use strict';
+
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {JSDOM}=require('jsdom');
+const {header,publicHeader,productHeader,footer}=require('../lib/plain-shell.cjs');
+const {refreshAccountChrome}=require('../scripts/account-public-chrome.cjs');
+const vercel=require('../vercel.json');
+
+test('account publishes the shared icon header but does not alter account behavior',()=>{
+  const source=`<!doctype html><html><head><meta name="robots" content="noindex,nofollow"></head><body>${header}
+    <main id="ap-main-account"><div id="account-root"><form action="/api/account"><input name="email" type="email"></form></div></main>${footer}
+    <dialog id="ap-cart-dialog"><p>Native bag</p></dialog><script src="/account-navigation.js"></script><script src="/account-experience.js"></script><script src="/account.js"></script></body></html>`;
+  const once=refreshAccountChrome(source);
+  assert.equal(refreshAccountChrome(once),once,'repeat publication must not duplicate chrome');
+  const before=new JSDOM(source),after=new JSDOM(once);
+  try{
+    const d=after.window.document,old=before.window.document;
+    assert.equal(d.querySelector('body > header').outerHTML,publicHeader?new JSDOM(publicHeader).window.document.querySelector('header').outerHTML:new JSDOM(productHeader).window.document.querySelector('header').outerHTML);
+    assert.equal(d.querySelectorAll('[data-plain-bag]').length,1);
+    assert.equal(d.querySelector('.pure-dock'),null);
+    for(const selector of ['main','#ap-cart-dialog','meta[name="robots"]','script[src="/account-navigation.js"]','script[src="/account-experience.js"]','script[src="/account.js"]']){
+      assert.equal(d.querySelector(selector).outerHTML,old.querySelector(selector).outerHTML,selector);
+    }
+    for(const route of ['/account','/my-account','/my-account/:path*','/bulk-orders/checkout']){
+      assert.equal(vercel.rewrites.find(rule=>rule.source===route)?.destination,'/account.html',route);
+    }
+  }finally{before.window.close();after.window.close();}
+});
