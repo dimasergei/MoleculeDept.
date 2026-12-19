@@ -8,6 +8,7 @@ const {createHash} = require('node:crypto');
 const {transformSync} = require('esbuild');
 const {JSDOM} = require('jsdom');
 const {header,productHeader,footer} = require('../lib/plain-shell.cjs');
+const {refreshAccountChrome} = require('./account-public-chrome.cjs');
 const {referenceLinks} = require('./reference-links.cjs');
 const root = path.resolve(__dirname,'..');
 const out = path.join(root,'public-build');
@@ -192,7 +193,7 @@ async function build({usProducts=new Set()}={}) {
     const reviewed=result.replace(/(<a\b[^>]*\bdata-product-rating="([a-z0-9-]+)"[^>]*\bhref=")(\/product\/\2#reviews")/g,
       (tag,prefix,id,href)=>fs.existsSync(path.join(out,'__pure_design','pages','ca','product',id,'index.html'))?prefix+'/ca'+href:tag);
     // Previously styled pages can also be inputs to a repeat build.
-    return referenceLinks(reviewed).replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
+    return referenceLinks(name==='account.html'?refreshAccountChrome(reviewed):reviewed).replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
   }
   let styled=0,store=0;
   for (const file of htmlFiles(out)) {
