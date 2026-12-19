@@ -1,0 +1,27 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {test}=require('node:test');
+const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+test('US browse pages never auto-open the entry notice; purchase paths retain the 21+ check',()=>{
+  const home=read('scripts/home/start.js');
+  assert.equal((home.match(/await access\(\)/g)||[]).length,1);
+  assert.match(home,/async function openBag\(\)[\s\S]*?await access\(\);[\s\S]*?bag\.open\(header\)/);
+  assert.doesNotMatch(home.slice(home.indexOf('async function openPanel'),home.indexOf('function restore')),/access\(/);
+  const react=read('nextzy-app/app/age-gate.tsx');
+  const route=react.split('\n').find(line=>line.includes('const purchase=')).match(/=(\/.*\/)\.test/)[1];
+  const purchase=new RegExp(route.slice(1,-1));
+  for(const page of ['/','/shop','/product/retatrutide','/product/retatrutide/view','/ca/product/retatrutide'])assert.equal(purchase.test(page),false,page);
+  for(const page of ['/cart','/checkout','/checkout/confirmation'])assert.equal(purchase.test(page),true,page);
+  assert.match(react,/if\(!purchase\)\{setChecked\(true\);setVisible\(false\);return;\}/);
+  const legacy=read('storefront-v2.js');
+  const init=legacy.slice(legacy.indexOf('async function initializeWelcome'));
+  assert.doesNotMatch(init,/requireAgeConfirmation\(|\.showModal\(|age\.open\s*=\s*true/);
+  assert.match(legacy,/function requireAgeConfirmation\(\)\{[\s\S]*?age\.open=true/);
+  assert.match(read('scripts/us-product-entry.js'),/if\(!purchase \|\| /);
+  const checkout=read('checkout-reference.js');
+  assert.match(checkout,/name="ruo" required/);
+  assert.match(checkout,/name="responsibility" required/);
+  assert.match(checkout,/I confirm that I am at least 21 years of age/);
+});
