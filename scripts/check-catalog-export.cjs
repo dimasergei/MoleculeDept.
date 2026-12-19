@@ -164,8 +164,16 @@ function check(out, products) {
       const doc = dom.window.document;
       if(supply)assert.match(doc.querySelector('meta[name="robots"]').content,/noindex/);
       assert.equal(doc.querySelector('#catalog'), null, 'Hidden catalog duplicated on ' + route);
-      assert.equal(doc.querySelector('.pure-dock,.pure-links'),null,'Hidden catalog navigation duplicated on '+route);
-      assert(doc.querySelector('.pure-viewer button[aria-label^="Open checkout"]'),'Missing viewer bag on '+route);
+      assert.equal(doc.querySelector('.pure-dock'),null,'Legacy bottom dock on '+route);
+      const header = doc.querySelector('.pure-viewer > .pure-viewer-header');
+      assert(header, 'Missing shared storefront masthead in viewer on '+route);
+      const links = require('../nextzy-app/lib/public-navigation.json').map(([,href])=>href);
+      for (const nav of ['.pure-links', '.pure-public-menu nav']) {
+        assert.deepEqual([...header.querySelectorAll(nav+' a')].map(a=>a.getAttribute('href')),links,'Wrong shared navigation on '+route);
+      }
+      assert.equal(doc.querySelectorAll('.pure-links').length,1,'Duplicate desktop navigation on '+route);
+      assert.equal(header.querySelectorAll('button[aria-label^="Open checkout"]').length,1,'Wrong visible viewer bag count on '+route);
+      assert.equal(header.querySelectorAll('button[aria-label="Back to catalog"]').length,1,'Wrong Back control on '+route);
       assert.equal(doc.querySelectorAll('h1').length, 1, route);
       const heading = doc.querySelector('h1').textContent.trim();
       assert(heading && !headings.has(heading) && doc.title && !titles.has(doc.title), 'Duplicate heading or title for ' + route);
