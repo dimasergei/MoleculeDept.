@@ -1,0 +1,806 @@
+{
+  "Shop": [
+    {
+      "heading": "Shop",
+      "links": [
+        [
+          "Shop all products",
+          "/#catalog"
+        ],
+        [
+          "Peptides",
+          "/?panel=Vials"
+        ],
+        [
+          "GLP-1",
+          "/?panel=Metabolic%20peptides"
+        ],
+        [
+          "BluCu",
+          "/product/ghk-cu"
+        ],
+        [
+          "CoreStack",
+          "/?panel=Stack"
+        ],
+        [
+          "NeuroMist",
+          "/?panel=Nasal%20sprays"
+        ],
+        [
+          "BioCaps",
+          "/?panel=Capsules"
+        ],
+        [
+          "HydraVeil",
+          "/?panel=Creams"
+        ],
+        [
+          "PrepKit",
+          "/?panel=Supplies"
+        ],
+        [
+          "Pen",
+          "/?panel=Pens"
+        ]
+      ]
+    },
+    {
+      "heading": "Featured",
+      "links": [
+        [
+          "Retatrutide",
+          "/product/retatrutide"
+        ],
+        [
+          "Tirzepatide",
+          "/product/tirzepatide"
+        ],
+        [
+          "Wolverine",
+          "/product/bpc-tb-500"
+        ],
+        [
+          "GHK-Cu",
+          "/product/ghk-cu"
+        ],
+        [
+          "Reconstitution Solution",
+          "/product/bac-10"
+        ]
+      ]
+    },
+    {
+      "heading": "Shopping help",
+      "links": [
+        [
+          "Volume pricing",
+          "/volume-pricing"
+        ],
+        [
+          "Your Account",
+          "/my-account"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "Peptides": [
+    {
+      "heading": "Explore Peptides",
+      "links": [
+        [
+          "Explore Series 01",
+          "/?panel=PeptideOverview"
+        ],
+        [
+          "Retatrutide",
+          "/product/retatrutide"
+        ],
+        [
+          "Tirzepatide",
+          "/product/tirzepatide"
+        ],
+        [
+          "GHK-Cu",
+          "/product/ghk-cu"
+        ],
+        [
+          "BPC-157",
+          "/product/bpc-157"
+        ],
+        [
+          "TB-500",
+          "/product/tb-500"
+        ],
+        [
+          "NAD+",
+          "/product/nad"
+        ]
+      ]
+    },
+    {
+      "heading": "Shop Peptides",
+      "links": [
+        [
+          "All peptides",
+          "/?panel=Vials"
+        ],
+        [
+          "All blends",
+          "/?panel=Blends"
+        ],
+        [
+          "MOTS-c and TB-500",
+          "/?panel=Stack"
+        ],
+        [
+          "Reconstitution solution",
+          "/product/bac-10"
+        ]
+      ]
+    },
+    {
+      "heading": "Resources",
+      "links": [
+        [
+          "Lab reports",
+          "/coas"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "GLP-1": [
+    {
+      "heading": "Explore GLP-1",
+      "links": [
+        [
+          "Retatrutide",
+          "/product/retatrutide"
+        ],
+        [
+          "Tirzepatide",
+          "/product/tirzepatide"
+        ],
+        [
+          "Compare strengths",
+          "/?panel=Compare"
+        ]
+      ]
+    },
+    {
+      "heading": "Shop GLP-1",
+      "links": [
+        [
+          "Choose a vial",
+          "/?panel=Metabolic%20peptides"
+        ],
+        [
+          "Reta pen",
+          "/product/retatrutide-pen"
+        ],
+        [
+          "Tirzepatide pen",
+          "/product/tirzepatide-pen"
+        ]
+      ]
+    },
+    {
+      "heading": "Resources",
+      "links": [
+        [
+          "Lab reports",
+          "/coas"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "BluCu": [
+    {
+      "heading": "Explore BluCu",
+      "links": [
+        [
+          "GHK-Cu",
+          "/product/ghk-cu"
+        ],
+        [
+          "Glow",
+          "/product/glow"
+        ],
+        [
+          "KLOW",
+          "/product/klow"
+        ],
+        [
+          "HydraVeil",
+          "/?panel=Creams"
+        ]
+      ]
+    },
+    {
+      "heading": "Shop BluCu",
+      "links": [
+        [
+          "50 mg vial",
+          "/product/ghk-cu?size=50mg"
+        ],
+        [
+          "100 mg vial",
+          "/product/ghk-cu?size=100mg"
+        ],
+        [
+          "Compare face creams",
+          "/?panel=CreamCompare"
+        ]
+      ]
+    },
+    {
+      "heading": "Resources",
+      "links": [
+        [
+          "Lab reports",
+          "/coas"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "CoreStack": [
+    {
+      "heading": "Explore CoreStack",
+      "links": [
+        [
+          "Explore the collection",
+          "/?panel=StackInfo"
+        ],
+        [
+          "MOTS-C",
+          "/product/mots-c"
+        ],
+        [
+          "TB-500",
+          "/product/tb-500"
+        ]
+      ]
+    },
+    {
+      "heading": "Shop CoreStack",
+      "links": [
+        [
+          "View both compounds",
+          "/?panel=Stack"
+        ],
+        [
+          "All blends",
+          "/?panel=Blends"
+        ],
+        [
+          "Wolverine",
+          "/product/bpc-tb-500"
+        ],
+        [
+          "Glow",
+          "/product/glow"
+        ],
+        [
+          "KLOW",
+          "/product/klow"
+        ],
+        [
+          "CJC/Ipamorelin",
+          "/product/cjc-ipamorelin"
+        ],
+        [
+          "Tesa/IPA",
+          "/product/tesa-ipa"
+        ],
+        [
+          "Semax/Selank",
+          "/product/semax-selank"
+        ]
+      ]
+    },
+    {
+      "heading": "Resources",
+      "links": [
+        [
+          "Lab reports",
+          "/coas"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "NeuroMist": [
+    {
+      "heading": "Explore NeuroMist",
+      "links": [
+        [
+          "Explore all sprays",
+          "/?panel=Nasal%20sprays"
+        ],
+        [
+          "Semax",
+          "/product/semax-nasal-spray"
+        ],
+        [
+          "Selank",
+          "/product/selank-nasal-spray"
+        ],
+        [
+          "BPC-157",
+          "/product/bpc-157-nasal-spray"
+        ],
+        [
+          "TB-500",
+          "/product/tb-500-nasal-spray"
+        ],
+        [
+          "GLOW",
+          "/product/glow-nasal-spray"
+        ],
+        [
+          "AOD-9604",
+          "/product/aod-9604-nasal-spray"
+        ]
+      ]
+    },
+    {
+      "heading": "More from NeuroMist",
+      "links": [
+        [
+          "BPC-157 + TB-500",
+          "/product/bpc-157-tb-500-nasal-spray"
+        ],
+        [
+          "CJC-1295 + Ipamorelin",
+          "/product/cjc-1295-ipamorelin-nasal-spray"
+        ],
+        [
+          "Epitalon",
+          "/product/epitalon-nasal-spray"
+        ],
+        [
+          "KPV",
+          "/product/kpv-nasal-spray"
+        ],
+        [
+          "Melanotan 2",
+          "/product/melanotan-2-nasal-spray"
+        ],
+        [
+          "PT-141",
+          "/product/pt-141-nasal-spray"
+        ]
+      ]
+    },
+    {
+      "heading": "Support",
+      "links": [
+        [
+          "Lab reports",
+          "/coas"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "BioCaps": [
+    {
+      "heading": "Explore BioCaps",
+      "links": [
+        [
+          "Explore all capsules",
+          "/?panel=Capsules"
+        ],
+        [
+          "BPC-157",
+          "/product/bpc-157-capsules"
+        ],
+        [
+          "KPV",
+          "/product/kpv-capsules"
+        ],
+        [
+          "BPC-157 + KPV",
+          "/product/bpc-157-kpv-capsules"
+        ],
+        [
+          "5-Amino-1MQ",
+          "/product/5-amino-1mq-capsules"
+        ],
+        [
+          "ATX-304",
+          "/product/atx-304-capsules"
+        ],
+        [
+          "Cardarine",
+          "/product/cardarine-capsules"
+        ]
+      ]
+    },
+    {
+      "heading": "More from BioCaps",
+      "links": [
+        [
+          "Dihexa",
+          "/product/dihexa-capsules"
+        ],
+        [
+          "Methylene Blue",
+          "/product/methylene-blue-capsules"
+        ],
+        [
+          "SANA (MVD1)",
+          "/product/sana-mvd1-capsules"
+        ],
+        [
+          "SLU-PP-332",
+          "/product/slu-pp-332-capsules"
+        ],
+        [
+          "SLU-PP-915",
+          "/product/slu-pp-915-capsules"
+        ]
+      ]
+    },
+    {
+      "heading": "Support",
+      "links": [
+        [
+          "Lab reports",
+          "/coas"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "HydraVeil": [
+    {
+      "heading": "Explore HydraVeil",
+      "links": [
+        [
+          "Explore both formulas",
+          "/?panel=Creams"
+        ],
+        [
+          "GHK-Cu with Hyaluronic Acid",
+          "/product/ghk-cu-face-cream"
+        ],
+        [
+          "GHK-Cu with Snap-8",
+          "/product/ghk-cu-face-cream-snap-8"
+        ]
+      ]
+    },
+    {
+      "heading": "Shop by size",
+      "links": [
+        [
+          "30 mL",
+          "/product/ghk-cu-face-cream"
+        ],
+        [
+          "60 mL",
+          "/product/ghk-cu-face-cream-snap-8"
+        ]
+      ]
+    },
+    {
+      "heading": "More for creams",
+      "links": [
+        [
+          "Lab reports",
+          "/coas"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "PrepKit": [
+    {
+      "heading": "Explore PrepKit",
+      "links": [
+        [
+          "Explore the collection",
+          "/?panel=Supplies"
+        ],
+        [
+          "Multi-Vial Case",
+          "/product/vial-organizer"
+        ],
+        [
+          "Insulated Travel Pouch",
+          "/product/insulated-travel-pouch"
+        ],
+        [
+          "Portable Peptide Fridge",
+          "/product/portable-peptide-fridge"
+        ],
+        [
+          "Silicone Vial Caps",
+          "/product/silicone-vial-caps"
+        ]
+      ]
+    },
+    {
+      "heading": "Solutions",
+      "links": [
+        [
+          "Reconstitution Solution",
+          "/product/bac-3"
+        ],
+        [
+          "Reconstitution Solution",
+          "/product/bac-10"
+        ],
+        [
+          "Bacteriostatic Water",
+          "/product/bacteriostatic-water"
+        ]
+      ]
+    },
+    {
+      "heading": "Accessories",
+      "links": [
+        [
+          "format-supplies-pen-tips-4mm-32g",
+          "/product/pen-tips-4mm-32g"
+        ],
+        [
+          "Alcohol Prep Pads",
+          "/product/alcohol-prep-pads"
+        ],
+        [
+          "Insulin Syringes",
+          "/product/insulin-syringes"
+        ],
+        [
+          "Sharps Container",
+          "/product/sharps-container"
+        ]
+      ]
+    }
+  ],
+  "Verify": [
+    {
+      "heading": "Explore Verify",
+      "links": [
+        [
+          "Find a lab report",
+          "/coas"
+        ],
+        [
+          "Read a certificate",
+          "/research-documentation/reading-a-coa"
+        ],
+        [
+          "Research guides",
+          "/research-documentation"
+        ]
+      ]
+    },
+    {
+      "heading": "Report details",
+      "links": [
+        [
+          "Purity and identity",
+          "/research-documentation/purity-identity-and-assay"
+        ],
+        [
+          "Lot numbers",
+          "/research-documentation/report-traceability"
+        ],
+        [
+          "Mismatched records",
+          "/research-documentation/investigating-mismatched-peptide-records"
+        ]
+      ]
+    },
+    {
+      "heading": "Get help",
+      "links": [
+        [
+          "Research use policy",
+          "/research-use-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "Pen": [
+    {
+      "heading": "Explore Pen",
+      "links": [
+        [
+          "Explore the collection",
+          "/?panel=Pens"
+        ],
+        [
+          "Reta (GLP-3)",
+          "/product/retatrutide-pen"
+        ],
+        [
+          "BPC-157 + TB-500",
+          "/product/bpc-157-tb-500-pen"
+        ],
+        [
+          "GLOW",
+          "/product/glow-pen"
+        ],
+        [
+          "KLOW",
+          "/product/klow-pen"
+        ],
+        [
+          "MOTS-c",
+          "/product/mots-c-pen"
+        ],
+        [
+          "Semax",
+          "/product/semax-pen"
+        ],
+        [
+          "Tirzepatide",
+          "/product/tirzepatide-pen"
+        ]
+      ]
+    },
+    {
+      "heading": "Shop Pen",
+      "links": [
+        [
+          "Reta pen sizes",
+          "/product/retatrutide-pen"
+        ],
+        [
+          "Pen tips",
+          "/product/pen-tips-4mm-32g"
+        ],
+        [
+          "Lab supplies",
+          "/?panel=Supplies"
+        ]
+      ]
+    },
+    {
+      "heading": "More for pens",
+      "links": [
+        [
+          "Lab reports",
+          "/coas"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "Support": [
+    {
+      "heading": "Explore support",
+      "links": [
+        [
+          "Customer care",
+          "/customer-care"
+        ],
+        [
+          "Your Account",
+          "/my-account"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Lab reports",
+          "/coas"
+        ]
+      ]
+    },
+    {
+      "heading": "Shopping help",
+      "links": [
+        [
+          "Buying in the U.S.",
+          "/buying-in-the-united-states"
+        ],
+        [
+          "Buying in Canada",
+          "/buying-in-canada"
+        ],
+        [
+          "Volume pricing",
+          "/volume-pricing"
+        ],
+        [
+          "Shopping bag",
+          "/cart"
+        ]
+      ]
+    },
+    {
+      "heading": "More from Pure",
+      "links": [
+        [
+          "About Pure",
+          "/about"
+        ],
+        [
+          "Store terms",
+          "/store-terms"
+        ],
+        [
+          "Privacy",
+          "/store-privacy"
+        ]
+      ]
+    }
+  ]
+}

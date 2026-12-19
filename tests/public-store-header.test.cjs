@@ -13,7 +13,7 @@ test('public server masthead shares the homepage mark and complete desktop/mobil
  assert(publicHeader.includes('d="'+mark+'"'));
  assert.match(publicHeader,/pure-public-header/);
  for(const [,href] of navigation){
-  assert.equal(publicHeader.split('href="'+href+'"').length-1,2,href);
+  assert.equal(publicHeader.split('data-primary-link href="'+href+'"').length-1,2,href);
  }
  assert.match(publicHeader,/<details class="pure-public-menu">/);
  assert.match(publicHeader,/aria-label="Go back" data-plain-back/);
@@ -24,7 +24,8 @@ test('public server masthead shares the homepage mark and complete desktop/mobil
  assert.match(client,/<StoreMobileNavigation\/>/);
  const shared=read('nextzy-app/components/public-store-navigation.tsx');
  assert.match(shared,/publicNavigation\.map/);
- assert.equal((shared.match(/\{storeLinks\(\)\}/g)||[]).length,2);
+ assert.match(shared,/storeLinks\("desktop"\)/);
+ assert.match(shared,/storeLinks\("mobile"\)/);
  assert.match(client,/inert=\{viewerOnly\|\|undefined\}/);
  assert.match(read('nextzy-app/components/product-drawer.tsx'),/Back to catalog/);
 });
@@ -58,4 +59,23 @@ test('public footer keeps useful links but has no duplicate mobile docking contr
  assert.doesNotMatch(read('nextzy-app/components/store-shell.tsx'),/className="pure-dock"/);
  assert.match(read('scripts/home/start.js'),/dock\?\.addEventListener/);
  assert.match(read('scripts/plain-pages.cjs'),/isPrivateShell\(name\)\?footer:publicFooter/);
+});
+test('restored branded menus share normal links, disclosure groups and safe panel targets',()=>{
+ const submenus=require('../nextzy-app/lib/public-navigation-submenus.json');
+ const labels=['Shop','Peptides','GLP-1','BluCu','CoreStack','NeuroMist','BioCaps','HydraVeil','PrepKit','Verify','Pen','Support'];
+ assert.deepEqual(Object.keys(submenus),labels);
+ const allowed=new Set(['PeptideOverview','Compare','StackInfo','CreamCompare','Metabolic peptides','Stack','Vials','Blends','Pens','Nasal sprays','Capsules','Creams','Supplies']);
+ for(const [label,groups] of Object.entries(submenus)){
+  assert.equal(groups.length,3,label);
+  for(const group of groups){
+   assert(group.heading&&group.links.length,label+' '+group.heading);
+   for(const [name,href] of group.links){
+    assert(name&&href.startsWith('/')&&!href.startsWith('//'),href);
+    if(href.startsWith('/?panel='))assert(allowed.has(decodeURIComponent(href.slice('/?panel='.length))),href);
+    assert(!href.startsWith('/product/format-'),href);
+   }
+  }
+ }
+ assert.equal((publicHeader.match(/name="pure-submenu-desktop"/g)||[]).length,navigation.filter(([key])=>Object.hasOwn(submenus,key)).length);
+ assert.equal((publicHeader.match(/name="pure-submenu-mobile"/g)||[]).length,navigation.filter(([key])=>Object.hasOwn(submenus,key)).length);
 });
