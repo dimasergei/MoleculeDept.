@@ -5,7 +5,7 @@ const path = require('node:path');
 const sharp = require('sharp');
 const { createHash } = require('node:crypto');
 const {products} = require('../nextzy-app/lib/products.ts');
-const {catalogInk} = require('../nextzy-app/lib/ink.js');
+const {catalogInk,catalogBackInk} = require('../nextzy-app/lib/ink.js');
 const catalog = require('../lib/catalog.json');
 const artwork = require('../assets/products-pure/manifest.json');
 
@@ -64,7 +64,8 @@ function flatLabel(width,height,product){
 // last 5% stay clear of ink for the paper sample and rotation in vial-turn.tsx.
 async function printVial(vial,product,rear,fill){
   const {labelWidth:width,labelHeight:height,labelTop:top}=vial;
-  const ink=catalogInk(vial===water?'water':'vial',product.name,strengthLabel(product),rear?product.code:null);
+  const shape=vial===water?'water':'vial';
+  const ink=rear?catalogBackInk(shape):catalogInk(shape,product.name,strengthLabel(product),null);
   if(ink.width!==width||ink.height!==height)throw Error('Unexpected label bounds for '+product.id);
   const svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
     <defs><linearGradient id="paper">
@@ -74,9 +75,7 @@ async function printVial(vial,product,rear,fill){
 </linearGradient></defs>
     <path d="${ink.paper}" fill="url(#paper)"/>
     <path d="${ink.logo}" fill="#fff" stroke="#fff" stroke-width="1.2"/>
-    ${rear?`<path stroke="#8e8e93" stroke-width="2" fill="none" d="${ink.divider}"/>`:''}
-    <path d="${ink.title}" fill="#fff"/>
-    <path d="${ink.rear+ink.spec}" fill="#f7f7f8"/>
+    ${rear?`<path d="${ink.notice}" fill="#f7f7f8"/>`:`<path d="${ink.title}" fill="#fff"/><path d="${ink.spec}" fill="#f7f7f8"/>`}
   </svg>`);
   const label=await sharp(svg,{density:144}).resize(width,height).png().toBuffer();
   // Match the blue contents of the two BluCu photos. Texture sheets are
@@ -215,7 +214,8 @@ async function main() {
   )) throw Error('Check product artwork mapping.');
   const fills = await powderPairs();
   const unique = new Set();
-  const variantImages = new Set();
+  const uniqueVariantViews = new Set();
+  let variantImageCount = 0, uniqueCatalogViews = 0;
   let variantCount = 0;
   for (const product of products) {
     const {id, image, variants} = product;
@@ -223,13 +223,17 @@ async function main() {
     const vial = vialFor(product, file);
     const pair = vial === powder ? powderPair(product, fills) : null;
     const photos = vial ? null : await supplyPhotos(file);
-    const render = item => vial ? Promise.all([
+    const render = (item, existingBack) => vial ? Promise.all([
       printVial(vial, item, false, pair?.front),
-      printVial(vial, item, true, pair?.back)
+      existingBack || printVial(vial, item, true, pair?.back)
     ]) : Promise.all(photos.map(photo=>brandSupply(photo,item)));
     const [data, back] = await render(product);
     if (!back || data.equals(back)) throw Error('Expected a distinct back view for ' + file);
-    for (const view of [data, back]) unique.add(createHash('sha256').update(view).digest('hex'));
+    // Standardized vial backs may have identical pixels; front and accessory checks stay strict.
+    for (const view of (vial ? [data] : [data, back])) {
+      unique.add(createHash('sha256').update(view).digest('hex'));
+      uniqueCatalogViews++;
+    }
     fs.writeFileSync(path.join(output, file + '.webp'), data);
     fs.writeFileSync(path.join(output, file + '-back.webp'), back);
 
@@ -239,19 +243,22 @@ async function main() {
     const defaultLabel = strengthLabel(product);
     for (const [index, variant] of variants.entries()) {
       const selected = {...product, variants: [variant]};
-      const views = strengthLabel(selected) === defaultLabel ? [data, back] : await render(selected);
+      const views = strengthLabel(selected) === defaultLabel ? [data, back] : await render(selected, vial ? back : undefined);
       for (const [side, bytes] of views.entries()) {
         const filename = id + '-' + index + (side ? '-back' : '') + '.webp';
         const hash = createHash('sha256').update(bytes).digest('hex');
-        if (variantImages.has(hash)) throw Error('Duplicate variant artwork: ' + filename);
-        variantImages.add(hash);
+        if (!vial || !side) {
+          if (uniqueVariantViews.has(hash)) throw Error('Duplicate variant artwork: ' + filename);
+          uniqueVariantViews.add(hash);
+        }
+        variantImageCount++;
         fs.writeFileSync(path.join(variantOutput, filename), bytes);
       }
       variantCount++;
     }
   }
-  if (unique.size !== products.length * 2) throw Error('Duplicate product artwork.');
+  if (unique.size !== uniqueCatalogViews) throw Error('Duplicate product artwork.');
   console.log('Verified front and back artwork for ' + products.length + ' products.');
-  console.log('Verified ' + variantImages.size + ' images for ' + variantCount + ' selectable variants.');
+  console.log('Verified ' + variantImageCount + ' images for ' + variantCount + ' selectable variants.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
