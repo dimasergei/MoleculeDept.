@@ -145,3 +145,7 @@
  .pure-public-menu nav a { padding:8px 0; color:#1d1d1f; font-size:24px; font-weight:600; letter-spacing:-.018em; }
  .pure-public-menu:not([open]) nav { display:none; }
 }
+
+/* The fullscreen viewer owns one fixed masthead, not the inert page behind it. */
+.pure-viewer > .pure-header.pure-viewer-header { position:fixed; inset-inline:0; z-index:20; }
+.pure-viewer-header .pure-actions > button { height:var(--pure-masthead-height); }

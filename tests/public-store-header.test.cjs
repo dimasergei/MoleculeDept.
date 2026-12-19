@@ -20,7 +20,11 @@ test('public server masthead shares the homepage mark and complete desktop/mobil
  assert.match(publicHeader,/href="\/cart" aria-label="Open checkout" data-plain-bag/);
  const client=read('nextzy-app/components/store-shell.tsx');
  assert.match(client,/<PureMark home\/>/);
- assert.equal((client.match(/publicNavigation\.map/g)||[]).length,2);
+ assert.match(client,/<StoreNavigation\/>/);
+ assert.match(client,/<StoreMobileNavigation\/>/);
+ const shared=read('nextzy-app/components/public-store-navigation.tsx');
+ assert.match(shared,/publicNavigation\.map/);
+ assert.equal((shared.match(/\{storeLinks\(\)\}/g)||[]).length,2);
  assert.match(client,/inert=\{viewerOnly\|\|undefined\}/);
  assert.match(read('nextzy-app/components/product-drawer.tsx'),/Back to catalog/);
 });
@@ -30,4 +34,17 @@ test('private and stateful routes keep existing native navigation and isolated p
  assert.doesNotMatch(header,/pure-public-header/);
  assert.doesNotMatch(page('Private receipt','<p>Fixture</p>'),/pure-public-header/);
  assert.match(read('scripts/plain-pages.cjs'),/isPrivateShell\(name\)\?header:publicHeader/);
+});
+
+test('full screen viewer has one masthead, shared links, preserved back/bag and keyboard behavior',()=>{
+ const src=read('nextzy-app/components/product-drawer.tsx');
+ const headers=[...src.matchAll(/<header\b[^>]*>[\s\S]*?<\/header>/g)];
+ assert.equal(headers.length,1);
+ const header=headers[0][0];
+ for(const marker of ['pure-public-header','<StoreNavigation/>','<StoreMobileNavigation/>','<PureMark home/>','Back to catalog','onClick={openBag}','href="/search"']) assert(header.includes(marker),marker);
+ assert.match(src,/viewer-header \.pure-public-menu\[open\]/);
+ assert.match(src,/menu\.open=false;\s*menu\.querySelector\("summary"\)\?\.focus\(\);\s*return;/);
+ assert.match(src,/if\(canRotate&&!headerFocus/);
+ assert.match(src,/querySelectorAll<HTMLElement>\("a\[href\],button:not\(:disabled\),summary"\)/);
+ assert.match(src,/window\.location\.assign\("\/cart"\)/);
 });

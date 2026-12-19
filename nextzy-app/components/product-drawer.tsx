@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import {useEffect,useRef,useState} from "react";
-import {ChevronLeft,ChevronRight} from "lucide-react";
+import {ChevronLeft,ChevronRight,Search} from "lucide-react";
+import {StoreNavigation,StoreMobileNavigation} from "./public-store-navigation";
 import Bag from "./bag";
 import PureMark from "./pure-mark";
 import ProductReference from "./product-reference";
@@ -108,11 +109,19 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      (event.shiftKey?last:first).focus();
     }
    }
-   if(canRotate&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
+   const headerFocus=document.activeElement?.closest(".pure-viewer-header");
+   if(canRotate&&!headerFocus&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
     event.preventDefault();
     setHalfTurns(n=>n+(event.key==="ArrowRight"?1:-1));
    }
    if(event.key==="Escape"){
+    const menu=dialog.current?.querySelector<HTMLDetailsElement>(".pure-viewer-header .pure-public-menu[open]");
+    if(menu){
+     event.preventDefault();
+     menu.open=false;
+     menu.querySelector("summary")?.focus();
+     return;
+    }
     if(panel==="information")setPanel("sizes");
     else onOpenChange(false);
    }
@@ -165,12 +174,19 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  return <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={`viewer-title-${productId}`} className={`pure-viewer fixed inset-0 z-[45] overflow-y-auto ${styles.viewer}`}>
   <script type="application/ld+json" dangerouslySetInnerHTML={{__html:productMarkup(product,currency,convertUsdAmount)}}/>
   <p className="sr-only">Full-screen product viewer with image navigation, size selection, information and checkout controls.</p>
-  <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between">
-   <button type="button" onClick={()=>onOpenChange(false)} aria-label="Back to catalog" className="grid size-11 place-items-center"><ChevronLeft size={24} strokeWidth={1.8}/></button>
-   <PureMark home/>
-   <button type="button" onClick={openBag} aria-label={`Open checkout, ${bagCount} item${bagCount===1?"":"s"}`} className="inline-flex h-16 min-w-12 items-center justify-end text-base">
-    <Bag count={bagCount}/>
-   </button>
+  <header className="pure-header pure-public-header pure-viewer-header">
+   <div className="pure-identity">
+    <button type="button" onClick={()=>onOpenChange(false)} aria-label="Back to catalog" className="grid size-11 place-items-center"><ChevronLeft size={24} strokeWidth={1.8}/></button>
+    <PureMark home/>
+   </div>
+   <StoreNavigation/>
+   <div className="pure-actions">
+    <a href="/search" aria-label="Search"><Search/></a>
+    <button type="button" onClick={openBag} aria-label={`Open checkout, ${bagCount} item${bagCount===1?"":"s"}`} className="inline-flex h-16 min-w-12 items-center justify-end text-base">
+     <Bag count={bagCount}/>
+    </button>
+    <StoreMobileNavigation/>
+   </div>
   </header>
 
   <section className="relative flex min-h-dvh flex-col items-center justify-center px-4 pb-8 pt-16">
