@@ -101,7 +101,7 @@ function packOptions(row,key,slug,url,target,image,unit) {
     let option = escape(label);
     if (price) {
       if (![price.usdCents,price.cadCents].every(n=>Number.isSafeInteger(n)&&n>0)) throw Error('Invalid pack price '+id+' '+label);
-      item.offers = {'@type':'Offer',url:link,priceCurrency:'USD',price:(price.usdCents/100).toFixed(2)};
+      item.offers = {'@type':'Offer',url:link,priceCurrency:'USD',price:(price.usdCents/100).toFixed(2),availability:'https://schema.org/InStock'};
       // No-script readers get a complete, labelled USD table. With script
       // enabled the first visible prices come from the settled locale.
       const perUnit = count ? usd.format(Math.round(price.usdCents/count)/100) : '—';
