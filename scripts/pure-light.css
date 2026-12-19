@@ -160,6 +160,9 @@
 .pure-public-header .pure-public-nav-item > a[data-primary-link] { color:inherit; text-decoration:none; display:flex; align-items:center; }
 .pure-public-header .pure-submenu summary { display:grid; place-items:center; list-style:none; cursor:pointer; min-width:11px; min-height:32px; }
 .pure-public-header .pure-submenu summary::-webkit-details-marker { display:none; }
+/* Keep legacy prose disclosure markers out of the storefront masthead. */
+.pure-header.pure-public-header .pure-public-menu summary::before,
+.pure-header.pure-public-header .pure-public-menu summary::after { content:none; }
 .pure-public-header .pure-submenu summary svg { width:9px; height:9px; }
 .pure-public-header .pure-submenu-panel { display:none; }
 .pure-public-header .pure-submenu[open] > .pure-submenu-panel { display:grid; }
