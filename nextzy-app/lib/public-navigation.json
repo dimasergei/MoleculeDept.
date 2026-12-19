@@ -1,34 +1,50 @@
 [
- [
-  "All Products",
-  "/shop"
- ],
- [
-  "Research Peptides",
-  "/shop/research-peptides"
- ],
- [
-  "Lab Supplies",
-  "/shop/supplies"
- ],
- [
-  "Research Library",
-  "/research-documentation"
- ],
- [
-  "Calculators",
-  "/research-tools"
- ],
- [
-  "Testing & COA",
-  "/coas"
- ],
- [
-  "U.S. Shipping",
-  "/delivery"
- ],
- [
-  "Support",
-  "/customer-care"
- ]
+  [
+    "Shop",
+    "/shop"
+  ],
+  [
+    "Peptides",
+    "/shop/research-peptides"
+  ],
+  [
+    "GLP-1",
+    "/#glp-1"
+  ],
+  [
+    "BluCu",
+    "/#blucu"
+  ],
+  [
+    "CoreStack",
+    "/shop/blends"
+  ],
+  [
+    "NeuroMist",
+    "/#neuromist"
+  ],
+  [
+    "BioCaps",
+    "/#biocaps"
+  ],
+  [
+    "HydraVeil",
+    "/#hydraveil"
+  ],
+  [
+    "PrepKit",
+    "/shop/supplies"
+  ],
+  [
+    "Verify",
+    "/coas"
+  ],
+  [
+    "Pen",
+    "/#pen"
+  ],
+  [
+    "Support",
+    "/customer-care"
+  ]
 ]

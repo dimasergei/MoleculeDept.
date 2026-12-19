@@ -31,7 +31,7 @@ function showFailure(url){
  status.replaceChildren('Unable to open this panel. ',retry);
 }
 
-// Always gate US access, including direct checkout and format URLs.
+// Ask for US confirmation when opening the bag or entering checkout, not when browsing.
 async function access(){
  await locale.countryReady;
  if(locale.country!=='US')return;
@@ -47,7 +47,7 @@ async function access(){
  page.inert=false;
  notice.remove();
 }
-const allowed=access();
+
 
 let displayed;
 function priceCards(){
@@ -132,7 +132,7 @@ async function openBag(){
  opening=true;header.setAttribute('aria-busy','true');
  status.textContent='Opening checkout…';
  try{
-  await allowed;
+  await access();
   const bag=await import('./bag.jsx');
   bag.open(header);
   window.removeEventListener('pure:open-cart',openBag);
@@ -154,7 +154,6 @@ async function openPanel(request){
  const token=++epoch;
  status.textContent='Opening product…';
  try{
-  await allowed;
   panels=await import('./viewer.jsx');
   if(token!==epoch)return;
   status.textContent='';

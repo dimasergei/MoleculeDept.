@@ -29,9 +29,11 @@ const gallery=[
 function render(root) {
  const $=selector=>root.querySelector(selector);
  const track=$('#track');
-$('#navlinks').innerHTML=publicNavigation.map(([label,href])=>'<a data-primary-link href="'+href+'">'+label.replaceAll('&','&amp;')+'</a>').join('');
-// Quick catalog panels use the family metadata independently of the public navigation.
-$('#navlinks').insertAdjacentHTML('beforeend','<div hidden>'+familyLinks.map(([name,target])=>'<span data-nav="'+name+'" data-family="'+target+'"></span>').join('')+'</div>');
+const targets=new Map(familyLinks);
+$('#navlinks').innerHTML=publicNavigation.map(([label,href])=>{
+ const family=targets.get(label);
+ return '<a data-primary-link href="'+href+'" aria-expanded="false" aria-controls="drop" data-nav="'+label+'"'+(family?' data-family="'+family+'"':'')+'>'+label.replaceAll('&','&amp;')+'</a>';
+}).join('');
 const tiles=[
  ['hero','Built for More.','Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.',['Shop gifts','#catalog']],
  ['duo',null,'Compare catalog formats, labeled quantities, and available sample reports.',['Learn more','Compare'],['Buy','Metabolic peptides']],

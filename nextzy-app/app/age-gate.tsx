@@ -7,9 +7,9 @@ export default function ResearchGate(){
  const pathname=usePathname();
  const [visible,setVisible]=useState(false);
  const [checked,setChecked]=useState(false);
- const storefront=pathname==="/"||pathname==="/shop"||pathname==="/cart"||pathname==="/checkout"||pathname.startsWith("/product/");
+ const purchase=/^\/(?:cart|checkout)(?:\/|$)/.test(pathname);
  useEffect(()=>{
-  if(!storefront){setChecked(true);setVisible(false);return;}
+  if(!purchase){setChecked(true);setVisible(false);return;}
   let active=true;
   const check=async()=>{
    try{await window.AltaLocale?.countryReady;}catch{}
@@ -20,12 +20,12 @@ export default function ResearchGate(){
   };
   void check();
   return()=>{active=false;};
- },[storefront]);
+ },[purchase]);
  if(!checked||!visible)return null;
  return <ResearchNotice onConfirm={()=>{sessionStorage.setItem("pure-us-age-confirmed","1");setVisible(false)}}/>;
 }
 
-// The static home and the direct product viewer share the same notice.
+// The static home bag and React purchase routes share the same notice.
 export function ResearchNotice({onConfirm}:{onConfirm?:()=>void}){
  return <div role="dialog" aria-modal="true" aria-labelledby="gate-title" className="fixed inset-0 z-[100] grid place-items-center bg-black/20 p-5 backdrop-blur-[2px]">
   <div className="w-full max-w-md bg-white p-8 text-center text-black">
