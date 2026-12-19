@@ -89,10 +89,9 @@ async function setup(route,campaign=null,quote=null,Observer=null,country='CA'){
   const quote={pricing:{bogo_campaign:{ends_at,free_units:[{id:'bpc-157',size:'10mg',qty:1}]}}};
   const {dom,d}=await setup('/',campaign,quote,null,'US');
   const age=d.querySelector('#ap-age-dialog');
-  assert.equal(age.open,true);
-  age.querySelector('[data-action="age-confirm"]').click();
-  assert.equal(age.open,false);
-  assert.equal(d.activeElement,d.querySelector('.nl-hero .nl-primary'));
+  assert.equal(age.open,false,'US shoppers can browse without a purchase acknowledgment');
+  assert.ok(age.querySelector('[data-action="age-confirm"]'),'Purchase confirmation remains available');
+  assert.equal(d.querySelector('.nl-hero .nl-primary').getAttribute('href'),'/shop');
   assert.equal(d.querySelectorAll('.nl-hero .nl-vial img').length,5);
   assert.equal(d.querySelector('.pure-home-canada'),d.querySelector('.nl-hero').nextElementSibling);
   assert.equal(d.querySelector('.nl-featured'),d.querySelector('.pure-home-canada').nextElementSibling);
