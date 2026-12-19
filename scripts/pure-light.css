@@ -149,3 +149,30 @@
 /* The fullscreen viewer owns one fixed masthead, not the inert page behind it. */
 .pure-viewer > .pure-header.pure-viewer-header { position:fixed; inset-inline:0; z-index:20; }
 .pure-viewer-header .pure-actions > button { height:var(--pure-masthead-height); }
+
+/* Public storefront menu uses native disclosures on both desktop and mobile. */
+.pure-public-header .pure-public-nav-item { display:flex; min-width:0; align-items:center; }
+.pure-public-header .pure-public-nav-item > a[data-primary-link] { color:inherit; text-decoration:none; }
+.pure-public-header .pure-submenu summary { display:grid; place-items:center; list-style:none; cursor:pointer; min-width:11px; min-height:32px; }
+.pure-public-header .pure-submenu summary::-webkit-details-marker { display:none; }
+.pure-public-header .pure-submenu summary svg { width:9px; height:9px; }
+.pure-public-header .pure-submenu-panel { display:none; }
+.pure-public-header .pure-submenu[open] > .pure-submenu-panel { display:grid; }
+.pure-public-header .pure-links .pure-submenu-panel {
+ position:absolute; inset-inline:0; top:100%; z-index:1; max-height:calc(100dvh - var(--pure-masthead-height));
+ overflow:auto; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; white-space:normal;
+ background:#fafafc; color:#1d1d1f; padding:22px max(var(--pure-gutter),calc((100% - 940px)/2)) 30px;
+ box-shadow:0 14px 22px rgb(0 0 0/.08);
+}
+.pure-public-header .pure-submenu-panel h3 { margin:0 0 6px; color:#616166; font-size:12px; font-weight:600; }
+.pure-public-header .pure-submenu-panel a { display:block; padding:4px 0; color:inherit; font-size:14px; font-weight:500; }
+@media (min-width:834px) and (max-width:1024px) {
+ .pure-public-header .pure-links { gap:2px; font-size:11px; }
+}
+@media (max-width:833px) {
+ .pure-public-header .pure-public-menu > nav > .pure-public-nav-item { display:grid; grid-template-columns:minmax(0,1fr) 44px; }
+ .pure-public-header .pure-public-menu .pure-submenu { display:contents; }
+ .pure-public-header .pure-public-menu .pure-submenu summary { height:44px; }
+ .pure-public-header .pure-public-menu .pure-submenu summary svg { width:15px; height:15px; }
+ .pure-public-header .pure-public-menu .pure-submenu-panel { grid-column:1/-1; gap:13px; padding:6px 0 16px 14px; }
+}
