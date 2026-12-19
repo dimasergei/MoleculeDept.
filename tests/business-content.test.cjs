@@ -16,7 +16,8 @@ test('business information is rendered without a router replacement target or in
   const d=dom.window.document,main=d.querySelector('main');
   assert.equal(main.id,'pure-about-main');assert.equal(d.querySelector('#ap-main'),null);
   assert.equal(d.querySelectorAll('h1').length,1);
-  assert.match(main.textContent,/prepare and fulfill orders from Waterloo/);
+  assert.match(main.textContent,/U\.S\. orders are fulfilled within the United States/);
+  assert.ok(d.querySelector('a[href="/local"]'),'Canadian local service remains linked');
   assert.match(main.textContent,/not establish which lot/);
   assert.ok(d.querySelector('a[href="/track-order"]'));assert.ok(d.querySelector('a[href="/corrections-policy"]'));
   assert.equal(d.querySelector('address'),null);
