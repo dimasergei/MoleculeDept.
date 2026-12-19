@@ -90,8 +90,8 @@ for(const id of ids){
   if(!standard.includes('data-product-template="standard-us-supply"'))throw Error('Missing standard supply markup on '+id);
  }
  const html=fs.readFileSync(supplyStandard&&supply?viewer:path.join(destination,'product',id+'.html'),'utf8');
- if (html.includes('class="pure-dock"')) throw Error('Legacy dock on public product '+id);
- for(const marker of ['pure-viewer','pure-header','/assets/pure-light.css','Open checkout','Back to catalog']){
+ if (html.includes('class="pure-dock"') || /aria-label="(?:Back to catalog|Go back|My account)"/.test(html)) throw Error('Legacy navigation control on public product '+id);
+ for(const marker of ['pure-viewer','pure-header','/assets/pure-light.css','Open checkout','pure-public-header']){
   if(!html.includes(marker))throw Error('Product '+id+' is missing '+marker);
  }
 }
@@ -130,7 +130,7 @@ for(const file of fs.readdirSync(photos).filter(name=>name.endsWith('.webp')&&!n
 for(const route of textRoutes){
  const html=fs.readFileSync(path.join(destination,route,'index.html'),'utf8');
  if (html.includes('class="pure-dock"')) throw Error('Legacy dock on the public reading page '+route);
- for(const marker of ['Go back','Open checkout','pure-header','pure-footer','pure-reading','/assets/pure-light.css']){
+ for(const marker of ['pure-public-header','Open checkout','pure-header','pure-footer','pure-reading','/assets/pure-light.css']){
   if(!html.includes(marker))throw Error('Missing '+marker+' on '+route);
  }
 }
