@@ -196,7 +196,7 @@ async function build() {
     const reviewed=result.replace(/(<a\b[^>]*\bdata-product-rating="([a-z0-9-]+)"[^>]*\bhref=")(\/product\/\2#reviews")/g,
       (tag,prefix,id,href)=>fs.existsSync(path.join(out,'__pure_design','pages','ca','product',id,'index.html'))?prefix+'/ca'+href:tag);
     // Previously styled pages can also be inputs to a repeat build.
-    const branded=reviewed.replace(/(<p\b[^>]*class="[^"]*\bpure-local-eyebrow\b[^"]*"[^>]*>)PURE · Waterloo Region(?=<\/p>)/g,'$1Pure Labs · Waterloo Region');
+    const branded=reviewed.replace(/(<p\b[^>]*class="[^"]*\bpure-local-eyebrow\b[^"]*"[^>]*>)PURE · Waterloo Region(?=<\/p>)/g,'$1Pure · Waterloo Region');
     return referenceLinks(name==='account.html'?refreshAccountChrome(branded):branded).replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
   }
   let styled=0,store=0;
