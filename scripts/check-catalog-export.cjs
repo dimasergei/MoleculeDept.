@@ -99,9 +99,9 @@ function check(out, products) {
     assert(rewrite, 'Missing public route '+route);
     const markup=JSDOM.fragment(read(rewrite.destination));
     const headers=markup.querySelectorAll('header.pure-public-header');
-    assert.equal(headers.length,1,'Expected one Pure Labs masthead on '+route);
+    assert.equal(headers.length,1,'Expected one Pure masthead on '+route);
     const header=headers[0];
-    assert(header.querySelector('a[aria-label="Pure Labs home"] svg'),'Inconsistent brand identity on '+route);
+    assert(header.querySelector('a[aria-label="Pure home"] svg'),'Inconsistent brand identity on '+route);
     assert.deepEqual([...header.querySelectorAll('.pure-links [data-primary-link]')].map(a=>a.textContent),primary,route);
     assert.equal(header.querySelectorAll('.pure-account,[data-plain-back],.pure-links summary').length,0,'Legacy header controls on '+route);
   }
