@@ -236,8 +236,8 @@ footer summary{list-style:none;color:#1d1d1f;font-size:12px;font-weight:600;curs
 footer a:hover,footer button:hover{text-decoration:underline}
 #directory a,#directory button{display:table;text-align:left;margin:0 0 9.6px;color:#424245}
 .help{display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-block:1px solid #d2d2d7;padding:15px 0}
-.help p a,.help p button{color:#06c;text-decoration:underline}.country{flex:none;color:#424245;display:flex;align-items:center}
-.country button{border-left:1px solid #d2d2d7;padding-left:11px;margin-left:11px}
+.help p a,.help p button{color:#06c;text-decoration:underline}.country{min-width:0;color:#424245;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.country a{text-decoration:underline;color:inherit}.country a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
 .legal{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 30px;padding-top:17px}.legal nav{display:flex;flex-wrap:wrap;gap:7px 0}
 .legal a{color:#424245;padding-inline:11px}.legal a:first-child{padding-left:0}.legal a:last-child{padding-right:0}.legal a+a{border-left:1px solid #d2d2d7}
 /* Anchor the vial artwork independently of the headline and subhead wrapping. */

@@ -378,6 +378,29 @@ syncRoute();
 const originalTitle=document.title;
 // Canadian French storefront. Catalogue entries keep the names used on the storefront.
 const messages={
+ "Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.":"Matériel de recherche, fournitures de laboratoire et documentation de lot. Pour la recherche en laboratoire uniquement. Ne pas utiliser chez les humains ni les animaux.",
+ "Browse catalog":"Parcourir le catalogue",
+ "Compare catalog formats, labeled quantities, and available sample reports.":"Comparez les formats, les quantités indiquées et les rapports d’échantillons disponibles.",
+ "Copper peptide catalog entries, labeled quantities, and documentation.":"Fiches des peptides de cuivre, quantités indiquées et documentation.",
+ "Compare listed components and labeled quantities for laboratory research blends.":"Comparez les composants et les quantités indiquées des mélanges de recherche.",
+ "Compare catalog formats and available product documentation.":"Comparez les formats et la documentation disponible.",
+ "Compare catalog package sizes, label details, and documentation.":"Comparez les formats d’emballage, les étiquettes et la documentation.",
+ "Compare listed format, package size, and label details.":"Comparez le format, la taille de l’emballage et l’étiquette.",
+ "Laboratory storage cases and accessories with size and fit details.":"Boîtiers et accessoires de rangement pour laboratoire, avec dimensions et compatibilité.",
+ "Compare device dimensions and product documentation.":"Comparez les dimensions et la documentation des dispositifs.",
+ "How to distinguish laboratory findings from clinical outcomes.":"Comment distinguer les résultats de laboratoire des résultats cliniques.",
+ "How study design changes what a copper-peptide result can tell you.":"Comment la conception d’une étude influence l’interprétation des résultats.",
+ "How to interpret receptor measurements and study limitations.":"Comment interpréter les mesures des récepteurs et les limites des études.",
+ "How to compare what researchers measured and what remains unknown.":"Comparez les mesures des chercheurs et ce qui reste inconnu.",
+ "What a temperature record can and cannot establish about a shipment.":"Ce qu’un relevé de température peut établir ou non sur un envoi.",
+ "What HPLC and mass spectrometry reports can tell you about the sample tested.":"Ce que les rapports de CLHP et de spectrométrie de masse révèlent sur l’échantillon testé.",
+ "How to distinguish cell, animal, and human study evidence.":"Comment distinguer les données cellulaires, animales et humaines.",
+ "Understand units, rounding, and measurement uncertainty.":"Comprendre les unités, l’arrondissement et l’incertitude de mesure.",
+ "A seasonal reading list on documentation, storage, and shipping records.":"Une sélection de lectures sur la documentation, le rangement et les dossiers d’expédition.",
+ "Research methods":"Méthodes de recherche",
+ "Laboratory tools":"Outils de laboratoire",
+ "U.S. delivery":"Livraison aux États-Unis",
+ "Waterloo Region service":"Service dans la région de Waterloo",
  'Shop':'Magasiner','Support':'Assistance','Learn more':'En savoir plus','Buy':'Acheter',
  'Built for More.':'Pour aller plus loin.',
  'Pure formulas for recovery, vitality, and daily optimization.':'Des formules pures pour la récupération, la vitalité et le mieux-être au quotidien.',
@@ -455,10 +478,18 @@ function renderLanguage(el){
  }
  if($('#find'))$('#find').placeholder=french?'Rechercher dans Pure':'Search Pure'
 }
-const langControl=$('#language');
-langControl.onclick=()=>{
- french=!french;document.documentElement.lang=french?'fr-CA':'en';
- langControl.lang=french?'en':'fr-CA';renderLanguage(root);paintFilm();
+const marketLabel=$('#market-label');
+function updateMarketLabel(){
+ const cad=window.AltaLocale?.effectiveCurrency==='CAD';
+ marketLabel.textContent=french?'Canada (Français / CAD)':cad?'Canada (English / CAD)':'United States (English / USD)';
+ for(const link of $('[data-home-market]')){
+  const active=link.dataset.homeMarket===(french?'fr':cad?'ca':'us');
+  if(active)link.setAttribute('aria-current','true');else link.removeAttribute('aria-current');
+ }
+}
+function setHomeLanguage(next){
+ french=next;document.documentElement.lang=french?'fr-CA':'en';
+ renderLanguage(root);paintFilm();updateMarketLabel();
  for(const link of $$('#track a[href*="/guides/"],#directory a[href*="/guides/"]')){
   if(link.hasAttribute('data-coa-english'))continue;
   link.setAttribute('href',link.pathname.replace(/^\/(fr\/)?guides\//,french?'/fr/guides/':'/guides/'));
@@ -473,6 +504,20 @@ langControl.onclick=()=>{
  });
  document.title=french?'PURE Labs | Peptides de recherche et fournitures de laboratoire aux États-Unis et au Canada':originalTitle
 };
-if(new URLSearchParams(location.search).get('lang')==='fr')langControl.click();
+const marketQuery=new URLSearchParams(location.search);
+const preferences=window.AltaLocale;
+if(marketQuery.get('lang')==='fr')setHomeLanguage(true);
+else if(preferences?.language==='fr')setHomeLanguage(true);
+for(const link of $('[data-home-market]'))link.addEventListener('click',event=>{
+ if(!preferences||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+ event.preventDefault();
+ const selected=link.dataset.homeMarket;
+ preferences.setCurrency(selected==='us'?'USD':'CAD');
+ preferences.setLanguage?.(selected==='fr'?'fr':'en');
+ setHomeLanguage(selected==='fr');
+});
+preferences?.onChange?.(updateMarketLabel);
+preferences?.ready?.then?.(updateMarketLabel);
+updateMarketLabel();
 const watchLanguage=new MutationObserver(()=>{if(french){renderLanguage(drop);renderLanguage(pane)}});
 for (const root of [drop,pane])watchLanguage.observe(root,{childList:true,subtree:true});

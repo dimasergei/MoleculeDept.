@@ -31,15 +31,15 @@ function render(root) {
  const track=$('#track');
 $('#navlinks').innerHTML=navigation.map(([name,target])=>'<button aria-expanded="false" aria-controls="drop" data-nav="'+name+'"'+(target?' data-family="'+target+'"':'')+'>'+name+'</button>').join('');
 const tiles=[
- ['hero','Built for More.','Pure formulas for recovery, vitality, and daily optimization.',['Shop gifts','#catalog']],
- ['duo',null,'Next-gen metabolic support with Retatrutide and Tirzepatide.',['Learn more','Compare'],['Buy','Metabolic peptides']],
- ['copper',null,'Pure copper peptide for skin, hair, and cellular renewal.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu']],
- ['blend',null,'Targeted blends for endurance, recovery, and cellular energy.',['Learn more','StackInfo'],['Buy','Stack']],
- ['nasal',null,'Fast-acting nasal sprays for focus, calm, and cognitive clarity.',['Learn more','MistInfo'],['Buy','Nasal sprays']],
- ['caps',null,'Daily oral essentials for gut health and inflammation balance.',['Learn more','CapsInfo'],['Buy','Capsules']],
- ['cream',null,'Topical copper peptide serum for hydration and skin elasticity.',['Learn more','CreamCompare'],['Buy','Creams']],
- ['storage',null,'Precision reconstitution supplies and daily hardware.',['Learn more','vial-organizer'],['Shop','Supplies']],
- ['pen','Pen','Calibrated delivery systems for daily precision.',['Learn more','PenInfo'],['Explore','Pens']]
+ ['hero','Built for More.','Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.',['Browse catalog','#catalog']],
+ ['duo',null,'Compare catalog formats, labeled quantities, and available sample reports.',['Learn more','Compare'],['Buy','Metabolic peptides']],
+ ['copper',null,'Copper peptide catalog entries, labeled quantities, and documentation.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu']],
+ ['blend',null,'Compare listed components and labeled quantities for laboratory research blends.',['Learn more','StackInfo'],['Buy','Stack']],
+ ['nasal',null,'Compare catalog formats and available product documentation.',['Learn more','MistInfo'],['Buy','Nasal sprays']],
+ ['caps',null,'Compare catalog package sizes, label details, and documentation.',['Learn more','CapsInfo'],['Buy','Capsules']],
+ ['cream',null,'Compare listed format, package size, and label details.',['Learn more','CreamCompare'],['Buy','Creams']],
+ ['storage',null,'Laboratory storage cases and accessories with size and fit details.',['Learn more','vial-organizer'],['Shop','Supplies']],
+ ['pen','Pen','Compare device dimensions and product documentation.',['Learn more','PenInfo'],['Explore','Pens']]
 ];
 const pureMark='<svg aria-hidden="true" viewBox="0 0 30 27" class="mark"><use href="#PureMark"/></svg>';
 const ribbon='<svg class="ribbon" aria-hidden="true" viewBox="0 0 1825 862" preserveAspectRatio="none"><image href="@asset(ribbon.webp)" width="1825" height="862" clip-path="url(#heroRibbon)"/></svg>';
@@ -59,7 +59,7 @@ $('.nasal .cover').id='aeromist';
 const footerGroups=[['Shop and Learn',['Collections','/collection-directory'],['Peptides','Vials'],...familyLinks,['Pen','Pens']],
 ['Your Account',['Sign in','/my-account'],['Shopping bag','/cart'],['Volume pricing','/volume-pricing']],
 ['Verify',['Certificates of analysis','/coas'],['Reading a COA','/guides/reading-coa'],['Research guides','/research-documentation'],['Free laboratory calculators','/research-tools'],['Research use','/research-use-policy']],
-['Help',['Customer care','/customer-care'],['Shipping policy','/shipping-policy'],['Buying in the U.S.','/buying-in-the-united-states'],['Buying in Canada','/buying-in-canada'],['Contact Pure','/contact']],
+['Help',['Customer care','/customer-care'],['Shipping policy','/shipping-policy'],['Buying in the U.S.','/buying-in-the-united-states'],['U.S. delivery','/delivery'],['Waterloo Region service','/local'],['Contact Pure','/contact']],
 ['About Pure',['About us','/about'],['Service directory','/service-directory'],['Privacy choices','/privacy-choices']]];
 $('#directory').innerHTML=footerGroups.map(([k,...m])=>'<details'+(k==='Verify'?' id="verify"':'')+'><summary>'+k+'</summary>'+m.map(e=>cta(...e)).join('')+'</details>').join('');
 // Preserve a single readable title when display type is set on multiple lines.
@@ -70,16 +70,76 @@ const lockups={
  'reading-coa':'<em>Pure</em> Verified',
  'winter-edit':'<em>The</em> Winter <span>Edit</span>'
 };
+const homeGuides = {
+ "recovery-protocol": [
+  "Reading recovery studies",
+  "Research methods",
+  "How to distinguish laboratory findings from clinical outcomes.",
+  null
+ ],
+ "cellular-longevity": [
+  "Reading copper peptide studies",
+  "Research methods",
+  "How study design changes what a copper-peptide result can tell you.",
+  null
+ ],
+ "metabolic-architecture": [
+  "Receptor signaling in research",
+  "Research methods",
+  "How to interpret receptor measurements and study limitations.",
+  null
+ ],
+ "focus-stack": [
+  "Reading neuropeptide studies",
+  "Research methods",
+  "How to compare what researchers measured and what remains unknown.",
+  null
+ ],
+ "cold-chain": [
+  null,
+  null,
+  "What a temperature record can and cannot establish about a shipment.",
+  null
+ ],
+ "reading-coa": [
+  null,
+  null,
+  "What HPLC and mass spectrometry reports can tell you about the sample tested.",
+  null
+ ],
+ "gut-inflammation": [
+  "Reading barrier research",
+  "Research methods",
+  "How to distinguish cell, animal, and human study evidence.",
+  null
+ ],
+ "micro-dosing": [
+  "Measurement precision",
+  "Laboratory tools",
+  "Understand units, rounding, and measurement uncertainty.",
+  "/research-tools/molar-concentration"
+ ],
+ "winter-edit": [
+  null,
+  null,
+  "A seasonal reading list on documentation, storage, and shipping records.",
+  null
+ ]
+};
+const homeGallery=gallery.map(([slug,title,topic,summary,label,href,display,action])=>{
+ const [heading,category,description,target]=homeGuides[slug];
+ return [slug,title,category||topic,description||summary,label,target||href,heading||display,target||action,Boolean(heading)];
+});
 // Render each issue once. CSS order keeps both adjacent covers in view at the ends.
-track.innerHTML=gallery.map(([slug,title,category,description,label,href,display,action],i)=>{
+track.innerHTML=homeGallery.map(([slug,title,category,description,label,href,display,action,changedHeading],i)=>{
  const order=(i+Math.floor(gallery.length/2))%gallery.length;
- const heading=lockups[slug]||display;
+ const heading=changedHeading?display:lockups[slug]||display;
  return '<article data-slide="'+i+'" data-issue="'+slug+'" aria-roledescription="slide" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide'+(i===0?' on':'')+'" style="order:'+order+'">'+
   '<img width="1600" height="900" loading="lazy" fetchpriority="low" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
   '<a class="poster" href="'+href+'" draggable="false"><span class="badge">'+pureMark+'lab</span><h2 aria-label="'+display+'">'+heading+'</h2></a>'+
   '<div class="caption"><div class="byline"><a class="pill" href="'+(action||href)+'" draggable="false" aria-label="'+label+' — '+display+'">'+label+'</a>'+
   '<span class="meta"><strong>'+category+'</strong> · <span>'+description+'</span></span></div></div></article>';
 }).join('');
-$('#dots').innerHTML=gallery.map((row,i)=>'<button aria-label="Show '+row[6]+'" data-dot="'+i+'"></button>').join('');
+$('#dots').innerHTML=homeGallery.map((row,i)=>'<button aria-label="Show '+row[6]+'" data-dot="'+i+'"></button>').join('');
 }
 module.exports={render,gallery};
