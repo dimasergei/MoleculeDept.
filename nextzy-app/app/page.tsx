@@ -3,14 +3,14 @@ import {ResearchNotice} from "./age-gate";
 import {Grid2X2,LayoutGrid} from "lucide-react";
 import Storefront from "@/components/storefront";
 
-const title = "PURE Labs | Research Peptides & Lab Supplies | US & Canada";
-const description = "Find supplier reports, research peptides and lab supplies from PURE in Waterloo, Ontario. Check documentation and receiving requirements for the U.S. and Canada.";
+const title = "PURE Labs | U.S. Research Peptides & Laboratory Supplies";
+const description = "Browse PURE Labs’ U.S. laboratory catalog in USD. Find research materials, lab supplies, supplier sample reports, lot lookup, and U.S. delivery information. For laboratory research only.";
 
 const preview = {url:"/assets/pure-link-preview.jpeg",width:1024,height:1024,alt:"White PURE wordmark and three-slash logo on black"};
 export const metadata: Metadata = {
  title,
  description,
- openGraph: {title, description, siteName:"PURE", type:"website", url:"/", images:[preview]},
+ openGraph: {title, description, siteName:"PURE", locale:"en_US", type:"website", url:"/", images:[preview]},
  twitter: {card:"summary", title, description, images:[preview]}
 };
 

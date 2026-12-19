@@ -1,0 +1,3 @@
+compound,vial_sizes,price_usd,price_per_mg_usd,product_url,calculator_url,coa_url,category,research_area
+Training reference A,5 mg;10 mg,15.00;24.00,3.00;2.40,https://getpurelabs.com/shop,https://getpurelabs.com/research-tools/molar-concentration,https://getpurelabs.com/coas,Example,Analytical documentation
+Training reference B,10 mg;20 mg,18.00;32.00,1.80;1.60,https://getpurelabs.com/shop,https://getpurelabs.com/research-tools/unit-conversion,https://getpurelabs.com/coas,Example,Measurement

@@ -18,7 +18,7 @@ export const metadata:Metadata={
 };
 
 export default function RootLayout({children}:{children:React.ReactNode}){
- return <html lang="en" data-pure-locale="react">
+ return <html lang="en-US" data-pure-locale="react">
   <head><link rel="stylesheet" href="/assets/pure-light.css"/><Script src="/display-pricing.js" strategy="beforeInteractive"/><Script src="/locale.js" strategy="beforeInteractive"/><Script src="/mobile-funnel.js" strategy="beforeInteractive"/></head>
   <body><ResearchGate/>{children}</body>
  </html>;

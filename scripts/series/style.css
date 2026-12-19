@@ -236,8 +236,8 @@ footer summary{list-style:none;color:#1d1d1f;font-size:12px;font-weight:600;curs
 footer a:hover,footer button:hover{text-decoration:underline}
 #directory a,#directory button{display:table;text-align:left;margin:0 0 9.6px;color:#424245}
 .help{display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-block:1px solid #d2d2d7;padding:15px 0}
-.help p a,.help p button{color:#06c;text-decoration:underline}.country{flex:none;color:#424245;display:flex;align-items:center}
-.country button{border-left:1px solid #d2d2d7;padding-left:11px;margin-left:11px}
+.help p a,.help p button{color:#06c;text-decoration:underline}.country{min-width:0;color:#424245;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.country a{text-decoration:underline;color:inherit}.country a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+
 .legal{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 30px;padding-top:17px}.legal nav{display:flex;flex-wrap:wrap;gap:7px 0}
 .legal a{color:#424245;padding-inline:11px}.legal a:first-child{padding-left:0}.legal a:last-child{padding-right:0}.legal a+a{border-left:1px solid #d2d2d7}
 /* Anchor the vial artwork independently of the headline and subhead wrapping. */
@@ -281,7 +281,7 @@ body:has(#series dialog[open]){overflow:hidden}
  #drop{height:calc(100dvh - var(--nav))}.active #nav>a,.active #searchButton{visibility:hidden}
  .mega,.quick{padding:16px 40px 80px;display:block}.mega section,.mega section:first-child{margin:0 0 28px;max-width:none}
  .mega h3{margin-bottom:8px;font-size:14px}.mega section:first-child h3{display:none}
- .mega section:first-child :is(button,a),.mobilelist button{font-size:28px;line-height:32px;padding-block:6px;letter-spacing:.004em}
+ .mega section:first-child :is(button,a),.mobilelist :is(button,a){font-size:28px;line-height:32px;padding-block:6px;letter-spacing:.004em}
  .mega a,.mega button,.quick button,.quick a{font-size:17px;line-height:25px}
  .mobilelist{display:flex;flex-direction:column;align-items:flex-start;padding:12px 40px 80px;font-weight:600;animation:psRise .2s}
  .back{display:flex;align-items:center;position:absolute;left:0;top:0;z-index:2;width:48px;height:48px;justify-content:center;transform:rotate(180deg)}
@@ -314,7 +314,7 @@ body:has(#series dialog[open]){overflow:hidden}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.mobilelist button{display:flex;align-items:center;justify-content:space-between;width:100%}.mobilelist .ic{opacity:.6}
+.mobilelist :is(button,a){display:flex;align-items:center;justify-content:space-between;width:100%}.mobilelist .ic{opacity:.6}
 .mark{display:inline-block}
 .panel .pill{white-space:nowrap}
 #foot ol{list-style:decimal}

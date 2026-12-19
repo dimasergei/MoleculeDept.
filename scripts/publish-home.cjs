@@ -61,6 +61,10 @@ function prepare(doc){
   seen.add(url);
   price.dataset.usd=a.text;
   price.dataset.cad=b.text;
+  // Serve the U.S. quote label without JS; the existing locale controller
+  // replaces it when a Canadian display preference or detection applies.
+  price.textContent=a.text;
+  price.removeAttribute('aria-busy');
   // The small client reads the displayed name to build the accessible label.
   const name=(card.querySelector(':scope > strong')||card).textContent;
   assert(name && a.label.includes(name) && b.label.includes(name),'Missing card heading for '+url);

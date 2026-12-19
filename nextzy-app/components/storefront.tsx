@@ -134,9 +134,12 @@ export default function Storefront({initialProductId=null}:Props){
    </section>
     {!selectedProduct&&<section className="pure-catalog-help" aria-label="Catalog questions">
     <details>
-     <summary>Where does PURE ship from?</summary>
-     <p>PURE ships by carrier from <a href="/local">Waterloo, Ontario</a>. Check receiving requirements and how to read a supplier report in the <a href="/buying-in-the-united-states">U.S. guide</a> or the <a href="/buying-in-canada">Canadian guide</a>.</p>
-     <p>Compare <a href="/shop/research-peptides">research peptides</a>, <a href="/shop/blends">blends</a> and <a href="/shop/supplies">laboratory supplies</a>. A supplier sample report describes the sample tested. It cannot tell you which lot will ship.</p>
+     <summary>How does U.S. delivery work?</summary>
+     <p>U.S. orders ship from within the United States. No import charges apply to those domestic shipments. Enter your address at checkout to see available services and shipping charges. Carrier transit starts after dispatch. See <a href="/delivery">U.S. delivery and tracking</a>.</p>
+    </details>
+    <details>
+     <summary>What currency does the U.S. catalog use?</summary>
+     <p>The U.S. catalog displays prices in USD. The bag shows the currency and merchandise total; enter your delivery address at checkout to see available shipping options and charges.</p>
     </details>
     <details>
      <summary>Where can I find the catalog code for a vial?</summary>
@@ -144,10 +147,8 @@ export default function Storefront({initialProductId=null}:Props){
      <p>To check a particular batch, use the lot number on the packaging you received. The example photo in the catalog cannot identify the batch in your order. In our <a href="/research-documentation/report-traceability#repeated-lot-codes">review of 87 supplier reports</a>, 34 shared a lot code with another record. Check the material, labelled amount and report number together.</p>
     </details>
     <details>
-     <summary>How do I check a research peptide’s purity?</summary>
-     <p>Find the compound and vial size in the <a href="/coas">supplier reports</a>.
-      {" "}Check the sample ID, test method and lot number where listed. A purity figure describes the sample tested.
-      {" "}Without a matching lot number, you cannot link the result to your vial. <a href="/research-documentation/reading-a-coa">How to read a certificate of analysis</a></p>
+     <summary>How do I check a lot number or read a COA?</summary>
+     <p>Search <a href="/coas">Testing &amp; COA Reports</a> for the compound and lot number printed on the package. Compare the listed material, lot and report identifiers. A supplier sample report describes the sample tested; it does not verify your order unless the documentation matches the lot you received. See <a href="/research-documentation/reading-a-coa">How to read a certificate of analysis</a>.</p>
      <p>Look at the heading immediately above the result. A percentage of peak area and a measured amount per vial answer different questions. If a report gives only one of those figures, record the other as unknown. The <a href="/research-documentation/purity-identity-and-assay">guide to purity, identity and assay</a> shows where to find each result.</p>
     </details>
     <details>
@@ -169,7 +170,7 @@ export default function Storefront({initialProductId=null}:Props){
     </details>
     <details>
      <summary>What should I check for delivery to a laboratory?</summary>
-     <p>Confirm the street address that accepts courier deliveries. On a campus, a research building and a central mailroom can have different postal codes. The <a href="/service-directory">Canadian receiving directory</a> links to local instructions for several institutions. Check the department, building and recipient details with the receiving desk.</p>
+     <p>Confirm the U.S. street address and ZIP code that accept carrier deliveries. For a campus or shared facility, verify the building, department, and central receiving instructions. See the <a href="/delivery">U.S. delivery hub</a>.</p>
      <p>Enter the delivery address in the bag to see available services. Check the currency, shipping charge and order total together. The <a href="/shipping-policy">shipping policy</a> explains the available service levels. Carrier transit starts after dispatch. If a deadline matters, allow time for processing and for the handoff from the receiving desk to the intended recipient.</p>
     </details>
     <details>
