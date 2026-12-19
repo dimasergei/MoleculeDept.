@@ -250,3 +250,19 @@
   display:grid; place-items:center; width:44px; min-width:44px; height:48px; padding:0;
  }
 }
+
+/* Account styles set fonts directly on links; keep the shared masthead exempt. */
+.pure-header.pure-public-header :is(.pure-wordmark,[data-primary-link],.pure-actions>a,.pure-actions>button) {
+ font-family:var(--pure-masthead-font)!important;
+}
+@media(min-width:834px) {
+ /* Keep the same content lane on long, short, and fixed-viewer pages. */
+ html:has(#series),html:has(body > .pure-public-header),html:has(.pure-viewer-header) { scrollbar-gutter:stable; }
+ .pure-header.pure-public-header .pure-actions > a[data-plain-bag] { gap:0; position:relative }
+ .pure-header.pure-public-header .pure-actions > a[data-plain-bag] > span:empty { display:none }
+ .pure-header.pure-public-header .pure-actions > a[data-plain-bag] > span:not(:empty) {
+  position:absolute; top:21px; left:50%; min-width:13px; height:13px; padding:0 3px;
+  border-radius:8px; background:var(--pure-masthead-ink); color:#fff;
+  font:400 9px/13px var(--pure-masthead-font); text-align:center;
+ }
+}
