@@ -1,5 +1,6 @@
 'use strict';
 const artwork=require('./art.cjs');
+const publicNavigation=require('../../nextzy-app/lib/public-navigation.json');
 // Keep storefront names separate from the catalog IDs and compound labels.
 const families={
  duo:['GLP-1','','Metabolic peptides'],
@@ -11,7 +12,6 @@ const families={
  storage:['Prep','Kit','Supplies']
 };
 const familyLinks=Object.values(families).map(([base,end,target])=>[base+end,target]);
-const navigation=[['Shop'],['Peptides'],...familyLinks,['Verify'],['Pen'],['Support']];
 const cta=(label,to,cls='')=>/^[#\/]/.test(to)?'<a class="'+cls+'" href="'+to+'">'+label+'</a>':'<button type="button" class="'+cls+'" data-go="'+to+'">'+label+'</button>';
 // A guide remains reachable from its poster even if its pill opens a product.
 const gallery=[
@@ -29,7 +29,9 @@ const gallery=[
 function render(root) {
  const $=selector=>root.querySelector(selector);
  const track=$('#track');
-$('#navlinks').innerHTML=navigation.map(([name,target])=>'<button aria-expanded="false" aria-controls="drop" data-nav="'+name+'"'+(target?' data-family="'+target+'"':'')+'>'+name+'</button>').join('');
+$('#navlinks').innerHTML=publicNavigation.map(([label,href])=>'<a data-primary-link href="'+href+'">'+label.replaceAll('&','&amp;')+'</a>').join('');
+// Quick catalog panels use the family metadata independently of the public navigation.
+$('#navlinks').insertAdjacentHTML('beforeend','<div hidden>'+familyLinks.map(([name,target])=>'<span data-nav="'+name+'" data-family="'+target+'"></span>').join('')+'</div>');
 const tiles=[
  ['hero','Built for More.','Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.',['Browse catalog','#catalog']],
  ['duo',null,'Compare catalog formats, labeled quantities, and available sample reports.',['Learn more','Compare'],['Buy','Metabolic peptides']],

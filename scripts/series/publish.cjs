@@ -171,7 +171,7 @@ function publish(doc,out){
  const script=doc.createElement('script');script.type='module';
  script.src=asset('store.js',esbuild.transformSync(read('client.js'),{format:'esm',target:'es2020',minify:true}).code);
  doc.head.append(script);
- assert.equal(root.querySelectorAll('#nav [data-nav]').length,12);
+ assert.equal(root.querySelectorAll('#nav [data-primary-link]').length,8);
  assert.equal(root.querySelectorAll('.panel').length,9);
  for(const id of ['corestack','pen']){
   assert(root.querySelector('#'+id+' h2 > .mark:first-child[aria-hidden="true"] use[href="#PureMark"]'));
@@ -197,7 +197,7 @@ function publish(doc,out){
  verifyJournalRoutes(out,gallery);
  assert.equal(root.querySelectorAll('.hero .mark,.hero .series,.hero .status').length,0);
  assert.equal(root.querySelectorAll('.hero a,.hero button').length,1);
- assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="#catalog"]').textContent,'Shop gifts');
+ assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="#catalog"]').textContent,'Browse catalog');
  console.log('Series 01 storefront, '+catalog.length+' native product links.');
 }
 module.exports={publish,verifyJournalRoutes};

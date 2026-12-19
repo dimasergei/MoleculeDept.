@@ -73,7 +73,7 @@ function showNav(k,trigger,focus=false){
  back.hidden=!(small.matches&&!['mobile','search'].includes(k));mobile.setAttribute('aria-label','Close menu');
  $$('#nav [aria-expanded]').forEach(el=>el.setAttribute('aria-expanded',el===lastTrigger?'true':'false'));
  if(k==='mobile'){
- drop.innerHTML='<div class="mobilelist">'+order.map(n=>'<button data-mob="'+n+'">'+n+ic('chev')+'</button>').join('')+'</div>'
+ drop.innerHTML='<div class="mobilelist">'+$('[data-primary-link]').map(link=>link.outerHTML).join('')+'</div>'
  }else if(k==='search'){
  drop.innerHTML='<div class="wide quick"><label class="field">'+ic('searchicon')+'<input id="find" aria-label="Search Pure" type="search" autocomplete="off" placeholder="Search Pure"></label><div id="matches" aria-live="polite"></div></div>';
  const input=$('#find');input.oninput=()=>{const v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];
@@ -83,7 +83,7 @@ function showNav(k,trigger,focus=false){
  }else{drop.innerHTML='<div class="wide mega">'+groups(links[k])+'</div>'}
  drop.scrollTop=0;if(focus&&k!=='search')drop.querySelector('button,a')?.focus()
 }
-$$('[data-nav]').forEach(b=>{
+$('button[data-nav]').forEach(b=>{
  let k=b.dataset.nav;
  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!small.matches){clearTimeout(openTimer);clearTimeout(closeTimer);openTimer=setTimeout(()=>showNav(k,b),opened?45:145)}};
  b.onclick=e=>showNav(k,b,e.detail===0);
@@ -401,7 +401,7 @@ const messages={
  "Laboratory tools":"Outils de laboratoire",
  "U.S. delivery":"Livraison aux États-Unis",
  "Waterloo Region service":"Service dans la région de Waterloo",
- 'Shop':'Magasiner','Support':'Assistance','Learn more':'En savoir plus','Buy':'Acheter',
+ 'All Products':'Tous les produits','Research Peptides':'Peptides de recherche','Lab Supplies':'Fournitures','Research Library':'Bibliothèque','Calculators':'Calculateurs','Testing & COA':'Analyses et certificats','U.S. Shipping':'Livraison aux États-Unis','Shop':'Magasiner','Support':'Assistance','Learn more':'En savoir plus','Buy':'Acheter',
  'Built for More.':'Pour aller plus loin.',
  'Pure formulas for recovery, vitality, and daily optimization.':'Des formules pures pour la récupération, la vitalité et le mieux-être au quotidien.',
  'Shop gifts':'Magasiner les cadeaux',
@@ -488,7 +488,7 @@ function updateMarketLabel(){
  }
 }
 function setHomeLanguage(next){
- french=next;document.documentElement.lang=french?'fr-CA':'en';
+ french=next;document.documentElement.lang=french?'fr-CA':window.AltaLocale?.effectiveCurrency==='CAD'?'en-CA':'en-US';
  renderLanguage(root);paintFilm();updateMarketLabel();
  for(const link of $$('#track a[href*="/guides/"],#directory a[href*="/guides/"]')){
   if(link.hasAttribute('data-coa-english'))continue;

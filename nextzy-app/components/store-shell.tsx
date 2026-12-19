@@ -6,6 +6,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {cartCount,readCart} from "@/lib/cart";
 import Bag from "./bag";
 import "./checkout.css";
+import publicNavigation from "@/lib/public-navigation.json";
 
 // Keep the bag available in the static header. The first request opens the
 // drawer on mount, then the drawer owns its listeners and form for this visit.
@@ -60,11 +61,7 @@ export function StoreHeader({back=false,viewerOnly=false}:{back?:boolean;viewerO
    <a className="pure-wordmark" href="/" aria-label="Pure home">Pure</a>
   </div>}
   {!viewerOnly&&<nav className="pure-links" aria-label="Store">
-   <a href="/#catalog">Shop</a>
-   <a href="/research-documentation">Science</a>
-   <a href="/coas">Testing</a>
-   <a href="/customer-care">Support</a>
-   <a href="/about">About</a>
+   {publicNavigation.map(([label,href])=><a key={href} href={href}>{label}</a>)}
   </nav>}
   <div className="pure-actions">
    {!viewerOnly&&<a href="/search" aria-label="Search"><Search/></a>}
@@ -80,7 +77,7 @@ export function StoreFooter(){
    <nav className="flex flex-wrap justify-center" aria-label="Secondary navigation">
     <a className="pure-mobile-link" href="/research-documentation">Science</a>
     <a className="pure-mobile-link" href="/coas">Testing</a>
-    <a className="pure-mobile-link" href="/about">About</a>
+    <a href="/about">About</a><a href="/local">Waterloo Region service</a><a className="pure-mobile-link" href="/research-tools">Calculators</a><a className="pure-mobile-link" href="/delivery">U.S. Shipping</a>
     <a href="/customer-care">Customer Care</a>
     <a href="/store-terms">Terms</a>
     <a href="/store-privacy">Privacy</a>
