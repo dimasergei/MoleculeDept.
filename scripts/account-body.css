@@ -1,0 +1,69 @@
+/* Account surface uses the storefront palette and type without changing checkout. */
+body:not(.ap-checkout-page) #ap-main-account {
+  flex:1; width:100%; max-width:none; min-height:65dvh; margin:0;
+  padding:clamp(40px,7vw,98px) max(20px,var(--pure-gutter,5vw)) clamp(48px,7vw,104px);
+  background:var(--pure-bg,#f6f7fc); color:var(--pure-ink,#141417);
+  font:400 16px/1.5 var(--pure-font,system-ui,sans-serif);
+}
+body:not(.ap-checkout-page) #ap-main-account .account-shell {
+  width:min(100%,1040px); max-width:none; margin:0 auto;
+}
+body:not(.ap-checkout-page) #ap-main-account #account-root {
+  min-width:0; margin:0; padding:0; border:0; border-radius:0;
+  box-shadow:none; background:transparent;
+}
+body:not(.ap-checkout-page) #ap-main-account #account-root > h1 {
+  margin:0 0 10px; font-size:clamp(36px,6vw,66px); font-weight:680;
+  letter-spacing:-.065em; line-height:1.03; text-wrap:balance;
+}
+body:not(.ap-checkout-page) #ap-main-account #account-root > .account-eyebrow {
+  color:var(--pure-muted,#626575); margin:0 0 10px;
+  font:600 11px/1.4 var(--pure-font,system-ui,sans-serif); letter-spacing:.14em;
+}
+body:not(.ap-checkout-page) #ap-main-account .account-muted { color:var(--pure-muted,#626575) }
+body:not(.ap-checkout-page) #ap-main-account #account-root > .account-muted {
+  margin:0 0 24px; font-size:clamp(15px,2vw,18px); line-height:1.5; text-wrap:pretty;
+}
+body.ap-auth-page:not(.ap-checkout-page) #ap-main-account .account-shell,
+body:not(.ap-checkout-page) #ap-main-account .account-shell:has([data-account-loading]) {
+  width:min(100%,420px);
+}
+body.ap-auth-page:not(.ap-checkout-page) #ap-main-account #account-root > :is(h1,p,.account-eyebrow),
+body:not(.ap-checkout-page) #ap-main-account [data-account-loading] { text-align:center }
+body:not(.ap-checkout-page) #ap-main-account :is(.account-form,.ae-form) { gap:14px }
+body.ap-auth-page:not(.ap-checkout-page) #ap-main-account .account-form {
+  width:100%; max-width:none; margin:20px 0 18px;
+}
+body:not(.ap-checkout-page) #ap-main-account :is(.account-form,.ae-form,.ae-order-tools) input:not([type=checkbox]):not([type=radio]) {
+  box-sizing:border-box; width:100%; min-height:48px; min-width:0; padding:11px 14px;
+  border:1px solid var(--pure-line,#dedfec); border-radius:12px;
+  background:#fff; color:var(--pure-ink,#141417); font:inherit; font-size:16px;
+}
+body:not(.ap-checkout-page) #ap-main-account :is(a,button,input,summary):focus-visible {
+  outline:3px solid var(--pure-accent,#224daa); outline-offset:3px;
+}
+body:not(.ap-checkout-page) #ap-main-account .account-form > .pill-dark {
+  min-height:48px; border-radius:999px; padding:10px 22px;
+  font:600 15px/1.4 var(--pure-font,system-ui,sans-serif); letter-spacing:0;
+}
+body.ap-auth-page:not(.ap-checkout-page) #ap-main-account :is(.google-button,.account-divider) {
+  width:100%; max-width:none; margin-inline:auto;
+}
+body.ap-auth-page:not(.ap-checkout-page) #ap-main-account .google-button {
+  min-height:48px; border-radius:999px; box-shadow:none; text-transform:none; letter-spacing:0;
+}
+body:not(.ap-checkout-page) #ap-main-account :is(.account-order,.ae-panel) {
+  min-width:0; border:1px solid var(--pure-line,#dedfec); background:#fff; border-radius:18px;
+  padding:clamp(16px,3vw,26px); box-shadow:var(--pure-shadow,none);
+}
+body:not(.ap-checkout-page) #ap-main-account .account-grid > .account-order { margin:0 }
+body:not(.ap-checkout-page) #ap-main-account .account-nav {
+  margin-block:22px 28px; border-bottom:1px solid var(--pure-line,#dedfec);
+}
+body:not(.ap-checkout-page) #ap-main-account .account-disclaimer {
+  padding:0; background:transparent; border:0; color:var(--pure-muted,#626575);
+  font-size:12px; line-height:1.6;
+}
+@media(max-width:600px){
+  body:not(.ap-checkout-page) #ap-main-account .account-grid { grid-template-columns:minmax(0,1fr) }
+}

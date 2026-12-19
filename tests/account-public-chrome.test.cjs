@@ -19,6 +19,10 @@ test('account publishes the shared icon header but does not alter account behavi
     assert.equal(d.querySelector('body > header').outerHTML,publicHeader?new JSDOM(publicHeader).window.document.querySelector('header').outerHTML:new JSDOM(productHeader).window.document.querySelector('header').outerHTML);
     assert.equal(d.querySelectorAll('[data-plain-bag]').length,1);
     assert.equal(d.querySelector('.pure-dock'),null);
+    const styles=d.querySelectorAll('style[data-pure-account-body]');
+    assert.equal(styles.length,1);
+    assert.match(styles[0].textContent,/body:not\(\.ap-checkout-page\) #ap-main-account/);
+    assert.match(styles[0].textContent,/var\(--pure-bg/);
     for(const selector of ['main','#ap-cart-dialog','meta[name="robots"]','script[src="/account-navigation.js"]','script[src="/account-experience.js"]','script[src="/account.js"]']){
       assert.equal(d.querySelector(selector).outerHTML,old.querySelector(selector).outerHTML,selector);
     }
