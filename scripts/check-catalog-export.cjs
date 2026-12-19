@@ -91,6 +91,20 @@ function check(out, products) {
   assert(urls.has('https://getpurelabs.com/fr/guides/reading-coa'));
   const config = JSON.parse(fs.readFileSync(path.join(__dirname,'../vercel.json'),'utf8'));
   checkSearchOutput(out, urls, config.rewrites);
+  const sharedRoutes = new Set(['/local','/service-directory','/coas','/research-tools','/my-account',
+    ...config.rewrites.map(r=>r.source).filter(route=>/^\/locations\/ontario\/[a-z0-9-]+$/.test(route))]);
+  const primary = require('../nextzy-app/lib/public-navigation.json').map(item=>item[0]);
+  for(const route of sharedRoutes) {
+    const rewrite=config.rewrites.find(r=>r.source===route&&!r.has?.length&&!r.missing?.length);
+    assert(rewrite, 'Missing public route '+route);
+    const markup=JSDOM.fragment(read(rewrite.destination));
+    const headers=markup.querySelectorAll('header.pure-public-header');
+    assert.equal(headers.length,1,'Expected one Pure Labs masthead on '+route);
+    const header=headers[0];
+    assert(header.querySelector('a[aria-label="Pure Labs home"] svg'),'Inconsistent brand identity on '+route);
+    assert.deepEqual([...header.querySelectorAll('.pure-links [data-primary-link]')].map(a=>a.textContent),primary,route);
+    assert.equal(header.querySelectorAll('.pure-account,[data-plain-back],.pure-links summary').length,0,'Legacy header controls on '+route);
+  }
   const home = new JSDOM(read('index.html'));
   const anchors = new Set([...home.window.document.querySelectorAll('#catalog a')].map(a => a.getAttribute('href')));
   const doc = home.window.document;
