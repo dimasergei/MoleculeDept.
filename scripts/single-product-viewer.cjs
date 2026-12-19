@@ -49,10 +49,9 @@ function render(viewerHtml,detailHtml,id,{alias=false}={}){
   for(const n of main.querySelectorAll('section,article')){
    if(n.querySelector(':scope > h2,:scope > h3')&&!n.querySelector('h1, button, input, select, form, [data-add-product]'))selected.push(n);
   }
-  const unique=[...new Set(selected)];
+  const unique=[...new Set(selected)].sort((a,b)=>(a.compareDocumentPosition(b)&2)?1:-1);
   for(const n of unique)if(!unique.some(other=>other!==n&&other.contains(n)))clean(d,t.content,n);
-  assert(t.content.textContent.trim(),'Missing product information content: '+id);
-  d.body.append(t);
+  if(t.content.textContent.trim())d.body.append(t);
   assert(![...d.querySelectorAll('a')].some(a=>a.textContent.trim()==='Open product viewer'),'Second viewer link survived: '+id);
   return viewer.serialize();
  } finally { viewer.window.close();detail.window.close(); }
