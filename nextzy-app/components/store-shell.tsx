@@ -5,8 +5,9 @@ import {useRouter} from "next/navigation";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {cartCount,readCart} from "@/lib/cart";
 import Bag from "./bag";
+import PureMark from "./pure-mark";
 import "./checkout.css";
-import publicNavigation from "@/lib/public-navigation.json";
+import {StoreNavigation,StoreMobileNavigation} from "./public-store-navigation";
 
 // Keep the bag available in the static header. The first request opens the
 // drawer on mount, then the drawer owns its listeners and form for this visit.
@@ -55,18 +56,17 @@ function CheckoutButton(){
 export function StoreHeader({back=false,viewerOnly=false}:{back?:boolean;viewerOnly?:boolean}){
  const router=useRouter();
  // Keep the bag mounted across the transition from a direct product visit.
- return <header className="pure-header" inert={viewerOnly||undefined}>
+ return <header className={viewerOnly?"pure-header":"pure-header pure-public-header"} inert={viewerOnly||undefined}>
   {!viewerOnly&&<div className="pure-identity">
    {back&&<button type="button" onClick={()=>router.back()} aria-label="Go back"><ChevronLeft/></button>}
-   <a className="pure-wordmark" href="/" aria-label="Pure home">Pure</a>
+   <PureMark home/>
   </div>}
-  {!viewerOnly&&<nav className="pure-links" aria-label="Store">
-   {publicNavigation.map(([label,href])=><a key={href} href={href}>{label}</a>)}
-  </nav>}
+  {!viewerOnly&&<StoreNavigation/>}
   <div className="pure-actions">
    {!viewerOnly&&<a href="/search" aria-label="Search"><Search/></a>}
    {!viewerOnly&&<a className="pure-account" href="/my-account" aria-label="My account"><UserRound/></a>}
    <CheckoutButton/>
+   {!viewerOnly&&<StoreMobileNavigation/>}
   </div>
  </header>;
 }
