@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {transformSync} = require('esbuild');
-const {productHeader,footer} = require('../lib/plain-shell.cjs');
+const {productHeader,publicFooter} = require('../lib/plain-shell.cjs');
 const {catalogPacks} = require('../nextzy-app/lib/catalog-packs.ts');
 const {catalogInk} = require('../nextzy-app/lib/ink.js');
 const groups = ['Products','Nasal sprays','Capsules','Pens','Creams','Supplies'];
@@ -391,7 +391,7 @@ ${slug===identitySlug?schema:''}
 </div>
 ${packGuide(page,related)}
 ${relatedLinks(related)}
-</main>${footer}</body></html>\n`;
+</main>${publicFooter}</body></html>\n`;
 }
 
 function publish(destination, products) {

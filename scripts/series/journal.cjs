@@ -1,4 +1,5 @@
 'use strict';
+const {publicHeader}=require('../../lib/plain-shell.cjs');
 const path=require('node:path');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
@@ -16,7 +17,7 @@ function nameOf([slug,heading],fr){
  if(slug==='reading-coa')return 'Reading a COA';
  return heading.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
 }
-function renderIssue(issues,index,mark,style,fr){
+function renderIssue(issues,index,style,fr){
  const issue=issues[index];
  const [slug,,category,,,href]=issue;
  const {sections,sources,dek}=(fr?french:english)[slug];
@@ -54,18 +55,13 @@ function renderIssue(issues,index,mark,style,fr){
 <meta property="og:type" content="article"><meta property="og:title" content="${title} | PURE Journal">
 <meta property="og:url" content="${origin+prefix+href}"><meta property="og:description" content="${summary}">
 <meta property="og:image" content="${origin+art}"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/assets/pure-light.css">
 <link rel="stylesheet" href="${style}">
 </head><body>
-<header><nav class="wide" aria-label="Menu">
-<a class="home" href="${home}" aria-label="${fr?'Accueil PURE':'PURE home'}"><svg viewBox="0 0 30 27" aria-hidden="true">${mark}</svg></a>
-<a class="journal" href="${home}#showcase">PURE Journal</a>
-<a class="index" href="${home}#showcase">${all}</a>
-<a href="/coas">${fr?'Vérifier':'Verify'}</a>
-<a href="${home}#catalog">${fr?'Boutique':'Shop'}</a>
-<a hreflang="${alt}" lang="${alt}" href="${alternate}">${fr?'English':'Français'}</a>
-</nav></header>
+${fr?publicHeader.replace('<header ','<header lang="en" '):publicHeader}
 <main><article>
 <div class="intro wide">
+<a class="journal-language" hreflang="${alt}" lang="${alt}" href="${alternate}">${fr?'English':'Français'}</a>
 <small>${topic} <span>·</span> ${fr?minutes+' min de lecture':minutes+' min read'}</small>
 <h1>${title}</h1><p>${summary}</p>
 </div>
@@ -130,7 +126,7 @@ function publishDiscovery(out,issues){
  const next=rows.filter(row=>row.url!=='/guides/reading-coa'&&!articles.has(row.url)).concat([...articles.values()]);
  fs.writeFileSync(indexPath,JSON.stringify(next)+'\n');
 }
-function publishIssues(out,issues,mark,style){
+function publishIssues(out,issues,style){
  for(const fr of [false,true]){
   const dir=path.join(out,fr?'fr':'','guides');
   fs.mkdirSync(dir,{recursive:true});
@@ -138,7 +134,7 @@ function publishIssues(out,issues,mark,style){
    assert.equal(href,'/guides/'+slug);
    if(slug==='reading-coa'&&!fr)return;
    assert.deepEqual(english[slug].sources.map(s=>s.url),french[slug].sources.map(s=>s.url));
-   fs.writeFileSync(path.join(dir,slug+'.html'),renderIssue(issues,i,mark,style,fr));
+   fs.writeFileSync(path.join(dir,slug+'.html'),renderIssue(issues,i,style,fr));
   });
  }
  publishDiscovery(out,issues);

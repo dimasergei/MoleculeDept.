@@ -121,7 +121,7 @@ function publish(doc,out){
   return '/assets/series/'+file;
  }
  const journalCss=asset('journal.css',esbuild.transformSync(read('journal.css'),{loader:'css',minify:true,target:'es2020'}).code);
- require('./journal.cjs').publishIssues(out,gallery,root.querySelector('#PureMark').outerHTML,journalCss);
+ require('./journal.cjs').publishIssues(out,gallery,journalCss);
  const source=path.join(__dirname,'assets');
  const media=new Map(fs.readdirSync(source).map(k=>[k,asset(k,fs.readFileSync(path.join(source,k)))]));
  const film=root.querySelector('#corestack video');
