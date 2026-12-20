@@ -20,6 +20,7 @@ async function setup(t, count = 0) {
   }));
   Object.assign(w,{TextEncoder,TextDecoder,Headers,AbortController,fetch:api.fetch,
     matchMedia:()=>({matches:false,addEventListener(){}})});
+  w.eval(read('admin-theme.js'));
   w.eval(read('admin-auth.js')); await w.PureAdminAuth.ready();
   for (const file of groups.js) w.eval(read(file));
   await settle();
@@ -30,6 +31,16 @@ async function setup(t, count = 0) {
   };
   return {w, api, el, input};
 }
+
+test('the theme does not reinstall a second layout or notification handler after startup', async t => {
+  const {w} = await setup(t);
+  w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
+  await settle();
+  const overrides = [...w.document.querySelectorAll('link[href*="admin-studio-parity"], script[src*="admin-studio-parity"]')];
+  assert.equal(overrides.length,1);
+  assert.equal(overrides[0].tagName,'LINK');
+  assert.equal(groups.css.filter(file => file === 'admin-studio-parity.css').length,1);
+});
 
 test('attachment menu respects the header, visual keyboard and orientation changes', async t => {
   const {w,el} = await setup(t);

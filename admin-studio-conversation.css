@@ -223,10 +223,10 @@ body.st-body #st-app #st-composer>.st-add-container { grid-area:2/1; align-self:
 body.st-body #st-app #st-composer>.st-composer-actions {
   grid-area:2/3; justify-content:flex-end; min-height:var(--target); gap:4px;
 }
-body.st-body #st-app #st-composer.is-expanded { border-radius:23px; }
-body.st-body #st-app #st-composer.is-expanded>textarea#st-input { grid-area:2/1/3/-1; padding-inline:10px; margin-bottom:4px; }
-body.st-body #st-app #st-composer.is-expanded>.st-add-container { grid-area:3/1; }
-body.st-body #st-app #st-composer.is-expanded>.st-composer-actions { grid-area:3/2/4/-1; }
+body.st-body #st-app #st-composer:is(.is-expanded,:has(>.st-attachments:not([hidden]))) { border-radius:23px; }
+body.st-body #st-app #st-composer:is(.is-expanded,:has(>.st-attachments:not([hidden])))>textarea#st-input { grid-area:2/1/3/-1; padding-inline:10px; margin-bottom:4px; }
+body.st-body #st-app #st-composer:is(.is-expanded,:has(>.st-attachments:not([hidden])))>.st-add-container { grid-area:3/1; }
+body.st-body #st-app #st-composer:is(.is-expanded,:has(>.st-attachments:not([hidden])))>.st-composer-actions { grid-area:3/2/4/-1; }
 body.st-body #st-app #st-composer :is(#st-add-open,#st-voice-open):not([hidden]) {
   display:inline-flex; align-items:center; justify-content:center; color:var(--st-text); width:var(--target); min-width:var(--target);
   height:var(--target); min-height:var(--target); border-radius:50%; padding:7px;
@@ -243,7 +243,7 @@ body.st-body #st-app #st-composer .st-primary-action button { width:var(--target
 body.st-body #st-app #st-composer.st-steering .st-primary-action { width:calc(2 * var(--target) + 4px); grid-template-columns:repeat(2,var(--target)); }
 body.st-body #st-app #st-composer #st-send:disabled { background:var(--st-hover); opacity:.9; color:var(--st-muted); }
 @media(pointer:coarse),(max-width:768px) {
-  body.st-body #st-app #st-composer { --target:44px; padding:3px 4px; column-gap:1px; }
+  body.st-body #st-app #st-composer { --target:44px; padding:5px 6px; column-gap:4px; }
   body.st-body #st-app #st-composer>.st-composer-actions { gap:1px; }
   body.st-body #st-app #st-composer.st-steering #st-model-open { max-width:56px; }
   body.st-body #st-app .st-app-header .st-mode button,
@@ -289,7 +289,7 @@ body.st-body #st-app #st-composer #st-send:disabled { background:var(--st-hover)
     grid-template-rows:auto auto var(--target); border-radius:23px;
   }
   body.st-body #st-app #st-composer>textarea#st-input,
-  body.st-body #st-app #st-composer.is-expanded>textarea#st-input {
+  body.st-body #st-app #st-composer:is(.is-expanded,:has(>.st-attachments:not([hidden])))>textarea#st-input {
     grid-area:2/1/3/-1; padding:8px 11px; min-height:40px; margin:0;
   }
   body.st-body #st-app #st-composer>.st-add-container { grid-area:3/1; }

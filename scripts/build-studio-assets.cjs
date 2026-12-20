@@ -7,7 +7,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { gzipSync } = require('node:zlib');
 const groups = Object.freeze({
-  css: ['admin-dashboard.css', 'admin-experience.css', 'admin-violet.css', 'admin-workspace-shell.css', 'admin-studio.css', 'admin-studio-local.css', 'admin-studio-voice.css', 'admin-studio-browser.css', 'admin-theme.css', 'admin-studio-sidebar.css', 'admin-studio-conversation.css', 'admin-studio-light.css'],
+  css: ['admin-studio-parity.css', 'admin-dashboard.css', 'admin-experience.css', 'admin-violet.css', 'admin-workspace-shell.css', 'admin-studio.css', 'admin-studio-local.css', 'admin-studio-voice.css', 'admin-studio-browser.css', 'admin-theme.css', 'admin-studio-sidebar.css', 'admin-studio-conversation.css', 'admin-studio-light.css'],
   js: ['admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-library.js', 'admin-studio-capabilities.js', 'admin-studio-research.js', 'admin-studio-workflows.js', 'admin-studio-specialists.js', 'admin-studio-price.js', 'admin-studio-routes.js', 'admin-studio-registry.js', 'admin-studio-infrastructure.js', 'admin-studio-data.js', 'admin-studio-mesh.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-knowledge.js', 'admin-studio-openapi.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio-browser.js', 'admin-studio-mac-status.js', 'admin-studio-ollama.js', 'admin-studio-local-models.js', 'admin-studio-local-work.js', 'admin-studio-mac-link.js', 'admin-studio-local-chat.js', 'admin-studio-local.js', 'admin-studio-external.js', 'admin-studio.js']
 });
 

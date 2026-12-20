@@ -38,25 +38,11 @@
   });
   apply(current, false);
 
-  // Shared dashboard typography and the Studio-specific parity layer are kept
-  // outside the public storefront bundle. Studio behavior loads only after the
-  // existing deferred modules have initialized.
+  // Studio now bundles its own layout and manages its controls directly.
   const fontSheet = document.createElement('link');
   fontSheet.rel = 'stylesheet';
   fontSheet.href = '/admin-chatgpt-fonts.css?v=20261215-light';
   document.head.append(fontSheet);
-  if (/\/admin-studio(?:\.html)?$/.test(location.pathname)) {
-    const paritySheet = document.createElement('link');
-    paritySheet.rel = 'stylesheet';
-    paritySheet.href = '/admin-studio-parity.css?v=20261215-light';
-    document.head.append(paritySheet);
-    document.addEventListener('DOMContentLoaded', () => {
-      const parityScript = document.createElement('script');
-      parityScript.src = '/admin-studio-parity.js?v=20261215-light';
-      parityScript.async = false;
-      document.body.append(parityScript);
-    }, { once: true });
-  }
 
   document.addEventListener('DOMContentLoaded', updateChrome, { once: true });
   window.addEventListener('storage', event => {
