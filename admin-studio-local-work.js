@@ -822,8 +822,11 @@
         ids.includes(r.id) && r.name && instruction.toLowerCase().includes(r.name.toLowerCase())).map(r=>r.id);
       if (selected.length!==1) return 'Choose the '+provider.name+' account by its full name in Plugins.';
       const id=selected[0], commit=commitLookup(instruction,provider);
-      providerRead={id};
-      const query=commit?'get_commit':lookupTerms(instruction,provider);
+      providerRead={id,completed:0};
+      const licenseRead=provider.id==='supermetrics' && /\b(?:license|licence|subscription|trial)\b/i.test(instruction)
+        && /\bget_user_and_team\b/i.test(instruction) && /\bget_info\b/i.test(instruction)
+        && !/\b(?:not|never|except|skip|excluding)\b/i.test(instruction);
+      const query=commit?'get_commit':licenseRead?'get_user_and_team':lookupTerms(instruction,provider);
       lastResult=null;
       await execute('find_connection_tools',{connection_id:id,...(query?{query}:{})});
       if (!commit && query && !lastResult?.content?.tools?.some(t=>t.read_only===true)) {
@@ -832,6 +835,22 @@
       }
       const available=lastResult?.content?.tools?.filter(t=>t.read_only===true) || [];
       if (!available.length) return 'No matching read action was available through '+provider.name+'.';
+      if (licenseRead) {
+        const tool=available.find(t=>t.name==='get_user_and_team');
+        if (!tool) return 'Supermetrics did not offer read access to license information.';
+        lastResult=null;
+        await execute('call_connection_tool',{connection_id:id,tool_name:tool.name,arguments:{action:'get_info'}});
+        const result=lastResult?.content;
+        if(!result || result.isError || result.error)return 'Supermetrics could not check this license.';
+        let data=result.structuredContent;
+        if(!data){try { data=JSON.parse(result.content?.[0]?.text); }catch{}}
+        const license=data?.data?.license ?? data?.license;
+        if(['LICENSE_NOT_FOUND','TRIAL_EXPIRED'].includes(license?.error?.code)) return license.error.code;
+        // Leave team member lists out of a license-only answer.
+        if(license) results.splice(0,results.length,'Supermetrics license '+JSON.stringify(license));
+        else results.splice(0,results.length-1);
+        return ask(false);
+      }
       if (commit) {
         const tool=available.find(t=>t.name==='get_commit');
         if (!tool) return 'GitHub did not offer read access to this commit.';
@@ -852,6 +871,13 @@
       results.splice(0,results.length-1);
       retryHint=' The '+provider.name+' account is already selected. Choose a listed read. Supply tool_name and arguments (an object of tool inputs); omit connection_id.';
     }
+    async function finishReads(partial=false){
+      // A later malformed proposal cannot erase a verified read. Retain just
+      // the returned data, excluding discovery schemas and account identifiers.
+      results.splice(0,Math.max(0,results.length-providerRead.completed));
+      if(partial) results.push('A follow-up read could not be verified. Answer only from the completed reads and identify missing information.');
+      return ask(false);
+    }
     let decisions = 0, invalidPlans=0;
     // Keep a long task alive while tools make progress. Duplicate actions,
     // explicit finish, an actual blocker, or cancellation still stop the loop.
@@ -865,6 +891,7 @@
       }
       if (!allowed && !action) throw Error('The local model returned an invalid tool request. Try again or choose a larger local model.');
       if (allowed && (!action || !allowed.has(action.tool) || unavailable.has(action.tool))) {
+        if (providerRead?.completed && invalidPlans>=1) return finishReads(true);
         if (++invalidPlans > 1) return (activity.length ? activity.join('\n')+'\n' : '')+'No further tool action was verified.';
         // One short repair, with no model-generated call details in the prompt.
         retryHint=' Previous selection was outside the request or invalid. Choose an allowed action or finish. ';
@@ -874,7 +901,7 @@
         const descriptor=discovered.get(JSON.stringify([providerRead.id,action.args.tool_name]));
         if (!descriptor?.read_only || !validObject(action.args.arguments) ||
             (action.args.connection_id && action.args.connection_id!==providerRead.id && action.args.connection_id!==provider.id)) {
-          if (++invalidPlans>1) return 'No matching read was completed through '+provider.name+'.';
+          if (++invalidPlans>1) return providerRead.completed ? finishReads(true) : 'No matching read was completed through '+provider.name+'.';
           retryHint=' Use a listed read only. Supply tool_name and arguments, omit connection_id.';
           continue;
         }
@@ -895,17 +922,22 @@
       }
       if (!await execute(action.tool, action.args)) break;
       if (providerRead) {
-        if (!lastResult?.content || lastResult.content.isError || unavailable.has(action.tool))
-          return 'No read was completed through '+provider.name+'.';
-        // One lookup is enough for a simple request. Keep compound tasks on
-        // the full planner and reserve the context for the returned data.
-        if (!/\b(?:and|compare|each|all pages|multiple)\b/i.test(instruction)) {
-          results.splice(0,results.length-1);
-          return ask(false);
+        if (!lastResult?.content || lastResult.content.isError || lastResult.content.error || unavailable.has(action.tool)){
+          if(!providerRead.completed) return 'No read was completed through '+provider.name+'.';
+          results.pop(); // Drop the failed call, including a tool-unavailable marker.
+          return finishReads(true);
         }
+        providerRead.completed++;
+        invalidPlans=0;
+        // Multiple requested fields need not imply another network request.
+        // Only continue when additional reads or a comparison were requested.
+        if (/\b(?:once|one lookup|one request|single (?:read|lookup|request))\b/i.test(instruction) ||
+            !/\b(?:compare|each|all pages|multiple|both|and (?:read|check|look up|find|fetch|query|list|search|get))\b/i.test(instruction))
+          return finishReads();
       }
     }
     check(signal);
+    if(providerRead?.completed)return finishReads();
     onStatus('Writing on your Mac…');
     // No action or scheduler assertions from a language model are evidence.
     // Keep normal questions and drafts usable without streaming unverified text.

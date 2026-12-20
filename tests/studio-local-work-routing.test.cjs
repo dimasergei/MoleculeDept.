@@ -226,3 +226,42 @@ test('enabled plugin list uses live selected providers and never exposes arbitra
   assert.equal(f.calls.length,1);
   assert.equal(f.prompts.length,0);
 });
+
+test('one read for several fields finishes once and keeps discovery out of the answer',async()=>{
+  const f=studio({steps:[action('call_connection_tool',{tool_name:'lookup',arguments:{}})],api:body=>({content:
+    body.tool==='list_connections'?[{id:connection,name:'Account',state:'connected',cost_kind:'free',plugin_id:'gmail'}]:
+    body.tool==='find_connection_tools'?{tools:[{name:'lookup',read_only:true}]}:{text:'verified result'}})});
+  assert.equal(await f.run('Use Gmail to read the last message once. Return subject and sender.',{plugins:true}),'391');
+  assert.equal(f.prompts.length,2);
+  assert.match(f.prompts.at(-1).system,/verified result/);
+  assert.doesNotMatch(f.prompts.at(-1).system,/Available reads/);
+});
+
+test('an invalid follow-up cannot discard a completed read or make a second request',async()=>{
+  const bad=action('call_connection_tool',{tool_name:'write',arguments:{}});
+  const f=studio({steps:[action('call_connection_tool',{tool_name:'lookup',arguments:{}}),bad,bad],api:body=>({content:
+    body.tool==='list_connections'?[{id:connection,name:'Account',state:'connected',cost_kind:'free',plugin_id:'gmail'}]:
+    body.tool==='find_connection_tools'?{tools:[{name:'lookup',read_only:true}]}:{text:'verified result'}})});
+  assert.equal(await f.run('Use Gmail to compare my two latest messages.',{plugins:true}),'391');
+  assert.equal(f.calls.filter(x=>x.tool==='call_connection_tool').length,1);
+  assert.match(f.prompts.at(-1).system,/verified result/);
+  assert.match(f.prompts.at(-1).system,/follow-up read could not be verified/);
+});
+
+test('a requested Supermetrics license check uses only the actual permitted account read',async()=>{
+  for (const read_only of [true,false]){
+    const f=studio({api:body=>{
+      if(body.tool==='list_connections')return {content:[{id:connection,name:'Account',state:'connected',cost_kind:'free',plugin_id:'supermetrics'}]};
+      if(body.tool==='find_connection_tools')return {content:{tools:[{name:'get_user_and_team',read_only}]}};
+      assert.equal(read_only,true);
+      assert.equal(body.args.tool_name,'get_user_and_team');
+      assert.equal(body.args.arguments.action,'get_info');
+      return {content:{structuredContent:{data:{license:{error:{code:'LICENSE_NOT_FOUND'}},team:{email:'secret'}}}}};
+    }});
+    const answer=await f.run('Check Supermetrics license via get_user_and_team action get_info once. Return status and expiration.',{plugins:true});
+    if(read_only)assert.equal(answer,'LICENSE_NOT_FOUND');
+    else assert.match(answer,/No matching read/);
+    assert.equal(f.prompts.length,0);
+    assert.equal(f.calls.filter(x=>x.tool==='call_connection_tool').length,Number(read_only));
+  }
+});
