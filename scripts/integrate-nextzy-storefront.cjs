@@ -159,6 +159,10 @@ const storefrontRewrites=[
  {source:'/',destination:'/index.html'},
  {source:'/cart',destination:'/index.html'},
  {source:'/checkout',destination:'/index.html'},
+ // The redesign build recreates vercel.json from its native route list.
+ ...require('../nextzy-app/lib/public-navigation.json')
+   .filter(([,url])=>url.startsWith('/series/'))
+   .map(([,source])=>({source,destination:source+'.html'})),
  ...ids.flatMap(id=>{
    const promoted=rollout.get(id);
    return promoted?[...promoted.variants,promoted.primary,promoted.viewer]:[{source:'/product/'+id,destination:'/product/'+id+'.html'}];
