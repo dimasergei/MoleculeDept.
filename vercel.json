@@ -289,6 +289,46 @@
   },
   "rewrites": [
     {
+      "source": "/series/shop",
+      "destination": "/series/shop.html"
+    },
+    {
+      "source": "/series/peptides",
+      "destination": "/series/peptides.html"
+    },
+    {
+      "source": "/series/glp-1",
+      "destination": "/series/glp-1.html"
+    },
+    {
+      "source": "/series/blucu",
+      "destination": "/series/blucu.html"
+    },
+    {
+      "source": "/series/corestack",
+      "destination": "/series/corestack.html"
+    },
+    {
+      "source": "/series/neuromist",
+      "destination": "/series/neuromist.html"
+    },
+    {
+      "source": "/series/biocaps",
+      "destination": "/series/biocaps.html"
+    },
+    {
+      "source": "/series/hydraveil",
+      "destination": "/series/hydraveil.html"
+    },
+    {
+      "source": "/series/prepkit",
+      "destination": "/series/prepkit.html"
+    },
+    {
+      "source": "/series/pen",
+      "destination": "/series/pen.html"
+    },
+    {
       "source": "/lab-catalog/:material(bpc-157|tirzepatide|retatrutide|ghk-cu|kpv|nad|tb-500|cagrilintide|mots-c|ipamorelin)/:guide(measurements|unit-prices)",
       "destination": "/lab-catalog/:material/:guide.html"
     },

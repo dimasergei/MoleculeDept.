@@ -4,44 +4,48 @@
       "heading": "Shop",
       "links": [
         [
+          "Explore Shop",
+          "/series/shop"
+        ],
+        [
           "Shop all products",
           "/#catalog"
         ],
         [
           "Peptides",
-          "/?panel=Vials"
+          "/series/peptides"
         ],
         [
           "GLP-1",
-          "/?panel=Metabolic%20peptides"
+          "/series/glp-1"
         ],
         [
           "BluCu",
-          "/product/ghk-cu"
+          "/series/blucu"
         ],
         [
           "CoreStack",
-          "/?panel=Stack"
+          "/series/corestack"
         ],
         [
           "NeuroMist",
-          "/?panel=Nasal%20sprays"
+          "/series/neuromist"
         ],
         [
           "BioCaps",
-          "/?panel=Capsules"
+          "/series/biocaps"
         ],
         [
           "HydraVeil",
-          "/?panel=Creams"
+          "/series/hydraveil"
         ],
         [
           "PrepKit",
-          "/?panel=Supplies"
+          "/series/prepkit"
         ],
         [
           "Pen",
-          "/?panel=Pens"
+          "/series/pen"
         ]
       ]
     },
@@ -98,7 +102,7 @@
       "links": [
         [
           "Explore Series 01",
-          "/?panel=PeptideOverview"
+          "/series/peptides"
         ],
         [
           "Retatrutide",
@@ -131,11 +135,11 @@
       "links": [
         [
           "All peptides",
-          "/?panel=Vials"
+          "/series/peptides#lineup"
         ],
         [
           "All blends",
-          "/?panel=Blends"
+          "/series/corestack#lineup"
         ],
         [
           "MOTS-c and TB-500",
@@ -170,6 +174,10 @@
       "heading": "Explore GLP-1",
       "links": [
         [
+          "Explore GLP-1",
+          "/series/glp-1"
+        ],
+        [
           "Retatrutide",
           "/product/retatrutide"
         ],
@@ -188,7 +196,7 @@
       "links": [
         [
           "Choose a vial",
-          "/?panel=Metabolic%20peptides"
+          "/series/glp-1#lineup"
         ],
         [
           "Reta pen",
@@ -223,6 +231,10 @@
       "heading": "Explore BluCu",
       "links": [
         [
+          "Explore BluCu",
+          "/series/blucu"
+        ],
+        [
           "GHK-Cu",
           "/product/ghk-cu"
         ],
@@ -236,7 +248,7 @@
         ],
         [
           "HydraVeil",
-          "/?panel=Creams"
+          "/series/hydraveil#lineup"
         ]
       ]
     },
@@ -281,7 +293,7 @@
       "links": [
         [
           "Explore the collection",
-          "/?panel=StackInfo"
+          "/series/corestack"
         ],
         [
           "MOTS-C",
@@ -302,7 +314,7 @@
         ],
         [
           "All blends",
-          "/?panel=Blends"
+          "/series/corestack#lineup"
         ],
         [
           "Wolverine",
@@ -354,7 +366,7 @@
       "links": [
         [
           "Explore all sprays",
-          "/?panel=Nasal%20sprays"
+          "/series/neuromist"
         ],
         [
           "Semax",
@@ -435,7 +447,7 @@
       "links": [
         [
           "Explore all capsules",
-          "/?panel=Capsules"
+          "/series/biocaps"
         ],
         [
           "BPC-157",
@@ -512,7 +524,7 @@
       "links": [
         [
           "Explore both formulas",
-          "/?panel=Creams"
+          "/series/hydraveil"
         ],
         [
           "GHK-Cu with Hyaluronic Acid",
@@ -561,7 +573,7 @@
       "links": [
         [
           "Explore the collection",
-          "/?panel=Supplies"
+          "/series/prepkit"
         ],
         [
           "Multi-Vial Case",
@@ -671,7 +683,7 @@
       "links": [
         [
           "Explore the collection",
-          "/?panel=Pens"
+          "/series/pen"
         ],
         [
           "Reta (GLP-3)",
@@ -716,7 +728,7 @@
         ],
         [
           "Lab supplies",
-          "/?panel=Supplies"
+          "/series/prepkit#lineup"
         ]
       ]
     },

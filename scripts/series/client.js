@@ -57,8 +57,24 @@ const links={
 
 const bar=$('#bar'),drop=$('#drop'),shade=$('#shade'),small=matchMedia('(max-width:833px)'),mobile=$('#hamb'),back=$('.back'),popup=$('#results'),pane=$('#content');
 const order=Object.keys(links);
+const destinations=new Map($$('#navlinks a[data-nav]').map(a=>[a.dataset.nav,a.getAttribute('href')]));
+const familyRoute=new Map([...familyLinks,['Pen','Pens'],['Peptides','Vials'],['CoreStack','Blends']].map(([name,type])=>[type,destinations.get(name)]));
+const productAliases={'format-pens-reta-glp-3-premixed-pen':'retatrutide-pen','format-pens-tirzepatide-premixed-pen':'tirzepatide-pen','format-supplies-pen-tips-4mm-32g':'pen-tips-4mm-32g','format-creams-ghk-cu-face-cream-w-hyaluronic-acid':'ghk-cu-face-cream','format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8':'ghk-cu-face-cream-snap-8'};
+function destination(target){
+ if(target==='#catalog')return '/#catalog';
+ const id=productAliases[target]||target;
+ if(items.has(id))return '/product/'+id;
+ return familyRoute.get(target)||target;
+}
+for(const [family,href] of destinations){
+ if(!href.startsWith('/series/'))continue;
+ const first=links[family][0];
+ if(['NeuroMist','HydraVeil','BioCaps','PrepKit','Pen','CoreStack','Peptides'].includes(family))first[1][1]=href;
+ else first.splice(1,0,['Explore '+family,href]);
+}
+links.Shop[0]=['Shop',['Explore Shop',destinations.get('Shop')],['Shop all products','/#catalog'],...[...destinations].filter(([n])=>!['Shop','Verify','Support'].includes(n))];
 let opened='',closeTimer,openTimer,lastTrigger,syncGallery=()=>{};
-const groups=grouping=>grouping.map(([label,...more])=>'<section><h3>'+label+'</h3>'+more.map(([name,target])=>cta(name,items.has(target)?'/product/'+target:target)).join('')+'</section>').join('');
+const groups=grouping=>grouping.map(([label,...more])=>'<section><h3>'+label+'</h3>'+more.map(([name,target])=>cta(name,destination(target))).join('')+'</section>').join('');
 function closeNav(restore=false){
  clearTimeout(openTimer);clearTimeout(closeTimer);if(!opened)return;
  opened='';bar.classList.remove('active');drop.hidden=shade.hidden=back.hidden=true;drop.innerHTML='';
@@ -73,12 +89,12 @@ function showNav(k,trigger,focus=false){
  back.hidden=!(small.matches&&!['mobile','search'].includes(k));mobile.setAttribute('aria-label','Close menu');
  $$('#nav [aria-expanded]').forEach(el=>el.setAttribute('aria-expanded',el===lastTrigger?'true':'false'));
  if(k==='mobile'){
- drop.innerHTML='<div class="mobilelist">'+order.map(n=>'<button type="button" data-mob="'+n+'">'+n+ic('chev')+'</button>').join('')+'</div>'
+ drop.innerHTML='<div class="mobilelist">'+order.map(n=>'<div><a href="'+destinations.get(n)+'">'+n+'</a><button type="button" aria-label="More '+n+'" data-mob="'+n+'">'+ic('chev')+'</button></div>').join('')+'</div>'
  }else if(k==='search'){
  drop.innerHTML='<div class="wide quick"><label class="field">'+ic('searchicon')+'<input id="find" aria-label="Search Pure" type="search" autocomplete="off" placeholder="Search Pure"></label><div id="matches" aria-live="polite"></div></div>';
  const input=$('#find');input.oninput=()=>{const v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id+(/^bac-(?:3|10)$/.test(id)?' reconstitution solution bacteriostatic water':'')).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];
  if(v)choices.unshift(...[...familyLinks,['Pen','Pens']].filter(([name])=>name.toLowerCase().startsWith(v)));
- $('#matches').innerHTML='<h3>'+(v?'Search results':'Quick links')+'</h3>'+(choices.map(e=>cta('→　'+escape(e[0]),e[1])).join('')||'No matching products.')};
+ $('#matches').innerHTML='<h3>'+(v?'Search results':'Quick links')+'</h3>'+(choices.map(e=>cta('→　'+escape(e[0]),destination(e[1]))).join('')||'No matching products.')};
  input.onkeydown=e=>{if(e.key==='Enter')$('#matches :is(button,a)')?.click()};input.oninput();input.focus()
  }else{drop.innerHTML='<div class="wide mega">'+groups(links[k])+'</div>'}
  drop.scrollTop=0;if(focus&&k!=='search')drop.querySelector('button,a')?.focus()
@@ -88,8 +104,7 @@ $$('#navlinks a[data-nav]').forEach(b=>{
  b.onpointerenter=e=>{if(e.pointerType==='mouse'&&!small.matches){clearTimeout(openTimer);clearTimeout(closeTimer);openTimer=setTimeout(()=>showNav(k,b),opened?45:145)}};
  b.onclick=e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||e.shiftKey||e.button)return;
-  e.preventDefault();e.stopPropagation();
-  showNav(k,b,e.detail===0);
+  closeNav();
  };
  b.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();showNav(k,b,true);drop.querySelector('button,a')?.focus()}}
 });
@@ -97,10 +112,10 @@ bar.onpointerenter=()=>clearTimeout(closeTimer);bar.onpointerleave=e=>{clearTime
 shade.onclick=()=>closeNav();$('.brand').onclick=()=>closeNav();mobile.onclick=()=>opened?closeNav(true):showNav('mobile',mobile,true);back.onclick=()=>showNav('mobile',mobile,true);
 $('#searchButton').onclick=e=>opened==='search'?closeNav(true):showNav('search',e.currentTarget);
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'&&opened)closeNav(true);
+ if(e.key==='Escape'&&opened){e.preventDefault();closeNav(true)}
  if(e.key==='Tab'&&opened){let keys=[...bar.querySelectorAll('button,a,input')].filter(x=>x.offsetParent&&getComputedStyle(x).visibility!=='hidden');if(!keys.length)return;let first=keys[0],last=keys.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}
 });
-function resetFooter(){closeNav();$$('details').forEach(d=>{d.open=!small.matches;d.querySelector('summary').tabIndex=small.matches?0:-1;d.querySelector('summary').onclick=e=>{if(!small.matches)e.preventDefault()}})}
+function resetFooter(){closeNav();$$('footer details').forEach(d=>{d.open=!small.matches;d.querySelector('summary').tabIndex=small.matches?0:-1;d.querySelector('summary').onclick=e=>{if(!small.matches)e.preventDefault()}})}
 small.addEventListener('change',resetFooter);resetFooter();
 const summaries={
  VerifyInfo:['Verify','Find a report by compound or lot, or learn how to read a certificate.',[['Reading a COA','/research-documentation/reading-a-coa'],['Certificates of analysis','/coas']]],
@@ -151,8 +166,9 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const film=$('#stack-film'),filmToggle=$('.film-toggle');
 const filmPage=root.closest('.pure-page');
 let stageVisible=false,autoPlayFilm=!reduced.matches;
-film.muted=true;
+if(film)film.muted=true;
 function paintFilm(){
+ if(!film)return;
  const fr=document.documentElement.lang.startsWith('fr');
  const action=film.ended?'Replay':film.paused?'Play':'Pause';
  const label=fr?({Replay:'Revoir',Play:'Lire',Pause:'Suspendre'})[action]+' la vidéo CoreStack':action+' CoreStack video';
@@ -171,6 +187,7 @@ function syncFilm(){
  if(!stageVisible||document.hidden||filmPage.inert||popup.open)film.pause();
  else if(autoPlayFilm&&film.paused&&!film.ended)playFilm();
 }
+if(film){
 filmToggle.onclick=()=>{
  autoPlayFilm=film.paused;
  if(film.paused)playFilm();else film.pause();
@@ -212,6 +229,8 @@ if('IntersectionObserver' in window&&!reduced.matches){
  },{threshold:.45});
  trigger.observe(card);
 }
+}
+if(win){
 // The gallery is below the fold. Warm adjacent covers as it approaches the
 // viewport, then fetch a directly selected cover if the visitor jumps ahead.
 const posters=slides.map(s=>s.querySelector('img'));
@@ -361,6 +380,7 @@ markActive(0);
 center();
 paintPlay();
 
+}
 // Keep the native count in sync after the checkout module replaces its trigger.
 const bag=$('.bag'),mount=document.querySelector('.pure-header');
 function reflectCount(){
@@ -374,7 +394,7 @@ new MutationObserver(reflectCount).observe(mount,{childList:true,subtree:true,at
 function syncRoute(){
  if(location.hash==='#verify')$('#verify').open=true;
  root.classList.toggle('catalog-mode',location.hash==='#catalog');
- if(location.hash==='#catalog')document.getElementById('catalog').scrollIntoView({block:'start'});
+ if(location.hash==='#catalog')document.getElementById('catalog')?.scrollIntoView({block:'start'});
 }
 window.addEventListener('hashchange',syncRoute);
 window.addEventListener('popstate',syncRoute);
@@ -506,7 +526,7 @@ function setHomeLanguage(next){
   action.setAttribute('aria-label',action.textContent+' — '+title);
   dots[i].setAttribute('aria-label',(french?'Afficher ':'Show ')+title);
  });
- document.title=french?'PURE Labs | Peptides de recherche et fournitures de laboratoire aux États-Unis et au Canada':originalTitle
+ document.title=french&&film?'PURE Labs | Peptides de recherche et fournitures de laboratoire aux États-Unis et au Canada':originalTitle
 };
 const marketQuery=new URLSearchParams(location.search);
 const preferences=window.AltaLocale;

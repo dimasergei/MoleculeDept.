@@ -11,6 +11,7 @@ const families={
  cream:['Hydra','Veil','Creams'],
  storage:['Prep','Kit','Supplies']
 };
+const familyURLs=new Map(publicNavigation);
 const familyLinks=Object.values(families).map(([base,end,target])=>[base+end,target]);
 const cta=(label,to,cls='')=>/^[#\/]/.test(to)?'<a class="'+cls+'" href="'+to+'">'+label+'</a>':'<button type="button" class="'+cls+'" data-go="'+to+'">'+label+'</button>';
 // A guide remains reachable from its poster even if its pill opens a product.
@@ -50,6 +51,11 @@ const ribbon='<svg class="ribbon" aria-hidden="true" viewBox="0 0 1825 862" pres
 tiles.forEach(([key,heading,sub,a,b],i)=>{
  const [base,end]=families[key]||[heading,''];
  const title=base+end;
+ if(i){
+  const path=familyURLs.get(title);
+  a=[a[0],path];
+  if(!b[1].startsWith('/'))b=[b[0],path+'#lineup'];
+ }
  const tag=i===0?'h1':'h2';
  const cover=key==='hero'?'':cta('<span class="sr">'+title+'</span>',a[1],'cover').replace('class="cover"','class="cover" aria-hidden="true" tabindex="-1" ');
  const anchor=i===0?'':' id="'+title.toLowerCase()+'"';
@@ -65,7 +71,7 @@ const footerGroups=[['Shop and Learn',['Collections','/collection-directory'],['
 ['Verify',['Certificates of analysis','/coas'],['Reading a COA','/guides/reading-coa'],['Research guides','/research-documentation'],['Free laboratory calculators','/research-tools'],['Research use','/research-use-policy']],
 ['Help',['Customer care','/customer-care'],['Shipping policy','/shipping-policy'],['Buying in the U.S.','/buying-in-the-united-states'],['U.S. delivery','/delivery'],['Waterloo Region service','/local'],['Contact Pure','/contact']],
 ['About Pure',['About us','/about'],['Service directory','/service-directory'],['Privacy choices','/privacy-choices']]];
-$('#directory').innerHTML=footerGroups.map(([k,...m])=>'<details'+(k==='Verify'?' id="verify"':'')+'><summary>'+k+'</summary>'+m.map(e=>cta(...e)).join('')+'</details>').join('');
+$('#directory').innerHTML=footerGroups.map(([k,...m])=>'<details'+(k==='Verify'?' id="verify"':'')+'><summary>'+k+'</summary>'+m.map(([n,dest])=>cta(n,familyURLs.get(n)||dest)).join('')+'</details>').join('');
 // Preserve a single readable title when display type is set on multiple lines.
 const lockups={
  'cellular-longevity':'Longev<em>ity</em>',

@@ -1,39 +1,39 @@
 [
   [
     "Shop",
-    "/#catalog"
+    "/series/shop"
   ],
   [
     "Peptides",
-    "/shop/research-peptides"
+    "/series/peptides"
   ],
   [
     "GLP-1",
-    "/#glp-1"
+    "/series/glp-1"
   ],
   [
     "BluCu",
-    "/#blucu"
+    "/series/blucu"
   ],
   [
     "CoreStack",
-    "/shop/blends"
+    "/series/corestack"
   ],
   [
     "NeuroMist",
-    "/#neuromist"
+    "/series/neuromist"
   ],
   [
     "BioCaps",
-    "/#biocaps"
+    "/series/biocaps"
   ],
   [
     "HydraVeil",
-    "/#hydraveil"
+    "/series/hydraveil"
   ],
   [
     "PrepKit",
-    "/shop/supplies"
+    "/series/prepkit"
   ],
   [
     "Verify",
@@ -41,7 +41,7 @@
   ],
   [
     "Pen",
-    "/#pen"
+    "/series/pen"
   ],
   [
     "Support",

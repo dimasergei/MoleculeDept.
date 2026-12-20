@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import {useEffect,useRef,useState} from "react";
-import {ChevronLeft,ChevronRight,Search} from "lucide-react";
+import {ChevronDown,ChevronLeft,ChevronRight,Search,ZoomIn,ZoomOut} from "lucide-react";
 import {StoreNavigation,StoreMobileNavigation} from "./public-store-navigation";
 import Bag from "./bag";
 import PureMark from "./pure-mark";
@@ -24,6 +24,14 @@ const supplyViews:Record<string,readonly [string,string]>={
  "SC-01":["rear","angled"],"VC-01":["top","underside"]
 };
 
+function familyFor(item:Product){
+ if(item.group==="Supplies")return "PrepKit";
+ if(["retatrutide","tirzepatide"].includes(item.id))return "GLP-1";
+ if(["ghk-cu","glow","klow"].includes(item.id))return "BluCu";
+ if(item.category==="Research blends"||["mots-c","tb-500"].includes(item.id))return "CoreStack";
+ return "Peptides";
+}
+
 // The 30 mL supply has its own route. The 3 mL and 10 mL items share one picker.
 const solutions=products.filter(item=>item.id==="bac-3"||item.id==="bac-10");
 type PanelMode="sizes"|"information";
@@ -41,6 +49,10 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  const [halfTurns,setHalfTurns]=useState(0);
  const viewIndex=Math.abs(halfTurns%2);
  const swipe=useRef<{pointerId:number;x:number;y:number}|null>(null);
+ const [zoomed,setZoomed]=useState(false);
+ const chooser=useRef<HTMLDivElement>(null);
+ const infoButton=useRef<HTMLButtonElement>(null);
+ const infoOrigin=useRef<HTMLButtonElement|null>(null);
  const [panel,setPanel]=useState<PanelMode>("sizes");
  const [bagCount,setBagCount]=useState(0);
  const [error,setError]=useState("");
@@ -72,7 +84,14 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  const productId=product.id;
  useEffect(()=>{
   const details=document.querySelector<HTMLTemplateElement>(`template[data-viewer-information="${productId}"]`);
-  setExtraInformation(details?.innerHTML??"");
+  if(!details){setExtraInformation("");return;}
+  // The published document includes a price for the original URL. Keep the
+  // size comparison table, but leave the live offer to the configurator.
+  const copy=details.cloneNode(true) as HTMLTemplateElement;
+  for(const node of Array.from(copy.content.children)){
+   if(node.matches("p")&&(node.querySelector("small")?.textContent==="per unit"||node.textContent?.startsWith("Retail unit price")))node.remove();
+  }
+  setExtraInformation(copy.innerHTML);
  },[productId]);
  const choices=(isSolution?solutions:[product]).flatMap(choicesFor);
  const linkedChoice=initialSize&&(choices.find(item=>item.id===productId&&item.size===initialSize)
@@ -97,10 +116,20 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  const vial=canRotate&&(product.group==="Products"||isSolution||productId==="bacteriostatic-water");
  const imageScale=product.group==="Products"?0.94:1;
  const rotate=(direction:1|-1)=>setHalfTurns(n=>n+direction);
+ const supply=product.group==="Supplies";
+ const family=familyFor(product);
+ const familyHref="/series/"+family.toLowerCase();
+ const related=products.filter(item=>familyFor(item)===family&&item.id!==productId&&!(isSolution&&solutions.includes(item))).slice(0,3);
+ const proofHref=supply?"/customer-care":"/coas?product="+encodeURIComponent(productId)+"&size="+encodeURIComponent(selected.size);
+ function jump(node:HTMLElement|null){
+  node?.focus({preventScroll:true});
+  node?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+ }
+
 
  useEffect(()=>{
   const onKey=(event:KeyboardEvent)=>{
-   if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||document.getElementById("gate-title"))return;
+   if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||document.querySelector("dialog[open], #gate-title"))return;
    if(event.key==="Tab"&&dialog.current){
     const nodes=Array.from(dialog.current.querySelectorAll<HTMLElement>("a[href],button:not(:disabled),summary")).filter(el=>el.getClientRects().length);
     if(!nodes.length)return;
@@ -110,7 +139,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      (event.shiftKey?last:first).focus();
     }
    }
-   const headerFocus=document.activeElement?.closest(".pure-viewer-header");
+   const headerFocus=document.activeElement?.closest(".pure-viewer-header, nav, #pure-product-information, [aria-label='Related products']");
    if(canRotate&&!headerFocus&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
     event.preventDefault();
     setHalfTurns(n=>n+(event.key==="ArrowRight"?1:-1));
@@ -123,13 +152,16 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      menu.querySelector("summary")?.focus();
      return;
     }
-    if(panel==="information")setPanel("sizes");
+    if(panel==="information"){
+     setPanel("sizes");
+     (infoOrigin.current??infoButton.current)?.focus();
+    }else if(zoomed)setZoomed(false);
     else onOpenChange(false);
    }
   };
   window.addEventListener("keydown",onKey);
   return()=>window.removeEventListener("keydown",onKey);
- },[panel,canRotate,onOpenChange]);
+ },[panel,canRotate,zoomed,onOpenChange]);
 
  function preview(choice:SizeChoice,pack=0){
   setError("");
@@ -190,10 +222,27 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
    </div>
   </header>
 
-  <section className="relative flex min-h-dvh flex-col items-center justify-center px-4 pb-8 pt-16">
-   <div className={`relative w-full max-w-[900px] shrink-0 h-[40vh] min-h-[200px] max-h-[620px] ${styles.stage}`}>
+  <nav className={styles.local} aria-label="Product navigation">
+   <div>
+    <a href={familyHref}>{family}</a>
+    <button type="button" onClick={event=>{infoOrigin.current=event.currentTarget;setPanel("information");jump(infoButton.current);}}>Details</button>
+    <a href={proofHref}>{supply?"Support":"Verify"}</a>
+    <button type="button" className={styles.buy} onClick={()=>jump(chooser.current)}>Buy</button>
+   </div>
+  </nav>
+
+  <section className={styles.layout}>
+   <div className={styles.heading}>
+    <h1 id={`viewer-title-${productId}`} className="pure-viewer-title">{product.name}{isSolution?" "+selected.label:""}</h1>
+    <p>{product.description}</p>
+   </div>
+   <div className={styles.gallery}>
+   <div className={`max-h-[620px] ${styles.stage}`} data-zoomed={zoomed}>
+    <button type="button" className={styles.zoom} aria-label={zoomed?"Zoom out":"Zoom in"} onClick={()=>setZoomed(value=>!value)}>
+     {zoomed?<ZoomOut size={20}/>:<ZoomIn size={20}/>}
+    </button>
     {canRotate&&<button type="button" onClick={()=>rotate(-1)} aria-label="Previous product image" className={styles.previous}><ChevronLeft size={24} strokeWidth={1.7}/></button>}
-    <div key={scheduled?selected.size:image} className={vial?`${styles.photo} ${styles.vial}`:styles.photo}
+    <div className={styles.window}><div key={scheduled?selected.size:image} className={vial?`${styles.photo} ${styles.vial}`:styles.photo}
      onPointerDown={event=>{
       if(!canRotate||!event.isPrimary||event.button!==0){swipe.current=null;return;}
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -214,21 +263,19 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
       sizes="(max-width: 639px) 88vw, 680px" className={styles.view}
       style={{transform:`scale(${imageScale})`}}/>)}
      {vial&&<VialTurn halfTurns={halfTurns} water={product.group==="Supplies"} scale={imageScale}/>}
-    </div>
+    </div></div>
     {canRotate&&<button type="button" onClick={()=>rotate(1)} aria-label="Next product image" className={styles.next}><ChevronRight size={24} strokeWidth={1.7}/></button>}
    </div>
 
-   <div className="flex w-full flex-col items-center text-center">
-    <div className="flex h-11 items-center justify-center" role="group" aria-label="Product views">
-     {canRotate&&<>
+    {canRotate&&<div className={styles.views} role="group" aria-label="Product views">
       <span className="sr-only" aria-live="polite">{views[viewIndex]} view, {viewIndex+1} of {views.length}</span>
       {views.map((side,index)=><button key={side} type="button" onClick={()=>{if(index!==viewIndex)rotate(index===1?1:-1);}} aria-label={`Show ${side} view`} aria-pressed={index===viewIndex} className="grid size-11 place-items-center">
        <span className={styles.dot}/>
       </button>)}
-     </>}
-    </div>
+    </div>}
+   </div>
 
-    <h1 id={`viewer-title-${productId}`} className="pure-viewer-title">{product.name}{isSolution?" "+selected.label:""}</h1>
+   <div ref={chooser} tabIndex={-1} className={styles.configuration}>
     {!isSolution&&<p className={styles.summary}>{productId==="insulin-syringes"?selected.label.replace(/ · 10-Pack$/,""):selected.label}{selected.packs.length>1?" · "+(productId==="insulin-syringes"?option.label:option.units+" "+unit+(option.units===1?"":"s")):""}</p>}
     <div className={styles.amount} aria-live="polite" aria-atomic="true" aria-busy={!ready}>
      <strong>{total}</strong>
@@ -249,18 +296,39 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      </>}
      <button type="button" className="pure-select-size" disabled={!available} onClick={()=>addVariant(option.size)}>Add to bag</button>
      {error&&<p className="mt-3 text-sm text-red-800" role="alert">{error}</p>}
-     <button type="button" aria-controls="pure-product-information" aria-label={panel==="information"?"Hide product information":"Show product information"}
-      aria-expanded={panel==="information"} onClick={()=>panel==="information"?setPanel("sizes"):setPanel("information")} className={styles.infoLink}>
-      {panel==="information"?"Hide product information":"Product information"}
-     </button>
-     <div id="pure-product-information" hidden={panel!=="information"} className="mx-auto max-w-[620px] px-5 text-sm leading-6">
-      <p>{product.description}</p>
-      <ProductReference product={product}/>
-      {extraInformation&&<div className="pure-record" dangerouslySetInnerHTML={{__html:extraInformation}}/>}
-     </div>
     </div>
-    <p className="text-[13px] text-neutral-600">For laboratory research only. Not for human or animal use.</p>
+    <p className={styles.notice}>For laboratory research only. Not for human or animal use.</p>
    </div>
   </section>
+
+  <section className={styles.details}>
+   <button type="button" ref={infoButton} aria-controls="pure-product-information" aria-label={panel==="information"?"Hide product information":"Show product information"}
+      aria-expanded={panel==="information"} onClick={event=>{infoOrigin.current=event.currentTarget;setPanel(panel==="information"?"sizes":"information");}} className={styles.infoLink}>
+    Product information <ChevronDown aria-hidden="true"/>
+   </button>
+   <div id="pure-product-information" hidden={panel!=="information"} className={styles.record}>
+    <ProductReference product={product}/>
+    {extraInformation&&<div className="pure-record" dangerouslySetInnerHTML={{__html:extraInformation}}/>}
+   </div>
+   <a href={proofHref} className={styles.infoLink}>
+    {supply?"Ask about this item":"Find a report"} <ChevronRight aria-hidden="true"/>
+   </a>
+   <p className={styles.support}>{supply?"For help with specifications, mention catalog code "+product.code+".":"Check the name, size and lot number against the label. A supplier sample alone cannot confirm your lot."}</p>
+  </section>
+
+  {related.length>0&&<section className={styles.more} aria-label="Related products">
+   <div className={styles.moreHeading}>
+    <h2>Explore {family}.</h2>
+    <a href={familyHref}>View all <ChevronRight size={16}/></a>
+   </div>
+   <div className={styles.lineup}>
+    {related.map(item=><a href={productPath(item.id)} key={item.id}>
+     <div><Image unoptimized loading="lazy" src={productImage(item,item.variants[0].size)} alt="" width={320} height={320}/></div>
+     <h3>{item.name}</h3>
+     <p>{item.variants.map(v=>v.sizeLabel??v.size).join(" · ")}</p>
+     <span>Learn more <ChevronRight size={14}/></span>
+    </a>)}
+   </div>
+  </section>}
  </div>;
 }
