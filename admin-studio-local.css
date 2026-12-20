@@ -30,7 +30,6 @@
 .st-local :is(.st-local-status,.st-local-answer):empty, .st-body .st-local button[hidden] { display: none; }
 .st-local .st-local-filters { display: grid; grid-template-columns: minmax(0,1fr) 145px; gap: 8px; }
 .st-body .st-local :is(input,select,textarea) { min-width: 0; width: 100%; min-height: 44px; padding: 10px 12px; font: inherit; font-size: 15px; line-height: 1.45; border: 1px solid var(--st-line); }
-.st-body .st-local select { padding-right: 36px; }
 .st-local .st-model-list { grid-template-columns: minmax(0,1fr); grid-auto-rows: max-content; align-content: start; max-height: min(43dvh, 430px); overscroll-behavior: contain; }
 .st-body .st-local .st-model-option { height: auto; max-height: none; min-height: max-content; white-space: normal; padding: 12px 14px; }
 .st-local .st-model-option strong { flex: 1 1 125px; min-width: 0; }

@@ -166,8 +166,15 @@ test('plugin reads and writes respect discovery and grants without Studio prompt
   const options={plugins:true,confirm:()=>assert.fail('Unexpected prompt')};
   for(const tool of ['find','remove','send_email']) {
     const f=fixture([...discovery,pluginStep(tool)]);f.allowWrites=tool!=='find';
-    await f.run(tool==='find'?'Find Hello in Notes':tool==='remove'?'Remove Hello from Notes':'Send an email to Pat',options);
-    assert.match(f.final[0].system,/note text/);
+    const answer=await f.run(tool==='find'?'Find Hello in Notes':tool==='remove'?'Remove Hello from Notes':'Send an email to Pat',options);
+    if(tool==='find'){
+      assert.match(f.final[0].system,/note text/);
+      assert.equal(answer,'Work answer');
+    }else{
+      assert.equal(f.final.length,0);
+      assert.match(answer,/response received\. Final effect unverified/);
+      assert.doesNotMatch(answer,/note text|Work answer/);
+    }
     assert.deepEqual(f.calls,['list_connections','find_connection_tools','call_connection_tool']);
   }
   for(const [tool,values,text] of [['remove',{},'Remove it'],['not_discovered',{allowWrites:true},'Find a note'],
@@ -267,12 +274,15 @@ test('form and upload intent comes from the current instruction and selected att
     assert.deepEqual(f.calls,['browser_action']);
   }
 });
-test('on long pages planning keeps controls and synthesis keeps the actual page text',async()=>{
+test('long browser snapshots keep controls for planning without an unused generation for receipts',async()=>{
   const f=fixture([session('browser_snapshot')]);
-  await f.run('Check the browser for the delivery date',{api:async()=>({content:{
+  const answer=await f.run('Check the browser for the delivery date',{api:async()=>({content:{
     title:'Delivery',text:'Delivery on Friday. '+ 'page '.repeat(1500),controls:[{ref:'abc:123',label:'Next page'}]
   }})});
-  assert.match(f.plans.at(-1),/abc:123/);assert.match(f.final[0].system,/Delivery on Friday/);
+  assert.match(f.plans.at(-1),/abc:123/);
+  assert.equal(f.final.length,0);
+  assert.match(answer,/browser snapshot/i);
+  assert.doesNotMatch(answer,/Delivery on Friday|Work answer/);
 });
 test('Stop interrupts a hung handoff and failed paired jobs are not reported as completed',async()=>{
   const f=fixture([session('browser_handoff')]);let polls=0;
@@ -298,14 +308,16 @@ test('untrusted files, general free tools and hypothetical requests cannot selec
 test('an unavailable local Work tool is replanned instead of surfacing an internal authorization error',async()=>{
   const f=fixture([action('browser_action',{operation:'browser_snapshot',args:{}}),action('calculate',{operation:'sum',values:[1,2]})]);
   const calls=[];
-  await f.run('Find current news in the browser, then calculate 1 plus 2',{api:async(_op,body)=>{
+  const answer=await f.run('Find current news in the browser, then calculate 1 plus 2',{api:async(_op,body)=>{
     calls.push(body.tool);
     if (body.tool==='browser_action') { const error=Error('unavailable'); error.code='LOCAL_TOOL_UNAVAILABLE'; throw error; }
     return {content:{value:3}};
   }});
   assert.deepEqual(calls,['browser_action','calculate']);
   assert.ok(f.plans.at(-1).includes('browser_action'));
-  assert.equal(f.final.length,1);
+  assert.equal(f.final.length,0);
+  assert.match(answer,/Unavailable tools/);
+  assert.doesNotMatch(answer,/LOCAL_TOOL_UNAVAILABLE/);
 });
 
 test('action numbering survives the activity window and former server ceiling',async()=>{

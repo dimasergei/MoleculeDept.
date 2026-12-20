@@ -13,7 +13,7 @@ body.st-body .st-browser-viewer button { font-family:inherit!important; font-wei
 .st-browser-close { display:grid; place-items:center; flex:none; width:44px; height:44px; padding:0; border:0; border-radius:50%; color:var(--st-text,#eee); background:var(--st-soft,#292929); font-size:29px; font-weight:300; line-height:1; cursor:pointer; }
 .st-browser-location { display:flex; align-items:center; gap:8px; margin:0; flex:none; }
 .st-browser-viewer :is(input,select) { min-width:0; width:100%; min-height:44px; padding:10px 12px; border:1px solid var(--st-line,#3b3b3b)!important; border-radius:12px!important; color:var(--st-text,#eee)!important; -webkit-text-fill-color:currentColor; caret-color:var(--st-text,#eee); background:var(--st-input,#242424)!important; font:400 16px/1.35 system-ui,sans-serif; }
-.st-browser-viewer select { height:44px; padding-right:32px; appearance:none; -webkit-appearance:none; background-image:linear-gradient(45deg,transparent 50%,var(--st-muted,#aaa) 50%),linear-gradient(135deg,var(--st-muted,#aaa) 50%,transparent 50%)!important; background-position:calc(100% - 18px) 19px,calc(100% - 13px) 19px!important; background-size:5px 5px!important; background-repeat:no-repeat!important; }
+.st-browser-viewer select { height:44px; }
 .st-browser-address { flex:1; text-overflow:ellipsis; }
 .st-browser-address:disabled { opacity:.8; -webkit-text-fill-color:var(--st-muted,#aaa); }
 .st-browser-actions { display:flex; flex-wrap:wrap; gap:7px; flex:none; }

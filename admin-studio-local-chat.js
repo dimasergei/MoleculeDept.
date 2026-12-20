@@ -285,6 +285,8 @@
       indicator.append(label); holder.append(note, indicator); body.before(holder);
       list.setAttribute('aria-label', 'Previous steps'); details.append(summary, list);
       let pending, rows = cached || [], lastMark;
+      const rendered = [];
+      const sameStep = (a,b) => a && b && a.label === b.label && a.app === b.app && a.kind === b.kind;
       function display(text, row) {
         const mark = row && row.app + '/' + row.kind;
         if (mark !== lastMark) {
@@ -328,7 +330,10 @@
       function steps(tools) {
         const names = tools.filter(name => Object.hasOwn(labels,name)).slice(-256);
         if (!names.length) return;
-        if (pending && rows.length === 256) rows.shift();
+        if (pending && rows.length === 256) {
+          rows.shift();
+          if (rendered[0]?.size === 1) rendered.shift().item.remove();
+        }
         rows = names.map((name,i) => {
           if (rows[i]?.name === name) return rows[i];
           const step = i === names.length-1 && pending?.name === name ? pending : {name};
@@ -339,16 +344,27 @@
         const groups = [];
         for (const row of rows) {
           const prior = groups.at(-1);
-          if (prior && prior.label === row.label && prior.app === row.app && prior.kind === row.kind) prior.size++;
+          if (sameStep(prior,row)) prior.size++;
           else groups.push({...row, size:1});
         }
-        list.replaceChildren(...groups.map(row => {
-          const item = node('li','st-activity-item'), mark = presenter?.icon?.(row,document);
-          if (mark) item.append(mark);
-          item.append(node('span','st-step-label',row.label));
-          if (row.size > 1) item.append(node('small','st-repeat-count','×' + row.size));
-          return item;
-        }));
+        // Keep mounted icons and labels intact as the activity window advances.
+        for (const [i,row] of groups.entries()) {
+          let prior = rendered[i];
+          if (!sameStep(prior,row)) {
+            const item = node('li','st-activity-item'), mark = presenter?.icon?.(row,document);
+            if (mark) item.append(mark);
+            item.append(node('span','st-step-label',row.label));
+            if (prior) prior.item.replaceWith(item);
+            else list.append(item);
+            prior = rendered[i] = {...row, item, size:1};
+          }
+          if (prior.size === row.size) continue;
+          if (prior.size === 1) prior.item.append(node('small','st-repeat-count'));
+          if (row.size === 1) prior.item.lastElementChild.remove();
+          else prior.item.lastElementChild.textContent = '×' + row.size;
+          prior.size = row.size;
+        }
+        while (rendered.length > groups.length) rendered.pop().item.remove();
         if (holder.dataset.state === 'running') display('Reviewing results');
       }
       function rememberRows(key) {

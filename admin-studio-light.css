@@ -81,6 +81,11 @@ body.st-body #st-app #st-history .st-sidebar-action { display:flex; align-items:
 #st-history .st-workspace-section { border:none; padding:0; }
 #st-history .st-workspace-section summary { cursor:pointer; list-style:none; }
 #st-history .st-workspace-section summary::-webkit-details-marker { display:none; }
+#st-history .st-workspace-section>summary::after {
+  content:''; flex:none; width:7px; height:7px; border:solid currentColor; border-width:1.5px 1.5px 0 0;
+  transform:rotate(45deg); margin-left:auto;
+}
+#st-history .st-workspace-section[open]>summary::after { transform:rotate(135deg); }
 body.st-body #st-app #st-history .st-workspace-section button { padding-left:34px; font-size:14px; }
 body.st-body #st-app #st-history #st-new { font-weight:600!important; }
 #st-app:has(#st-empty:not([hidden])) #st-history #st-new svg { color:var(--st-sidebar-ink,currentColor); }
@@ -126,13 +131,14 @@ body.st-body #st-app #st-composer #st-add-open {
   box-shadow:inset 0 0 0 1px var(--st-glass-border);
 }
 @media(max-width:1000px) {
-  body.st-body #st-app .st-app-header { padding-inline:6px!important; }
+  body.st-body #st-app .st-app-header { padding-inline:max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right))!important; }
   body.st-body #st-app #st-model-open { max-width:100%; font-size:14px; padding-inline:12px; }
   body.st-body #st-app #st-history:not([hidden]) {
     width:min(420px,100vw); border-radius:0;
     grid-template-columns:minmax(0,1fr) 44px 44px;
     grid-template-rows:auto auto auto minmax(0,1fr) auto;
     grid-template-areas:"brand find identity" "search search search" "create create create" "chats chats chats" "settings settings settings";
+    padding-left:max(14px,env(safe-area-inset-left));
     padding-bottom:max(10px,env(safe-area-inset-bottom));
   }
   body.st-body #st-app #st-history .st-history-toolbar { padding:0; }
@@ -141,11 +147,6 @@ body.st-body #st-app #st-composer #st-add-open {
   body.st-body #st-app #st-history #st-search-toggle { justify-content:center; align-self:center; padding:10px; }
   body.st-body #st-app #st-history :is(.st-sidebar-action,.st-thread-row) { min-height:46px; font-size:16px; }
   body.st-body #st-app #st-history #st-new { margin-top:14px; }
-  body.st-body #st-app #st-history :is(#st-new, #st-workspace-links>.st-sidebar-action, .st-workspace-section>summary)::after {
-    content:''; width:7px; height:7px; border:solid currentColor; border-width:1.5px 1.5px 0 0;
-    transform:rotate(45deg); margin-left:auto;
-  }
-  body.st-body #st-app #st-history .st-workspace-section[open]>summary::after { transform:rotate(135deg); }
   /* The account now sits beside Search. Open its menu down into the drawer. */
   body.st-body #st-app #st-history .st-sidebar-account>summary { display:flex!important; justify-content:center; width:44px; }
   body.st-body #st-app #st-history .st-sidebar-account>summary :is(.ap-account-name,.ap-account-role) { display:none!important; }
@@ -161,9 +162,6 @@ body.st-body #st-app #st-composer #st-add-open {
 }
 @media(max-width:540px) {
   body.st-body #st-app .st-app-header .st-title-actions #st-new-top { display:none!important; }
-  body.st-body #st-app #st-composer { padding-inline:4px!important; column-gap:1px!important; }
-  body.st-body #st-app #st-composer>.st-composer-actions { gap:1px!important; }
-  body.st-body #st-app #st-composer #st-input::placeholder { font-size:14px; }
 }
 
 /* Personal model connections, in both appearances. */
@@ -198,6 +196,10 @@ body.st-body #st-app #st-history #st-rail-settings {
 body.st-body #st-app #st-history #st-rail-settings:hover { background:var(--st-drawer-hover); }
 
 /* Keep navigation in place. Only the selected settings panel scrolls. */
+html body.st-body #st-dialog:is(.st-unified-settings,.st-picker)[open] {
+  inset-block-start:var(--st-viewport-top,0px);
+  inset-block-end:calc(100% - var(--st-viewport-height,100dvh) - var(--st-viewport-top,0px));
+}
 html body.st-body #st-dialog.st-dialog.st-unified-settings[open] {
   width:min(710px,calc(100vw - 28px)); max-width:710px;
   height:min(490px,calc(var(--st-viewport-height,100dvh) - 32px));
@@ -269,6 +271,7 @@ html body.st-body #st-dialog.st-unified-settings .st-dialog-content {
 .st-body #st-dialog .st-preference-panel .st-model-list { flex:1 1 auto;min-height:140px; }
 .st-preference-panel .st-external-form {grid-template-columns:repeat(2,minmax(0,1fr));}
 .st-preference-panel .st-external-form>:not(label) { grid-column:1/-1; }
+.st-body #st-dialog .st-connection-oauth>summary .st-plugin-state {margin-inline-start:auto;max-width:none;white-space:nowrap;}
 @media(max-width:620px) {
   html body.st-body #st-dialog.st-dialog.st-unified-settings[open] {width:calc(100vw - 16px);height:min(610px,calc(var(--st-viewport-height,100dvh) - 16px));border-radius:17px;}
   html body.st-body #st-dialog.st-unified-settings .st-dialog-content {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}
@@ -277,6 +280,24 @@ html body.st-body #st-dialog.st-unified-settings .st-dialog-content {
   .st-body #st-dialog .st-preference-panel {padding:12px 10px 18px;}
   .st-preference-panel .st-external-form {grid-template-columns:minmax(0,1fr);}
   .st-body #st-dialog .st-runpod-key {font-size:16px;}
+}
+@media(max-height:430px) {
+  html body.st-body #st-dialog.st-unified-settings .st-dialog-header {padding-block:2px;}
+  .st-preference-tabs {overflow-y:auto;}
+}
+@media(max-width:620px) and (max-height:430px) {
+  .st-preference-tabs {padding-block:2px;}
+  .st-body #st-dialog .st-preference-tab {min-height:44px;font-size:11px;}
+  .st-preference-tab svg {display:none;}
+}
+@media(max-width:420px) {
+  .st-body #st-dialog .st-local-context-setting select {width:100%;font-size:16px;}
+}
+@media(max-width:359px) {
+  .st-body #st-dialog .st-connection-oauth>summary:has(>.st-plugin-state) {
+    display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:2px;
+  }
+  .st-body #st-dialog .st-connection-oauth>summary .st-plugin-state {grid-column:2;margin:0;text-align:start;}
 }
 .st-body #st-dialog .st-preference-panel .st-pref-appearance {
   display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding-block:16px;
@@ -322,7 +343,8 @@ html body.st-body #st-dialog.st-picker:not(.st-unified-settings) .st-dialog-cont
 }
 .st-body #st-dialog.st-picker .st-picker-bar input {width:100%;}
 .st-body #st-dialog.st-picker .st-picker-bar input::placeholder {color:var(--st-pref-secondary);}
-.st-body #st-dialog.st-picker .st-picker-bar select {appearance:auto;max-width:106px;cursor:pointer;}
+.st-body #st-dialog.st-picker .st-picker-bar select {max-width:106px;cursor:pointer;}
+.st-body #st-dialog.st-picker .st-picker-refresh {display:inline-flex;align-items:center;justify-content:center;}
 .st-body #st-dialog.st-picker .st-picker-refresh,.st-body #st-dialog.st-picker .st-picker-manage {
   color:var(--st-pref-blue);padding:4px 0;border:0;background:transparent;min-height:34px;font-size:13px;font-weight:500;
 }
@@ -343,20 +365,25 @@ html body.st-body #st-dialog.st-picker:not(.st-unified-settings) .st-dialog-cont
 .st-body #st-dialog .st-gpu-options .st-external-row {padding-block:4px;}
 .st-body #st-dialog .st-gpu-options .st-settings-switch {min-width:44px;padding:0;flex:none;background:none;border:none;}
 .st-body #st-dialog .st-settings-gpu .st-settings-hint button {font-size:12px;padding:0;min-height:20px;color:var(--st-pref-blue);background:none;border:none;}
-@media(max-width:620px){
-  .st-body #st-dialog.st-picker .st-picker-bar :is(input,select) {font-size:16px;min-height:40px;}
+@media(pointer:coarse),(max-width:768px) {
+  .st-body #st-dialog.st-picker .st-picker-bar {grid-template-columns:minmax(0,1fr) auto 44px;}
+  .st-body #st-dialog.st-picker .st-picker-bar :is(input,select) {font-size:16px;min-height:44px;}
   .st-body #st-dialog.st-picker .st-picker-bar select {max-width:98px;}
+  .st-body #st-dialog.st-picker :is(.st-picker-refresh,.st-picker-manage),
+  .st-body #st-dialog .st-preference-detail button,
+  .st-body #st-dialog .st-settings-gpu .st-settings-hint button,
+  .st-body #st-dialog .st-settings-gpu-review .st-text-button {min-height:44px;}
+}
+@media(max-width:359px) {
+  .st-body #st-dialog.st-picker .st-picker-bar {grid-template-columns:minmax(0,1fr) 44px;}
+  .st-body #st-dialog.st-picker .st-picker-bar input {grid-column:1/-1;}
+  .st-body #st-dialog.st-picker .st-picker-bar select {width:100%;max-width:none;}
 }
 .st-body #st-dialog .st-runpod-test {padding-block:0;flex-wrap:wrap;gap:8px;}
 .st-body #st-dialog .st-runpod-test:empty {display:none;}
 .st-body #st-dialog .st-runpod-test select {flex:1 1 130px;min-width:0;max-width:100%;padding:7px;background:var(--st-pref-card);color:var(--st-pref-text);font-size:13px;border:1px solid var(--st-pref-line);border-radius:9px;}
 .st-body #st-dialog .st-runpod-test button {min-height:34px;font-size:13px;}
 .st-body #st-dialog.st-external-dialog:not(.st-unified-settings) .st-dialog-content {overflow-y:auto;overscroll-behavior:contain;max-height:calc(100dvh - 104px);}
-/* Use one native caret in Settings and wherever Memory and context is opened. */
-html body.st-body #st-dialog.st-settings-compact select,
-html body.st-body #st-dialog .st-local-context-setting select {
-  -webkit-appearance:auto;appearance:auto;background-image:none!important;
-}
 html body.st-body #st-dialog.st-settings-compact :is(.st-picker-bar,.st-runpod-test) select {
   padding-inline:10px 6px!important;
   background-color:var(--st-pref-card)!important;

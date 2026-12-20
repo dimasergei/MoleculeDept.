@@ -968,18 +968,15 @@
     }
     check(signal);
     if(providerRead?.completed)return finishReads();
-    onStatus('Writing on your Mac…');
     // No action or scheduler assertions from a language model are evidence.
-    // Keep normal questions and drafts usable without streaming unverified text.
+    // Receipt-only replies need no additional generation or history transfer.
     if (guarded || activity.length) {
       if (verifiedReports && verifiedReports === activity.length && !unavailable.size &&
           tools.every(tool=>tool==='list_computers' || tool==='computer_action')) return activity.join('\n');
-      if (!allowed && (!guarded || !/\b(?:open|click|publish|post|submit|keep running|background|paired chrome)\b/i.test(instruction))) {
-        try { await ask(false); } catch { check(signal); }
-      }
       return [...activity, ...(unavailable.size ? ['Unavailable tools · ' + [...unavailable].map(t=>labels[t]).join(', ')] : []),
         'No further action or background run verified. Local Work has stopped.'].join('\n');
     }
+    onStatus('Writing on your Mac…');
     return ask(false);
   }
   window.PureStudioLocalWork = Object.freeze({format, labels, run, actionRequest, skipsRecall});

@@ -415,12 +415,14 @@ body.st-body #st-app .st-app-header {
   transition:border-color .14s var(--st-ease),box-shadow .14s var(--st-ease),background-color .14s var(--st-ease);
 }
 .st-body .st-search:focus-within { outline:2px solid var(--st-focus); outline-offset:2px; }
+/* Let the browser reserve space for its own arrow, including in forced colors. */
+.st-body select {
+  -webkit-appearance:auto; appearance:auto;
+  min-width:0; max-width:100%; text-overflow:ellipsis;
+}
 .st-body .st-field select,.st-body .st-form select,body.st-body #st-project-select {
-  appearance:none; -webkit-appearance:none;
-  min-height:44px; padding:10px 38px 10px 12px; border:1px solid var(--st-line); border-radius:10px;
+  min-height:44px; padding:10px 12px; border:1px solid var(--st-line); border-radius:10px;
   color:var(--st-text); background-color:var(--st-input);
-  background-image:linear-gradient(45deg,transparent 50%,var(--st-muted) 50%),linear-gradient(135deg,var(--st-muted) 50%,transparent 50%);
-  background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%; background-size:5px 5px; background-repeat:no-repeat;
   cursor:pointer;
 }
 .st-body .st-field select:disabled,.st-body .st-form select:disabled { cursor:not-allowed; opacity:.5; }
@@ -549,12 +551,6 @@ body.st-body .st-dialog :is(input:not([type=checkbox]):not([type=radio]),select,
   border-radius:10px!important;
   caret-color:var(--st-text);
   color-scheme:inherit;
-}
-body.st-body .st-dialog select {
-  background-image:linear-gradient(45deg,transparent 50%,var(--st-muted) 50%),linear-gradient(135deg,var(--st-muted) 50%,transparent 50%)!important;
-  background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%!important;
-  background-size:5px 5px!important;
-  background-repeat:no-repeat!important;
 }
 body.st-body .st-dialog select option { background:var(--st-input); color:var(--st-text); }
 body.st-body .st-dialog .st-search { background:var(--st-input); border-color:var(--st-line); }
@@ -966,11 +962,13 @@ body.st-body #st-composer.st-steering .st-primary-action{grid-template-columns:3
 .st-body .st-composer-dock { padding-bottom:max(12px,env(safe-area-inset-bottom)); }
 
 /* Translucent attachment menu, anchored to the plus button. */
-.st-body .st-add-menu { left:-4px; bottom:calc(100% + 13px); width:min(282px,calc(100vw - 32px)); max-height:min(390px,calc(var(--st-viewport-height,100dvh) - 110px)); padding:12px; border:1px solid color-mix(in srgb,var(--st-text) 10%,transparent); border-radius:30px; background:color-mix(in srgb,var(--st-surface) 84%,transparent); background-image:linear-gradient(145deg,color-mix(in srgb,var(--st-text) 6%,transparent),transparent 65%); -webkit-backdrop-filter:blur(32px) saturate(150%); backdrop-filter:blur(32px) saturate(150%); box-shadow:0 18px 60px #0005,inset 0 1px 0 #ffffff08; transform-origin:bottom left; overscroll-behavior:contain; animation:none; }
+.st-body .st-add-menu { left:-4px; bottom:calc(100% + 8px);
+  width:min(246px,calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height:min(320px,var(--st-menu-space,60dvh)); padding:6px; border:1px solid color-mix(in srgb,var(--st-text) 10%,transparent); border-radius:20px; background:color-mix(in srgb,var(--st-surface) 84%,transparent); background-image:linear-gradient(145deg,color-mix(in srgb,var(--st-text) 6%,transparent),transparent 65%); -webkit-backdrop-filter:blur(32px) saturate(150%); backdrop-filter:blur(32px) saturate(150%); box-shadow:0 18px 60px #0005,inset 0 1px 0 #ffffff08; transform-origin:bottom left; overscroll-behavior:contain; animation:none; }
 .st-body .st-add-menu:not([hidden]) { animation:none; }
-.st-body .st-add-menu .st-menu-item { display:flex; align-items:center; gap:16px; min-height:66px; padding:9px 12px; border-radius:19px; font-size:19px; font-weight:450!important; line-height:1.25; transition:background .14s ease; touch-action:manipulation; }
-.st-menu-icon { display:grid; place-items:center; flex:none; width:44px; height:44px; border-radius:50%; background:color-mix(in srgb,var(--st-text) 9%,transparent); }
-.st-body .st-menu-icon svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.st-body .st-add-menu .st-menu-item { display:flex; align-items:center; gap:12px; min-height:48px; padding:6px 10px; border-radius:14px; font-size:16px; font-weight:450!important; line-height:1.25; transition:background .14s ease; touch-action:manipulation; }
+.st-menu-icon { display:grid; place-items:center; flex:none; width:32px; height:32px; border-radius:50%; background:color-mix(in srgb,var(--st-text) 9%,transparent); }
+.st-body .st-menu-icon svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .st-body .st-think-option { margin-top:4px; }
 .st-think-option .st-menu-icon { background:transparent; }
 .st-body .st-menu-check { width:20px; height:20px; margin-inline-start:auto; opacity:0; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
@@ -1010,7 +1008,7 @@ body.st-body .st-dialog.st-model-dialog[open] { display:flex; flex-direction:col
 body.st-body .st-model-dialog .st-search input { min-height:36px; padding:7px 10px; line-height:1.4; }
 .st-body .st-model-dialog .st-model-toolbar { flex:none; gap:8px; margin:0 4px; }
 .st-body .st-model-dialog .st-model-toolbar .st-field { flex:0 1 126px; margin:0; }
-body.st-body .st-model-dialog .st-field select { min-height:36px; padding:6px 28px 6px 10px; border-color:transparent; font-size:13px; line-height:1.4; }
+body.st-body .st-model-dialog .st-field select { min-height:36px; padding:6px 10px; border-color:transparent; font-size:13px; line-height:1.4; }
 .st-body .st-model-dialog .st-model-toolbar>.st-text-button { min-height:36px; margin-inline-start:auto; padding:6px 10px; border:0; font-size:12px; }
 /* Keep rows at their intrinsic height when WebKit recalculates the list
    after returning from Mac setup. Only the list should scroll. */
@@ -1168,7 +1166,6 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
 .st-body .st-plugin-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .st-body .st-plugin-filters input { grid-column:1/-1; }
 .st-body #st-workspace-panel .st-plugin-filters :is(input,select) { width:100%; padding-inline:10px; text-overflow:ellipsis; color:var(--st-text); border-radius:10px; background:var(--st-soft); }
-.st-body .st-plugin-filters select { padding-inline-end:24px!important; }
 .st-body .st-plugin-directory .st-form-help, .st-body .st-plugin-copy p { margin:0; font-size:13px; color:var(--st-muted); line-height:1.45; }
 .st-body .st-plugin-summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px; }
 .st-body .st-plugin-item { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px 12px; padding:12px 0; border-bottom:1px solid var(--st-line); }

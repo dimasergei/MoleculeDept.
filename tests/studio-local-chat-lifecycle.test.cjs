@@ -67,6 +67,34 @@ function fixture(t) {
   return f;
 }
 
+test('activity keeps existing icons when adding steps, grouping repeats and trimming history', async t => {
+  const f = fixture(t);
+  let marks = 0, release, first;
+  f.w.PureStudioModules = { activity: { icon(row, doc) { marks++; return doc.createElement('span'); } } };
+  f.run = (req, hooks) => {
+    const names = [];
+    for (let i=0; i<300; i++) {
+      const name = i%2 ? 'browser_action' : 'computer_action';
+      hooks.onActivity({name});
+      names.push(name);
+      hooks.onTools(names.slice(-256));
+      if (i===45) first = f.$('.st-activity-steps').lastElementChild;
+    }
+    hooks.onActivity({name:names.at(-1)});
+    hooks.onTools([...names.slice(-255),names.at(-1)]);
+    return new Promise(resolve => { release = resolve; });
+  };
+  const sent = f.send();
+  await tick();
+  const list = f.$('.st-activity-steps');
+  assert.equal(list.childElementCount,255);
+  assert.equal(list.firstElementChild,first);
+  assert.equal(list.lastElementChild.textContent,'Browser×2');
+  assert.equal(marks,300);
+  release(reply);
+  assert.equal(await sent,reply);
+});
+
 test('local Work buffers speculative tokens and ignores late tool, source and rendering callbacks', async t => {
   const f = fixture(t);
   let release;

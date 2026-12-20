@@ -33,7 +33,7 @@
   let voiceLiveTranscript = null, voiceSendQueue = Promise.resolve(), runReconciliation = null;
   const voiceReplacedRuns = new Set();
   let pendingWorkspaceRoute = ['#plugins', '#connections'].includes(location.hash) ? 'connections' : null;
-  let composerValue = null, composerLayout = '', replyPaint = null, replyFrame = null, thinkHarder = false, addMenuAnimation = null;
+  let composerValue = null, composerLayout = '', composerMinimum = 36, replyPaint = null, replyFrame = null, thinkHarder = false, addMenuAnimation = null;
   let reasoningEffort = 'high', workerShortcut = null;
   const reasoningLevels = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
   const reasoningLabels = Object.freeze({ none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum' });
@@ -130,13 +130,17 @@
     if (!(height > 0)) return;
     const value = Math.max(160, Math.round(height)) + 'px';
     if (document.documentElement.style.getPropertyValue('--st-viewport-height') !== value) document.documentElement.style.setProperty('--st-viewport-height', value);
+    // On iOS the keyboard can pan the visual viewport as well as shrink it.
+    const top = editing ? Math.max(0, Math.min(layoutHeight - height, viewport?.offsetTop || 0)) : 0;
+    const offset = Math.round(top) + 'px';
+    if (document.documentElement.style.getPropertyValue('--st-viewport-top') !== offset) document.documentElement.style.setProperty('--st-viewport-top', offset);
   }
   const viewportFrame = callback => typeof requestAnimationFrame === 'function' ? requestAnimationFrame(callback) : setTimeout(callback, 0);
   let viewportUpdatePending = false;
   function scheduleViewportFit() {
     if (viewportUpdatePending) return;
     viewportUpdatePending = true;
-    viewportFrame(() => { fitVisualViewport(); viewportFrame(() => { viewportUpdatePending = false; fitVisualViewport(); resizeComposer(true); }); });
+    viewportFrame(() => { fitVisualViewport(); viewportFrame(() => { viewportUpdatePending = false; fitVisualViewport(); resizeComposer(true); fitAddMenu(); }); });
   }
   window.visualViewport?.addEventListener('resize', scheduleViewportFit);
   window.visualViewport?.addEventListener('scroll', scheduleViewportFit);
@@ -161,9 +165,19 @@
     } else menu.hidden = true;
     if (restore) $('add-open').focus();
   }
+  function fitAddMenu() {
+    const menu = $('add-menu');
+    if (menu.hidden || menu.inert) return;
+    // A centered empty composer has much less space above it than a docked one.
+    const top = Math.max($('conversation').getBoundingClientRect().top, window.visualViewport?.offsetTop || 0);
+    const space = $('add-open').getBoundingClientRect().top - top - 16;
+    menu.style.setProperty('--st-menu-space', Math.max(56, Math.floor(space)) + 'px');
+  }
   function openAddMenu(focus = false) {
     const menu = $('add-menu'); addMenuAnimation?.cancel(); addMenuAnimation = null;
     menu.hidden = false; menu.inert = false; $('add-open').setAttribute('aria-expanded', 'true');
+    fitAddMenu();
+    menu.scrollTop = 0;
     if (typeof menu.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) addMenuAnimation = menu.animate([{ opacity: 0, transform: 'translateY(10px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 210, easing: 'cubic-bezier(.16,1,.3,1)' });
     if (focus) menu.querySelector('button:not([hidden]):not(:disabled)')?.focus();
   }
@@ -524,15 +538,25 @@
   function resizeComposer(force = false) {
     const input = $('input'), composer = $('composer'), hasText = Boolean(input.value);
     const layout = [composer.dataset.primaryAction, composer.classList.contains('st-steering'), composer.classList.contains('st-thinking-enabled'), input.disabled, $('app').hidden, $('model-label').textContent].join(':');
-    if (force !== true && input.value === composerValue && layout === composerLayout) return;
+    const layoutChanged = force === true || layout !== composerLayout;
+    if (!layoutChanged && input.value === composerValue) return;
     composerValue = input.value; composerLayout = layout;
-    composer.classList.remove('is-expanded'); input.style.height = 'auto';
-    const minimum = Number.parseFloat(getComputedStyle(input).minHeight) || 36;
-    input.style.height = minimum + 'px';
-    const expanded = hasText && (input.value.includes('\n') || input.scrollHeight > minimum + 2);
-    composer.classList.toggle('is-expanded', expanded); input.style.height = 'auto';
-    input.style.height = (hasText ? Math.max(minimum, Math.min(180, input.scrollHeight)) : minimum) + 'px';
-    input.style.overflowY = hasText && input.scrollHeight > input.clientHeight + 1 ? 'auto' : 'hidden';
+    // Viewport, width and font changes force a new measurement. Most keystrokes
+    // need only one layout read at the compact composer width.
+    const multiline = input.value.includes('\n');
+    composer.classList.toggle('is-expanded', multiline);
+    if (layoutChanged) composerMinimum = Number.parseFloat(getComputedStyle(input).minHeight) || 36;
+    if (input.style.height !== composerMinimum + 'px') input.style.height = composerMinimum + 'px';
+    if (!hasText || (!multiline && input.scrollHeight <= composerMinimum + 2)) {
+      input.style.overflowY = 'hidden';
+      return;
+    }
+    // Wrapped text gains horizontal space above the controls. Measure again
+    // at this width and respect the CSS height cap on short mobile screens.
+    composer.classList.add('is-expanded');
+    const height = input.scrollHeight;
+    input.style.height = Math.max(composerMinimum, Math.min(180, height)) + 'px';
+    input.style.overflowY = height > input.clientHeight + 1 ? 'auto' : 'hidden';
   }
   const steerable=()=>{const r=runs?.snapshot();return r?.mode==='work'&&!workerId(r.routing?.model_id)&&r.id&&!r.cancelling&&!r.cancel_requested&&['running','waiting','queued'].includes(r.status)?r:null;};
   function paintVoiceButton(voiceOpen) {
@@ -570,7 +594,7 @@
       $('stop').disabled = false;
       $('workspace-links').hidden = !enhanced();
       $('input-help').textContent = files?.requiresWorker?.() ? 'Choose a worker in Settings to use this file.' : '';
-      historyControls(busy);
+      historyControls();
       localSession?.refresh();
       if (files?.busy() || files?.requiresWorker?.()) $('send').disabled = true;
       if (!localSession || state.busy || state.loading) { $('input').readOnly = true; $('send').disabled = true; }
@@ -626,7 +650,7 @@
     $('save-status').dataset.state = state.loading || state.busy || state.streaming || state.thread.active_request ? 'busy' : state.thread.id ? 'saved' : 'new';
     $('input-help').textContent = modern && workspace?.canRun() === false ? 'This project is archived. Choose an active project.' : !composerReady() ? (state.status?.capabilities?.workers?.state==='ready'?'Choose a worker or connect a hosted model.':'Connect a model provider to send.') : routingProblem() || (!modern && !model ? 'Choose a model to send.' : !modern && !state.models.some(item => item.id === model) ? 'Refresh models or choose another model.' : '');
     if ($('input-help').textContent) $('send').title = $('input-help').textContent;
-    historyControls(Boolean(state.busy || state.streaming));
+    historyControls();
     resizeComposer(); renderSummary();
   }
   const projectSelect = node('select');
@@ -672,6 +696,10 @@
     shape.setAttribute('d', path); svg.append(shape); return svg;
   }
   const pinPath = 'M8 3h8l-1 6 4 4v2H5v-2l4-4zM12 15v7';
+  // Loading a hosted conversation blocks actions but still permits changing
+  // conversations. Local chat also locks navigation while loading.
+  const historyBusy = () => Boolean(state.busy || (localSelection ? localBusy || state.loading : state.streaming));
+  let rowsBusy, actionsBlocked;
   function threadRow(thread) {
     const entry = node('div', 'st-chat-entry'), title = thread.title || 'New conversation';
     const row = button('', 'st-thread-row', () => {
@@ -681,7 +709,7 @@
     row.setAttribute('aria-current', String(thread.id === state.thread.id));
     row.title = title + (thread.active_run_id ? ' · Active task' : '');
     row.append(node('strong', null, (thread.archived ? 'Archived · ' : '') + title));
-    row.disabled = Boolean(localBusy || state.busy || state.streaming);
+    row.disabled = rowsBusy;
     const action = thread.pinned ? 'Unpin' : 'Pin';
     const pin = button('', 'st-chat-pin', () => void changeThread(thread, action.toLowerCase(), pin));
     pin.setAttribute('aria-label', action + ' “' + title + '”');
@@ -691,10 +719,11 @@
     more.setAttribute('aria-haspopup', 'menu'); more.setAttribute('aria-expanded', 'false');
     more.append(chatIcon('M5 12h.1M12 12h.1M19 12h.1'));
     entry.toggleAttribute('data-running', !!(thread.active_run_id || thread.active_request));
-    pin.disabled = more.disabled = !!(thread.active_run_id || thread.active_request || locked());
+    pin.disabled = more.disabled = !!(thread.active_run_id || thread.active_request || actionsBlocked);
     entry.append(row, pin, more); return entry;
   }
   function historyList(container, query = state.search) {
+    rowsBusy = historyBusy(); actionsBlocked = locked();
     const term = query.trim().toLowerCase();
     const projects = [...projectSelect.options].filter(p => uuidPattern.test(p.value));
     const filter = projects.find(p => p.value === projectFilter);
@@ -749,8 +778,11 @@
     }
   }
 
-  function historyControls(busy) {
-    const blocked = locked();
+  function historyControls() {
+    // Called on every keystroke. Rebuilt rows already include per-chat locks.
+    const busy = historyBusy(), blocked = locked();
+    if (busy === rowsBusy && blocked === actionsBlocked) return;
+    rowsBusy = busy; actionsBlocked = blocked;
     for (const row of $('thread-list').querySelectorAll('.st-thread-row')) {
       if (row.disabled !== busy) row.disabled = busy;
       const entry = row.parentElement, disabled = blocked || entry.hasAttribute('data-running');

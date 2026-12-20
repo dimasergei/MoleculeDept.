@@ -30,7 +30,15 @@
     let state=null,busy=false,ticket=0;
     const valid=s=>s && typeof s.enabled==='boolean'&&typeof s.saved==='boolean'&&typeof s.configured==='boolean'&&
       Number.isSafeInteger(s.version)&&s.version>=0&&['missing','ok','unauthorized','unavailable'].includes(s.health);
-    function show(s){
+    function retryButton(){
+      const retry=button('Retry','st-text-button',()=>{
+        if(!retry.isConnected||busy||locked())return;
+        return read();
+      });
+      retry.disabled=locked();
+      return retry;
+    }
+    function show(s,message=''){
       if(!valid(s))throw Error();
       state=s;busy=false;
       review.replaceChildren();
@@ -38,17 +46,24 @@
       toggle.disabled=locked();
       const legacy=s.options===undefined;
       const options=Array.isArray(s.options)&&s.options.every(item=>typeof item?.enabled==='boolean')?s.options:null;
-      const count=options?.filter(item=>item.enabled).length+(s.custom?.filter(item=>item.enabled).length||0);
+      const count=options?options.filter(item=>item.enabled).length+(s.custom?.filter(item=>item.enabled).length||0):null;
+      // The saved choices survive a failed catalog check. They don't prove connectivity.
+      const checkFailed=s.enabled&&s.configured&&s.health==='unavailable';
       status.textContent=s.health==='unauthorized'?'Check your RunPod API key':
-        !s.configured?'Add a RunPod API key':
-        s.enabled&&s.health!=='ok'?'Connection unavailable':
+        !s.configured||s.health==='missing'?'Add a RunPod API key':
+        checkFailed?(options?count+' enabled · Check failed':'Check failed'):
         legacy?(s.enabled?'Qwen3 32B · In model selector':'Qwen3 32B · On demand'):
         !s.enabled?'On demand':!options?'Model list unavailable':
         count===1?'1 model':count+' models';
+      if(message&&s.health!=='unauthorized'){
+        if(s.enabled)review.append(node('span',null,message));
+        else status.textContent=message;
+      }
+      if(checkFailed)review.append(retryButton());
       if(s.enabled&&options&&typeof models?.manageRunPod==='function'){
         const manage=button('Manage','st-text-button',()=>{
           if(!manage.isConnected||state!==s||busy||locked())return;
-          return models.manageRunPod(s,manage);
+          return models.manageRunPod(checkFailed?undefined:s,manage);
         });
         manage.disabled=locked();
         manage.setAttribute('aria-label','Manage RunPod models');
@@ -69,18 +84,22 @@
       }
     }
     async function read(message=''){
-      const current=++ticket;
-      toggle.disabled=true;
+      const current=++ticket,previous=message?null:state;
+      busy=true;toggle.disabled=true;
+      review.replaceChildren();
+      status.textContent='Checking connection…';
       try{
         const s=await api('external_model_runpod_status');
         if(!root.isConnected||current!==ticket)return;
-        show(s);
-        if(message)status.textContent=message;
+        show(s,message);
       }catch{
         if(!root.isConnected||current!==ticket)return;
+        // A failed manual retry must not take away the offline off-switch.
+        // After a write, however, the former state may no longer be valid.
+        if(previous)return show(previous);
         state=null;busy=false;toggle.disabled=true;
         status.textContent='Can’t check RunPod.';
-        review.replaceChildren(button('Retry','st-text-button',()=>read()));
+        review.replaceChildren(retryButton());
       }
     }
     async function save(change,trigger){
