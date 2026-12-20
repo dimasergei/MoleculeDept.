@@ -15,11 +15,12 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
  const product=getProduct(slug);
  if(!product)return {title:"Product not found | PURE",robots:{index:false,follow:false}};
  const solution=product.id==="bac-3"||product.id==="bac-10";
- const title=product.group==="Supplies"?`${product.name}${solution?" "+product.variants[0].size:""} | PURE Labs`:`${product.name} Research Compound | PURE Labs`;
+ const vialCase=product.id==="vial-organizer";
+ const title=vialCase?"10-Slot Storage Case for Pure 3 mL Vials | Pure Labs":product.group==="Supplies"?`${product.name}${solution?" "+product.variants[0].size:""} | PURE Labs`:`${product.name} Research Compound | PURE Labs`;
  const canonical=`/product/${product.id}`;
  const hasCanadianPage=product.group==="Products"||solution;
  const sizes=product.variants.map(v=>v.sizeLabel??v.size).join(", ");
- const description=product.description+" · "+sizes;
+ const description=vialCase?product.description:product.description+" · "+sizes;
  const image=new URL(productImage(product,product.variants[0].size),"https://getpurelabs.com").href;
  return {
   title,

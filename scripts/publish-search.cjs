@@ -136,7 +136,7 @@ function linkSupplies(doc, catalog, products) {
   if (!grid) throw Error('Missing supplies catalog grid');
   main.querySelector('nav[data-supply-links]')?.remove();
   const titles = new Map(products.filter(p => p.group === 'Supplies')
-    .map(p => ['/product/' + p.id, p.name]));
+    .map(p => ['/product/' + p.id, p.id === 'vial-organizer' ? '10-slot vial storage case' : p.name]));
   const linked = new Set([...main.querySelectorAll('a[href]')].map(a => a.getAttribute('href')));
   const nav = doc.createElement('nav');
   nav.dataset.supplyLinks = '';
