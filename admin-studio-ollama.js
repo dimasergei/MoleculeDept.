@@ -24,7 +24,9 @@
       if (reader) void reader.cancel().catch(() => {});
     };
     const download = path === '/api/pull';
-    const idleMs = download ? 3600000 : body ? 180000 : 10000;
+    // /show is optional metadata, not a generation. A slow lookup must not
+    // delay a usable 4K fallback for the full generation timeout.
+    const idleMs = download ? 3600000 : body && path !== '/api/show' ? 180000 : 10000;
     let timer = setTimeout(abort, idleMs);
     signal?.addEventListener('abort', abort, { once: true });
     try {
@@ -35,6 +37,8 @@
       });
       if (response.status === 404 && path === '/api/status') fail('Update Ollama to a version with local-only status checks.');
       if (!response.ok || response.redirected) {
+        if (!body && !response.redirected && [502, 503, 504].includes(response.status))
+          throw Object.assign(new Error('Local Ollama is temporarily unavailable.'), {retryDiscovery:true});
         if (path === '/api/chat' && response.status >= 400 && response.body) {
           const errorReader = response.body.getReader(); let errorBytes = 0, errorText = '';
           try { while (errorBytes < 8192) { const part = await errorReader.read(); if (part.done) break; errorBytes += part.value.byteLength; if (errorBytes <= 8192) errorText += new TextDecoder().decode(part.value); } }
@@ -65,7 +69,7 @@
     } catch (error) {
       if (signal?.aborted) throw stopped();
       if (controller.signal.aborted) fail('Local Ollama request timed out.');
-      if (error instanceof TypeError) fail('Cannot reach this Mac. Check Local models in Settings and allow local network access if asked.');
+      if (error instanceof TypeError) throw Object.assign(new Error('Cannot reach this Mac. Check Local models in Settings and allow local network access if asked.'), {retryDiscovery:!body && !reader});
       throw error;
     } finally {
       clearTimeout(timer);
@@ -80,12 +84,21 @@
     return parse(value);
   }
 
-  async function inventory(signal) {
+  async function inventory(signal, retry = true) {
     // /api/status exposes the effective cloud setting, independent of how
     // the user started Ollama. Fail closed on unsupported or missing status.
-    const status = await json('/api/status', signal);
-    if (status?.cloud?.disabled !== true || status.error) fail('Use Mac setup to start the local service with Ollama cloud disabled.');
-    const data = await json('/api/tags', signal);
+    let data;
+    try {
+      const status = await json('/api/status', signal);
+      if (status?.cloud?.disabled !== true || status.error) fail('Use Mac setup to start the local service with Ollama cloud disabled.');
+      data = await json('/api/tags', signal);
+    } catch (error) {
+      // The Mac listener can briefly disconnect on wake. Retry discovery
+      // once from the cloud check. Never repeat generation or a mutation.
+      if (!retry || !error.retryDiscovery || signal?.aborted) throw error;
+      await new Promise(resolve => setTimeout(resolve, 250));
+      return inventory(signal, false);
+    }
     if (!Array.isArray(data?.models) || data.error || data.models.length > 5000) invalid();
     const entries = new Map();
     for (const row of data.models) {
@@ -169,6 +182,7 @@
   const contextOptions = Object.freeze(['maximum', 4096, 8192, 16384, 32768, 65536, 131072, 262144]);
   const memoryError = value => /out of memory|not enough (?:system )?memory|insufficient (?:system )?memory|requires more (?:system )?memory|failed to allocate|unable to allocate|cannot allocate memory/i.test(value);
   const runtimeWindows = new Map();
+  const windowKey = (model, requested) => model.id + ':' + model.digest + ':' + requested;
   const bytes = value => new TextEncoder().encode(value).length;
   const maxTextBytes = 16384, maxMemoryBytes = 8192, maxHistoryBytes = 524288;
   const nativeLimits = new Map();
@@ -222,7 +236,12 @@
   }
   function chooseWindow(requested, metadata, model) {
     if (!metadata) return Math.min(typeof requested === 'number' ? requested : 4096, 4096);
-    const native = Math.min(metadata.limit, 262144);
+    // Reuse a proven smaller window briefly, even when the same manual
+    // size is requested on each planning step. A different choice or build
+    // gets a fresh attempt, and freed memory becomes available after expiry.
+    const prior = runtimeWindows.get(windowKey(model, requested));
+    const native = Math.min(metadata.limit, 262144,
+      prior && Date.now() - prior.at < 300000 ? prior.size : Infinity);
     if (typeof requested === 'number') return Math.min(requested, native);
     const info = metadata.info, arch = info['general.architecture'];
     const get = name => info[arch + '.' + name];
@@ -244,8 +263,7 @@
       estimate = Math.max(4096, ...contextOptions.filter(n => typeof n === 'number' && n <= tokenCapacity));
       if (native <= tokenCapacity) estimate = native;
     } else estimate = model.bytes <= 1073741824 ? native : model.bytes <= 8589934592 ? 32768 : 8192;
-    const prior = runtimeWindows.get(model.id + ':' + model.digest);
-    return Math.min(native, estimate, prior || Infinity);
+    return Math.min(native, estimate);
   }
   function clipBytes(text, limit) {
     if (bytes(text) <= limit) return text;
@@ -340,7 +358,10 @@
     for (;;) {
     let started = false;
     try {
-    const outputTokens = planning ? 128 : Math.min(2048, Math.floor(windowSize / 4));
+    // Give a large prompt the unused reply allowance without truncating its
+    // instructions. Keep a floor for a complete structured Work decision.
+    const room = windowSize - 384 - 2 * 48 - bytes(text) - bytes(context);
+    const outputTokens = planning ? 128 : Math.min(2048, Math.floor(windowSize / 4), Math.max(256, room));
     const fitted = fitConversation({ text, pairs, memory: recalled, context, windowSize, outputTokens, requested, native });
     const request = { model: installedModel.id, messages: fitted.messages, stream: true, think: false,
       options: { num_ctx: windowSize, num_predict: outputTokens } };
@@ -388,7 +409,10 @@
           (format.additionalProperties === false && Object.keys(decision).some(key => !Object.hasOwn(format.properties, key))))
         invalid();
     }
-    if (fallbackReason) runtimeWindows.set(installedModel.id + ':' + installedModel.digest, windowSize);
+    if (fallbackReason) {
+      if (runtimeWindows.size >= 32) runtimeWindows.delete(runtimeWindows.keys().next().value);
+      runtimeWindows.set(windowKey(installedModel, requested), {at: Date.now(), size: windowSize});
+    }
     return answer;
     } catch (error) {
       if (signal?.aborted || started || !error.memoryUnavailable || windowSize <= 4096) throw error;

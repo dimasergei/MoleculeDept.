@@ -42,6 +42,17 @@ async function paired() {
     args:{ device_id:device.key, operation:'read_file', args:{path:'report.txt',offset:0} } };
   return { device, command };
 }
+// The current extension advertises its protocol on every poll. A cached
+// version or a version supplied only in the result cannot authorize a job.
+const chromePoll = {chrome_protocol:1,extension_version:'0.3.6'};
+async function pairedChrome() {
+  const start = await devices.pairStart({name:'Chrome',allow_browser:true},ctx);
+  const grant = await devices.exchange({pairing_code:start.pairing_code,platform:'Chrome MV3',roots:[],capabilities:['browser']},ctx);
+  const device = await devices.authenticate({headers:{authorization:'Bearer '+grant.device_token}},ctx);
+  const command = {...task,step:1,tool:'computer_action',visible:true,
+    args:{device_id:device.key,operation:'browser_open',args:{url:'https://example.org/'}}};
+  return {device,command};
+}
 const browserStep = (step, operation, args = {}, intent = false) => ({ ...task, tool:'browser_action', args:{operation,args}, step, intent });
 async function logout() {
   await f.pg.query('update pure_admin.sessions set revoked_at=now() where session_hash=$1', [ctx.actor.session_hash]);
@@ -95,15 +106,13 @@ test('computer claims and receipts deduplicate retries and artifacts without eve
 });
 
 test('native Chrome Local Work receipts retain the device job ID required by browser verification', async () => {
-  const start = await devices.pairStart({name:'Chrome',allow_browser:true},ctx);
-  const grant = await devices.exchange({pairing_code:start.pairing_code,platform:'Chrome MV3',roots:[],capabilities:['browser']},ctx);
-  const device = await devices.authenticate({headers:{authorization:'Bearer '+grant.device_token}},ctx);
-  const command = {...task,step:1,tool:'computer_action',visible:true,
-    args:{device_id:device.key,operation:'browser_open',args:{url:'https://example.org/'}}};
+  const {device, command} = await pairedChrome();
   const queued = await work.execute(command,ctx);
   assert.equal(queued.pending,true);
-  const {job} = await devices.poll(device,ctx);
+  const {job} = await devices.poll(device,ctx,chromePoll);
   assert.ok(job);
+  assert.equal(job.chrome_protocol,1);
+  assert.equal(job.args.visible,true);
   const page = {url:'https://example.org/',title:'Example Domain',heading:'Example Domain',
     text:'Example Domain page text',opened:true,transport:'chrome_extension',extension_version:'0.3.6',
     verified:true,visible:true,active:true,focused:true,index:0};
@@ -114,15 +123,27 @@ test('native Chrome Local Work receipts retain the device job ID required by bro
   assert.equal(completed.receipt.operation,'browser_open');
   assert.ok(Number.isFinite(Date.parse(completed.receipt.completed_at)));
 });
+test('visible Chrome does not dispatch to legacy workers or reuse a previous protocol announcement', async () => {
+  for (const poll of [{}, {chrome_protocol:1,extension_version:'0.3.5'}]) {
+    task.task_id = randomUUID();
+    const {device, command} = await pairedChrome();
+    await devices.poll(device,ctx,chromePoll);
+    assert.equal((await work.execute(command,ctx)).pending,true);
+    assert.equal((await devices.poll(device,ctx,poll)).job,null);
+    const result = await work.execute(command,ctx);
+    assert.equal(result.content.status,'failed');
+    assert.equal(result.receipt,undefined);
+  }
+});
 test('Chrome busy heartbeat does not cancel its own queued local job before claim', async () => {
-  task.task_id = randomUUID();
-  const {device, command} = await paired();
+  const {device, command} = await pairedChrome();
   const queued = await work.execute(command,ctx);
   assert.equal(queued.pending,true);
   const key = (await f.store.recordList({namespace:'job',prefix:device.key+':'})).find(row=>row.value.local_task_id===task.task_id).key;
-  const heartbeat = await devices.poll(device,ctx,{busy_job_id:key});
+  const heartbeat = await devices.poll(device,ctx,{...chromePoll,busy_job_id:key});
+  assert.equal(heartbeat.job,null);
   assert.equal(heartbeat.cancel_job_id,undefined,'A queued job owned by an active local task must remain claimable.');
-  const claimed = await devices.poll(device,ctx);
+  const claimed = await devices.poll(device,ctx,chromePoll);
   assert.equal(claimed.job.id,key);
   assert.equal(claimed.job.operation,'browser_open');
 });

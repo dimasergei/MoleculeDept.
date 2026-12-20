@@ -151,7 +151,9 @@ test('Local Work sends argument-free Chrome accessibility calls and directs page
     assert.equal(operation,'local_work');
     assert.equal(body.tool,'computer_action');
     assert.equal(body.args.operation,'browser_accessibility');
-    assert.deepEqual(body.args.args,{});
+    // The browser VM's object prototype differs from the host's. Compare
+    // the exact wire payload sent to Studio across this realm boundary.
+    assert.equal(JSON.stringify(body.args.args),'{}');
     return {content:{roles:[{role:'RootWebArea'}],notice:'Structural roles only.'}};
   }});
   assert.match(f.plans[0],/browser_snapshot \{offset\?,text_offset\?\} to read page title and visible text/);

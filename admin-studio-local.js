@@ -99,14 +99,19 @@
       if (Date.now() < waitUntil) timer = setTimeout(refresh, 4000);
       else if (attempts < 3) timer = setTimeout(refresh, [1200, 3600, 8000][attempts++]);
     }
-    function refresh() {
+    function refresh({ inventoryOnly = false } = {}) {
       if (closed) return;
-      if (current) return current.promise;
+      if (current) return inventoryOnly ? current.inventory : current.promise;
       clearTimeout(timer);
       const controller = new AbortController(), { signal } = controller;
       const task = current = { controller };
       if (!state.status) { state.status = 'starting'; emit(); }
-      task.promise = Promise.allSettled([probe(signal), service.installed(signal)]).then(([proof, local]) => {
+      // Ollama already verifies local-only mode before listing models. The
+      // optional startup agent supplies disk space and setup diagnostics, so
+      // the picker needn't wait on that independent loopback request.
+      const inventory = Promise.resolve(service.installed(signal));
+      task.inventory = inventory.then(rows => signal.aborted ? null : rows, () => null);
+      task.promise = Promise.allSettled([probe(signal), inventory]).then(([proof, local]) => {
         if (signal.aborted || current !== task) return;
         const info = proof.value || {};
         const previous = { status:state.status, free:state.free, models:state.models };
@@ -125,7 +130,7 @@
         schedule();
         return state.models;
       });
-      return task.promise;
+      return inventoryOnly ? task.inventory : task.promise;
     }
     function wake() {
       if (document.visibilityState !== 'hidden' && state.status !== 'ready') { attempts = 0; void refresh(); }
@@ -213,7 +218,7 @@
   }
   function start() { return desktop()?.refresh(); }
   async function installed() {
-    const models = await start();
+    const models = await desktop()?.refresh({ inventoryOnly: true });
     if (!models) throw Error('Check Local models in Settings.');
     return models;
   }
@@ -226,7 +231,10 @@
   async function savedPair(identity, role) {
     const key = 'pure.mac.session.v2:' + identity + ':' + role;
     if (window.indexedDB) {
-      try { return await pairingRecord(key,'read'); } catch {}
+      try {
+        const saved = await pairingRecord(key,'read');
+        if (saved) return saved;
+      } catch {}
     }
     try {
       const value = sessionStorage.getItem(key);

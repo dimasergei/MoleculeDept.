@@ -47,7 +47,8 @@ async function setup(t, options = {}) {
         if (options.respond) return options.respond(request);
         const answer = calculate ? 'Local Work result is 91.' :
           request.history.some(row => row.content.includes('Toronto')) ? 'Toronto is the city.' : 'Toronto is the destination.';
-        request.onText(answer); return answer;
+        // The real Ollama adapter buffers Work decisions and accepts an optional stream observer.
+        request.onText?.(answer); return answer;
       },
       installed: async () => options.disconnected ? [] : [w.PureStudioLocalModels.find(row => row.id === selectedId)]
     };
@@ -121,9 +122,10 @@ test('explicit hosted selection reuses the same thread and leaves saved local re
   const f = await setup(t); await f.chooseLocal(); await f.send('Local question');
   const old = JSON.stringify(f.api.threads[0]);
   f.el('model-open').click(); await settle();
-  f.d.querySelector('[data-model="openai/gpt-6.2-astra"]').click(); await settle();
+  f.d.querySelector('[data-model="deepseek-v4-1-flash-uncensored"]').click(); await settle();
   assert.equal(f.el('app').classList.contains('st-local-active'),false);
   assert.equal(f.api.threads.length,1);
+  assert.equal(f.api.threads[0].model,'deepseek-v4-1-flash-uncensored');
   assert.equal(f.api.threads[0].id,JSON.parse(old).id);
   assert.equal(JSON.stringify(f.api.threads[0].messages.slice(0,2)),JSON.stringify(JSON.parse(old).messages));
   assert.equal(f.w.localStorage.getItem('pure-studio-main-local-v1:ownerfixture'),null);
@@ -137,8 +139,9 @@ test('explicit hosted selection reuses the same thread and leaves saved local re
 
 test('the main Stop button cancels local generation and no late reply is saved', async t => {
   let release;
-  const f = await setup(t,{respond:request=>{request.onText('Partial');return new Promise(resolve=>{release=resolve;});}});
+  const f = await setup(t,{respond:request=>{request.onText?.('Partial');return new Promise(resolve=>{release=resolve;});}});
   await f.chooseLocal(); await f.send('Stop this reply');
+  assert.doesNotMatch(f.el('messages').textContent,/Partial/);
   assert.equal(f.el('stop').hidden,false); f.el('stop').click(); release('Late answer'); await settle();
   assert.equal(f.answers()[0].request.signal.aborted,true);
   assert.equal(f.api.calls.filter(call=>call.action==='local_save').length,0);
@@ -252,10 +255,12 @@ test('Work keeps the local model, draft, thread and tools after reopening with a
   assert.match(reopened.el('messages').textContent, /Local Work result is 91/);
   const activity = reopened.el('messages').querySelector('.st-local-activity[data-state=completed]');
   assert.match(activity.querySelector('.st-activity-label').textContent,/^Worked for [0-9]+s$/);
-  assert.equal(activity.open,false);
-  activity.querySelector('summary').click();
-  assert.equal(activity.open,true);
-  assert.equal(activity.querySelector('li').textContent,'Calculator');
+  const details = activity.querySelector('details.st-activity-disclosure');
+  assert.equal(details.open,false);
+  details.querySelector('summary').click();
+  assert.equal(details.open,true);
+  assert.equal(details.querySelectorAll('li').length,1);
+  assert.equal(details.querySelector('li .st-step-label').textContent,'Calculation');
   assert.equal(reopened.el('add-open').disabled,false);
   await reopened.send('Follow up');
   assert.ok(reopened.requests[0].request.format, 'A legacy mode must not disable the Work planner');
@@ -323,7 +328,7 @@ test('a rejected hosted thread save keeps the original local transcript, draft a
   api.fetch = async (input, options) => {
     if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'thread_save') {
       const body = JSON.parse(options.body);
-      if (body.model === 'openai/gpt-6.2-astra') {
+      if (body.model === 'deepseek-v4-1-flash-uncensored') {
         attempts.push(body);
         return Response.json({ error: 'Cannot save the hosted conversation.' }, { status: 503 });
       }
@@ -336,7 +341,7 @@ test('a rejected hosted thread save keeps the original local transcript, draft a
   const draft = 'Private follow-up';
   f.el('input').value = draft; f.el('input').dispatchEvent(new f.w.Event('input'));
   f.el('model-open').click(); await settle();
-  f.d.querySelector('[data-model="openai/gpt-6.2-astra"]').click(); await settle();
+  f.d.querySelector('[data-model="deepseek-v4-1-flash-uncensored"]').click(); await settle();
   assert.equal(attempts.length, 1); assert.equal(attempts[0].thread_id, JSON.parse(saved)[0].id);
   assert.doesNotMatch(JSON.stringify(attempts), /Private follow-up|Toronto is the destination/);
   assert.equal(attempts[0].messages,undefined);
@@ -367,7 +372,7 @@ test('one inline local Work status measures elapsed time, reports real events an
       await new Promise(done => {release=done;});
       return JSON.stringify({action:'finish',arguments:'{}'});
     }
-    now += 72000; r.onText('Complete');
+    now += 72000; r.onText?.('Complete');
     return 'Complete';
   }});
   Object.defineProperty(f.w.performance,'now',{value:()=>now});

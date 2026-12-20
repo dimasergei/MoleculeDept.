@@ -1,0 +1,146 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const taskId = '10000000-0000-4000-8000-000000000001';
+const threadId = '20000000-0000-4000-8000-000000000002';
+const device = '30000000-0000-4000-8000-000000000003';
+const connection = '40000000-0000-4000-8000-000000000004';
+const chrome = {id:device,state:'online',platform:'Chrome MV3',transport:'chrome_extension',allowed_operations:['browser_open']};
+const action = (action,args={}) => JSON.stringify({action,arguments:JSON.stringify(args)});
+function studio({steps=[], api, now=Date, timers={}}={}) {
+  const window = {}, calls = [], prompts = [], activity = [];
+  const context = vm.createContext({window, TextEncoder, TextDecoder, URL, AbortController, Date:now, setTimeout, clearTimeout, ...timers});
+  for (const file of ['admin-studio-plugins.js','admin-studio-local-work.js']) {
+    vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),context);
+  }
+  const service = window.PureStudioOllama = {
+    async chat(_,request) {
+      prompts.push(request);
+      return request.format ? steps.shift() || action('finish') : '391';
+    }
+  };
+  const work = window.PureStudioLocalWork;
+  return {work,calls,prompts,activity,run:(text,opts={})=>work.run({id:'local'},{
+    text, contextLength:4096, signal:new AbortController().signal
+  },{
+    service, taskId, threadId, onActivity:event=>activity.push(event),
+    api:async(op,body)=>{ assert.equal(op,'local_work'); calls.push(body); return api(body); }, ...opts
+  })};
+}
+
+test('an explicit no-tools question receives a single, ordinary local completion',async()=>{
+  const f = studio(), request = 'Calculate 17 times 23. Reply with the number only, no tools.';
+  assert.equal(f.work.skipsRecall(request),true);
+  assert.equal(await f.run(request),'391');
+  assert.equal(f.prompts.length,1);
+  assert.equal(f.prompts[0].format,undefined);
+  assert.equal(f.calls.length,0);
+  assert.match(await f.run('Open a Chrome tab without using any tools.'),/No tools used/);
+  assert.equal(f.calls.length,0);
+});
+
+test('calculator aliases obey the actual server schema and duplicate effects are suppressed',async()=>{
+  const f = studio({steps:[
+    action('calculate',{operation:'multiply',values:[17,23]}),
+    action('calculate',{operation:'product',values:[17,23]})
+  ],api:body=>{assert.equal(body.args.operation,'product');return {content:{result:391}};}});
+  await f.run('Calculate 17 times 23.');
+  assert.match(f.prompts[0].system,/sum\/product/);
+  assert.equal(f.calls.length,1);
+});
+
+test('visible Chrome reports only a verified title, with no planner and no raw device data in activity',async()=>{
+  for (const url of ['https://example.com/','https://www.example.org/legal/index.html']) {
+    const f=studio({api:body=>{
+      if(body.tool==='list_computers')return {content:[chrome,{id:connection,state:'online',platform:'darwin arm64',name:'private machine'}]};
+      assert.equal(body.args.args.url,url);
+      assert.equal(body.visible,true);
+      return {receipt:{task_id:taskId,thread_id:threadId,device_id:device,step:2,tool:'computer_action',operation:'browser_open',completed_at:new Date().toISOString()},
+        content:{title:'Example Domain',transport:'chrome_extension',active:true,visible:true,focused:true,verified:true,opened:true,url}};
+    }});
+    const prompt='Open '+url+' in a new visible Chrome tab on my paired Mac. Report its page title only.';
+    assert.ok(f.work.skipsRecall(prompt));
+    assert.equal(await f.run(prompt),'Example Domain');
+    assert.equal(f.prompts.length,0);
+    assert.equal(f.calls.length,2);
+    assert.ok(f.activity.some(row=>row.state==='completed' && row.chromeOnline && row.macOnline && row.totalDevices===2));
+    assert.ok(f.activity.some(row=>row.app==='chrome' && row.operation==='browser_open'));
+    assert.doesNotMatch(JSON.stringify(f.activity),/private machine|example|https|30000000/);
+  }
+});
+
+test('temporary Work cannot launch Chrome and missing receipts cannot supply a title',async()=>{
+  const f=studio({api:body=>body.tool==='list_computers'?{content:[chrome]}:{content:{title:'Unverified private title'}}});
+  assert.match(await f.run('Open example.org in Chrome',{temporary:true,threadId:null}),/saved conversation/);
+  assert.equal(f.calls.length,0);
+  const answer=await f.run('Open example.org in a visible Chrome tab and report the title only.');
+  assert.match(answer,/did not confirm/);
+  assert.doesNotMatch(answer,/Unverified/);
+});
+
+test('a named service stays discoverable with 4K context and uses a verified endpoint identity for activity',async()=>{
+  const rows=Array.from({length:30},(_,i)=>({name:'Test account '+i,id:'50000000-0000-4000-8000-'+String(i).padStart(12,'0'),state:'connected',cost_kind:'free'}));
+  rows.push({id:connection,name:'Work account',state:'connected',cost_kind:'free',plugin_id:'gmail'});
+  const f=studio({steps:[
+    action('list_connections'),action('find_connection_tools',{connection_id:connection}),
+    action('call_connection_tool',{connection_id:connection,tool_name:'read',arguments:{query:'private phrase'}})
+  ],api:body=>({content:body.tool==='list_connections'?rows:body.tool==='find_connection_tools'?{tools:[{name:'read',read_only:true}]}:{text:'private content'}})});
+  await f.run('What is in my Gmail inbox?',{plugins:true});
+  assert.deepEqual(f.calls.map(b=>b.tool),['list_connections','find_connection_tools','call_connection_tool']);
+  assert.match(f.prompts[1].system,/Work account/);
+  assert.doesNotMatch(f.prompts[0].system,/browser_action/);
+  assert.equal(f.activity.at(-1).app,'gmail');
+  assert.doesNotMatch(JSON.stringify(f.activity),/private|account|40000000/);
+});
+
+test('a pending device cannot indefinitely renew its deadline',async()=>{
+  let time=0;
+  const f=studio({now:{now:()=>time},timers:{
+    setTimeout(fn,ms){if(ms===1000){time+=61000;queueMicrotask(fn);}return 0;},clearTimeout(){}
+  },api:body=>{
+    if(body.tool==='list_computers') return {content:[chrome]};
+    if(time>120000)assert.fail('An expired operation was polled again.');
+    return {pending:true,content:{status:'queued'}};
+  }});
+  await assert.rejects(f.run('Open example.org in Chrome'),/within two minutes/);
+  assert.equal(f.calls.length,3);
+  assert.equal(f.calls[1],f.calls[2]);
+});
+
+test('paired device status does not send a command, use inference, or disclose names or paths',async()=>{
+  const f=studio({api:body=>{
+    assert.equal(body.tool,'list_computers');
+    return {content:[chrome,{id:connection,platform:'darwin arm64',state:'offline',name:'private name',roots:['/private/path']}]};
+  }});
+  assert.equal(await f.run('List my paired computers and report which are online.'),'Chrome · online\nMac · offline');
+  assert.equal(f.calls.length,1);
+  assert.equal(f.prompts.length,0);
+});
+
+test('a device command stays blocked in read-only mode, and only matching receipts report metadata',async()=>{
+  const command=action('computer_action',{operation:'run_command',args:{command:'pwd'},device_id:device});
+  const denied=studio({steps:[command]});
+  await assert.rejects(denied.run('Run a command on my Mac in read-only mode.'),/read-only/);
+  assert.equal(denied.calls.length,0);
+  for (const verified of [true,false]) {
+    const f=studio({steps:[command],api:body=>({
+      receipt:{task_id:taskId,thread_id:threadId,device_id:verified?device:connection,step:body.step,
+        tool:'computer_action',operation:'run_command',completed_at:new Date().toISOString()},
+      content:{exit_code:0,output:'/private/path'}
+    })});
+    const answer=await f.run('Run pwd on my Mac.');
+    assert.equal(answer.includes('exited with code 0'),verified);
+    assert.doesNotMatch(answer,/private/);
+    assert.equal(f.calls.length,1);
+  }
+});
+
+test('file listing reports the verified entry count only',async()=>{
+  const f=studio({steps:[action('computer_action',{operation:'list_files',args:{path:'.'},device_id:device})],
+    api:body=>({receipt:{task_id:taskId,thread_id:threadId,device_id:device,step:body.step,tool:'computer_action',
+      operation:'list_files',completed_at:new Date().toISOString()},content:{entries:[{name:'private'}, {name:'secret'}]}})});
+  assert.equal(await f.run('Count files in my paired work folder.'),'Folder returned 2 entries.');
+});
