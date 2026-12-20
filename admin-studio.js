@@ -309,7 +309,14 @@
     const edit = button('Customize conversation', 'st-text-button', () => { closeMobilePanels(); contextDialog(); }); edit.disabled = locked(); instructions.append(edit); target.append(instructions);
     if (data.files.length) { const section = node('section', 'st-summary-section'); section.append(node('h3', null, 'Files in your draft')); const list = node('ul'); for (const name of data.files) list.append(node('li', null, name)); section.append(list); target.append(section); }
   }
-  function workspacePanel(tab, trigger) { if (!enhanced() || !workspace) return; closeMobilePanels(); workspace.open(tab, trigger); }
+  // Workspace settings use their own authenticated endpoints and must not
+  // disappear while the unrelated hosted model health check is in flight.
+  const settingsAvailable = () => !!workspace && allowed() && state.identity === auth.username;
+  function workspacePanel(tab, trigger) {
+    if (!settingsAvailable() || (!['memory','connections','computer'].includes(tab) && !enhanced())) return;
+    closeMobilePanels();
+    workspace.open(tab, trigger);
+  }
   function openPendingWorkspaceRoute() {
     if (location.hash === '#local' && allowed() && state.identity && !locked() && window.PureStudioLocalModels?.length && window.PureStudioLocal && window.PureStudioOllama) {
       pendingWorkspaceRoute = null;
@@ -319,7 +326,7 @@
       scheduleViewportFit();
       return;
     }
-    if (!pendingWorkspaceRoute || !allowed() || !enhanced() || !workspace) return;
+    if (!pendingWorkspaceRoute || !settingsAvailable()) return;
     const tab = pendingWorkspaceRoute; pendingWorkspaceRoute = null;
     if (['#plugins', '#connections'].includes(location.hash)) history.replaceState(null, '', location.pathname + location.search);
     workspacePanel(tab, $('workspace-open'));
@@ -337,7 +344,7 @@
       ['general','General','M4 7h5m4 0h7M4 17h9m4 0h3M9 4v6h4V4zM13 14v6h4v-6z',settingsDialog],
       ...(externalModels?[['models','Models','m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5',()=>externalModels.manage()]]:[]),
       ['memory','Memory and context','M9 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9V4M12 9h5m-5 4h4',memoryDialog],
-      ...(enhanced() && workspace ? [
+      ...(settingsAvailable() ? [
         ['connections','Plugins','M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',()=>workspacePanel('connections',document.activeElement)],
         ['computer','Computer','M3 4h18v13H3zM12 17v4m-5 0h10',()=>workspacePanel('computer',document.activeElement)]
       ]:[])
@@ -3065,7 +3072,7 @@
       void window.PureStudioLocal?.reconnectHost?.(state.identity,api).catch(()=>{});
     }
     restoreLocalSelection();
-    if (location.hash === '#local') openPendingWorkspaceRoute();
+    if (pendingWorkspaceRoute || location.hash === '#local') openPendingWorkspaceRoute();
     const epoch = state.epoch;
     await Promise.allSettled([loadStatus(), loadModels(), loadThreads()]);
     if (alive(epoch)) { openPendingWorkspaceRoute(); scheduleViewportFit(); }

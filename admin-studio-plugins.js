@@ -66,6 +66,11 @@
     if (accounts.some(row => work.pending.has(row.id))) return ['checking', 'Saving…'];
     const connected = accounts.filter(row => row.state === 'connected');
     const active = connected.filter(row => row.cost_kind === 'free' && work.enabled.has(row.id)).length;
+    // An unused subscription login does not invalidate the free native key.
+    if (plugin.id==='ahrefs' && active===1 &&
+        connected.some(row=>row.provider_id==='ahrefs-free' && row.cost_kind==='free' && work.enabled.has(row.id) && !row.error) &&
+        accounts.every(row=>row.provider_id==='ahrefs-free' || (row.state==='needs_authorization' && !row.authorization_pending && !row.error)))
+      return ['on','Free plan'];
     const issue = accounts.some(row => row.error || !['connected','needs_authorization'].includes(row.state))
       ? 'Check account' : accounts.some(row => row.authorization_pending || row.state === 'needs_authorization')
         ? 'Sign in' : '';

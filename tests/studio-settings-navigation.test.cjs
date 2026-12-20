@@ -8,7 +8,7 @@ const read = file => fs.readFileSync(require.resolve('../' + file), 'utf8');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const sections = ['General', 'Models', 'Memory and context', 'Plugins', 'Computer'];
 
-async function setup(t, {devices, mobile = false} = {}) {
+async function setup(t, {devices, mobile = false, holdStatus = false} = {}) {
   const {window:w} = new JSDOM(read('admin-studio.html'), {
     url:'https://getpurelabs.com/admin-studio.html', runScripts:'outside-only', pretendToBeVisual:true
   });
@@ -21,7 +21,8 @@ async function setup(t, {devices, mobile = false} = {}) {
   w.HTMLDialogElement.prototype.showModal = function() { this.open = true; };
   w.HTMLDialogElement.prototype.close = function() { this.open = false; this.dispatchEvent(new w.Event('close')); };
   w.HTMLElement.prototype.scrollTo = w.HTMLElement.prototype.scrollIntoView = function(){};
-  let ready;
+  let ready,finishStatus;
+  const statusGate=new Promise(resolve=>{finishStatus=resolve;});
   w.PureAdminAuth = {
     authenticated:true, role:'ADMIN', username:'test', canAccess:()=>true,
     bindForm(opts) { ready = opts.onAuthenticated; },
@@ -29,6 +30,7 @@ async function setup(t, {devices, mobile = false} = {}) {
       const action = new URL(input, w.location.href).searchParams.get('studio');
       calls.push({action,method:opts.method || 'GET'});
       if ((opts.body && opts.body !== '{}') || /_(save|add|remove|delete|pair_start)$/.test(action)) writes.push(action);
+      if (action === 'status' && holdStatus) await statusGate;
       if (action === 'devices' && devices) return Response.json(await devices());
       return Response.json({
         status:{configured:true,connected:true,capabilities:{agent:{state:'ready'}}},
@@ -45,7 +47,8 @@ async function setup(t, {devices, mobile = false} = {}) {
     assert.deepEqual(writes, [], 'navigating settings must not submit changes');
   });
   for (const file of groups.js) w.eval(read(file));
-  await ready();
+  const connected=ready();
+  if(!holdStatus)await connected;
   await tick();
   const byText = (selector,text) => all('#st-dialog ' + selector).find(el => el.textContent.trim() === text);
   const click = async text => {
@@ -76,7 +79,7 @@ async function setup(t, {devices, mobile = false} = {}) {
     }
     return byText('[role="tab"]',text);
   }
-  return {w,doc,one,all,click,active,calls};
+  return {w,doc,one,all,click,active,calls,finishStatus,connected};
 }
 
 test('one Settings button follows the sidebar and all five sections share a dialog', async t => {
@@ -183,4 +186,20 @@ test('keyboard selection takes focus and ignores a late Computer response', asyn
   await key('Plugins','Home','General');
   await key('General','ArrowDown','Models');
   await key('Models','ArrowUp','General');
+});
+
+test('Plugins, Computer and memory stay available while provider health loads', async t=>{
+  const {one,click,active,finishStatus,connected}=await setup(t,{holdStatus:true});
+  one('#st-rail-settings').click();active('General');
+  await click('Computer');active('Computer');
+  await click('Memory and context');await click('Manage saved memory');active('Memory and context');
+  await click('Plugins');active('Plugins');
+  const gpu=one('[data-plugin="runpod"] [role="switch"]');
+  gpu.click();
+  const key=one('[aria-label="RunPod API key"]');
+  assert.ok(key);key.value='setup-in-progress';
+  finishStatus();await connected;await tick();
+  active('Plugins');
+  assert.equal(one('[aria-label="RunPod API key"]'),key);
+  assert.equal(key.value,'setup-in-progress');
 });

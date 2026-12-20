@@ -94,3 +94,14 @@ test('legacy connections cannot crowd out selected plugins, toggling retains unr
   assert.equal(git.dataset.state,'error');
   assert.ok(root.all().some(child=>/Could not save the Work setting/.test(child.textContent)));
 });
+
+test('an unused Ahrefs subscription login does not mask a verified free connection',()=>{
+  const free={id:'free',state:'connected',provider_id:'ahrefs-free',cost_kind:'free'};
+  const paid={id:'paid',state:'needs_authorization'};
+  const state={enabled:new Set(['free']),pending:new Set(),failed:new Set()};
+  const check=rows=>plugins.status({id:'ahrefs'},rows,state);
+  assert.deepEqual(check([free,paid]),['on','Free plan']);
+  assert.equal(check([free,{...paid,authorization_pending:true}])[0],'attention');
+  state.enabled.clear();
+  assert.notEqual(check([free,paid])[0],'on');
+});
