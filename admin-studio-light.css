@@ -164,3 +164,19 @@ body.st-body #st-app #st-composer #st-add-open {
   body.st-body #st-app #st-composer>.st-composer-actions { gap:1px!important; }
   body.st-body #st-app #st-composer #st-input::placeholder { font-size:14px; }
 }
+
+/* Personal model connections, in both appearances. */
+.st-body #st-dialog.st-external-dialog .st-dialog-content {display:grid;gap:12px;align-content:start;min-width:0}
+.st-external-dialog .st-explanation,.st-external-row small {font-size:13px;line-height:1.48;color:var(--st-pref-secondary);margin:0;overflow-wrap:anywhere}
+.st-external-dialog .st-explanation:is(:empty,[hidden]),.st-external-dialog .st-external-list:empty {display:none}
+.st-external-dialog .st-external-list {padding:0 12px}
+.st-external-dialog .st-external-list>.st-explanation {padding-block:12px}
+.st-external-dialog .st-external-row,.st-external-dialog .st-external-actions {display:flex;gap:10px;justify-content:space-between;align-items:center;min-width:0;padding-block:8px}
+.st-external-dialog .st-external-copy {min-width:0;margin-right:auto;overflow-wrap:anywhere;line-height:1.3;font-size:14px}
+.st-external-dialog .st-external-copy small {display:block;font-size:12px;margin-top:2px}
+.st-external-dialog .st-external-form {display:grid;gap:12px;min-width:0}
+.st-external-dialog .st-external-form label {display:grid;gap:5px;font-size:13px;color:var(--st-pref-text);min-width:0}
+.st-body #st-dialog.st-external-dialog input {box-sizing:border-box;max-width:100%;width:100%;min-width:0;border-radius:10px;background:var(--st-pref-card);border:1px solid var(--st-pref-line);font:inherit;font-size:16px;color:var(--st-pref-text);padding:10px 12px}
+.st-external-dialog .st-text-button {color:var(--st-pref-blue);font-size:13px;min-height:36px;padding:0}
+.st-external-dialog .st-danger {color:#d83636}
+.st-external-history {white-space:pre-wrap;overflow-wrap:anywhere}

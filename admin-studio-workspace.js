@@ -63,7 +63,8 @@
     // Keep the selected Stripe grant in the run even when consent expires.
     // The server will suppress the native Stripe fallback for that account.
     const enabledConnections = () => [...enabled].filter(id => connections.some(item =>
-      item.id === id && (officialStripeOAuth(item) || (item.state === 'connected' && item.cost_kind === 'free'))));
+      item.id === id && modules.plugins?.matchConnection?.(item) &&
+      (officialStripeOAuth(item) || (item.state === 'connected' && item.cost_kind === 'free'))));
     function officialStripeOAuth(item) {
       if (item.auth_type !== 'oauth') return false;
       try { const url = new URL(item.endpoint); return url.origin === 'https://mcp.stripe.com' && url.pathname === '/' && !url.username && !url.password && !url.search && !url.hash; } catch { return false; }
@@ -317,9 +318,9 @@
           }
         }).catch(error => { if (alive()) { readiness.textContent = 'Background execution status is unavailable.'; loadFailed(list, error); } });
       } else if (tab === 'connections') {
-        body.append(node('p', 'st-dialog-description', 'Choose which accounts Work can use.'));
-        const list = node('div', 'st-resource-list'); body.append(list); loading(list);
-        let accountsLoaded = false;
+        const list = node('div', 'st-resource-list'); list.hidden = true; body.append(list);
+        const pending = new Set();
+        let accountsLoaded = false, unavailable = false, authorization = null;
         function editNative(item, plugin) {
           const form = node('form','st-form'), heading = node('h3','st-service-identity');
           heading.append(connectionIcon(plugin.id), node('span',null,`${item.id ? 'Manage' : 'Connect'} ${plugin.name}`));
@@ -413,27 +414,37 @@
           oauth.append(guidance, google);
           const isGmail = () => { try { return new URL(endpoint.value).hostname === 'gmailmcp.googleapis.com'; } catch { return false; } };
           const reportingEndpoint = () => ['https://analyticsdata.googleapis.com/mcp/v1','https://searchconsole.googleapis.com/mcp'].includes(endpoint.value.trim().replace(/\/$/,''));
+          const workspaceService = () => {
+            if (endpoint.value.trim() === 'https://drivemcp.googleapis.com/mcp/v1') return 'Drive';
+            if (endpoint.value.trim() === 'https://calendarmcp.googleapis.com/mcp/v1') return 'Calendar';
+            return '';
+          };
+          const usesGoogleClient = () => auth.value === 'oauth' && (reportingEndpoint() || Boolean(workspaceService()));
           const reportingGuide=node('div','st-connection-setup');
-          reportingGuide.append(node('p','st-form-help','Enable the Search Console API, or both Google Analytics Data API and Google Analytics Admin API, in the same Google Cloud project that owns your OAuth web client. Google will request the corresponding permission for the selected read or read/write access. Studio limits write actions to supported PURE resources.'));
+          const serviceGuide=node('p','st-form-help');
+          reportingGuide.append(serviceGuide);
           const reuseGoogle=toggle(reportingGuide,'Reuse the saved Gmail Google OAuth application registration (requires fresh Google consent)',false);
           reportingGuide.append(node('p','st-form-help','This keeps Gmail tokens and permissions separate.'),external('Google Cloud APIs and services','https://console.cloud.google.com/apis/library'));
           oauth.append(reportingGuide);
           const showSecret = () => { const custom = auth.value === 'oauth', gmail = custom && isGmail(); secret.parentElement.hidden = auth.value !== 'bearer'; secret.disabled = auth.value !== 'bearer'; secret.required = auth.value === 'bearer' && !item?.id; oauth.hidden = !custom; clientId.disabled = clientSecret.disabled = !custom; clientId.required = clientSecret.required = gmail && !item?.oauth_client_configured; google.hidden = !gmail; guidance.textContent = gmail ? 'Enter the client ID and secret from your Google Cloud OAuth client, then authorize Gmail. Studio shows the tools your account actually allows.' : 'Most services handle OAuth automatically. Only add credentials when the service requires your own OAuth client.'; if (gmail) oauth.open = true; };
           const syncReporting = () => {
-            const reporting=reportingEndpoint();
-            reportingGuide.hidden=!reporting||auth.value!=='oauth';
-            reuseGoogle.disabled=!reporting||auth.value!=='oauth';
+            const service=workspaceService(), enabled=usesGoogleClient();
+            reportingGuide.hidden=reuseGoogle.disabled=!enabled;
             if(reuseGoogle.disabled)reuseGoogle.checked=false;
-            if(reporting && auth.value==='oauth'){
+            if(enabled){
               oauth.open=true;
+              serviceGuide.textContent=service
+                ? 'Enable Google '+service+' API and '+service+' MCP API in the same Google Cloud project. Select “Use this client for an AI-powered agent” on your OAuth web client.'
+                : 'Enable the Search Console API, or both Google Analytics Data API and Google Analytics Admin API, in the same Google Cloud project that owns your OAuth web client. Google will request the corresponding permission for the selected read or read/write access. Studio limits write actions to supported PURE resources.';
               guidance.textContent='Choose whether to reuse the saved Gmail application, or enter a Google OAuth web client ID and secret.';
-              clientId.required=clientSecret.required=!reuseGoogle.checked&&!item?.oauth_client_configured;
+              const savedHere=item?.oauth_client_configured && item.endpoint===endpoint.value.trim();
+              clientId.required=clientSecret.required=!reuseGoogle.checked&&!savedHere;
               clientId.disabled=clientSecret.disabled=reuseGoogle.checked;
             }
           };
           reuseGoogle.addEventListener('change',()=>{showSecret();syncReporting();});
           const showService = () => heading.replaceChildren(connectionIcon(modules.apps?.identify(endpoint.value.trim())), title);
-          auth.onchange = () => {showSecret();syncReporting();}; endpoint.addEventListener('input', () => { showSecret();syncReporting();showService(); }); showSecret();syncReporting();showService();
+          auth.onchange = () => {showSecret();syncReporting();}; endpoint.addEventListener('input', () => { reuseGoogle.checked=false;showSecret();syncReporting();showService(); }); showSecret();syncReporting();showService();
           const cost = select(form, 'Service charges', 'cost_kind', [['unknown', 'Unknown — excluded from free runs'], ['free', 'This server’s tools are free'], ['paid', 'This server may charge']], item?.cost_kind || 'unknown');
           const writes = toggle(form, 'Allow this connection to change external data', item?.requested_allow_writes ?? item?.allow_writes ?? true);
           let writePreference = writes.checked;
@@ -451,7 +462,8 @@
           };
           writes.addEventListener('change',()=>{ if (!writes.disabled) writePreference=writes.checked; });
           endpoint.addEventListener('input',syncReportingPolicy); syncReportingPolicy();
-          const permissions = permissionFields(form,item,writes,{requireApproval:reportingEndpoint});
+          const permissions = permissionFields(form,item,writes,{requireApproval:usesGoogleClient});
+          auth.addEventListener('change', syncReportingPolicy);
           const save = button('Save and test connection', 'st-button st-primary'); save.type = 'submit'; formActions(form, save);
           form.onsubmit = async event => {
             event.preventDefault(); if (!form.reportValidity()) return;
@@ -459,7 +471,7 @@
             const payload = { id:item?.id || null, version:item?.version || null, name:name.value.trim(), endpoint:endpoint.value.trim(), auth_type:auth.value, allow_writes:writes.checked, cost_kind:cost.value, ...policy };
             if (secret.value && auth.value === 'bearer') payload.bearer_token = secret.value;
             if (auth.value === 'oauth') {
-              if (reportingEndpoint() && reuseGoogle.checked) payload.reuse_google_oauth_client=true;
+              if (usesGoogleClient() && reuseGoogle.checked) payload.reuse_google_oauth_client=true;
               else {
                 if (clientId.value.trim()) payload.oauth_client_id = clientId.value.trim();
                 if (clientSecret.value) payload.oauth_client_secret = clientSecret.value;
@@ -474,32 +486,22 @@
             }
           };
         }
-        const selected = () => Array.isArray(settings.value?.plugin_ids) ? settings.value.plugin_ids : [];
         const imported=modules.openapi?.({node,button,body,field,select,toggle,formActions,perform,say,resetScroll,
           back:()=>open('connections',trigger),confirm});
         refreshPlugins = modules.plugins.mount({
-          root: body, node, button, edit, selected, resetScroll, guideLink:external,
+          root: body, node, button, edit,
           connectedAccounts: () => accountsLoaded ? connections : null,
-          renderAccount: item => connectionCard(item).row,
-          focusAccount(id) { [...list.children].find(child => child.dataset.connectionId === id)?.querySelector('button')?.focus(); },
-          async change(pluginIds, add) {
-            if (!settingsReady && !await load()) {
-              say('Load your workspace settings before editing plugins.', true); return false;
-            }
-            if (!alive()) return false;
-            const ids = new Set(selected());
-            for (const id of pluginIds) { if (add) ids.add(id); else ids.delete(id); }
-            preferences({ plugin_ids: [...ids] });
-            await saving;
-            if (!alive()) return false;
-            if (preferenceError || pluginIds.some(id => selected().includes(id) !== add)) {
-              // Discard the unconfirmed catalogue change. A later Work selection
-              // must never reapply a failed add or remove.
-              delete desiredPreferences.plugin_ids;
-              say('Could not save your plugins. Reopen Plugins and try again.', true);
-              return false;
-            }
-            say(''); return true;
+          workState() {
+            const saved = new Set(settings.value?.enabled_connection_ids || []);
+            const failed = new Set(connections.filter(item => !pending.has(item.id) &&
+              enabled.has(item.id) !== saved.has(item.id)).map(item => item.id));
+            return { enabled:saved, failed, pending, unavailable };
+          },
+          openComputer: () => open('computer',trigger),
+          renderAccount(item) {
+            const row = connectionCard(item);
+            if (authorizeId === item.id && item.auth_type === 'oauth') authorization = {item, row};
+            return row.row;
           }
         });
         function syncNativeServices() { syncStripeControls(); }
@@ -543,14 +545,22 @@
             const use = toggle(row.copy,'Enable for Work', selectedStripe || eligible && enabled.has(item.id));
             use.disabled = !eligible && !selectedStripe;
             if (officialStripeOAuth(item)) use.dataset.stripeWorkSelection = item.id;
-            use.onchange = () => {
-              if (use.checked) enabled.add(item.id); else enabled.delete(item.id);
-              for (const twin of body.querySelectorAll('.st-connection-card')) {
-                if (twin.dataset.connectionId !== item.id) continue;
-                const toggle = twin.querySelector('.st-toggle-row input');
-                if (toggle) { toggle.checked = use.checked; if (!eligible) toggle.disabled = true; }
-              }
-              syncNativeServices(); preferences({ enabled_connection_ids:[...enabled] });
+            use.onchange = async () => {
+              const requested = use.checked;
+              if (requested) enabled.add(item.id); else enabled.delete(item.id);
+              pending.add(item.id);
+              syncNativeServices();
+              use.disabled = true;
+              preferences({ enabled_connection_ids:[...enabled] });
+              refreshPlugins(true);
+              await saving;
+              if (!alive()) return;
+              pending.delete(item.id);
+              use.disabled = !eligible && !use.checked;
+              if (preferenceError || (settings.value?.enabled_connection_ids || []).includes(item.id) !== requested)
+                say('Could not save the Work setting for ' + item.name + '. Check your connection and try again.',true);
+              else say('');
+              refreshPlugins(true);
             };
           }
           if (item.openapi) return imported?.controls(item,row)||row;
@@ -572,7 +582,14 @@
           if (item.auth_type === 'oauth') row.actions.append(button(item.authorization_pending ? 'Finish authorization' : item.state === 'needs_authorization' ? 'Authorize' : 'Reconnect','st-button',() => authorizeConnection(item,row)));
           if (item.auth_type === 'bearer') row.actions.append(button('Reconnect','st-text-button',() => edit(item)));
           row.actions.append(
-            button('Test','st-text-button',async () => { if (await perform('connection_test',{ id:item.id },'Connection checked.')) open('connections',trigger); }),
+            button('Test','st-text-button',async () => {
+              const entry = row.row.closest('details');
+              await perform('connection_test',{ id:item.id },'Connection checked.');
+              if (alive()) {
+                await readAccounts();
+                entry?.querySelector('summary')?.focus({preventScroll:true});
+              }
+            }),
             button('Edit','st-text-button',() => edit(item)),
             button('Disconnect','st-text-button',() => confirm(`Disconnect “${item.name}”?`,() => perform('connection_delete',{ id:item.id, version:item.version },'Disconnected.'),'Disconnect'))
           );
@@ -583,30 +600,127 @@
           });
           return row;
         }
-        void request('connections').then(result => {
-          if (!result) return;
-          loaded(list); connections = (result.connections || []).filter(modules.plugins.matchConnection); accountsLoaded = true; list.hidden = true;
-          refreshPlugins();
-          if (authorizeId) {
-            const item = connections.find(account => account.id === authorizeId && account.auth_type === 'oauth');
-            if (item) {
-              const row = connectionCard(item);
-              list.hidden = false;
-              list.replaceChildren(row.row);
+        async function readAccounts() {
+          try {
+            const [result, preferences] = await Promise.all([request('connections'), request('settings')]);
+            if (!alive()) return;
+            if (!Array.isArray(result?.connections) || !Number.isSafeInteger(preferences?.settings?.version))
+              throw Error('Could not verify the saved Work settings.');
+            acceptSettings(preferences.settings);
+            const ids = preferenceValues().enabled_connection_ids;
+            enabled = new Set(Array.isArray(ids) ? ids : []);
+            connections = result.connections;
+            accountsLoaded = true;
+            refreshPlugins();
+            if (authorizeId && authorization) {
+              authorizeId = null;
+              const {item, row} = authorization;
+              row.row.closest('details').open = true;
               void authorizeConnection(item,row);
             }
+          } catch (error) {
+            if (!alive()) return;
+            accountsLoaded = false;
+            unavailable = true;
+            refreshPlugins();
+            list.hidden = false;
+            loadFailed(list,error);
           }
-        }).catch(error => loadFailed(list,error));
+        }
+        void readAccounts();
       } else {
-        body.append(node('p', 'st-dialog-description', 'Pair Chrome for browser tabs or Companion for files, shell access and a separate browser profile.'));
-        const setup = node('div', 'st-resource-actions'), list = node('div', 'st-resource-list'); body.append(setup, list); loading(list);
-        setup.append(external('Install Chrome extension', '/studio-chrome-setup.html')); body.append(button('Pair native Chrome', 'st-button st-primary', async()=>{const result=await perform('device_pair_start',{name:'PURE Studio · Chrome',allow_browser:true,allow_files:true},'Chrome pairing code created. Transfers require a locally selected file or download link.');if(result&&alive())setup.append(node('p','st-notice','Enter in Chrome extension: '+result.pairing_code+' · One use, expires '+new Date(result.expires_at).toLocaleTimeString()));}));
-        const form = node('form', 'st-form'), name = field(form, 'Computer name', 'name', 'My computer'); name.required = true; name.maxLength = 100;
-        const shell = toggle(form, 'Allow shell commands as your computer’s signed-in user', false), browser = toggle(form, 'Allow a separate local browser profile', false);
-        const pair = button('Create pairing code', 'st-button st-primary'); pair.type = 'submit'; form.append(pair); body.append(form);
-        form.onsubmit = async event => { event.preventDefault(); if (!form.reportValidity()) return; pair.disabled = true; const result = await perform('device_pair_start', { name: name.value.trim(), allow_files: true, allow_shell: shell.checked, allow_browser: browser.checked }, 'Pairing code created. Run the command on your own computer.'); if (!alive()) return; pair.disabled = false; if (!result) return; const instruction = node('div', 'st-notice'); instruction.append(node('strong', null, 'Pairing code: ' + result.pairing_code), node('p', null, 'One use · Expires ' + new Date(result.expires_at).toLocaleTimeString()), node('pre', 'st-setup-code', result.command)); instruction.append(button('Copy command', 'st-button', async () => { try { await navigator.clipboard.writeText(result.command); say('Command copied.'); } catch { say('Select and copy the command above.'); } })); form.replaceChildren(instruction); };
-        body.append(button('Refresh devices', 'st-text-button', () => open('computer', trigger)));
-        void request('devices').then(result => { if (!result) return; loaded(list); setup.append(external('Download companion', result.download_url), external('Setup instructions', result.setup_url)); const devices = result.devices || []; if (!devices.length) list.append(node('p', 'st-muted', 'No paired computer or Chrome extension.')); for (const item of devices) { const row = resource(item.name, (item.platform || 'Computer') + ' · ' + item.state + ' · ' + (item.capabilities || []).join(', ')); if (item.roots?.length) row.copy.append(node('p', null, 'Folders: ' + item.roots.join(', '))); row.actions.append(button('Unpair', 'st-text-button', () => confirm('Unpair “' + item.name + '”?', () => perform('device_delete', { id: item.id, version: item.version }, 'Computer unpaired.')))); list.append(row.row); } }).catch(error => loadFailed(list, error));
+        body.classList.add('st-computer');
+        const header = node('div', 'st-device-heading'), list = node('div', 'st-device-group');
+        const setup = node('div', 'st-device-group'), links = node('div', 'st-device-actions');
+        header.append(node('h3', null, 'Paired devices'), button('Refresh', 'st-text-button', refreshDevices));
+        list.setAttribute('aria-live', 'polite');
+        body.append(header, list, node('h3', null, 'Add a device'), setup);
+
+        function disclosure(parent, title, subtitle, state) {
+          const item = node('details', 'st-device'), summary = node('summary'), copy = node('span');
+          copy.append(node('strong', null, title));
+          if (subtitle) copy.append(node('small', null, subtitle));
+          summary.append(copy);
+          if (state) {
+            const status = node('span', 'st-device-state', state);
+            status.dataset.state = state;
+            summary.append(status);
+          }
+          const pane = node('div', 'st-device-pane');
+          item.append(summary, pane); parent.append(item);
+          return pane;
+        }
+        // Refresh just the device list. Reopening the workspace discards the
+        // pairing code and resets any permissions being edited in the form.
+        async function refreshDevices() {
+          if (pendingAction || list.hasAttribute('aria-busy')) return;
+          loading(list);
+          try {
+            const result = await request('devices');
+            if (!result) return;
+            loaded(list);
+            links.replaceChildren(external('Download Companion', result.download_url), external('Setup instructions', result.setup_url));
+            if (!result.devices?.length) list.append(node('p', null, 'No paired devices'));
+            for (const item of result.devices || []) {
+              const pane = disclosure(list, item.name, '', item.state || 'Unknown');
+              const platform = item.platform === 'Chrome MV3' && item.extension_version
+                ? 'Chrome extension ' + item.extension_version : item.platform || 'Computer';
+              pane.append(node('p', null, [platform, ...(item.capabilities || [])].join(' · ')));
+              if (Number.isFinite(Date.parse(item.last_seen_at))) pane.append(node('p', null,
+                'Last seen ' + new Date(item.last_seen_at).toLocaleString()));
+              if (item.roots?.length) pane.append(node('p', null, 'Folders · ' + item.roots.join(', ')));
+              if (item.state === 'offline') pane.append(node('p', null, item.platform === 'Chrome MV3'
+                ? 'Open Chrome and check the Studio extension.'
+                : 'Wake this computer and check that Companion is running.'));
+              pane.append(button('Unpair', 'st-text-button', () => confirm('Unpair “' + item.name + '”?',
+                () => perform('device_delete', { id: item.id, version: item.version }, 'Device unpaired.'), 'Unpair')));
+            }
+          } catch (error) {
+            if (!alive()) return;
+            loaded(list);
+            list.append(node('p', null, error.message || 'Could not load devices. Refresh to try again.'));
+          }
+        }
+        function showCode(target, result, hint) {
+          say('');
+          const code = node('div', 'st-device-code');
+          code.setAttribute('role', 'status');
+          code.append(node('strong', null, result.pairing_code), node('p', null, hint),
+            node('p', null, 'Single use · Expires ' + new Date(result.expires_at).toLocaleTimeString()));
+          target.replaceChildren(code);
+        }
+        const chrome = disclosure(setup, 'Chrome', 'Control tabs in your regular browser');
+        const chromeActions = node('div', 'st-device-actions'), chromeCode = node('div');
+        chromeActions.append(external('Install extension', '/studio-chrome-setup.html'),
+          button('Pair Chrome', 'st-button st-primary', async () => {
+            const result = await perform('device_pair_start', { name: 'PURE Studio · Chrome', allow_browser: true, allow_files: true });
+            if (result && alive()) showCode(chromeCode, result, 'Enter this code in the Chrome extension.');
+          }));
+        chrome.append(node('p', null, 'Transfers require a locally selected file or download link.'), chromeActions, chromeCode);
+
+        const companion = disclosure(setup, 'Companion', 'Files, shell commands and a separate browser');
+        const form = node('form', 'st-form'), name = field(form, 'Computer name', 'name', 'My computer');
+        name.required = true; name.maxLength = 100;
+        const shell = toggle(form, 'Allow shell commands as your signed-in user', false);
+        const browser = toggle(form, 'Allow a separate browser profile', false);
+        const pair = button('Create pairing code', 'st-button st-primary'), companionCode = node('div');
+        pair.type = 'submit'; form.append(pair);
+        companion.append(links, form, companionCode);
+        form.oninput = () => companionCode.replaceChildren();
+        form.onsubmit = async event => {
+          event.preventDefault();
+          if (!form.reportValidity()) return;
+          const result = await perform('device_pair_start', {
+            name: name.value.trim(), allow_files: true, allow_shell: shell.checked, allow_browser: browser.checked
+          });
+          if (!result || !alive()) return;
+          showCode(companionCode, result, 'Set your work folder in the command, then run it on your computer.');
+          companionCode.append(node('pre', 'st-setup-code', result.command), button('Copy command', 'st-button', async () => {
+            try { await navigator.clipboard.writeText(result.command); say('Command copied.'); }
+            catch { say('Select and copy the command above.'); }
+          }));
+        };
+        void refreshDevices();
       }
     }
     return { load, open, reset, project, canRun, useProject, enabledConnections, prepareRun };

@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {catalog,matchConnection}=require('../admin-studio-plugins');
 test('catalog contains exactly the requested integrations, grouped in order',()=>{
- assert.deepEqual(catalog.map(x=>x.name),["GitHub","Vercel","Supabase","PURE Studio Admin","TRIGGERcmd","Browser","TinyFish","Semrush","Ahrefs","Supermetrics","ChatGPT Ads Manager","LinkedIn","Figma","Framer","Higgsfield","Shopify","Stripe","Gmail","Google Calendar","Google Drive","Google Contacts","ChatGPT Space"]);
+ assert.deepEqual(catalog.map(x=>x.name),["GitHub","Vercel","Supabase","PURE Studio Admin","Browser","TinyFish","Semrush","Ahrefs","Supermetrics","Figma","Framer","Higgsfield","Shopify","Stripe","Gmail","Google Calendar","Google Drive"]);
 });
 test('matches saved connections by approved endpoint rather than display name',()=>{
  assert.equal(matchConnection({name:'Renamed Supabase',endpoint:'https://mcp.supabase.com/mcp?project_ref=work'}),'supabase');

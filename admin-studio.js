@@ -42,6 +42,22 @@
   const button = (text, cls, action) => { const value = node('button', cls || 'st-button', text); value.type = 'button'; if (action) value.addEventListener('click', action); return value; };
   const allowed = () => auth.authenticated && auth.role === 'ADMIN' && !auth.impersonating && auth.canAccess('studio');
   const alive = (epoch, selection) => epoch === state.epoch && allowed() && state.identity === auth.username && (selection === undefined || selection === state.selection);
+  const externalAPI = window.PureStudioModules?.externalModels;
+  const externalModels = externalAPI?.create({
+    api, node, button, busy: () => locked(), active: () => localSelection?.model.id,
+    open(title) {
+      const view = openDialog(title, $('model-open'));
+      $('dialog').classList.add('st-settings-compact','st-external-dialog');
+      return view;
+    },
+    back: () => routingDialog('external'),
+    choose: (model, service, threadId) => selectLocalModel(model,{service,threadId,external:true}),
+    removed() {
+      releaseLocal(true); files?.clearSelection(); state.selection++;
+      state.thread = blank(); state.routing = defaultRouting(); $('input').value = '';
+      render(); notice('Model removed. Choose a model before continuing.');
+    }
+  });
   const workerSelected = () => !localSelection && workerId(enhanced()?state.routing.model_id:state.thread.model);
   const lastAssistant = () => state.thread.messages.findLast(row=>row.role==='assistant');
   const privateReply = () => workerSelected() || workerId(lastAssistant()?.model) || workerId(runs?.snapshot()?.routing?.model_id);
@@ -55,7 +71,7 @@
   const reconcilingRun = () => Boolean(runReconciliation && !runReconciliation.done && runReconciliation.epoch === state.epoch && runReconciliation.selection === state.selection && runReconciliation.threadId === state.thread.id);
   const locked = () => Boolean(localBusy || state.busy || state.loading || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun());
   const currentDraftKey = () => state.thread.id || 'new';
-  const modelName = id => workerId(id)?workerName(id):isLocalModelId(id) ? window.PureStudioLocalModels?.find(model => model.id === id.slice(6))?.name || id.slice(6) : autoScope(id) ? autoName(autoScope(id)) : state.models.find(model => model.id === id)?.name || (id === defaultModel.id && defaultModel.name) || id || 'Choose a model';
+  const modelName = id => workerId(id)?workerName(id):isLocalModelId(id) ? externalModels?.find(id.slice(6))?.name || window.PureStudioLocalModels?.find(model => model.id === id.slice(6))?.name || id.slice(6) : autoScope(id) ? autoName(autoScope(id)) : state.models.find(model => model.id === id)?.name || (id === defaultModel.id && defaultModel.name) || id || 'Choose a model';
   const displayModelName = name => name.replace(/^[^/:]+\/(?=[^/]+$)/, '').replace(/^[^:]{1,32}:\s+/, '').replace(/\s*(?:\(free\)|:free)$/i, '').replace(/\s+/g, ' ').trim();
   function compactModelName(id) {
     const text = (isFreeCatalogId(id) ? 'Free · ' : '') + displayModelName(modelName(id));
@@ -64,6 +80,7 @@
   function routingDescription() {
     const id = enhanced() ? state.routing.model_id : state.thread.model, name = modelName(id);
     if (workerId(id)) return name+' · Work · No provider charge · Approval required';
+    if (localSelection?.model.external) return localSelection.model.name + ' · ' + localSelection.model.host + ' · Work tools';
     if (isLocalModelId(id)) return name + ' · Local on your Mac' + ' · Work tools';
     if (isFreeCatalogId(id)) return [name, state.models.find(model => model.id === id)?.provider, 'Free', 'Text only'].filter(Boolean).join(' · ');
     return name + (id && id !== name ? ' · ' + id : '') + (enhanced() ? paidRouting() ? ' · ' + creditLabel() : ' · Free' : '');
@@ -308,7 +325,7 @@
     const content = openDialog('Memory and context', document.activeElement);
     const manage = () => workspacePanel('memory', $('workspace-open'));
     const panel = localSession?.settings || window.PureStudioLocalChat?.preferences?.({
-      identity: state.identity, api, onManageMemory: manage, onError: text => notice(text, true)
+      identity: state.identity, model: localSelection?.model, api, onManageMemory: manage, onError: text => notice(text, true)
     });
     if (panel) {
       panel.open = true;
@@ -341,17 +358,21 @@
     const appearance = node('div','st-settings-row');
     appearance.append(node('span',null,'Appearance'),themes);
     panel.append(appearance);
+    function link(label, action) {
+      const item = button(label,'st-settings-link',action);
+      const arrow = node('span','st-settings-chevron'); arrow.setAttribute('aria-hidden','true');
+      item.append(arrow); panel.append(item);
+    }
+    if (externalModels) link('Models', externalModels.manage);
+    link('Memory and context', memoryDialog);
     if (enhanced()) {
       const runPod = window.PureStudioModules?.runPodSetting;
       if (runPod) panel.append(runPod({
         api,node,button,locked,
         openLimits:() => infrastructureDialog(settingsDialog,null,false,null,null,true)
       }));
-      const browser = button('', 'st-settings-link', () => workspacePanel('computer',$('workspace-open')));
-      const arrow = node('span','st-settings-chevron');
-      arrow.setAttribute('aria-hidden','true');
-      browser.append(node('span',null,'Browser & devices'),arrow);
-      panel.append(browser);
+      link('Plugins', () => workspacePanel('connections', $('workspace-open')));
+      link('Computer', () => workspacePanel('computer', $('workspace-open')));
     }
     content.append(panel);
   }
@@ -398,10 +419,10 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'compute_models', 'compute_usage', 'compute_advice', 'workflow_catalog', 'workflow_preview', 'workflow_open', 'model_plan', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'compute_models', 'compute_usage', 'compute_advice', 'workflow_catalog', 'workflow_preview', 'workflow_open', 'model_plan', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'thread', 'external_models', 'external_model_add', 'external_model_test', 'external_model_remove', 'external_model_chat', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
-    const timeout = operation === 'local_work' ? 125000 : operation === 'research_refresh' ? 65000 : ['status', 'models', 'compute_models', 'compute_advice', 'model_plan'].includes(operation) ? 35000 : 20000;
+    const timeout = ['local_work','external_model_chat'].includes(operation) ? 125000 : operation === 'research_refresh' ? 65000 : ['status', 'models', 'compute_models', 'compute_advice', 'model_plan'].includes(operation) ? 35000 : 20000;
     const expired = Object.assign(new Error('Studio did not respond in time. Check the connection and try again.'), { code: 'REQUEST_TIMEOUT', retryable: true });
     let timer = null, timedOut = false;
     const abort = () => controller.abort();
@@ -1078,11 +1099,17 @@
   }
   async function selectLocalModel(model, options = {}) {
     if (!allowed() || locked() || !window.PureStudioLocalChat) return;
-    const record = window.PureStudioLocal?.asInstalledModel?.(model);
+    const record = options.external ? externalModels?.find(model.id) : window.PureStudioLocal?.asInstalledModel?.(model);
+    if (options.external && (!record || !options.service || record !== model)) return;
+    if (!options.external && externalAPI?.externalId(model?.id)) {
+      notice('Choose a different name for this installed model.',true); return;
+    }
     if (!record) { notice('This local model is unavailable. Choose an installed model.', true); return; }
     const oldLocal = localSelection;
-    const sameConversation=!options.threadId || options.threadId===state.thread.id;
-    let threadId=options.threadId || state.thread.id || undefined;
+    // External providers share the Work history schema, not another model's chat.
+    const isolate = !!record.external || !!oldLocal?.model.external;
+    const sameConversation = !isolate && (!options.threadId || options.threadId===state.thread.id);
+    let threadId=options.threadId || (!isolate && state.thread.id) || undefined;
     const preservedDraft=sameConversation?$('input').value:'';
     const service = options.service || (options.phone ? oldLocal?.service : window.PureStudioOllama);
     if (!service) { localDialog(window.PureStudioLocalModels, () => routingDialog('local'), { threadId, modelId: record.id, auto:options.auto }); return; }
@@ -1136,7 +1163,7 @@
           if (!current()) return;
           localBusy = value.busy || !!value.unsaved;
           const lastId = state.thread.id;
-          state.thread = value.thread ? checkedThread(value.thread) : { ...blank(), title: value.temporary ? 'Temporary local chat' : 'New conversation', model: 'local/' + record.id };
+          state.thread = value.thread ? checkedThread(value.thread) : { ...blank(), title: value.temporary ? (record.external ? 'Temporary chat' : 'Temporary local chat') : 'New conversation', model: 'local/' + record.id };
           state.routing = { mode: 'local', model_id: 'local/' + record.id, allow_paid: false };
           if (state.thread.id) upsert(state.thread);
           if (lastId !== state.thread.id) {
@@ -1156,20 +1183,54 @@
       saveLocalPreference(); controls(); notice(failure(error), true);
     }
   }
-  function openSavedLocal(thread) {
-    const model = window.PureStudioLocalModels?.find(row => 'local/' + row.id === thread.model);
-    if (!model) { localDialog(window.PureStudioLocalModels, () => routingDialog('local'),
-      { threadId: thread.id, modelId: thread.model.slice(6) }); return; }
+  async function openSavedLocal(thread) {
+    const id = thread.model.slice(6), epoch = state.epoch, selection = ++state.selection;
+    const draft = $('input').value;
+    const current = () => alive(epoch,selection) && !locked() && !$('dialog').open && $('input').value === draft;
+    if (externalAPI?.externalId(id)) {
+      try {
+        await externalModels.refresh();
+        if (!current()) return;
+        const model = externalModels.find(id);
+        if (model) externalModels.select(model, thread.id);
+        else {
+          const result = await api('thread&id=' + encodeURIComponent(thread.id));
+          if (!current()) return;
+          const saved = checkedThread(result.thread);
+          if (saved.model !== thread.model || saved.id !== thread.id) return;
+          const view = openDialog(saved.title,$('model-open'));
+          view.append(node('p','st-muted','Model removed · Read-only history'));
+          for (const row of saved.messages) view.append(node('strong','',row.role==='user'?'You':'Assistant'),node('p','st-external-history',row.content));
+        }
+      } catch(error) { if(current()) notice(failure(error), true); }
+      return;
+    }
     const phone = window.PureStudioLocal?.isPhone?.() === true;
-    if (phone && !localSelection?.phone) localDialog(window.PureStudioLocalModels, () => routingDialog('local'), { threadId: thread.id, modelId: model.id });
-    else selectLocalModel(model, { threadId: thread.id, phone, service: phone ? localSelection?.service : window.PureStudioOllama,
-      close: phone ? localSelection?.close : null });
+    const service = phone ? localSelection?.phone && localSelection.service : window.PureStudioOllama;
+    let model;
+    try { if (service) model = (await installedModels(service,phone)).find(row => row.id === id); } catch {}
+    if (!current()) return;
+    if (!model) { localDialog(window.PureStudioLocalModels, () => routingDialog('local'), {threadId:thread.id, modelId:id}); return; }
+    selectLocalModel(model,{threadId:thread.id,phone,service,close:phone?localSelection?.close:null});
   }
   function restoreLocalSelection() {
     if (localSelection || locked() || !state.identity || $('dialog').open) return;
     let saved;
     try { saved = JSON.parse(localStorage.getItem(localPreferenceKey()) || 'null'); } catch { return; }
-    const model = window.PureStudioLocalModels?.find(row => row.id === saved?.model);
+    if (!saved?.model) return;
+    if (externalAPI?.externalId(saved.model)) {
+      // Reopen only a previously selected endpoint. Never reroute to a substitute.
+      const epoch=state.epoch, selection=state.selection;
+      const current = () => alive(epoch,selection) && !localSelection && !locked() && !$('dialog').open && !$('input').value.trim();
+      void externalModels.refresh().then(() => {
+        if (!current()) return;
+        const model = externalModels.find(saved.model);
+        if (!model) { notice('Saved model removed. Choose a different model.',true); return; }
+        return selectLocalModel(model,{external:true,service:externalAPI.service(model,api),
+          threadId:uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined});
+      }).catch(error=>{if(current())notice(failure(error),true);});
+      return;
+    }
     if (saved?.phone || window.PureStudioLocal?.isPhone?.()) {
       if (!saved?.phone || !window.PureStudioLocal?.isPhone?.()) return;
       const epoch=state.epoch, selection=state.selection;
@@ -1184,16 +1245,17 @@
       }).catch(()=>{if(alive(epoch,selection))notice('Mac unavailable. Open Mac models to reconnect.',true);});
       return;
     }
-    if (model) { selectLocalModel(model, {
-      threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined, auto:saved.auto===true }); return; }
-    // A custom installed model can restore without an entry in the pinned download catalog.
-    void window.PureStudioLocal?.installed?.().then(installed => {
-      const found = installed.find(row => row.id === saved?.model);
-      if (!found || localSelection || locked() || $('dialog').open) return;
-      selectLocalModel(window.PureStudioLocal.asInstalledModel(found), {
-        threadId: uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined, auto:saved.auto===true
-      });
-    }).catch(() => {});
+    const epoch = state.epoch, selection = state.selection;
+    const current = () => alive(epoch,selection) && !localSelection && !locked() && !$('dialog').open && !$('input').value.trim();
+    void installedModels(window.PureStudioOllama,false).then(installed => {
+      if (!current()) return;
+      const found = installed.find(row => row.id === saved.model) ||
+        (saved.auto ? window.PureStudioLocal.rankInstalledLocal(installed,'')[0] : null);
+      if (!found) throw Error('No matching installation');
+      selectLocalModel(found, {threadId:uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined,auto:saved.auto===true});
+    }).catch(() => {
+      if (current()) { routingDialog('local'); notice('Reconnect Ollama or choose another installed model.',true); }
+    });
   }
   function localDialog(models, back, saved = {}) {
     if (locked() || !allowed() || !models?.length || !window.PureStudioLocal || !window.PureStudioOllama) return;
@@ -1923,7 +1985,14 @@
   function routingDialog(categoryId = 'all', query = '', freeType = 'all') {
     const content = openDialog('Models', $('model-open'));
     const pickerEpoch = state.epoch, pickerModal = state.modal;
-    let localRows = [], localChecking = false, localError = '';
+    let localRows = [], localChecking = false, localError = '', remoteError = '', checkingSaved = false;
+    async function refreshSaved() {
+      if (!externalModels || checkingSaved) return;
+      checkingSaved = true; remoteError = '';
+      try { await externalModels.refresh(); }
+      catch (error) { remoteError = failure(error); }
+      finally { checkingSaved = false; if (alive(pickerEpoch) && state.modal === pickerModal) results(); }
+    }
     const phone = window.PureStudioLocal?.isPhone?.() === true;
     const localService = phone ? localSelection?.service : window.PureStudioOllama;
     async function refreshLocalModels() {
@@ -1940,12 +2009,13 @@
     const label = node('label', 'st-search'), search = node('input'); search.type = 'search'; search.placeholder = 'Search models'; search.setAttribute('aria-label', 'Search models'); label.append(search);
     const filter = node('label', 'st-field'), category = node('select');
     category.setAttribute('aria-label', 'Filter models');
-    for (const [value, text] of [['all', 'All'], ['venice', 'Venice'], ['local', 'Local']]) {
+    for (const [value, text] of [['all', 'All'], ['venice', 'Venice'], ['local', 'Local'], ...(externalModels ? [['external','Added']] : [])]) {
       const option = node('option', null, text); option.value = value; category.append(option);
     }
     filter.append(category);
-    const refresh = button('Refresh', 'st-text-button', () => { void loadModels(true); void refreshLocalModels(); });
+    const refresh = button('Refresh', 'st-text-button', () => { void loadModels(true); void refreshLocalModels(); void refreshSaved(); });
     const toolbar = node('div', 'st-model-toolbar'); toolbar.style.flexWrap = 'wrap'; toolbar.append(filter, refresh);
+    if (externalModels) toolbar.append(button('Manage models','st-text-button', externalModels.manage));
     const kinds = node('div', 'st-free-kinds');
     kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', 'Free model type');
     for (const [value, label] of [['all','All free'],['standard','Standard'],['modified','Modified']]) {
@@ -1997,6 +2067,20 @@
           }
         }
       }
+      if (externalModels && ['all','external'].includes(category.value)) {
+        for (const model of externalModels.all()) {
+          if (![model.name,model.model,model.host].join(' ').toLowerCase().includes(term)) continue;
+          const option = button('', 'st-model-option', () => externalModels.select(model));
+          option.disabled = busy; option.dataset.externalModel = model.id;
+          option.setAttribute('aria-pressed', String(localSelection?.model.id === model.id));
+          option.append(node('strong','',model.name),node('small','',model.host + ' · ' + model.model));
+          list.append(option); localCount++;
+        }
+        if (category.value==='external' && !localCount) {
+          list.append(node('p','st-history-empty',remoteError || (checkingSaved ? 'Checking models…' : term ? 'No matches.' : 'Use Manage models to add your first provider.')));
+          localCount++;
+        }
+      }
       if (category.value === 'free') {
         const summary = node('div', 'st-free-summary');
         const ready = choices.filter(modelRunnable).length;
@@ -2022,7 +2106,7 @@
     }
     category.onchange = search.oninput = () => { list.scrollTop = 0; results(); };
     modelDialogRefresh = results;
-    results(); category.focus(); void refreshLocalModels();
+    void refreshSaved(); results(); category.focus(); void refreshLocalModels();
   }
 
   const activityLabels = {
@@ -2048,33 +2132,6 @@
     computer: ['Using the computer', 'Used the computer', 'Computer action'],
     tool: ['Running a tool', 'Tool completed', 'Tool execution']
   };
-  const activityPaths = {
-    read_files: ['M14 2H6v20h14V8zM14 2v6h6M8 12h8M8 16h6'],
-    edit_file: ['M12 3H3v18h18v-9M16 3a2 2 0 0 1 3 3l-9 9-4 1 1-4zM14 5l3 3'],
-    run_commands: ['M3 4h18v16H3z', 'm7 8 4 4-4 4m7 0h3'],
-    inspect_page: ['M3 4h18v16H3zM3 8h18M7 6h.01M10 6h.01M7 12h10v5H7zM10 12v5'],
-    browser_action: ['M10 20H3V4h18v7M3 8h18M7 6h.01', 'm13 12 8 5-4 1-2 4z'],
-    search: ['M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0M14.5 14.5 21 21'],
-    connections: ['M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4'],
-    tools: ['M14 6a5 5 0 0 0-6 6L3 17a3 3 0 0 0 4 4l5-5a5 5 0 0 0 6-6l-3 3-4-4z'],
-    create_file: ['M14 2H6v20h14V8zM14 2v6h6M12 11v7m-3-3.5h6'],
-    generate_image: ['M19 12v8H3V4h9M3 17l5-5 4 4 3-3 4 4', 'm18 2 1.5 3.5L23 7l-3.5 1.5L18 12l-1.5-3.5L13 7l3.5-1.5z'],
-    inspect_image: ['M10 21H3V3h18v7M3 16l5-5 4 4M8 7h.01', 'M20 16a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-1 3 3 3'],
-    analyze: ['M4 3v17h17M8 14l4-5 4 3 5-7'],
-    read_records: ['M20 6c0 2-3.6 3-8 3S4 8 4 6s3.6-3 8-3 8 1 8 3zM4 6v12c0 2 3.6 3 8 3s8-1 8-3V6M4 12c0 2 3.6 3 8 3s8-1 8-3'],
-    update_records: ['M14 5H3v15h11M6 9h5M6 13h4M6 17h3', 'm18 3 3 3-9 9-4 1 1-4z'],
-    schedule: ['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2'],
-    memory: ['M5 3h14v19l-7-4-7 4zM9 7h6M9 11h6'],
-    computer: ['M3 3h18v13H3zM12 16v5M7 21h10'],
-    tool: ['m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z'],
-    completed: ['m5 12 4 4L19 6'], failed: ['m12 3 10 18H2zM12 9v5m0 3h.01'], waiting: ['M9 5v14M15 5v14'], cancelled: ['M5 5h14v14H5z']
-  };
-  function activityIcon(activity, className) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    for (const [name, value] of Object.entries({ class: className, viewBox: '0 0 24 24', width: '18', height: '18', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(name, value);
-    for (const value of activityPaths[activity] || activityPaths.tool) { const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', value); svg.append(path); }
-    return svg;
-  }
   function activityStepState(step, run) {
     if (step.status === 'completed') return { state: 'completed', meta: 'Completed' };
     if (step.status === 'failed') return { state: 'failed', meta: 'Failed' };
@@ -2092,29 +2149,6 @@
     const seconds = Math.max(1, Math.round(ms / 1000));
     if (seconds < 60) return seconds + 's';
     return Math.floor(seconds / 60) + 'm' + (seconds % 60 ? ' ' + seconds % 60 + 's' : '');
-  }
-  function progressRows(run) {
-    const entries = [], steps = new Map((run.steps || []).map(step => [step.id, step]));
-    const waits = new Map((run.progress_updates || []).filter(update => update.kind === 'progress' && update.phase === 'waiting').map(update => [update.step_id, update.seq]));
-    for (const update of run.progress_updates || []) {
-      if (update.kind === 'tool') {
-        const step = steps.get(update.step_id);
-        if (!step) continue;
-        // A persisted device wait describes this same pending tool more precisely.
-        // Keep that single update instead of a generic waiting line beside it.
-        if (run.status === 'waiting' && run.wait_reason === 'awaiting_tool' && run.device_wait?.step_id === step.id && waits.get(step.id) > update.seq) continue;
-        const stepState = activityStepState(step, run), presenter = window.PureStudioModules.activity;
-        entries.push({ key: update.key, seq: update.seq, message: presenter?.summary(step, stepState) || presenter?.present(step, stepState)?.label || 'Working on this step.', app: step.app, state: stepState.state,
-          elapsed_ms: stepState.state === 'running' && run.progress?.phase === 'tool' && run.progress.step_id === step.id ? run.progress.elapsed_ms : null });
-      } else if (update.kind === 'progress' && update.phase === 'waiting' && update.message) {
-        const step = update.step_id && steps.get(update.step_id);
-        // Once a receipt arrives, show the verified result instead of retaining
-        // a stale "still waiting" heartbeat for the same operation.
-        if (step && ['completed', 'failed'].includes(step.status)) continue;
-        entries.push({ key: update.key, seq: update.seq, message: update.message, app: update.app || step?.app, elapsed_ms: update.elapsed_ms, state: 'progress' });
-      }
-    }
-    return entries.filter((entry, index) => !index || entry.message !== entries[index - 1].message).slice(-3);
   }
   function acceptRunCommentary(update, run) {
     if (run.thread_id !== state.thread.id || !run.request_id || !update.text) return;
@@ -2233,6 +2267,9 @@
     const auto = autoScope(run.routing?.model_id);
     const switching = auto && run.wait_reason === 'trying_another_free_model' && run.status === 'running';
     const liveStep = [...(run.steps || [])].reverse().find(step => activityStepState(step, run).state === 'running');
+    const presenter = window.PureStudioModules.activity;
+    const currentStep = liveStep || (run.wait_reason === 'awaiting_tool' && run.steps?.find(step => step.id === run.device_wait?.step_id));
+    const currentLine = currentStep && presenter?.line?.(currentStep, activityStepState(currentStep, run));
     const viewKey = JSON.stringify([run.id, run.status, run.created_at, run.finished_at, run.mode, run.activity_revision || 0, Boolean(run.response_started && !liveStep), run.connection_state, run.progress, run.worker_activity, run.cancelling, run.cancel_requested, run.approving, run.retryable, run.wait_reason, run.reason, run.error, run.approval, route && [modelName(route.model), route.cost_kind, route.reason]]);
     // Keep focus, open results, and animation nodes stable during token streaming and identical polls.
     if (viewKey === runViewKey && target.firstChild) return;
@@ -2256,7 +2293,7 @@
       statusState = 'running';
       // Only show public activity derived from an actual step, never raw
       // model heartbeats or the name of the last tool after it finishes.
-      if (liveStep) label = window.PureStudioModules.activity?.summary(liveStep, activityStepState(liveStep, run))?.replace(/\.$/, '') || 'Working';
+      if (liveStep) label = currentLine?.label || presenter?.summary(liveStep, activityStepState(liveStep, run))?.replace(/\.$/, '') || 'Working';
       else if (run.response_started) label = 'Writing';
       else if (run.status === 'waiting' || run.progress?.phase === 'resuming') label = 'Resuming';
       else if (run.progress?.phase === 'preparing' && !route) label = 'Preparing';
@@ -2264,6 +2301,7 @@
         const waiting=run.steps?.find(s=>s.id===run.device_wait?.step_id)||liveStep;
         label=waiting?.name==='delegate_work'?'Coordinating specialists':
           run.device_wait?.compute||['compute_run','compute_run_paid'].includes(waiting?.name)?'Waiting for the worker':
+          run.device_wait?.status === 'running' && currentLine ? currentLine.label :
           'Waiting for ' + (window.PureStudioModules.apps?.get(waiting?.app || run.device_wait?.app)?.name || 'the computer');
       }
     }
@@ -2273,18 +2311,30 @@
     if (switching) label = 'Switching free models…';
     else if (auto && !route && !liveStep && !run.response_started && run.status === 'running') label = 'Choosing a free model…';
     if (run.status === 'waiting' && ['browser_handoff','chrome_input'].includes(run.wait_reason)) label = 'Browser needs your input';
-    if (run.status === 'waiting' && run.wait_reason === 'awaiting_tool' && run.device_wait?.connection_state === 'offline') { statusState = 'waiting'; label = 'Waiting for ' + (run.device_wait.name || window.PureStudioModules.apps?.get(run.device_wait.app)?.name || 'the computer') + ' to reconnect'; }
+    if (run.status === 'waiting' && run.wait_reason === 'awaiting_tool' && run.device_wait?.connection_state === 'offline') { statusState = 'waiting'; label = 'Waiting for ' + (window.PureStudioModules.apps?.get(run.device_wait.app)?.name || 'the computer') + ' to reconnect'; }
     const reconnecting = run.connection_state === 'reconnecting' && !terminal;
     if (reconnecting) { statusState = 'waiting'; label = 'Reconnecting'; }
     if ((run.cancelling || run.cancel_requested) && !terminal) { statusState = 'waiting'; label = 'Stopping…'; }
     status.dataset.state = statusState; status.dataset.hasActiveStep = String(Boolean(liveStep)); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); status.setAttribute('aria-atomic', 'true');
-    const activeLogo = !terminal && window.PureStudioModules.apps?.icon(liveStep?.app || run.device_wait?.app); if (activeLogo) status.append(activeLogo);
+    const activeLogo = !terminal && !reconnecting && !run.cancel_requested &&
+      (window.PureStudioModules.apps?.icon(currentLine?.app || run.device_wait?.app) || currentLine && presenter?.icon?.(currentLine,document));
+    if (activeLogo) status.append(activeLogo);
     status.append(node('span', 'st-activity-label', label));
-    const entries = terminal ? [] : progressRows(run);
+    // Active work has a single home in the headline. A receipt can contribute
+    // a short update unless the assistant has already supplied commentary.
+    const history = (run.steps || []).filter(step => terminal || step !== currentStep);
+    if (!terminal && !run.response_started && !run.commentary_updates?.length && !run.approval &&
+        !pendingInput && !reconnecting && !run.cancelling && !run.cancel_requested) {
+      const note = presenter?.milestone?.(history.at(-1));
+      if (note) {
+        const update = node('p','st-activity-note',note);
+        update.setAttribute('role','status'); activity.append(update);
+      }
+    }
     const model = auto && !switching && route && isFreeCatalogId(route.model) && !autoScope(route.model) && state.models.find(m => m.id === route.model);
-    const showRoute = model?.name && model.provider;
+    const showRoute = (terminal || history.length) && model?.name && model.provider;
     const autoRetry = run.status === 'waiting' && run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at;
-    const disclosure = run.steps?.length || entries.length || reconnecting || showRoute || autoRetry || (timed && terminal) ? node('details', 'st-activity-disclosure') : null;
+    const disclosure = history.length || showRoute || (timed && terminal) ? node('details', 'st-activity-disclosure') : null;
     if (disclosure) {
       disclosure.open = expandedActivity;
       const toggle = node('summary', 'st-activity-toggle');
@@ -2296,8 +2346,6 @@
     } else heading.append(status);
     if (run.status === 'waiting' && run.retryable !== false && !run.approval && !(run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff','chrome_input'].includes(run.wait_reason)) { const resume = button('Continue', 'st-text-button', () => void runs.resume()); resume.dataset.runAction = 'continue'; resume.style.marginInlineStart='auto'; resume.disabled = Boolean(run.cancelling || run.cancel_requested); heading.append(resume); }
     if (heading.childElementCount) activity.append(heading);
-    // The summary is the only live line. Keep receipts and progress available
-    // on demand while actionable failures and approval controls stay visible.
     if (timed && terminal) {
       const format = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
       disclosure.append(node('p', 'st-run-status', 'Started ' + format.format(start) + ' · Finished ' + format.format(finish)));
@@ -2306,25 +2354,13 @@
       const prefix = route.reason?.startsWith('Free Auto switched to ') ? 'Switched to ' : 'Auto · ';
       disclosure.append(node('p', 'st-run-route', prefix + displayModelName(model.name) + ' · ' + model.provider));
     }
-    if (entries.length || reconnecting) {
-      const updates = node('div', 'st-progress-updates'); updates.setAttribute('role', 'group'); updates.setAttribute('aria-label', 'Recent progress');
-      for (const [index, entry] of entries.entries()) {
-        const item = node('p', 'st-progress-update' + (index === entries.length - 1 ? ' is-current' : '')); item.dataset.progressKey = entry.key; item.dataset.state = entry.state;
-        const logo = window.PureStudioModules.apps?.icon(entry.app); if (logo) item.append(logo);
-        item.append(node('span', null, entry.message));
-        if (index === entries.length - 1 && entry.elapsed_ms >= 15000) { const elapsed = node('small', 'st-progress-elapsed', activityDuration(entry.elapsed_ms)); elapsed.setAttribute('aria-label', 'Time in this step'); item.append(elapsed); }
-        updates.append(item);
-      }
-      if (reconnecting) updates.append(node('p', 'st-progress-update is-current', 'The live connection was interrupted. Checking the saved task automatically.'));
-      disclosure.append(updates);
-    }
     if(pendingInput){
       const prompt=node('section','st-notice st-run-confirmation');prompt.append(node('p',null,pendingInput.question),button('Respond','st-button st-primary',()=>browserInputDialog(run,pendingInput)));activity.append(prompt);
     }
     const explanation=pendingInput?'':run.reason==='approval_required'&&run.approval?run.error:run.reason||run.error;
     if (explanation && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff'].includes(run.wait_reason)) {
       const workerReply=run.status==='failed'&&workerId(run.routing?.model_id)&&run.text===explanation;
-      (autoRetry||workerReply ? disclosure : activity).append(node('p', 'st-run-status', explanation));
+      ((autoRetry || workerReply) && disclosure ? disclosure : activity).append(node('p', 'st-run-status', explanation));
     }
     positionBrowserActivity(cloudBrowser?.render(run), activity);
     if (run.approval?.kind === 'provider') {
@@ -2490,17 +2526,20 @@
       }
       review.append(actions); activity.append(review);
     } else window.PureStudioModules?.confirmation?.clear();
-    if (run.steps?.length) {
+    if (history.length) {
       const steps = node('div', 'st-activity-steps'); steps.setAttribute('aria-label', 'Tool activity');
-      for (const [index, step] of run.steps.entries()) {
+      let prior = null;
+      for (const [index, step] of history.entries()) {
         const row = node('details', 'st-step'), stepState = activityStepState(step, run), kind = Object.hasOwn(activityLabels, step.activity) ? step.activity : 'tool', words = activityLabels[kind];
-        const presentation = window.PureStudioModules.activity?.present(step, stepState);
+        const presentation = presenter?.present(step, stepState), line = presenter?.line?.(step,stepState);
         row.dataset.stepId = String(step.id || index); row.dataset.status = presentation?.status || stepState.state; row.dataset.activity = kind; row.open = expandedSteps.has(row.dataset.stepId);
         const summary = node('summary', 'st-step-heading'); summary.dataset.runAction = 'result-' + row.dataset.stepId;
-        const labelText = presentation?.label || words[stepState.state === 'running' ? 0 : stepState.state === 'completed' ? 1 : 2];
+        const labelText = line?.label || presentation?.label || words[stepState.state === 'running' ? 0 : stepState.state === 'completed' ? 1 : 2];
         const label = node('span', 'st-step-label', labelText);
         summary.setAttribute('aria-label', labelText);
-        const logo=window.PureStudioModules.apps?.icon(step.app);if(logo)summary.append(logo);summary.append(label);
+        const logo = line ? presenter.icon(line,document) : window.PureStudioModules.apps?.icon(step.app);
+        if (logo) summary.append(logo);
+        summary.append(label);
         const details = node('div', 'st-step-details');
         const description = presentation?.description || (stepState.state === 'running' ? 'This step is in progress.' : stepState.state === 'completed' ? 'This step finished.' : stepState.state === 'failed' ? 'This step could not be completed.' : 'This step has paused.');
         details.append(node('p', null, description));
@@ -2512,6 +2551,20 @@
         const workflowJob=window.PureStudioModules.workflowJob?.(step);
         if(workflowJob&&run.status==='completed'&&enhanced()&&window.PureStudioModules.infrastructure)
           details.append(button('Save as workflow','st-text-button',()=>infrastructureDialog(settingsDialog,null,false,null,workflowJob)));
+        // Combine only identical public receipts. Keep every error, different
+        // outcome and follow-up action individually reviewable.
+        const key = row.dataset.status === 'completed' && !details.querySelector('button') &&
+          JSON.stringify([step.name,kind,line?.app,labelText,description]);
+        if (key && prior?.key === key) {
+          if (!prior.counter) {
+            prior.counter = node('small','st-repeat-count');
+            prior.summary.append(prior.counter);
+          }
+          prior.counter.textContent = '×' + ++prior.size;
+          prior.summary.setAttribute('aria-label',labelText + ', ' + prior.size + ' times');
+          continue;
+        }
+        prior = {key, summary, size:1};
         row.append(summary, details); steps.append(row);
         animateDisclosure(row, summary);
       }
@@ -2955,7 +3008,7 @@
     }
   }
   function reset() {
-    releaseLocal();
+    externalModels?.reset(); releaseLocal();
     window.PureStudioLocal?.stop?.();
     window.PureStudioLocalChat?.reset();
     if (runPaint) clearTimeout(runPaint); runPaint = null; spokenRuns.clear(); $('run').replaceChildren(); $('run').hidden = true;

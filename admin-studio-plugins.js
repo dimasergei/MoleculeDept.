@@ -8,7 +8,6 @@
     ]],
     ["Control", [
       ["PURE Studio Admin","Manage Studio connections and activity","/api/customer-config?studio_admin_mcp=1","",{"built_in":true}],
-      ["TRIGGERcmd","Run approved commands on paired devices","https://www.triggercmd.com/","",{"provider_only":true}],
       ["Browser","Control your paired Chrome browser","","",{"built_in":true}],
       ["TinyFish", "Search websites, extract data and automate browser tasks", "https://github.com/tinyfish-io/tinyfish-mcp-server", "https://agent.tinyfish.ai/mcp"],
     ]],
@@ -16,8 +15,6 @@
       ["Semrush", "Compare search visibility, keywords and competing domains", "https://developer.semrush.com/api/v4/semrush-mcp/server-setup/", "https://mcp.semrush.com/v2/mcp", {setup_note:'Semrush requires an eligible subscription with included MCP units. For a token connection, create a read-only Semrush API key and use API token authentication. Queries consume subscription units; do not buy additional units.'}],
       ["Ahrefs", "Check the Domain Rating and top-ranked domains using zero-unit API requests", "https://docs.ahrefs.com/en/api/reference/public/get-domain-rating-free", "https://api.ahrefs.com/v3/public/domain-rating-free", {native_provider:'ahrefs-free', auth_type:'bearer', cost_kind:'free', required_credentials:['Ahrefs APIv3 key'], setup_note:'On your existing free Ahrefs account, generate an APIv3 key under Account settings → API keys. This adapter only offers the two free Domain Rating reads. No API units are consumed.'}],
       ["Supermetrics","Read marketing performance","https://docs.supermetrics.com/docs/supermetrics-mcp-server","https://mcp.supermetrics.com/mcp"],
-      ["ChatGPT Ads Manager","Review ChatGPT campaigns","https://openai.com/business/plugins/chatgpt-ads-manager/","",{"provider_only":true}],
-      ["LinkedIn","Access LinkedIn tools","","",{"provider_only":true}],
     ]],
     ["Creative", [
       ["Figma", "Inspect interface designs, components and layouts", "https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/", "https://mcp.figma.com/mcp"],
@@ -32,8 +29,6 @@
       ["Gmail", "Find email, read threads and draft replies", "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server", "https://gmailmcp.googleapis.com/mcp/v1"],
       ["Google Calendar", "Check availability and manage events", "https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server", "https://calendarmcp.googleapis.com/mcp/v1"],
       ["Google Drive", "Find files and organize shared folders", "https://developers.google.com/workspace/drive/api/guides/configure-mcp-server", "https://drivemcp.googleapis.com/mcp/v1"],
-      ["Google Contacts","Access your Google contacts","https://developers.google.com/people","",{"provider_only":true}],
-      ["ChatGPT Space","Access shared ChatGPT workspaces","","",{"provider_only":true}],
     ]],
   ];
   const catalog = groups.flatMap(([category, entries]) => entries.map(([name, purpose, guide, endpoint, setup = {}]) => ({
@@ -61,44 +56,76 @@
     cost_kind:plugin.cost_kind || (['gmail','stripe'].includes(plugin.id) ? 'free' : 'unknown'),
     allow_writes:!plugin.native_provider && !['semrush','shopify'].includes(plugin.id), confirm_writes:true
   });
-  function mount({root, node, button, edit, connectedAccounts, renderAccount, guideLink}) {
+  function status(plugin, accounts, work) {
+    if (plugin.built_in) return ['built-in', 'Built in'];
+    if (work.unavailable) return ['error', 'Unavailable'];
+    if (!accounts) return ['checking', 'Checking…'];
+    if (!accounts.length) return ['off', 'Not connected'];
+    if (accounts.some(row => work.failed.has(row.id))) return ['error', 'Not saved'];
+    if (accounts.some(row => work.pending.has(row.id))) return ['checking', 'Saving…'];
+    const connected = accounts.filter(row => row.state === 'connected');
+    const active = connected.filter(row => row.cost_kind === 'free' && work.enabled.has(row.id)).length;
+    const issue = accounts.some(row => row.error || !['connected','needs_authorization'].includes(row.state))
+      ? 'Check account' : accounts.some(row => row.authorization_pending || row.state === 'needs_authorization')
+        ? 'Sign in' : '';
+    if (issue) return ['attention', active ? active + ' on · ' + issue : issue];
+    if (active) return ['on', active === accounts.length ? 'Work on' : active + ' of ' + accounts.length + ' on'];
+    if (connected.every(row => row.cost_kind !== 'free')) return ['paused', 'Work paused'];
+    return ['off', 'Work off'];
+  }
+
+  const marks = {
+    'pure-studio-admin':'P', tinyfish:'TF', semrush:'Se', ahrefs:'Ah', supermetrics:'SM',
+    figma:'Fi', framer:'Fr', higgsfield:'Hi', shopify:'Sh', 'google-calendar':'31', 'google-drive':'GD'
+  };
+  function mount({root, node, button, edit, connectedAccounts, renderAccount, workState, openComputer}) {
     const panel = node('div','st-plugin-results');
     root.prepend(panel);
-    function render() {
-      const accounts = connectedAccounts();
-      const items = groups.map(([category]) => {
-        const section = node('section','st-plugin-category');
-        section.append(node('h3','st-form-help',category));
-        for (const plugin of catalog.filter(entry => entry.category === category)) {
-          const item = node('div','st-plugin-item');
-          item.dataset.plugin = plugin.id;
-          const copy = node('div','st-plugin-copy'), title = node('div','st-service-identity');
-          const icon = window.PureStudioModules.apps?.icon(plugin.id);
-          if (icon) { icon.setAttribute('aria-hidden','true'); title.append(icon); }
-          title.append(node('strong',null,plugin.name)); copy.append(title);
-          const linked = (accounts || []).filter(account => matchConnection(account) === plugin.id);
-          const status = plugin.built_in ? 'Built in' : linked.some(a => a.state === 'connected') ? 'Connected' :
-            !accounts ? 'Checking' : linked.length ? 'Needs authorization' : plugin.provider_only ? 'Setup not available in Studio' : 'Not connected';
-          copy.append(node('span','st-state-tag',status)); item.append(copy);
-          if (linked.length) {
-            const detail = node('details','st-plugin-accounts');
-            detail.append(node('summary','st-text-button','Manage'), ...linked.map(renderAccount));
-            item.append(detail);
-          } else if (accounts && (plugin.endpoint || plugin.storefront)) {
-            item.append(button('Connect','st-button',() => edit(preset(plugin))));
-          } else if (plugin.guide && plugin.provider_only) {
-            item.append(guideLink('Provider guide', plugin.guide));
-          }
-          section.append(item);
+    const entries = catalog.map(plugin => {
+      const item = node('details','st-plugin-item');
+      item.dataset.plugin = plugin.id;
+      const summary = node('summary','st-plugin-line');
+      const icon = window.PureStudioModules.apps?.icon(plugin.id === 'browser' ? 'chrome' : plugin.id) ||
+        node('span','st-plugin-monogram', marks[plugin.id] || plugin.name[0]);
+      icon.setAttribute('aria-hidden','true');
+      const state = node('span','st-plugin-state');
+      state.setAttribute('aria-live','polite');
+      summary.append(icon,node('strong',null,plugin.name),state);
+      const pane = node('div','st-plugin-pane');
+      item.append(summary,pane);
+      panel.append(item);
+      return {plugin,item,state,pane};
+    });
+    function render(statusOnly = false) {
+      const accounts = connectedAccounts(), work = workState();
+      const byPlugin = new Map();
+      for (const account of accounts || []) {
+        const id = matchConnection(account);
+        if (!id) continue;
+        if (!byPlugin.has(id)) byPlugin.set(id,[]);
+        byPlugin.get(id).push(account);
+      }
+      for (const {plugin,item,state,pane} of entries) {
+        const linked = byPlugin.get(plugin.id) || [];
+        const [kind,label] = status(plugin, accounts && linked, work);
+        item.dataset.state = kind;
+        if (state.textContent !== label) state.textContent = label;
+        if (statusOnly) continue;
+        pane.replaceChildren();
+        if (linked.length) {
+          pane.append(...linked.map(renderAccount));
+        } else {
+          pane.append(node('p','st-form-help',plugin.purpose));
+          if (plugin.id === 'browser') pane.append(button('Manage devices','st-text-button', openComputer));
+          else if (accounts && (plugin.endpoint || plugin.storefront))
+            pane.append(button('Connect','st-button',() => edit(preset(plugin))));
         }
-        return section;
-      });
-      panel.replaceChildren(...items);
+      }
     }
     render();
     return render;
   }
-  const api = {catalog, mount, matchConnection};
+  const api = {catalog, mount, matchConnection, status};
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (typeof window === 'object') (window.PureStudioModules ||= {}).plugins = api;
 })();

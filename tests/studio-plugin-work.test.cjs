@@ -1,0 +1,95 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const plugins = require('../admin-studio-plugins');
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('Studio lists the requested 17 integrations and trusts provider endpoints only', () => {
+  assert.deepEqual(plugins.catalog.map(p => p.name), [
+    'GitHub','Vercel','Supabase','PURE Studio Admin','Browser','TinyFish','Semrush','Ahrefs',
+    'Supermetrics','Figma','Framer','Higgsfield','Shopify','Stripe','Gmail','Google Calendar','Google Drive'
+  ]);
+  assert.equal(plugins.matchConnection({name:'GitHub', endpoint:'https://fake.example/mcp'}), null);
+  assert.equal(plugins.matchConnection({endpoint:'https://mcp.vercel.com/mcp'}), null);
+  assert.equal(plugins.matchConnection({endpoint:'https://mcp.supabase.com/mcp?project_ref=demo'}),'supabase');
+  assert.equal(plugins.matchConnection({endpoint:'https://example.myshopify.com/api/mcp'}),'shopify');
+});
+
+test('summary reflects actual account eligibility and mixed account errors', () => {
+  const account = {id:'a',state:'connected',cost_kind:'free'};
+  const state = {enabled:new Set(['a']), pending:new Set(), failed:new Set()};
+  const label = (...rows) => plugins.status({},rows,state)[1];
+  assert.equal(label(),'Not connected');
+  assert.equal(label(account),'Work on');
+  assert.equal(label({...account,cost_kind:'unknown'}),'Work paused');
+  assert.equal(label({...account,id:'b'}),'Work off');
+  assert.equal(label({...account,state:'needs_authorization'}),'Sign in');
+  assert.equal(label(account,{id:'b',state:'error'}),'1 on · Check account');
+  assert.equal(label({...account,authorization_pending:true}),'1 on · Sign in');
+  state.pending.add('a');
+  assert.equal(label(account),'Saving…');
+  state.failed.add('a');
+  assert.equal(label(account),'Not saved');
+});
+
+function node(tag, className, textContent) {
+  return {
+    tag, className, textContent, children:[], dataset:{}, classList:{add(){},toggle(){}},
+    append(...items){this.children.push(...items);},
+    prepend(...items){this.children.unshift(...items);},
+    replaceChildren(...items){this.children=items;},
+    all(){return [this, ...this.children.flatMap(child => child.all())];},
+    querySelectorAll(selector){return this.all().filter(child => child.tag === selector);},
+    querySelector(selector){return this.querySelectorAll(selector)[0];},
+    closest(){}, setAttribute(){}, removeAttribute(){}, focus(){}
+  };
+}
+
+test('legacy connections cannot crowd out selected plugins, toggling retains unrelated saved IDs', async () => {
+  const window = {};
+  const document = {createElement:node, createElementNS:(_,tag) => node(tag), querySelectorAll:()=>[]};
+  const context = vm.createContext({window,document,URL,location:{origin:'https://getpurelabs.com'},setTimeout,clearTimeout});
+  for (const file of ['apps','plugins','workspace'])
+    vm.runInContext(fs.readFileSync(require.resolve('../admin-studio-'+file+'.js'),'utf8'),context);
+  const accounts = Array.from({length:25},(_,i)=>({id:'old'+i,endpoint:'https://old.example/'+i,state:'connected',cost_kind:'free'}));
+  accounts.push({id:'gh',name:'GitHub',endpoint:'https://api.githubcopilot.com/mcp/',state:'connected',cost_kind:'free'});
+  let settings = {version:3,value:{enabled_connection_ids:accounts.map(row=>row.id)}};
+  let fail = false;
+  const api = async (action,body) => {
+    if (action === 'connections') return {connections:accounts};
+    if (action === 'projects') return {projects:[]};
+    if (action === 'settings') return {settings};
+    assert.equal(action,'settings_save');
+    if (fail) throw Error('Connection lost');
+    settings = {version:settings.version+1,value:body.value};
+    return {settings};
+  };
+  const root = node('main');
+  const workspace = window.PureStudioModules.workspace({
+    node, button:(text,cls,click)=>Object.assign(node('button',cls,text),{click}),
+    api, openDialog:()=>root, projectSelect:node('select'), projectId:()=>null, thread:()=>({}),
+    epoch:()=>1, alive:()=>true, controls(){}, setDialogCleanup(){}, notice(){}
+  });
+  assert.deepEqual([...(await workspace.prepareRun('Review a pull request')).enabled_connection_ids], ['gh']);
+  workspace.open('connections');
+  await tick();
+  const rows = root.querySelectorAll('details');
+  assert.equal(rows.length,17);
+  assert.ok(rows.every(row=>!row.open));
+  const git = rows.find(row=>row.dataset.plugin==='github');
+  git.open = true;
+  const use = git.querySelector('input');
+  assert.equal(use.checked, true);
+  use.checked = false;
+  await use.onchange();
+  assert.equal(git.dataset.state,'off');
+  assert.ok(git.open);
+  assert.equal(settings.value.enabled_connection_ids.length,25);
+  fail=true;
+  use.checked=true;
+  await use.onchange();
+  assert.equal(git.dataset.state,'error');
+  assert.ok(root.all().some(child=>/Could not save the Work setting/.test(child.textContent)));
+});

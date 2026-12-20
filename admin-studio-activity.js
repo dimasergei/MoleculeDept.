@@ -32,7 +32,41 @@
     computer: ['Checking computers', 'Checked computers', 'check available computers', 'Checking the available computers.', 'Checked the available computers.'],
     tool: ['Working on a step', 'Finished a step', 'finish this step', 'Carrying out this step.', 'Finished this step.']
   });
-  const apps = Object.freeze({ github: 'GitHub', vercel: 'Vercel', supabase: 'Supabase', gmail: 'Gmail', stripe: 'Stripe', tavily: 'Tavily', chrome: 'Chrome', chromium: 'the browser', venice: 'Venice', openai: 'OpenAI' });
+  const apps = Object.freeze({
+    github:'GitHub', vercel:'Vercel', supabase:'Supabase', gmail:'Gmail', stripe:'Stripe', tavily:'Tavily',
+    chrome:'Chrome', chromium:'the browser', venice:'Venice', openai:'OpenAI', terminal:'Terminal',
+    'google-drive':'Google Drive', 'google-calendar':'Google Calendar', figma:'Figma', framer:'Framer',
+    shopify:'Shopify', semrush:'Semrush', ahrefs:'Ahrefs', supermetrics:'Supermetrics',
+    tinyfish:'TinyFish', higgsfield:'Higgsfield', 'pure-studio-admin':'PURE Studio Admin'
+  });
+  const activityPaths = {
+    read_files: ['M14 2H6v20h14V8zM14 2v6h6M8 12h8M8 16h6'],
+    edit_file: ['M12 3H3v18h18v-9M16 3a2 2 0 0 1 3 3l-9 9-4 1 1-4zM14 5l3 3'],
+    run_commands: ['M3 4h18v16H3z', 'm7 8 4 4-4 4m7 0h3'],
+    inspect_page: ['M3 4h18v16H3zM3 8h18M7 6h.01M10 6h.01M7 12h10v5H7zM10 12v5'],
+    browser_action: ['M10 20H3V4h18v7M3 8h18M7 6h.01', 'm13 12 8 5-4 1-2 4z'],
+    search: ['M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0M14.5 14.5 21 21'],
+    connections: ['M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4'],
+    tools: ['M14 6a5 5 0 0 0-6 6L3 17a3 3 0 0 0 4 4l5-5a5 5 0 0 0 6-6l-3 3-4-4z'],
+    create_file: ['M14 2H6v20h14V8zM14 2v6h6M12 11v7m-3-3.5h6'],
+    generate_image: ['M19 12v8H3V4h9M3 17l5-5 4 4 3-3 4 4', 'm18 2 1.5 3.5L23 7l-3.5 1.5L18 12l-1.5-3.5L13 7l3.5-1.5z'],
+    inspect_image: ['M10 21H3V3h18v7M3 16l5-5 4 4M8 7h.01', 'M20 16a4 4 0 1 1-8 0 4 4 0 0 1 8 0m-1 3 3 3'],
+    analyze: ['M4 3v17h17M8 14l4-5 4 3 5-7'],
+    read_records: ['M20 6c0 2-3.6 3-8 3S4 8 4 6s3.6-3 8-3 8 1 8 3zM4 6v12c0 2 3.6 3 8 3s8-1 8-3V6M4 12c0 2 3.6 3 8 3s8-1 8-3'],
+    update_records: ['M14 5H3v15h11M6 9h5M6 13h4M6 17h3', 'm18 3 3 3-9 9-4 1 1-4z'],
+    query_database: ['M3 6c0-4 18-4 18 0s-18 4-18 0ZM3 6v12c0 4 18 4 18 0V6M3 12c0 4 18 4 18 0'],
+    schedule: ['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2'],
+    memory: ['M5 3h14v19l-7-4-7 4zM9 7h6M9 11h6'],
+    computer: ['M3 3h18v13H3zM12 16v5M7 21h10'],
+    tool: ['m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z'],
+    completed: ['m5 12 4 4L19 6'], failed: ['m12 3 10 18H2zM12 9v5m0 3h.01'], waiting: ['M9 5v14M15 5v14'], cancelled: ['M5 5h14v14H5z']
+  };
+  function activityIcon(activity, className, document) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    for (const [name, value] of Object.entries({ class: className, viewBox: '0 0 24 24', width: '18', height: '18', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(name, value);
+    for (const value of activityPaths[activity] || activityPaths.tool) { const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', value); svg.append(path); }
+    return svg;
+  }
   const nativeCopy = Object.freeze({
     capability_search: ['Searching a registry','Checked registry search','search the registry','Searching a public registry for a capability.'],
     capability_inspect: ['Checking compatibility','Reviewed a public listing','check compatibility','Reading public metadata and checking compatibility.'],
@@ -280,5 +314,82 @@
     }
     return steps.length+(steps.length===1?' step':' steps');
   }
-  return Object.freeze({ present, summary, workerStatus, activityCount, describe: (step, status) => present(step, status).description, label: (step, status) => present(step, status).label });
+  // Only predefined operations describe live work. The past-tense labels are
+  // deliberately neutral about the final effect of a remote action.
+  const operations = {
+    run_command:['Running a terminal command','Terminal command','run_commands'],
+    list_files:['Listing files','Listed files','read_files'], read_file:['Reading a file','File read','read_files'],
+    write_file:['Writing a file','File write','edit_file'],
+    browser_open:['Opening a tab','Tab navigation'], browser_start:['Starting a browser','Browser session'],
+    browser_snapshot:['Reading the page','Page snapshot'], browser_accessibility:['Inspecting page controls','Page controls'],
+    browser_click:['Clicking a page control','Page click'], browser_choose:['Choosing an option','Option selection'],
+    browser_fill:['Filling a field','Field entry'], browser_key:['Sending a key','Key input'],
+    browser_screenshot:['Capturing the page','Page capture'], browser_scroll:['Scrolling the page','Page scroll'],
+    browser_tabs:['Checking open tabs','Tab list'], browser_select:['Switching tabs','Tab selection'],
+    browser_back:['Going back','Back navigation'], browser_close:['Closing a tab','Tab closure'],
+    browser_upload:['Uploading a file','File upload'], browser_download:['Downloading a file','File download']
+  };
+  const titles = {
+    current_time:['Checking the time','Checked the time','schedule'], calculate:['Calculating','Calculation','analyze'],
+    list_computers:['Checking paired devices','Checked paired devices','computer'],
+    list_connections:['Checking enabled plugins','Checked enabled plugins','connections'],
+    find_connection_tools:['Finding available actions','Available actions','tools'],
+    call_connection_tool:['Using a plugin','Plugin request','tools'],
+    computer_action:['Using the computer','Computer action','computer'],
+    browser_action:['Using the browser','Browser action','browser_action'],
+    web_search:['Searching the web','Web search','search'], reference_search:['Searching Wikipedia','Wikipedia search','search'],
+    search_files:['Searching files','File search','read_files'], web_fetch:['Reading a web page','Web page','inspect_page']
+  };
+  function line(step, state) {
+    const {label, kind, status} = present(step, state);
+    const name = own(step, 'name'), app = appFor(step) ? own(step, 'app') : undefined;
+    const service = appFor(step);
+    const op = ['computer_action','browser_action'].includes(name) && known(operations, own(step,'operation'));
+    const specific = op || (kind === 'tool' || kind === 'computer' || !['computer_action','call_connection_tool'].includes(name)) && known(titles, name);
+    const icon = op ? op[2] || 'browser_action' : specific?.[2] || kind;
+    let text = label;
+    if (status === 'running' || status === 'completed') {
+      const live = status === 'running';
+      if (specific) text = specific[live ? 0 : 1];
+      if (service && name === 'call_connection_tool' && kind === 'tool') text = live ? 'Using ' + service : service + ' request';
+      else if (service && !['terminal','chromium'].includes(app) && !text.includes(service)) {
+        if (kind === 'browser_action' && !op) text = live ? 'Using ' + service : service + ' action';
+        else text += ' in ' + service;
+      }
+    }
+    return {label:text, kind:icon, app, status};
+  }
+  function icon(row, document) {
+    const logo = known(apps,row.app) && typeof window === 'object' && window.PureStudioModules?.apps?.icon(row.app);
+    return logo || activityIcon(known(activityPaths,row.kind) ? row.kind : 'tool','st-activity-icon',document);
+  }
+  function deviceUpdate({macOnline,chromeOnline,totalDevices}) {
+    if (!Number.isSafeInteger(totalDevices) || totalDevices < 0 || totalDevices > 100) return '';
+    if (!totalDevices) return 'I found no paired devices.';
+    if (totalDevices >= 2 && macOnline === true && chromeOnline === true) return 'Your Mac and Chrome both reported online.';
+    if (chromeOnline === true) return 'The paired Chrome extension reported online.';
+    if (macOnline === true) return 'Your Mac reported online.';
+    return '';
+  }
+  function milestone(step) {
+    if (!step || own(step,'status') !== 'completed') return '';
+    const data = payload(step), name = own(step,'name');
+    if (!data || errorOf(step,data)) return '';
+    if (name === 'list_computers' && Array.isArray(data)) {
+      const online = data.filter(item => own(item,'state') === 'online');
+      return deviceUpdate({totalDevices:data.length, macOnline:online.some(item => /^darwin /i.test(own(item,'platform'))),
+        chromeOnline:online.some(item => own(item,'platform') === 'Chrome MV3' && own(item,'transport') === 'chrome_extension')});
+    }
+    if (name === 'list_connections') return connectionsDescription(data) || '';
+    if (name === 'find_connection_tools' && Array.isArray(own(data,'tools')) ||
+        ['web_search','reference_search'].includes(name) && Array.isArray(own(data,'results')) ||
+        name === 'list_inventory' && Array.isArray(own(data,'items')) ||
+        name === 'list_orders' && Array.isArray(own(data,'orders'))) return present(step).description;
+    if (name === 'computer_action' && kindFor(step) === 'run_commands' && own(data,'exit_code') === 0) {
+      const outcome = commandDescription(data, false);
+      if (outcome.startsWith('The test runner')) return outcome;
+    }
+    return '';
+  }
+  return Object.freeze({ present, summary, line, icon, deviceUpdate, milestone, workerStatus, activityCount, describe: (step, status) => present(step, status).description, label: (step, status) => present(step, status).label });
 });

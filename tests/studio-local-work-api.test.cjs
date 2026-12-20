@@ -166,7 +166,8 @@ test('public page reads screen direct and redirected destinations, without forwa
 test('a read-only grant lists and runs only explicitly read-only tools', async () => {
   const f = fixture(), summary = { id, name: 'Notes', state: 'connected', cost_kind: 'free', allow_writes: false };
   f.row.value.allow_writes = false;
-  assert.deepEqual((await f.send('list_connections')).data.content, [summary]);
+  // Identity comes from the approved endpoint, even with a custom name.
+  assert.deepEqual((await f.send('list_connections')).data.content, [{...summary,plugin_id:'github'}]);
   const found = await f.send('find_connection_tools', { connection_id: id });
   assert.deepEqual(found.data.content.connection, summary);
   assert.deepEqual(found.data.content.tools.map(t => t.name), ['fetch']);

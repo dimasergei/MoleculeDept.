@@ -149,6 +149,46 @@ body.st-body #st-app .st-reply-actions>button svg { width:18px; height:18px; str
 body.st-body #st-app .is-user .st-reply-actions { margin:2px -5px -25px 0; justify-content:flex-end; }
 body.st-body #st-app .is-assistant:not(:has(.st-reply-actions)) { margin-bottom:12px; }
 body.st-body #st-app .st-run-route { font-size:12px; color:var(--st-muted); margin:3px 0; }
+/* Show one current action. Only an actual activity history gets a disclosure. */
+body.st-body #st-app .st-activity-note {
+  max-width:68ch; margin:0 0 10px; font:inherit; font-size:16px; line-height:1.55; color:var(--st-text);
+}
+body.st-body #st-app .st-activity-note:empty { display:none; }
+body.st-body #st-app .st-activity-status,
+body.st-body #st-app .st-activity-item,
+body.st-body #st-app .st-activity .st-step-heading {
+  display:flex; align-items:center; gap:9px; min-width:0; line-height:1.5;
+}
+body.st-body #st-app .st-activity-status[data-state=running] { color:var(--st-muted); }
+body.st-body #st-app .st-activity-status .st-activity-label {
+  font-size:14px; font-weight:450; color:inherit; background:none; animation:none;
+}
+body.st-body #st-app :is(.st-activity-status,.st-activity-item,.st-step-heading) > :is(.st-activity-icon,.st-service-icon) {
+  flex:none; width:17px; height:17px; margin:0; animation:none;
+}
+body.st-body #st-app .st-activity-disclosure > .st-activity-toggle { min-height:34px; padding:2px 5px 2px 0; }
+body.st-body #st-app .st-activity-disclosure > .st-activity-toggle::after {
+  width:5px; height:5px; margin:0 2px 3px; transform:rotate(45deg); opacity:.55;
+}
+body.st-body #st-app .st-activity-disclosure[open] > .st-activity-toggle::after { transform:rotate(225deg); margin-block:3px 0; }
+body.st-body #st-app .st-activity-disclosure > .st-activity-toggle:focus-visible { outline:2px solid var(--st-focus); outline-offset:2px; }
+body.st-body #st-app .st-activity-disclosure > .st-activity-steps {
+  margin:4px 0 10px 8px; border-inline-start:1px solid var(--st-line); padding:0 0 0 15px;
+  max-height:min(38dvh,360px); overflow:auto; scrollbar-width:thin;
+}
+body.st-body #st-app .st-activity .st-step-heading, body.st-body #st-app .st-local-activity .st-activity-item {
+  min-height:32px; padding:4px 0; font-size:14px; color:inherit;
+}
+body.st-body #st-app .st-activity .st-step-heading::after { opacity:0; transform:rotate(45deg); }
+body.st-body #st-app .st-activity .st-step-heading:is(:hover,:focus-visible)::after { opacity:.65; }
+body.st-body #st-app .st-activity .st-step[open] > .st-step-heading::after { opacity:.65; transform:rotate(225deg); }
+body.st-body #st-app .st-repeat-count { font-size:12px; color:var(--st-muted); font-variant-numeric:tabular-nums; }
+body.st-body #st-app .st-step-details { padding:0 0 8px 26px; }
+@media (pointer:coarse),(max-width:620px) {
+  body.st-body #st-app .st-activity-disclosure > .st-activity-toggle,
+  body.st-body #st-app .st-activity .st-step-heading { min-height:44px; }
+  body.st-body #st-app .st-activity-status .st-activity-label { white-space:normal; overflow-wrap:anywhere; }
+}
 body.st-body #st-app .st-composer-dock {
   padding-inline:var(--st-edge); padding-top:4px; position:relative; background:var(--st-bg);
   padding-bottom:max(18px,env(safe-area-inset-bottom));

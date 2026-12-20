@@ -7,6 +7,7 @@
   const create = ctx => {
     let session = null, observed = null, lastRun = null, generation = 0, currentThread = '', viewer = null, ui = null, busy = false, refreshing = false, timer = null, lastStatus = 0, returnFocus = null, destroyed = false, stateRevision = 0, frameRevision = 0, terminalTimer = null, terminalChecks = 0;
     const requests = new Set();
+    let statusRead = null;
     const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
     const button = (text, className, handler) => { const node = el('button', className, text); node.type = 'button'; node.onclick = handler; return node; };
     const chip = button('Watch browser', 'st-browser-activity', () => void open()); chip.hidden = true; chip.setAttribute('aria-haspopup', 'dialog');
@@ -26,16 +27,21 @@
       chip.textContent = session?.state === 'human' || lastRun?.wait_reason === 'browser_handoff' ? 'Browser needs your input' : session?.state === 'uncertain' ? 'Check browser session' : 'Watch browser';
       if (!ui) return;
       const human = session?.state === 'human', active = running(session);
-      ui.state.textContent = human ? 'You are in control' : active ? 'Studio is in control' : 'Browser session ended';
+      ui.state.textContent = human ? 'You are in control' : session?.state === 'uncertain' ? 'Control unconfirmed'
+        : session?.state === 'creating' ? 'Starting browser…' : active ? 'Studio is in control' : 'Browser session ended';
       ui.takeover.hidden = human || !active; ui.resume.hidden = !human; ui.input.hidden = !human; ui.end.hidden = !active;
       ui.takeover.disabled = ui.resume.disabled = ui.refresh.disabled = ui.end.disabled = busy;
       ui.input.querySelectorAll('button,input,select').forEach(node => { node.disabled = busy || !human; });
       ui.image.classList.toggle('is-interactive', human && !busy); ui.image.setAttribute('aria-label', human ? 'Website screenshot. Tap to click the remote browser.' : 'Current website screenshot. Take control to interact.');
       ui.address.disabled = !human || busy; ui.go.hidden = !human; ui.go.disabled = busy;
-      if (session && !active) { ui.image.hidden = true; ui.image.removeAttribute('src'); ui.text.value = ''; message('Browser session ended.'); }
+      if (!active && (session || observed)) { ui.image.hidden = true; ui.image.removeAttribute('src'); ui.text.value = ''; observed = null; message('Browser session ended.'); }
     }
     function acceptFrame(result) {
-      if (!result || !ui) return; session = result.session || session; const previousSnapshot = observed?.snapshot_id; observed = result;
+      if (!result || !ui) return;
+      // A background status request started before this frame can no longer
+      // describe control ownership reliably, even on the same thread.
+      stateRevision++;
+      session = result.session || session; const previousSnapshot = observed?.snapshot_id; observed = result;
       const image = result.image;
       if (image && ['image/jpeg', 'image/png'].includes(image.mime) && typeof image.base64 === 'string' && image.base64.length <= 2800000 && /^[A-Za-z0-9+/]*={0,2}$/.test(image.base64)) { ui.image.src = 'data:' + image.mime + ';base64,' + image.base64; ui.image.hidden = false; }
       ui.title.textContent = typeof result.title === 'string' && result.title ? result.title.slice(0, 120) : 'Cloud browser';
@@ -128,9 +134,18 @@
     async function refresh() {
       const id = threadId(); if (destroyed || busy || !ctx.allowed() || !uuid.test(id || '')) return;
       if (currentThread !== id) { reset(); currentThread = id; }
-      const ticket = generation, revision = stateRevision; lastStatus = Date.now();
-      try { const result = await api('browser_status&thread_id=' + encodeURIComponent(id), undefined, true); if (result && alive(ticket) && revision === stateRevision) { session = result.session || null; paint(); reconcileTerminal(); } }
+      if (statusRead?.generation === generation) return;
+      const read = statusRead = { generation, revision:stateRevision, frame:frameRevision };
+      lastStatus = Date.now();
+      try {
+        const result = await api('browser_status&thread_id=' + encodeURIComponent(id), undefined, true);
+        if (!result || !alive(read.generation) || read.revision !== stateRevision) return;
+        session = result.session || null;
+        if (!running(session) && refreshing && read.frame === frameRevision) { frameRevision++; refreshing = false; }
+        paint(); reconcileTerminal();
+      }
       catch { /* Background status reads must not interrupt the conversation. */ }
+      finally { if (statusRead === read) statusRead = null; }
     }
     function reconcileTerminal() {
       clearTimeout(terminalTimer); terminalTimer = null;
