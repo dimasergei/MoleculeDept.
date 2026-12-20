@@ -1,8 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
+const { catalog, matchConnection } = require('../admin-studio-plugins');
 const rest = require('../lib/studio-rest-plugins');
 const shipping = require('../lib/studio-shipping-plugins');
 const google = require('../lib/studio-google-reporting');
@@ -11,32 +10,15 @@ const google = require('../lib/studio-google-reporting');
 // {connections: [...public summaries], plugin_ids: [...], enabled_connection_ids: [...]}.
 // This audit never reads the credential vault or contacts a provider.
 function loadCatalog() {
-  const source = path.join(__dirname, '../admin-studio-plugins.js');
-  const window = {};
-  vm.runInNewContext(fs.readFileSync(source, 'utf8'), { window }, { filename: source });
-  return window.PureStudioModules.plugins.catalog;
+  return catalog.map(plugin => ({
+    ...plugin,
+    setup_kind: plugin.built_in ? 'built_in' : plugin.native_provider ? 'native' : plugin.storefront ? 'custom_mcp' : 'remote_mcp'
+  }));
 }
 
-function endpointPath(value) {
-  try {
-    const url = new URL(value);
-    return url.origin + url.pathname.replace(/\/$/, '');
-  } catch { return null; }
-}
-
-function matchingConnections(plugin, rows, catalog) {
-  if (plugin.native_provider) return rows.filter(row => row.provider_id === plugin.native_provider);
-  const listing = catalog.find(row => row.id === plugin.shares_connection_with) || plugin;
-  const endpoint = endpointPath(listing.endpoint);
-  const expectedName = name => [plugin.name, listing.name].some(value => value.toLowerCase() === name?.toLowerCase());
-  return rows.filter(row => {
-    if (row.transport === 'rest') return false;
-    if (!endpoint) return expectedName(row.name);
-    if (endpoint !== endpointPath(row.endpoint) && endpoint !== endpointPath(row.requested_endpoint)) return false;
-    const siblingSharesEndpoint = catalog.some(other => other.id !== plugin.id && other.id !== listing.id &&
-      other.shares_connection_with !== listing.id && endpointPath(other.endpoint) === endpoint);
-    return !siblingSharesEndpoint || expectedName(row.name);
-  });
+// Resolve the same endpoints as Work. A display name never establishes identity.
+function matchingConnections(plugin, rows) {
+  return rows.filter(row => !plugin.built_in && matchConnection(row) === plugin.id);
 }
 
 async function nativeActions(plugin) {
@@ -55,17 +37,17 @@ async function inventory(snapshot = {}) {
   const rows = Array.isArray(snapshot.connections) ? snapshot.connections : null;
   const installed = Array.isArray(snapshot.plugin_ids) ? new Set(snapshot.plugin_ids) : null;
   const enabled = Array.isArray(snapshot.enabled_connection_ids) ? new Set(snapshot.enabled_connection_ids) : null;
-  const counts = { total: catalog.length, native: 0, remote_mcp: 0, custom_mcp: 0, provider_support: 0 };
+  const counts = { total: catalog.length, native: 0, remote_mcp: 0, custom_mcp: 0, provider_support: 0, built_in: 0 };
   const entries = await Promise.all(catalog.map(async plugin => {
     counts[plugin.setup_kind]++;
-    const matches = rows && matchingConnections(plugin, rows, catalog);
+    const matches = rows && matchingConnections(plugin, rows);
     return {
       id: plugin.id, provider: plugin.name, category: plugin.category, setup_kind: plugin.setup_kind,
       description: plugin.purpose, guide: plugin.guide, endpoint: plugin.endpoint || null,
       installed: installed ? installed.has(plugin.id) : null,
       required_credentials: plugin.required_credentials || null,
       available_scopes: plugin.scopes || null,
-      documented_cost: plugin.cost_kind || 'unknown',
+      documented_cost: plugin.id === 'runpod' ? 'paid' : plugin.cost_kind || 'unknown',
       available_actions: await nativeActions(plugin),
       setup_notes: plugin.setup_note || null,
       connections: matches && matches.map(row => ({

@@ -4,54 +4,54 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { inventory } = require('../scripts/studio-plugin-inventory.cjs');
 
-test('the complete plugin catalogue distinguishes native adapters, remote endpoints and configuration requirements', async () => {
-  const { counts, entries } = await inventory();
-  assert.equal(entries.length, 176);
-  assert.equal(new Set(entries.map(entry => entry.id)).size, entries.length);
-  assert.equal(new Set(entries.map(entry => entry.category)).size, 14);
-  assert.equal(counts.native, 15);
-  assert.equal(counts.total, counts.native + counts.remote_mcp + counts.custom_mcp + counts.provider_support);
-  for (const entry of entries) {
-    assert.equal(new URL(entry.guide).protocol, 'https:');
-    if (entry.endpoint) {
-      const url = new URL(entry.endpoint);
-      assert.equal(url.protocol, 'https:');
-      assert.equal(url.username + url.password + url.search + url.hash, '');
+test('inventory classifies the current Studio roster, including on-demand RunPod and per-store Shopify',async()=>{
+  const {counts,entries}=await inventory();
+  assert.deepEqual(counts,{total:18,native:1,remote_mcp:13,custom_mcp:1,provider_support:0,built_in:3});
+  assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
+  assert.equal(new Set(entries.map(e=>e.category)).size,6);
+  const byId=Object.fromEntries(entries.map(e=>[e.id,e]));
+  for(const id of ['chatgpt-space','linkedin','google-contacts','chatgpt-ads-manager','triggercmd'])assert.ok(!byId[id]);
+  for(const entry of entries){
+    if(entry.guide){
+      const url=new URL(entry.guide,'https://getpurelabs.com');
+      assert.equal(url.protocol,'https:');
     }
-    assert.equal(entry.connections, null);
-    assert.equal(entry.installed, null);
-    if (entry.setup_kind === 'native') {
-      assert.ok(entry.available_actions.length > 0);
-      assert.ok(entry.available_actions.every(action => action.read_only));
+    if(entry.endpoint){
+      const url=new URL(entry.endpoint);
+      assert.equal(url.protocol,'https:');
+      assert.equal(url.username+url.password+url.search+url.hash,'');
     }
-    if (entry.setup_kind === 'provider_support' || entry.setup_kind === 'custom_mcp') assert.equal(entry.endpoint, null);
+    assert.equal(entry.connections,null);
+    assert.equal(entry.installed,null);
   }
-  const byId = Object.fromEntries(entries.map(entry => [entry.id, entry]));
-  for (const [id, count] of [['ahrefs-free',2],['google-analytics-4',2],['google-search-console',4]]) {
-    assert.equal(byId[id]?.setup_kind, 'native', id);
-    assert.equal(byId[id]?.documented_cost, 'free', id);
-    assert.equal(byId[id]?.available_actions.length, count, id);
-    assert.ok(byId[id].available_actions.every(action=>action.read_only), id);
-  }
-  assert.equal(byId.ahrefs.documented_cost,'paid');
-  for (const id of ['chit-chats', 'stallion-express', 'openhands', 'stagehand', 'trigger-dev', 'langfuse', 'letta', 'e2b', 'litellm', 'braintrust', 'modal', 'cognee', 'inngest', 'arize-phoenix', 'mem0', 'portkey', 'daytona', 'fireworks-ai', 'groq', 'cerebras', 'mastra', 'babylovegrowth', 'holo-ai', 'ripdrip-dm']) {
-    assert.ok(byId[id], id);
-  }
+  assert.equal(byId.ahrefs.setup_kind,'native');
+  assert.equal(byId.ahrefs.documented_cost,'free');
+  assert.equal(byId.ahrefs.available_actions.length,2);
+  assert.ok(byId.ahrefs.available_actions.every(t=>t.read_only));
+  assert.equal(byId.runpod.setup_kind,'built_in');
+  assert.equal(byId.runpod.documented_cost,'paid');
+  assert.equal(byId.shopify.setup_kind,'custom_mcp');
+  assert.equal(byId.shopify.endpoint,null);
 });
 
-test('the inventory projects public account status and never emits supplied credentials or private identifiers', async () => {
-  const checked = '2026-12-14T04:00:00.000Z';
-  const report = await inventory({ plugin_ids: ['stagehand'], enabled_connection_ids: ['private-account-id'], connections: [
-    { id: 'private-account-id', name: 'Browserbase', endpoint: 'https://mcp.browserbase.com/mcp?browserbaseApiKey=[saved]', auth_type: 'bearer',
-      state: 'connected', tool_count: 4, checked_at: checked, access_token: 'private-api-token' },
-    { provider_id: 'chit-chats', transport: 'rest', state: 'error', last_successful_check_at: checked }
-  ] });
-  const row = id => report.entries.find(entry => entry.id === id);
-  assert.equal(report.live_connection_snapshot_supplied, true);
-  assert.equal(row('stagehand').installed, true);
-  assert.equal(row('stagehand').connections[0].state, 'connected');
-  assert.equal(row('browserbase-playwright-mcp').connections[0].enabled, true);
-  assert.equal(row('chit-chats').connections[0].last_successful_check_at, checked);
-  assert.deepEqual(row('stallion-express').connections, []);
-  assert.doesNotMatch(JSON.stringify(report), /private-account-id|private-api-token/);
+test('inventory projects status only for actual roster endpoints and excludes supplied credentials and identifiers', async()=>{
+  const checked='2026-12-14T04:00:00.000Z';
+  const report=await inventory({plugin_ids:['github'],enabled_connection_ids:['private-account-id'],connections:[
+    {id:'private-account-id',name:'Renamed',endpoint:'https://api.githubcopilot.com/mcp/?token=private-api-token',auth_type:'bearer',
+      state:'connected',tool_count:4,checked_at:checked,access_token:'private-api-token'},
+    {name:'GitHub',endpoint:'https://other.example/mcp',state:'error'},
+    {name:'RunPod',endpoint:'https://other.example/mcp',state:'connected'},
+    {name:'Store',endpoint:'https://private-store.myshopify.com/api/mcp',state:'connected'},
+    {name:'Store 2',endpoint:'https://private-store-2.myshopify.com/api/mcp',state:'connected'}
+  ]});
+  const row=id=>report.entries.find(entry=>entry.id===id);
+  assert.equal(report.live_connection_snapshot_supplied,true);
+  assert.equal(row('github').installed,true);
+  assert.equal(row('github').connections.length,1);
+  assert.equal(row('github').connections[0].enabled,true);
+  assert.equal(row('github').connections[0].last_successful_check_at,checked);
+  assert.equal(row('shopify').connections.length,2);
+  assert.deepEqual(row('runpod').connections,[]);
+  assert.deepEqual(row('supabase').connections,[]);
+  assert.doesNotMatch(JSON.stringify(report),/private-account-id|private-api-token|private-store/);
 });
