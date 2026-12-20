@@ -38,7 +38,7 @@ function fixture() {
   const requests = [], records = new Map();
   const f = {
     requests, records, reply: { data: [{ id: setup.model }] }, status: 200,
-    health: { status:200, reply:{ jobs:{inQueue:0}, workers:{idle:1} } },
+    health: { status:200, reply:{ data:[{id:runpod.model}] } },
     testActor: { method: 'session', actor_role: 'ADMIN', role: 'ADMIN', owner_hash: owner },
     env: { STUDIO_ENCRYPTION_KEY: randomBytes(32).toString('base64url') },
     lookup: async () => [{ address:'93.184.216.34', family:4 }],
@@ -49,7 +49,7 @@ function fixture() {
       req.destroy = res.destroy = () => {};
       req.write = buf => { entry.body = JSON.parse(buf.toString()); };
       req.end = () => queueMicrotask(() => {
-        const response = entry.url === runpodRoot + '/health' ? f.health : f;
+        const response = entry.url === runpod.base_url + '/models' ? f.health : f;
         res.statusCode = response.status;
         res.headers = { 'content-type':'application/json', location:'https://other.example.com/redirect' };
         done(res);
@@ -210,7 +210,7 @@ test('root URLs default to /v1, keys are never inherited and records cannot be s
 });
 
 function checkHealth(request,token) {
-  assert.equal(request.url,runpodRoot + '/health');
+  assert.equal(request.url,runpod.base_url + '/models');
   assert.equal(request.method,'GET');
   assert.equal(request.body,undefined);
   assert.equal(request.headers.Authorization,'Bearer ' + token);
@@ -277,14 +277,16 @@ test('RunPod reads an environment key without persisting it and rejects failed o
   for (const [status,reply,health,code] of [
     [401,{error:envKey},'unauthorized',403], [403,{},'unauthorized',403],
     [307,{},'unavailable',502], [503,{error:envKey},'unavailable',502],
-    [200,{unexpected:true},'unavailable',502]
+    [200,{unexpected:true},'unavailable',502],
+    [200,{jobs:{inQueue:0},workers:{idle:1}},'unavailable',502],
+    [200,{data:[{id:'Other/Qwen'}]},'unavailable',502]
   ]) {
     f.health = {status,reply};
     assert.deepEqual((await f.call(runpodStatus)).data,{...policy,health});
     assert.equal((await f.call(runpodUpdate,{enabled:true,version:0})).status,code);
     assert.equal(f.records.size,0);
   }
-  f.health = {status:200,reply:{jobs:{inProgress:0},workers:{idle:1}}};
+  f.health = {status:200,reply:{data:[{id:runpod.model}]}};
   assert.deepEqual((await f.call(runpodUpdate,{enabled:true,version:0})).data,{...policy,enabled:true,version:1});
   assert.ok(!f.records.get(runpodRow).value.secret);
   for (const req of f.requests) checkHealth(req,envKey);

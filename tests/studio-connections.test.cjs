@@ -531,6 +531,8 @@ test('Supermetrics registers the exact callback when both client methods are ava
   const authURL=new URL(res.body.authorization_url);
   assert.equal(authURL.searchParams.get('client_id'),'registered-pure');
   assert.equal(authURL.searchParams.get('code_challenge_method'),'S256');
-  assert.deepEqual(registered.redirect_uris,['https://getpurelabs.com/api/customer-config?studio=oauth_callback']);
+  assert.deepEqual(registered.redirect_uris,['https://getpurelabs.com/studio-oauth/supermetrics/callback']);
+  const rewrite=require('../vercel.json').rewrites.find(entry=>entry.source===new URL(registered.redirect_uris[0]).pathname);
+  assert.equal(rewrite.destination,'/api/customer-config?studio=oauth_callback');
   assert.equal(authURL.searchParams.get('redirect_uri'),registered.redirect_uris[0]);
 });
