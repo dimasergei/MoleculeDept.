@@ -197,7 +197,7 @@ async function build() {
       (tag,prefix,id,href)=>fs.existsSync(path.join(out,'__pure_design','pages','ca','product',id,'index.html'))?prefix+'/ca'+href:tag);
     // Previously styled pages can also be inputs to a repeat build.
     const branded=reviewed.replace(/(<p\b[^>]*class="[^"]*\bpure-local-eyebrow\b[^"]*"[^>]*>)PURE · Waterloo Region(?=<\/p>)/g,'$1Pure · Waterloo Region');
-    return referenceLinks(name==='account.html'?refreshAccountChrome(branded):branded).replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
+    return referenceLinks(name==='account.html'||name==='monthly-orders.html'?refreshAccountChrome(branded,{subscription:name==='monthly-orders.html'}):branded).replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
   }
   let styled=0,store=0;
   for (const file of htmlFiles(out)) {
