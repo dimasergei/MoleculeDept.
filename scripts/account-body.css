@@ -67,3 +67,56 @@ body:not(.ap-checkout-page) #ap-main-account .account-disclaimer {
 @media(max-width:600px){
   body:not(.ap-checkout-page) #ap-main-account .account-grid { grid-template-columns:minmax(0,1fr) }
 }
+
+/* One section navigation for the account and its standalone subscription view. */
+body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav {
+  display:block; position:relative; overflow:visible; margin:22px 0 30px; padding:6px;
+  background:#fff; border:1px solid var(--pure-line,#dedfec); border-radius:18px;
+}
+body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav-options {
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr)) minmax(72px,auto);
+  align-items:center; gap:4px; margin:0; padding:0;
+}
+body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav :is(a,.account-nav-logout,.account-nav-toggle) {
+  box-sizing:border-box; min-height:44px; display:inline-flex; align-items:center; justify-content:center;
+  margin:0; padding:8px 9px; border:1px solid transparent; border-radius:12px;
+  background:transparent; color:#1d1d1f; text-decoration:none; white-space:nowrap;
+  text-transform:none; font:550 14px/1.25 var(--pure-font,system-ui,sans-serif); letter-spacing:0;
+}
+body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav :is(a,.account-nav-logout,.account-nav-toggle):hover { background:#f5f5f7 }
+body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav a[aria-current="page"] {
+  color:#fff; background:#1d1d1f; font-weight:650; text-decoration:none;
+}
+body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav :is(a,.account-nav-logout,.account-nav-toggle):focus-visible {
+  outline:2px solid #0066cc; outline-offset:1px;
+}
+body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav .account-nav-logout { color:#545459 }
+body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav .account-nav-toggle { display:none }
+@media(max-width:760px){
+  body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav .account-nav-toggle {
+    display:flex; justify-content:space-between; width:100%; padding-inline:12px; cursor:pointer;
+  }
+  body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav-toggle::after {
+    content:""; width:8px; height:8px; margin-right:4px; flex:none; border:solid currentColor;
+    border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg);
+  }
+  body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav-toggle[aria-expanded="true"]::after { transform:translateY(2px) rotate(225deg) }
+  body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav-options { display:none }
+  body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav-toggle[aria-expanded="true"] + .account-nav-options {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:4px;
+  }
+  body:not(.ap-checkout-page) :is(#ap-main-account,#monthly-main) .account-nav .account-nav-logout { grid-column:1/-1; justify-content:flex-start; padding-inline:12px }
+}
+body:not(.ap-checkout-page) #ap-main-account .cv-programs :is(.cv-member-status,.cv-program-note) {
+  border-radius:18px; padding:clamp(18px,3vw,28px);
+}
+body:not(.ap-checkout-page) #ap-main-account .cv-member-summary { gap:12px 18px; min-width:0 }
+body:not(.ap-checkout-page) #ap-main-account .cv-member-status .cv-member-shop {
+  display:inline-flex; min-height:44px; align-items:center; justify-content:center; align-self:center;
+  padding:8px 22px; border:1px solid #0066cc; border-radius:999px; color:#fff;
+  -webkit-text-fill-color:#fff; background:#0066cc; text-decoration:none;
+  font:600 14px/1.35 var(--pure-font,system-ui,sans-serif); letter-spacing:0; text-transform:none;
+}
+body:not(.ap-checkout-page) #ap-main-account .cv-member-status .cv-member-shop:is(:hover,:focus-visible) {
+  color:#fff; background:#0055ad; border-color:#0055ad;
+}

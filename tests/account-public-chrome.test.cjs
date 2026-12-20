@@ -3,7 +3,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
-const {header,publicHeader,productHeader,footer}=require('../lib/plain-shell.cjs');
+const {header,publicHeader,productHeader,footer,isPrivateShell}=require('../lib/plain-shell.cjs');
 const {refreshAccountChrome}=require('../scripts/account-public-chrome.cjs');
 const vercel=require('../vercel.json');
 
@@ -30,4 +30,18 @@ test('account publishes the shared icon header but does not alter account behavi
       assert.equal(vercel.rewrites.find(rule=>rule.source===route)?.destination,'/account.html',route);
     }
   }finally{before.window.close();after.window.close();}
+});
+
+test('subscription receives the same icon-only header and account styles, retaining its controls',()=>{
+  const input='<!doctype html><html><head></head><body><header class="plain-top">PURE</header><main id="monthly-main"><div class="monthly-account-nav" hidden></div><div id="monthly-content"></div></main></body></html>';
+  const doc=new JSDOM(refreshAccountChrome(input,{subscription:true})).window.document;
+  assert.equal(doc.querySelector('header a.pure-wordmark').textContent.trim(),'');
+  assert.ok(doc.querySelector('header a.pure-wordmark svg path'));
+  assert.ok(doc.querySelector('main #monthly-content'));
+  assert.ok(doc.querySelector('style[data-pure-account-body]').textContent.includes('cv-member-shop'));
+});
+
+test('gift cards and the subscription planner use storefront navigation, but checkout stays private',()=>{
+  for(const path of ['gift-cards.html','subscribe-and-save.html']) assert.equal(isPrivateShell(path),false,path);
+  for(const path of ['checkout.html','cart.html','admin-studio.html']) assert.equal(isPrivateShell(path),true,path);
 });

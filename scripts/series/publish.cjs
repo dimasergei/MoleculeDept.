@@ -81,7 +81,7 @@ function publish(doc,out){
  const catalog=grids.flatMap((grid,i)=>Array.from(grid.querySelectorAll('a[href^="/product/"]'),link=>{
   const id=link.getAttribute('href').split('/').pop();
   assert.match(id,/^[a-z0-9-]+$/);
-  const name={'bac-10':'Reconstitution Solution 10 mL','bac-3':'Reconstitution Solution 3 mL'}[id]||
+  const name={'bac-10':'Recon 10 mL','bac-3':'Recon 3 mL'}[id]||
    (link.querySelector(':scope>strong')||link).textContent.trim();
   return [types[i],name,id];
  }));
@@ -121,7 +121,7 @@ function publish(doc,out){
   return '/assets/series/'+file;
  }
  const journalCss=asset('journal.css',esbuild.transformSync(read('journal.css'),{loader:'css',minify:true,target:'es2020'}).code);
- require('./journal.cjs').publishIssues(out,gallery,root.querySelector('#PureMark').outerHTML,journalCss);
+ require('./journal.cjs').publishIssues(out,gallery,journalCss);
  const source=path.join(__dirname,'assets');
  const media=new Map(fs.readdirSync(source).map(k=>[k,asset(k,fs.readFileSync(path.join(source,k)))]));
  const film=root.querySelector('#corestack video');
@@ -183,6 +183,13 @@ function publish(doc,out){
  assert(root.querySelector('#tiles #pen:last-child img[src="/images/products/pen-hand.webp"]'));
  assert.equal(root.querySelector('#neuromist h2').textContent,'NeuroMist');
  assert(root.querySelector('#neuromist #aeromist.cover'));
+ for(const id of ['neuromist','pen']){
+  const artwork=root.querySelectorAll('#tiles #'+id+' .hand-shot > .packaging-mark[aria-hidden="true"]');
+  assert.equal(artwork.length,1,'Expected one decorative PURE mark on '+id);
+  assert.equal(artwork[0].querySelector('use')?.getAttribute('href'),'#PureMark');
+  assert.equal(artwork[0].textContent.trim(),'','Packshot branding must stay icon-only');
+ }
+ assert.equal(root.querySelectorAll('#tiles .packaging-mark').length,2,'Do not brand other packshots');
  assert.equal(root.querySelectorAll('#tiles #neuromist img[src^="/images/products/aeromist-hand.webp?v="]').length,2);
  assert.deepEqual([...root.querySelectorAll('#blucu [data-print]')].map(el=>el.dataset.print),['Glow','70 mg','GHK-Cu','50 mg']);
  assert(root.querySelector('#tiles #prepkit image[href$="vial-organizer.webp"]'));

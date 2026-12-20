@@ -90,6 +90,24 @@ function disclosure(node, label) {
   details.append(summary,node);
 }
 
+// This planner uses the native cart dialog after adding a plan. Preserve its
+// action when moving from the old compact header to the full storefront nav.
+function preserveSubscriptionBag(doc) {
+  if (!doc.querySelector('#ap-cart-dialog')) return;
+  const bag=doc.querySelector('.plain-top [data-plain-bag]');
+  if (!bag || bag.matches('button[data-action="cart"]')) return;
+  const button=doc.createElement('button');
+  button.type='button';
+  button.dataset.action='cart';
+  button.dataset.plainBag='';
+  button.setAttribute('aria-label',bag.getAttribute('aria-label'));
+  button.setAttribute('aria-haspopup','dialog');
+  button.setAttribute('aria-controls','ap-cart-dialog');
+  button.append(...bag.childNodes);
+  bag.replaceWith(button);
+  doc.querySelector('.plain-top').classList.add('ap-header');
+}
+
 function adapt(html, name, assets, navigation) {
   const dom = new JSDOM(html);
   try {
@@ -139,21 +157,7 @@ function adapt(html, name, assets, navigation) {
     doc.head.append(theme);
     doc.head.insertAdjacentHTML('beforeend',assets);
     main.insertAdjacentHTML('beforebegin',isPrivateShell(name)?header:publicHeader);
-    // The subscription planner opens its persisted cart via this button after
-    // adding a plan. Keep its native dialog trigger on the restyled header.
-    if (name==='subscribe-and-save.html' && doc.querySelector('#ap-cart-dialog')) {
-      const bag=doc.querySelector('.plain-top [data-plain-bag]');
-      const button=doc.createElement('button');
-      button.type='button';
-      button.dataset.action='cart';
-      button.dataset.plainBag='';
-      button.setAttribute('aria-label',bag.getAttribute('aria-label'));
-      button.setAttribute('aria-haspopup','dialog');
-      button.setAttribute('aria-controls','ap-cart-dialog');
-      button.append(...bag.childNodes);
-      bag.replaceWith(button);
-      doc.querySelector('.plain-top').classList.add('ap-header');
-    }
+    if (name==='subscribe-and-save.html') preserveSubscriptionBag(doc);
     const skip=doc.createElement('a');
     skip.className='plain-skip ap-skip';
     skip.href='#'+main.id;
@@ -186,6 +190,11 @@ async function build() {
     // A repeat publish or checked-in search shell may still carry the old public masthead.
     if (!isPrivateShell(name) && !result.includes('pure-public-header')) {
       result=result.replace(/<header\b[^>]*\bclass="[^"]*\bplain-top\b[^"]*"[^>]*>[\s\S]*?<\/header>/,publicHeader);
+      if (name==='subscribe-and-save.html') {
+        const dom=new JSDOM(result);
+        try { preserveSubscriptionBag(dom.window.document); result=dom.serialize(); }
+        finally { dom.window.close(); }
+      }
     }
     if (!isPrivateShell(name)) result=result.replace(/<nav\b[^>]*\bclass="[^"]*\bpure-dock\b[^"]*"[^>]*>[\s\S]*?<\/nav>/g,'');
     if (!result.includes(assets) || !result.includes('data-plain-bag') || (isPrivateShell(name) && !result.includes('data-plain-back'))) {
@@ -197,7 +206,7 @@ async function build() {
       (tag,prefix,id,href)=>fs.existsSync(path.join(out,'__pure_design','pages','ca','product',id,'index.html'))?prefix+'/ca'+href:tag);
     // Previously styled pages can also be inputs to a repeat build.
     const branded=reviewed.replace(/(<p\b[^>]*class="[^"]*\bpure-local-eyebrow\b[^"]*"[^>]*>)PURE · Waterloo Region(?=<\/p>)/g,'$1Pure · Waterloo Region');
-    return referenceLinks(name==='account.html'?refreshAccountChrome(branded):branded).replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
+    return referenceLinks(name==='account.html'||name==='monthly-orders.html'?refreshAccountChrome(branded,{subscription:name==='monthly-orders.html'}):branded).replace(/(src=["'])\/assets\/pure-design\/navigation\.[a-f0-9]{16}\.js(?=["'])/g,'$1'+navigation);
   }
   let styled=0,store=0;
   for (const file of htmlFiles(out)) {

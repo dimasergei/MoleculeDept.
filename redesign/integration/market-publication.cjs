@@ -14,8 +14,8 @@ const canadianSummaries = {
   '/ca/product/bpc-157': 'Compare BPC-157 vial sizes and prices in CAD. Check the labelled strength and lot number against the supplier’s sample report.',
   '/ca/product/pinealon': 'Check Canadian pricing in CAD for Pinealon, the tripeptide Glu-Asp-Arg. Compare the vial label with the available sample documentation.',
   '/ca/product/nad': 'Compare NAD+ vial sizes and prices in CAD. Review the label and supplier reports for the oxidized form of nicotinamide adenine dinucleotide.',
-  '/ca/product/bac-3': 'Check the CAD price for 3 mL Reconstitution Solution. Compare the container volume with the 10 mL option and review the laboratory documentation.',
-  '/ca/product/bac-10': 'Check the CAD price for 10 mL Reconstitution Solution. Compare the container volume with the 3 mL option and review the laboratory documentation.'
+  '/ca/product/bac-3': 'Check the CAD price for 3 mL Recon. Compare the container volume with the 10 mL option and review the laboratory documentation.',
+  '/ca/product/bac-10': 'Check the CAD price for 10 mL Recon. Compare the container volume with the 3 mL option and review the laboratory documentation.'
 };
 
 // Keep the single material and the two blends distinct. These are label and

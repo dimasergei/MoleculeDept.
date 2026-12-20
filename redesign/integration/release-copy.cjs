@@ -3,6 +3,10 @@
 // The portable demo keeps its own explanatory copy. Only the integrated
 // storefront uses these phrases, where the native PURE cart is available.
 const releaseText = new Map([
+  // Normalize labels embedded in the original layout archive without changing routes.
+  ['Reconstitution Solution', 'Recon'],
+  ['Reconstitution solution', 'Recon'],
+  ['Recon Solution', 'Recon'],
   [' research | Canadian Research Catalog | PURE', ' Research Materials | PURE'],
   ['Research blends | Canadian Research Catalog | PURE', 'Research Blends by Component | PURE'],
   // ChEBI publishes oxidized NAD under its primary accession, with a literal colon.

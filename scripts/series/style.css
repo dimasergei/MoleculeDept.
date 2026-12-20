@@ -107,6 +107,15 @@ main{overflow:clip}
 .pen .hand-shot{width:min(478px,105%);bottom:-14px}
 .pen .hand-shot img{filter:brightness(1.014);-webkit-mask-image:linear-gradient(transparent 20%,black 38%);mask-image:linear-gradient(transparent 20%,black 38%)}
 .nasal .hand-shot{bottom:-47px;aspect-ratio:1122/1402}
+/* Mark coordinates are relative to each original photo, not the tile. */
+.hand-shot > .packaging-mark {
+ position:absolute;display:block;z-index:1;pointer-events:none;
+ width:var(--print-width);height:auto;left:var(--print-x);top:var(--print-y);
+ transform:translate(-50%,-50%) rotate(var(--print-rotation,0deg));fill:#fff;
+}
+.pen .hand-shot {--print-x:35%;--print-y:44.6%;--print-width:3.6%;--print-rotation:-3.6deg}
+.nasal .hand-shot {--print-x:49.5%;--print-y:66.5%;--print-width:4.5%}
+.nasal .packaging-mark { filter:drop-shadow(0 1px 1px #363a4766) }
 @media(max-width:734px){
  .nasal .hand-shot{bottom:-73px}
  .pen .hand-shot{bottom:clamp(-50px,305px - 79vw,-5px)}

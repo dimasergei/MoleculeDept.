@@ -5,12 +5,8 @@ a{color:inherit;text-decoration:none}
 a:hover{text-decoration:underline;text-underline-offset:.15em}
 a:focus-visible{outline:3px solid #0071e3;outline-offset:4px}
 .wide{width:min(980px,100% - 44px);margin-inline:auto}
-header{position:sticky;top:0;z-index:3;background:rgba(251,251,253,.86);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
-header nav,footer nav,.line{display:flex;align-items:center;gap:26px}
-header nav{height:44px;font-size:12px}
-header a{display:flex;align-items:center;height:100%;opacity:.85}
-.home svg{width:17px;height:16px;fill:currentColor}
-.journal{font-size:15px;font-weight:600;letter-spacing:-.035em;margin-right:auto;margin-left:-16px;opacity:1}
+footer nav,.line{display:flex;align-items:center;gap:26px}
+.journal-language{display:inline-block;margin-bottom:12px;font-size:14px;color:#06c}
 .intro{padding-block:clamp(48px,6vw,80px) 40px;text-align:center}
 small{display:block;color:#6e6e73;font-size:14px;font-weight:600;line-height:1.35}
 small span{padding:0 .42em;color:#86868b}
@@ -40,10 +36,9 @@ footer{background:#f5f5f7;color:#6e6e73;padding-block:24px;font-size:12px;line-h
 footer nav{margin-top:20px;border-top:1px solid #d2d2d7;padding-top:18px;flex-wrap:wrap;gap:14px}
 footer nav span{margin-right:auto}
 @media(max-width:700px){
- header nav{gap:15px}.journal{margin-left:-7px;font-size:14px}.index{display:none}
  .intro{padding-block:40px 28px}.intro p{font-size:18px}.story{margin:36px auto 52px}.story p{font-size:17px}
  .feature{border-radius:14px;width:calc(100% - 24px)}
  aside{padding-block:32px 48px}.line{gap:12px}.line a{font-size:14px}
  .more{grid-template-columns:1fr;gap:30px}.more img{margin-bottom:14px}footer nav span{width:100%}
 }
-@media(max-width:365px){.intro small{font-size:12px}header nav{gap:10px}.journal{margin-left:-4px}}
+@media(max-width:365px){.intro small{font-size:12px}}

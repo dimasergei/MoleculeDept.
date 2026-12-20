@@ -490,20 +490,20 @@ const CATALOG = [
   },
   {
     id: "bac-3",
-    name: "Reconstitution Solution",
+    name: "Recon",
     category: "supplies",
-    group: "Reconstitution Solution & Supplies",
+    group: "Recon & Supplies",
     form: "supply",
-    blurb: "Reconstitution Solution for laboratory reconstitution. Shipping is not included.",
+    blurb: "Recon for laboratory reconstitution. Shipping is not included.",
     variants: [["3 mL", 9.08, 14.95]],
   },
   {
     id: "bac-10",
-    name: "Reconstitution Solution",
+    name: "Recon",
     category: "supplies",
-    group: "Reconstitution Solution & Supplies",
+    group: "Recon & Supplies",
     form: "supply",
-    blurb: "Reconstitution Solution for laboratory reconstitution. Shipping is not included.",
+    blurb: "Recon for laboratory reconstitution. Shipping is not included.",
     variants: [["10 mL", 13.99, 21.95]],
   },
 ].map((product) => ({
@@ -522,5 +522,5 @@ const GROUPS = [
   "Longevity",
   "Cosmetic & Skin",
   "Sexual & Hormonal",
-  "Reconstitution Solution & Supplies",
+  "Recon & Supplies",
 ];

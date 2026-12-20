@@ -21,7 +21,7 @@ const guideEdits = new Map([
   [origin + '/research-documentation/dispatch-vs-delivery', '2026-12-16'],
   [origin + '/research-library/cosmetic-labels', '2026-12-16']
 ]);
-const suppliesDescription = 'Compare 3 mL and 10 mL reconstitution solutions. Browse vial cases, caps, storage options and other laboratory supplies in the PURE catalog.';
+const suppliesDescription = 'Compare 3 mL and 10 mL Recon vials. Browse vial cases, caps, storage options and other laboratory supplies in the PURE catalog.';
 const read = file => fs.readFileSync(file, 'utf8');
 function update(file, transform) {
   const before = read(file);
