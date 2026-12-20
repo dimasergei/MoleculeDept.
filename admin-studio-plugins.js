@@ -94,16 +94,11 @@
     return ['off', 'Work off'];
   }
 
-  const marks = {
-    'pure-studio-admin':'P', tinyfish:'TF', semrush:'Se', ahrefs:'Ah', supermetrics:'SM',
-    figma:'Fi', framer:'Fr', higgsfield:'Hi', shopify:'Sh', 'google-calendar':'31', 'google-drive':'GD'
-  };
   function mount({root, node, button, edit, connectedAccounts, renderAccount, workState, openComputer, runPod}) {
     const panel = node('div','st-plugin-results');
     root.prepend(panel);
     const entries = catalog.map(plugin => {
-      const icon = window.PureStudioModules.apps?.icon(plugin.id === 'browser' ? 'chrome' : plugin.id) ||
-        node('span','st-plugin-monogram', marks[plugin.id] || plugin.name[0]);
+      const icon = window.PureStudioModules.apps.icon(plugin.id, 'st-service-icon', true);
       icon.setAttribute('aria-hidden','true');
       if (plugin.id === 'runpod') {
         const item = node('div','st-plugin-item');

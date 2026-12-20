@@ -364,3 +364,23 @@ html body.st-body #st-dialog.st-picker:not(.st-unified-settings) .st-dialog-cont
 .st-body #st-dialog .st-runpod-test select {flex:1 1 130px;min-width:0;max-width:100%;padding:7px;background:var(--st-pref-card);color:var(--st-pref-text);font-size:13px;border:1px solid var(--st-pref-line);border-radius:9px;}
 .st-body #st-dialog .st-runpod-test button {min-height:34px;font-size:13px;}
 .st-body #st-dialog.st-external-dialog:not(.st-unified-settings) .st-dialog-content {overflow-y:auto;overscroll-behavior:contain;max-height:calc(100dvh - 104px);}
+/* One native disclosure arrow. Suppress the old painted triangle. */
+html body.st-body #st-dialog.st-settings-compact :is(.st-picker-bar,.st-runpod-test) select {
+  appearance:auto;-webkit-appearance:auto;background-image:none!important;padding-inline:10px 6px!important;
+  background-color:var(--st-pref-card)!important;
+}
+html body.st-body #st-dialog.st-picker:not(.st-unified-settings)[open] {
+  display:flex;flex-direction:column;box-sizing:border-box;
+  height:min(554px,calc(var(--st-viewport-height,100dvh) - 28px));min-height:0;
+}
+html body.st-body #st-dialog.st-picker:not(.st-unified-settings) .st-dialog-content {flex:1 1 auto;min-height:0;padding-top:6px;}
+html body.st-body #st-dialog.st-picker:not(.st-unified-settings) .st-model-list {flex:1 1 auto;max-height:none;overflow:auto;}
+html body.st-body #st-dialog.st-picker .st-picker-bar input {background-color:var(--st-pref-card)!important;}
+.st-picker-manage {flex:none;}
+.st-body #st-dialog .st-gpu-tabs:not([hidden]) {display:flex;align-self:stretch;}
+.st-body #st-dialog .st-gpu-tabs .st-button {flex:1 1 0;}
+.st-body #st-dialog .st-gpu-options .st-text-button {flex:none;}
+.st-body #st-dialog .st-gpu-setup {display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;align-items:center;min-width:0;padding:6px 0;}
+.st-gpu-setup :is(strong,small) {grid-column:1/-1;}
+.st-body #st-dialog .st-preset-source {overflow-wrap:anywhere;font-size:13px;}
+.st-body #st-dialog .st-gpu-setup .st-primary {font-size:13px;justify-self:end;min-height:34px;}

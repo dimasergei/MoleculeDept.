@@ -776,8 +776,18 @@
   }
   // Rank live installed text models only; labels suggest a specialty and
   // weight size approximates memory pressure, not measured latency or quality.
-  function rankInstalledLocal(rows,text='',work=false){
-    const task=String(text).toLowerCase().slice(0,16000);
+  function rankInstalledLocal(rows,text='',work=false,context={}){
+    // Only carry over the last user task for short continuation prompts.
+    // Assistant output, recalled notes and plugin data cannot steer selection.
+    const follow=msg=>msg.length<220 && /^(?:go (?:ahead|on)|continue|keep going|do (?:it|that)|next|finish(?: it)?|and then|now (?:fix|finish|test|implement)|try again|what about|make (?:it|that)|same (?:for|thing)|expand (?:it|that)|explain (?:it|that))\b/i.test(msg.trim());
+    let task=String(text).toLowerCase().slice(0,16000);
+    if(follow(task) && Array.isArray(context.history)){
+      for(const row of context.history.slice(-6).reverse()){
+        if(row?.role!=='user'||typeof row.content!=='string')continue;
+        task+='\n'+row.content.toLowerCase().slice(0,2000);
+        if(!follow(row.content))break;
+      }
+    }
     const code=/\b(?:code|coding|programming|debug(?:ging)?|typescript|javascript|python|sql|compile|refactor|unit tests?|stack trace)\b|\b(?:build|fix|implement|patch|write)\b[^.!?\n]{0,60}\b(?:api|repo(?:sitory)?|function|script|component|bug|tests?|endpoint|css|html)\b/.test(task);
     const reason=/\b(?:reason(?:ing)?|analy[sz]e|audit|math|calculate|compare|research|proof|prove|complex|strategy|plan|investigate)\b/.test(task);
     const browser=work && /\b(?:open|navigate|visit|click|read|look up|check)\b/.test(task) &&
@@ -788,7 +798,8 @@
       /\b(?:use|check|list|read|fetch|find|search|verify|send|run|execute|update|create|deploy|schedule|look up)\b/.test(task) &&
       (/\b(?:plugin|paired mac(?:book)?|terminal|command|files?|inventory|orders?|github|gmail|google drive|google calendar|vercel|supabase|stripe|semrush|ahrefs)\b/.test(task) ||
         window.PureStudioModules?.plugins?.catalog?.some(p=>!p.built_in && task.includes(p.name.toLowerCase())));
-    const complex=code||reason||tools||(task.length>650 && !browser);
+    const complex=code||reason||tools||context.files>0||(!browser && (task.length>400 ||
+      /\b(?:explain|summari[sz]e|evaluate|outline|design|proposal|detailed|translate|synthesi[sz]e|recommend|draft)\b|\d+\s*(?:times|multiplied by|divided by|[+÷×*/])\s*\d+/.test(task)));
     const records=(Array.isArray(rows)?rows:[]).map(autoCandidate).filter(Boolean);
     const sortKey=row=>{
       const id=row.id.toLowerCase(),gb=row.bytes/1e9;

@@ -21,10 +21,11 @@ const runpod = {
 const bases = [runpod.base_url, kimiBase, glmBase];
 const runpodKey = 'fixture-runpod-owner-only', envKey = 'fixture-runpod-environment-only';
 const runpodStatus = 'external_model_runpod_status', runpodUpdate = 'external_model_runpod';
+const prepare = 'external_model_runpod_prepare';
 
 // Exercise the real admin dispatcher, store, vault, DNS checks and HTTPS
 // transport. Substitute session resolution and unrelated provider modules.
-function dispatcher() {
+function dispatcher(mockProvision) {
   const path = require.resolve('../lib/admin-studio');
   const local = createRequire(path), mod = {};
   const stubs = {
@@ -32,16 +33,27 @@ function dispatcher() {
     './studio-connections': { PUBLIC_ACTIONS: new Set() }, './studio-devices': { PUBLIC_ACTIONS: new Set() },
     './studio-provider': {}, './studio-project-context': {}
   };
+  if (mockProvision) {
+    const source = local.resolve('./studio-external-models'), external = {};
+    const fake = { presets:local('./studio-runpod-presets').presets, provision:mockProvision,
+      verify:(preset,id,token,deps)=>deps.testVerify(preset,id,token) };
+    compileFunction(readFileSync(source,'utf8'), ['require','module'], {filename:source})(
+      id => id === './studio-runpod-presets' ? fake : local(id), external
+    );
+    stubs['./studio-external-models'] = external.exports;
+  }
   compileFunction(readFileSync(path, 'utf8'), ['require', 'module'], { filename: path })(
     id => stubs[id] || local(id), mod
   );
   return mod.exports.handle;
 }
-const handle = dispatcher();
-function fixture() {
+const admin = dispatcher();
+function fixture(mockProvision) {
+  const handle = mockProvision ? dispatcher(mockProvision) : admin;
   const requests = [], records = new Map();
   const f = {
     requests, records, reply: { data: [{ id: setup.model }] }, status: 200,
+    testVerify:async (_preset,id)=>id,
     health: { status:200, reply:{ data:[{id:runpod.model}] } },
     kimi: { status:200, reply:{ data:[{id:'kimi-k2.6'}] } },
     glm: { status:200, reply:{ data:[{id:'glm-5.3'}] } },
@@ -56,7 +68,8 @@ function fixture() {
       req.write = buf => { entry.body = JSON.parse(buf.toString()); };
       req.end = () => queueMicrotask(() => {
         const response = entry.url === runpod.base_url + '/models' ? f.health :
-          entry.url === kimiBase + '/models' ? f.kimi : entry.url === glmBase + '/models' ? f.glm : f;
+          entry.url === kimiBase + '/models' ? f.kimi : entry.url === glmBase + '/models' ? f.glm :
+          f.respond ? f.respond(entry) : f;
         res.statusCode = response.status;
         res.headers = { 'content-type':'application/json', location:'https://other.example.com/redirect' };
         done(res);
@@ -222,8 +235,9 @@ function checkHealth(request,token) {
   assert.equal(request.body,undefined);
   assert.equal(request.headers.Authorization,'Bearer ' + token);
 }
-function master({ options, ...state }) {
+function master({ options, custom, ...state }) {
   assert.equal(options.length,7);
+  assert.equal(custom.length,13);
   return state;
 }
 const runpodRow = 'external-model:764a9453-d3e3-4fd1-8ca0-b98bfbb98816';
@@ -521,4 +535,295 @@ test('all distinct RunPod catalog checks start before any resolve', async () => 
   assert.equal(concurrent,3);
   assert.equal(f.requests.length,3);
   for (const request of f.requests) checkHealth(request,envKey);
+});
+
+const testEndpoint = 'abc123def45678';
+const community = state => state.custom.find(model=>!model.unsupported);
+test('community setup registers one fixed endpoint, off by default, without probing or waking it', async () => {
+  const provisioned = [];
+  const f = fixture(async (preset, token, deps) => {
+    assert.equal(deps.actor.owner_hash,owner);
+    assert.equal(token,runpodKey);
+    provisioned.push(preset.id);
+    return testEndpoint;
+  });
+  const settings = (await f.call(runpodUpdate,setupRunpod)).data;
+  assert.equal(settings.custom.length,13);
+  assert.equal(new Set([...settings.options,...settings.custom].map(o=>o.id)).size,20);
+  for (const item of settings.custom) {
+    assert.match(item.id,/^external-[0-9a-f-]{36}:chat$/);
+    assert.match(item.name,/ · RunPod$/);
+    assert.equal(item.custom && item.runpod,true);
+    assert.equal(item.enabled,false);
+    assert.equal(item.prepared,false);
+    assert.equal(item.health,'setup');
+    assert.ok(!item.base_url && !item.pools && !item.disk);
+  }
+  const {id,model} = community(settings);
+  const invalid = await f.call(runpodUpdate,{version:settings.version,enabled:true,model_ids:[id]});
+  assert.equal(invalid.status,400);
+  const setup = await f.call(prepare,{id,version:settings.version});
+  assert.equal(setup.status,200,JSON.stringify(setup.data));
+  assert.ok(!JSON.stringify(setup.data).includes(testEndpoint));
+  const selected = community(setup.data);
+  assert.equal(selected.prepared,true);
+  assert.equal(selected.enabled,false);
+  assert.equal(selected.health,'unverified');
+  assert.deepEqual(provisioned,[id]);
+  assert.equal(f.records.size,1);
+  assert.deepEqual(f.records.get(runpodRow).value.endpoints,{[id]:testEndpoint});
+  assert.deepEqual((await f.call('external_models')).data.models,[runpod]);
+  assert.equal((await f.call(prepare,{id,version:setup.data.version})).status,409);
+  assert.equal((await f.call('external_model_chat',{...runpodChat,id})).status,409);
+  assert.deepEqual(provisioned,[id]);
+  const activate = await f.call(runpodUpdate,{version:setup.data.version,enabled:true,model_ids:[id]});
+  assert.equal(activate.status,200);
+  assert.equal(community(activate.data).enabled,true);
+  const base = 'https://api.runpod.ai/v2/' + testEndpoint + '/openai/v1';
+  const listed = (await f.call('external_models')).data.models;
+  assert.equal(listed.length,1);
+  assert.equal(listed[0].base_url,base);
+  assert.equal(listed[0].model,model);
+  assert.equal(listed[0].custom,true);
+  assert.equal((await f.call('external_model_test',{id})).data.verified,false);
+  assert.equal((await f.call('external_model_chat',{id,messages})).status,403);
+  assert.equal((await f.call('external_model_remove',{id})).status,409);
+  assert.equal((await f.call('external_model_chat',{...runpodChat,id,base_url:base})).status,400);
+  assert.equal(community((await f.call(runpodStatus)).data).health,'unverified');
+  for (const request of f.requests) checkHealth(request,runpodKey);
+  f.reply = {choices:[{message:{content:'Confirmed reply'}}]};
+  const before = f.requests.length;
+  assert.deepEqual(await f.call('external_model_chat',{...runpodChat,id}),{status:200,data:{text:'Confirmed reply'}});
+  assert.equal(f.requests.length,before+1);
+  const request = f.requests.at(-1);
+  assert.equal(request.url,base + '/chat/completions');
+  assert.equal(request.headers.Authorization,'Bearer ' + runpodKey);
+  assert.deepEqual(request.body,{model,messages,max_tokens:512,stream:false});
+  const off = await f.call(runpodUpdate,{version:activate.data.version,enabled:false,forget:true});
+  assert.equal(off.data.saved,false);
+  assert.equal(community(off.data).prepared,true);
+  assert.equal(community(off.data).enabled,true);
+  assert.equal((await f.call('external_model_chat',{...runpodChat,id})).status,409);
+  assert.deepEqual((await f.call('external_models')).data.models,[]);
+  const restored = await f.call(runpodUpdate,{version:off.data.version,enabled:true,api_key:envKey});
+  assert.equal(restored.status,200);
+  assert.equal(community(restored.data).enabled,true);
+  assert.equal(f.records.get(runpodRow).value.endpoints[id],testEndpoint);
+  assert.deepEqual(provisioned,[id]);
+  for (const subsequent of f.requests.slice(before+1)) checkHealth(subsequent,envKey);
+});
+
+test('setup rejects invalid, stale, unauthorized and unprepared choices before provisioning', async () => {
+  let calls = 0;
+  const f = fixture(async () => { calls++; return testEndpoint; });
+  const initial = (await f.call(runpodStatus)).data, {id} = community(initial);
+  assert.equal((await f.call(prepare,{id,version:0})).status,409);
+  assert.equal((await f.call(prepare)).status,405);
+  const settings = (await f.call(runpodUpdate,setupRunpod)).data;
+  const version = settings.version;
+  for (const patch of [{id:runpod.id},{id:'other'},{version:'1'},{version:0},{version:-1},
+    {endpointId:testEndpoint},{base_url:'https://example.com'},{api_key:'test'}, {model_ids:[id]}]) {
+    assert.ok([400,409].includes((await f.call(prepare,{id,version,...patch})).status));
+  }
+  for (const unsupported of settings.custom.filter(item=>item.unsupported)) {
+    assert.equal((await f.call(prepare,{id:unsupported.id,version})).status,409);
+  }
+  const original = f.testActor;
+  f.testActor = {...original,role:'TEAM'};
+  assert.equal((await f.call(prepare,{id,version})).status,403);
+  f.testActor = original;
+  delete f.records.get(runpodRow).value.secret;
+  assert.equal((await f.call(prepare,{id,version})).status,409);
+  assert.equal(f.records.get(runpodRow).version,version);
+  assert.equal(calls,0);
+});
+
+test('failed and malformed provisioning releases the reservation, leaking no key or user-controlled endpoint', async () => {
+  let result;
+  const f = fixture(async () => {
+    if (result instanceof Error) throw result;
+    return result;
+  });
+  const settings = (await f.call(runpodUpdate,setupRunpod)).data;
+  const {id} = community(settings);
+  for (result of [new Error(runpodKey),Object.assign(new Error(runpodKey),{studioSafe:true}),
+    runpodKey, 'abc?token=hello','../../secret', 'my-site.example.com', 'abc_def', {id:testEndpoint}, 'a'.repeat(65), '']) {
+    const version = f.records.get(runpodRow).version;
+    const response = await f.call(prepare,{id,version});
+    assert.equal(response.status,502);
+    const row = f.records.get(runpodRow);
+    assert.ok(!row.value.preparing);
+    assert.deepEqual(row.value.endpoints,{});
+    assert.equal(row.value.enabled,true);
+  }
+  result = testEndpoint;
+  assert.equal((await f.call(prepare,{id,version:f.records.get(runpodRow).version})).status,200);
+  const other = settings.custom.find(option=>!option.unsupported && option.id !== id);
+  assert.equal((await f.call(prepare,{id:other.id,version:f.records.get(runpodRow).version})).status,502);
+  assert.deepEqual(f.records.get(runpodRow).value.endpoints,{[id]:testEndpoint});
+  for (const request of f.requests) checkHealth(request,runpodKey);
+});
+
+test('simultaneous community setup reserves once and preserves concurrent disable and key removal', async () => {
+  let calls = 0, notify, release;
+  const started = new Promise(resolve=>{notify=resolve;});
+  const waiting = new Promise(resolve=>{release=resolve;});
+  const f = fixture(async () => { calls++; notify(); await waiting; return testEndpoint; });
+  const settings = (await f.call(runpodUpdate,setupRunpod)).data;
+  const {id} = community(settings);
+  const first = f.call(prepare,{id,version:settings.version});
+  await started;
+  const version = f.records.get(runpodRow).version;
+  assert.equal((await f.call(prepare,{id,version:settings.version})).status,409);
+  assert.equal((await f.call(prepare,{id,version})).status,409);
+  const off = await f.call(runpodUpdate,{enabled:false,forget:true,version});
+  release();
+  assert.equal(off.status,200);
+  const final = await first;
+  assert.equal(final.status,200);
+  assert.equal(calls,1);
+  assert.equal(final.data.enabled,false);
+  assert.equal(final.data.saved,false);
+  assert.equal(community(final.data).prepared,true);
+  assert.deepEqual((await f.call('external_models')).data.models,[]);
+  assert.equal(f.requests.length,3);
+});
+
+test('invalid stored endpoint metadata cannot generate a URL or trigger a provider request', async () => {
+  const f = fixture();
+  const settings = (await f.call(runpodUpdate,setupRunpod)).data;
+  const {id} = community(settings);
+  const stored = f.records.get(runpodRow).value;
+  stored.endpoints = {[id]:'invalid/end?token=bad'};
+  stored.model_ids = [id];
+  const before = f.requests.length;
+  assert.equal((await f.call('external_model_chat',{ ...runpodChat,id })).status,409);
+  assert.equal((await f.call('external_models')).status,409);
+  assert.equal(f.requests.length,before);
+});
+
+test('confirmed community chat rechecks only the control plane, then cancels if disabled or remapped', async () => {
+  const f = fixture(async () => testEndpoint);
+  const initial = (await f.call(runpodUpdate,setupRunpod)).data;
+  const {id} = community(initial);
+  const setup = (await f.call(prepare,{id,version:initial.version})).data;
+  const state = (await f.call(runpodUpdate,{enabled:true,version:setup.version,model_ids:[id]})).data;
+  let calls = 0;
+  f.testVerify = async (preset,endpoint,token) => {
+    assert.equal(preset.id,id);
+    assert.equal(token,runpodKey);
+    assert.equal(endpoint,testEndpoint);
+    if (++calls === 1) return 'anotherEndpoint';
+    await f.call(runpodUpdate,{enabled:false,version:state.version});
+    return testEndpoint;
+  };
+  const before = f.requests.length;
+  assert.equal((await f.call('external_model_chat',{id,messages})).status,403);
+  assert.equal((await f.call('external_model_test',{id})).data.verified,false);
+  assert.equal((await f.call('external_model_chat',{...runpodChat,id,messages:[]})).status,400);
+  assert.equal(calls,0);
+  assert.equal((await f.call('external_model_chat',{...runpodChat,id})).status,409);
+  assert.equal((await f.call('external_model_chat',{...runpodChat,id})).status,409);
+  assert.equal(calls,2);
+  assert.equal(f.requests.length,before);
+});
+
+test('community integration exercises the real setup and verification helpers over simulated HTTPS', async () => {
+  const f = fixture();
+  const settings = (await f.call(runpodUpdate,setupRunpod)).data;
+  const {id,model} = community(settings);
+  const control = 'https://api.runpod.io/v2/serverless';
+  const inference = 'https://api.runpod.ai/v2/' + testEndpoint + '/openai/v1/chat/completions';
+  let endpoint;
+  f.respond = req => {
+    if (req.url === control+'?limit=100') return {status:200,reply:{endpoints:[],pagination:{hasNextPage:false}}};
+    if (req.url === control && req.method === 'POST') {
+      endpoint = {...req.body,id:testEndpoint,mounts:{network:[],global:[],external:[]}};
+      return {status:201,reply:endpoint};
+    }
+    if (req.url === control+'/'+testEndpoint) return {status:200,reply:endpoint};
+    if (req.url === inference) return {status:200,reply:{choices:[{message:{content:'Hello'}}]}};
+    return {status:500,reply:{error:'unexpected call'}};
+  };
+  const saved = await f.call(prepare,{id,version:settings.version});
+  assert.equal(saved.status,200,JSON.stringify(saved.data));
+  assert.equal(endpoint.env.MODEL_NAME,model);
+  assert.equal(endpoint.workers.min,0);
+  const active = await f.call(runpodUpdate,{enabled:true,version:saved.data.version,model_ids:[id]});
+  assert.equal(active.status,200);
+  assert.equal((await f.call('external_model_test',{id})).data.verified,false);
+  assert.deepEqual(await f.call('external_model_chat',{...runpodChat,id}),{status:200,data:{text:'Hello'}});
+  endpoint.env.MODEL_NAME = 'other/model';
+  assert.equal((await f.call('external_model_chat',{...runpodChat,id})).status,409);
+  const nonCatalog = f.requests.filter(r=>!bases.some(base=>r.url === base+'/models'));
+  assert.deepEqual(nonCatalog.map(r=>[r.method,r.url]), [
+    ['GET',control+'?limit=100'],['POST',control],['GET',control+'/'+testEndpoint],
+    ['POST',inference],['GET',control+'/'+testEndpoint]
+  ]);
+  assert.equal(nonCatalog[3].body.model,model);
+  assert.ok(nonCatalog.every(r=>r.headers.Authorization==='Bearer '+runpodKey));
+});
+
+function holdRequest(deps) {
+  const state = { sent:0, destroyed:0 };
+  deps.httpsRequest = () => {
+    const req = new EventEmitter();
+    req.write = () => {};
+    req.end = () => { state.sent++; };
+    req.destroy = () => { state.destroyed++; };
+    return req;
+  };
+  return state;
+}
+test('confirmed custom chat waits up to 245s for a cold worker, without extending ordinary chat or retrying', async t => {
+  const f = fixture(async () => testEndpoint);
+  const settings = (await f.call(runpodUpdate,setupRunpod)).data;
+  const {id} = community(settings);
+  const prepared = (await f.call(prepare,{id,version:settings.version})).data;
+  const active = await f.call(runpodUpdate,{enabled:true,version:prepared.version,model_ids:[runpod.id,id]});
+  assert.equal(active.status,200);
+  const custom = holdRequest(f);
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()});
+  const pending = f.call('external_model_chat',{...runpodChat,id});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(custom.sent,1);
+  t.mock.timers.tick(244999);
+  assert.equal(custom.destroyed,0);
+  t.mock.timers.tick(1);
+  assert.equal((await pending).data.code,'CONNECTION_TIMEOUT');
+  assert.deepEqual(custom,{sent:1,destroyed:1});
+  const standard = holdRequest(f);
+  const ordinary = f.call('external_model_chat',runpodChat);
+  await new Promise(resolve=>setImmediate(resolve));
+  t.mock.timers.tick(115000);
+  assert.equal((await ordinary).data.code,'CONNECTION_TIMEOUT');
+  assert.deepEqual(standard,{sent:1,destroyed:1});
+});
+
+test('custom chat cancels promptly, and only the dedicated POST route can exceed 120s', async t => {
+  const { request, runpodChat:sendCustom } = require('../lib/studio-network');
+  const url = 'https://api.runpod.ai/v2/' + testEndpoint + '/openai/v1/chat/completions';
+  const f = fixture(), state = holdRequest(f);
+  const options = {method:'POST',body:'{}',timeoutMs:999999};
+  for (const invalid of [url+'?q=1',url.replace('api.runpod.ai','other.example.org'),
+    url.replace('/chat/completions','/models'),url.replace(testEndpoint,'foo/bar')]) {
+    await assert.rejects(sendCustom(invalid,options,f),{code:'INVALID_REQUEST'});
+  }
+  await assert.rejects(sendCustom(url,{method:'GET'},f),{code:'INVALID_REQUEST'});
+  assert.equal(state.sent,0);
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:Date.now()});
+  const ctrl = new AbortController();
+  const pending = sendCustom(url,{...options,signal:ctrl.signal},f);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(state.sent,1);
+  ctrl.abort();
+  await assert.rejects(pending,{code:'STOPPED'});
+  assert.equal(state.destroyed,1);
+  const ordinary = request(url,options,f);
+  await new Promise(resolve=>setImmediate(resolve));
+  t.mock.timers.tick(119999);
+  assert.equal(state.destroyed,1);
+  t.mock.timers.tick(1);
+  await assert.rejects(ordinary,{code:'CONNECTION_TIMEOUT'});
+  assert.deepEqual(state,{sent:2,destroyed:2});
 });

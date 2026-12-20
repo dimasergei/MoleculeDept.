@@ -38,7 +38,7 @@
       toggle.disabled=locked();
       const legacy=s.options===undefined;
       const options=Array.isArray(s.options)&&s.options.every(item=>typeof item?.enabled==='boolean')?s.options:null;
-      const count=options?.filter(item=>item.enabled).length;
+      const count=options?.filter(item=>item.enabled).length+(s.custom?.filter(item=>item.enabled).length||0);
       status.textContent=s.health==='unauthorized'?'Check your RunPod API key':
         !s.configured?'Add a RunPod API key':
         s.enabled&&s.health!=='ok'?'Connection unavailable':

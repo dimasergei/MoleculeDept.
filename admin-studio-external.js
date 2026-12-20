@@ -1,106 +1,14 @@
 (() => {
   'use strict';
   const externalId = id => /^external-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}:chat$/.test(id);
-  // A reserved client route keeps the entire Auto conversation under one
-  // history id. Only real, enabled managed ids can reach the inference API.
-  const autoRoute=Object.freeze({id:'external-00000000-0000-0000-0000-000000000000:chat',
-    model:'runpod-auto',name:'Auto · RunPod',host:'api.runpod.ai',runpod:true,external:true,automatic:true});
   const shortName=m=>m.name.replace(/ · RunPod$/,'');
-  const price=m=>m.inputPrice===m.outputPrice ? '$'+m.outputPrice+' per million tokens' :
+  const price=m=>m.custom ? m.gpu+" · Billed by runtime" : m.inputPrice===m.outputPrice ? '$'+m.outputPrice+' per million tokens' :
     '$'+m.inputPrice+' in · $'+m.outputPrice+' out per million tokens';
   function record(data) {
-    if (!data || !externalId(data.id) || data.id===autoRoute.id || !data.name || !data.model) throw Error('Invalid model entry.');
+    if (!data || !externalId(data.id) || !data.name || !data.model) throw Error('Invalid model entry.');
     const url = new URL(data.base_url);
     if (url.protocol !== 'https:' || url.username || url.password) throw Error('Invalid model address.');
-    return Object.freeze({external:true, ...(data.runpod===true?{runpod:true,inputPrice:data.inputPrice??10,outputPrice:data.outputPrice??10}:{}), id:data.id, name:data.name, model:data.model, host:url.host, base_url:data.base_url});
-  }
-  // Fixed preferences for the eligible RunPod inventory, not measured speed or quality.
-  function rankRunPod(models, {text='', history=[], work=false, files=false}={}) {
-    if (!Array.isArray(models) || !models.length) return [];
-    const prompt = typeof text === 'string' ? text.slice(0,16000).trim().toLowerCase() : '';
-    const follows = s => s.length < 320 && (/^(?:yes|ok(?:ay)?|continue|go (?:on|ahead)|keep going|proceed|try again|next|finish|same|what about|and|now|then)\b/.test(s) ||
-      /\b(?:that|those|them|above|previous|instead|again|further|(?:do|try|fix|change|test|make|ship|explain|complete|implement) it)\b/.test(s));
-    let task = prompt, size = prompt.length;
-    // Only a continuation inherits intent. Stop at the last self-contained user
-    // request, and never let a tool result or an assistant suggestion set it.
-    if (follows(prompt) && Array.isArray(history)) {
-      for (const row of history.slice(-6).reverse()) {
-        if (typeof row?.content !== 'string') continue;
-        if (row.role === 'assistant') size += row.content.length;
-        if (row.role !== 'user') continue;
-        const prior = row.content.slice(0,1536).trim().toLowerCase();
-        task += '\n' + prior;
-        size += row.content.length;
-        if (!follows(prior)) break;
-      }
-    }
-    const code = /```|\b(?:coding|programming|debug\w*|refactor\w*|stack trace|unit tests?|typescript|javascript|python|sql|css|html|regex|compiler|traceback|pull request)\b|\b(?:fix|write|patch|review|build|implement|test|optimize|change)\b[^.!?\n]{0,72}\b(?:code|api|script|function|repo(?:sitory)?|bug|app|component|endpoint|tests?)\b|\.[cm]?[jt]sx?\b|\.(?:py|rs|go|swift)\b/.test(task);
-    const deep = /\b(?:prove|proof|derive|rigorous|architecture|root cause|trade[- ]?offs?|multi[- ]?step|end[- ]to[- ]end|in[- ]depth|comprehensive|think (?:hard|deeply|carefully)|step[- ]by[- ]step|distributed systems?|deep reasoning)\b/.test(task);
-    const analysis = /\b(?:analy[sz]e|analysis|compare|investigate|research|audit|evaluate|synthesi[sz]e|strategy|plan|solve|reasoning|design)\b/.test(task);
-    const stages = new Set(task.match(/\b(?:research|compare|analy[sz]e|design|implement|build|debug|fix|refactor|migrate|test|verify|deploy|inspect|review|extract|draft|summari[sz]e|recommend|update|publish)\b/g)).size;
-    const attached = Array.isArray(files) ? files.length > 0 : !!files;
-    const agent = work && /\b(?:chrome|browser|terminal|plugins?|tools?|github|shopify|gmail|spreadsheet|repository|tabs?)\b/.test(task);
-    const complex = deep || size >= 6000 || stages >= 3 || (analysis && (code || attached || stages >= 2 || size >= 1200));
-    const urgent = /\b(?:quickly|asap|urgent(?:ly)?|right away|as fast as possible|in real time|no delay|prioritize speed)\b|^(?:quick|fast)\b|\bfast[.!?]*$/.test(prompt);
-    const value = /\b(?:cheaply|(?:cheap(?:est)?|low[- ]cost|budget) (?:model|route|mode)|save tokens|minimi[sz]e (?:token|inference) cost)\b/.test(prompt);
-
-    const glm='glm-5.3', pro='kimi-k3.1-pro', fast='kimi-k3.1-pro-highspeed', k3='kimi-k3', coder='kimi-k2.7-code';
-    let order = [glm,k3,pro,coder,fast];
-    if (!value) {
-      if (complex) order = [pro,fast,...(code ? [coder,k3,glm] : [k3,glm,coder])];
-      else if (code) order = [coder,pro,fast,k3,glm];
-      else if (analysis || attached || size >= 1200) order = [k3,glm,pro,fast,coder];
-      if (urgent && (complex || code || agent)) order = [fast,...order.filter(id => id !== fast)];
-    }
-    order.push('kimi-k2.6','Qwen/Qwen3-32B-AWQ');
-    const available = new Map();
-    for (const row of models) {
-      if (!order.includes(row?.model) || row.available === false) continue;
-      const old = available.get(row.model);
-      if (!old || String(row.id) < String(old.id)) available.set(row.model,row);
-    }
-    return order.map(id => available.get(id)).filter(Boolean);
-  }
-
-  // Pin this turn to one route. Fallback is limited to a refused model
-  // request, never a tool call, a partial reply, an ambiguous timeout or a
-  // billable retry. Changes to the allowed pool cannot expand this consent.
-  function automaticService(pool, api, report) {
-    const allowed = pool.filter(m=>m.runpod && !m.automatic);
-    const cooldown = new Map();
-    return Object.freeze({
-      async beginTurn(request) {
-        request.signal?.throwIfAborted();
-        const data=await api('external_models',undefined,{signal:request.signal});
-        request.signal?.throwIfAborted();
-        const eligible=allowed.filter(m=>data.models.some(next=>next.runpod===true && next.enabled!==false && next.id===m.id &&
-          m.model===next.model && m.base_url===next.base_url && (next.inputPrice??10)<=m.inputPrice && (next.outputPrice??10)<=m.outputPrice));
-        const ranked=rankRunPod(eligible,request);
-        const ready=ranked.filter(m=>!(cooldown.get(m.base_url)>Date.now()));
-        if(!ready.length)throw Error(ranked.length?'RunPod is busy. Try again shortly.':'Choose Auto again to use the currently enabled RunPod models.');
-        let index=0,started=false;
-        return Object.freeze({
-          async chat(selected, turn) {
-            if(selected!==autoRoute)throw Error('Choose Auto in the model selector.');
-            while(index<ready.length){
-              const route=ready[index];
-              request.signal?.throwIfAborted();
-              report?.(shortName(route));
-              try {
-                const answer=await service(route,api,true).chat(route,{...turn,signal:request.signal});
-                started=true;
-                return answer;
-              } catch(error) {
-                if(started || request.signal?.aborted || !['MODEL_UNAVAILABLE','PROVIDER_RATE_LIMIT','PROVIDER_ENDPOINT'].includes(error.code))throw error;
-                if(error.code==='PROVIDER_RATE_LIMIT')cooldown.set(route.base_url,Date.now()+30000);
-                do {index++;} while(index<ready.length && cooldown.get(ready[index].base_url)>Date.now());
-                if(index>=ready.length)throw error;
-              }
-            }
-          }
-        });
-      }
-    });
+    return Object.freeze({external:true, ...(data.custom===true && data.runpod===true?{runpod:true,custom:true,gpu:data.gpu}:data.runpod===true?{runpod:true,inputPrice:data.inputPrice??10,outputPrice:data.outputPrice??10}:{}), id:data.id, name:data.name, model:data.model, host:url.host, base_url:data.base_url});
   }
   // Only the selected provider receives this turn. Work executes validated
   // proposals through Studio's own tool loop, never through provider tools.
@@ -125,7 +33,7 @@
           messages.splice(1,0,...pair);
         }
         const result = await api('external_model_chat',{id:model.id, messages, max_tokens:model.runpod && /^(kimi-|glm-)/.test(model.model)
-          ? (format ? 8192 : 12288) : (format ? 1024 : 4096),...(model.runpod ? {confirm_runpod:true} : {})},{signal});
+          ? (format ? 8192 : 12288) : (format ? 1024 : 4096),...(model.runpod ? {confirm_runpod:true} : {})},{signal,coldGPU:!!model.custom});
         signal?.throwIfAborted();
         if (!result?.text?.trim()) throw Error('No text came back from this model.');
         if (!format) onText?.(result.text);
@@ -133,44 +41,36 @@
       }
     });
   }
-  function create({api, node, button, open, active, choose, removed, busy, back, report, sameRunPodThread}) {
+  function create({api, node, button, open, active, choose, removed, busy, back, sameRunPodThread}) {
     let models = [], revision = 0, pending = null, legacy=false;
     const podModels=()=>models.filter(m=>m.runpod);
-    const find = id => id===autoRoute.id && podModels().length ? autoRoute : models.find(m => m.id === id);
+    const find = id => models.find(m => m.id === id);
     const reset = () => { revision++; pending = null; models = []; };
     async function refresh() {
       if (pending) return pending;
       const rev = ++revision;
       pending = api('external_models').then(data => {
-        if (rev === revision) { models = data.models.map(record);legacy=data.models.some(m=>m.runpod && m.inputPrice==null); }
+        if (rev === revision) { models = data.models.map(record);legacy=data.models.some(m=>m.runpod && !m.custom && m.inputPrice==null); }
         return models;
       }).finally(() => { if (rev === revision) pending = null; });
       return pending;
     }
     function select(model, threadId) {
       if (!find(model.id) || busy()) return;
-      const pool=podModels(), continuing=!threadId && model.runpod && sameRunPodThread?.();
+      const continuing=!threadId && model.runpod && sameRunPodThread?.();
       const view = open('Use ' + model.name + '?');
       const host = node('strong', '', model.host);
       const message = node('p','st-explanation');
       message.append('Your messages and relevant Work results will go to ', host,
-        model.automatic ? '. Auto chooses from the models below for each message. Work can make multiple paid requests.' :
+        model.custom ? '. RunPod bills for GPU startup, runtime and temporary disk. Loading the weights may take minutes and can incur charges even if a request times out. Work may send several requests.' :
         model.runpod ? '. RunPod bills '+price(model)+'. Work may make multiple requests. No pod starts or stays running.' :
           '. The provider may charge for requests. Studio keeps your existing tool permissions and approvals.');
       const use = button(model.runpod ? (threadId ? 'Resume paid chat' : continuing ? 'Continue paid chat' : 'Start paid chat') : threadId ? 'Open chat' : 'Start new chat', 'st-button st-primary', () => {
         if (!use.isConnected || find(model.id)!==model || busy()) return;
-        choose(model, model.automatic ? automaticService(pool,api,report) : service(model,api,model.runpod===true),threadId);
+        choose(model, service(model,api,model.runpod===true),threadId);
       });
+      if(model.custom)view.append(node('strong','st-preset-source',model.model),node('span','st-explanation',model.gpu));
       view.append(message);
-      if (model.automatic) {
-        const rates=node('div','st-settings-list st-external-list');
-        for(const m of pool){
-          const line=node('div','st-external-row');
-          line.append(node('strong','',shortName(m)),node('small','','$'+m.inputPrice+' / $'+m.outputPrice));
-          rates.append(line);
-        }
-        view.append(rates,node('p','st-explanation','USD per million input / output tokens.'));
-      }
       view.append(node('p','st-explanation',continuing ? 'The current RunPod conversation will continue with this selection.' : threadId ? 'Only the selected chat will reopen.' :
         'Other chats and saved memory stay separate by default.'), use, button('Cancel','st-text-button',back));
     }
@@ -181,7 +81,38 @@
       const status=node('p','st-explanation','Checking RunPod…');
       status.setAttribute('role','status');
       const tests=node('div','st-external-actions st-runpod-test');
-      view.append(list,status,tests);
+      const tabs=node('div','st-theme-choices st-gpu-tabs');
+      let community=false;
+      const providers=button('Managed','st-button',()=>switchList(false)), presets=button('Community','st-button',()=>switchList(true));
+      tabs.setAttribute('role','group');tabs.setAttribute('aria-label','RunPod models');
+      tabs.append(providers,presets);tabs.hidden=true;
+      view.append(tabs,list,status,tests);
+      function switchList(next){
+        if(pendingSave||!state)return;
+        community=next; draw(state);
+        view.scrollTop=0;
+      }
+      const combined=data=>[...data.options,...(data.custom||[])];
+      function controls(disabled){
+        pendingSave=disabled;
+        for(const el of view.querySelectorAll('.st-gpu-options button,.st-runpod-test button,.st-gpu-tabs button,.st-runpod-test select'))el.disabled=disabled||el.dataset.unavailable==='true';
+      }
+      async function prepare(m,start) {
+        if(!start.isConnected || busy() || pendingSave || m.prepared || m.unsupported)return;
+        controls(true);
+        status.textContent='Setting up '+shortName(m)+'…';
+        try{
+          const updated=await api('external_model_runpod_prepare',{id:m.id,version:state.version});
+          if(!updated?.custom?.some(row=>row.id===m.id && row.prepared))throw Error('Refresh to verify setup.');
+          draw(updated);
+          status.textContent=shortName(m)+' is configured. The switch is off.';
+        }catch(e){
+          if(!list.isConnected)return;
+          try{draw(await api('external_model_runpod_status'));}catch{draw(state);}
+          status.textContent=e.message;
+          status.scrollIntoView?.({block:'nearest'});
+        }finally{controls(false);}
+      }
       let state, pendingSave=false;
       function draw(data) {
         if (!list.isConnected) return;
@@ -192,21 +123,43 @@
           return;
         }
         state=data;
+        tabs.hidden=!state.custom?.length;
+        providers.setAttribute('aria-pressed',String(!community));
+        presets.setAttribute('aria-pressed',String(community));
         list.replaceChildren();
         status.textContent='USD per million input / output tokens. Turning a model on is free.';
-        for (const m of state.options) {
+        if(community)status.textContent='Set up creates a scale-to-zero endpoint. GPU time and temporary storage are billed when used.';
+        for (const m of (community ? state.custom : state.options)) {
           const row=node('div','st-external-row');
           const copy=node('div','st-external-copy');
           const issue=({unlisted:'Variant not listed',unavailable:'Unavailable',missing:'Needs key',unauthorized:'Check key'})[m.health];
-          copy.append(node('strong','',shortName(m)),node('small','', '$'+m.inputPrice+' / $'+m.outputPrice+(issue?' · '+issue:'')));
+          copy.append(node('strong','',shortName(m)),node('small','',m.custom ? (m.unsupported || m.gpu+(m.prepared?' · On demand':'')) : '$'+m.inputPrice+' / $'+m.outputPrice+(issue?' · '+issue:'')));
+          if(m.custom)copy.title=m.model;
+          if(m.custom && !m.prepared){
+            row.append(copy);
+            if(!m.unsupported){
+              const setup=button('Set up','st-text-button',()=>{
+                if(!setup.isConnected || busy() || pendingSave)return;
+                const details=node('div','st-gpu-setup'), start=button('Create endpoint','st-button st-primary',()=>prepare(m,start));
+                details.append(node('strong','st-preset-source',m.model),
+                  node('small','',m.gpu+' · No always-on workers or persistent disk. This model stays off until you switch it on.'),
+                  button('Cancel','st-text-button',()=>draw(state)),start);
+                row.replaceChildren(details);start.focus({preventScroll:true});start.scrollIntoView?.({block:'nearest'});
+              });
+              setup.setAttribute('aria-label','Set up '+shortName(m));
+              row.append(setup);
+            }
+            list.append(row);continue;
+          }
           const toggle=button('','st-settings-switch',()=>save(m,toggle));
           toggle.setAttribute('role','switch');
           toggle.setAttribute('aria-label',shortName(m));
           toggle.setAttribute('aria-checked',String(m.enabled));
-          toggle.disabled=busy() || (!m.enabled && !['ok','unlisted'].includes(m.health));
+          toggle.disabled=busy() || (!m.enabled && !m.prepared && !['ok','unlisted'].includes(m.health));
           toggle.dataset.unavailable=String(toggle.disabled);
           row.append(copy,toggle);list.append(row);
         }
+        if(community)return;
         const enabled=state.options.filter(m=>m.enabled);
         if(!enabled.length)return;
         const test=button('Test a model','st-text-button',()=>{
@@ -219,8 +172,7 @@
             if(!run.isConnected || pendingSave || busy() || run.disabled)return;
             const target=enabled.find(m=>m.id===picker.value);
             if(!target)return;
-            pendingSave=true;
-            for(const b of view.querySelectorAll('.st-gpu-options button,.st-runpod-test button,select'))b.disabled=true;
+            controls(true);
             status.textContent='Testing '+shortName(target)+'…';
             let outcome;
             try {
@@ -229,10 +181,8 @@
               outcome=/^391[.]?$/.test(result.text?.trim())?'returned 391.':'returned an unexpected answer.';
             } catch(error) {outcome=error.message;}
             finally {
-              pendingSave=false;
+              controls(false);
               if (view.isConnected) {
-                for(const b of tests.querySelectorAll('button,select'))b.disabled=false;
-                for(const b of list.querySelectorAll('button'))b.disabled=b.dataset.unavailable==='true'||busy();
                 status.textContent=shortName(target)+' · '+outcome;
                 tests.replaceChildren(test);
               }
@@ -246,9 +196,8 @@
       }
       async function save(m,toggle) {
         if(!toggle.isConnected || busy() || pendingSave || toggle.disabled)return;
-        pendingSave=true;
-        const selected=state.options.filter(o=>o===m?!o.enabled:o.enabled).map(o=>o.id);
-        for(const item of list.querySelectorAll('button'))item.disabled=true;
+        controls(true);
+        const selected=combined(state).filter(o=>o===m?!o.enabled:o.enabled).map(o=>o.id);
         tests.replaceChildren();
         status.textContent='Saving…';
         const rev=++revision; pending=null;
@@ -256,8 +205,11 @@
           const updated=await api('external_model_runpod',{enabled:true,version:state.version,model_ids:selected});
           if (rev===revision) {
             const wasActive=find(active())?.runpod;
-            models=[...models.filter(o=>!o.runpod),...updated.options.filter(o=>o.enabled && updated.enabled).map(record)];
+            const enabled=combined(updated).filter(o=>o.enabled && updated.enabled);
+            models=models.filter(o=>!o.runpod || enabled.some(v=>v.id===o.id));
             if(wasActive && !find(active()) && !busy())removed();
+            // Only external_models contains the server-verified addresses.
+            // Refresh on opening the picker. Never probe sleeping workers.
           }
           draw(updated);
           if(list.isConnected)Array.from(list.querySelectorAll('button')).find(b=>b.getAttribute('aria-label')===shortName(m))?.focus({preventScroll:true});
@@ -265,7 +217,7 @@
           if(!list.isConnected)return;
           try { draw(await api('external_model_runpod_status')); } catch {draw(state);}
           status.textContent=error.status===409?'Settings changed elsewhere. Check the switches and try again.':error.message;
-        } finally {pendingSave=false;}
+        } finally {controls(false);}
       }
       try { draw(initial || await api('external_model_runpod_status')); }
       catch(e){if(list.isConnected)status.textContent=e.message;}
@@ -404,7 +356,7 @@
     }
     return {manage,manageRunPod,refresh,find,select,reset,runPodChanged,all:()=>models};
   }
-  const api = {create,externalId,service,record,autoRoute,price,shortName,rankRunPod,automaticService};
+  const api = {create,externalId,service,record,price,shortName};
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (typeof window === 'object') (window.PureStudioModules ||= {}).externalModels = api;
 })();

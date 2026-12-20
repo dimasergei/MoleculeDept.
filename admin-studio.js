@@ -46,9 +46,6 @@
   const externalModels = externalAPI?.create({
     api, node, button, busy: () => locked(), active: () => localSelection?.model.id,
     sameRunPodThread:()=>localSelection?.model.runpod && state.thread.id,
-    report(name) {
-      if(localSelection?.model.automatic) { localSelection.routed=name;controls(); }
-    },
     open(title,section='models') {
       if (title==='RunPod models' || title==='Models' || title==='Add model' || $('dialog').classList.contains('st-unified-settings')) {
         const panel = settingsBody(section, document.activeElement, title==='Models' ? '' : title);
@@ -89,7 +86,6 @@
   function routingDescription() {
     const id = enhanced() ? state.routing.model_id : state.thread.model, name = modelName(id);
     if (workerId(id)) return name+' · Work · No provider charge · Approval required';
-    if (localSelection?.model.automatic) return 'Auto · RunPod' + (localSelection.routed?' · '+localSelection.routed:'') + ' · Paid Work tools';
     if (localSelection?.auto) return 'Auto · Local on your Mac' + (localSelection.routed?' · '+localSelection.routed:'') + ' · Work tools';
     if (localSelection?.model.external) return localSelection.model.name + ' · ' + localSelection.model.host + ' · Work tools';
     if (isLocalModelId(id)) return name + ' · Local on your Mac' + ' · Work tools';
@@ -469,10 +465,10 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'compute_models', 'compute_usage', 'compute_advice', 'workflow_catalog', 'workflow_preview', 'workflow_open', 'model_plan', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'thread', 'external_models', 'external_model_runpod_status', 'external_model_runpod', 'external_model_add', 'external_model_test', 'external_model_remove', 'external_model_chat', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'compute_models', 'compute_usage', 'compute_advice', 'workflow_catalog', 'workflow_preview', 'workflow_open', 'model_plan', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'thread', 'external_models', 'external_model_runpod_status', 'external_model_runpod_prepare', 'external_model_runpod', 'external_model_add', 'external_model_test', 'external_model_remove', 'external_model_chat', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
-    const timeout = ['local_work','external_model_chat'].includes(operation) ? 125000 : operation === 'research_refresh' ? 65000 : ['status', 'models', 'compute_models', 'compute_advice', 'model_plan'].includes(operation) ? 35000 : 20000;
+    const timeout = operation==='external_model_chat' ? (options.coldGPU ? 285000 : 125000) : operation==='external_model_runpod_prepare' ? 110000 : operation==='local_work' ? 125000 : operation === 'research_refresh' ? 65000 : ['status', 'models', 'compute_models', 'compute_advice', 'model_plan'].includes(operation) ? 35000 : 20000;
     const expired = Object.assign(new Error('Studio did not respond in time. Check the connection and try again.'), { code: 'REQUEST_TIMEOUT', retryable: true });
     let timer = null, timedOut = false;
     const abort = () => controller.abort();
@@ -557,7 +553,7 @@
       $('connection').hidden = true; $('conversation').setAttribute('aria-busy', String(busy));
       $('model-open').disabled = busy;
       $('new').disabled = busy; $('new-top').disabled = busy;
-      const autoLabel=localSelection.model.automatic ? 'Auto · RunPod' : localSelection.auto ? 'Auto · Mac' : '';
+      const autoLabel=localSelection.auto ? 'Auto · Mac' : '';
       $('model-label').textContent = autoLabel ? autoLabel + (localSelection.routed ? ' · '+localSelection.routed : '') :
         localSelection.model.external ? localSelection.model.name : compactModelName('local/' + localSelection.model.id);
       $('model-open').title = routingDescription() + (localSession?.snapshot()?.temporary ? ' · Temporary chat' : '');
@@ -2100,26 +2096,19 @@
       }
       const note=text=>{const msg=node('p','st-settings-hint',text);msg.setAttribute('role','status');list.append(msg);};
       const saved=remoteError?[]:externalModels?.all()||[];
-      const pods=saved.filter(m=>m.runpod),active=localSelection?.model;
+      const active=localSelection?.model;
       const autoLocal=includes('local') && (localRows.length||localChecking) && match('Auto local automatic Mac');
-      const autoPod=includes('runpod') && pods.length && match('Auto RunPod automatic GPU');
-      if(autoLocal||autoPod){
-        section('Automatic');
-        if(autoLocal){
-          const auto=row('auto-local','Auto · Mac',localChecking?'Checking installed models…':'Local models only',localSelection?.auto,()=>{
+      if(autoLocal){
+        section('On your Mac');
+        const auto=row('auto-local','Auto',localChecking?'Checking installed models…':'Chooses an installed Mac model for each message',localSelection?.auto,()=>{
             const seed=window.PureStudioLocal.rankInstalledLocal(localRows,'')[0];
             if(seed)void selectLocalModel(seed,{auto:true,service:localService,phone,close:phone?localSelection?.close:null});
           });
           auto.dataset.localAuto='true';auto.disabled=busy||localChecking||!localRows.length;
-        }
-        if(autoPod){
-          const auto=row('auto-runpod','Auto · RunPod','Chooses an enabled GPU model per message · Paid',active?.automatic,()=>externalModels.select(externalAPI.autoRoute));
-          auto.dataset.runpodAuto='true';auto.disabled=busy||checkingSaved;
-        }
       }
       if(includes('local')){
         const rows=localRows.filter(m=>match(m.id,m.name,'Mac Local'));
-        if(rows.length)section('On your Mac');
+        if(rows.length&&!autoLocal)section('On your Mac');
         for(const m of rows){
           const option=row(m.id,m.name,'',!localSelection?.auto && active?.id===m.id,()=>selectLocalModel(m,{service:localService,phone,close:phone?localSelection?.close:null}));
           option.dataset.localModel=m.id; option.disabled=busy||localChecking;

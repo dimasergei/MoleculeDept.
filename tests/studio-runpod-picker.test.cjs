@@ -15,7 +15,7 @@ const options=[
   id:'external-'+id+':chat',name:name+' · RunPod',model,base_url:'https://api.runpod.ai/v2/'+host+'/openai/v1',
   inputPrice,outputPrice,runpod:true,health:'ok',enabled:model!=='kimi-k2.7-code'
 }));
-test('Manage, fixed and Auto RunPod share one paid conversation and stay out of Mac models',async t=>{
+test('RunPod switches only with consent in the same paid conversation and Auto stays on Mac',async t=>{
   const dom = new JSDOM(read('admin-studio.html'),{runScripts:'outside-only',url:'https://studio.example.org/admin-studio.html',pretendToBeVisual:true});
   const w = dom.window, doc=w.document, rows=structuredClone(options), calls=[];
   t.after(()=>w.close());
@@ -95,21 +95,36 @@ test('Manage, fixed and Auto RunPod share one paid conversation and stay out of 
   assert.equal(switches()[0].getAttribute('aria-checked'),'true');
   $('#st-dialog-close').click();
   $('#st-model-open').click();await tick();
+  assert.equal($('[data-runpod-auto]'),null);
+  assert.doesNotMatch($('#st-dialog').textContent,/Auto · RunPod/);
   filter('local');
   assert.ok($('[data-local-auto]'));
   assert.equal($('[data-local-model]').dataset.localModel,w.PureStudioLocalModels[0].id);
   assert.equal($('[data-runpod-auto],[data-external-model]'),null);
   filter('runpod');
-  assert.equal($('[data-local-auto],[data-local-model]'),null);
+  assert.equal($('[data-local-auto],[data-local-model],[data-runpod-auto]'),null);
   assert.equal(doc.querySelectorAll('[data-external-model]').length,3);
   $('[data-external-model="'+rows[1].id+'"]').click();
   click('Start paid chat');await tick();
   assert.equal(paid().length,0);
   await send('Calculate 17 times 23.',rows[1]);
-  $('#st-model-open').click();await tick();filter('runpod');
-  $('[data-runpod-auto]').click();click('Continue paid chat');await tick();await tick();
-  assert.equal(paid().length,1);
+  const original=thread.id;
+  async function changeModel(model){
+    const before=paid().length, previous=thread.model;
+    $('#st-model-open').click();await tick();filter('runpod');
+    $('[data-external-model="'+model.id+'"]').click();
+    assert.equal(thread.model,previous);
+    assert.equal(paid().length,before);
+    click('Continue paid chat');await tick();await tick();
+    assert.equal(paid().length,before);
+    assert.equal(thread.id,original);
+    assert.equal(thread.model,'local/'+model.id);
+    assert.equal(thread.messages.length,before*2);
+  }
+  await changeModel(rows[2]);
   await send('Calculate 17 times 23.',rows[2]);
+  await send('Run this Python function mentally: def f(): return 17*23.',rows[2]);
+  await changeModel(rows[0]);
   await send('Run this Python function mentally: def f(): return 17*23.',rows[0]);
   assert.equal(calls.filter(c=>c.action==='thread_save'&&!c.data.thread_id).length,1);
   assert.equal(calls.filter(c=>c.action==='local_save').every(c=>c.data.thread_id===thread.id),true);
@@ -121,6 +136,6 @@ test('Manage, fixed and Auto RunPod share one paid conversation and stay out of 
   filter('local');
   assert.ok($('[data-local-auto]'));
   assert.ok($('[data-local-model]'));
-  assert.equal(paid().length,3);
+  assert.equal(paid().length,4);
   assert.deepEqual(errors,[]);
 });

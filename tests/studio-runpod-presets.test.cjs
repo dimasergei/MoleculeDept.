@@ -1,0 +1,185 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { presets, provision, verify } = require('../lib/studio-runpod-presets');
+
+const key = 'fixture-only-api-key';
+const id = '4m7x2k9q';
+const supported = presets.filter(p => !p.unsupported);
+const preset = supported.find(p => p.count === 1);
+const list = (endpoints = [], nextCursor = null) => ({
+  endpoints, pagination: { nextCursor, hasNextPage: nextCursor !== null }
+});
+
+// Only the DNS and HTTPS socket are substituted. All requests pass through
+// the production transport, including its redirect and abort protections.
+function fixture() {
+  const f = {
+    actor: { owner_hash:'1'.repeat(64) }, calls: [], lookup: async () => [{ address:'93.184.216.34' }],
+    reply(call) {
+      if (call.method === 'POST') {
+        f.endpoint = { ...call.body, id, args:'', cmd:[], entrypoint:[], registry:null, ports:[],
+          networkVolumes:[], mounts:{ network:[], global:[], external:[] },
+          gpu:{ ...call.body.gpu, allowedCudaVersions:[], minCudaVersion:null },
+          workers:{ ...call.body.workers, initTimeout:null },
+          requestUrls:{ run:'https://ignore.example.com/' } };
+        return [201, f.endpoint];
+      }
+      return [200, call.url.pathname.endsWith('/' + id) ? f.endpoint : list(f.endpoint ? [f.endpoint] : [])];
+    },
+    httpsRequest(url, { method, headers }, done) {
+      const req = new EventEmitter(), res = new EventEmitter(), call = { url, method, headers };
+      f.calls.push(call);
+      req.destroy = res.destroy = () => {};
+      req.write = bytes => { call.body = JSON.parse(bytes.toString()); };
+      req.end = () => queueMicrotask(() => {
+        const [status, data] = f.reply(call);
+        res.statusCode = status;
+        res.headers = { 'content-type':'application/json', location:'https://ignore.example.com/' };
+        done(res);
+        res.emit('data', Buffer.from(JSON.stringify(data)));
+        res.emit('end');
+      });
+      return req;
+    }
+  };
+  return f;
+}
+
+test('catalog creates only zero-minimum queue workers on the fixed v2 control plane', async () => {
+  assert.ok(supported.length);
+  const names = new Set();
+  for (const p of supported) {
+    const f = fixture();
+    const forged = { ...p, model:'other/repo', image:'other:latest', count:99, env:{ TRUST_REMOTE_CODE:'true' } };
+    assert.equal(await provision(forged, key, f), id);
+    assert.deepEqual(f.calls.map(c => c.method), ['GET', 'POST']);
+    for (const call of f.calls) {
+      assert.equal(call.url.origin + call.url.pathname, 'https://api.runpod.io/v2/serverless');
+      assert.equal(call.headers.Authorization, 'Bearer ' + key);
+      assert.ok(!call.url.href.includes(key));
+    }
+    const { headers, body } = f.calls[1];
+    assert.equal(headers['Idempotency-Key'], body.name);
+    assert.match(body.name, /^pure-studio-[a-z0-9-]{1,64}$/);
+    names.add(body.name);
+    assert.ok(!JSON.stringify(body).includes(key));
+    assert.ok(!JSON.stringify(body).includes(f.actor.owner_hash));
+    assert.deepEqual(Object.keys(body).sort(), ['disk','env','flashboot','gpu','image','name','scaling','type','workers']);
+    assert.equal(body.image, 'runpod/worker-v1-vllm:v2.30.3');
+    assert.equal(body.type, 'QUEUE');
+    assert.equal(body.disk, p.disk);
+    assert.deepEqual(body.gpu, { count:p.count, pools:p.pools });
+    assert.deepEqual(body.workers, { min:0, max:1, idleTimeout:5 });
+    assert.deepEqual(body.scaling, { type:'QUEUE_DELAY', queueDelay:1 });
+    assert.equal(body.flashboot, 'OFF');
+    assert.equal(body.env.MODEL_NAME, p.model);
+    assert.equal(body.env.TRUST_REMOTE_CODE, 'false');
+    assert.equal(body.env.LOAD_FORMAT, 'safetensors');
+    assert.equal(body.env.HF_TOKEN, undefined);
+    assert.equal(body.env.TENSOR_PARALLEL_SIZE, String(p.count));
+    assert.equal(body.env.MAX_MODEL_LEN, String(p.maxModelLen));
+    assert.equal(body.env.IGNORE_PATTERNS, p.ignorePatterns);
+    assert.equal(body.env.TOKENIZER_MODE, p.tokenizerMode);
+    assert.equal(body.env.VLLM_EXTRA_ARGS, p.engramGpu ? '--engram-config.cpu_offload false' : undefined);
+  }
+  assert.equal(names.size, supported.length);
+});
+
+test('unknown, unsupported, canceled and unauthenticated requests never reach RunPod', async () => {
+  const f = fixture();
+  await assert.rejects(provision({ ...preset, id:'unknown' }, key, f), { code:'INVALID_MODEL' });
+  for (const p of presets.filter(p => p.unsupported)) {
+    await assert.rejects(provision({ ...p, unsupported:null }, key, f), { code:'UNSUPPORTED_MODEL', message:p.unsupported });
+  }
+  for (const bad of ['', 'a\nb', 'Bearer ' + key]) await assert.rejects(provision(preset, bad, f), { code:'RUNPOD_KEY_REQUIRED' });
+  for (const bad of ['../other', 'abc?redirect=true', 'https://other.example.com/', null]) {
+    await assert.rejects(verify(preset, bad, key, f), { code:'PROVIDER_RESPONSE' });
+  }
+  await assert.rejects(provision(preset, key, { ...f, signal:AbortSignal.abort() }), { code:'STOPPED' });
+  assert.equal(f.calls.length, 0);
+});
+
+test('concurrent creation is coalesced and retries remain idempotent across key rotations', async () => {
+  const f = fixture();
+  const ids = await Promise.all(Array.from({length:8}, () => provision(preset, key, f)));
+  assert.deepEqual(ids, Array(8).fill(id));
+  assert.equal(f.calls.length, 2);
+  assert.equal(await provision(preset, 'rotated-key', f), id);
+  assert.equal(f.calls.length, 3);
+  const retry = fixture();
+  await provision(preset, 'rotated-key', retry);
+  assert.deepEqual(retry.calls[1].body, f.calls[1].body);
+  assert.equal(retry.calls[1].headers['Idempotency-Key'], f.calls[1].headers['Idempotency-Key']);
+  const other = fixture();
+  other.actor.owner_hash = '2'.repeat(64);
+  await provision(preset, key, other);
+  assert.notEqual(other.endpoint.name, f.endpoint.name);
+});
+
+test('paginated discovery tolerates equivalent defaults, fails closed on duplicates and cursor loops', async () => {
+  const f = fixture();
+  await provision(preset, key, f);
+  const entry = f.endpoint;
+  delete entry.gpu.count;
+  entry.gpu.pools.reverse();
+  entry.image = 'docker.io/' + entry.image;
+  entry.mounts = null;
+  const cursor = 'A/B+2?&limit=7=';
+  f.reply = call => [200, call.url.searchParams.has('cursor') ? list([entry]) : list([{name:'unrelated'}], cursor)];
+  assert.equal(await provision(preset, key, f), id);
+  assert.equal(f.calls.at(-1).url.searchParams.get('cursor'), cursor);
+  assert.equal(f.calls.at(-1).url.searchParams.get('limit'), '100');
+  f.reply = () => [200, list([entry, { ...entry, id:'duplicate' }])];
+  await assert.rejects(provision(preset, key, f), { code:'RUNPOD_CONFLICT' });
+  f.reply = () => [200, list([], cursor)];
+  await assert.rejects(provision(preset, key, f), { code:'PROVIDER_RESPONSE' });
+  f.reply = () => [200, { endpoints:[] }];
+  await assert.rejects(provision(preset, key, f), { code:'PROVIDER_RESPONSE' });
+  assert.equal(f.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+test('a compact create response requires a read-only config check, and saved endpoints are checked again before use', async () => {
+  const f = fixture(), original = f.reply;
+  f.reply = call => {
+    const pair = original(call);
+    return call.method === 'POST' ? [201, {id}] : pair;
+  };
+  assert.equal(await provision(preset, key, f), id);
+  assert.equal(await verify(preset, id, key, f), id);
+  assert.deepEqual(f.calls.slice(2).map(c => [c.method, c.url.href]), Array(2).fill(['GET', 'https://api.runpod.io/v2/serverless/' + id]));
+  const e = f.endpoint;
+  for (const patch of [
+    {id:'other'}, {type:'LOAD_BALANCER'}, {image:'other:latest'}, {cmd:['unexpected']},
+    {env:{...e.env, MODEL_NAME:'other/repo'}}, {env:{...e.env, TRUST_REMOTE_CODE:'true'}},
+    {env:{...e.env, EXTRA:key}}, {mounts:{network:[{volumeId:'unwanted'}]}}, {networkVolumes:['other']},
+    {gpu:{...e.gpu, count:8}}, {gpu:{...e.gpu, pools:['other']}}, {flashboot:'FLASHBOOT'},
+    {workers:{...e.workers, min:1}}, {workers:{...e.workers, max:2}}, {workers:{...e.workers, idleTimeout:600}}
+  ]) {
+    f.endpoint = { ...e, ...patch };
+    await assert.rejects(verify(preset, id, key, f), { code:'RUNPOD_CONFLICT' });
+    if (!patch.id) await assert.rejects(provision(preset, key, f), { code:'RUNPOD_CONFLICT' });
+  }
+  assert.equal(f.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+test('rejects unsafe create responses and never follows a provider redirect or relays credentials', async () => {
+  for (const [phase, status, expected] of [
+    ['GET', 401, /API key/], ['GET', 403, /read permission/], ['POST', 403, /write permission/],
+    ['POST', 422, /GPU selection/], ['POST', 409, /limits/], ['GET', 429, /rate limiting/],
+    ['GET', 302, /could not confirm/], ['POST', 500, /could not confirm/], ['POST', 201, /incomplete/]
+  ]) {
+    const f = fixture();
+    f.reply = call => call.method === phase
+      ? [status, { id:'../unsafe', detail:'invalid gpu pool ' + key + ' https://sensitive.example.com/' }]
+      : [200, list()];
+    await assert.rejects(provision(preset, key, f), error => {
+      assert.equal(error.studioSafe, true);
+      assert.match(error.message, expected);
+      assert.doesNotMatch(error.message, /fixture-only|sensitive|https:|unsafe/);
+      return true;
+    });
+    assert.equal(f.calls.length, phase === 'GET' ? 1 : 2);
+  }
+});

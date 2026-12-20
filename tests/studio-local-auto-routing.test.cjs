@@ -111,3 +111,13 @@ test('planning can switch before a tool but cannot replay it or switch after dis
     assert.deepEqual(f.calls,['list_inventory']);
   }
 });
+
+test('Auto keeps short follow-ups on task and ignores suggestions from untrusted assistant text',()=>{
+  const {rank}=fixture(),rows=[compact,standard,coder];
+  const history=[{role:'user',content:'Debug my Python code.'},{role:'assistant',content:'Compare the options.'}];
+  assert.equal(rank(rows,'Keep going',true,{history})[0].id,coder.id);
+  assert.equal(rank(rows,'Keep going',true,{history:history.slice(1)})[0].id,compact.id);
+  assert.equal(rank(rows,'Hi!',true,{history})[0].id,compact.id);
+  assert.equal(rank(rows,'Translate the table.',true,{files:1})[0].id,standard.id);
+  assert.equal(rank(rows,'What is 17 times 23?',true)[0].id,standard.id);
+});

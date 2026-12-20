@@ -532,7 +532,9 @@
           activity.update('Choosing an installed local model');
           const rows=await service.installed(controller.signal);
           if (!current()) return;
-          candidates=window.PureStudioLocal.rankInstalledLocal(rows,text,Boolean(work));
+          candidates=window.PureStudioLocal.rankInstalledLocal(rows,text,Boolean(work),{
+            history:temporary?temporaryMessages:thread?.messages,files:work?.files?.length||0
+          });
           if(!candidates.length)throw Error('No compatible installed local chat models are available. Reconnect your Mac.');
           selectedModel=candidates[0];
           activity.update('Selected '+selectedModel.name);
@@ -545,10 +547,6 @@
           if (!current()) return;
         }
         const {history, omitted} = requestHistory(temporary ? { messages: temporaryMessages } : thread);
-        const turnService = external && service.beginTurn ? await service.beginTurn({
-          text,history,work:!!work,files:work?.files,signal:controller.signal
-        }) : service;
-        if (!current()) return;
         let memoryText = '';
         const clockOnly = (service.clockRequest || window.PureStudioOllama?.clockRequest)?.(text);
         const skipRecall = work && !work.files?.length && window.PureStudioLocalWork?.skipsRecall?.(text);
@@ -570,7 +568,7 @@
         if(work) {
           const taskId = window.crypto.randomUUID(), threadId = thread?.id || null;
           answer = await window.PureStudioLocalWork.run(selectedModel, request, {
-            ...work, api, service:turnService, search, clock, taskId, threadId, temporary,
+            ...work, api, service, search, clock, taskId, threadId, temporary,
             fallbackModels:auto && !external ? candidates.slice(1) : [],
             onModelSelected(value) { if (receiving()) {selectedModel = value; surface?.onRoute?.(value.name);} },
             onSession(task_id, thread_id) {
@@ -591,7 +589,7 @@
             selectedModel=candidates[index];
             if(index){surface?.onRoute?.(selectedModel.name);responseSources=[];activity.update('Trying '+selectedModel.name);}
             try{
-              answer=!phone&&typeof turnService.answer==='function'?await turnService.answer(selectedModel,{...request,search,clock}):await turnService.chat(selectedModel,request);
+              answer=!phone&&typeof service.answer==='function'?await service.answer(selectedModel,{...request,search,clock}):await service.chat(selectedModel,request);
               break;
             }catch(error){
               if(!auto||controller.signal.aborted||reply.textContent||index===candidates.length-1)throw error;
