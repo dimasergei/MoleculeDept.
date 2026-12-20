@@ -31,6 +31,7 @@ const compactScript = file => transformSync(read(file), {
 function publishAssets() {
   const css = ['plain-store.css','plain-forms.css','plain-query.css'].map(file=>read(path.join(__dirname,file))).join('\n');
   const js = compactScript(path.join(__dirname,'plain-store.js'));
+  fs.writeFileSync(path.join(out,'public-store-nav.js'),compactScript(path.join(__dirname,'public-store-nav.js')));
   fs.writeFileSync(path.join(out,'assets/plain-store.css'),css);
   fs.writeFileSync(path.join(out,'assets/plain-store.js'),js);
   return '<link rel="stylesheet" href="/assets/plain-store.css?v='+hash(css)+'"><link rel="stylesheet" href="/assets/pure-light.css"><script defer="" src="/assets/plain-store.js?v='+hash(js)+'"></script>';
