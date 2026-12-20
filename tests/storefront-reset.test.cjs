@@ -49,7 +49,7 @@ test('subscription hero follows featured compounds with the complete offer and p
   assert.equal(hero.querySelector('.pure-home-dark-pill.pure-glow-pill').textContent,'NEW · SUBSCRIBE & SAVE');
   assert.equal(hero.querySelector('h2').textContent,'Pick any four. Save 40% every month.');
   assert.deepEqual([...hero.querySelectorAll('.pure-home-subscribe-benefits li span')].map(item=>item.textContent),[
-   'Reconstitution solution included at no cost','Free two-day delivery every month','Manage your plan from your account']);
+   'Recon included at no cost','Free two-day delivery every month','Manage your plan from your account']);
   assert.equal(hero.querySelectorAll('.pure-home-subscribe-benefits li svg[aria-hidden=true]').length,3);
   assert.equal(hero.querySelector('.pure-home-subscribe-case strong').textContent,'Every order ships in a magnetic-close case.');
   assert.ok(hero.querySelector('.pure-home-subscribe-case svg'));
@@ -197,7 +197,8 @@ test('catalog photo cards preserve product navigation, converted CAD display, ex
   d.querySelector('[data-filter-group=Supplies]').click();
   assert.deepEqual(ids(),catalog.filter(p=>w.AltaStore.categoryOf(p)==='Supplies').map(p=>p.id));
   assert.equal(d.querySelector('[data-filter-group=Supplies]').getAttribute('aria-pressed'),'true');
-  search('Reconstitution');assert.equal(cards().length,2,'search combines with the selected category');assertPhotoCards();
+  search('Recon');assert.deepEqual(ids().sort(),['bac-10','bac-3'],'Recon finds both supplies');
+  search('Reconstitution');assert.deepEqual(ids().sort(),['bac-10','bac-3'],'legacy term finds both Recon supplies');assertPhotoCards();
   search('retatrutide');assert.equal(cards().length,0,'search does not escape the selected category');
   assert.match(d.querySelector('#ap-catalog-grid').textContent,/No matching compounds/);
   d.querySelector('[data-action="clear-filters"]').click();
@@ -272,7 +273,7 @@ test('search opens with popular topics and resolves each topic to a real destina
    assert.equal(input.value,term);
    assert.equal(d.activeElement,input);
    assert.equal(dialog.querySelector('.pure-popular-searches').hidden,true);
-   if(term==='Reconstitution')assert.ok(dialog.querySelector('#ap-search-results a[href^="/product/"]'));
+   if(term==='Reconstitution')assert.deepEqual([...dialog.querySelectorAll('#ap-search-results a[href^="/product/"]')].map(a=>a.getAttribute('href')).sort(),['/product/bac-10','/product/bac-3']);
    else assert.ok(dialog.querySelector('#ap-search-results a[href="'+href+'"]'),term);
   }
   input.value='about';input.dispatchEvent(new w.Event('input',{bubbles:true}));

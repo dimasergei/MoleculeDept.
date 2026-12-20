@@ -76,7 +76,7 @@ function showNav(k,trigger,focus=false){
  drop.innerHTML='<div class="mobilelist">'+order.map(n=>'<button type="button" data-mob="'+n+'">'+n+ic('chev')+'</button>').join('')+'</div>'
  }else if(k==='search'){
  drop.innerHTML='<div class="wide quick"><label class="field">'+ic('searchicon')+'<input id="find" aria-label="Search Pure" type="search" autocomplete="off" placeholder="Search Pure"></label><div id="matches" aria-live="polite"></div></div>';
- const input=$('#find');input.oninput=()=>{const v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];
+ const input=$('#find');input.oninput=()=>{const v=input.value.trim().toLowerCase(),choices=v?catalog.filter(([cat,n,id])=>(n+' '+cat+' '+id+(/^bac-(?:3|10)$/.test(id)?' reconstitution solution bacteriostatic water':'')).toLowerCase().includes(v)).slice(0,12).map(x=>[x[1],x[2]]):[['Shop all products','#catalog'],['Premixed pens','Pens'],['Lab reports','/coas'],['Shipping','/shipping-policy']];
  if(v)choices.unshift(...[...familyLinks,['Pen','Pens']].filter(([name])=>name.toLowerCase().startsWith(v)));
  $('#matches').innerHTML='<h3>'+(v?'Search results':'Quick links')+'</h3>'+(choices.map(e=>cta('→　'+escape(e[0]),e[1])).join('')||'No matching products.')};
  input.onkeydown=e=>{if(e.key==='Enter')$('#matches :is(button,a)')?.click()};input.oninput();input.focus()

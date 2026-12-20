@@ -142,7 +142,7 @@
  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback;}catch{return memory.get(key)??fallback;}};
  const write=(key,value)=>{memory.set(key,value);try{localStorage.setItem(key,JSON.stringify(value));return true;}catch{return false;}};
  const product=id=>catalog.find(p=>p.id===id);
- const searchText=p=>[p.name,p.group,...p.variants.map(v=>v.size)].filter(Boolean).join(' ').toLowerCase();
+ const searchText=p=>[p.name,p.group,/^bac-(?:3|10)$/.test(p.id)?'reconstitution solution bacteriostatic water':'',...p.variants.map(v=>v.size)].filter(Boolean).join(' ').toLowerCase();
  const image=(p,size)=>{const v=p?.variants.find(v=>v.size===size)||p?.variants[0];const raw=typeof PRODUCT_IMAGES!=='undefined'?PRODUCT_IMAGES[p?.id]?.[v?.size]:null;const fallback=typeof PRODUCT_IMAGE_FALLBACKS!=='undefined'?PRODUCT_IMAGE_FALLBACKS[p?.id]:null;const src=raw||fallback||'/assets/research-vials-pure.webp';return src.startsWith('https://')||src.startsWith('/')?src:'/'+src;};
  function normalizeLines(input,{bulk=false}={}){
   const lines=new Map();
