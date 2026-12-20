@@ -119,7 +119,7 @@
     context.value = String(preferences.context); contextLabel.append(context);
     const memoryHelp = node('p', 'st-local-hint', external ?
       'This provider receives the current conversation and tool results. Turning on recall also shares selected excerpts from other chats and saved notes. Temporary chats skip Studio saving and recall. The provider’s data policy still applies.' :
-      'These settings apply to local models on this device. Studio saves chats in your private account. Recall gives your Mac selected excerpts from your chats and notes. Temporary chats start fresh and skip saving and recall. Public searches share short keywords with Tavily.');
+      'Studio saves chats to your account. Temporary chats skip saving and recall. Public searches send keywords to Tavily.');
     settings.append(summary, memoryLabel, temporaryLabel, contextLabel, memoryHelp);
     memory.onchange = () => { preferences.memory = memory.checked; remember(); onChange?.('memory'); };
     context.onchange = () => { preferences.context = context.value === 'maximum' ? 'maximum' : Number(context.value); remember(); onChange?.('context'); };
@@ -158,6 +158,7 @@
       } catch (error) { result.textContent = error.message || 'Unable to read saved notes.'; onError?.(result.textContent); }
       finally { clear.disabled = false; }
     });
+    clear.classList.add('st-memory-clear');
     if (typeof api === 'function') settings.append(clear, confirmation, result);
     return { settings, preferences, remember, memory, temporaryInput, context, manage };
   }
@@ -208,7 +209,7 @@
     const status = node('p', 'st-local-status'); status.setAttribute('role', 'status');
     const warnings = node('div', 'st-local-status'); warnings.setAttribute('role','alert'); warnings.hidden = true;
     const warning = node('p', 'st-local-hint', external ? 'The provider sets model limits.' : 'Adaptive context estimates what fits on a 16 GB Mac, capped by the model limit. Older messages in saved chats stay in history.');
-    if (surface) { controls.append(retry, recover); settings.append(recall, contextStatus, warning, counter); root.append(controls, status); }
+    if (surface) { controls.append(retry, recover); settings.append(recall, contextStatus); root.append(controls, status); }
     else { controls.append(counter, send, stop, retry, recover); root.append(toolbar, chats, settings, deletion, transcript, recall, contextStatus, message, controls, status, warning); }
     root.append(warnings); container.append(root);
     function warn(text) {

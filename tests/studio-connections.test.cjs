@@ -510,3 +510,27 @@ test('connection handlers deny TEAM, delegated, header and unrelated ADMIN actor
   for (const token of ['', 'a\u0000b', 'has spaces']) assert.throws(() => connections.tokens({ status: 200, data: { access_token: token } }), { code: 'CONNECTION_AUTH_REQUIRED' });
 });
 
+
+test('Supermetrics registers the exact callback when both client methods are available', async () => {
+  const service='https://mcp.supermetrics.com/mcp';
+  const registration='https://api.supermetrics.com/oauth/register';
+  state.authPublic=true;
+  state.resource.resource=service;
+  state.metadata.registration_endpoint=registration;
+  const saved=await connections.save(config({endpoint:service,auth_type:'oauth'}),ctx());
+  const json=state.json;
+  let registered;
+  state.json=async (url,options)=>{
+    if(url!==registration)return json(url,options);
+    registered=JSON.parse(options.body);
+    assert.equal(options.method,'POST');
+    return {status:201,data:{client_id:'registered-pure'}};
+  };
+  const res=await http('connection_authorize',{id:saved.id,version:saved.version});
+  assert.equal(res.statusCode,200);
+  const authURL=new URL(res.body.authorization_url);
+  assert.equal(authURL.searchParams.get('client_id'),'registered-pure');
+  assert.equal(authURL.searchParams.get('code_challenge_method'),'S256');
+  assert.deepEqual(registered.redirect_uris,['https://getpurelabs.com/api/customer-config?studio=oauth_callback']);
+  assert.equal(authURL.searchParams.get('redirect_uri'),registered.redirect_uris[0]);
+});

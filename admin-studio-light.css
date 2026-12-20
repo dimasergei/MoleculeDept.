@@ -233,6 +233,7 @@ html body.st-body #st-dialog.st-unified-settings .st-dialog-content {
   min-height:38px; background:none; padding:8px 9px; border:0; border-radius:10px;
   color:var(--st-pref-text); font:500 13px/1.32 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.012em;
 }
+.st-preference-tab .st-context-wording {position:absolute;clip-path:inset(50%);width:1px;height:1px;white-space:nowrap;overflow:hidden;}
 .st-body #st-dialog .st-preference-tab:hover { background:var(--st-pref-control); }
 .st-body #st-dialog .st-preference-tab[aria-selected=true] {
   background:color-mix(in srgb,var(--st-pref-blue) 11%,transparent);color:var(--st-pref-blue);font-weight:600;
@@ -249,7 +250,7 @@ html body.st-body #st-dialog.st-unified-settings .st-dialog-content {
 .st-body #st-dialog .st-preference-detail button { padding:0; color:var(--st-pref-blue);font-size:13px;min-height:30px;}
 .st-preference-panel .st-settings-list:not(.st-external-list) {padding-inline:16px;}
 .st-preference-panel .st-settings-list>.st-settings-row:first-child {padding-block:10px;}
- .st-body #st-dialog .st-settings-gpu { padding:0; }
+.st-body #st-dialog .st-settings-gpu { padding:0; }
 .st-body #st-dialog .st-settings-gpu .st-plugin-line {grid-template-columns:22px minmax(0,1fr) auto;cursor:default;padding-block:5px;}
 .st-body .st-settings-gpu .st-plugin-line::after {display:none}
 .st-body #st-dialog .st-settings-gpu .st-settings-switch {flex:none;width:44px;min-width:44px;padding:0;border:none;min-height:44px;background:none;cursor:pointer}
@@ -285,7 +286,6 @@ html body.st-body #st-dialog.st-unified-settings .st-dialog-content {
   html body.st-body #st-dialog.st-unified-settings .st-dialog-content {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}
   .st-preference-tabs {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px;gap:0;border-right:0;border-bottom:1px solid var(--st-pref-line);}
   .st-body #st-dialog .st-preference-tab {flex-direction:column;justify-content:center;gap:4px;padding:6px 0;min-height:49px;font-size:clamp(10px,2.8vw,12px);}
-  .st-preference-tab .st-context-wording {position:absolute;clip-path:inset(50%);width:1px;height:1px;white-space:nowrap;overflow:hidden;}
   .st-body #st-dialog .st-preference-panel {padding:12px 10px 18px;}
   .st-preference-panel .st-external-form {grid-template-columns:minmax(0,1fr);}
   .st-body #st-dialog .st-runpod-key {font-size:16px;}
@@ -297,11 +297,12 @@ html body.st-body #st-dialog.st-unified-settings .st-dialog-content {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;background:transparent;padding:0;
 }
 .st-body #st-dialog .st-pref-appearance .st-theme-choices .st-button {
-  display:grid;gap:9px;justify-items:stretch;align-content:start;padding:0;box-shadow:none;
+  display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:9px;justify-items:stretch;align-content:start;
+  width:100%;height:auto;min-width:0;padding:0;box-shadow:none;
   background:transparent;border-radius:10px;font-size:13px;text-align:center;letter-spacing:-.01em;
 }
 .st-body #st-dialog .st-pref-appearance .st-theme-choices .st-button::before {
-  content:"";height:86px;display:block;box-sizing:border-box;border-radius:10px;
+  content:"";width:100%;height:clamp(76px,13vw,118px);display:block;box-sizing:border-box;border-radius:10px;
   --screen:#f7f8fb;--sidebar:#e5e8ee;--bubble:#e2e7f0;--line:#c3c9d6;--input:#fff;
   background:linear-gradient(var(--input) 0 0) 72% 84%/55% 14% no-repeat,
     linear-gradient(var(--bubble) 0 0) 91% 19%/31% 13% no-repeat,
@@ -315,3 +316,8 @@ html body.st-body #st-dialog.st-unified-settings .st-dialog-content {
 }
 .st-body #st-dialog .st-pref-appearance .st-theme-choices [aria-pressed=true] {color:var(--st-pref-blue);}
 .st-body #st-dialog .st-pref-appearance .st-theme-choices [aria-pressed=true]::before {outline:2px solid var(--st-pref-blue);}
+
+.st-body #st-dialog .st-preference-panel .st-local-settings > .st-local-hint:empty {display:none;}
+.st-body #st-dialog .st-preference-panel .st-local-settings > button {font-weight:500;color:var(--st-pref-blue);font-size:13px;padding-inline:0;margin-right:16px;}
+.st-body #st-dialog .st-preference-panel .st-local-settings > button.st-memory-clear {color:var(--st-danger);}
+.st-body #st-dialog .st-preference-panel > .st-external-actions {justify-content:flex-start;gap:18px;}
