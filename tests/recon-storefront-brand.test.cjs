@@ -27,7 +27,14 @@ test('shared navigation and the homepage Featured menu use Recon at the current 
  const links=Object.values(nav).flatMap(groups=>groups.flatMap(group=>group.links));
  const recon=links.filter(([,href])=>/^\/product\/bac-(?:3|10)$/.test(href));
  assert.equal(recon.length,4);
- for(const [label] of recon)assert.equal(label,'Recon');
+ for(const [label,href] of recon)assert.ok(['Recon',href.endsWith('bac-3')?'Recon 3 mL':'Recon 10 mL'].includes(label),href);
+ const sections=nav.PrepKit;
+ assert.deepEqual(sections.find(group=>group.heading==='Solutions').links,[['Recon 3 mL','/product/bac-3'],['Recon 10 mL','/product/bac-10']]);
+ assert.deepEqual(sections.find(group=>group.heading==='Accessories').links[0],['Pen Tips (4 mm, 32G)','/product/pen-tips-4mm-32g']);
+ const line=read('scripts/series/client.js').split('\n').find(l=>/^ Supplies:/.test(l));
+ const home=vm.runInNewContext('({'+line+'}).Supplies', {pick:(id,label)=>[label||id,id]});
+ assert.deepEqual(JSON.parse(JSON.stringify(home[1])),['Solutions',['Recon 3 mL','bac-3'],['Recon 10 mL','bac-10']]);
+ assert.deepEqual(JSON.parse(JSON.stringify(home[2][1])),['Pen Tips (4 mm, 32G)','/product/pen-tips-4mm-32g']);
  assert.match(read('scripts/series/client.js'),/\['Featured',[^\n]*pick\('bac-10','Recon'\)\]/);
  assert.match(read('scripts/series/publish.cjs'),/'bac-10':'Recon 10 mL','bac-3':'Recon 3 mL'/);
 });
