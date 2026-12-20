@@ -85,15 +85,50 @@ test('a named service stays discoverable with 4K context and uses a verified end
   const rows=Array.from({length:30},(_,i)=>({name:'Test account '+i,id:'50000000-0000-4000-8000-'+String(i).padStart(12,'0'),state:'connected',cost_kind:'free'}));
   rows.push({id:connection,name:'Work account',state:'connected',cost_kind:'free',plugin_id:'gmail'});
   const f=studio({steps:[
-    action('list_connections'),action('find_connection_tools',{connection_id:connection}),
-    action('call_connection_tool',{connection_id:connection,tool_name:'read',arguments:{query:'private phrase'}})
+    action('call_connection_tool',{tool_name:'read',arguments:{query:'private phrase'}})
   ],api:body=>({content:body.tool==='list_connections'?rows:body.tool==='find_connection_tools'?{tools:[{name:'read',read_only:true}]}:{text:'private content'}})});
   await f.run('What is in my Gmail inbox?',{plugins:true});
   assert.deepEqual(f.calls.map(b=>b.tool),['list_connections','find_connection_tools','call_connection_tool']);
-  assert.match(f.prompts[1].system,/Work account/);
+  assert.equal(f.calls[1].args.connection_id,connection);
+  assert.equal(f.calls[2].args.connection_id,connection);
+  assert.match(f.prompts[0].system,/Permitted reads/);
+  assert.doesNotMatch(f.prompts[0].system,/Test account|40000000-/);
   assert.doesNotMatch(f.prompts[0].system,/browser_action/);
   assert.equal(f.activity.at(-1).app,'gmail');
   assert.doesNotMatch(JSON.stringify(f.activity),/private|account|40000000/);
+});
+
+test('named plugin reads do not guess accounts or invoke writes on a planner mistake',async()=>{
+  for (const mode of ['multiple','write','wrongAccount','missing']) {
+    const entry={id:connection,name:'Account 1',state:'connected',cost_kind:'free',plugin_id:'github'};
+    const f=studio({steps:[action('call_connection_tool',{connection_id:mode==='wrongAccount'?device:connection,
+      tool_name:mode==='write'?'delete':'read',arguments:{}})],api:body=>{
+      if(body.tool==='list_connections')return {content:mode==='missing'?[]:mode==='multiple'?[entry,{...entry,name:'Account 2',id:device}]:[entry]};
+      assert.equal(body.tool,'find_connection_tools');
+      return {content:{tools:[{name:'read',read_only:true},{name:'delete',read_only:false}]}};
+    }});
+    await f.run('Use the GitHub plugin to read the latest issue.',{plugins:true});
+    assert.equal(f.calls.some(b=>b.tool==='call_connection_tool'),false);
+  }
+});
+
+test('GitHub commit subject comes from an exact discovered read and matching revision',async()=>{
+  const sha='fc'.repeat(20);
+  const f=studio({api:body=>{
+    if(body.tool==='list_connections') return {content:[{id:connection,name:'Work',state:'connected',cost_kind:'free',plugin_id:'github'}]};
+    if(body.tool==='find_connection_tools') {
+      assert.equal(body.args.query,'get_commit');
+      return {content:{tools:[{name:'get_commit',read_only:true,input_schema:{properties:{detail:{enum:['none','stats']}}}}]}};
+    }
+    assert.equal(body.tool,'call_connection_tool');
+    assert.equal(body.args.connection_id,connection);
+    assert.equal(body.args.tool_name,'get_commit');
+    assert.deepEqual({...body.args.arguments},{owner:'org',repo:'project',sha,detail:'none'});
+    return {content:{content:[{text:JSON.stringify({sha,commit:{message:'Example subject\n\nBody'}})}]}};
+  }});
+  assert.equal(await f.run('Use the enabled GitHub plugin to read commit '+sha+' in org/project. Return just the commit subject. Read only.',{plugins:true}),'Example subject');
+  assert.equal(f.prompts.length,0);
+  assert.equal(f.calls.length,3);
 });
 
 test('a pending device cannot indefinitely renew its deadline',async()=>{
