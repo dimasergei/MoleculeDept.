@@ -6,7 +6,8 @@ const { createStudioStore } = require('../lib/studio-store');
 const auth = require('../lib/admin-auth'), connections = require('../lib/studio-connections'), vault = require('../lib/studio-crypto'), network = require('../lib/studio-network');
 const env = { SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'connector-fixture@example.test', ADMIN_AUTH_SIGNING_SECRET: 'synthetic-connector-signing-'.repeat(3), ADMIN_ORDERS_PASSWORD: 'synthetic-connector-password-'.repeat(3), STUDIO_ENCRYPTION_KEY: Buffer.alloc(32, 31).toString('base64url') };
 const owner = auth.ownerHash(env), actor = { method: 'session', role: 'ADMIN', actor_role: 'ADMIN', owner_hash: owner, username: 'connector_owner', impersonating: false };
-const endpoint = 'https://tools.fixture.com/mcp', issuer = 'https://auth.fixture.com';
+// Use an approved roster URL with the in-memory MCP and OAuth transports.
+const endpoint = 'https://mcp.framer.com/mcp', issuer = 'https://auth.fixture.com';
 const readTool = { name: 'read.records', input_schema: { type: 'object', properties: { id: { type: 'string', minLength: 1 } }, required: ['id'], additionalProperties: false }, read_only: true };
 const writeTool = { ...readTool, name: 'update.records', read_only: false };
 let f, store, state;
@@ -31,7 +32,7 @@ test.beforeEach(async () => {
   state.mcp = {
     listTools: async value => {
       state.modelCalls.push(value);
-      if (state.authPublic && !value.access_token) { const caught = network.problem('CONNECTION_AUTH_REQUIRED', 'Connect this service.', 409); caught.authenticate = 'Bearer resource_metadata="https://tools.fixture.com/.well-known/oauth-protected-resource"'; throw caught; }
+      if (state.authPublic && !value.access_token) { const caught = network.problem('CONNECTION_AUTH_REQUIRED', 'Connect this service.', 409); caught.authenticate = 'Bearer resource_metadata="https://mcp.framer.com/.well-known/oauth-protected-resource"'; throw caught; }
       return { tools: [readTool, writeTool] };
     },
     callTool: async (value, name, args) => { state.toolCalls.push({ value, name, args }); return { content: [{ type: 'text', text: 'Actual service result.' }] }; }
@@ -85,8 +86,11 @@ test('public native connectors save without a key and reject writes or credentia
   assert.equal(connection.tool_count, 2);
   assert.equal((await store.recordGet({ namespace: 'connection', key: connection.id })).value.secret, null);
   await assert.rejects(connections.save(publicConfig, deps), { code: 'CONNECTION_EXISTS' });
-  const result = await connections.invoke(connection.id, 'get_repository', { repository: 'alpine' }, deps);
-  assert.deepEqual(result.content.structuredContent, { name: 'alpine' });
+  // The adapter still supports public reads. It is deliberately absent from the Work roster.
+  await assert.rejects(connections.invoke(connection.id, 'get_repository', { repository: 'alpine' }, deps), { code:'TOOL_NOT_ALLOWED' });
+  assert.equal(requests.length, 1);
+  const result = await require('../lib/studio-rest-plugins').callTool({ endpoint:publicConfig.endpoint }, 'get_repository', { repository:'alpine' }, deps);
+  assert.deepEqual(result.structuredContent, { name:'alpine' });
   assert.deepEqual(requests, [publicConfig.endpoint + 'library/repositories/alpine', publicConfig.endpoint + 'library/repositories/alpine']);
 });
 
