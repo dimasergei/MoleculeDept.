@@ -229,7 +229,9 @@
     // A hypothetical or code question needs the conversation, which the
     // tool planner deliberately cannot see. Keep live tasks on their own route.
     const question = /^(?:and\s+)?(?:if (?:i|we|you)|what (?:if|does|would|happens)|why (?:did|does|would)|how (?:about|would)|(?:in |using )(?:python|javascript|typescript|sql)\b.{0,40}?\bwhat)\b/i.test(text.trim());
-    if(question && !service && !urls && !web && !reference && !actionRequest(text) &&
+    const transform = window.PureStudioLocal?.replyTransform?.(text) &&
+      !/\b(?:save|write|update|change|edit|remove|create|store|remember|attach|export|download|check|use|calendar|account|workspace|cart|email|device|command|artifact)\b/i.test(text);
+    if((question || transform) && !service && !urls && !web && !reference && !actionRequest(text) &&
         !/\b(?:tools?|plugins?|paired|files?|github|terminal|execute|run|verify|fetch|search|look up|inventory|orders?|live|today|latest|current|online)\b/i.test(text))return new Set();
     const conceptual = /^(?:please\s+)?(?:explain|define|what (?:is|are)|how (?:does|do)|tell me a (?:short )?story|write (?:a|an) (?:poem|story|paragraph)|rewrite|translate)\b/i.test(text);
     if(conceptual&&!web&&!reference&&!urls&&!/\b(?:look up|check live|verify live|use the plugin|search (?:the web|online))\b/i.test(text))return new Set();

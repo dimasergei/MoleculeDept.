@@ -152,3 +152,38 @@ test('questions about a live plugin still receive its restricted tool planner',a
   },{plugins:true});
   assert.ok(plans>0);
 });
+
+test('local Auto sends arithmetic and editing follow-ups directly to the model with history',async()=>{
+  const f=fixture(true),rows=[compact,standard,coder];
+  const history=[{role:'user',content:'What is 17 times 23? Reply with only the number.'},{role:'assistant',content:'391'}];
+  for(const text of ['Subtract 11 from that answer. Reply with only the new number.',
+    'Now divide it by 2.', 'Add 6 to the previous result.', 'Double that.', 'Make it shorter.']) {
+    const model=f.rank(rows,text,true,{history})[0];
+    assert.equal(model.id,standard.id,text);
+    let turns=0;
+    await f.window.PureStudioLocalWork.run(model,{text,history,signal:f.signal.signal},{
+      plugins:true,taskId,temporary:true,api:()=>assert.fail('unexpected tool call'),
+      service:{chat:async(row,opts)=>{
+        turns++;
+        assert.equal(opts.format,undefined,text);
+        assert.deepEqual(opts.history,history);
+        return 'A local reply';
+      }}
+    });
+    assert.equal(turns,1);
+  }
+});
+
+test('references to an answer do not bypass planning for live tasks or side effects',async()=>{
+  for (const text of ['Subtract 11 from that answer and send it by email.', 'Double that and update inventory.',
+    'Add 5 to that result, then check my latest orders.', 'Make it shorter and publish it.']) {
+    const f=fixture(true);
+    let plans=0;
+    await f.run(text, async(_,opts)=>{
+      if (opts.format) {plans++;return action('finish');}
+      return 'No data.';
+    },{plugins:true});
+    assert.equal(plans,1,text);
+    assert.equal(f.calls.length,0);
+  }
+});
