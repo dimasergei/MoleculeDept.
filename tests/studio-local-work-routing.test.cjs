@@ -144,3 +144,50 @@ test('file listing reports the verified entry count only',async()=>{
       operation:'list_files',completed_at:new Date().toISOString()},content:{entries:[{name:'private'}, {name:'secret'}]}})});
   assert.equal(await f.run('Count files in my paired work folder.'),'Folder returned 2 entries.');
 });
+
+test('explicit paired Mac diagnostics only return a receipt-backed, bounded system identifier',async()=>{
+  const mac={id:connection, state:'online',platform:'darwin arm64',capabilities:['shell']};
+  const request='On my paired MacBook Air, run only the command uname -s and return its exact output.';
+  for (const [devices,matched,output,expected] of [
+    [[chrome,mac],true,'Darwin\n','Darwin'],
+    [[mac],false,'Darwin','Could not verify the Mac command result.'],
+    [[mac],true,'Darwin\nprivate text','Command exited with code 0.'],
+    [[{...mac,capabilities:['files']}],true,'','Commands are disabled on this Mac.'],
+    [[chrome],true,'','No paired Mac is online.'],
+  ]) {
+    const f=studio({api:body=>{
+      if (body.tool==='list_computers') return {content:devices};
+      assert.equal(body.tool,'computer_action');
+      assert.equal(body.args.device_id,connection);
+      assert.equal(body.args.operation,'run_command');
+      assert.equal(body.args.args.command,'uname -s');
+      return {receipt:{task_id:taskId,thread_id:threadId,device_id:matched?connection:device,step:2,tool:'computer_action',operation:'run_command',completed_at:new Date().toISOString()},content:{exit_code:0,output}};
+    }});
+    assert.equal(await f.run(request),expected);
+    assert.equal(f.prompts.length,0);
+    assert.doesNotMatch(JSON.stringify(f.activity),/Darwin|private|uname/);
+  }
+  const temp=studio();
+  assert.match(await temp.run(request,{temporary:true}),/saved/);
+  assert.equal(temp.calls.length,0);
+});
+
+test('paired computer prompts cannot drift into calculator or arbitrary workspace lookups',async()=>{
+  const f=studio({steps:[action('calculate',{operation:'sum',values:[1,2]}),action('order_details',{id:'bad'})],api:body=>{
+    assert.equal(body.tool,'list_computers');
+    return {content:[{id:connection,state:'online',platform:'darwin arm64',capabilities:['files']}]};
+  }});
+  await f.run('Check my paired Mac for files.');
+  assert.equal(f.calls.length,1);
+  assert.deepEqual(Array.from(f.prompts[0].format.properties.action.enum),['finish','computer_action']);
+});
+
+test('enabled plugin list uses live selected providers and never exposes arbitrary account labels',async()=>{
+  const f=studio({api:body=>{
+    assert.equal(body.tool,'list_connections');
+    return {content:['shopify','shopify','github'].map((plugin_id,i)=>({id:String(i),name:'private',state:'connected',cost_kind:'free',plugin_id}))};
+  }});
+  assert.equal(await f.run('List my enabled Work plugins.',{plugins:true}),'GitHub, Shopify');
+  assert.equal(f.calls.length,1);
+  assert.equal(f.prompts.length,0);
+});

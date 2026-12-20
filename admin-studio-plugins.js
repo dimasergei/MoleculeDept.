@@ -22,7 +22,7 @@
       ["Higgsfield","Access Higgsfield creative tools","https://higgsfield.ai/mcp","https://mcp.higgsfield.ai/mcp"],
     ]],
     ["Commerce", [
-      ["Shopify","Search a Shopify store catalog","https://shopify.dev/docs/agents/catalog/storefront-catalog","",{"storefront":true,"auth_type":"none","cost_kind":"free"}],
+      ["Shopify","Search a store’s policies and FAQs","https://shopify.dev/docs/agents/ask","",{"storefront":true,"auth_type":"none","cost_kind":"free"}],
       ["Stripe", "Review payments, subscriptions and customer invoices", "https://docs.stripe.com/mcp", "https://mcp.stripe.com"],
     ]],
     ["Productivity", [

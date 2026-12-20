@@ -3,7 +3,8 @@
   const modules = window.PureStudioModules = window.PureStudioModules || {};
   const terminal = status => ['completed', 'failed', 'cancelled', 'stopped'].includes(status);
   const activities = new Set(['read_files', 'edit_file', 'run_commands', 'inspect_page', 'browser_action', 'search', 'connections', 'tools', 'create_file', 'generate_image', 'inspect_image', 'analyze', 'read_records', 'update_records', 'query_database', 'inspect_deployment', 'update_deployment', 'schedule', 'memory', 'computer', 'tool']);
-  const apps = new Set(['github', 'vercel', 'supabase', 'gmail', 'stripe', 'tavily', 'chrome', 'chromium', 'venice', 'openai']);
+  const apps = new Set(['github', 'vercel', 'supabase', 'gmail', 'stripe', 'tavily', 'chrome', 'chromium', 'venice', 'openai',
+    'google-drive','google-calendar','figma','framer','shopify']);
   const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
   modules.runs = ctx => {
     let current = null, generation = 0, controller = null, timer = null, pending = false, hydrating = false, observing = null, pollFailures = 0, notificationKey = '', finishedId = null, pendingInputResume = null;

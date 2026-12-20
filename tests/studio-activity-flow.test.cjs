@@ -97,3 +97,40 @@ test('hosted activity excludes its live step and ignores arbitrary tool and devi
   assert.equal(activity.milestone({...list,status:'failed'}),'');
   assert.doesNotMatch(activity.line({name:'computer_action',app:'private path',operation:'private path'},'running').label,/private path/);
 });
+
+test('service marks remain local and app identity survives hosted event replay', async t => {
+  const {w} = fixture(t);
+  const {appForEndpoint,publicApp} = require('../lib/studio-activity');
+  w.eval(read('-runs.js'));
+  const {apps,activity} = w.PureStudioModules;
+  const endpoints = {
+    'google-drive':'https://drivemcp.googleapis.com/mcp/v1',
+    'google-calendar':'https://calendarmcp.googleapis.com/mcp/v1',
+    figma:'https://mcp.figma.com/mcp', framer:'https://mcp.framer.com/mcp',
+    shopify:'https://my-store.myshopify.com/api/mcp'
+  };
+  const id = 'deafbeef-abcd-4321-8765-123456789abc';
+  const events = Object.keys(endpoints).map((app,i)=>({
+    type:'tool_result',run_id:id,seq:i+1,payload:{step_id:String(i),name:'call_connection_tool',app}
+  }));
+  const runs = w.PureStudioModules.runs({allowed:()=>true,api:async()=>({run:{id,status:'completed',last_seq:events.length},events})});
+  await runs.load(id);
+  const steps = runs.snapshot().steps;
+  runs.detach();
+  assert.deepEqual(Array.from(steps,step=>step.app),Object.keys(endpoints));
+  for (const step of steps) {
+    const app = step.app, url = new URL(endpoints[app]);
+    assert.equal(publicApp(appForEndpoint(url.href)),app);
+    assert.equal(apps.identify(url.href),app);
+    const mark = activity.icon(activity.line(step),w.document);
+    assert.equal(mark.localName,'svg');
+    assert.equal(mark.getAttribute('aria-hidden'),'true');
+    assert.ok(mark.querySelector('path[stroke="none"]'));
+    assert.equal(mark.querySelector('image, use, script, [href], [src]'),null);
+    url.hostname += '.example.org';
+    assert.equal(appForEndpoint(url.href),undefined);
+    assert.equal(apps.identify(url.href),null);
+  }
+  assert.equal(appForEndpoint('https://store.myshopify.com/storefront'),undefined);
+  assert.equal(apps.identify('https://user@store.myshopify.com/api/mcp'),null);
+});

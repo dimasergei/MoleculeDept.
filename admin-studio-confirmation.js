@@ -6,7 +6,7 @@
 })(function () {
   'use strict';
   const forbidden = new Set(['__proto__', 'prototype', 'constructor']);
-  const providers = new Set(['Gmail', 'Stripe', 'GitHub', 'Vercel', 'Supabase', 'Tavily']);
+  const providers = new Set(['Gmail', 'Google Drive', 'Google Calendar', 'Stripe', 'GitHub', 'Vercel', 'Supabase', 'Tavily']);
   const own = (value, name) => value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, name)?.value : undefined;
   const record = value => value && typeof value === 'object' && !Array.isArray(value);
   const boundedText = (value, length) => typeof value === 'string' && value.length <= length;
