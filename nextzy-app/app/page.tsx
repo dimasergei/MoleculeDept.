@@ -3,7 +3,7 @@ import {ResearchNotice} from "./age-gate";
 import {Grid2X2,LayoutGrid} from "lucide-react";
 import Storefront from "@/components/storefront";
 
-const title = "PURE Labs | U.S. Research Peptides & Laboratory Supplies";
+const title = "Pure Labs | U.S. Research Peptides & Laboratory Supplies";
 const description = "Browse PURE Labs’ U.S. laboratory catalog in USD. Find research materials, lab supplies, supplier sample reports, lot lookup, and U.S. delivery information. For laboratory research only.";
 
 const preview = {url:"/assets/pure-link-preview.jpeg",width:1024,height:1024,alt:"White PURE wordmark and three-slash logo on black"};
