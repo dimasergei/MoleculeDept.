@@ -69,6 +69,17 @@ test('switch preserves per-model settings and stale or locked Manage buttons can
   ui.manage().click();
   assert.equal(ui.opens.length,1);
 });
+test('a saved key can be rotated without deleting the old key first',async t=>{
+  const ui=await mount(t,{enabled:false});
+  const replace=[...ui.root.querySelectorAll('button')].find(b=>b.textContent==='Replace key');
+  replace.click();
+  const input=ui.root.querySelector('input[type=password]');
+  input.value='proposed-key';
+  await [...ui.root.querySelectorAll('button')].find(b=>b.textContent==='Connect').onclick();
+  assert.deepEqual(ui.calls.slice(1).map(c=>c.data),[{version:4,enabled:true,api_key:'proposed-key'}]);
+  assert.equal(input.value,'');
+  assert.ok(!input.isConnected);
+});
 test('an empty selection can be managed and an unverified list cannot invent a model',async t=>{
   const empty=await mount(t,{options:options.slice(1,2)});
   assert.equal(empty.root.querySelector('[role=status]').textContent,'0 models · Manage');

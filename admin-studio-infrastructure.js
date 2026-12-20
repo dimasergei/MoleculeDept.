@@ -61,7 +61,11 @@
           const remove=button('Remove key','st-text-button st-danger',()=>save({enabled:false,forget:true},remove));
           review.replaceChildren(node('span',null,'Remove the saved RunPod key?'),cancel,remove);
         });
-        review.append(forget);
+        const replace=button('Replace key','st-text-button',()=>{
+          if(locked()||busy||!replace.isConnected||state!==s)return;
+          enterKey();
+        });
+        review.append(forget,replace);
       }
     }
     async function read(message=''){
@@ -99,6 +103,9 @@
       if(review.querySelector('input')){show(state);return;}
       if(state.enabled)return save({enabled:false},toggle);
       if(state.configured&&state.health!=='unauthorized')return save({enabled:true},toggle);
+      enterKey();
+    };
+    function enterKey(){
       const input=node('input','st-runpod-key');
       Object.assign(input,{type:'password',autocomplete:'new-password',placeholder:'RunPod API key',maxLength:4096,spellcheck:false});
       input.setAttribute('aria-label','RunPod API key');
@@ -112,7 +119,7 @@
       status.textContent='Key stored encrypted · Pay only when using the model';
       review.replaceChildren(input,connect);
       input.focus();
-    };
+    }
     queueMicrotask(()=>{if(root.isConnected)void read();});
     return root;
   };

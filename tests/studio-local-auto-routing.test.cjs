@@ -116,8 +116,39 @@ test('Auto keeps short follow-ups on task and ignores suggestions from untrusted
   const {rank}=fixture(),rows=[compact,standard,coder];
   const history=[{role:'user',content:'Debug my Python code.'},{role:'assistant',content:'Compare the options.'}];
   assert.equal(rank(rows,'Keep going',true,{history})[0].id,coder.id);
+  assert.equal(rank(rows,'And if I append one more item to that list? Reply with only the new length.',true,{history})[0].id,coder.id);
+  assert.equal(rank(rows,'What if I add a second item?',true,{history})[0].id,coder.id);
   assert.equal(rank(rows,'Keep going',true,{history:history.slice(1)})[0].id,compact.id);
   assert.equal(rank(rows,'Hi!',true,{history})[0].id,compact.id);
   assert.equal(rank(rows,'Translate the table.',true,{files:1})[0].id,standard.id);
   assert.equal(rank(rows,'What is 17 times 23?',true)[0].id,standard.id);
+});
+
+test('a coding follow-up uses the previous turns without planning an unrelated tool',async()=>{
+  const f=fixture(true), history=[
+    {role:'user',content:'In Python what does len([5, 6, 7]) return?'},
+    {role:'assistant',content:'3'}
+  ];
+  const text='And if I append one more item to that list? Reply with only the new length.';
+  const model=f.rank([compact,standard,coder],text,true,{history})[0];
+  const reply=await f.window.PureStudioLocalWork.run(model,{text,history,signal:f.signal.signal},{
+    plugins:true,taskId,threadId,api:()=>assert.fail('unexpected tool call'),
+    service:{chat:async(row,opts)=>{
+      assert.equal(row.id,coder.id);
+      assert.equal(opts.format,undefined);
+      assert.deepEqual(opts.history,history);
+      return '4';
+    }}
+  });
+  assert.equal(reply,'4');
+});
+
+test('questions about a live plugin still receive its restricted tool planner',async()=>{
+  const f=fixture();
+  let plans=0;
+  await f.run('What does the plugin show? Check my latest orders.',async(_,opts)=>{
+    if(opts.format){plans++; return action('finish');}
+    return 'No data.';
+  },{plugins:true});
+  assert.ok(plans>0);
 });

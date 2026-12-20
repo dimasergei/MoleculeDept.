@@ -36,6 +36,7 @@ function dispatcher(mockProvision) {
   if (mockProvision) {
     const source = local.resolve('./studio-external-models'), external = {};
     const fake = { presets:local('./studio-runpod-presets').presets, provision:mockProvision,
+      setReady:(preset,id,token,deps,ready)=>deps.testSwitch(preset,id,token,ready),
       verify:(preset,id,token,deps)=>deps.testVerify(preset,id,token) };
     compileFunction(readFileSync(source,'utf8'), ['require','module'], {filename:source})(
       id => id === './studio-runpod-presets' ? fake : local(id), external
@@ -54,6 +55,7 @@ function fixture(mockProvision) {
   const f = {
     requests, records, reply: { data: [{ id: setup.model }] }, status: 200,
     testVerify:async (_preset,id)=>id,
+    testSwitch:async (_preset,id)=>id,
     health: { status:200, reply:{ data:[{id:runpod.model}] } },
     kimi: { status:200, reply:{ data:[{id:'kimi-k2.6'}] } },
     glm: { status:200, reply:{ data:[{id:'glm-5.3'}] } },
@@ -728,6 +730,29 @@ test('confirmed community chat rechecks only the control plane, then cancels if 
   assert.equal(f.requests.length,before);
 });
 
+test('a denied or racing community switch never exposes a model without confirmed readiness', async () => {
+  const f=fixture(async()=>testEndpoint);
+  const settings=(await f.call(runpodUpdate,setupRunpod)).data;
+  const {id}=community(settings);
+  const setup=(await f.call(prepare,{id,version:settings.version})).data;
+  const update={enabled:true,version:setup.version,model_ids:[runpod.id,id]};
+  let attempts=0;
+  f.testSwitch=async(preset,endpoint,token,ready)=>{
+    attempts++;
+    assert.equal(preset.id,id);
+    assert.equal(endpoint,testEndpoint);
+    assert.equal(token,runpodKey);
+    assert.equal(ready,true);
+    assert.equal((await f.call(runpodUpdate,update)).status,409);
+    throw Error('private provider data');
+  };
+  const result=await f.call(runpodUpdate,update);
+  assert.equal(result.status,502);
+  assert.doesNotMatch(JSON.stringify(result),/private provider data/);
+  assert.equal(attempts,1);
+  assert.deepEqual((await f.call('external_models')).data.models,[runpod]);
+  assert.equal(f.records.get(runpodRow).value.preparing,undefined);
+});
 test('community integration exercises the real setup and verification helpers over simulated HTTPS', async () => {
   const f = fixture();
   const settings = (await f.call(runpodUpdate,setupRunpod)).data;
@@ -741,7 +766,10 @@ test('community integration exercises the real setup and verification helpers ov
       endpoint = {...req.body,id:testEndpoint,mounts:{network:[],global:[],external:[]}};
       return {status:201,reply:endpoint};
     }
-    if (req.url === control+'/'+testEndpoint) return {status:200,reply:endpoint};
+    if (req.url === control+'/'+testEndpoint) {
+      if(req.method==='PATCH')endpoint.workers=req.body.workers;
+      return {status:200,reply:endpoint};
+    }
     if (req.url === inference) return {status:200,reply:{choices:[{message:{content:'Hello'}}]}};
     return {status:500,reply:{error:'unexpected call'}};
   };
@@ -749,8 +777,10 @@ test('community integration exercises the real setup and verification helpers ov
   assert.equal(saved.status,200,JSON.stringify(saved.data));
   assert.equal(endpoint.env.MODEL_NAME,model);
   assert.equal(endpoint.workers.min,0);
+  assert.equal(endpoint.workers.max,0);
   const active = await f.call(runpodUpdate,{enabled:true,version:saved.data.version,model_ids:[id]});
   assert.equal(active.status,200);
+  assert.equal(endpoint.workers.max,1);
   assert.equal((await f.call('external_model_test',{id})).data.verified,false);
   assert.deepEqual(await f.call('external_model_chat',{...runpodChat,id}),{status:200,data:{text:'Hello'}});
   endpoint.env.MODEL_NAME = 'other/model';
@@ -758,10 +788,16 @@ test('community integration exercises the real setup and verification helpers ov
   const nonCatalog = f.requests.filter(r=>!bases.some(base=>r.url === base+'/models'));
   assert.deepEqual(nonCatalog.map(r=>[r.method,r.url]), [
     ['GET',control+'?limit=100'],['POST',control],['GET',control+'/'+testEndpoint],
+    ['PATCH',control+'/'+testEndpoint],['GET',control+'/'+testEndpoint],
     ['POST',inference],['GET',control+'/'+testEndpoint]
   ]);
-  assert.equal(nonCatalog[3].body.model,model);
+  assert.equal(nonCatalog[5].body.model,model);
   assert.ok(nonCatalog.every(r=>r.headers.Authorization==='Bearer '+runpodKey));
+  endpoint.env.MODEL_NAME=model;
+  const off=await f.call(runpodUpdate,{enabled:true,version:active.data.version,model_ids:[]});
+  assert.equal(off.status,200);
+  assert.equal(endpoint.workers.max,0);
+  assert.equal(f.requests.filter(r=>r.url===inference).length,1);
 });
 
 function holdRequest(deps) {

@@ -216,7 +216,8 @@
         } catch(error){
           if(!list.isConnected)return;
           try { draw(await api('external_model_runpod_status')); } catch {draw(state);}
-          status.textContent=error.status===409?'Settings changed elsewhere. Check the switches and try again.':error.message;
+          status.textContent=error.code==='CONFLICT'?'Settings changed elsewhere. Check the switches and try again.':error.message;
+          status.scrollIntoView?.({block:'nearest'});
         } finally {controls(false);}
       }
       try { draw(initial || await api('external_model_runpod_status')); }

@@ -779,7 +779,7 @@
   function rankInstalledLocal(rows,text='',work=false,context={}){
     // Only carry over the last user task for short continuation prompts.
     // Assistant output, recalled notes and plugin data cannot steer selection.
-    const follow=msg=>msg.length<220 && /^(?:go (?:ahead|on)|continue|keep going|do (?:it|that)|next|finish(?: it)?|and then|now (?:fix|finish|test|implement)|try again|what about|make (?:it|that)|same (?:for|thing)|expand (?:it|that)|explain (?:it|that))\b/i.test(msg.trim());
+    const follow=msg=>msg.length<220 && /^(?:go (?:ahead|on)|continue|keep going|do (?:it|that)|next|finish(?: it)?|and (?:then|if|what|how|why)|now (?:fix|finish|test|implement)|try again|(?:what|how) about|what if|(?:what|how|why) (?:does|would|did|is) (?:it|this|that)|make (?:it|that)|same (?:for|thing)|expand (?:it|that)|explain (?:it|that))\b/i.test(msg.trim());
     let task=String(text).toLowerCase().slice(0,16000);
     if(follow(task) && Array.isArray(context.history)){
       for(const row of context.history.slice(-6).reverse()){

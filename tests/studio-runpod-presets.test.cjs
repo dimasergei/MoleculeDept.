@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { presets, provision, verify } = require('../lib/studio-runpod-presets');
+const { presets, provision, verify, setReady } = require('../lib/studio-runpod-presets');
 
 const key = 'fixture-only-api-key';
 const id = '4m7x2k9q';
@@ -26,6 +26,10 @@ function fixture() {
           requestUrls:{ run:'https://ignore.example.com/' } };
         return [201, f.endpoint];
       }
+      if (call.method === 'PATCH') {
+        f.endpoint = { ...f.endpoint, workers:{ ...f.endpoint.workers, ...call.body.workers } };
+        return [200, f.endpoint];
+      }
       return [200, call.url.pathname.endsWith('/' + id) ? f.endpoint : list(f.endpoint ? [f.endpoint] : [])];
     },
     httpsRequest(url, { method, headers }, done) {
@@ -47,7 +51,7 @@ function fixture() {
   return f;
 }
 
-test('catalog creates only zero-minimum queue workers on the fixed v2 control plane', async () => {
+test('catalog creates only parked queue endpoints on the fixed v2 control plane', async () => {
   assert.ok(supported.length);
   const names = new Set();
   for (const p of supported) {
@@ -71,7 +75,7 @@ test('catalog creates only zero-minimum queue workers on the fixed v2 control pl
     assert.equal(body.type, 'QUEUE');
     assert.equal(body.disk, p.disk);
     assert.deepEqual(body.gpu, { count:p.count, pools:p.pools });
-    assert.deepEqual(body.workers, { min:0, max:1, idleTimeout:5 });
+    assert.deepEqual(body.workers, { min:0, max:0, idleTimeout:5 });
     assert.deepEqual(body.scaling, { type:'QUEUE_DELAY', queueDelay:1 });
     assert.equal(body.flashboot, 'OFF');
     assert.equal(body.env.MODEL_NAME, p.model);
@@ -96,7 +100,9 @@ test('unknown, unsupported, canceled and unauthenticated requests never reach Ru
   for (const bad of ['', 'a\nb', 'Bearer ' + key]) await assert.rejects(provision(preset, bad, f), { code:'RUNPOD_KEY_REQUIRED' });
   for (const bad of ['../other', 'abc?redirect=true', 'https://other.example.com/', null]) {
     await assert.rejects(verify(preset, bad, key, f), { code:'PROVIDER_RESPONSE' });
+    await assert.rejects(setReady(preset, bad, key, f, true), { code:'PROVIDER_RESPONSE' });
   }
+  await assert.rejects(setReady(preset, id, key, f, 'true'), { code:'INVALID_REQUEST' });
   await assert.rejects(provision(preset, key, { ...f, signal:AbortSignal.abort() }), { code:'STOPPED' });
   assert.equal(f.calls.length, 0);
 });
@@ -147,7 +153,7 @@ test('a compact create response requires a read-only config check, and saved end
     return call.method === 'POST' ? [201, {id}] : pair;
   };
   assert.equal(await provision(preset, key, f), id);
-  assert.equal(await verify(preset, id, key, f), id);
+  await assert.rejects(verify(preset, id, key, f), { code:'RUNPOD_CONFLICT' });
   assert.deepEqual(f.calls.slice(2).map(c => [c.method, c.url.href]), Array(2).fill(['GET', 'https://api.runpod.io/v2/serverless/' + id]));
   const e = f.endpoint;
   for (const patch of [
@@ -159,9 +165,75 @@ test('a compact create response requires a read-only config check, and saved end
   ]) {
     f.endpoint = { ...e, ...patch };
     await assert.rejects(verify(preset, id, key, f), { code:'RUNPOD_CONFLICT' });
+    await assert.rejects(setReady(preset, id, key, f, true), { code:'RUNPOD_CONFLICT' });
+    await assert.rejects(setReady(preset, id, key, f, false), { code:'RUNPOD_CONFLICT' });
     if (!patch.id) await assert.rejects(provision(preset, key, f), { code:'RUNPOD_CONFLICT' });
   }
+  assert.equal(f.calls.filter(c => c.method === 'PATCH').length, 0);
   assert.equal(f.calls.filter(c => c.method === 'POST').length, 1);
+});
+
+test('only a verified ready endpoint passes paid-use checks and transitions patch worker settings alone', async () => {
+  const f = fixture();
+  await provision(preset, key, f);
+  assert.equal(await setReady(preset, id, key, f, false), id);
+  assert.equal(await setReady(preset, id, key, f, true), id);
+  assert.equal(await verify(preset, id, key, f), id);
+  assert.equal(await setReady(preset, id, key, f, true), id);
+  await assert.rejects(provision(preset, key, f), { code:'RUNPOD_CONFLICT' });
+  assert.equal(await setReady(preset, id, key, f, false), id);
+  await assert.rejects(verify(preset, id, key, f), { code:'RUNPOD_CONFLICT' });
+  const patches = f.calls.filter(c => c.method === 'PATCH');
+  assert.deepEqual(patches.map(c => c.body), [1,0].map(max => ({ workers:{min:0, max, idleTimeout:5} })));
+  for (const call of patches) {
+    assert.equal(call.url.href, 'https://api.runpod.io/v2/serverless/' + id);
+    assert.equal(call.headers.Authorization, 'Bearer ' + key);
+    assert.equal(call.headers['Idempotency-Key'], undefined);
+    assert.equal(f.calls[f.calls.indexOf(call) - 1].method, 'GET');
+  }
+});
+
+test('id-only PATCH responses require readback, and contradictory results never pass', async () => {
+  const f = fixture(), original = f.reply;
+  await provision(preset, key, f);
+  f.reply = call => {
+    const result = original(call);
+    return call.method === 'PATCH' ? [200, {id}] : result;
+  };
+  assert.equal(await setReady(preset, id, key, f, true), id);
+  assert.deepEqual(f.calls.slice(-3).map(c => c.method), ['GET', 'PATCH', 'GET']);
+  for (const response of [{id}, {id:'different'}, { ...f.endpoint },
+    { ...f.endpoint, workers:{min:0,max:0,idleTimeout:5}, env:{MODEL_NAME:'other'} }]) {
+    f.reply = call => call.method === 'PATCH' ? [200, response] : original(call);
+    await assert.rejects(setReady(preset, id, key, f, false), { code:'RUNPOD_CONFLICT' });
+  }
+});
+
+test('creation must confirm parked settings and PATCH quota failures give safe, actionable errors', async () => {
+  const f = fixture(), original = f.reply;
+  f.reply = call => {
+    const [status, body] = original(call);
+    if (call.method === 'POST') body.workers.max = 1;
+    return [status, body];
+  };
+  await assert.rejects(provision(preset, key, f), { code:'RUNPOD_CONFLICT' });
+  f.endpoint.workers.max = 0;
+  for (const [status, detail, code] of [
+    [409, 'MAX_WORKERS_LIMIT_EXCEEDED', 'RUNPOD_WORKER_LIMIT'],
+    [422, 'Account worker quota reached', 'RUNPOD_WORKER_LIMIT'],
+    [403, 'Access denied', 'PROVIDER_AUTH'],
+    [302, 'Redirect', 'PROVIDER_RESPONSE']
+  ]) {
+    f.reply = call => call.method === 'PATCH' ? [status, { detail:detail + ' ' + key + ' https://sensitive.example.com/' }] : original(call);
+    await assert.rejects(setReady(preset, id, key, f, true), error => {
+      assert.equal(error.code, code);
+      assert.equal(error.studioSafe, true);
+      if (code === 'RUNPOD_WORKER_LIMIT') assert.match(error.message, /Pause another model/);
+      assert.doesNotMatch(error.message, /fixture-only|sensitive|https:/);
+      return true;
+    });
+  }
+  assert.equal(f.endpoint.workers.max, 0);
 });
 
 test('rejects unsafe create responses and never follows a provider redirect or relays credentials', async () => {
