@@ -81,7 +81,7 @@ function publish(doc,out){
  const catalog=grids.flatMap((grid,i)=>Array.from(grid.querySelectorAll('a[href^="/product/"]'),link=>{
   const id=link.getAttribute('href').split('/').pop();
   assert.match(id,/^[a-z0-9-]+$/);
-  const name={'bac-10':'Reconstitution Solution 10 mL','bac-3':'Reconstitution Solution 3 mL'}[id]||
+  const name={'bac-10':'Recon 10 mL','bac-3':'Recon 3 mL'}[id]||
    (link.querySelector(':scope>strong')||link).textContent.trim();
   return [types[i],name,id];
  }));

@@ -118,7 +118,7 @@ function solution(id:"bac-3"|"bac-10",code:string):Product[]{
  const {size,priceUSD}=variants[0];
  return [{
   ...supply(id,code,product.name,"/assets/yeezy-products/"+id+".webp",size,priceUSD,
-   size+" of reconstitution solution for laboratory research."),
+   size+" Recon vial for laboratory research."),
   variants
  }];
 }

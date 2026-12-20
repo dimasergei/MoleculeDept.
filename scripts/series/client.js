@@ -18,7 +18,7 @@ const list=c=>group(c).map(x=>product(x[2]));
 const help=[['Lab reports','/coas'],['Shipping','/shipping-policy'],['Contact support','/customer-care']];
 const sourceMenus={Shop:[
  ['Shop',['Shop all products','#catalog'],...cats.map(c=>[c,c])],
- ['Featured',pick('retatrutide'),pick('tirzepatide'),pick('bpc-tb-500'),pick('ghk-cu'),pick('bac-10','Reconstitution Solution')],
+ ['Featured',pick('retatrutide'),pick('tirzepatide'),pick('bpc-tb-500'),pick('ghk-cu'),pick('bac-10','Recon')],
  ['Shopping help',['Volume pricing','/volume-pricing'],['Your Account','/my-account'],...help.slice(1)]],
  Vials:[['Explore vials',['Explore all vials','Vials'],...['retatrutide','tirzepatide','ghk-cu','bpc-157','tb-500','nad'].map(k=>pick(k))],['Shop vials',['Metabolic peptides','Metabolic peptides'],['Research blends','Blends'],['Vial storage','vial-organizer']],['More from Pure',...help]],
  Blends:[['Explore blends',['Explore all blends','Blends'],...['bpc-tb-500','glow','klow','cjc-ipamorelin','tesa-ipa','semax-selank'].map(k=>pick(k))],['Shop blends',['Compare blends','/shop/blends'],['Premixed pens','Pens'],['Capsules','Capsules']],['More for blends',...help]],
@@ -42,7 +42,7 @@ const menuFamily=(src,name,all,second)=>[
 const mistName=brandName('Nasal sprays');
 const links={
  Shop:[['Shop',['Shop all products','#catalog'],['Peptides','Vials'],...familyLinks,['Pen','Pens']],sourceMenus.Shop[1],sourceMenus.Shop[2]],
- Peptides:[['Explore Peptides',['Explore Series 01','PeptideOverview'],...sourceMenus.Vials[0].slice(2)],['Shop Peptides',['All peptides','Vials'],['All blends','Blends'],['MOTS-c and TB-500','Stack'],['Reconstitution solution','bac-10']],reports],
+ Peptides:[['Explore Peptides',['Explore Series 01','PeptideOverview'],...sourceMenus.Vials[0].slice(2)],['Shop Peptides',['All peptides','Vials'],['All blends','Blends'],['MOTS-c and TB-500','Stack'],['Recon','bac-10']],reports],
  'GLP-1':[['Explore GLP-1',pick('retatrutide'),pick('tirzepatide'),['Compare strengths','Compare']],['Shop GLP-1',['Choose a vial','Metabolic peptides'],['Reta pen','format-pens-reta-glp-3-premixed-pen'],['Tirzepatide pen','format-pens-tirzepatide-premixed-pen']],reports],
  BluCu:[['Explore BluCu',pick('ghk-cu'),pick('glow'),pick('klow'),['HydraVeil','Creams']],['Shop BluCu',['50 mg vial','/product/ghk-cu?size=50mg'],['100 mg vial','/product/ghk-cu?size=100mg'],['Compare face creams','CreamCompare']],reports],
  CoreStack:[['Explore CoreStack',['Explore the collection','StackInfo'],pick('mots-c'),pick('tb-500')],['Shop CoreStack',['View both compounds','Stack'],['All blends','Blends'],...sourceMenus.Blends[0].slice(2)],reports],

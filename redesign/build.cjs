@@ -86,7 +86,7 @@ function cleanLinks(doc,aliases,routeSet) {
 }
 async function productArtwork() {
   const records=new Map();
-  for(const {file} of json(path.join(root,'assets/products-pure/manifest.json'))){
+  for(const {file,product_id:id} of json(path.join(root,'assets/products-pure/manifest.json'))){
     // Supply renders are already raster images, without a separate Merchant PNG.
     if(file.endsWith('.webp')){
       const image='/'+file;
@@ -101,7 +101,13 @@ async function productArtwork() {
     const image='/assets/merchant-center/2026-12-09/'+path.basename(file,'.svg')+'.png';
     const bytes=fs.readFileSync(path.join(out,image));
     if(bytes.toString('ascii',1,4)!=='PNG'||bytes.toString('ascii',12,16)!=='IHDR')throw Error('Missing product preview dimensions for '+file);
-    records.set('/'+file,{image,width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20)});
+    const width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20);
+    // Preserve the original public Merchant PNG paths and dimensions while
+    // regenerating the two archived previews from the approved Recon vectors.
+    if(id==='bac-3'||id==='bac-10'){
+      await require('sharp')(path.join(root,file)).resize(width,height,{fit:'fill'}).png().toFile(path.join(out,image));
+    }
+    records.set('/'+file,{image,width,height});
   }
   return records;
 }

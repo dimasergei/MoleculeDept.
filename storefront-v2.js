@@ -164,7 +164,7 @@
  const initialCategory=initialParams.get('offer')==='second-unit'?'Offers':initialParams.get('category')||'All';
  const shopCategories=['All','Peptides','Mist Applicators','Supplies'];
  const categoryOf=p=>p.category==='supplies'?'Supplies':'Peptides';
- const state={query:'',group:initialCategory==='Reconstitution Solution & Supplies'?'Supplies':groups.includes(initialCategory)&&initialCategory!=='All'?'Peptides':initialCategory,sort:'popular',limit:12,maxPrice:Math.ceil(Math.max(0,...catalog.flatMap(p=>p.variants.map(v=>v.price)))),savedOnly:false};
+ const state={query:'',group:['Recon & Supplies','Reconstitution Solution & Supplies'].includes(initialCategory)?'Supplies':groups.includes(initialCategory)&&initialCategory!=='All'?'Peptides':initialCategory,sort:'popular',limit:12,maxPrice:Math.ceil(Math.max(0,...catalog.flatMap(p=>p.variants.map(v=>v.price)))),savedOnly:false};
  if(route()==='/shop'&&$('[data-pure-shop-static]'))state.limit=Math.max(state.limit,$$('#ap-catalog-grid > [data-product]').length);
  const productReferences=new Map();
  let reports=[];
@@ -417,7 +417,7 @@
       <p>Select four compounds from the catalog. We’ll package and ship them to your lab each month, with 40% off each of your three monthly deliveries.</p>
     </header>
     <ul class="pure-home-subscribe-benefits" aria-label="Subscribe and Save benefits">
-      <li>${check}<span>Reconstitution solution included at no cost</span></li>
+      <li>${check}<span>Recon included at no cost</span></li>
       <li>${check}<span>Free two-day delivery every month</span></li>
       <li>${check}<span>Manage your plan from your account</span></li>
     </ul>
