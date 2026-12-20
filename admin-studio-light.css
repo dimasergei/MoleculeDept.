@@ -352,9 +352,13 @@ html body.st-body #st-dialog.st-picker:not(.st-unified-settings) .st-dialog-cont
 .st-body #st-dialog .st-runpod-test select {flex:1 1 130px;min-width:0;max-width:100%;padding:7px;background:var(--st-pref-card);color:var(--st-pref-text);font-size:13px;border:1px solid var(--st-pref-line);border-radius:9px;}
 .st-body #st-dialog .st-runpod-test button {min-height:34px;font-size:13px;}
 .st-body #st-dialog.st-external-dialog:not(.st-unified-settings) .st-dialog-content {overflow-y:auto;overscroll-behavior:contain;max-height:calc(100dvh - 104px);}
-/* One native disclosure arrow. Suppress the old painted triangle. */
+/* Use one native caret in Settings and wherever Memory and context is opened. */
+html body.st-body #st-dialog.st-settings-compact select,
+html body.st-body #st-dialog .st-local-context-setting select {
+  -webkit-appearance:auto;appearance:auto;background-image:none!important;
+}
 html body.st-body #st-dialog.st-settings-compact :is(.st-picker-bar,.st-runpod-test) select {
-  appearance:auto;-webkit-appearance:auto;background-image:none!important;padding-inline:10px 6px!important;
+  padding-inline:10px 6px!important;
   background-color:var(--st-pref-card)!important;
 }
 html body.st-body #st-dialog.st-picker:not(.st-unified-settings)[open] {
