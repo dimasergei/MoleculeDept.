@@ -180,3 +180,138 @@ body.st-body #st-app #st-composer #st-add-open {
 .st-external-dialog .st-text-button {color:var(--st-pref-blue);font-size:13px;min-height:36px;padding:0}
 .st-external-dialog .st-danger {color:#d83636}
 .st-external-history {white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Keep the same Settings control directly above the account in both sidebar widths. */
+body.st-body #st-app #st-history:not([hidden]) {
+  grid-template-rows:auto auto auto auto minmax(0,1fr) auto auto;
+  grid-template-areas:"brand brand" "create create" "find find" "search search" "chats chats" "settings settings" "identity identity";
+}
+body.st-body #st-app #st-history #st-workspace-open:not([hidden]) {
+  justify-self:start;
+  padding:0;
+  width:44px;
+  min-height:44px;
+}
+body.st-body #st-app #st-history #st-rail-settings {
+  width:44px;
+  height:44px;
+  padding:12px;
+  color:var(--st-text);
+}
+body.st-body #st-app #st-history #st-rail-settings:hover { background:var(--st-drawer-hover); }
+body.st-body #st-app #st-history .st-sidebar-account .ap-account-actions { left:0; right:auto; }
+@media (max-width:1000px) {
+  body.st-body #st-app #st-history:not([hidden]) {
+    grid-template-columns:44px minmax(0,1fr) 44px;
+    grid-template-rows:auto auto auto minmax(0,1fr) auto auto;
+    grid-template-areas:"brand brand find" "search search search" "create create create" "chats chats chats" "settings . ." "identity shortcuts shortcuts";
+  }
+  #st-history .st-mobile-shortcuts { padding-right:0; padding-left:max(0px,calc((100% - 132px)/3)); }
+}
+
+/* Keep navigation in place. Only the selected settings panel scrolls. */
+html body.st-body #st-dialog.st-dialog.st-unified-settings[open] {
+  width:min(710px,calc(100vw - 28px)); max-width:710px;
+  height:min(490px,calc(var(--st-viewport-height,100dvh) - 32px));
+  max-height:calc(100dvh - 24px); display:flex; flex-direction:column;
+  padding:0; overflow:hidden; border-radius:20px; box-sizing:border-box;
+}
+html body.st-body #st-dialog.st-unified-settings .st-dialog-header {
+  display:flex; align-items:center; justify-content:space-between; flex:none;
+  padding:8px 12px 8px 20px; border-bottom:1px solid var(--st-pref-line);
+}
+html body.st-body #st-dialog.st-unified-settings .st-dialog-content {
+  padding:0; display:grid; grid-template-columns:190px minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr); align-content:stretch; gap:0; min-height:0; flex:1; overflow:hidden;
+}
+.st-preference-tabs {
+  display:flex; flex-direction:column; gap:3px; padding:12px 9px;
+  overflow:auto; border-right:1px solid var(--st-pref-line); min-width:0;
+}
+.st-body #st-dialog .st-preference-tab {
+  flex:none; display:flex; align-items:center; text-align:left; gap:9px;
+  min-height:38px; background:none; padding:8px 9px; border:0; border-radius:10px;
+  color:var(--st-pref-text); font:500 13px/1.32 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:-.012em;
+}
+.st-body #st-dialog .st-preference-tab:hover { background:var(--st-pref-control); }
+.st-body #st-dialog .st-preference-tab[aria-selected=true] {
+  background:color-mix(in srgb,var(--st-pref-blue) 11%,transparent);color:var(--st-pref-blue);font-weight:600;
+}
+.st-preference-tab svg { flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round; }
+.st-body #st-dialog .st-preference-panel {
+  display:flex; flex-direction:column; align-items:stretch; min-width:0; min-height:0;
+  overflow:auto; overscroll-behavior:contain; padding:17px 17px 22px;
+  scrollbar-width:thin; gap:12px; font-size:14px; color:var(--st-pref-text);
+}
+.st-preference-panel > * { flex:none;min-width:0; }
+.st-preference-panel .st-preference-detail { display:flex;align-items:center;gap:14px; }
+.st-body #st-dialog .st-preference-detail h3 {margin:0; font-size:15px;}
+.st-body #st-dialog .st-preference-detail button { padding:0; color:var(--st-pref-blue);font-size:13px;min-height:30px;}
+.st-preference-panel .st-settings-list:not(.st-external-list) {padding-inline:16px;}
+.st-preference-panel .st-settings-list>.st-settings-row:first-child {padding-block:10px;}
+ .st-body #st-dialog .st-settings-gpu { padding:0; }
+.st-body #st-dialog .st-settings-gpu .st-plugin-line {grid-template-columns:22px minmax(0,1fr) auto;cursor:default;padding-block:5px;}
+.st-body .st-settings-gpu .st-plugin-line::after {display:none}
+.st-body #st-dialog .st-settings-gpu .st-settings-switch {flex:none;width:44px;min-width:44px;padding:0;border:none;min-height:44px;background:none;cursor:pointer}
+.st-body #st-dialog .st-settings-gpu .st-settings-switch:disabled {cursor:default}
+.st-runpod-copy {display:grid;gap:1px;min-width:0;}
+.st-body #st-dialog .st-runpod-copy .st-settings-hint {font-size:11.5px;line-height:1.32;overflow-wrap:anywhere;}
+.st-body #st-dialog .st-settings-gpu .st-settings-gpu-review:not(:empty) {margin:0 0 8px 32px; padding:0;border:0;justify-content:flex-start;font-size:12px;}
+.st-body #st-dialog .st-settings-gpu-review .st-text-button {min-height:26px;padding:0;font-size:12px;color:var(--st-pref-blue);}
+.st-body #st-dialog .st-settings-gpu-review .st-danger {color:var(--st-danger);}
+.st-preference-panel .st-settings-gpu-review:not(:empty) {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.st-body #st-dialog .st-runpod-key {min-width:0;width:100%;flex:1 1 122px;min-height:38px;font:inherit;padding:7px 10px;border-radius:9px;border:1px solid var(--st-pref-line);background:var(--st-pref-card);color:var(--st-pref-text)}
+.st-preference-panel .st-settings-gpu-review p {flex-basis:100%}
+.st-preference-panel #st-workspace-panel {overflow:visible;max-height:none;padding:0;}
+.st-preference-panel #st-workspace-panel .st-plugin-results {background:var(--st-pref-card);margin:0;}
+.st-body #st-dialog .st-preference-panel .st-local-settings {display:grid;gap:0;padding:4px 14px 12px;margin:0;border:0;border-radius:14px;background:var(--st-pref-card)}
+.st-body #st-dialog .st-preference-panel .st-local-settings > * {margin:0;}
+.st-body #st-dialog .st-preference-panel .st-local-settings > label {min-height:44px;padding-block:5px;border-bottom:1px solid var(--st-pref-line);font-size:14px;line-height:1.4;}
+.st-body #st-dialog .st-preference-panel .st-local-settings .st-local-hint {margin-block:10px;color:var(--st-pref-secondary);}
+.st-body #st-dialog .st-preference-panel .st-local-settings .st-local-toggle {justify-content:space-between;flex-direction:row-reverse;}
+.st-body #st-dialog .st-preference-panel .st-local-toggle input[type=checkbox] {
+  appearance:none;position:relative;flex:0 0 39px;width:39px;height:22px;min-height:22px;max-height:22px;
+  border:0;border-radius:12px;margin:0;padding:0;background:var(--st-pref-track);cursor:pointer;
+}
+.st-body #st-dialog .st-preference-panel .st-local-toggle input:checked {background:var(--st-pref-green);}
+.st-body #st-dialog .st-preference-panel .st-local-toggle input::before {content:'';position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;box-shadow:0 1px 3px #0002;background:white;}
+.st-body #st-dialog .st-preference-panel .st-local-toggle input:checked::before {left:19px;}
+.st-body #st-dialog .st-preference-panel .st-local-toggle input:disabled {opacity:.5;cursor:default;}
+.st-body #st-dialog .st-preference-panel .st-model-list { flex:1 1 auto;min-height:140px; }
+.st-preference-panel .st-external-form {grid-template-columns:repeat(2,minmax(0,1fr));}
+.st-preference-panel .st-external-form>:not(label) { grid-column:1/-1; }
+@media(max-width:620px) {
+  html body.st-body #st-dialog.st-dialog.st-unified-settings[open] {width:calc(100vw - 16px);height:min(610px,calc(var(--st-viewport-height,100dvh) - 16px));border-radius:17px;}
+  html body.st-body #st-dialog.st-unified-settings .st-dialog-content {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);}
+  .st-preference-tabs {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px;gap:0;border-right:0;border-bottom:1px solid var(--st-pref-line);}
+  .st-body #st-dialog .st-preference-tab {flex-direction:column;justify-content:center;gap:4px;padding:6px 0;min-height:49px;font-size:clamp(10px,2.8vw,12px);}
+  .st-preference-tab .st-context-wording {position:absolute;clip-path:inset(50%);width:1px;height:1px;white-space:nowrap;overflow:hidden;}
+  .st-body #st-dialog .st-preference-panel {padding:12px 10px 18px;}
+  .st-preference-panel .st-external-form {grid-template-columns:minmax(0,1fr);}
+  .st-body #st-dialog .st-runpod-key {font-size:16px;}
+}
+.st-body #st-dialog .st-preference-panel .st-pref-appearance {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding-block:16px;
+}
+.st-body #st-dialog .st-pref-appearance .st-theme-choices {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;background:transparent;padding:0;
+}
+.st-body #st-dialog .st-pref-appearance .st-theme-choices .st-button {
+  display:grid;gap:9px;justify-items:stretch;align-content:start;padding:0;box-shadow:none;
+  background:transparent;border-radius:10px;font-size:13px;text-align:center;letter-spacing:-.01em;
+}
+.st-body #st-dialog .st-pref-appearance .st-theme-choices .st-button::before {
+  content:"";height:86px;display:block;box-sizing:border-box;border-radius:10px;
+  --screen:#f7f8fb;--sidebar:#e5e8ee;--bubble:#e2e7f0;--line:#c3c9d6;--input:#fff;
+  background:linear-gradient(var(--input) 0 0) 72% 84%/55% 14% no-repeat,
+    linear-gradient(var(--bubble) 0 0) 91% 19%/31% 13% no-repeat,
+    linear-gradient(var(--line) 0 0) 54% 46%/43% 3% no-repeat,
+    linear-gradient(var(--line) 0 0) 46% 57%/34% 3% no-repeat,
+    linear-gradient(90deg,var(--sidebar) 0 22%,var(--screen) 22%);
+  box-shadow:inset 0 0 0 1px var(--st-pref-line);border:3px solid var(--st-pref-card);outline:1px solid var(--st-pref-line);
+}
+.st-body #st-dialog .st-pref-appearance .st-theme-choices [data-theme=dark]::before {
+  --screen:#202124;--sidebar:#131416;--bubble:#393b42;--line:#656975;--input:#34363c;
+}
+.st-body #st-dialog .st-pref-appearance .st-theme-choices [aria-pressed=true] {color:var(--st-pref-blue);}
+.st-body #st-dialog .st-pref-appearance .st-theme-choices [aria-pressed=true]::before {outline:2px solid var(--st-pref-blue);}

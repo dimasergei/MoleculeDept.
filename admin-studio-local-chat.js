@@ -394,7 +394,11 @@
         if (!temporary && index < loadedCount && item.role === 'assistant' &&
             (tools.some(name => ['browser_action','computer_action','call_connection_tool','schedule_task','cancel_scheduled_task','update_request','inventory_command'].includes(name)) ||
              window.PureStudioLocalWork?.actionRequest?.(messages[index-1]?.content || ''))) {
-          body.before(node('p','st-local-hint','Saved reply · Action outcomes unverified on replay.'));
+          const status = body.parentElement?.querySelector?.('.st-activity-label');
+          if (status) {
+            status.textContent = 'Saved activity · Unverified';
+            status.title = 'Reopening a chat does not recheck previous actions.';
+          } else body.before(node('p','st-local-hint','Saved reply · Unverified'));
         }
       }
       if (unsaved) { addMessage('user', unsaved.user); addMessage('assistant', unsaved.assistant, unsaved.sources, unsaved.tools, unsaved.elapsed_ms, unsaved.request_id); }

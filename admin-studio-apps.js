@@ -4,7 +4,7 @@
   // Local assets only. A connection label or an arbitrary remote image URL
   // must not impersonate a provider or initiate another network request.
   const names = {
-    github: ['GitHub', true], vercel: ['Vercel', true],
+    runpod:['RunPod'], github: ['GitHub', true], vercel: ['Vercel', true],
     supabase: ['Supabase'], gmail: ['Gmail'], stripe: ['Stripe'],
     tavily: ['Tavily'], chrome: ['Google Chrome'], chromium: ['Chromium'],
     venice: ['Venice AI'], openai: ['OpenAI', true],
@@ -14,6 +14,11 @@
   // Local vector marks are part of the fingerprinted Studio bundle. No image
   // fetch, remote markup, account-provided URL or external font is involved.
   const marks = {
+    runpod:[
+      ['#7049e8','M12 0.6 22 6.3v11.4l-10 5.7-10-5.7V6.3Z'],
+      ['#fff','m12 4.6 6.6 3.7-6.6 3.8-6.6-3.8ZM5.4 10l5.8 3.3v6.5l-5.8-3.3Z'],
+      ['#d4c6ff','m18.6 10-5.8 3.3v6.5l5.8-3.3Z']
+    ],
     'google-drive':[
       ['#0f9d58','M1 15.5 8.7 2h6.6L4.4 21.5Z'],
       ['#ffba00','M8.7 2h6.6L23 15.5l-3.4 6Z'],

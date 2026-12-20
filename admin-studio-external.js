@@ -5,14 +5,15 @@
     if (!data || !externalId(data.id) || !data.name || !data.model) throw Error('Invalid model entry.');
     const url = new URL(data.base_url);
     if (url.protocol !== 'https:' || url.username || url.password) throw Error('Invalid model address.');
-    return Object.freeze({external:true, id:data.id, name:data.name, model:data.model, host:url.host, base_url:data.base_url});
+    return Object.freeze({external:true, ...(data.runpod===true?{runpod:true}:{}), id:data.id, name:data.name, model:data.model, host:url.host, base_url:data.base_url});
   }
   // Only the selected provider receives this turn. Work executes validated
   // proposals through Studio's own tool loop, never through provider tools.
-  function service(model, api) {
+  function service(model, api, runpodConsent=false) {
     return Object.freeze({
       async chat(selected, request) {
         if (selected !== model || !model.external || !externalId(model.id)) throw Error('Choose your saved model again.');
+        if (model.runpod && !runpodConsent) throw Error('Choose RunPod in the model selector to confirm paid use.');
         const {text, history = [], memory, format, signal, onText} = request;
         signal?.throwIfAborted();
         let system = request.system || 'You are a helpful assistant in PURE Studio. Be concise and accurate.';
@@ -28,7 +29,7 @@
           if (pair[0].role !== 'user' || pair[1].role !== 'assistant' || (room -= bytes(pair)) < 0) break;
           messages.splice(1,0,...pair);
         }
-        const result = await api('external_model_chat',{id:model.id, messages, max_tokens:format ? 1024 : 4096},{signal});
+        const result = await api('external_model_chat',{id:model.id, messages, max_tokens:format ? 1024 : 4096,...(model.runpod ? {confirm_runpod:true} : {})},{signal});
         signal?.throwIfAborted();
         if (!result?.text?.trim()) throw Error('No text came back from this model.');
         if (!format) onText?.(result.text);
@@ -55,9 +56,10 @@
       const host = node('strong', '', model.host);
       const message = node('p','st-explanation');
       message.append('Your messages and relevant Work results will go to ', host,
-        '. The provider may charge for requests. Studio keeps your existing tool permissions and approvals.');
-      const use = button(threadId ? 'Open chat' : 'Start new chat', 'st-button st-primary', () => {
-        if (find(model.id) === model && !busy()) choose(model, service(model, api), threadId);
+        model.runpod ? '. RunPod bills $10 per million tokens. Work may make multiple requests. No pod starts or stays running.' :
+          '. The provider may charge for requests. Studio keeps your existing tool permissions and approvals.');
+      const use = button(model.runpod ? (threadId ? 'Resume paid chat' : 'Start paid chat') : threadId ? 'Open chat' : 'Start new chat', 'st-button st-primary', () => {
+        if (find(model.id) === model && !busy()) choose(model, service(model, api, model.runpod===true), threadId);
       });
       view.append(message, node('p','st-explanation',threadId ? 'Only the selected chat will reopen.' :
         'Other chats and saved memory stay separate by default.'), use, button('Cancel','st-text-button',back));
@@ -74,6 +76,7 @@
       const mounted = () => group.isConnected;
       const show = message => { status.textContent = message; status.hidden = !message; };
       function lock(value) {
+        if (!mounted()) return;
         for (const control of view.querySelectorAll('button')) control.disabled = value;
       }
       function render() {
@@ -81,6 +84,29 @@
         group.replaceChildren();
         show(models.length ? '' : 'Add a model from an OpenAI-compatible provider. Your installed Mac and Venice models stay in the selector.');
         for (const model of models) {
+          if(model.runpod) {
+            const row=node('div','st-external-row'),copy=node('div','st-external-copy');
+            copy.append(node('strong','',model.name),node('small','','Managed in Plugins · $10 per million tokens'));
+            const test=button('Test','st-text-button',()=>{
+              const confirm=button('Run test','st-button st-primary',async()=>{
+                if(!confirm.isConnected || confirm.disabled || busy() || find(model.id)!==model)return;
+                lock(true);show('Waiting for RunPod…');let outcome;
+                try{
+                  const result=await api('external_model_chat',{id:model.id,confirm_runpod:true,
+                    messages:[{role:'user',content:'What is 17 times 23? Reply with just the number. /no_think'}],max_tokens:64});
+                  outcome=result.text?.trim()==='391'?'RunPod replied correctly with 391.':'RunPod returned an unexpected answer.';
+                }catch(error){outcome=error.message;}
+                finally{if(mounted()){lock(false);render();show(outcome);}}
+              });
+              const actions=node('div','st-external-actions');
+              actions.append(button('Cancel','st-text-button',render),confirm);
+              show('');
+              group.replaceChildren(node('p','st-explanation','Send one arithmetic question to RunPod? The test costs less than US$0.01 at the listed rate. No chat history is sent.'),actions);
+              confirm.focus();
+            });
+            test.setAttribute('aria-label','Test RunPod');
+            row.append(copy,test);group.append(row);continue;
+          }
           const item = node('div','st-external-row'), title = node('div','st-external-copy');
           title.append(node('strong','',model.name),node('small','',model.host + ' · ' + model.model));
           const test = button('Test','st-text-button',async () => {
@@ -152,7 +178,17 @@
       lock(true);
       refresh().then(render).catch(error=>show(error.message)).finally(()=>lock(false));
     }
-    return {manage,refresh,find,select,reset,all:()=>models};
+    function runPodChanged(enabled) {
+      revision++; pending=null;
+      if(!enabled){
+        const wasActive=models.some(m=>m.runpod && m.id===active());
+        models=models.filter(m=>!m.runpod);
+        if(wasActive&&!busy())removed();
+      }
+      // Every selector opening refreshes from the owner store, including after
+      // a switch in another tab. Never swap a running chat to a different model.
+    }
+    return {manage,refresh,find,select,reset,runPodChanged,all:()=>models};
   }
   const api = {create,externalId,service,record};
   if (typeof module === 'object' && module.exports) module.exports = api;

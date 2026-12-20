@@ -9,6 +9,7 @@
     ["Control", [
       ["PURE Studio Admin","Manage Studio connections and activity","/api/customer-config?studio_admin_mcp=1","",{"built_in":true}],
       ["Browser","Control your paired Chrome browser","","",{"built_in":true}],
+      ["RunPod","Run Qwen3 32B on a remote GPU","","",{"built_in":true}],
       ["TinyFish", "Search websites, extract data and automate browser tasks", "https://github.com/tinyfish-io/tinyfish-mcp-server", "https://agent.tinyfish.ai/mcp"],
     ]],
     ["Marketing", [
@@ -78,16 +79,24 @@
     'pure-studio-admin':'P', tinyfish:'TF', semrush:'Se', ahrefs:'Ah', supermetrics:'SM',
     figma:'Fi', framer:'Fr', higgsfield:'Hi', shopify:'Sh', 'google-calendar':'31', 'google-drive':'GD'
   };
-  function mount({root, node, button, edit, connectedAccounts, renderAccount, workState, openComputer}) {
+  function mount({root, node, button, edit, connectedAccounts, renderAccount, workState, openComputer, runPod}) {
     const panel = node('div','st-plugin-results');
     root.prepend(panel);
     const entries = catalog.map(plugin => {
-      const item = node('details','st-plugin-item');
-      item.dataset.plugin = plugin.id;
-      const summary = node('summary','st-plugin-line');
       const icon = window.PureStudioModules.apps?.icon(plugin.id === 'browser' ? 'chrome' : plugin.id) ||
         node('span','st-plugin-monogram', marks[plugin.id] || plugin.name[0]);
       icon.setAttribute('aria-hidden','true');
+      if (plugin.id === 'runpod') {
+        const item = node('div','st-plugin-item');
+        item.dataset.plugin = plugin.id;
+        if (runPod) item.append(runPod(icon));
+        else item.append(node('p','st-form-help','RunPod is unavailable.'));
+        panel.append(item);
+        return null;
+      }
+      const item = node('details','st-plugin-item');
+      item.dataset.plugin = plugin.id;
+      const summary = node('summary','st-plugin-line');
       const state = node('span','st-plugin-state');
       state.setAttribute('aria-live','polite');
       summary.append(icon,node('strong',null,plugin.name),state);
@@ -95,7 +104,7 @@
       item.append(summary,pane);
       panel.append(item);
       return {plugin,item,state,pane};
-    });
+    }).filter(Boolean);
     function render(statusOnly = false) {
       const accounts = connectedAccounts(), work = workState();
       const byPlugin = new Map();

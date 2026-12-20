@@ -12,69 +12,94 @@
     ['runtime_seconds','Job timeout (seconds)',10,86400],['concurrency','Concurrent jobs',1,16],
     ['download_bytes','Single download (MiB)',0,65536],['storage_bytes','Model storage (MiB)',0,1048576]
   ];
-  // RunPod is an execution permission, not GPU power or a VRAM extension.
-  // Opening Settings never provisions a worker or edits resource limits.
-  modules.runPodSetting=({api,node,button,openLimits,locked=()=>false})=>{
-    const root=node('div','st-settings-gpu'), line=node('div','st-settings-row');
-    const status=node('p','st-settings-hint','Checking RunPod…'), review=node('div','st-settings-gpu-review');
-    const name = node('span', null, 'RunPod GPU');
-    const toggle=button('Off','st-button st-settings-switch');
+  // This switch advertises a fixed serverless model. It never boots a pod,
+  // changes the worker budget, or moves an existing conversation off-device.
+  modules.runPodSetting=({api,node,button,icon,locked=()=>false,models})=>{
+    const root=node('div','st-settings-gpu'),row=node('div','st-plugin-line');
+    const copy=node('div','st-runpod-copy'),status=node('span','st-settings-hint','Checking connection…');
+    const review=node('div','st-settings-gpu-review'), toggle=button('','st-button st-settings-switch');
+    const title=node('strong',null,'RunPod GPU');
     toggle.disabled=true;
     toggle.setAttribute('role','switch');
-    toggle.setAttribute('aria-label','Allow RunPod GPU jobs');
+    toggle.setAttribute('aria-label','RunPod GPU');
     toggle.setAttribute('aria-checked','false');
     status.setAttribute('role','status');
-    line.append(name,toggle);
-    root.append(line,status,review);
-    const money=fields.filter(([key])=>key.endsWith('_usd')).map(([key])=>key);
-    let policy=null, saving=false;
-    function display(){
-      const enabled=policy?.gpu_enabled===true;
-      toggle.textContent=enabled?'On':'Off';
-      toggle.setAttribute('aria-checked',String(enabled));
-      toggle.disabled=!policy||saving||locked();
-      status.textContent=enabled?'Each remote job still needs approval.':'Runs models remotely, not in your Mac’s memory.';
+    copy.append(title,status);
+    row.append(icon||node('span','st-plugin-monogram','R'),copy,toggle);
+    root.append(row,review);
+    let state=null,busy=false,ticket=0;
+    const valid=s=>s && typeof s.enabled==='boolean'&&typeof s.saved==='boolean'&&typeof s.configured==='boolean'&&
+      Number.isSafeInteger(s.version)&&s.version>=0&&['missing','ok','unauthorized','unavailable'].includes(s.health);
+    function show(s){
+      if(!valid(s))throw Error();
+      state=s;busy=false;
+      review.replaceChildren();
+      toggle.setAttribute('aria-checked',String(s.enabled));
+      toggle.disabled=locked();
+      status.textContent=s.health==='unauthorized'?'Check your RunPod API key':
+        !s.configured?'Add an API key to use Qwen3 32B':
+        s.enabled&&s.health!=='ok'?'Connection unavailable':
+        s.enabled?'Qwen3 32B · In model selector':'Qwen3 32B · On demand';
+      if(!s.enabled&&s.saved){
+        const forget=button('Remove key','st-text-button',()=>{
+          if(locked()||busy||!forget.isConnected)return;
+          const cancel=button('Cancel','st-text-button',()=>show(s));
+          const remove=button('Remove key','st-text-button st-danger',()=>save({enabled:false,forget:true},remove));
+          review.replaceChildren(node('span',null,'Remove the saved RunPod key?'),cancel,remove);
+        });
+        review.append(forget);
+      }
     }
-    async function load(){
-      try {
-        const result=await api('resource_limits');
-        if(!root.isConnected)return;
-        if(!Number.isSafeInteger(result?.policy?.version))throw Error('No policy version');
-        policy=result.policy; display();
-      }catch {
-        if(root.isConnected)status.textContent='RunPod status unavailable.';
+    async function read(message=''){
+      const current=++ticket;
+      toggle.disabled=true;
+      try{
+        const s=await api('external_model_runpod_status');
+        if(!root.isConnected||current!==ticket)return;
+        show(s);
+        if(message)status.textContent=message;
+      }catch{
+        if(!root.isConnected||current!==ticket)return;
+        state=null;busy=false;toggle.disabled=true;
+        status.textContent='Can’t check RunPod.';
+        review.replaceChildren(button('Retry','st-text-button',()=>read()));
+      }
+    }
+    async function save(change,trigger){
+      if(!root.isConnected||!trigger.isConnected||!state||busy||locked())return;
+      busy=true;toggle.disabled=true;review.replaceChildren();
+      status.textContent=change.enabled?'Connecting…':'Saving…';
+      const current=++ticket;
+      try{
+        const s=await api('external_model_runpod',{version:state.version,...change});
+        if(!valid(s)||s.version<=state.version||s.enabled!==change.enabled)throw Error();
+        models?.runPodChanged?.(s.enabled);
+        if(root.isConnected&&current===ticket)show(s);
+      }catch(error){
+        if(root.isConnected&&current===ticket)await read(error?.status===403?'Check your RunPod API key.':
+          error?.status===409?'Updated elsewhere. Check the switch.':'Couldn’t confirm the change. Try again.');
       }
     }
     toggle.onclick=()=>{
-      if(!policy||saving||locked())return;
-      if(review.childElementCount){review.replaceChildren();return;}
-      const current=policy, next=!current.gpu_enabled;
-      if(next&&!money.every(key=>Number.isFinite(current[key])&&current[key]>0)){
-        status.textContent='Set spending limits before allowing GPU jobs.';
-        review.append(button('Set limits','st-button',openLimits));
-        return;
-      }
-      const details=next?'Use your saved limits. No GPU starts now.':'Blocks new jobs. Active workers may stop.';
-      const apply=button(next?'Allow GPU jobs':'Turn off','st-button',async()=>{
-        if(saving||locked()||current!==policy||!root.isConnected)return;
-        saving=true;toggle.disabled=apply.disabled=true;
-        const limits=Object.fromEntries(fields.map(([key])=>[key,current[key]]));
-        limits.gpu_enabled=next;
-        try {
-          await api('resource_limits',{version:current.version,limits,confirm:true});
-          if(!root.isConnected)return;
-          review.replaceChildren();
-          policy=null;saving=false;await load();
-        } catch {
-          if(!root.isConnected)return;
-          review.replaceChildren(); policy=null;saving=false;await load();
-          if(root.isConnected)status.textContent='Couldn’t save. Review the latest setting and try again.';
-        }
+      if(!root.isConnected||!state||busy||locked()||toggle.disabled)return;
+      if(review.querySelector('input')){show(state);return;}
+      if(state.enabled)return save({enabled:false},toggle);
+      if(state.configured&&state.health!=='unauthorized')return save({enabled:true},toggle);
+      const input=node('input','st-runpod-key');
+      Object.assign(input,{type:'password',autocomplete:'new-password',placeholder:'RunPod API key',maxLength:4096,spellcheck:false});
+      input.setAttribute('aria-label','RunPod API key');
+      const connect=button('Connect','st-button',()=>{
+        const key=input.value.trim();
+        if(!key||!input.isConnected||!review.contains(input)){input.focus();return;}
+        input.value='';
+        return save({enabled:true,api_key:key},connect);
       });
-      review.append(node('p','st-settings-hint',details),apply);
-      apply.focus();
+      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();connect.click();}};
+      status.textContent='Key stored encrypted · Pay only when using the model';
+      review.replaceChildren(input,connect);
+      input.focus();
     };
-    queueMicrotask(()=>void load());
+    queueMicrotask(()=>{if(root.isConnected)void read();});
     return root;
   };
   modules.infrastructure=ctx=>{

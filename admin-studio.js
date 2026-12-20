@@ -46,14 +46,19 @@
   const externalModels = externalAPI?.create({
     api, node, button, busy: () => locked(), active: () => localSelection?.model.id,
     open(title) {
+      if (title==='Models' || title==='Add model' || $('dialog').classList.contains('st-unified-settings')) {
+        const panel = settingsBody('models', document.activeElement, title==='Models' ? '' : title);
+        $('dialog').classList.add('st-external-dialog');
+        return panel;
+      }
       const view = openDialog(title, $('model-open'));
       $('dialog').classList.add('st-settings-compact','st-external-dialog');
       return view;
     },
-    back: () => routingDialog('external'),
+    back: () => routingDialog('external', '', 'all', $('dialog').classList.contains('st-unified-settings')),
     choose: (model, service, threadId) => selectLocalModel(model,{service,threadId,external:true}),
     removed() {
-      releaseLocal(true); files?.clearSelection(); state.selection++;
+      preserveDraft(); releaseLocal(true); files?.clearSelection(); state.selection++;
       state.thread = blank(); state.routing = defaultRouting(); $('input').value = '';
       render(); notice('Model removed. Choose a model before continuing.');
     }
@@ -199,6 +204,10 @@
   }
   function applyPanels() {
     const mobile = panelMobile(), historyOpen = historyVisible || (!mobile && historyPreview), overlay = mobile && (historyOpen || summaryVisible);
+    // During a hover preview the rail remains visible and keeps its controls.
+    const settings = $('rail-settings'), account = $('rail-account');
+    const settingsHost = mobile || historyVisible ? $('workspace-open') : account.parentElement;
+    if (settings.parentElement !== settingsHost) settingsHost.insertBefore(settings, settingsHost === account.parentElement ? account : null);
     if (!historyOpen) hideChatMenu();
     $('history').hidden = !historyOpen; $('history').inert = !historyOpen;
     $('summary').hidden = !summaryVisible; $('summary').inert = !summaryVisible;
@@ -233,7 +242,7 @@
       const actions = account.querySelector('.ap-account-actions');
       if (navigation && actions) actions.prepend(navigation);
       if (utilities && actions) actions.append(utilities);
-      history.insertBefore(account, $('workspace-open'));
+      history.append(account);
       account.classList.add('st-sidebar-account');
       const identity=account.querySelector('summary'); if(identity){identity.setAttribute('aria-label','Account and administration');identity.prepend($('rail-account').querySelector('svg').cloneNode(true));}
       account.querySelector('summary')?.addEventListener('click', () => { if (!panelMobile()) { historyVisible = true; historyPreview = false; applyPanels(); savePanels(); } });
@@ -242,7 +251,7 @@
       administration.append(node('summary', null, 'Administration'));
       if (navigation) administration.append(navigation);
       if (utilities) administration.append(utilities);
-      history.insertBefore(administration, $('workspace-open'));
+      history.append(administration);
     }
     for (const link of history.querySelectorAll('.admin-nav-link')) { link.setAttribute('aria-label', link.textContent.trim()); link.title = link.textContent.trim(); }
     sidebar.hidden = true; sidebar.inert = true;
@@ -255,7 +264,7 @@
     $('rail-search').onclick = () => { setPanel('history', true, false); toggleHistorySearch(true); };
     $('rail-files').onclick = () => filesPanel($('rail-files'));
     for (const tab of ['projects', 'tasks', 'connections']) $('rail-' + tab).onclick = () => workspacePanel(tab, $('rail-' + tab));
-    $('rail-settings').onclick = $('header-settings').onclick = settingsDialog;
+    $('rail-settings').onclick = settingsDialog;
     $('mobile-chat').onclick = () => setPanel('history', false);
     $('mobile-projects').onclick = event => workspacePanel('projects', event.currentTarget);
     $('mobile-files').onclick = event => filesPanel(event.currentTarget);
@@ -321,8 +330,54 @@
     openPendingWorkspaceRoute();
   }
   function filesPanel(trigger) { if (!enhanced() || !files) return; closeMobilePanels(); files.open(trigger); }
+  function settingsBody(section, trigger, detail='') {
+    const host=openDialog('Settings',trigger===$('workspace-open') ? $('rail-settings') : trigger);
+    $('dialog').classList.add('st-settings-dialog','st-settings-compact','st-unified-settings');
+    const sections=[
+      ['general','General','M4 7h5m4 0h7M4 17h9m4 0h3M9 4v6h4V4zM13 14v6h4v-6z',settingsDialog],
+      ...(externalModels?[['models','Models','m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5',()=>externalModels.manage()]]:[]),
+      ['memory','Memory and context','M9 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9V4M12 9h5m-5 4h4',memoryDialog],
+      ...(enhanced() && workspace ? [
+        ['connections','Plugins','M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4',()=>workspacePanel('connections',document.activeElement)],
+        ['computer','Computer','M3 4h18v13H3zM12 17v4m-5 0h10',()=>workspacePanel('computer',document.activeElement)]
+      ]:[])
+    ];
+    const tabs=node('div','st-preference-tabs'), panel=node('section','st-preference-panel');
+    tabs.setAttribute('role','tablist'); tabs.setAttribute('aria-label','Settings sections');
+    tabs.setAttribute('aria-orientation',window.matchMedia?.('(max-width: 620px)')?.matches?'horizontal':'vertical');
+    panel.id='st-preferences'; panel.setAttribute('role','tabpanel');
+    panel.setAttribute('aria-labelledby','st-preference-'+section); panel.tabIndex=0;
+    for(const [id,label,path,show] of sections) {
+      const tab=button('','st-preference-tab',()=>{
+        show();
+        document.getElementById('st-preference-'+id)?.focus({preventScroll:true});
+      });
+      tab.id='st-preference-'+id; tab.setAttribute('role','tab');
+      tab.setAttribute('aria-controls',panel.id); tab.setAttribute('aria-selected',String(id===section));
+      tab.tabIndex=id===section?0:-1;
+      const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      const stroke=document.createElementNS(icon.namespaceURI,'path');
+      icon.setAttribute('aria-hidden','true'); icon.setAttribute('viewBox','0 0 24 24');
+      stroke.setAttribute('d',path);icon.append(stroke);
+      const caption=node('span','',label);
+      if (id==='memory') { caption.textContent='Memory';caption.append(node('span','st-context-wording',' and context')); }
+      tab.append(icon,caption); tabs.append(tab);
+    }
+    tabs.onkeydown=e=>{
+      const i=sections.findIndex(([id])=>id===section), n=sections.length;
+      const index={ArrowRight:(i+1)%n,ArrowDown:(i+1)%n,ArrowUp:(i+n-1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1}[e.key];
+      if (Number.isInteger(index)) {e.preventDefault(); tabs.children[index].click();}
+    };
+    if(detail) {
+      const heading=node('div','st-preference-detail');
+      const back=button('Back','st-text-button',()=>sections.find(([id])=>id===section)?.[3]());
+      heading.append(back,node('h3',null,detail));panel.append(heading);
+    }
+    host.append(tabs,panel);
+    return panel;
+  }
   function memoryDialog() {
-    const content = openDialog('Memory and context', document.activeElement);
+    const content = settingsBody('memory', document.activeElement);
     const manage = () => workspacePanel('memory', $('workspace-open'));
     const panel = localSession?.settings || window.PureStudioLocalChat?.preferences?.({
       identity: state.identity, model: localSelection?.model, api, onManageMemory: manage, onError: text => notice(text, true)
@@ -333,15 +388,13 @@
       content.append(panel);
     } else content.append(button('Manage saved memory', 'st-button', manage));
     if (!localSelection) {
-      const instructions = button('Conversation instructions', 'st-button', contextDialog);
+      const instructions = button('Conversation instructions', 'st-button', () => contextDialog(true));
       instructions.disabled = locked(); content.append(instructions);
     }
-    content.append(button('Back to settings', 'st-text-button', settingsDialog));
   }
   function settingsDialog(event) {
     closeMobilePanels();
-    const content = openDialog('Settings', event?.currentTarget || (panelMobile() ? $('workspace-open') : $('rail-settings')));
-    $('dialog').classList.add('st-settings-dialog','st-settings-compact');
+    const content = settingsBody('general', event?.currentTarget || $('rail-settings'));
     const panel = node('div','st-settings-list');
     const themes = node('div','st-theme-choices');
     themes.setAttribute('role','group'); themes.setAttribute('aria-label','Theme');
@@ -355,25 +408,9 @@
       choice.setAttribute('aria-pressed',String((window.PureAdminTheme?.get() || document.documentElement.dataset.adminTheme || 'dark') === value));
       themes.append(choice);
     }
-    const appearance = node('div','st-settings-row');
+    const appearance = node('div','st-settings-row st-pref-appearance');
     appearance.append(node('span',null,'Appearance'),themes);
     panel.append(appearance);
-    function link(label, action) {
-      const item = button(label,'st-settings-link',action);
-      const arrow = node('span','st-settings-chevron'); arrow.setAttribute('aria-hidden','true');
-      item.append(arrow); panel.append(item);
-    }
-    if (externalModels) link('Models', externalModels.manage);
-    link('Memory and context', memoryDialog);
-    if (enhanced()) {
-      const runPod = window.PureStudioModules?.runPodSetting;
-      if (runPod) panel.append(runPod({
-        api,node,button,locked,
-        openLimits:() => infrastructureDialog(settingsDialog,null,false,null,null,true)
-      }));
-      link('Plugins', () => workspacePanel('connections', $('workspace-open')));
-      link('Computer', () => workspacePanel('computer', $('workspace-open')));
-    }
     content.append(panel);
   }
   const freeSelected = () => isFreeCatalogId(enhanced() ? state.routing.model_id : state.thread.model);
@@ -419,7 +456,7 @@
     // thread_save intentionally keeps its original lifecycle: an uncertain save
     // needs retry-safe reconciliation before a deadline can safely release it.
     const operation = action.split('&')[0];
-    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'compute_models', 'compute_usage', 'compute_advice', 'workflow_catalog', 'workflow_preview', 'workflow_open', 'model_plan', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'thread', 'external_models', 'external_model_add', 'external_model_test', 'external_model_remove', 'external_model_chat', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
+    const bounded = !options.stream && ['research_list', 'research_manage', 'research_register', 'research_refresh', 'research_find', 'research_snapshot', 'knowledge_library', 'knowledge_search', 'knowledge_preview', 'knowledge_save', 'knowledge_delete', 'knowledge_history', 'compute_overview', 'compute_models', 'compute_usage', 'compute_advice', 'workflow_catalog', 'workflow_preview', 'workflow_open', 'model_plan', 'resource_limits', 'model_discovery', 'capability_search', 'capability_inspect', 'capability_plan', 'capability_stage', 'capability_change', 'gpu_quote', 'status', 'models', 'threads', 'thread', 'external_models', 'external_model_runpod_status', 'external_model_runpod', 'external_model_add', 'external_model_test', 'external_model_remove', 'external_model_chat', 'projects', 'settings', 'connections', 'settings_save', 'free_provider_save', 'free_provider_delete', 'mac_send', 'mac_take', 'local_work', 'local_work_close', 'local_search', 'local_context', 'local_save', 'local_clock', 'run', 'runs', 'run_events'].includes(operation);
     // Provider discovery may use its 10s account check plus 15s catalogue
     // deadline. Let that complete before treating startup as unavailable.
     const timeout = ['local_work','external_model_chat'].includes(operation) ? 125000 : operation === 'research_refresh' ? 65000 : ['status', 'models', 'compute_models', 'compute_advice', 'model_plan'].includes(operation) ? 35000 : 20000;
@@ -523,7 +560,7 @@
       }
       for (const item of $('add-menu').querySelectorAll('[data-st-files],[data-st-workspace]')) item.hidden = !attach;
       $('stop').disabled = false;
-      $('workspace-open').hidden = false; $('workspace-links').hidden = !enhanced();
+      $('workspace-links').hidden = !enhanced();
       $('input-help').textContent = files?.requiresWorker?.() ? 'Choose a worker in Settings to use this file.' : '';
       historyControls(busy);
       localSession?.refresh();
@@ -575,7 +612,7 @@
     $('add-open').title = textOnly ? 'Free models accept text only' : 'Add attachments';
     for (const id of ['camera-open', 'photos-open', 'attach-open']) { $(id).hidden = !modern; $(id).disabled = busy || textOnly; }
     renderModelControls();
-    $('workspace-open').hidden = !modern; $('workspace-links').hidden = !modern;
+    $('workspace-links').hidden = !modern;
     for (const item of $('add-menu').querySelectorAll('[data-st-files],[data-st-workspace]')) item.hidden = !modern;
     $('save-status').textContent = state.loading ? 'Loading…' : state.busy ? 'Saving…' : state.streaming ? 'Writing…' : state.thread.active_request ? 'Reply running' : state.thread.id ? 'Saved' : 'Draft';
     $('save-status').dataset.state = state.loading || state.busy || state.streaming || state.thread.active_request ? 'busy' : state.thread.id ? 'saved' : 'new';
@@ -1156,7 +1193,7 @@
         clock: (timeZone, signal) => api('local_clock', { time_zone: timeZone }, { signal }),
         renderMarkdown: markdown,
         surface: { onLocalCapacity: () => {
-          if (current() && !voice?.isOpen() && !document.querySelector('dialog[open]')) computeDialog(settingsDialog, true);
+          if (current() && !voice?.isOpen() && !document.querySelector('dialog[open]')) notice('This model needs more memory. Choose a smaller model or enable RunPod GPU in Plugins.', true);
         }, onError: text => notice(text, true), transcript: $('messages'), input: $('input'), send: $('send'), stop: $('stop'), title: $('thread-title'),
           saveState: $('save-status'), empty: $('empty'), timeline: $('timeline') },
         onState(value) {
@@ -1225,6 +1262,7 @@
       void externalModels.refresh().then(() => {
         if (!current()) return;
         const model = externalModels.find(saved.model);
+        if (model?.runpod) { notice('Choose RunPod from the model selector to resume paid chat.'); return; }
         if (!model) { notice('Saved model removed. Choose a different model.',true); return; }
         return selectLocalModel(model,{external:true,service:externalAPI.service(model,api),
           threadId:uuidPattern.test(saved.threadId || '') ? saved.threadId : undefined});
@@ -1298,9 +1336,9 @@
     modelDialogRefresh = () => { if (alive(epoch) && state.modal === modal) results(); };
     results(); refresh.focus();
   }
-  function contextDialog() {
+  function contextDialog(inSettings = false) {
     if (localSelection) { memoryDialog(); return; }
-    const content = openDialog('Work context', document.activeElement), modal = state.modal, epoch = state.epoch;
+    const content = inSettings===true ? settingsBody('memory', document.activeElement, 'Conversation instructions') : openDialog('Work context', document.activeElement), modal = state.modal, epoch = state.epoch;
     content.append(node('p', 'st-dialog-description', 'Give this conversation a focus, useful background, and instructions. Saved context is included with each message in this thread.'));
     const form = node('form', 'st-form'), focusLabel = node('label', null, 'Work focus'), focus = node('select'); focus.name = 'focus';
     for (const [value, name] of Object.entries(focuses)) { const option = node('option', null, name); option.value = value; focus.append(option); } focus.value = state.thread.focus; focusLabel.append(focus);
@@ -1309,7 +1347,7 @@
     form.append(focusLabel, contextLabel, node('p', 'st-form-help', 'Only add the information you want to share with the selected model. Studio does not pull private order data into the conversation.'), actions); content.append(form);
     form.onsubmit = async event => {
       event.preventDefault(); if (locked() || !form.reportValidity()) return; state.busy = true; save.disabled = true; controls();
-      try { await persist({ focus: focus.value, context: context.value }); if (alive(epoch) && state.modal === modal) closeDialog(); }
+      try { await persist({ focus: focus.value, context: context.value }); if (alive(epoch) && state.modal === modal) inSettings===true ? memoryDialog() : closeDialog(); }
       catch (error) { formError(epoch, modal, content, error, save); }
       finally { if (alive(epoch)) { state.busy = false; render(); } }
     }; focus.focus();
@@ -1502,7 +1540,7 @@
     for (const item of [rename, reload, remove]) item.disabled = !state.thread.id || locked();
     copy.disabled = exportButton.disabled = !state.thread.id && !state.thread.messages.length;
     const customize = button('Customize conversation', 'st-button', contextDialog); customize.disabled = locked();
-    options.append(rename, copy, exportButton, reload, customize, button('Settings', 'st-button', settingsDialog), remove); content.append(options);
+    options.append(rename, copy, exportButton, reload, customize, remove); content.append(options);
   }
 
   function isFree(model) {
@@ -1982,8 +2020,8 @@
     return rows.map(row=>window.PureStudioLocal?.asInstalledModel?.(row)).filter(Boolean);
   }
 
-  function routingDialog(categoryId = 'all', query = '', freeType = 'all') {
-    const content = openDialog('Models', $('model-open'));
+  function routingDialog(categoryId = 'all', query = '', freeType = 'all', inSettings = false) {
+    const content = inSettings ? settingsBody('models',document.activeElement,'Model selector') : openDialog('Models', $('model-open'));
     const pickerEpoch = state.epoch, pickerModal = state.modal;
     let localRows = [], localChecking = false, localError = '', remoteError = '', checkingSaved = false;
     async function refreshSaved() {
@@ -2015,7 +2053,7 @@
     filter.append(category);
     const refresh = button('Refresh', 'st-text-button', () => { void loadModels(true); void refreshLocalModels(); void refreshSaved(); });
     const toolbar = node('div', 'st-model-toolbar'); toolbar.style.flexWrap = 'wrap'; toolbar.append(filter, refresh);
-    if (externalModels) toolbar.append(button('Manage models','st-text-button', externalModels.manage));
+    if (externalModels && !inSettings) toolbar.append(button('Manage models','st-text-button', externalModels.manage));
     const kinds = node('div', 'st-free-kinds');
     kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', 'Free model type');
     for (const [value, label] of [['all','All free'],['standard','Standard'],['modified','Modified']]) {
@@ -2073,7 +2111,7 @@
           const option = button('', 'st-model-option', () => externalModels.select(model));
           option.disabled = busy; option.dataset.externalModel = model.id;
           option.setAttribute('aria-pressed', String(localSelection?.model.id === model.id));
-          option.append(node('strong','',model.name),node('small','',model.host + ' · ' + model.model));
+          option.append(node('strong','',model.name),node('small','',model.runpod ? 'Remote GPU · $10 per million tokens' : model.host + ' · ' + model.model));
           list.append(option); localCount++;
         }
         if (category.value==='external' && !localCount) {
@@ -3040,7 +3078,7 @@
     ensureThread: async () => { if (!state.thread.id) await persist(); return state.thread; },
     onProject: id => { state.projectId = id || null; renderHistory(); files?.clearSelection(); void files?.load(); },
     openRun: async id => { const epoch = state.epoch; const result = await api('run&id=' + encodeURIComponent(id)); if (!alive(epoch)) return; if (!uuidPattern.test(result.run?.thread_id || '')) throw new Error('This task’s conversation is unavailable.'); closeDialog(); await selectThread(result.run.thread_id, true); },
-    locked, onNotice: notice
+    locked, onNotice: notice, externalModels
   };
   if (window.PureStudioModules?.voice) voice = window.PureStudioModules.voice({ ...moduleContext,
     voiceHost: $('voice-session'), composerInput: $('input'),
@@ -3065,7 +3103,7 @@
     onState: value => { voiceState = value; $('voice-open').setAttribute('aria-pressed', String(value.readReplies)); $('voice-conversation').setAttribute('aria-pressed', String(Boolean(value.conversation))); $('voice-conversation').dataset.phase = value.phase || ''; controls(); }
   });
   if (window.PureStudioModules?.files) files = window.PureStudioModules.files({ ...moduleContext, attachments: $('attachments'), artifacts: $('artifacts') });
-  if (window.PureStudioModules?.workspace) workspace = window.PureStudioModules.workspace({ ...moduleContext, projectSelect, onProjects: renderHistory, openFiles: trigger => files?.open(trigger) });
+  if (window.PureStudioModules?.workspace) workspace = window.PureStudioModules.workspace({ ...moduleContext, settingsBody, projectSelect, onProjects: renderHistory, openFiles: trigger => files?.open(trigger) });
   if (window.PureStudioModules?.browser) cloudBrowser = window.PureStudioModules.browser({ ...moduleContext, run: () => runs?.snapshot(), resumeRun: () => runs?.resume() });
   let runPaint = null; const spokenRuns = new Set();
   if (window.PureStudioModules?.runs) runs = window.PureStudioModules.runs({ ...moduleContext,
@@ -3102,7 +3140,6 @@
   $('voice-conversation').onclick = () => voiceState.conversation ? voice?.stop() : voice?.openConversation?.($('voice-conversation'));
   for (const [id, kind] of [['camera-open', 'camera'], ['photos-open', 'photos'], ['attach-open', 'files']]) $(id).onclick = () => { closeAddMenu(); void files?.pick(kind, $('add-open')); };
   $('think-harder').onclick = () => { if (!locked() && supportsThinkHarder()) { thinkHarder = !thinkHarder; selectionHaptic(); controls(); closeAddMenu(true); } };
-  $('workspace-open').onclick = settingsDialog;
   for (const item of document.querySelectorAll('[data-st-workspace]')) item.onclick = () => workspacePanel(item.dataset.stWorkspace, item);
   for (const item of document.querySelectorAll('[data-st-files]')) item.onclick = () => filesPanel(item);
   $('search-toggle').onclick = () => toggleHistorySearch($('search-field').hidden);

@@ -1,49 +1,89 @@
 'use strict';
-const assert = require('node:assert/strict');
-const {test} = require('node:test');
-const vm = require('node:vm');
-const fs = require('node:fs');
-const bootstrap = fs.readFileSync(require.resolve('../admin-studio-infrastructure.js'),'utf8');
-const defaults = {version:5,lifetime_usd:4,monthly_usd:3,daily_usd:2,job_usd:1,
-  runtime_seconds:600,concurrency:1,download_bytes:0,storage_bytes:0,gpu_enabled:false};
-function view({policy={...defaults},fail=false,locked=false}={}){
-  const window={}; vm.runInNewContext(bootstrap,{window,queueMicrotask});
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const fs=require('node:fs');
+const {JSDOM}=require('jsdom');
+const bootstrap=fs.readFileSync(require.resolve('../admin-studio-infrastructure.js'),'utf8');
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const base={enabled:false,saved:false,version:1,health:'ok',configured:true};
+function view(t,initial=base,mode='normal'){
+  const dom=new JSDOM('<main></main>',{runScripts:'outside-only'});
+  const {window}=dom;
+  t.after(()=>window.close());
+  window.eval(bootstrap);
   function node(tag,cls,text){
-    return {tag,cls,textContent:text,children:[],isConnected:true,attributes:{},
-      get childElementCount(){return this.children.length},
-      append(...els){this.children.push(...els)},replaceChildren(...els){this.children=els},
-      setAttribute(key,value){this.attributes[key]=value},focus(){}};
+    const el=window.document.createElement(tag);
+    if(cls)el.className=cls;
+    if(text)el.textContent=text;
+    return el;
   }
-  function button(label,cls,onclick){return Object.assign(node('button',cls,label),{onclick});}
-  const calls=[];let limitsOpened=false;
-  const root=window.PureStudioModules.runPodSetting({node,button,locked:()=>locked,openLimits:()=>limitsOpened=true,
+  const button=(label,cls,onclick)=>Object.assign(node('button',cls,label),{onclick:onclick||null,type:'button'});
+  const calls=[],changed=[];
+  let locked=false,state=initial;
+  const root=window.PureStudioModules.runPodSetting({node,button,locked:()=>locked,models:{runPodChanged:value=>changed.push(value)},
     api:async (action,payload)=>{
-      calls.push({action,payload});
-      if(payload){if(fail)throw Error('conflict');policy={...payload.limits,version:policy.version+1};}
-      return {policy};
+      calls.push([action,payload&&JSON.parse(JSON.stringify(payload))]);
+      if(action==='external_model_runpod_status')return state;
+      assert.equal(action,'external_model_runpod');
+      if(mode==='error')throw Object.assign(new Error('test-key'),{status:403});
+      if(mode==='stale')return state;
+      state={...base,version:state.version+1,enabled:payload.enabled,saved:!payload.forget&&!!(state.saved||payload.api_key)};
+      return state;
     }});
-  return {root,status:root.children[1],toggle:root.children[0].children[1],review:root.children[2],calls,limitsOpened:()=>limitsOpened};
+  window.document.querySelector('main').append(root);
+  return {root,calls,changed,toggle:root.querySelector('[role=switch]'),status:root.querySelector('[role=status]'),lock:()=>{locked=true;}};
 }
-const ready=()=>new Promise(resolve=>setImmediate(resolve));
-test('opening Settings only reads policy; enabling requires explicit confirmation and preserves ceilings',async()=>{
- const ui=view();await ready();assert.equal(ui.calls.length,1);assert.equal(ui.toggle.attributes['aria-checked'],'false');
- ui.toggle.onclick();assert.equal(ui.calls.length,1);await ui.review.children[1].onclick();
- const sent=ui.calls[1].payload;
- assert.deepEqual(JSON.parse(JSON.stringify(sent)),{version:5,confirm:true,limits:{lifetime_usd:4,monthly_usd:3,daily_usd:2,job_usd:1,runtime_seconds:600,concurrency:1,download_bytes:0,storage_bytes:0,gpu_enabled:true}});
- assert.equal(ui.toggle.attributes['aria-checked'],'true');
+test('RunPod only checks connection on open and toggles without starting a pod or changing budgets',async t=>{
+  const ui=view(t);await tick();
+  assert.deepEqual(ui.calls,[['external_model_runpod_status',undefined]]);
+  assert.equal(ui.toggle.getAttribute('aria-checked'),'false');
+  assert.doesNotMatch(ui.root.textContent,/limit|job|estimate|charge|ready|running/i);
+  await ui.toggle.onclick();
+  assert.equal(ui.toggle.getAttribute('aria-checked'),'true');
+  assert.match(ui.status.textContent,/model selector/);
+  await ui.toggle.onclick();
+  assert.deepEqual(ui.calls.slice(1),[['external_model_runpod',{version:1,enabled:true}],['external_model_runpod',{version:2,enabled:false}]]);
+  assert.deepEqual(ui.changed,[true,false]);
 });
-test('missing or zero caps do not enable GPU use or choose a budget',async()=>{
- for(const job_usd of [null,0]){
-  const ui=view({policy:{...defaults,job_usd}});await ready();ui.toggle.onclick();
-  ui.review.children[0].onclick();assert.equal(ui.limitsOpened(),true);assert.equal(ui.calls.length,1);
- }
+test('missing key gets one password field, cancel and detached setup do not submit',async t=>{
+  const ui=view(t,{...base,configured:false,health:'missing'});await tick();ui.toggle.click();
+  const input=ui.root.querySelector('input');
+  assert.equal(input.type,'password');
+  const stale=ui.root.querySelector('.st-settings-gpu-review button');
+  await stale.onclick();assert.equal(ui.calls.length,1);
+  input.value='test-key';ui.toggle.click();await stale.onclick();
+  assert.equal(ui.calls.length,1);
+  assert.equal(ui.root.querySelector('input'),null);
+  ui.toggle.click();const field=ui.root.querySelector('input');field.value='test-key';
+  await ui.root.querySelector('.st-settings-gpu-review button').onclick();
+  assert.equal(field.value,'');assert.ok(!field.isConnected);
+  assert.deepEqual(ui.calls.at(-1),['external_model_runpod',{version:1,enabled:true,api_key:'test-key'}]);
 });
-test('turning off preserves existing limits, and a failed save does not falsely flip the switch',async()=>{
- const off=view({policy:{...defaults,gpu_enabled:true}});await ready();off.toggle.onclick();await off.review.children[1].onclick();
- assert.equal(off.calls[1].payload.limits.gpu_enabled,false);assert.equal(off.calls[1].payload.limits.monthly_usd,3);
- const ui=view({fail:true});await ready();ui.toggle.onclick();await ui.review.children[1].onclick();
- assert.equal(ui.toggle.attributes['aria-checked'],'false');assert.match(ui.status.textContent,/Couldn’t save/);
+test('forget is explicit, disabling first retains a saved key',async t=>{
+  const ui=view(t,{...base,enabled:true,saved:true});await tick();await ui.toggle.onclick();
+  assert.equal(ui.calls[1][1].forget,undefined);
+  ui.root.querySelector('.st-settings-gpu-review button').click();
+  assert.equal(ui.calls.length,2);
+  await ui.root.querySelector('.st-settings-gpu-review .st-danger').onclick();
+  assert.deepEqual(ui.calls.at(-1)[1],{version:2,enabled:false,forget:true});
 });
-test('a locked session can view policy but cannot change it',async()=>{
- const ui=view({locked:true});await ready();assert.equal(ui.toggle.disabled,true);ui.toggle.onclick();assert.equal(ui.review.childElementCount,0);
+test('failed or stale saves cannot report success or echo service errors',async t=>{
+  for(const mode of ['error','stale']){
+    const ui=view(t,base,mode);await tick();await ui.toggle.onclick();
+    assert.deepEqual(ui.changed,[]);
+    assert.equal(ui.toggle.getAttribute('aria-checked'),'false');
+    assert.doesNotMatch(ui.root.textContent,/test-key/);
+    assert.match(ui.status.textContent,/confirm|key/);
+  }
+});
+test('offline users can turn off RunPod, detached or locked switches cannot write',async t=>{
+  const ui=view(t,{...base,enabled:true,health:'unavailable'}),locked=view(t),gone=view(t);
+  await tick();await ui.toggle.onclick();assert.deepEqual(ui.changed,[false]);
+  locked.lock();gone.root.remove();
+  for(const other of [locked,gone]){await other.toggle.onclick();assert.equal(other.calls.length,1);}
+});
+test('opening a failed connection status does not activate RunPod',async t=>{
+  const ui=view(t,{});await tick();
+  assert.equal(ui.toggle.disabled,true);
+  assert.equal(ui.calls.length,1);assert.match(ui.root.textContent,/Retry/);
 });

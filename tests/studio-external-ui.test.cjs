@@ -21,7 +21,7 @@ test('Settings adds, selects, uses and removes a provider without a reload or a 
   w.HTMLDialogElement.prototype.close=function(){this.open=false;};
   w.HTMLElement.prototype.scrollTo=function(){};
   w.HTMLElement.prototype.scrollIntoView=function(){};
-  let ready, thread;
+  let ready, thread, gpu=false, version=0;
   w.PureAdminAuth = {authenticated:true,role:'ADMIN',username:'test',canAccess:()=>true,bindForm(opts){ready=opts.onAuthenticated;},
     async fetch(url,opts) {
       const action = new URL(url,w.location.href).searchParams.get('studio'), data = JSON.parse(opts.body||'{}');
@@ -31,7 +31,15 @@ test('Settings adds, selects, uses and removes a provider without a reload or a 
         case 'status': result = {configured:true,connected:true,capabilities:{agent:{state:'ready'}}}; break;
         case 'models': result = {models:[],configured:true}; break;
         case 'threads': result = {threads:[]}; break;
-        case 'external_models': result={models:rows}; break;
+        case 'connections':result={connections:[]};break;
+        case 'settings': result={settings:{version:1,value:{}}};break;
+        case 'external_model_runpod':
+          assert.equal(data.version,version);gpu=data.enabled;version++;
+          // fall through
+        case 'external_model_runpod_status':
+          result={configured:true,saved:false,version,enabled:gpu,health:'ok'};break;
+        case 'external_models': result={models:gpu ? [...rows,{id:'external-764a9453-d3e3-4fd1-8ca0-b98bfbb98816:chat',name:'Qwen3 32B · RunPod',
+          model:'Qwen/Qwen3-32B-AWQ',base_url:'https://api.runpod.ai/v2/qwen3-32b-awq/openai/v1',runpod:true}]:rows};break;
         case 'external_model_add':
           rows.push({id:identifier,name:data.name,model:data.model,base_url:data.base_url});
           result={model:rows[0]}; break;
@@ -48,7 +56,15 @@ test('Settings adds, selects, uses and removes a provider without a reload or a 
     const el = [...doc.querySelectorAll('#st-dialog button')].find(el=>el.textContent===text);
     assert.ok(el && !el.disabled,text + ' unavailable: ' + $('#st-dialog').textContent.slice(-260)); el.click();
   };
-  $('#st-header-settings').click(); click('Models'); await tick(); click('Add model');
+  const settings = $('#st-rail-settings');
+  assert.equal(doc.querySelectorAll('button[aria-label="Settings"]').length, 1);
+  assert.equal($('#st-header-settings'), null);
+  w.PureStudioNavigation.open();
+  assert.equal($('#st-workspace-open > button'), settings);
+  w.PureStudioNavigation.close();
+  assert.equal($('.st-rail-footer > button:first-child'), settings);
+  assert.equal(settings.nextElementSibling, $('#st-rail-account'));
+  settings.click(); click('Models'); await tick(); click('Add model');
   [...doc.querySelectorAll('.st-external-form input')].forEach((el,i)=>{el.value=['Guest',base_url,'example/instruct','key-for-test'][i];});
   click('Test and add'); await tick();
   assert.ok($('[data-external-model]'),$('#st-dialog').textContent);
@@ -64,7 +80,35 @@ test('Settings adds, selects, uses and removes a provider without a reload or a 
   assert.equal(calls.find(c=>c.action==='local_save')?.data.assistant,'391',$('#st-notice').textContent);
   assert.ok(!calls.some(c=>['local_context','run','message'].includes(c.action)));
   assert.ok(!JSON.stringify(w.localStorage).includes('key-for-test'));
-  $('#st-header-settings').click();click('Models');await tick();click('Remove');click('Remove model');await tick();
+  $('#st-rail-settings').click();click('Models');await tick();click('Remove');click('Remove model');await tick();
   assert.equal(rows.length,0,$('#st-dialog').textContent+' '+$('#st-notice').textContent+' '+JSON.stringify(calls.map(c=>c.action)));click('Model selector');await tick();assert.equal($('[data-external-model]'),null);
+  assert.equal(calls.filter(c=>c.action==='external_model_chat').length,1);
+  click('Plugins');await tick();
+  const gpuSwitch=()=>$('[data-plugin=runpod] [role=switch]');
+  gpuSwitch().click();await tick();
+  assert.equal(gpuSwitch().getAttribute('aria-checked'),'true');
+  click('Models');await tick();
+  $('[aria-label="Test RunPod"]').click();
+  assert.equal(calls.filter(c=>c.action==='external_model_chat').length,1);
+  const run=[...doc.querySelectorAll('#st-dialog button')].find(b=>b.textContent==='Run test');
+  run.click();run.click();await tick();
+  assert.match($('#st-dialog').textContent,/correctly with 391/);
+  const tests=calls.filter(c=>c.action==='external_model_chat' && c.data.confirm_runpod);
+  assert.equal(tests.length,1);
+  assert.equal(tests[0].data.messages.length,1);
+  assert.equal(tests[0].data.max_tokens,64);
+  click('Model selector');await tick();
+  $('[data-external-model]').click();
+  assert.match($('#st-dialog').textContent,/RunPod bills/);
+  click('Start paid chat');await tick();
+  assert.match($('#st-model-label').textContent,/RunPod/);
+  $('#st-input').value='Calculate 17 times 23. Reply with the number only, no tools.';
+  $('#st-input').dispatchEvent(new w.Event('input'));
+  $('#st-send').click();await tick();await tick();
+  assert.equal(calls.filter(c=>c.action==='external_model_chat'&&c.data.confirm_runpod).length,2);
+  settings.click();click('Plugins');await tick();gpuSwitch().click();await tick();
+  assert.doesNotMatch($('#st-model-label').textContent,/RunPod/);
+  click('Models');await tick();click('Model selector');await tick();
+  assert.equal($('[data-external-model]'),null);
   assert.deepEqual(errors,[]);
 });

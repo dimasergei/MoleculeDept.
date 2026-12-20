@@ -136,15 +136,19 @@
     }
     function external(text, href) { const link = node('a', 'st-button', text), url = new URL(href, location.origin); if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return node('span', null, 'Setup link unavailable'); link.href = url.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; return link; }
     function open(tab = currentTab, trigger, authorizeId = null) {
-      const sections = [['projects', 'Projects'], ['tasks', 'Tasks'], ['connections', 'Plugins'], ['computer', 'Computer']];
+      const sections = [['projects', 'Projects'], ['tasks', 'Tasks']];
+      const inSettings = ['memory','connections','computer'].includes(tab) && typeof ctx.settingsBody==='function';
+      if (!ctx.settingsBody) sections.push(['connections','Plugins'],['computer','Computer']);
       // Saved memory is a Settings detail, never a second Workspace tab.
       const managingMemory = tab === 'memory';
-      if (!managingMemory && !sections.some(([id]) => id === tab)) tab = 'projects';
-      if (!managingMemory) currentTab = tab;
-      const content = ctx.openDialog(managingMemory ? 'Saved memory' : 'Workspace', trigger), ticket = ++sequence, epoch = ctx.epoch();
+      if (!inSettings && !managingMemory && !sections.some(([id]) => id === tab)) tab = 'projects';
+      if (!managingMemory && !inSettings) currentTab = tab;
+      const content = inSettings ? ctx.settingsBody(tab,trigger,managingMemory ? 'Saved memory' : '') :
+        ctx.openDialog(managingMemory ? 'Saved memory' : 'Workspace', trigger);
+      const ticket = ++sequence, epoch = ctx.epoch();
       const alive = () => ticket === sequence && ctx.alive(epoch), body = node('section');
       body.id = 'st-workspace-panel';
-      if (!managingMemory) {
+      if (!managingMemory && !inSettings) {
         const tabs = node('div', 'st-workspace-tabs');
         tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Workspace sections');
         body.setAttribute('role', 'tabpanel'); body.setAttribute('aria-labelledby', 'st-workspace-tab-' + tab);
@@ -490,6 +494,9 @@
           back:()=>open('connections',trigger),confirm});
         refreshPlugins = modules.plugins.mount({
           root: body, node, button, edit,
+          runPod: modules.runPodSetting && (icon=>modules.runPodSetting({
+            api,node,button,icon,locked:ctx.locked,models:ctx.externalModels
+          })),
           connectedAccounts: () => accountsLoaded ? connections : null,
           workState() {
             const saved = new Set(settings.value?.enabled_connection_ids || []);
