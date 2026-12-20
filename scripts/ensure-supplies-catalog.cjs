@@ -35,9 +35,9 @@ function injectSuppliesIntoBrowserCatalog(source) {
     source = source.slice(0, index) + '\n' + blocks + source.slice(index);
   }
   if (!source.includes('  "Supplies",\n];')) {
-    const groupMarker = '  "Reconstitution Solution & Supplies",\n];';
+    const groupMarker = '  "Recon & Supplies",\n];';
     if (source.includes(groupMarker)) {
-      source = source.replace(groupMarker, '  "Reconstitution Solution & Supplies",\n  "Supplies",\n];');
+      source = source.replace(groupMarker, '  "Recon & Supplies",\n  "Supplies",\n];');
     }
   }
   return { source, changed: true };
