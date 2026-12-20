@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs');
 const path=require('node:path');
-const {header,footer}=require('../lib/plain-shell.cjs');
+const {publicHeader,publicFooter}=require('../lib/plain-shell.cjs');
 const origin='https://getpurelabs.com';
 const profiles={
  "bpc-157": [
@@ -91,8 +91,8 @@ function publishPages(out,config,rows,resolveSource){
    const note=usd?pricing:measurement;
    const check=usd?'The prices are merchandise amounts for the specified offers. Confirm current availability and your location-based fees at checkout. The cost comparison does not establish product identity or testing status.':'For laboratory calculations, use verified inputs from the relevant reference or instrument record. The separate calculator shows relationships between mass, volume and molarity using an inert worked example. This reference does not specify a preparation procedure.';
    const refs=[a(product,'Open the '+name+' catalog listing'),a(usd?routes.measurement:'/research-tools/molar-concentration',usd?'Read the laboratory measurement reference':'Open the laboratory molarity calculator'),a(coas,'Supplier sample reports and lot lookup')];
-   const html='<!doctype html><html lang="en-US"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="'+esc(desc)+'"><title>'+esc(title)+' | PURE Labs</title><link rel="canonical" href="'+origin+route+'"><link rel="stylesheet" href="/assets/plain-store.css"><link rel="stylesheet" href="/assets/pure-light.css"><script defer src="/assets/plain-store.js"></script><script type="application/ld+json">'+JSON.stringify(breadcrumbs).replaceAll('<','\\u003c')+'</script></head><body>'+header+
-    '<main class="plain-content pure-reading"><nav aria-label="Breadcrumb">'+a('/shop','Catalog')+' / '+a(product,name)+'</nav><h1>'+esc(title)+'</h1><p>For laboratory research only. Not for human or animal use.</p><section><h2>'+esc(headline)+'</h2><p>'+esc(answer)+'</p>'+body+'</section><section><h2>What should the record distinguish?</h2><p>'+esc(note)+'</p><p>'+esc(check)+'</p></section><section><h2>Catalog, calculator and reports</h2><ul>'+refs.map(x=>'<li>'+x+'</li>').join('')+'</ul></section></main>'+footer+'</body></html>';
+   const html='<!doctype html><html lang="en-US"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="'+esc(desc)+'"><title>'+esc(title)+' | PURE Labs</title><link rel="canonical" href="'+origin+route+'"><link rel="stylesheet" href="/assets/plain-store.css"><link rel="stylesheet" href="/assets/pure-light.css"><script defer src="/assets/plain-store.js"></script><script type="application/ld+json">'+JSON.stringify(breadcrumbs).replaceAll('<','\\u003c')+'</script></head><body>'+publicHeader+
+    '<main class="plain-content pure-reading"><nav aria-label="Breadcrumb">'+a('/shop','Catalog')+' / '+a(product,name)+'</nav><h1>'+esc(title)+'</h1><p>For laboratory research only. Not for human or animal use.</p><section><h2>'+esc(headline)+'</h2><p>'+esc(answer)+'</p>'+body+'</section><section><h2>What should the record distinguish?</h2><p>'+esc(note)+'</p><p>'+esc(check)+'</p></section><section><h2>Catalog, calculator and reports</h2><ul>'+refs.map(x=>'<li>'+x+'</li>').join('')+'</ul></section></main>'+publicFooter+'</body></html>';
    const dest=route+'.html';
    const file=path.join(out,dest);
    fs.mkdirSync(path.dirname(file),{recursive:true});
