@@ -321,3 +321,46 @@ html body.st-body #st-dialog.st-unified-settings .st-dialog-content {
 .st-body #st-dialog .st-preference-panel .st-local-settings > button {font-weight:500;color:var(--st-pref-blue);font-size:13px;padding-inline:0;margin-right:16px;}
 .st-body #st-dialog .st-preference-panel .st-local-settings > button.st-memory-clear {color:var(--st-danger);}
 .st-body #st-dialog .st-preference-panel > .st-external-actions {justify-content:flex-start;gap:18px;}
+
+/* Compact picker and the RunPod model switches use the Settings palette. */
+html body.st-body #st-dialog.st-dialog.st-picker:not(.st-unified-settings) {
+  width:min(426px,calc(100vw - 24px));max-width:426px;max-height:min(642px,calc(100dvh - 24px));height:auto;
+}
+html body.st-body #st-dialog.st-picker:not(.st-unified-settings) .st-dialog-content {padding:0 13px 10px;gap:8px;}
+.st-body #st-dialog.st-picker .st-picker-bar {display:grid;grid-template-columns:minmax(0,1fr) auto 34px;align-items:center;gap:7px;}
+.st-body #st-dialog.st-picker .st-picker-bar :is(input,select) {
+  box-sizing:border-box;min-width:0;max-width:100%;height:35px;min-height:35px;padding:6px 10px;border:1px solid var(--st-pref-line);
+  border-radius:10px;background:var(--st-pref-card);color:var(--st-pref-text);font:400 14px/1.32 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.st-body #st-dialog.st-picker .st-picker-bar input {width:100%;}
+.st-body #st-dialog.st-picker .st-picker-bar input::placeholder {color:var(--st-pref-secondary);}
+.st-body #st-dialog.st-picker .st-picker-bar select {appearance:auto;max-width:106px;cursor:pointer;}
+.st-body #st-dialog.st-picker .st-picker-refresh,.st-body #st-dialog.st-picker .st-picker-manage {
+  color:var(--st-pref-blue);padding:4px 0;border:0;background:transparent;min-height:34px;font-size:13px;font-weight:500;
+}
+.st-picker-refresh svg {height:19px;width:19px;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;fill:none;}
+.st-body #st-dialog.st-picker .st-model-list {min-height:0;padding:0 1px 4px;gap:6px;overscroll-behavior:contain;scrollbar-width:thin;}
+.st-body #st-dialog.st-picker .st-model-list .st-picker-heading {font-size:12px;font-weight:550;color:var(--st-pref-secondary);margin:7px 0 0 10px;line-height:16px;}
+.st-body #st-dialog.st-picker .st-picker-group {padding:0 12px;border-radius:13px;background:var(--st-pref-card);}
+.st-body #st-dialog.st-picker .st-picker-group .st-model-option {
+  display:block;height:auto;min-height:44px;width:100%;min-width:0;padding:9px 24px 9px 0;letter-spacing:-.012em;
+  color:var(--st-pref-text);background:none;border:0;border-radius:0;margin:0;line-height:1.3;text-align:left;white-space:normal;
+}
+.st-body #st-dialog.st-picker .st-picker-group .st-model-option + .st-model-option {border-top:1px solid var(--st-pref-line);}
+.st-body #st-dialog.st-picker .st-picker-group .st-model-option:is(:hover:not(:disabled),[aria-pressed=true]) strong {color:var(--st-pref-blue);}
+.st-body #st-dialog.st-picker .st-model-option[aria-pressed=true]::after {content:"";position:absolute;right:5px;top:50%;width:7px;height:13px;margin-top:-9px;transform:rotate(45deg);border:solid var(--st-pref-blue);border-width:0 2px 2px 0;border-radius:0;background:none;}
+.st-body #st-dialog.st-picker .st-model-option strong,.st-external-row strong {display:block;font:600 14px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-wrap:anywhere;}
+.st-body #st-dialog.st-picker .st-model-option :is(small,.st-model-capabilities),.st-body #st-dialog.st-picker .st-settings-hint {display:block;font-size:12px;font-weight:400;line-height:1.35;color:var(--st-pref-secondary);margin-top:1px;}
+.st-body #st-dialog.st-picker .st-settings-hint {padding:8px 10px;}
+.st-body #st-dialog .st-gpu-options .st-external-row {padding-block:4px;}
+.st-body #st-dialog .st-gpu-options .st-settings-switch {min-width:44px;padding:0;flex:none;background:none;border:none;}
+.st-body #st-dialog .st-settings-gpu .st-settings-hint button {font-size:12px;padding:0;min-height:20px;color:var(--st-pref-blue);background:none;border:none;}
+@media(max-width:620px){
+  .st-body #st-dialog.st-picker .st-picker-bar :is(input,select) {font-size:16px;min-height:40px;}
+  .st-body #st-dialog.st-picker .st-picker-bar select {max-width:98px;}
+}
+.st-body #st-dialog .st-runpod-test {padding-block:0;flex-wrap:wrap;gap:8px;}
+.st-body #st-dialog .st-runpod-test:empty {display:none;}
+.st-body #st-dialog .st-runpod-test select {flex:1 1 130px;min-width:0;max-width:100%;padding:7px;background:var(--st-pref-card);color:var(--st-pref-text);font-size:13px;border:1px solid var(--st-pref-line);border-radius:9px;}
+.st-body #st-dialog .st-runpod-test button {min-height:34px;font-size:13px;}
+.st-body #st-dialog.st-external-dialog:not(.st-unified-settings) .st-dialog-content {overflow-y:auto;overscroll-behavior:contain;max-height:calc(100dvh - 104px);}

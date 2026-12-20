@@ -761,17 +761,35 @@
     returnButton.focus();
     return close;
   }
+  // Inspect the original inventory before projecting it to a catalog entry.
+  // A matching catalog digest must never turn a remote or stale row into a
+  // local candidate. Some versions of /tags return only a name and size.
+  function autoCandidate(row) {
+    if (!row || row.installed === false || row.available === false || row.stale || row.error ||
+        row.external || row.remote_host || row.remote_model || row.cloud || row.remote || row.signin_url ||
+        typeof row.id !== 'string' || /(?:^|[:._-])(?:cloud|remote)(?:$|[._-])/i.test(row.id)) return null;
+    if (Array.isArray(row.capabilities) && row.capabilities.length &&
+        !row.capabilities.some(c => ['completion','chat','text','text-generation'].includes(c))) return null;
+    const family = row.id.split('/').pop();
+    if (/embed|rerank|whisper|(?:^|[-_.:])(?:tts|stt|flux|bge|minilm|clip)(?:[-_.:\d]|$)|stable.diffusion|sentence-transformer/i.test(family)) return null;
+    return asInstalledModel(row);
+  }
   // Rank live installed text models only; labels suggest a specialty and
   // weight size approximates memory pressure, not measured latency or quality.
   function rankInstalledLocal(rows,text='',work=false){
     const task=String(text).toLowerCase().slice(0,16000);
-    const code=/\b(?:code|coding|programming|debug(?:ging)?|typescript|javascript|python|sql|compile|refactor|unit tests?|stack trace)\b|\b(?:build|fix|implement|patch|write)\b[^.!?\n]{0,60}\b(?:api|repo(?:sitory)?|function|script|component)\b/.test(task);
+    const code=/\b(?:code|coding|programming|debug(?:ging)?|typescript|javascript|python|sql|compile|refactor|unit tests?|stack trace)\b|\b(?:build|fix|implement|patch|write)\b[^.!?\n]{0,60}\b(?:api|repo(?:sitory)?|function|script|component|bug|tests?|endpoint|css|html)\b/.test(task);
     const reason=/\b(?:reason(?:ing)?|analy[sz]e|audit|math|calculate|compare|research|proof|prove|complex|strategy|plan|investigate)\b/.test(task);
     const browser=work && /\b(?:open|navigate|visit|click|read|look up|check)\b/.test(task) &&
       /\b(?:chrome|browser|tab|page title|https?)\b/.test(task);
-    const long=task.length>650 && !browser;
-    const records=(Array.isArray(rows)?rows:[]).map(row=>asInstalledModel(row)).filter(Boolean)
-      .filter(row=>!/(?:embed(?:ding)?|rerank|whisper|tts|flux|stable.diffusion)/i.test(row.id));
+    // A literal tab open needs no model plan. Service and computer workflows
+    // that do need a plan benefit from a stronger instruction-following model.
+    const tools=work && !browser && !/\b(?:no tools?|without (?:using )?(?:any )?tools?)\b/.test(task) &&
+      /\b(?:use|check|list|read|fetch|find|search|verify|send|run|execute|update|create|deploy|schedule|look up)\b/.test(task) &&
+      (/\b(?:plugin|paired mac(?:book)?|terminal|command|files?|inventory|orders?|github|gmail|google drive|google calendar|vercel|supabase|stripe|semrush|ahrefs)\b/.test(task) ||
+        window.PureStudioModules?.plugins?.catalog?.some(p=>!p.built_in && task.includes(p.name.toLowerCase())));
+    const complex=code||reason||tools||(task.length>650 && !browser);
+    const records=(Array.isArray(rows)?rows:[]).map(autoCandidate).filter(Boolean);
     const sortKey=row=>{
       const id=row.id.toLowerCase(),gb=row.bytes/1e9;
       const coder=/coder|codellama|codegemma|starcoder|devstral|deepseek[-_.]?code/.test(id);
@@ -779,21 +797,22 @@
       const general=/qwen|llama|gemma|mistral|gpt[-_.]?oss|hermes|phi|command/.test(id);
       const fit=code?(coder?4:general?2:1):reason?(thinker?4:general?2:1):general?2:1;
       const footprint=Math.log2(1+gb);
-      const quality=(code||reason||long)?Math.min(3,footprint)-Math.max(0,footprint-3):0;
+      const quality=Math.min(3,footprint)-Math.max(0,footprint-3);
       // For routine turns, avoid specialized reasoning models' extra generation
       // and keep the footprint signal dominant. Work mode alone adds no weight.
-      return (code||reason||long) ? fit+quality : -footprint + (general ? .25 : 0) - (thinker?1:0);
+      return complex ? fit+quality : -footprint + (general ? .25 : 0) - (thinker?1:0);
     };
     const compare=(a,b)=>a<b?-1:a>b?1:0;
     const ranked=records.map(row=>({row,score:sortKey(row)})).sort((a,b)=>b.score-a.score ||
       a.row.bytes-b.row.bytes || compare(a.row.id.toLowerCase(),b.row.id.toLowerCase()) ||
       compare(a.row.digest,b.row.digest) || compare(a.row.id,b.row.id));
-    const seen=new Set();
+    const seen=new Set(), builds=new Set();
     return ranked.flatMap(({row})=>{
       const key=row.id.toLowerCase();
-      if(seen.has(key))return [];
-      seen.add(key);return [row];
+      const build=row.digest+':'+row.bytes;
+      if(seen.has(key)||builds.has(build))return [];
+      seen.add(key);builds.add(build);return [row];
     });
   }
-  window.PureStudioLocal = Object.freeze({ open, isPhone, start, installed, stop, reconnectHost, reconnectPhone, asInstalledModel, rankInstalledLocal });
+  window.PureStudioLocal = Object.freeze({ open, isPhone, start, installed, stop, reconnectHost, reconnectPhone, asInstalledModel, autoCandidate, rankInstalledLocal });
 })();

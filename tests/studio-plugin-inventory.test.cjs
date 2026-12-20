@@ -6,7 +6,7 @@ const { inventory } = require('../scripts/studio-plugin-inventory.cjs');
 
 test('inventory classifies the current Studio roster, including on-demand RunPod and per-store Shopify',async()=>{
   const {counts,entries}=await inventory();
-  assert.deepEqual(counts,{total:18,native:1,remote_mcp:13,custom_mcp:1,provider_support:0,built_in:3});
+  assert.deepEqual(counts,{total:18,native:2,remote_mcp:12,custom_mcp:1,provider_support:0,built_in:3});
   assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
   assert.equal(new Set(entries.map(e=>e.category)).size,6);
   const byId=Object.fromEntries(entries.map(e=>[e.id,e]));
@@ -28,6 +28,10 @@ test('inventory classifies the current Studio roster, including on-demand RunPod
   assert.equal(byId.ahrefs.documented_cost,'free');
   assert.equal(byId.ahrefs.available_actions.length,2);
   assert.ok(byId.ahrefs.available_actions.every(t=>t.read_only));
+  assert.equal(byId.figma.setup_kind,'native');
+  assert.deepEqual(byId.figma.available_scopes,['current_user:read','file_content:read']);
+  assert.deepEqual(byId.figma.available_actions.map(tool=>tool.name),['figma_account','figma_file','figma_node']);
+  assert.ok(byId.figma.available_actions.every(tool=>tool.read_only));
   assert.equal(byId.runpod.setup_kind,'built_in');
   assert.equal(byId.runpod.documented_cost,'paid');
   assert.equal(byId.shopify.setup_kind,'custom_mcp');

@@ -60,7 +60,7 @@
     'mcp.tavily.com': 'tavily', 'api.tavily.com': 'tavily',
     'api.venice.ai': 'venice', 'api.openai.com': 'openai',
     'drivemcp.googleapis.com':'google-drive', 'calendarmcp.googleapis.com':'google-calendar',
-    'mcp.figma.com':'figma', 'mcp.framer.com':'framer'
+    'mcp.figma.com':'figma', 'api.figma.com':'figma', 'mcp.framer.com':'framer'
   });
   function get(id) { return typeof id === 'string' && Object.hasOwn(apps, id) ? apps[id] : null; }
   function identify(endpoint) {

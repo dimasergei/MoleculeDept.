@@ -18,7 +18,11 @@
       ["Supermetrics","Read marketing performance","https://docs.supermetrics.com/docs/supermetrics-mcp-server","https://mcp.supermetrics.com/mcp"],
     ]],
     ["Creative", [
-      ["Figma", "Inspect interface designs, components and layouts", "https://developers.figma.com/docs/figma-mcp-server/remote-server-installation/", "https://mcp.figma.com/mcp"],
+      ["Figma", "Inspect pages, frames and layers with a personal access token.", "https://developers.figma.com/docs/rest-api/personal-access-tokens/", "https://api.figma.com/v1/me", {
+        native_provider:'figma-rest', auth_type:'bearer', cost_kind:'free',
+        required_credentials:['Figma personal access token'], scopes:['current_user:read','file_content:read'],
+        setup_note:'In Figma, open Settings → Security and generate a personal access token for PURE Studio. Select only current_user:read and file_content:read. Saving checks your account. File reads use your Figma plan’s quota.'
+      }],
       ["Framer", "Design and update website pages", "https://www.framer.com/help/articles/getting-started-with-framer-mcp/", "https://mcp.framer.com/mcp"],
       ["Higgsfield","Access Higgsfield creative tools","https://higgsfield.ai/mcp","https://mcp.higgsfield.ai/mcp"],
     ]],
@@ -44,10 +48,12 @@
   }
   const byEndpoint = new Map(catalog.filter(plugin => plugin.endpoint).map(plugin => [endpointKey(plugin.endpoint), plugin.id]));
   byEndpoint.set('https://api.ahrefs.com/mcp/mcp','ahrefs');
+  byEndpoint.set('https://mcp.figma.com/mcp','figma');
   byEndpoint.set('https://gmailmcp.googleapis.com/mcp/v1self','gmail');
   function matchConnection(account) {
     if (!account || account.openapi || account.transport === 'openapi') return null;
     const key = endpointKey(account.endpoint);
+    if (key === 'https://api.figma.com/v1/me' && account.endpoint !== key) return null;
     if (/^https:\/\/[a-z0-9][a-z0-9-]*\.myshopify\.com\/api\/mcp$/.test(key)) return 'shopify';
     return byEndpoint.get(key) || null;
   }
@@ -57,6 +63,10 @@
     cost_kind:plugin.cost_kind || (['gmail','stripe'].includes(plugin.id) ? 'free' : 'unknown'),
     allow_writes:!plugin.native_provider && !['semrush','shopify'].includes(plugin.id), confirm_writes:true
   });
+  function inactiveFigmaLogin(row) {
+    return endpointKey(row.endpoint)==='https://mcp.figma.com/mcp' && row.auth_type==='oauth' &&
+      row.state!=='connected' && !row.authorization_pending && !row.last_successful_check_at;
+  }
   function status(plugin, accounts, work) {
     if (plugin.built_in) return ['built-in', 'Built in'];
     if (work.unavailable) return ['error', 'Unavailable'];
@@ -64,6 +74,10 @@
     if (!accounts.length) return ['off', 'Not connected'];
     if (accounts.some(row => work.failed.has(row.id))) return ['error', 'Not saved'];
     if (accounts.some(row => work.pending.has(row.id))) return ['checking', 'Saving…'];
+    if (plugin.id === 'figma') {
+      accounts = accounts.filter(row=>!inactiveFigmaLogin(row));
+      if (!accounts.length) return ['off','Not connected'];
+    }
     const connected = accounts.filter(row => row.state === 'connected');
     const active = connected.filter(row => row.cost_kind === 'free' && work.enabled.has(row.id)).length;
     // An unused subscription login does not invalidate the free native key.
@@ -126,7 +140,20 @@
         if (state.textContent !== label) state.textContent = label;
         if (statusOnly) continue;
         pane.replaceChildren();
-        if (linked.length) {
+        if (plugin.id==='figma' && accounts) {
+          const saved=linked.filter(row=>!inactiveFigmaLogin(row));
+          const inactive=linked.filter(inactiveFigmaLogin);
+          pane.append(...saved.map(renderAccount));
+          if (!linked.some(row=>row.endpoint===plugin.endpoint)) {
+            if (!saved.length) pane.append(node('p','st-form-help',plugin.purpose));
+            pane.append(button('Connect with token','st-button',()=>edit(preset(plugin))));
+          }
+          if (inactive.length) {
+            const archived=node('details','st-connection-oauth');
+            archived.append(node('summary',null,'Previous MCP sign-in'),...inactive.map(renderAccount));
+            pane.append(archived);
+          }
+        } else if (linked.length) {
           pane.append(...linked.map(renderAccount));
         } else {
           pane.append(node('p','st-form-help',plugin.purpose));

@@ -379,10 +379,41 @@
   async function run(model, request, {service, api, clock, search, files = [], plugins = false, taskId, threadId, temporary = false, onTools, onActivity, onArtifacts, onSession, onHandoff, fallbackModels=[], onModelSelected}) {
     const {text,signal,onStatus = () => {},onSources} = request, ollama = window.PureStudioOllama;
     check(signal);
+    let selectedModel=model, candidateIndex=0;
+    onModelSelected?.(selectedModel);
+    // Auto passes only pre-ranked installed alternatives. Keep the same local
+    // service and task throughout. Never restart a turn or replay a tool call.
+    const candidates = model?.external ? [] : fallbackModels.filter(row =>
+      row?.id && row.id.toLowerCase() !== model.id.toLowerCase() && window.PureStudioLocal?.autoCandidate?.(row));
+    async function complete(options, canSwitch = true, resizeFirst = false) {
+      // Do not render partial Work text. Observe it solely to prevent a
+      // second generation after the selected model has started answering.
+      let started=false;
+      const payload={...options, onText:canSwitch && candidates.length && !options.format ?
+        part=>{ if (part) started=true; } : undefined};
+      for (;;) {
+        check(signal);
+        try {
+          const output = await service.chat(selectedModel,payload);
+          check(signal);
+          if (!options.format && !output?.trim() && canSwitch && candidateIndex<candidates.length)
+            throw Error('No local reply was returned.');
+          return output;
+        } catch (error) {
+          if (!canSwitch || started || signal?.aborted || error?.name==='AbortError' ||
+              error?.code==='INVALID_MAC_PACKET' || candidateIndex>=candidates.length ||
+              /cloud disabled|cloud access off|permission|not authorized/i.test(error?.message) ||
+              (resizeFirst && /does not fit the selected context window/i.test(error?.message))) throw error;
+          selectedModel=candidates[candidateIndex++];
+          onModelSelected?.(selectedModel);
+          onStatus('Trying '+selectedModel.name+' on your Mac…');
+        }
+      }
+    }
     // Social messages don't need Work planning, even when Work is selected.
     // Use ordinary local chat without a tool schema or any provider fallback.
     if (!files.length && typeof service?.chat === 'function' && greeting(text)) {
-      const response=await service.chat(model,{...request,format:undefined,onText:undefined,system:'Reply naturally in one short line. No tools were needed or used.'});
+      const response=await complete({...request,format:undefined,system:'Reply naturally in one short line. No tools were needed or used.'});
       check(signal);
       if (typeof response === 'string' && response.trim() && !/^\s*(?:```|\{)/.test(response)) return response;
       return /^(?:thanks|thank you)/i.test(text.trim()) ? 'You’re welcome.' : 'Hi. What can I help with?';
@@ -391,7 +422,7 @@
     if (noTools(text)) {
       if (files.length || guarded) return 'No tools used. File access and actions require tools.';
       if (!service?.chat) throw Error('Reconnect Ollama to use your local model.');
-      const answer = await service.chat(model,{...request,format:undefined,onText:undefined,
+      const answer = await complete({...request,format:undefined,
         system:'Answer the question directly in the requested format. No tools were used. Do not claim live access or actions.'});
       check(signal);
       return answer;
@@ -404,7 +435,7 @@
     if (!service?.chat) throw Error('Reconnect Ollama to run Work on your Mac.');
     const recall = ollama?.dialogueRecall?.(text);
     if (!guarded && !files.length && recall) {
-      return service.chat(model, {...request, system:'Answer from the conversation and saved context. No online search was performed.'});
+      return complete({...request, format:undefined, system:'Answer from the conversation and saved context. No online search was performed.'});
     }
     // A direct visible paired-Chrome request is local device work, not an
     // online-model request. Do not let the selected model's offline/search
@@ -428,9 +459,7 @@
     const noSending = /\b(?:do not|don['’]t|never|without)\b.{0,30}\b(?:send|post|publish|submit|reply|forward)\w*\b/i.test(instruction);
     const seen = new Set(), unavailable = new Set(), accounts = new Map(), discovered = new Map(), devicesById = new Map();
     const results = [], tools = [], sources = [];
-    let sessionStarted = false, revision = 0, selectedModel=model, candidateIndex=0;
-    const candidates=[model,...fallbackModels.filter(row=>row.id!==model.id)];
-    onModelSelected?.(selectedModel);
+    let sessionStarted = false, revision = 0;
     let completedActions = 0, verifiedReports = 0, lastResult, retryHint = '', providerRead;
     const activity = [];
     const visible = directVisibleChrome;
@@ -475,14 +504,10 @@
         const room = available - size(intro) - (planning ? size(retryHint) : 0);
         if (results.length && room < 140) throw Error('Choose a larger context in Memory and context or shorten the task to fit the tool results.');
         try {
-          const output = await service.chat(selectedModel, {...options, system:intro + (planning ? retryHint : '') + evidence(results, room, planning), onContext:context});
-          check(signal);
-          return output;
+          return await complete({...options, system:intro + (planning ? retryHint : '') + evidence(results, room, planning), onContext:context},
+            !sessionStarted && !seen.size && !results.length, windowSize>4096);
         } catch (error) {
-          if(windowSize>4096 && /does not fit the selected context window/i.test(error.message)){windowSize=4096;continue;}
-          if(planning && !signal?.aborted && !sessionStarted && !seen.size && !results.length && candidateIndex+1<candidates.length){
-            selectedModel=candidates[++candidateIndex];onModelSelected?.(selectedModel);onStatus('Trying '+selectedModel.name+' on your Mac…');continue;
-          }
+          if(!signal?.aborted && windowSize>4096 && /does not fit the selected context window/i.test(error.message)){windowSize=4096;continue;}
           throw error;
         }
       }

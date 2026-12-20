@@ -335,7 +335,7 @@
           const clientId = plugin.id === 'chit-chats' ? field(form,'Chit Chats client ID','client_id',existingClientId || '') : null;
           if (clientId) { clientId.inputMode = 'numeric'; clientId.pattern = '[0-9]{6}'; clientId.maxLength = 6; clientId.required = true; clientId.readOnly = !!item.id; }
           const authType = plugin.auth_type || 'bearer';
-          const token = authType === 'bearer' ? field(form,'API token','bearer_token','') : null;
+          const token = authType === 'bearer' ? field(form,plugin.id === 'figma' ? 'Personal access token' : 'API token','bearer_token','') : null;
           if (token) {
             token.type = 'password'; token.maxLength = 16000;
             token.autocomplete = 'new-password'; token.required = !item.id; token.placeholder = item.id ? 'Leave blank to keep the existing token' : 'Stored securely on the server';
@@ -533,7 +533,8 @@
           }
         }
         function connectionCard(item) {
-          const row = connectionResource(item.name,item.error || item.endpoint,item.openapi ? null : item.provider_id || modules.apps?.identify(item.endpoint));
+          const figmaRest = item.provider_id === 'figma-rest';
+          const row = connectionResource(item.name,item.error || (figmaRest ? 'Personal access token · Account check only' : item.endpoint),item.openapi ? null : figmaRest ? 'figma' : item.provider_id || modules.apps?.identify(item.endpoint));
           row.row.dataset.connectionId = item.id;
           const count = Number.isSafeInteger(item.tool_count) ? ` · ${item.tool_count} ${item.tool_count === 1 ? 'tool' : 'tools'}` : '';
           const status = item.openapi ? 'OpenAPI · '+(item.openapi.enabled?'Tested and enabled':item.openapi.tested?'Tested · disabled':

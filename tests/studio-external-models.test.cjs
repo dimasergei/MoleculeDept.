@@ -11,10 +11,14 @@ const key = 'key-for-fixture-only';
 const setup = { name: 'Example', base_url: 'https://models.example.com/v1/', model: 'org/example:chat', api_key: key };
 const messages = [{ role: 'system', content: 'Be brief' }, { role: 'user', content: 'Hello' }];
 const runpodRoot = 'https://api.runpod.ai/v2/qwen3-32b-awq';
+const kimiBase = 'https://api.runpod.ai/v2/moonshot-kimi/openai/v1';
+const glmBase = 'https://api.runpod.ai/v2/b1dd8hy2hqo1nb/openai/v1';
 const runpod = {
   id:'external-764a9453-d3e3-4fd1-8ca0-b98bfbb98816:chat', runpod:true,
-  name:'Qwen3 32B · RunPod', model:'Qwen/Qwen3-32B-AWQ', base_url:runpodRoot + '/openai/v1'
+  name:'Qwen3 32B · RunPod', model:'Qwen/Qwen3-32B-AWQ', base_url:runpodRoot + '/openai/v1',
+  inputPrice:10,outputPrice:10,enabled:true
 };
+const bases = [runpod.base_url, kimiBase, glmBase];
 const runpodKey = 'fixture-runpod-owner-only', envKey = 'fixture-runpod-environment-only';
 const runpodStatus = 'external_model_runpod_status', runpodUpdate = 'external_model_runpod';
 
@@ -39,6 +43,8 @@ function fixture() {
   const f = {
     requests, records, reply: { data: [{ id: setup.model }] }, status: 200,
     health: { status:200, reply:{ data:[{id:runpod.model}] } },
+    kimi: { status:200, reply:{ data:[{id:'kimi-k2.6'}] } },
+    glm: { status:200, reply:{ data:[{id:'glm-5.3'}] } },
     testActor: { method: 'session', actor_role: 'ADMIN', role: 'ADMIN', owner_hash: owner },
     env: { STUDIO_ENCRYPTION_KEY: randomBytes(32).toString('base64url') },
     lookup: async () => [{ address:'93.184.216.34', family:4 }],
@@ -49,7 +55,8 @@ function fixture() {
       req.destroy = res.destroy = () => {};
       req.write = buf => { entry.body = JSON.parse(buf.toString()); };
       req.end = () => queueMicrotask(() => {
-        const response = entry.url === runpod.base_url + '/models' ? f.health : f;
+        const response = entry.url === runpod.base_url + '/models' ? f.health :
+          entry.url === kimiBase + '/models' ? f.kimi : entry.url === glmBase + '/models' ? f.glm : f;
         res.statusCode = response.status;
         res.headers = { 'content-type':'application/json', location:'https://other.example.com/redirect' };
         done(res);
@@ -210,33 +217,45 @@ test('root URLs default to /v1, keys are never inherited and records cannot be s
 });
 
 function checkHealth(request,token) {
-  assert.equal(request.url,runpod.base_url + '/models');
+  assert.ok(bases.some(base => request.url === base + '/models'));
   assert.equal(request.method,'GET');
   assert.equal(request.body,undefined);
   assert.equal(request.headers.Authorization,'Bearer ' + token);
+}
+function master({ options, ...state }) {
+  assert.equal(options.length,7);
+  return state;
 }
 const runpodRow = 'external-model:764a9453-d3e3-4fd1-8ca0-b98bfbb98816';
 const setupRunpod = {enabled:true,version:0,api_key:runpodKey};
 const runpodChat = {id:runpod.id,messages,max_tokens:512,confirm_runpod:true};
 
-test('RunPod health and enabling expose only the fixed model, with no generation or provisioning', async () => {
+test('RunPod defaults to Qwen, probing each endpoint just once per check without generation', async () => {
   const f = fixture();
-  assert.deepEqual(await f.call(runpodStatus),{status:200,data:{
+  const initial = await f.call(runpodStatus);
+  assert.equal(initial.status,200);
+  assert.deepEqual(master(initial.data),{
     enabled:false,configured:false,saved:false,version:0,health:'missing'
-  }});
+  });
+  assert.ok(initial.data.options.every(o=>o.health === 'missing' && o.enabled === (o.id === runpod.id)));
   assert.equal((await f.call(runpodUpdate,{enabled:true,version:0})).status,400);
   assert.deepEqual((await f.call('external_models')).data.models,[]);
   assert.equal(f.requests.length,0);
   assert.equal(f.records.size,0);
   const enabled = {enabled:true,configured:true,saved:true,version:1,health:'ok'};
-  assert.deepEqual(await f.call(runpodUpdate,setupRunpod),{status:200,data:enabled});
+  const update = await f.call(runpodUpdate,setupRunpod);
+  assert.equal(update.status,200);
+  assert.deepEqual(master(update.data),enabled);
   const row = f.records.get(runpodRow);
   assert.equal(row.version,1);
   assert.match(row.value.secret,/^v1\./);
-  assert.deepEqual((await f.call(runpodStatus)).data,enabled);
+  assert.deepEqual((await f.call(runpodStatus)).data,update.data);
   assert.deepEqual((await f.call('external_models')).data.models,[runpod]);
   assert.equal((await f.call('external_model_test',{id:runpod.id})).data.verified,true);
-  assert.equal(f.requests.length,3);
+  assert.equal(f.requests.length,7);
+  for (const start of [0,3]) {
+    assert.deepEqual(new Set(f.requests.slice(start,start+3).map(r=>r.url)),new Set(bases.map(base=>base+'/models')));
+  }
   for (const req of f.requests) checkHealth(req,runpodKey);
   assert.equal((await f.call('external_model_remove',{id:runpod.id})).status,409);
   assert.deepEqual((await f.call('external_models')).data.models,[runpod]);
@@ -272,22 +291,23 @@ test('RunPod reads an environment key without persisting it and rejects failed o
   const f = fixture();
   f.env.RUNPOD_API_KEY = envKey;
   const policy = {enabled:false,configured:true,saved:false,version:0,health:'ok'};
-  assert.deepEqual((await f.call(runpodStatus)).data,policy);
+  assert.deepEqual(master((await f.call(runpodStatus)).data),policy);
   assert.deepEqual((await f.call('external_models')).data.models,[]);
   for (const [status,reply,health,code] of [
     [401,{error:envKey},'unauthorized',403], [403,{},'unauthorized',403],
     [307,{},'unavailable',502], [503,{error:envKey},'unavailable',502],
     [200,{unexpected:true},'unavailable',502],
     [200,{jobs:{inQueue:0},workers:{idle:1}},'unavailable',502],
-    [200,{data:[{id:'Other/Qwen'}]},'unavailable',502]
+    [200,{data:[{id:5}]},'unavailable',502],
+    [200,{data:[],error:'forbidden'},'unavailable',502]
   ]) {
     f.health = {status,reply};
-    assert.deepEqual((await f.call(runpodStatus)).data,{...policy,health});
+    assert.deepEqual(master((await f.call(runpodStatus)).data),{...policy,health});
     assert.equal((await f.call(runpodUpdate,{enabled:true,version:0})).status,code);
     assert.equal(f.records.size,0);
   }
   f.health = {status:200,reply:{data:[{id:runpod.model}]}};
-  assert.deepEqual((await f.call(runpodUpdate,{enabled:true,version:0})).data,{...policy,enabled:true,version:1});
+  assert.deepEqual(master((await f.call(runpodUpdate,{enabled:true,version:0})).data),{...policy,enabled:true,version:1});
   assert.ok(!f.records.get(runpodRow).value.secret);
   for (const req of f.requests) checkHealth(req,envKey);
 });
@@ -299,7 +319,7 @@ test('RunPod rejects stale edits and disabling or forgetting never contacts the 
   assert.equal((await f.call(runpodUpdate,{enabled:false,version:0,forget:true})).status,409);
   assert.equal(f.records.get(runpodRow),saved);
   const before = f.requests.length;
-  assert.deepEqual((await f.call(runpodUpdate,{enabled:false,version:1})).data,{
+  assert.deepEqual(master((await f.call(runpodUpdate,{enabled:false,version:1})).data),{
     enabled:false,configured:true,saved:true,version:2,health:'unavailable'
   });
   assert.deepEqual((await f.call('external_models')).data.models,[]);
@@ -309,7 +329,7 @@ test('RunPod rejects stale edits and disabling or forgetting never contacts the 
   assert.equal((await f.call(runpodUpdate,{enabled:true,version:2})).status,200);
   checkHealth(f.requests.at(-1),runpodKey);
   const after = f.requests.length;
-  assert.deepEqual((await f.call(runpodUpdate,{enabled:false,version:3,forget:true})).data,{
+  assert.deepEqual(master((await f.call(runpodUpdate,{enabled:false,version:3,forget:true})).data),{
     enabled:false,configured:false,saved:false,version:4,health:'missing'
   });
   assert.ok(!f.records.get(runpodRow).value.secret);
@@ -364,8 +384,141 @@ test('RunPod never falls back to another key when the saved secret cannot be ope
   assert.equal((await f.call(runpodStatus)).data.health,'unavailable');
   assert.equal((await f.call('external_model_chat',runpodChat)).status,409);
   const reset = await f.call(runpodUpdate,{version:1,enabled:false,forget:true});
-  assert.deepEqual(reset.data,{version:2,enabled:false,saved:false,configured:true,health:'unavailable'});
-  assert.equal(f.requests.length,1);
+  assert.deepEqual(master(reset.data),{version:2,enabled:false,saved:false,configured:true,health:'unavailable'});
+  assert.equal(f.requests.length,3);
   assert.equal((await f.call(runpodStatus)).data.health,'ok');
   checkHealth(f.requests.at(-1),envKey);
+});
+
+test('all seven RunPod choices have stable prices, exact upstream IDs and independent consent', async () => {
+  const f = fixture();
+  const {options} = (await f.call(runpodStatus)).data;
+  assert.equal(new Set(options.map(o=>o.id)).size,7);
+  for (const option of options) {
+    assert.match(option.id,/^external-[a-f0-9-]{36}:chat$/);
+    assert.ok(option.name.endsWith(' · RunPod'));
+    assert.equal(option.runpod,true);
+  }
+  assert.deepEqual(options.map(o=>[o.model,o.base_url,o.inputPrice,o.outputPrice]),[
+    [runpod.model,runpod.base_url,10,10],
+    ['kimi-k2.6',kimiBase,0.95,4],
+    ['kimi-k2.7-code',kimiBase,0.95,4],
+    ['kimi-k3',kimiBase,3,15],
+    ['kimi-k3.1-pro',kimiBase,2,10],
+    ['kimi-k3.1-pro-highspeed',kimiBase,4,20],
+    ['glm-5.3',glmBase,0.77,2.42]
+  ]);
+  const ids = options.map(o=>o.id);
+  const saved = await f.call(runpodUpdate,{ ...setupRunpod, model_ids:ids });
+  assert.equal(saved.status,200);
+  assert.equal(f.records.size,1);
+  assert.deepEqual(saved.data.options.map(o=>o.health),['ok','ok','unlisted','unlisted','unlisted','unlisted','ok']);
+  assert.deepEqual(saved.data.options.map(o=>o.id),ids);
+  const listed = await f.call('external_models');
+  assert.deepEqual(listed.data.models,saved.data.options.map(({health,...item})=>item));
+  assert.equal(f.requests.length,3);
+  f.reply = {choices:[{message:{content:'<think>Private</think>Answer',reasoning_content:'Private'}}]};
+  for (const option of options) {
+    const {id,model,base_url} = option;
+    const before = f.requests.length;
+    assert.equal((await f.call('external_model_remove',{id})).status,409);
+    assert.equal((await f.call('external_model_chat',{id,messages})).status,403);
+    assert.equal(f.requests.length,before);
+    const result = await f.call('external_model_chat',{...runpodChat,id});
+    assert.deepEqual(result,{status:200,data:{text:'Answer'}});
+    assert.equal(f.requests.length,before+1);
+    const req = f.requests.at(-1);
+    assert.equal(req.method,'POST');
+    assert.equal(req.url,base_url + '/chat/completions');
+    assert.equal(req.headers.Authorization,'Bearer ' + runpodKey);
+    assert.deepEqual(req.body,{model,messages,max_tokens:512,stream:false});
+  }
+});
+
+test('legacy Qwen settings migrate in place and master toggles preserve an explicit subset or empty selection', async () => {
+  const f = fixture();
+  const setup = await f.call(runpodUpdate,setupRunpod);
+  const stored = f.records.get(runpodRow);
+  delete stored.value.model_ids; // Original Qwen-only row.
+  assert.deepEqual((await f.call('external_models')).data.models,[runpod]);
+  const {options} = setup.data;
+  const subset = [options[3].id,options[6].id];
+  const change = await f.call(runpodUpdate,{enabled:true,version:1,model_ids:subset});
+  assert.equal(change.status,200);
+  assert.equal(f.records.get(runpodRow).value.secret,stored.value.secret);
+  assert.deepEqual(change.data.options.filter(o=>o.enabled).map(o=>o.id),subset);
+  assert.deepEqual((await f.call('external_models')).data.models.map(o=>o.id),subset);
+  const previous = f.requests.length;
+  for (const {id} of options.filter(o=>!subset.includes(o.id))) {
+    assert.equal((await f.call('external_model_chat',{...runpodChat,id})).status,409);
+    assert.equal((await f.call('external_model_test',{id})).status,409);
+  }
+  const off = await f.call(runpodUpdate,{enabled:false,version:2});
+  assert.deepEqual(off.data.options.filter(o=>o.enabled).map(o=>o.id),subset);
+  assert.deepEqual((await f.call('external_models')).data.models,[]);
+  assert.equal((await f.call('external_model_chat',{...runpodChat,id:subset[0]})).status,409);
+  assert.equal(f.requests.length,previous);
+  assert.equal((await f.call(runpodUpdate,{enabled:true,version:3})).status,200);
+  assert.deepEqual((await f.call('external_models')).data.models.map(o=>o.id),subset);
+  assert.equal((await f.call(runpodUpdate,{enabled:true,version:4,model_ids:[]})).status,200);
+  assert.deepEqual((await f.call('external_models')).data.models,[]);
+  assert.equal((await f.call(runpodUpdate,{enabled:false,version:5})).status,200);
+  assert.equal((await f.call(runpodUpdate,{enabled:true,version:6})).status,200);
+  assert.deepEqual((await f.call('external_models')).data.models,[]);
+  assert.deepEqual(f.records.get(runpodRow).value.model_ids,[]);
+});
+
+test('reject malformed, duplicate, unrecognized and non-RunPod model selections before discovery or persistence', async () => {
+  const f = fixture();
+  const other = await f.add();
+  const count = f.requests.length;
+  for (const model_ids of [null, 1, {}, 'kimi-k3', [other.id], [runpod.id,runpod.id], ['kimi-k3'],
+    [{id:runpod.id}], ['https://other.example.org/v1'], [null], ['external-00000000-0000-0000-0000-000000000000:chat']]) {
+    assert.equal((await f.call(runpodUpdate,{ ...setupRunpod,model_ids })).status,400);
+  }
+  assert.equal(f.records.has(runpodRow),false);
+  assert.equal(f.requests.length,count);
+  assert.deepEqual((await f.call('external_models')).data.models,[other]);
+});
+
+test('unlisted Kimi variants can be selected even when another endpoint is unavailable, with honest test results', async () => {
+  const f = fixture();
+  f.health = {status:401,reply:{error:runpodKey}};
+  f.glm = {status:503,reply:{}};
+  const options = (await f.call(runpodStatus)).data.options;
+  const id = options.find(o=>o.model === 'kimi-k3.1-pro').id;
+  const result = await f.call(runpodUpdate,{ ...setupRunpod,model_ids:[id] });
+  assert.equal(result.status,200);
+  assert.equal(result.data.health,'ok');
+  assert.deepEqual(result.data.options.map(o=>o.health),
+    ['unauthorized','ok','unlisted','unlisted','unlisted','unlisted','unavailable']);
+  assert.equal(f.requests.length,3);
+  const check = await f.call('external_model_test',{id});
+  assert.equal(check.data.verified,false);
+  assert.match(check.data.message,/did not list/);
+  assert.equal(f.requests.length,4);
+  assert.equal(f.requests.at(-1).url,kimiBase + '/models');
+  f.kimi.reply = {data:[{id:'kimi-k3.1-pro'},{id:'other-model'}]};
+  assert.equal((await f.call('external_model_test',{id})).data.verified,true);
+  assert.equal((await f.call(runpodUpdate,{enabled:true,version:1,model_ids:[runpod.id]})).status,403);
+  assert.equal((await f.call(runpodUpdate,{enabled:true,version:1,model_ids:[options[6].id]})).status,502);
+  assert.deepEqual(f.records.get(runpodRow).value.model_ids,[id]);
+  for (const request of f.requests) checkHealth(request,runpodKey);
+});
+
+test('all distinct RunPod catalog checks start before any resolve', async () => {
+  const f = fixture();
+  f.env.RUNPOD_API_KEY = envKey;
+  const lookup = f.lookup;
+  let count = 0, release;
+  const waiting = new Promise(resolve=>{ release = resolve; });
+  f.lookup = async (...args) => { count++; await waiting; return lookup(...args); };
+  const pending = f.call(runpodStatus);
+  await new Promise(resolve=>setImmediate(resolve));
+  const concurrent = count;
+  release();
+  assert.equal((await pending).status,200);
+  assert.equal(concurrent,3);
+  assert.equal(f.requests.length,3);
+  for (const request of f.requests) checkHealth(request,envKey);
 });

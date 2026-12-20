@@ -12,7 +12,7 @@
     ['runtime_seconds','Job timeout (seconds)',10,86400],['concurrency','Concurrent jobs',1,16],
     ['download_bytes','Single download (MiB)',0,65536],['storage_bytes','Model storage (MiB)',0,1048576]
   ];
-  // This switch advertises a fixed serverless model. It never boots a pod,
+  // This switch controls access to serverless models. It never boots a pod,
   // changes the worker budget, or moves an existing conversation off-device.
   modules.runPodSetting=({api,node,button,icon,locked=()=>false,models})=>{
     const root=node('div','st-settings-gpu'),row=node('div','st-plugin-line');
@@ -36,10 +36,24 @@
       review.replaceChildren();
       toggle.setAttribute('aria-checked',String(s.enabled));
       toggle.disabled=locked();
+      const legacy=s.options===undefined;
+      const options=Array.isArray(s.options)&&s.options.every(item=>typeof item?.enabled==='boolean')?s.options:null;
+      const count=options?.filter(item=>item.enabled).length;
       status.textContent=s.health==='unauthorized'?'Check your RunPod API key':
-        !s.configured?'Add an API key to use Qwen3 32B':
+        !s.configured?'Add a RunPod API key':
         s.enabled&&s.health!=='ok'?'Connection unavailable':
-        s.enabled?'Qwen3 32B · In model selector':'Qwen3 32B · On demand';
+        legacy?(s.enabled?'Qwen3 32B · In model selector':'Qwen3 32B · On demand'):
+        !s.enabled?'On demand':!options?'Model list unavailable':
+        count===1?'1 model':count+' models';
+      if(s.enabled&&options&&typeof models?.manageRunPod==='function'){
+        const manage=button('Manage','st-text-button',()=>{
+          if(!manage.isConnected||state!==s||busy||locked())return;
+          return models.manageRunPod(s,manage);
+        });
+        manage.disabled=locked();
+        manage.setAttribute('aria-label','Manage RunPod models');
+        status.append(' · ',manage);
+      }
       if(!s.enabled&&s.saved){
         const forget=button('Remove key','st-text-button',()=>{
           if(locked()||busy||!forget.isConnected)return;

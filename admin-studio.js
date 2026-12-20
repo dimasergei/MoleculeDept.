@@ -45,9 +45,13 @@
   const externalAPI = window.PureStudioModules?.externalModels;
   const externalModels = externalAPI?.create({
     api, node, button, busy: () => locked(), active: () => localSelection?.model.id,
-    open(title) {
-      if (title==='Models' || title==='Add model' || $('dialog').classList.contains('st-unified-settings')) {
-        const panel = settingsBody('models', document.activeElement, title==='Models' ? '' : title);
+    sameRunPodThread:()=>localSelection?.model.runpod && state.thread.id,
+    report(name) {
+      if(localSelection?.model.automatic) { localSelection.routed=name;controls(); }
+    },
+    open(title,section='models') {
+      if (title==='RunPod models' || title==='Models' || title==='Add model' || $('dialog').classList.contains('st-unified-settings')) {
+        const panel = settingsBody(section, document.activeElement, title==='Models' ? '' : title);
         $('dialog').classList.add('st-external-dialog');
         return panel;
       }
@@ -55,7 +59,7 @@
       $('dialog').classList.add('st-settings-compact','st-external-dialog');
       return view;
     },
-    back: () => routingDialog('external', '', 'all', $('dialog').classList.contains('st-unified-settings')),
+    back: () => routingDialog('all', '', 'all', $('dialog').classList.contains('st-unified-settings')),
     choose: (model, service, threadId) => selectLocalModel(model,{service,threadId,external:true}),
     removed() {
       preserveDraft(); releaseLocal(true); files?.clearSelection(); state.selection++;
@@ -85,6 +89,8 @@
   function routingDescription() {
     const id = enhanced() ? state.routing.model_id : state.thread.model, name = modelName(id);
     if (workerId(id)) return name+' · Work · No provider charge · Approval required';
+    if (localSelection?.model.automatic) return 'Auto · RunPod' + (localSelection.routed?' · '+localSelection.routed:'') + ' · Paid Work tools';
+    if (localSelection?.auto) return 'Auto · Local on your Mac' + (localSelection.routed?' · '+localSelection.routed:'') + ' · Work tools';
     if (localSelection?.model.external) return localSelection.model.name + ' · ' + localSelection.model.host + ' · Work tools';
     if (isLocalModelId(id)) return name + ' · Local on your Mac' + ' · Work tools';
     if (isFreeCatalogId(id)) return [name, state.models.find(model => model.id === id)?.provider, 'Free', 'Text only'].filter(Boolean).join(' · ');
@@ -551,7 +557,9 @@
       $('connection').hidden = true; $('conversation').setAttribute('aria-busy', String(busy));
       $('model-open').disabled = busy;
       $('new').disabled = busy; $('new-top').disabled = busy;
-      $('model-label').textContent = localSelection.auto ? 'Auto Local' : compactModelName('local/' + localSelection.model.id);
+      const autoLabel=localSelection.model.automatic ? 'Auto · RunPod' : localSelection.auto ? 'Auto · Mac' : '';
+      $('model-label').textContent = autoLabel ? autoLabel + (localSelection.routed ? ' · '+localSelection.routed : '') :
+        localSelection.model.external ? localSelection.model.name : compactModelName('local/' + localSelection.model.id);
       $('model-open').title = routingDescription() + (localSession?.snapshot()?.temporary ? ' · Temporary chat' : '');
       $('model-open').setAttribute('aria-label', 'Models and routing. Current: ' + $('model-open').title);
       $('send').title = 'Send to ' + modelName('local/' + localSelection.model.id);
@@ -1151,7 +1159,10 @@
     if (!record) { notice('This local model is unavailable. Choose an installed model.', true); return; }
     const oldLocal = localSelection;
     // External providers share the Work history schema, not another model's chat.
-    const isolate = !!record.external || !!oldLocal?.model.external;
+    // Only an explicitly confirmed switch within RunPod can retain the active
+    // paid conversation. Neither local nor custom-provider chats cross this boundary.
+    const samePod = !!record.runpod && !!oldLocal?.model.runpod && !options.threadId;
+    const isolate = !samePod && (!!record.external || !!oldLocal?.model.external);
     const sameConversation = !isolate && (!options.threadId || options.threadId===state.thread.id);
     let threadId=options.threadId || (!isolate && state.thread.id) || undefined;
     const preservedDraft=sameConversation?$('input').value:'';
@@ -1199,7 +1210,7 @@
         search: async (query, signal) => (await api('local_search', { query }, { signal })).sources,
         clock: (timeZone, signal) => api('local_clock', { time_zone: timeZone }, { signal }),
         renderMarkdown: markdown,
-        surface: { onLocalCapacity: () => {
+        surface: { onRoute: name=>{if (current() && localSelection.auto) { localSelection.routed=name;controls(); }}, onLocalCapacity: () => {
           if (current() && !voice?.isOpen() && !document.querySelector('dialog[open]')) notice('This model needs more memory. Choose a smaller model or enable RunPod GPU in Plugins.', true);
         }, onError: text => notice(text, true), transcript: $('messages'), input: $('input'), send: $('send'), stop: $('stop'), title: $('thread-title'),
           saveState: $('save-status'), empty: $('empty'), timeline: $('timeline') },
@@ -1314,7 +1325,7 @@
     });
   }
   function modelDialog() {
-    if (enhanced() || localSelection) {
+    if (enhanced() || localSelection || (externalModels && window.PureStudioLocalChat)) {
       const scope = autoScope(state.routing.model_id);
       routingDialog(scope ? 'free' : 'all', '', scope || 'all'); return;
     }
@@ -2047,111 +2058,110 @@
         const installed = await installedModels(localService,phone);
         if (!alive(pickerEpoch) || state.modal !== pickerModal) return;
         localRows = installed;
-      } catch { localError = 'Connect Ollama to show installed models.'; }
+      } catch { localRows=[]; localError = 'Connect Ollama to show installed models.'; }
       finally { localChecking = false; if (alive(pickerEpoch) && state.modal === pickerModal) results(); }
     }
-    $('dialog').classList.add('st-model-dialog');
-    const label = node('label', 'st-search'), search = node('input'); search.type = 'search'; search.placeholder = 'Search models'; search.setAttribute('aria-label', 'Search models'); label.append(search);
-    const filter = node('label', 'st-field'), category = node('select');
-    category.setAttribute('aria-label', 'Filter models');
-    for (const [value, text] of [['all', 'All'], ['venice', 'Venice'], ['local', 'Local'], ...(externalModels ? [['external','Added']] : [])]) {
-      const option = node('option', null, text); option.value = value; category.append(option);
+    $('dialog').classList.add('st-model-dialog','st-settings-compact','st-picker');
+    const toolbar = node('div','st-picker-bar'), search = node('input'), category = node('select');
+    search.type='search';search.placeholder='Search models';search.setAttribute('aria-label','Search models');
+    category.setAttribute('aria-label','Filter models');
+    for(const [value,text] of [['all','All'],['local','Mac'],...(externalModels?[['runpod','RunPod'],['external','Added']]:[]),['venice','Venice']]){
+      const option=node('option',null,text);option.value=value;category.append(option);
     }
-    filter.append(category);
-    const refresh = button('Refresh', 'st-text-button', () => { void loadModels(true); void refreshLocalModels(); void refreshSaved(); });
-    const toolbar = node('div', 'st-model-toolbar'); toolbar.style.flexWrap = 'wrap'; toolbar.append(filter, refresh);
-    if (externalModels && !inSettings) toolbar.append(button('Manage models','st-text-button', externalModels.manage));
-    const kinds = node('div', 'st-free-kinds');
-    kinds.setAttribute('role', 'group'); kinds.setAttribute('aria-label', 'Free model type');
-    for (const [value, label] of [['all','All free'],['standard','Standard'],['modified','Modified']]) {
-      const choice = button(label, 'st-text-button', () => { freeType = value; list.scrollTop = 0; results(); });
-      choice.dataset.kind = value;
-      kinds.append(choice);
-    }
-    const list = node('div', 'st-model-list'); content.append(label, toolbar, kinds, list);
-    category.value = categoryId; search.value = query;
-    const back = () => routingDialog(category.value, search.value, freeType);
+    category.value=categoryId; if(!category.value)category.value='all';
+    search.value=query;
+    const refresh=button('','st-text-button st-picker-refresh',()=>{ void loadModels(true);void refreshLocalModels();void refreshSaved(); });
+    refresh.title='Refresh models';refresh.setAttribute('aria-label','Refresh models');
+    const glyph=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(glyph.namespaceURI,'path');
+    glyph.setAttribute('aria-hidden','true');glyph.setAttribute('viewBox','0 0 24 24');
+    path.setAttribute('d','M20 11a8 8 0 1 0-2 6M20 4v7h-7');glyph.append(path);refresh.append(glyph);
+    toolbar.append(search,category,refresh);
+    const list=node('div','st-model-list');content.append(toolbar,list);
+    if(externalModels && !inSettings)content.append(button('Manage models','st-text-button st-picker-manage',externalModels.manage));
     function results() {
-      list.replaceChildren();
-      const busy = locked(), term = search.value.trim().toLowerCase();
-      list.setAttribute('aria-busy', String(modelsLoading)); category.disabled = busy; search.disabled = busy; refresh.disabled = modelsLoading || busy; refresh.textContent = modelsLoading ? 'Refreshing…' : 'Refresh';
-      kinds.hidden = true;
-      for (const item of kinds.children) item.setAttribute('aria-pressed', String(item.dataset.kind === freeType));
-      const matchesType = model => kinds.hidden || freeType === 'all' || (model.standard === true) === (freeType === 'standard');
-      const choices = orderedModels().filter(model => (category.value === 'all' || category.value === 'venice') && [model.id, model.name, model.provider, capabilities(model)].join(' ').toLowerCase().includes(term));
-      const showAuto = false;
-      if (showAuto) list.append(freeAutoOption(kinds.hidden ? 'all' : freeType, back));
-      let localCount = 0;
-      if (['all', 'local'].includes(category.value) && window.PureStudioLocalModels?.length) {
-        const visible = localRows.filter(model => matchesType(model) && [model.id, model.name, 'local mac'].join(' ').toLowerCase().includes(term));
-        localCount = visible.length;
-        if(!term || 'auto local automatic mac models'.includes(term)){
-          const auto=button('', 'st-model-option st-free-auto',()=>{
+      const previous=list.contains(document.activeElement)?document.activeElement.dataset.key:null;
+      const pos=list.scrollTop, busy=locked(), term=search.value.trim().toLowerCase(), filter=category.value;
+      const checking=modelsLoading||checkingSaved||localChecking;
+      search.disabled=category.disabled=busy; refresh.disabled=busy||checking;
+      list.setAttribute('aria-busy',String(checking));list.replaceChildren();
+      const match=(...values)=>values.join(' ').toLowerCase().includes(term);
+      const includes=id=>filter==='all'||filter===id;
+      let group;
+      function section(label){
+        group=node('div','st-picker-group');group.setAttribute('role','group');group.setAttribute('aria-label',label);
+        list.append(node('h3','st-picker-heading',label),group);
+      }
+      function row(key,title,hint,selected,action){
+        const option=button('','st-model-option',action);
+        option.dataset.key=key; option.disabled=busy;option.setAttribute('aria-pressed',String(!!selected));
+        const copy=node('span','st-picker-copy');copy.append(node('strong','',title));
+        if(hint)copy.append(node('small','',hint));
+        option.append(copy);group.append(option);return option;
+      }
+      const note=text=>{const msg=node('p','st-settings-hint',text);msg.setAttribute('role','status');list.append(msg);};
+      const saved=remoteError?[]:externalModels?.all()||[];
+      const pods=saved.filter(m=>m.runpod),active=localSelection?.model;
+      const autoLocal=includes('local') && (localRows.length||localChecking) && match('Auto local automatic Mac');
+      const autoPod=includes('runpod') && pods.length && match('Auto RunPod automatic GPU');
+      if(autoLocal||autoPod){
+        section('Automatic');
+        if(autoLocal){
+          const auto=row('auto-local','Auto · Mac',localChecking?'Checking installed models…':'Local models only',localSelection?.auto,()=>{
             const seed=window.PureStudioLocal.rankInstalledLocal(localRows,'')[0];
-            if(seed) void selectLocalModel(seed,{auto:true,service:localService,phone,close:phone?localSelection?.close:null});
+            if(seed)void selectLocalModel(seed,{auto:true,service:localService,phone,close:phone?localSelection?.close:null});
           });
           auto.dataset.localAuto='true';auto.disabled=busy||localChecking||!localRows.length;
-          auto.setAttribute('aria-pressed',String(localSelection?.auto===true));
-          auto.append(node('strong',null,'Auto Local'),node('small',null,localRows.length+' installed · Chooses on your Mac · No paid fallback'));
-          list.append(auto);localCount++;
         }
-        for (const model of visible) {
-          const option = button('', 'st-model-option', () => selectLocalModel(model, { service: localService, phone,
-            close: phone ? localSelection?.close : null }));
-          option.dataset.localModel = model.id; option.disabled = busy;
-          option.setAttribute('aria-pressed', String(!localSelection?.auto && localSelection?.model.id === model.id));
-          option.append(node('strong', '', model.name), node('small', '', 'Local · Installed on your Mac'));
-          list.append(option);
+        if(autoPod){
+          const auto=row('auto-runpod','Auto · RunPod','Chooses an enabled GPU model per message · Paid',active?.automatic,()=>externalModels.select(externalAPI.autoRoute));
+          auto.dataset.runpodAuto='true';auto.disabled=busy||checkingSaved;
         }
-        if (category.value === 'local') {
-          const status = node('p', 'st-history-empty', localChecking ? 'Checking installed models…' : localError || (!localRows.length ? phone ? 'Pair your Mac to see installed models.' : 'No installed Ollama models detected.' : ''));
-          if (status.textContent) { status.setAttribute('role', 'status'); list.append(status); }
-          if (!localChecking && (localError || !localRows.length) && window.PureStudioLocal && window.PureStudioOllama) {
-            const setup = button(phone ? 'Pair your Mac' : 'Set up Ollama', 'st-button', () => localDialog(window.PureStudioLocalModels, back));
-            setup.disabled = busy; list.append(setup);
+      }
+      if(includes('local')){
+        const rows=localRows.filter(m=>match(m.id,m.name,'Mac Local'));
+        if(rows.length)section('On your Mac');
+        for(const m of rows){
+          const option=row(m.id,m.name,'',!localSelection?.auto && active?.id===m.id,()=>selectLocalModel(m,{service:localService,phone,close:phone?localSelection?.close:null}));
+          option.dataset.localModel=m.id; option.disabled=busy||localChecking;
+        }
+        if(filter==='local'&&!localChecking&&!localRows.length){
+          note(localError || (phone?'Pair your Mac to see installed models.':'No installed Ollama models detected.'));
+          if(window.PureStudioLocal && window.PureStudioOllama)list.append(button(phone?'Pair your Mac':'Set up Ollama','st-text-button',()=>localDialog(window.PureStudioLocalModels,()=>routingDialog('local'))));
+        }
+      }
+      for(const [kind,label] of [['runpod','RunPod'],['external','Added models']]){
+        if(!includes(kind))continue;
+        const rows=saved.filter(m=>!!m.runpod===(kind==='runpod')&&match(m.name,m.model,m.host));
+        if(rows.length)section(label);
+        for(const m of rows){
+          const option=row(m.id,m.runpod?externalAPI.shortName(m):m.name,m.runpod?externalAPI.price(m):m.host,active?.id===m.id,()=>externalModels.select(m));
+          option.dataset.externalModel=m.id;option.disabled=busy||checkingSaved;
+        }
+        if(!rows.length && filter===kind && !term && !checkingSaved && !remoteError)
+          note(kind==='runpod'?'Choose models in Plugins → RunPod GPU.':'Add a provider in Settings → Models.');
+      }
+      if(remoteError && ['runpod','external','all'].includes(filter))note(remoteError);
+      if(includes('venice')){
+        const choices=orderedModels().filter(m=>match(m.id,m.name,'Venice',capabilities(m)));
+        if(choices.length && (filter==='venice'||term||choices.some(modelRunnable))){
+          section('Venice');
+          for(const model of choices){
+            const option=modelOption(model);
+            option.dataset.key=model.id;
+            option.onclick=()=>{if(!locked() && modelRunnable(model))selectPaidModel(model);};
+            option.setAttribute('aria-pressed',String(!active && state.routing.mode==='fixed_paid' && state.routing.model_id===model.id));
+            group.append(option);
           }
-        }
+        } else if(choices.length&&!modelsLoading)note('Venice unavailable · Check API access or credits.');
       }
-      if (externalModels && ['all','external'].includes(category.value)) {
-        for (const model of externalModels.all()) {
-          if (![model.name,model.model,model.host].join(' ').toLowerCase().includes(term)) continue;
-          const option = button('', 'st-model-option', () => externalModels.select(model));
-          option.disabled = busy; option.dataset.externalModel = model.id;
-          option.setAttribute('aria-pressed', String(localSelection?.model.id === model.id));
-          option.append(node('strong','',model.name),node('small','',model.runpod ? 'Remote GPU · $10 per million tokens' : model.host + ' · ' + model.model));
-          list.append(option); localCount++;
-        }
-        if (category.value==='external' && !localCount) {
-          list.append(node('p','st-history-empty',remoteError || (checkingSaved ? 'Checking models…' : term ? 'No matches.' : 'Use Manage models to add your first provider.')));
-          localCount++;
-        }
-      }
-      if (category.value === 'free') {
-        const summary = node('div', 'st-free-summary');
-        const ready = choices.filter(modelRunnable).length;
-        const count = node('span', null, modelsLoading ? 'Checking hosted models…' : ready + ' of ' + choices.length + ' hosted routes selectable');
-        count.setAttribute('role', 'status');
-        summary.append(count); list.append(summary);
-      }
-      if (!choices.length && !showAuto && !localCount && category.value !== 'local') {
-        const empty = node('p', 'st-history-empty', modelsLoading ? 'The model catalogue is loading.' : state.modelError ? 'Could not load the model catalogue.' : term ? 'No models match this search.' : 'No models in this category.');
-        empty.setAttribute('role', 'status'); list.append(empty);
-      }
-      for (const model of choices) {
-        const free = isFree(model), option = modelOption(model);
-        option.onclick = () => {
-          if (locked() || !modelRunnable(model)) return;
-          if (isFreeCatalogId(model.id)) confirmFreeModel(model, back);
-          else if (free) void chooseRouting({ mode: 'fixed_free', model_id: model.id });
-          else selectPaidModel(model);
-        };
-        option.setAttribute('aria-pressed', String(['fixed_free', 'fixed_paid'].includes(state.routing.mode) && state.routing.model_id === model.id));
-        list.append(option);
-      }
+      if(!list.children.length)note(checking?'Checking models…':term?'No matching models.':'No available models. Refresh to try again.');
+      list.scrollTop=pos;
+      if(previous)Array.from(list.querySelectorAll('button')).find(o=>o.dataset.key===previous)?.focus({preventScroll:true});
     }
-    category.onchange = search.oninput = () => { list.scrollTop = 0; results(); };
-    modelDialogRefresh = results;
-    void refreshSaved(); results(); category.focus(); void refreshLocalModels();
+    category.onchange=search.oninput=()=>{list.scrollTop=0;results();};
+    modelDialogRefresh=results;
+    void refreshSaved();results();void refreshLocalModels();
+    if(!phone)search.focus({preventScroll:true});
   }
 
   const activityLabels = {
