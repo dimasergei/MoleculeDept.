@@ -3,7 +3,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
-const {header,publicHeader,productHeader,footer}=require('../lib/plain-shell.cjs');
+const {header,publicHeader,productHeader,footer,isPrivateShell}=require('../lib/plain-shell.cjs');
 const {refreshAccountChrome}=require('../scripts/account-public-chrome.cjs');
 const vercel=require('../vercel.json');
 
@@ -39,4 +39,9 @@ test('subscription receives the same icon-only header and account styles, retain
   assert.ok(doc.querySelector('header a.pure-wordmark svg path'));
   assert.ok(doc.querySelector('main #monthly-content'));
   assert.ok(doc.querySelector('style[data-pure-account-body]').textContent.includes('cv-member-shop'));
+});
+
+test('gift cards and the subscription planner use storefront navigation, but checkout stays private',()=>{
+  for(const path of ['gift-cards.html','subscribe-and-save.html']) assert.equal(isPrivateShell(path),false,path);
+  for(const path of ['checkout.html','cart.html','admin-studio.html']) assert.equal(isPrivateShell(path),true,path);
 });
