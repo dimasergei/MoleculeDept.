@@ -64,8 +64,9 @@ function hand(product,alt){
  const spray=product==='aeromist';
  const src='/images/products/'+product+'-hand.webp';
  const plume=spray?'<span class="plume" aria-hidden="true"><img src="'+src+'" alt=""></span>':'';
+ const mark='<svg class="packaging-mark" aria-hidden="true" viewBox="0 0 30 27"><use href="#PureMark"/></svg>';
  const dims=spray?'width="1122" height="1402"':'width="1024" height="1280"';
- return '<div class="hand-shot"><img src="'+src+'" ' + dims + ' alt="'+alt+'">'+plume+'</div>';
+ return '<div class="hand-shot"><img src="'+src+'" ' + dims + ' alt="'+alt+'">'+plume+mark+'</div>';
 }
 const artwork={
  pen:hand('pen','A matte black and brushed silver pen balanced on fingertips'),

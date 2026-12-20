@@ -183,6 +183,13 @@ function publish(doc,out){
  assert(root.querySelector('#tiles #pen:last-child img[src="/images/products/pen-hand.webp"]'));
  assert.equal(root.querySelector('#neuromist h2').textContent,'NeuroMist');
  assert(root.querySelector('#neuromist #aeromist.cover'));
+ for(const id of ['neuromist','pen']){
+  const artwork=root.querySelectorAll('#tiles #'+id+' .hand-shot > .packaging-mark[aria-hidden="true"]');
+  assert.equal(artwork.length,1,'Expected one decorative PURE mark on '+id);
+  assert.equal(artwork[0].querySelector('use')?.getAttribute('href'),'#PureMark');
+  assert.equal(artwork[0].textContent.trim(),'','Packshot branding must stay icon-only');
+ }
+ assert.equal(root.querySelectorAll('#tiles .packaging-mark').length,2,'Do not brand other packshots');
  assert.equal(root.querySelectorAll('#tiles #neuromist img[src^="/images/products/aeromist-hand.webp?v="]').length,2);
  assert.deepEqual([...root.querySelectorAll('#blucu [data-print]')].map(el=>el.dataset.print),['Glow','70 mg','GHK-Cu','50 mg']);
  assert(root.querySelector('#tiles #prepkit image[href$="vial-organizer.webp"]'));
