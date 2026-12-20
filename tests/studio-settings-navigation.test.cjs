@@ -147,6 +147,18 @@ test('one Settings button follows the sidebar and all five sections share a dial
   assert.equal(doc.activeElement,settings);
 });
 
+test('the mobile drawer keeps navigation without a second row of shortcuts', async t => {
+  const {one} = await setup(t,{mobile:true});
+  one('#st-history-open').click();
+  assert.equal(one('.st-mobile-shortcuts, #st-mobile-chat, #st-mobile-projects, #st-mobile-files'),null);
+  assert.ok(one('#st-workspace-links [data-st-workspace="projects"]'));
+  assert.ok(one('#st-workspace-links [data-st-files]'));
+  assert.ok(one('#st-workspace-open > #st-rail-settings'));
+  assert.ok(one('#st-history .st-sidebar-account, #st-history .st-sidebar-administration'));
+  one('#st-history-close').click();
+  assert.ok(one('#st-history').hidden);
+});
+
 test('mobile settings replace the open drawer and return focus to the sidebar button', async t => {
   const {doc,one,active,click} = await setup(t,{mobile:true});
   assert.ok(one('#st-history').hidden);

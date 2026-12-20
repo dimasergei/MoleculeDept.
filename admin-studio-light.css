@@ -60,8 +60,8 @@ body.st-body #st-app #st-model-open:hover:not(:disabled) { background:var(--st-s
 }
 body.st-body #st-app #st-history:not([hidden]) {
   grid-template-columns:minmax(0,1fr) 44px;
-  grid-template-rows:auto auto auto auto minmax(0,1fr) auto;
-  grid-template-areas:"brand brand" "create create" "find find" "search search" "chats chats" "identity settings";
+  grid-template-rows:auto auto auto auto minmax(0,1fr) auto auto;
+  grid-template-areas:"brand brand" "create create" "find find" "search search" "chats chats" "settings settings" "identity identity";
   padding-inline:14px;
 }
 #st-app #st-history .st-sidebar-title {
@@ -85,10 +85,10 @@ body.st-body #st-app #st-history .st-workspace-section button { padding-left:34p
 body.st-body #st-app #st-history #st-new { font-weight:600!important; }
 #st-app:has(#st-empty:not([hidden])) #st-history #st-new svg { color:var(--st-sidebar-ink,currentColor); }
 #st-history .st-chat-group:has(:is(#st-group-pinned,#st-group-projects)>.st-history-empty:only-child) { display:none; }
-#st-history .st-mobile-shortcuts { display:none; }
 body.st-body #st-app #st-history .st-group-toggle { padding-inline:14px; color:var(--st-text); font-size:14px; }
 body.st-body #st-app #st-history .st-history-scroll { margin-inline:-8px; padding-inline:8px; }
 @media(min-width:1001px) {
+  body.st-body #st-app #st-history .st-sidebar-account .ap-account-actions { left:0; right:auto; }
   body.st-body #st-app { --st-drawer-size:clamp(254px,24vw,320px); }
   body.st-body #st-app.st-history-pinned>#st-rail { justify-content:flex-end; }
   #st-app #st-rail .st-rail-brand { display:none; }
@@ -132,11 +132,11 @@ body.st-body #st-app #st-composer #st-add-open {
     width:min(420px,100vw); border-radius:0;
     grid-template-columns:minmax(0,1fr) 44px 44px;
     grid-template-rows:auto auto auto minmax(0,1fr) auto;
-    grid-template-areas:"brand find settings" "search search search" "create create create" "chats chats chats" "shortcuts shortcuts identity";
+    grid-template-areas:"brand find identity" "search search search" "create create create" "chats chats chats" "settings settings settings";
     padding-bottom:max(10px,env(safe-area-inset-bottom));
   }
   body.st-body #st-app #st-history .st-history-toolbar { padding:0; }
-  body.st-body #st-app #st-history .st-sidebar-title { font-size:26px; }
+  body.st-body #st-app #st-history .st-sidebar-title { font-size:clamp(18px,7vw,26px); }
   #st-app #st-history #st-search-toggle span { display:none; }
   body.st-body #st-app #st-history #st-search-toggle { justify-content:center; align-self:center; padding:10px; }
   body.st-body #st-app #st-history :is(.st-sidebar-action,.st-thread-row) { min-height:46px; font-size:16px; }
@@ -146,16 +146,17 @@ body.st-body #st-app #st-composer #st-add-open {
     transform:rotate(45deg); margin-left:auto;
   }
   body.st-body #st-app #st-history .st-workspace-section[open]>summary::after { transform:rotate(135deg); }
-  #st-history .st-mobile-shortcuts {
-    grid-area:shortcuts; display:flex; justify-content:space-between;
-    align-items:center; padding-right:calc((100% - 3 * 44px)/3); min-height:50px;
-  }
-  #st-history .st-mobile-shortcuts button { border:none; border-radius:24px; background:transparent; width:44px; min-height:44px; }
-  #st-history .st-mobile-shortcuts #st-mobile-chat { background:var(--st-hover); }
-  #st-history:has(#st-workspace-links[hidden]) :is(#st-mobile-projects,#st-mobile-files) { display:none; }
+  /* The account now sits beside Search. Open its menu down into the drawer. */
   body.st-body #st-app #st-history .st-sidebar-account>summary { display:flex!important; justify-content:center; width:44px; }
   body.st-body #st-app #st-history .st-sidebar-account>summary :is(.ap-account-name,.ap-account-role) { display:none!important; }
-  body.st-body #st-app #st-history .st-sidebar-account .ap-account-actions { right:0; left:auto; width:min(340px,calc(100vw - 28px)); }
+  body.st-body #st-app #st-history .st-sidebar-account .ap-account-actions {
+    inset:calc(100% + 4px) 0 auto auto;
+    width:min(340px,calc(100vw - 32px));
+    max-height:min(440px,calc(var(--st-viewport-height,100dvh) - 92px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+  body.st-body #st-app #st-history .st-sidebar-administration:not([hidden]) {
+    grid-area:settings; justify-self:end; max-width:calc(100% - 44px);
+  }
   body.st-body #st-app #st-empty h2 { font-size:clamp(22px,5.8vw,28px)!important; }
 }
 @media(max-width:540px) {
@@ -181,11 +182,7 @@ body.st-body #st-app #st-composer #st-add-open {
 .st-external-dialog .st-danger {color:#d83636}
 .st-external-history {white-space:pre-wrap;overflow-wrap:anywhere}
 
-/* Keep the same Settings control directly above the account in both sidebar widths. */
-body.st-body #st-app #st-history:not([hidden]) {
-  grid-template-rows:auto auto auto auto minmax(0,1fr) auto auto;
-  grid-template-areas:"brand brand" "create create" "find find" "search search" "chats chats" "settings settings" "identity identity";
-}
+/* Keep the one Settings control at the lower left. */
 body.st-body #st-app #st-history #st-workspace-open:not([hidden]) {
   justify-self:start;
   padding:0;
@@ -199,15 +196,6 @@ body.st-body #st-app #st-history #st-rail-settings {
   color:var(--st-text);
 }
 body.st-body #st-app #st-history #st-rail-settings:hover { background:var(--st-drawer-hover); }
-body.st-body #st-app #st-history .st-sidebar-account .ap-account-actions { left:0; right:auto; }
-@media (max-width:1000px) {
-  body.st-body #st-app #st-history:not([hidden]) {
-    grid-template-columns:44px minmax(0,1fr) 44px;
-    grid-template-rows:auto auto auto minmax(0,1fr) auto auto;
-    grid-template-areas:"brand brand find" "search search search" "create create create" "chats chats chats" "settings . ." "identity shortcuts shortcuts";
-  }
-  #st-history .st-mobile-shortcuts { padding-right:0; padding-left:max(0px,calc((100% - 132px)/3)); }
-}
 
 /* Keep navigation in place. Only the selected settings panel scrolls. */
 html body.st-body #st-dialog.st-dialog.st-unified-settings[open] {

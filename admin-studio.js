@@ -267,9 +267,6 @@
     $('rail-files').onclick = () => filesPanel($('rail-files'));
     for (const tab of ['projects', 'tasks', 'connections']) $('rail-' + tab).onclick = () => workspacePanel(tab, $('rail-' + tab));
     $('rail-settings').onclick = settingsDialog;
-    $('mobile-chat').onclick = () => setPanel('history', false);
-    $('mobile-projects').onclick = event => workspacePanel('projects', event.currentTarget);
-    $('mobile-files').onclick = event => filesPanel(event.currentTarget);
     $('rail-account').onclick = () => { setPanel('history', true, false); const menu = history.querySelector('.st-sidebar-account,.st-sidebar-administration'); if (menu) { menu.open = true; (menu.querySelector('.admin-nav-link') || menu.querySelector('summary'))?.focus(); } };
     const containsFocus = () => history.contains(document.activeElement) || (rail.contains(document.activeElement) && document.activeElement.matches(':focus-visible'));
     const preview = () => { if (panelMobile() || suppressPreviewFocus || !allowed()) return; if (previewTimer) clearTimeout(previewTimer); historyPreview = true; applyPanels(); };
