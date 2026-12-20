@@ -80,13 +80,38 @@ function fixture() {
       return http('oauth_callback',undefined,{state:url.searchParams.get('state'),code:'code'},res.headers['Set-Cookie'].split(';')[0]);
     }};
   }
-  return {save, row, secret, authorize, deps, gmailId};
+  return {save, row, secret, authorize, deps, gmailId, http};
 }
 
 for (const [endpoint,read,write] of [
   [drive,['drive.readonly'],'drive.file'],
   [calendar,['calendar.calendarlist.readonly','calendar.events.freebusy','calendar.events.readonly'],'calendar.events']
 ]) {
+  test(new URL(endpoint).hostname + ' allows automatic changes only on the saved, scoped grant', async () => {
+    const {save,authorize,row,secret,deps,http} = fixture();
+    const saved = await save(endpoint);
+    assert.equal((await (await authorize(saved)).finish()).code,303);
+    const token = secret(saved.id);
+    deps.store.getSettings = async () => ({version:5,value:{enabled_connection_ids:[saved.id]}});
+    const tools = () => connections.toolList(saved.id,deps);
+    const change = async enable => {
+      const {id,version} = (await tools()).connection;
+      const result = await http('connection_automation',{enable,settings_version:5,accounts:[{id,version}]});
+      assert.deepEqual(result.body,{updated:1,failed:0});
+      assert.deepEqual(secret(saved.id),token);
+      const tool = (await tools()).tools.find(t=>t.name==='write');
+      assert.ok(tool);
+      assert.equal(Boolean(tool.requires_approval),!enable);
+    };
+    await change(true);
+    await change(false);
+    await change(true);
+    const fresh = await authorize((await tools()).connection);
+    assert.equal((await fresh.finish()).code,303);
+    assert.equal(row(saved.id).automatic_access,undefined);
+    assert.ok((await tools()).tools.find(t=>t.name==='write').requires_approval);
+  });
+
   test(new URL(endpoint).hostname + ' reuses only the registration and requires separate consent for changes',async () => {
     const {save,secret,authorize,row,deps,gmailId} = fixture();
     const saved = await save(endpoint,{allow_writes:false});

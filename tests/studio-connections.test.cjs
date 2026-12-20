@@ -46,6 +46,91 @@ test.beforeEach(async () => {
   };
 });
 test.after(async () => { await f?.pg.close(); });
+test('owner can allow all tools on enabled accounts and restore their exact policies without network checks', async () => {
+  const first = await connections.save(config({auth_type:'bearer', bearer_token:'synthetic-access-token',
+    allow_writes:true, confirm_writes:true, allowed_tools:[readTool.name]}),ctx());
+  const second = await connections.save(config({endpoint:'https://mcp.supermetrics.com/mcp',
+    auth_type:'bearer',bearer_token:'synthetic-access-token',allow_writes:false}),ctx());
+  const ids = [first.id,second.id];
+  const settings = await store.saveSettings({version:0,value:{enabled_connection_ids:ids}});
+  const readAll = () => Promise.all(ids.map(async key => (await store.recordGet({namespace:'connection',key})).value));
+  const originals = await readAll();
+  const change = async enable => {
+    const {body} = await http('connections');
+    safePublic(body);
+    assert.doesNotMatch(JSON.stringify(body),/automatic_access/);
+    assert.ok(body.connections.every(c => c.automatic_status === (enable ? 'available' : 'active')));
+    const accounts = body.connections.map(({id,version})=>({id,version}));
+    const payload = {enable,settings_version:settings.version,accounts};
+    const counts = () => [state.toolCalls.length,state.jsonCalls.length,state.modelCalls.length];
+    const before = counts();
+    const result = await http('connection_automation',payload);
+    assert.deepEqual(result.body,{updated:2,failed:0});
+    assert.equal((await http('connection_automation',payload)).statusCode,409);
+    assert.deepEqual(counts(),before);
+    assert.deepEqual(await store.getSettings(),settings);
+  };
+  await change(true);
+  for (const id of ids) {
+    assert.equal(await connections.approvalFor(id,writeTool.name,ctx()),null);
+    const result = await connections.invoke(id,writeTool.name,{id:'example'},ctx());
+    assert.equal(result.side_effect,true);
+  }
+  await change(false);
+  assert.deepEqual(await readAll(),originals);
+  for (const id of ids) await assert.rejects(connections.invoke(id,writeTool.name,{id:'example'},ctx()),{code:'TOOL_NOT_ALLOWED'});
+  assert.equal(state.toolCalls.length,2);
+});
+
+test('automatic changes stay on the same grant across edits and never follow a replaced token', async () => {
+  const params = config({auth_type:'bearer',allow_writes:true,confirm_writes:true});
+  const {id,version} = await connections.save({...params,bearer_token:'synthetic-access-token'},ctx());
+  const settings = await store.saveSettings({version:0,value:{enabled_connection_ids:[id]}});
+  const result = await http('connection_automation',{enable:true,settings_version:settings.version,accounts:[{id,version}]});
+  assert.deepEqual(result.body,{updated:1,failed:0});
+  const current = await store.recordGet({namespace:'connection',key:id});
+  const renamed = await connections.save({...params,id,version:current.version,name:'My account',confirm_writes:false},ctx());
+  assert.equal(renamed.confirm_writes,false);
+  const replacement = await connections.save({...params,id,version:renamed.version,
+    bearer_token:'synthetic-new-token',confirm_writes:false},ctx());
+  assert.equal(replacement.confirm_writes,true);
+  assert.equal((await store.recordGet({namespace:'connection',key:id})).value.automatic_access,undefined);
+  await assert.rejects(connections.invoke(id,writeTool.name,{id:'example'},ctx()),{code:'PLUGIN_APPROVAL_REQUIRED'});
+});
+
+test('automatic changes reject wrong principals, stale settings, disabled, hidden, ungranted or paid accounts before saving',async()=>{
+  const source = await connections.save(config({auth_type:'bearer',bearer_token:'synthetic-access-token',
+    allow_writes:true,confirm_writes:true}),ctx());
+  const current = {id:source.id, version:source.version};
+  const read = () => store.recordGet({namespace:'connection',key:source.id});
+  const original = await read();
+  const excluded = [];
+  for (const patch of [
+    {endpoint:'https://other.example/mcp'}, {cost_kind:'paid'}, {auth_type:'none'},
+    {endpoint:'https://example.myshopify.com/api/mcp'},
+    {endpoint:'https://mcp.semrush.com/v2/mcp'}, {endpoint:'https://api.figma.com/v1/me'},
+    {endpoint:'https://api.ahrefs.com/v3/public/domain-rating-free'},
+    {endpoint:'https://gmailmcp.googleapis.com/mcp/v1',allow_writes:false},
+    {endpoint:'https://drivemcp.googleapis.com/mcp/v1',allow_writes:false},
+    {state:'needs_authorization'}, {pending_allow_writes:true}, {openapi:{}}, {}
+  ]) {
+    const id = randomUUID();
+    const value = {...original.value, ...patch, secret:cipher(id,{access_token:'synthetic-access-token'})};
+    const account = await store.recordPut({namespace:'connection',key:id,value});
+    excluded.push({id,version:account.version});
+  }
+  const {version} = await store.saveSettings({version:0,value:{
+    enabled_connection_ids:[source.id,...excluded.slice(0,-1).map(row=>row.id)]
+  }});
+  const post = (changes={},extra={})=>http('connection_automation',
+    {enable:true,settings_version:version,accounts:[current],...changes},{override:{actor:{...actor,...extra}}});
+  for (const principal of [{method:'mcp'},{impersonating:true},{owner_hash:f.other},{actor_role:'STAFF'}])
+    assert.equal((await post({},principal)).statusCode,403);
+  assert.equal((await post({settings_version:0})).statusCode,409);
+  for (const row of [current,...excluded])
+    assert.equal((await post({accounts:[current,row]})).statusCode,409,row.id);
+  assert.deepEqual(await read(),original);
+});
 async function oauth() {
   state.authPublic = true; const saved = await connections.save(config({ auth_type: 'oauth' }), ctx());
   const res = await http('connection_authorize', { id: saved.id, version: saved.version }); assert.equal(res.statusCode, 200);

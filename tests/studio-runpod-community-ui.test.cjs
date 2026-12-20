@@ -18,7 +18,7 @@ function setup(t){
   }
   const button=(label,cls,onclick)=>Object.assign(node('button',cls,label),{type:'button',onclick});
   const calls=[];
-  const custom=[presets.find(p=>!p.unsupported),presets.find(p=>p.unsupported)].map(p=>({
+  const custom=[presets[0],{...presets[1],unsupported:'Unavailable in this test region'}].map(p=>({
     id:p.id,name:p.name,model:p.model,gpu:p.gpu,unsupported:p.unsupported,custom:true,
     runpod:true,enabled:false,prepared:false,health:'setup'
   }));

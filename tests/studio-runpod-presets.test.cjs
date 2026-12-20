@@ -22,7 +22,7 @@ function fixture() {
         f.endpoint = { ...call.body, id, args:'', cmd:[], entrypoint:[], registry:null, ports:[],
           networkVolumes:[], mounts:{ network:[], global:[], external:[] },
           gpu:{ ...call.body.gpu, allowedCudaVersions:[], minCudaVersion:null },
-          workers:{ ...call.body.workers, initTimeout:null },
+          workers:{ initTimeout:null, ...call.body.workers },
           requestUrls:{ run:'https://ignore.example.com/' } };
         return [201, f.endpoint];
       }
@@ -52,7 +52,7 @@ function fixture() {
 }
 
 test('catalog creates only parked queue endpoints on the fixed v2 control plane', async () => {
-  assert.ok(supported.length);
+  assert.equal(supported.length,13);
   const names = new Set();
   for (const p of supported) {
     const f = fixture();
@@ -71,24 +71,53 @@ test('catalog creates only parked queue endpoints on the fixed v2 control plane'
     assert.ok(!JSON.stringify(body).includes(key));
     assert.ok(!JSON.stringify(body).includes(f.actor.owner_hash));
     assert.deepEqual(Object.keys(body).sort(), ['disk','env','flashboot','gpu','image','name','scaling','type','workers']);
-    assert.equal(body.image, 'runpod/worker-v1-vllm:v2.30.3');
+    assert.equal(body.image, p.asyncJob ? 'runpod/worker-v1-vllm:v2.33.0' : 'runpod/worker-v1-vllm:v2.30.3');
     assert.equal(body.type, 'QUEUE');
     assert.equal(body.disk, p.disk);
     assert.deepEqual(body.gpu, { count:p.count, pools:p.pools });
-    assert.deepEqual(body.workers, { min:0, max:0, idleTimeout:5 });
+    assert.deepEqual(body.workers, { min:0, max:0, idleTimeout:5, ...(p.asyncJob && {initTimeout:5400}) });
     assert.deepEqual(body.scaling, { type:'QUEUE_DELAY', queueDelay:1 });
     assert.equal(body.flashboot, 'OFF');
     assert.equal(body.env.MODEL_NAME, p.model);
-    assert.equal(body.env.TRUST_REMOTE_CODE, 'false');
-    assert.equal(body.env.LOAD_FORMAT, 'safetensors');
+    const isKimi = p.model==='OBLITERATUS/Kimi-K3.1-Pro-OBLITERATED';
+    assert.equal(body.env.TRUST_REMOTE_CODE, String(isKimi));
+    assert.equal(body.env.LOAD_FORMAT, isKimi?'fastsafetensors':'safetensors');
     assert.equal(body.env.HF_TOKEN, undefined);
     assert.equal(body.env.TENSOR_PARALLEL_SIZE, String(p.count));
     assert.equal(body.env.MAX_MODEL_LEN, String(p.maxModelLen));
     assert.equal(body.env.IGNORE_PATTERNS, p.ignorePatterns);
     assert.equal(body.env.TOKENIZER_MODE, p.tokenizerMode);
-    assert.equal(body.env.VLLM_EXTRA_ARGS, p.engramGpu ? '--engram-config.cpu_offload false' : undefined);
+    if(!p.asyncJob)assert.equal(body.env.VLLM_EXTRA_ARGS, p.engramGpu ? '--engram-config.cpu_offload false' : undefined);
   }
   assert.equal(names.size, supported.length);
+});
+
+test('the two large checkpoints require an intact pinned configuration and a full B300 node',async()=>{
+  const big=supported.filter(p=>p.asyncJob);
+  assert.equal(big.length,2);
+  for (const p of big) {
+    const f=fixture();
+    await provision(p,key,f);
+    const {env,gpu,workers,disk}=f.endpoint;
+    assert.deepEqual(gpu.pools,['BLACKWELL_288']);
+    assert.equal(gpu.count,8);
+    assert.ok(disk>=1800);
+    assert.ok(env.VLLM_EXTRA_ARGS.includes('--revision '+p.revision+' --tokenizer-revision '+p.revision));
+    if(p.runtime==='kimi_k3'){
+      assert.match(env.VLLM_EXTRA_ARGS,/--code-revision 4d687428531a912639d702e57cdee2da3a15f0ca --disable-flashinfer-autotune/);
+    }else{
+      assert.equal(env.DTYPE,'bfloat16');
+      assert.equal(env.TOKENIZER_MODE,'deepseek_v41');
+      assert.match(env.VLLM_EXTRA_ARGS,/"model_type":"deepseek_v41"/);
+    }
+    assert.equal(await setReady(p,id,key,f,true),id);
+    assert.equal(await verify(p,id,key,f),id);
+    assert.equal(await setReady(p,id,key,f,false),id);
+    assert.equal(f.endpoint.workers.max,0);
+    assert.equal(f.endpoint.workers.initTimeout,workers.initTimeout);
+    f.endpoint.env.VLLM_EXTRA_ARGS='';
+    await assert.rejects(setReady(p,id,key,f,true),{code:'RUNPOD_CONFLICT'});
+  }
 });
 
 test('unknown, unsupported, canceled and unauthenticated requests never reach RunPod', async () => {

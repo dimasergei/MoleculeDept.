@@ -88,7 +88,7 @@ function fixture(mockProvision) {
         assert.equal(args.p_prefix, 'external-model:');
         return { data: [...records.values()].filter(row=>row.key.startsWith(args.p_prefix)) };
       }
-      assert.match(k, /^external-model:[a-f0-9-]{36}$/);
+      assert.match(k, /^(?:external-model:[a-f0-9-]{36}|runpod-queue)$/);
       if (name === 'pure_admin_studio_record_get') return { data: records.get(k) || null };
       if (name === 'pure_admin_studio_record_delete') {
         assert.equal(records.get(k)?.version, args.p_expected_version);
@@ -540,7 +540,7 @@ test('all distinct RunPod catalog checks start before any resolve', async () => 
 });
 
 const testEndpoint = 'abc123def45678';
-const community = state => state.custom.find(model=>!model.unsupported);
+const community = state => state.custom.find(model=>!model.unsupported && !model.asyncJob);
 test('community setup registers one fixed endpoint, off by default, without probing or waking it', async () => {
   const provisioned = [];
   const f = fixture(async (preset, token, deps) => {
@@ -862,4 +862,131 @@ test('custom chat cancels promptly, and only the dedicated POST route can exceed
   t.mock.timers.tick(1);
   await assert.rejects(ordinary,{code:'CONNECTION_TIMEOUT'});
   assert.deepEqual(state,{sent:2,destroyed:2});
+});
+
+const jobStatus = 'external_model_job_status', jobCancel = 'external_model_job_cancel';
+const requestId = '1353203f-d344-412b-b20a-b0ab7e155823', remoteId = '60902e6c-08a1-426e-9cb9-9eaec90f5e2b-u1';
+const rpcBase = 'https://api.runpod.ai/v2/' + testEndpoint;
+async function queuedModel(index = 0) {
+  const f = fixture(async () => testEndpoint);
+  const settings = (await f.call(runpodUpdate,setupRunpod)).data;
+  const models = settings.custom.filter(m=>m.asyncJob && !m.unsupported);
+  assert.equal(models.length,2);
+  const {id,model} = models[index];
+  const saved = (await f.call(prepare,{id,version:settings.version})).data;
+  const active = (await f.call(runpodUpdate,{enabled:true,version:saved.version,model_ids:[id]})).data;
+  const [entry] = (await f.call('external_models')).data.models;
+  assert.equal(entry.asyncJob,true);
+  assert.equal(entry.id,id);
+  f.requests.length=0;
+  const start = {...runpodChat,id,request_id:requestId,max_tokens:index?12288:8192};
+  const ticket = {id,job:requestId};
+  f.reply = {id:remoteId,status:'IN_QUEUE'};
+  return {f,id,model,start,ticket,version:active.version};
+}
+
+test('each queued checkpoint submits one billable vLLM job, polls without resubmission, and accepts a complete non-streaming reply',async()=>{
+  for (const i of [0,1]) {
+    const {f,model,start,ticket} = await queuedModel(i);
+    const initial = await f.call('external_model_chat',start);
+    assert.deepEqual(initial,{status:200,data:{job:requestId,pending:true,status:'IN_QUEUE'}});
+    assert.equal(JSON.stringify([...f.records.values()]).includes(remoteId),false);
+    assert.equal(JSON.stringify([...f.records.values()]).includes(messages[0].content),false);
+    assert.equal((await f.call('external_model_chat',start)).status,409);
+    assert.equal(f.requests.length,1);
+    assert.deepEqual(f.requests[0].body,{
+      input:{openai_route:'/v1/chat/completions',openai_input:{model,messages,max_tokens:start.max_tokens,stream:false}},
+      policy:{ttl:6000000,executionTimeout:600000}
+    });
+    f.reply = {id:remoteId,status:'IN_PROGRESS',progress:'provider details are private'};
+    assert.deepEqual((await f.call(jobStatus,ticket)).data,{job:requestId,pending:true,status:'IN_PROGRESS'});
+    const completion = {model,choices:[{message:{content:'<think>secret</think>42'}}]};
+    f.reply = {id:remoteId,status:'COMPLETED',output:i?[completion]:completion};
+    assert.deepEqual(await f.call(jobStatus,ticket),{status:200,data:{text:'42'}});
+    assert.equal((await f.call(jobStatus,ticket)).status,409);
+    assert.equal((await f.call('external_model_chat',start)).status,409);
+    assert.deepEqual(f.requests.map(r=>[r.method,r.url]),[
+      ['POST',rpcBase+'/run'],['GET',rpcBase+'/status/'+remoteId],['GET',rpcBase+'/status/'+remoteId]
+    ]);
+    assert.ok(f.requests.every(r=>r.headers.Authorization==='Bearer '+runpodKey));
+  }
+});
+
+test('queued job access is restricted to a signed-in owner, exact model, configured endpoint and unexpired Studio ticket',async()=>{
+  const {f,id,start,ticket} = await queuedModel();
+  assert.equal((await f.call(jobCancel,undefined)).status,405);
+  assert.equal((await f.call(jobStatus,{...ticket,endpoint:testEndpoint})).status,400);
+  assert.equal((await f.call(jobStatus,{...ticket,id:runpod.id})).status,400);
+  assert.equal((await f.call('external_model_chat',{...start,confirm_runpod:false})).status,403);
+  assert.equal((await f.call('external_model_chat',{...start,request_id:undefined})).status,400);
+  assert.equal((await f.call('external_model_chat',{...start,request_id:'../path'})).status,400);
+  assert.equal(f.requests.length,0);
+  await f.call('external_model_chat',start);
+  assert.equal((await f.call(jobStatus,{...ticket,job:remoteId})).status,400);
+  assert.equal((await f.call(jobCancel,{...ticket,job:requestId.replace(/^1/,'2')})).status,409);
+  const user = f.testActor;
+  f.testActor = {...user,role:'TEAM'};
+  assert.equal((await f.call(jobStatus,ticket)).status,403);
+  f.testActor = user;
+  const row = f.records.get(runpodRow);
+  row.value.endpoints[id]='otherendpoint';
+  assert.equal((await f.call(jobStatus,ticket)).status,409);
+  assert.equal((await f.call(jobCancel,ticket)).status,409);
+  row.value.endpoints[id]=testEndpoint;
+  f.now = ()=>Date.now()+7200000;
+  assert.equal((await f.call(jobStatus,ticket)).status,409);
+  assert.equal(f.requests.length,1);
+});
+
+test('a cold job may be stopped after the model is disabled, with no further access to its output',async()=>{
+  const {f,start,ticket,version} = await queuedModel();
+  assert.equal((await f.call('external_model_chat',start)).status,200);
+  assert.equal((await f.call(runpodUpdate,{enabled:false,version})).status,200);
+  assert.equal((await f.call(jobStatus,ticket)).status,409);
+  f.reply = {id:remoteId,status:'CANCELLED'};
+  assert.deepEqual(await f.call(jobCancel,ticket),{status:200,data:{cancelled:true}});
+  assert.equal((await f.call(jobCancel,ticket)).status,409);
+  assert.deepEqual(f.requests.map(r=>[r.method,r.url]),[['POST',rpcBase+'/run'],['POST',rpcBase+'/cancel/'+remoteId]]);
+});
+
+test('an interrupted or concurrently disabled submission is cancelled after receipt without replaying it',async()=>{
+  for(const stop of ['abort','disable']) {
+    const {f,start} = await queuedModel();
+    const controller = new AbortController();
+    f.signal=controller.signal;
+    f.respond = req => {
+      if (req.url===rpcBase+'/run') {
+        if (stop==='abort') controller.abort();
+        else f.records.get(runpodRow).value.enabled=false;
+        return {status:200,reply:{id:remoteId,status:'IN_QUEUE'}};
+      }
+      return {status:200,reply:{id:remoteId,status:'CANCELLED'}};
+    };
+    assert.equal((await f.call('external_model_chat',start)).status,409);
+    assert.deepEqual(f.requests.map(r=>r.url),[rpcBase+'/run',rpcBase+'/cancel/'+remoteId]);
+  }
+});
+
+test('unknown receipts, unsafe redirects, foreign job IDs and invalid queue outputs never replay or release provider data',async()=>{
+  for (const reply of [
+    {id:'another-id',status:'COMPLETED',output:{choices:[{message:{content:'unrelated content'}}]}},
+    {id:remoteId,status:'FAILED',error:runpodKey},
+    {id:remoteId,status:'COMPLETED',output:[{error:{type:'startup_error',message:runpodKey}}]},
+    {id:remoteId,status:'COMPLETED',output:{choices:[{message:{content:runpodKey}}]}},
+    {id:remoteId,status:'COMPLETED',output:{model:'other',choices:[{message:{content:'unrelated content'}}]}}
+  ]) {
+    const {f,start,ticket} = await queuedModel();
+    assert.equal((await f.call('external_model_chat',start)).status,200);
+    f.reply=reply;
+    assert.equal((await f.call(jobStatus,ticket)).status,502);
+    assert.equal(f.requests.length,2);
+  }
+  for(const status of [200,302,500]) {
+    const {f,start} = await queuedModel();
+    f.status=status;
+    f.reply={id:'../invalid',status:'IN_QUEUE',error:runpodKey};
+    assert.equal((await f.call('external_model_chat',start)).data.code,'RUNPOD_UNCONFIRMED');
+    assert.equal((await f.call('external_model_chat',start)).status,409);
+    assert.equal(f.requests.length,1);
+  }
 });

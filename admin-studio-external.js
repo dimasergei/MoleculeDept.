@@ -8,7 +8,57 @@
     if (!data || !externalId(data.id) || !data.name || !data.model) throw Error('Invalid model entry.');
     const url = new URL(data.base_url);
     if (url.protocol !== 'https:' || url.username || url.password) throw Error('Invalid model address.');
-    return Object.freeze({external:true, ...(data.custom===true && data.runpod===true?{runpod:true,custom:true,gpu:data.gpu}:data.runpod===true?{runpod:true,inputPrice:data.inputPrice??10,outputPrice:data.outputPrice??10}:{}), id:data.id, name:data.name, model:data.model, host:url.host, base_url:data.base_url});
+    return Object.freeze({external:true, ...(data.custom===true && data.runpod===true?{runpod:true,custom:true,gpu:data.gpu,...(data.asyncJob===true&&{asyncJob:true})}:data.runpod===true?{runpod:true,inputPrice:data.inputPrice??10,outputPrice:data.outputPrice??10}:{}), id:data.id, name:data.name, model:data.model, host:url.host, base_url:data.base_url});
+  }
+  // Large models can spend much longer loading than a web request can stay
+  // open. Submit once. Retries apply only to status reads, never generation.
+  async function queuedChat(api, payload, {signal,onStatus}) {
+    signal?.throwIfAborted();
+    const job=crypto.randomUUID(), ref={id:payload.id,job}, deadline=Date.now()+6000000;
+    const controller=new AbortController();
+    let cancelling, phase='', failures=0;
+    const cancel=()=>cancelling ||= api('external_model_job_cancel',ref,{keepalive:true})
+      .then(result=>result?.cancelled===true).catch(()=>false);
+    const stop=()=>{controller.abort();void cancel();};
+    const pause=ms=>new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{controller.signal.removeEventListener('abort',abort);resolve();},ms);
+      function abort(){clearTimeout(timer);reject(controller.signal.reason);}
+      if(controller.signal.aborted)abort();
+      else controller.signal.addEventListener('abort',abort,{once:true});
+    });
+    const notify=label=>{if(label!==phase){phase=label;onStatus?.(label);}};
+    signal?.addEventListener('abort',stop,{once:true});
+    globalThis.addEventListener?.('pagehide',stop,{once:true});
+    try{
+      notify('Checking RunPod capacity');
+      let result=await api('external_model_chat',{...payload,request_id:job},{signal:controller.signal,coldGPU:true});
+      while(result?.pending){
+        if(result.job!==job||!['IN_QUEUE','IN_PROGRESS'].includes(result.status))throw Error('RunPod returned an unknown job.');
+        notify(result.status==='IN_PROGRESS'?'Generating on RunPod':'Waiting for RunPod GPUs');
+        await pause(result.status==='IN_PROGRESS'?5000:10000);
+        controller.signal.throwIfAborted();
+        if(Date.now()>=deadline)throw Error('The RunPod request reached its time limit.');
+        try {
+          result=await api('external_model_job_status',ref,{signal:controller.signal});
+          failures=0;
+        } catch(error) {
+          if(controller.signal.aborted||++failures>2||error.status&&error.status!==429&&error.status<500||
+              ['PROVIDER_RESPONSE','PROVIDER_TIMEOUT','STOPPED'].includes(error.code))throw error;
+        }
+      }
+      controller.signal.throwIfAborted();
+      return result;
+    } catch(error) {
+      if(controller.signal.aborted||phase!=='Checking RunPod capacity'||!error.status||error.code==='RUNPOD_UNCONFIRMED'){
+        const confirmed=await cancel();
+        if(!confirmed&&!['PROVIDER_RESPONSE','PROVIDER_TIMEOUT','STOPPED'].includes(error.code))
+          throw Object.assign(Error('Check the job in RunPod before retrying. Studio could not confirm that billing stopped.'),{code:'RUNPOD_UNCONFIRMED'});
+      }
+      throw error;
+    } finally {
+      signal?.removeEventListener('abort',stop);
+      globalThis.removeEventListener?.('pagehide',stop);
+    }
   }
   // Only the selected provider receives this turn. Work executes validated
   // proposals through Studio's own tool loop, never through provider tools.
@@ -32,8 +82,10 @@
           if (pair[0].role !== 'user' || pair[1].role !== 'assistant' || (room -= bytes(pair)) < 0) break;
           messages.splice(1,0,...pair);
         }
-        const result = await api('external_model_chat',{id:model.id, messages, max_tokens:model.runpod && /^(kimi-|glm-)/.test(model.model)
-          ? (format ? 8192 : 12288) : (format ? 1024 : 4096),...(model.runpod ? {confirm_runpod:true} : {})},{signal,coldGPU:!!model.custom});
+        const payload={id:model.id, messages, max_tokens:model.asyncJob || (model.runpod && /^(kimi-|glm-)/.test(model.model))
+          ? (format ? 8192 : 12288) : (format ? 1024 : 4096),...(model.runpod ? {confirm_runpod:true} : {})};
+        const result = model.asyncJob ? await queuedChat(api,payload,request)
+          : await api('external_model_chat',payload,{signal,coldGPU:!!model.custom});
         signal?.throwIfAborted();
         if (!result?.text?.trim()) throw Error('No text came back from this model.');
         if (!format) onText?.(result.text);
@@ -62,6 +114,7 @@
       const host = node('strong', '', model.host);
       const message = node('p','st-explanation');
       message.append('Your messages and relevant Work results will go to ', host,
+        model.asyncJob ? '. Eight B300s cost about US$1.87 per minute plus disk. Startup alone may take an hour and is billable. Your hourly limit must cover the full rate. Keep this tab open while you wait. Work may send several requests.' :
         model.custom ? '. RunPod bills for GPU startup, runtime and temporary disk. Loading the weights may take minutes and can incur charges even if a request times out. Work may send several requests.' :
         model.runpod ? '. RunPod bills '+price(model)+'. Work may make multiple requests. No pod starts or stays running.' :
           '. The provider may charge for requests. Studio keeps your existing tool permissions and approvals.');
@@ -70,6 +123,7 @@
         choose(model, service(model,api,model.runpod===true),threadId);
       });
       if(model.custom)view.append(node('strong','st-preset-source',model.model),node('span','st-explanation',model.gpu));
+      if(model.asyncJob && model.model.startsWith('OBLITERATUS/Kimi-'))view.append(node('small','st-explanation','This worker runs model code from a pinned Kimi release.'));
       view.append(message);
       view.append(node('p','st-explanation',continuing ? 'The current RunPod conversation will continue with this selection.' : threadId ? 'Only the selected chat will reopen.' :
         'Other chats and saved memory stay separate by default.'), use, button('Cancel','st-text-button',back));

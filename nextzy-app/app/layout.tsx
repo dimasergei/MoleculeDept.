@@ -8,6 +8,13 @@ export const metadata:Metadata={
  title:"PURE — Products & Supplies",
  description:"Browse PURE research compounds and laboratory supplies in a compact product catalog.",
  robots:{index:true,follow:true},
+ icons:{
+  icon:[
+   {url:"/favicon-pure-circle-192.png",type:"image/png",sizes:"192x192"},
+   {url:"/favicon-pure-circle.svg",type:"image/svg+xml",sizes:"any"}
+  ],
+  apple:{url:"/apple-touch-icon-pure-circle.png",sizes:"180x180"}
+ },
  alternates:{canonical:"/"},
  openGraph:{
   title:"PURE — Products & Supplies",

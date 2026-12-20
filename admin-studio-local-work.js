@@ -499,7 +499,7 @@
       // History and saved memory are for final synthesis only.
       const usable=pluginOnly?['find_connection_tools','call_connection_tool']:allowed?[...allowed].filter(name=>!unavailable.has(name)):null;
       const planFormat=planning && usable && service === ollama ? {...format,properties:{...format.properties,action:{...format.properties.action,enum:['finish',...usable]}}} : format;
-      const options = planning ? {text,signal,contextLength:request.contextLength,format:planFormat} : {...request,format:undefined,onText:undefined};
+      const options = planning ? {text,signal,contextLength:request.contextLength,format:planFormat,...(model?.asyncJob && {onStatus})} : {...request,format:undefined,onText:undefined};
       for (;;) {
         check(signal);
         const available = Math.min(16200, windowSize - Math.min(2048, windowSize / 4) - size(text) - 600);

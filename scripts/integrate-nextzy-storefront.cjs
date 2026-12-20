@@ -212,4 +212,5 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./check-catalog-export.cjs').check(destination,products))
  .then(()=>require('./single-product-viewer.cjs').publish(destination,rollout,supplyStandard?standardSupplyIds:[]))
  .then(()=>sharedProducts.publishRollback(destination,fullPlan,rollout))
+ .then(()=>require('./publish-favicons.cjs').publish(destination))
  .catch(error => { console.error(error); process.exitCode = 1; });

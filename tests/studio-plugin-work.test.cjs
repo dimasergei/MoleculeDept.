@@ -105,3 +105,66 @@ test('an unused Ahrefs subscription login does not mask a verified free connecti
   state.enabled.clear();
   assert.notEqual(check([free,paid])[0],'on');
 });
+
+test('Plugins only submits enabled, eligible accounts after explicit opt-in and can undo it',async t=>{
+  const {JSDOM} = require('jsdom');
+  const {window} = new JSDOM('<main></main>',{runScripts:'outside-only',url:'https://getpurelabs.com/admin-studio.html'});
+  t.after(()=>window.close());
+  for (const file of ['apps','plugins','workspace'])
+    window.eval(fs.readFileSync(require.resolve('../admin-studio-'+file+'.js'),'utf8'));
+  const root = window.document.querySelector('main');
+  const element = (tag,cls,text) => {
+    const el = window.document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  };
+  const account = {id:'gh',version:2,name:'GitHub',endpoint:'https://api.githubcopilot.com/mcp/',
+    state:'connected',cost_kind:'free',automatic_status:'available'};
+  const accounts = [account,{...account,id:'disabled',name:'Disabled'},{...account,id:'ro',name:'Read only',automatic_status:null},
+    {...account,id:'old',name:'Hidden',endpoint:'https://unknown.example/mcp'},
+    {...account,id:'manual',name:'Allowed by hand',automatic_status:'allowed'}];
+  const changes = [];
+  const api = async (action,body) => {
+    if (action==='connections') return {connections:accounts};
+    if (action==='settings') return {settings:{version:7,value:{enabled_connection_ids:['gh','ro','old','manual']}}};
+    if (action==='projects') return {projects:[]};
+    changes.push([action,JSON.parse(JSON.stringify(body))]);
+    account.version++;
+    account.automatic_status = body.enable ? 'active' : 'available';
+    return {updated:1,failed:0};
+  };
+  const workspace = window.PureStudioModules.workspace({
+    node:element, button:(text,cls,click)=>Object.assign(element('button',cls,text),{onclick:click}),
+    api, openDialog:()=>root, projectSelect:element('select'), projectId:()=>null, thread:()=>({}),
+    epoch:()=>1, alive:()=>true, controls(){}, setDialogCleanup(){}, notice(){}
+  });
+  workspace.open('connections');
+  await tick();
+  const toggle = () => [...root.querySelectorAll('details')].find(el=>el.textContent.startsWith('Automatic changes'));
+  const initial = toggle();
+  assert.ok(initial);
+  assert.equal(initial.open,false);
+  assert.match(initial.textContent,/1 of 2 accounts/);
+  assert.match(initial.textContent,/GitHub/);
+  assert.doesNotMatch(initial.textContent,/Disabled|Hidden|Read only|Allowed by hand/);
+  const allow = initial.querySelector('button');
+  assert.equal(allow.textContent,'Allow changes');
+  allow.click();
+  assert.equal(changes.length,0);
+  initial.open=true;
+  allow.click();
+  allow.click();
+  await tick();
+  assert.deepEqual(changes,[['connection_automation',{enable:true,settings_version:7,accounts:[{id:'gh',version:2}]}]]);
+  assert.match(toggle().textContent,/2 of 2 accounts/);
+  allow.click();
+  assert.equal(changes.length,1);
+  toggle().open=true;
+  const restore = toggle().querySelector('button');
+  assert.equal(restore.textContent,'Restore permissions');
+  restore.click();
+  await tick();
+  assert.deepEqual(changes[1],['connection_automation',{enable:false,settings_version:7,accounts:[{id:'gh',version:3}]}]);
+  assert.match(toggle().textContent,/1 of 2 accounts/);
+});

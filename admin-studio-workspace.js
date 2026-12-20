@@ -466,7 +466,8 @@
           };
           writes.addEventListener('change',()=>{ if (!writes.disabled) writePreference=writes.checked; });
           endpoint.addEventListener('input',syncReportingPolicy); syncReportingPolicy();
-          const permissions = permissionFields(form,item,writes,{requireApproval:usesGoogleClient});
+          const permissions = permissionFields(form,item,writes,{requireApproval:()=>usesGoogleClient() &&
+            !(item?.automatic_status==='active' && item.endpoint===endpoint.value.trim() && workspaceService())});
           auth.addEventListener('change', syncReportingPolicy);
           const save = button('Save and test connection', 'st-button st-primary'); save.type = 'submit'; formActions(form, save);
           form.onsubmit = async event => {
@@ -492,7 +493,7 @@
         }
         const imported=modules.openapi?.({node,button,body,field,select,toggle,formActions,perform,say,resetScroll,
           back:()=>open('connections',trigger),confirm});
-        refreshPlugins = modules.plugins.mount({
+        const renderPlugins = modules.plugins.mount({
           root: body, node, button, edit,
           runPod: modules.runPodSetting && (icon=>modules.runPodSetting({
             api,node,button,icon,locked:ctx.locked,models:ctx.externalModels
@@ -511,6 +512,50 @@
             return row.row;
           }
         });
+        const automation = node('div');
+        automation.hidden = true;
+        body.prepend(automation);
+        refreshPlugins = statusOnly => {
+          renderPlugins(statusOnly);
+          automation.replaceChildren();
+          automation.hidden = true;
+          if (!accountsLoaded || unavailable || pending.size || preferenceError || !automation.isConnected) return;
+          const saved = new Set(settings.value?.enabled_connection_ids || []);
+          const eligible = connections.filter(item=>saved.has(item.id) && enabled.has(item.id) &&
+            modules.plugins.matchConnection(item) && item.state==='connected' && item.cost_kind==='free' &&
+            ['active','available','allowed'].includes(item.automatic_status));
+          if (!eligible.length) return;
+          const add = eligible.filter(item=>item.automatic_status==='available');
+          const restore = eligible.filter(item=>item.automatic_status==='active');
+          const details = node('details','st-connection-oauth');
+          const summary = node('summary',null,'Automatic changes');
+          summary.append(node('span','st-plugin-state', (eligible.length-add.length)+' of '+eligible.length+' accounts'));
+          const actions = node('div','st-dialog-actions'), version = settings.version;
+          async function apply(enable, items) {
+            if (!alive() || pendingAction || pending.size || !details.isConnected || !details.open || ctx.locked?.()) return;
+            const accounts = items.map(({id,version})=>({id,version}));
+            const result = await perform('connection_automation', {enable,accounts,settings_version:version});
+            if (!alive() || !details.isConnected) return;
+            if (result?.failed) say('Some permissions changed during the save. Review the refreshed accounts.',true);
+            else if (result?.updated === accounts.length) say(enable ? 'Automatic changes enabled.' : 'Previous permissions restored.');
+            await readAccounts();
+          }
+          details.append(summary);
+          if (add.length) {
+            details.append(node('p','st-form-help','Allow all tools on these accounts to change data without asking in Studio. Provider permissions, confirmations and charges still apply.'),
+              node('p','st-form-help',add.map(item=>item.name).join(', ')));
+            actions.append(button('Allow changes','st-button st-primary',()=>apply(true,add)));
+          } else {
+            details.append(node('p','st-form-help','All eligible accounts can use their authorized tools without asking in Studio. Provider rules still apply.'));
+          }
+          if (restore.length) {
+            details.append(node('p','st-form-help','Restore the previous permissions for '+restore.map(item=>item.name).join(', ')+'.'));
+            actions.append(button('Restore permissions','st-text-button',()=>apply(false,restore)));
+          }
+          if (restore.length || add.length) details.append(actions);
+          automation.append(details);
+          automation.hidden = false;
+        };
         function syncNativeServices() { syncStripeControls(); }
         function nativeServices(services) {
           for (const service of services || []) {

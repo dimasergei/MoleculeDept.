@@ -320,6 +320,7 @@
           /^Reading saved/.test(value) ? 'Checking memory' :
           /^Choosing an installed/.test(value) ? 'Choosing a local model' :
           /^Trying /.test(value) ? 'Trying another local model' :
+          ['Checking RunPod capacity','Waiting for RunPod GPUs','Generating on RunPod'].includes(value) ? value :
           /^Waiting/.test(value) ? 'Waiting for you' :
           /^Writing/.test(value) ? 'Writing' : 'Thinking';
         display(text);
@@ -616,6 +617,7 @@
       } catch (error) {
         settled = true;
         if (disposed || active !== controller) return;
+        if (controller.signal.aborted && error.code==='RUNPOD_UNCONFIRMED') warn(error.message);
         if (unsaved) { draw(); saveFailure(error); }
         else if (controller.signal.aborted) status.textContent = surface ? '' : 'Stopped. The incomplete reply was not added to conversation history.';
         else {
