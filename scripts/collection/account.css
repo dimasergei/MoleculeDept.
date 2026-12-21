@@ -34,6 +34,7 @@ html[data-pure-identity] {
  & .id-links .id-signout:hover {background:#0077ed}
  & :is(.id-local,#ap-main-account,#monthly-main) :is(a,button,input,summary,select,textarea):focus-visible {outline:3px solid #0071e3;outline-offset:3px}
  & body #ap-main-account .account-eyebrow {display:none}
+ & body #ap-main-account #account-root > [data-account-loading]{font-size:17px;font-weight:400;letter-spacing:-.01em;line-height:1.45;color:var(--id-muted);text-align:center}
  & body :is(#account-root,#monthly-main){
   & *,& *::before,& *::after{box-sizing:border-box}
   & [hidden]{display:none!important}
@@ -77,7 +78,6 @@ html[data-pure-identity] {
  & body #ap-main-account #account-root[data-identity-view=workspace],& body #monthly-main[data-identity-view=workspace] {
   padding-left:27%;min-height:510px;
  }
- & body #ap-main-account #account-root[data-identity-view=workspace]{padding-left:27%}
  & body #monthly-main[data-identity-view=workspace] {position:relative;padding-left:min(265px,24vw)}
  & #monthly-main .monthly-account-nav{position:static;margin:0;padding:0}
  & #monthly-main .monthly-account-nav .account-nav{top:clamp(44px,6.8vw,86px)}

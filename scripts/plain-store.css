@@ -27,6 +27,12 @@ body {
 /* Keep the shared header and dock outside the legacy form rules. */
 :is(.pure-header,.pure-dock,.pure-footer) a { text-decoration:none }
 .plain-top,.plain-footer { flex:none }
+/* The inline icon must remain visible with cached legacy theme sheets. */
+header.pure-public-header a.pure-wordmark:has(> svg) {
+  -webkit-mask:none; mask:none; text-indent:0; background:transparent; overflow:visible;
+}
+header.pure-public-header a.pure-wordmark > svg { display:block; width:15px; height:15px; fill:currentColor }
+header.pure-public-header .pure-actions > a > svg { width:15px; height:15px }
 .plain-footer { margin-top:auto; text-align:center }
 .plain-footer nav { display:flex; justify-content:center; flex-wrap:wrap; gap:10px 24px }
 .plain-footer a:hover { text-decoration:underline }
@@ -90,13 +96,18 @@ button[aria-pressed=true],button[aria-selected=true] { color:white; background:b
 pre { white-space:pre-wrap }
 blockquote { margin-inline-start:1em }
 hr { border:0; border-top:1px solid #d7d7d7; margin:24px 0 }
-details:not(:first-child) { margin-top:14px }
+details:not(:first-child):not(.pure-public-menu,.pure-submenu) { margin-top:14px }
 summary { cursor:pointer; list-style:none; display:flex; gap:14px; justify-content:space-between; align-items:baseline }
 summary::-webkit-details-marker { display:none }
 summary::after { content:"+"; font-weight:400; margin-left:auto }
 details[open] > summary::after { content:"−" }
-summary > svg { display:none }
-details[open] > summary { margin-bottom:12px }
+summary:not(.pure-public-menu summary) > svg { display:none }
+details[open]:not(.pure-public-menu,.pure-submenu) > summary { margin-bottom:12px }
+.pure-public-menu summary > svg { display:block; transition:transform .2s ease }
+.pure-public-menu .pure-submenu[open] > summary > svg { transform:rotate(180deg) }
+@media(prefers-reduced-motion:reduce) {
+ .pure-public-menu summary > svg { transition:none }
+}
 dialog { border-radius:var(--pure-radius,18px); box-shadow:var(--pure-shadow); max-width:min(620px,calc(100% - 32px)); max-height:88dvh; overflow:auto; color:black; background:white; padding:24px; border:1px solid var(--pure-line,#dedfec); text-align:left }
 dialog::backdrop { background:rgb(0 0 0/.28) }
 dialog :where(button,a) { margin-top:14px }

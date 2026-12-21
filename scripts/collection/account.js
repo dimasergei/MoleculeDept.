@@ -153,7 +153,7 @@
  let previous=null,previousGrid=null;
  function render(){
   const nav=root.querySelector('.account-nav');
-  const target=nav||root.querySelector(':scope > h1');
+  const target=nav||root.querySelector(':scope > h1:not([data-account-loading])');
   if(target!==previous){
    previous=target;
    if(nav)workspace(nav);

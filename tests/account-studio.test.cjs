@@ -57,3 +57,13 @@ test('shared checkout documents do not acquire account chrome or styles',t=>{
   assert(!d.querySelector('.id-local,[data-pure-identity]'));
  }
 });
+test('the legacy store mask and hidden disclosure artwork cannot cover the inline header icons',()=>{
+ const css=fs.readFileSync(require.resolve('../scripts/plain-store.css'),'utf8');
+ assert.match(css,/header\.pure-public-header a\.pure-wordmark:has\(> svg\)\s*\{[^}]*mask:none;[^}]*background:transparent/);
+ assert.match(css,/\.pure-public-menu summary > svg \{ display:block/);
+ assert.match(fs.readFileSync(require.resolve('../scripts/collection/publish.cjs'),'utf8'),/identity=chrome\+block\('account'\)/);
+});
+test('no flash of the sign-in controls while resolving the session',t=>{
+ const d=fixture(t,'/my-account','<h1 data-account-loading>Loading your account…</h1>');
+ assert.equal(d.querySelectorAll('.identity-mark,.id-links a[href^="/account/login"]').length,0);
+});

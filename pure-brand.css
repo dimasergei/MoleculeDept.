@@ -90,8 +90,8 @@ html:root body :is(
 ) {
   font-family: 'Archivo', Arial, sans-serif !important;
 }
-/* The reference wordmark is vector artwork, never a browser font substitute. */
-.pure-wordmark {
+/* Text-only legacy shells use the wordmark. The store masthead supplies an inline Pure mark. */
+.pure-wordmark:where(:not(:has(> svg))) {
   display: inline-block;
   flex: 0 0 auto;
   width: 104px;

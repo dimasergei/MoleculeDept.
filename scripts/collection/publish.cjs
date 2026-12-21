@@ -351,7 +351,7 @@ function publish(out,config,products){
  }
  write('gift-cards.html',require('./gift-card.cjs').generate(home,family+block('card-art')+block('gift-card')));
  write('partner-program.html',require('./partner.cjs').generate(home,family+block('partner')));
- const identity=block('account');
+ const identity=chrome+block('account');
  for(const file of ['account.html','monthly-orders.html']){
   if(!fs.existsSync(from(file)))continue;
   const page=fs.readFileSync(from(file),'utf8').replace(/<!-- account assets -->[\s\S]*?<!-- end account assets -->/g,'');
