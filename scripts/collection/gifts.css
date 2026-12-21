@@ -59,29 +59,29 @@
    a 1254px studio frame. Cut out only their surrounds, retaining white ink,
    neutral glass highlights and the opening inside the travel pouch strap. */
 #series .gift-guide .gg-photo .pure-catalog-photo{mix-blend-mode:normal}
-#series .gift-guide .gg-photo:has(img){mix-blend-mode:normal;filter:none}
-#series .gift-guide .gg-photo:has(img):before{content:"";position:absolute;inset:0;background:radial-gradient(var(--photo-contact),#1d1d1f3d,transparent)}
+#series .gift-guide .gg-photo[data-cut]{mix-blend-mode:normal;filter:none}
+#series .gift-guide .gg-photo[data-cut]:before{content:"";position:absolute;inset:0;background:radial-gradient(var(--photo-contact),#1d1d1f3d,transparent)}
 #series .gift-guide .gg-photo img{
  -webkit-mask:var(--photo-mask,none) center/100% 100% no-repeat;
  mask:var(--photo-mask,none) center/100% 100% no-repeat;
 }
-#series .gift-guide .gg-photo:has(img[src*="/pure-variants/"][src$=".webp"]){
+#series .gift-guide .gg-photo[data-cut="vial"]{
  --photo-mask:var(--studio-vial);
  --photo-contact:ellipse 27% 2.9% at 50% 97.05%;
 }
-#series .gift-guide .gg-photo:has(img[src$="/vial-organizer.webp"]){
+#series .gift-guide .gg-photo[data-cut="vial-organizer"]{
  --photo-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201254%201254%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M385%20424H868Q917%20424%20925%20441L939%20460L942%20556L975%20607V638Q975%20647%20940%20646L935%20828Q922%20849%20778%20832Q700%20843%20627%20832Q550%20843%20477%20832Q337%20849%20319%20828L314%20646Q279%20647%20279%20638V607L311%20556L315%20460L329%20440Q338%20424%20385%20424Z%22%2F%3E%3C%2Fsvg%3E");
  --photo-contact:ellipse 34% 3.8% at 50% 66.6%;
 }
-#series .gift-guide .gg-photo:has(img[src$="/travel-pouch.webp"]){
+#series .gift-guide .gg-photo[data-cut="insulated-travel-pouch"]{
  --photo-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201254%201254%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M567%20350Q537%20350%20499%20369C456%20395%20390%20440%20350%20470C310%20508%20309%20536%20297%20571Q281%20609%20314%20670L337%20763Q354%20818%20399%20839L543%20901Q620%20924%20665%20889L773%20802Q806%20780%20817%20706L830%20627Q847%20654%20868%20634L872%20626L873%20569L865%20550Q890%20578%20896%20628C898%20704%20876%20751%20882%20786C887%20822%20911%20854%20920%20888Q939%20912%20966%20880Q983%20866%20975%20847C930%20757%20930%20660%20919%20634C906%20583%20886%20520%20833%20505Q827%20449%20774%20419C722%20391%20608%20350%20567%20350ZM893%20583C914%20634%20921%20688%20930%20736Q937%20810%20940%20861Q912%20846%20903%20818C890%20762%20919%20654%20893%20583Z%22%2F%3E%3C%2Fsvg%3E");
  --photo-contact:ellipse 33% 7% at 47% 71.6%;
 }
-#series .gift-guide .gg-photo:has(img[src$="/silicone-caps.webp"]){
+#series .gift-guide .gg-photo[data-cut="silicone-vial-caps"]{
  --photo-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201254%201254%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M627%20398C479%20398%20360%20477%20360%20571V595Q359%20646%20409%20690L411%20739C416%20806%20508%20855%20627%20855C746%20855%20838%20806%20842%20739L845%20690Q894%20646%20894%20595V571C894%20477%20775%20398%20627%20398Z%22%2F%3E%3C%2Fsvg%3E");
  --photo-contact:ellipse 26% 4.7% at 50% 67%;
 }
-#series .gift-guide .gg-photo:has(img[src$="/portable-fridge.webp"]){
+#series .gift-guide .gg-photo[data-cut="portable-peptide-fridge"]{
  --photo-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201254%201254%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M308%20360Q309%20297%20362%20289L557%20269Q581%20267%20599%20273L886%20316Q946%20322%20942%20380L929%20828Q929%20890%20880%20910L702%20976Q669%20994%20619%20971L352%20836Q320%20820%20318%20786Z%22%2F%3E%3C%2Fsvg%3E");
  --photo-contact:ellipse 28% 5% at 53% 75.4%;
 }

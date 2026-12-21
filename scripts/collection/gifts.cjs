@@ -44,7 +44,13 @@ function generate(doc,set,routes,assets){
   products.set(id,{...p,family});
   offers[id]={name:p.name,code:p.code,options};
  }
- const picture=p=>'<span class="gg-photo" aria-hidden="true">'+p.pic+'</span>';
+ // The same vial is photographed for both single-size and variant paths.
+ // Keep the silhouette with the product, including when Quick Look clones it.
+ const vials=new Set(['Peptides','GLP-1','BluCu','CoreStack']);
+ function picture(p){
+  const cut=vials.has(p.family)?'vial':p.family==='Accessories'?p.id:'';
+  return '<span class="gg-photo"'+(cut?' data-cut="'+esc(cut)+'"':'')+' aria-hidden="true">'+p.pic+'</span>';
+ }
  const nav=[...pages].map(([family,url])=>'<a href="'+url+'" data-choose="'+family+'" aria-controls="gift-picks">'+picture(products.get(families[family][0]))+'<span>'+family+'</span></a>').join('');
  function tile(p,feature){
   const choice=offers[p.id].options[0],first=families[p.family][0]===p.id;
