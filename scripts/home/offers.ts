@@ -1,3 +1,4 @@
+import {formatTitle} from "@/lib/format-title";
 import {products} from "@/lib/products";
 import {formatNames} from "@/lib/format-options";
 import {startingOffer} from "@/lib/product-offers";
@@ -24,7 +25,7 @@ export function offers(currency:"CAD"|"USD"){
   const price=packDisplay(card.id,size,currency);
   if(!price)throw Error("No price for "+card.id);
   const text=(card.choices.length>1?"From ":"")+price;
-  result.set(card.href,{text,label:card.name+", "+text,size});
+  result.set(card.href,{text,label:formatTitle(card.name)+", "+text,size});
  }
  return result;
 }
