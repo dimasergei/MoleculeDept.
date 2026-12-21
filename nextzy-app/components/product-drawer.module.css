@@ -436,3 +436,8 @@
   @keyframes labelApproach{from{scale:.82}to{scale:1}}
  }
 }
+
+/* Leave the zoom and rotation controls reachable in short windows. */
+@media (max-height:575px) {
+ .layout .gallery { position:relative; top:auto }
+}

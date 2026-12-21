@@ -9,25 +9,25 @@
  // photography, label outlines and source files as their corresponding cards.
  const films={
   Shop:{set:'silk',palette:['#fbf7f7','#ffe2d8','#ef765d','#874ab9'],items:['ghk-cu','semax-nasal-spray','bpc-157-capsules'],kind:'vial',angle:-18,
-   shots:[['Pure.','A closer look at the collection.'],['The vial.','GHK-Cu, in glass.'],['Beyond the vial.','Explore sprays and capsules alongside the vial collection.']]},
+   shots:[['Pure.','One collection, three formats.'],['GHK-Cu.','Copper blue, seen through glass.'],['Three formats.','NeuroMist, GHK-Cu and BioCaps.']]},
   Peptides:{set:'pearls',palette:['#f4f8fc','#d8e1ee','#637e99','#3a4b60'],items:['mots-c','ghk-cu','bpc-157'],kind:'vial',angle:10,
-   shots:[['Peptides.','A family of individual compounds and blends.'],['MOTS-c.','Look for the amount printed below the name.'],['Three labels.','GHK-Cu, MOTS-c and BPC-157.']]},
+   shots:[['Peptides.','Individual compounds and blends.'],['MOTS-c.','Three vial sizes. One compound.'],['In glass.','GHK-Cu, MOTS-c and BPC-157.']]},
   'GLP-1':{set:'lens',palette:['#f6f5fe','#e4ddff','#8f80ef','#658ed8'],items:['semaglutide','retatrutide','tirzepatide'],kind:'vial',angle:-12,
-   shots:[['GLP-1.','Three compounds in the vial collection.'],['Semaglutide.','Check the amount per vial on the label.'],['Side by side.','Retatrutide, Semaglutide and Tirzepatide.']]},
+   shots:[['GLP-1.','Three compounds in individual vials.'],['Semaglutide.','Vials of 10, 20 and 30 mg.'],['Side by side.','Retatrutide, Semaglutide and Tirzepatide.']]},
   BluCu:{set:'crystal',palette:['#f2fbff','#c0e4ff','#239cff','#00559a'],items:['ghk-cu','glow','klow'],kind:'vial',angle:19,
-   shots:[['BluCu.','The copper collection.'],['GHK-Cu.','An individual compound, in two labeled sizes.'],['One to four.','GHK-Cu, the three-component Glow blend and the four-component KLOW blend.']]},
+   shots:[['BluCu.','The copper collection.'],['GHK-Cu.','A single compound in 50 and 100 mg vials.'],['In the blend.','Glow has three components. KLOW adds a fourth.']]},
   CoreStack:{set:'eclipse',palette:['#100e12','#35202b','#f0814d','#a85583'],items:['bpc-tb-500','glow','klow'],kind:'vial',angle:-15,
-   shots:[['CoreStack.','The blends collection.'],['Wolverine.','BPC-157 and TB-500 share a vial.'],['Read the blend.','Compare the component labels for Glow, Wolverine and KLOW.']]},
+   shots:[['CoreStack.','The blends collection.'],['Wolverine.','BPC-157 and TB-500 share a vial.'],['The blends.','Glow, Wolverine and KLOW.']]},
   NeuroMist:{set:'droplets',palette:['#eef9ff','#c6e8fa','#65afda','#2994c4'],items:['semax-nasal-spray','selank-nasal-spray','glow-nasal-spray'],kind:'spray',angle:8,
-   shots:[['NeuroMist.','The spray collection.'],['Semax.','The strength appears just below the compound.'],['Three sprays.','Selank, Semax and Glow.']]},
+   shots:[['NeuroMist.','The spray collection.'],['Semax.','30 mg per bottle.'],['Three sprays.','Selank, Semax and Glow.']]},
   BioCaps:{set:'amber',palette:['#fffbf1','#ffebd8','#e7a358','#bb7138'],items:['bpc-157-capsules','kpv-capsules','bpc-157-kpv-capsules'],kind:'bottle',angle:-9,
-   shots:[['BioCaps.','The capsule collection.'],['BPC-157.','The compound, capsule count and strength share one label.'],['BioCaps.','BPC-157 and KPV, individually and together.']]},
+   shots:[['BioCaps.','The capsule collection.'],['BPC-157.','500 mcg per capsule.'],['Together.','BPC-157 and KPV in one capsule.']]},
   HydraVeil:{set:'water',palette:['#f5ffff','#c6e9e7','#42b5be','#178183'],items:['ghk-cu-face-cream','ghk-cu-face-cream-snap-8'],kind:'jar',angle:6,
-   shots:[['HydraVeil.','Two formulas in the cream collection.'],['HydraVeil.','GHK-Cu and hyaluronic acid.'],['HydraVeil⁸.','The formula with Snap-8.']]},
+   shots:[['HydraVeil.','Two formulas. One collection.'],['Original.','GHK-Cu and hyaluronic acid.'],['HydraVeil⁸.','The formula with Snap-8.']]},
   Accessories:{set:'glass',palette:['#f5f8f9','#dce6e8','#739697','#41596b'],items:['vial-organizer','insulated-travel-pouch'],kind:'',angle:-7,
-   shots:[['Accessories.','Laboratory storage, up close.'],['Ten slots.','A clear case for 3 mL vials.'],['Two cases.','Compare the clear organizer with the nine-slot travel case.']]},
+   shots:[['Accessories.','Laboratory storage, up close.'],['Ten slots.','A clear case for 3 mL vials.'],['Two cases.','Ten slots on the shelf. Nine on the move.']]},
   Pen:{set:'metal',palette:['#f8f7f5','#e0dcd7','#a49581','#58586b'],items:['semax-pen','retatrutide-pen','tirzepatide-pen'],kind:'pen',angle:27,
-   shots:[['Pen.','The premixed collection.'],['Semax.','A closer look at the pen format.'],['The lineup.','Compare strengths and pack sizes.']]}
+   shots:[['Pen.','The premixed collection.'],['Semax.','A closer look at the clear window.'],['Three pens.','Retatrutide, Semax and Tirzepatide.']]}
  };
  const film=films[family];
  const anchor=main.querySelector('.family-shortcuts');
@@ -55,11 +55,13 @@
   <canvas class="fc-back" width="1" height="1" aria-hidden="true"></canvas>
   <div class="fc-world" aria-hidden="true"></div>
   <div class="fc-sweep" aria-hidden="true"></div>
-  <div class="fc-banner"><span><svg aria-hidden="true" viewBox="0 0 30 27"><use href="#PureMark"/></svg>Pure</span><a href="#lineup">Skip to lineup ${icons.down}</a></div>
+  <div class="fc-banner">
+   <button type="button" class="fc-replay" aria-label="Replay film" hidden>${icons.restart}Replay</button>
+   <a href="#lineup">Skip to lineup ${icons.down}</a>
+  </div>
   <div class="fc-copy"><h2></h2><p></p></div>
   <div class="fc-controls" role="group" aria-label="Film controls">
    <button type="button" class="fc-play" aria-label="Play film">${icons.play}</button>
-   <button type="button" class="fc-replay" aria-label="Replay film">${icons.restart}</button>
    <input type="range" min="0" max="1200" step="1" value="0" aria-label="Film position">
    <span class="fc-time" aria-hidden="true">0:00</span>
    <button type="button" class="fc-scroll" aria-label="Animate with scroll" aria-pressed="false">Scroll</button>
@@ -70,7 +72,7 @@
  const get=s=>scene.querySelector(s);
  const screen=get('.fc-screen'),sky=get('.fc-back'),copy=get('.fc-copy'),world=get('.fc-world');
  const play=get('.fc-play'),replay=get('.fc-replay'),bar=get('input'),follow=get('.fc-scroll'),full=get('.fc-full');
- const sweep=get('.fc-sweep'),note=get('.fc-note');
+ const sweep=get('.fc-sweep'),note=get('.fc-note'),readout=get('.fc-time');
  const actors=cards.map(card=>{
   const wrapper=document.createElement('div');wrapper.className='fc-actor';
   const image=card.querySelector('.pure-catalog-photo').cloneNode(true);
@@ -102,7 +104,13 @@
   canvas.className='fc-model';canvas.hidden=true;actor.wrapper.append(canvas);
   actor.canvas=canvas;actor.model=null;actor.tried=false;
   actor.kind=film.set==='silk'?['vial','spray','bottle'][i]:film.kind;
-  canvas.addEventListener('webglcontextlost',()=>dropActor(actor));
+  canvas.addEventListener('webglcontextlost',event=>{
+   event.preventDefault();
+   dropActor(actor);
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+   actor.tried=false;rendered=-1;refresh();
+  });
  });
  function dropActor(actor){
   actor.model?.destroy?.();actor.model=null;actor.canvas.hidden=true;
@@ -134,7 +142,8 @@
  anchor.after(scene);
  const clamp=x=>Math.min(1,Math.max(0,x));
  const mix=(a,b,t)=>a+(b-a)*t;
- function ease(a,b,t){const x=clamp((t-a)/(b-a));return x*x*(3-2*x)}
+ // The first and second derivatives are zero at the ends of every move.
+ function ease(a,b,t){const x=clamp((t-a)/(b-a));return x*x*x*(10+x*(6*x-15))}
  const pi=Math.PI,tau=pi*2;
  const alpha=(color,k)=>color+Math.round(clamp(k)*255).toString(16).padStart(2,'0');
  let w=0,h=0,dpr=1,tall=false;
@@ -182,7 +191,7 @@
   try{atmosphere?.draw(t,w,h)}catch{atmosphere?.destroy();atmosphere=null}
  }
  let beat=-1,mode=motion.matches?'pause':'scroll',progress=motion.matches?1:0;
- let visible=false,frame=0,last=0,rendered=-1;
+ let visible=false,frame=0,origin=null,rendered=-1;
  const time=t=>'0:'+String(Math.floor(t*12)).padStart(2,'0');
  function measure(){
   const width=screen.clientWidth,height=screen.clientHeight;
@@ -206,19 +215,26 @@
    const [title,body]=film.shots[beat];
    copy.querySelector('h2').textContent=title;copy.querySelector('p').textContent=body;
   }
-  const transition=Math.min(Math.abs(t-.305),Math.abs(t-.625));
-  const caption=ease(0,.045,transition);
-  copy.style.opacity=.12+.88*caption;
-  copy.style.transform='translateY('+(1-caption)*9+'px)';
-  const close=ease(.05,.35,t)*(1-ease(.42,.7,t));
-  const group=ease(.48,.88,t),settle=ease(.56,.95,t);
+  // Change text only in the dark part of the dissolve. Text exits and
+  // enters on the same vertical axis, including when seeking backwards.
+  const distance=t-(t<.465?.305:.625);
+  const caption=ease(.002,distance<0?.03:.044,Math.abs(distance));
+  copy.style.opacity=caption;
+  copy.style.transform='translateY('+Math.sign(distance)*(1-caption)*11+'px)';
+  const count=actors.length,pair=count===2;
+  const close=ease(.008,.37,t)*(1-ease(.42,.72,t));
+  const group=pair?ease(.419,.735,t):ease(.428,.796,t);
+  const settle=ease(.47,.836,t);
   const broad=['glass','water','metal'].includes(film.set);
   const u=Math.min(w*(tall?.87:.53),h*(tall?.444:h<520?.635:.76));
-  const cx=w*(tall?.5:.698),cy=h*(tall?.574:h<520?.435:.486);
-  const count=actors.length;
+  // Reserve room for both the scrubber and the contact shadow on short
+  // displays, including desktop windows just above the compact breakpoint.
+  const controls=window.innerHeight<=530?59:56+Math.min(74,Math.max(38,h*.06));
+  const cx=w*(tall?.5:.698);
+  const cy=Math.min(h*(tall?.574:h<520?.435:.486),h-controls-u*.481-12);
   backdrop(t);
   // One moving softbox bridges the slow front view and the wider group.
-  const cut=ease(.49,.708,t);
+  const cut=ease(.463,.689,t);
   sweep.style.opacity=.125*Math.sin(cut*pi);
   sweep.style.transform='translate3d('+(cx+u*(cut-.5)*1.72)+'px,'+cy+'px,0) translate(-50%,-50%) rotate(17deg)';
   sweep.style.width=u*.72+'px';sweep.style.height=u*1.45+'px';
@@ -231,16 +247,19 @@
    const hero=i===0;
    // Two items straddle the optical axis. With three the lead stays
    // centered and the supporting objects arrive on opposite sides.
-   const side=count===2?[-1,1][i]:[0,-1,1][i];
-   const arrive=hero?1:ease(.483+i*.046,.755+i*.067,t);
-   const flank=count===2?.537:kind==='bottle'?.483:metal?.72:.537;
-   // Settle from depth instead of scaling a still up from zero.
-   const scale=hero?focusSize:u*flank*(.82+.18*arrive);
-   const spread=count===2?.266:kind==='bottle'?.347:metal?.18:.327;
-   const x=cx+side*u*spread*(hero?group:(1+.65*(1-arrive)));
-   const offset=metal?(hero?0:side*.05):count===2?side*.052:hero?0:.037;
-   const y=cy+u*(offset*group+(metal?side*.09:.086)*(1-arrive)+.028*Math.sin(t*tau+i*.42)*(1-settle));
-   const roll=jar?0:hero?mix(film.angle,0,ease(.01,.69,t)):side*(1-arrive)*(broad?8:16);
+   const side=pair?[-1,1][i]:[0,-1,1][i];
+   // Reserve the space before revealing a second jar or case. Let the
+   // supporting objects approach from depth inside the portrait safe area.
+   const enter=pair?.607:.54+(i-1)*.054;
+   const arrive=hero?1:ease(enter,enter+(pair?.301:.332),t);
+   const flank=pair?.537:kind==='bottle'?.483:metal?.72:.537;
+   const scale=hero?focusSize:u*flank*mix(.64,1,arrive);
+   const spread=pair?.27:kind==='bottle'?.349:metal?.18:.327;
+   const x=cx+side*u*spread*(hero?group:mix(1.077,1,arrive));
+   const offset=metal?(hero?0:side*.05):pair?side*.024:hero?0:.037;
+   const rise=hero?.021*Math.sin(t*tau)*(1-settle):-.078*(1-arrive);
+   const y=cy+u*(offset*group+rise);
+   const roll=jar?0:hero?mix(film.angle,0,ease(.007,.622,t)):side*(1-arrive)*(broad?6:12);
    // Allocate once at maximum display size. Only the composite transform
    // changes on playback. The supporting models never need a lead buffer.
    const sideLength=Math.ceil((hero?1.05:flank)*u);
@@ -249,13 +268,13 @@
     actor.dimension=sideLength;
    }
    wrapper.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%) rotate('+roll+'deg) scale('+(scale/sideLength)+')';
-   const opacity=hero?1:ease(0,jar?.27:.62,arrive);
+   const opacity=hero?1:ease(enter+.003,enter+.139,t);
    wrapper.style.opacity=opacity;
 
    if(hero||t>.31+i*.071)mountActor(actor,i);
    if(!hero&&!arrive)return;
    if(actor.model&&!motion.matches){
-    const angle=hero?mix(mix(opening,readAngle,ease(0,.405,t)),glass?-14:0,ease(.41,.91,t)):
+    const angle=hero?mix(mix(opening,readAngle,ease(0,.398,t)),glass?-14:0,ease(.381,.901,t)):
      side*mix(broad?45:66,glass?16:3,arrive);
     const tilt=hero?mix(mix(elevation,jar?7:glass?17:4,ease(.012,.39,t)),landing,ease(.435,.904,t)):
       mix(landing+9,landing,arrive);
@@ -268,17 +287,20 @@
     }catch{dropActor(actor)}
    }
    if(!actor.model&&film.set!=='eclipse'&&ctx&&scale>1){
-    ctx.save();ctx.translate(x,y);ctx.globalAlpha=arrive;
+    ctx.save();ctx.translate(x,y);ctx.globalAlpha=opacity;
     const glow=gradient(ctx.createRadialGradient(0,0,.5*scale,0,0,.79*scale),['#fff','#ffffffc4','#ffffff40','#fff0']);
     ellipse(0,0,.79*scale,.79*scale,glow);ctx.restore();
    }
   });
-  const next=drawn>1?'Illustrative 3D models':drawn?'Illustrative 3D model':'Illustrative packaging';
+  const next=drawn?'Illustrative 3D rendering':'Illustrative packaging';
   if(report!==next)note.textContent=report=next;
   bar.value=Math.round(t*1200);
   bar.style.setProperty('--position',t*100+'%');
-  bar.setAttribute('aria-valuetext',time(t)+' of 0:12');
-  get('.fc-time').textContent=time(t);
+  const stamp=time(t);
+  if(readout.textContent!==stamp||!bar.hasAttribute('aria-valuetext')){
+   bar.setAttribute('aria-valuetext',stamp+' of 0:12');
+   readout.textContent=stamp;
+  }
  }
  function control(){
   const playing=mode==='play';
@@ -288,9 +310,14 @@
    play.setAttribute('aria-label',playing?'Pause film':what==='restart'?'Replay film':'Play film');
    play.innerHTML=icons[what];
   }
-  replay.hidden=what==='restart';
-  follow.setAttribute('aria-pressed',String(mode==='scroll'));
-  follow.title=mode==='scroll'?'Pause scroll animation':'Animate with scroll';
+  const hideReplay=what==='restart'||progress<=.004;
+  if(hideReplay&&document.activeElement===replay)play.focus({preventScroll:true});
+  if(replay.hidden!==hideReplay)replay.hidden=hideReplay;
+  const linked=mode==='scroll';
+  if(follow.getAttribute('aria-pressed')!==String(linked)||!follow.title){
+   follow.setAttribute('aria-pressed',String(linked));
+   follow.title=linked?'Pause scroll animation':'Animate with scroll';
+  }
  }
  function change(next){
   if(mode===next)return;
@@ -301,7 +328,7 @@
    const offset=Math.max(0,Math.min(scene.offsetHeight-screen.offsetHeight,screen.getBoundingClientRect().top-top));
    scene.style.setProperty('--fc-run',offset+'px');
   }else if(next==='scroll')scene.style.removeProperty('--fc-run');
-  last=0;mode=next;control();
+  origin=null;mode=next;control();
  }
  function refresh(){
   if(!frame&&!document.hidden)frame=requestAnimationFrame(tick);
@@ -317,8 +344,10 @@
    const inset=parseFloat(getComputedStyle(screen).top)||0;
    if(distance>0)progress=clamp((inset-bounds.top)/distance);
   }else if(mode==='play'){
-   if(last)progress=clamp(progress+(now-last)/12000);
-   last=now;
+   // Use an absolute clock. A valid first timestamp may be zero, and
+   // summing frame deltas can miss the final pose by a fraction of a tick.
+   if(origin===null)origin=now-progress*12000;
+   progress=clamp((now-origin)/12000);
    if(progress>=1)change('pause');
   }
   draw(progress);control();
@@ -334,7 +363,7 @@
   if(rewind||progress>=1)progress=0;
   change('play');
   centerFrame();
-  last=0;refresh();
+  origin=null;refresh();
  }
  play.onclick=()=>mode==='play'?change('pause'):start(false);
  replay.onclick=()=>start(true);
@@ -375,7 +404,10 @@
  if(modal)new MutationObserver(()=>{if(modal.open&&mode==='play')change('pause')}).observe(modal,{attributeFilter:['open']});
  motion.addEventListener('change',()=>{
   follow.hidden=motion.matches; rendered=-1;
-  if(motion.matches){change('pause');progress=1;removeModel()}
+  if(motion.matches){
+   change('pause');scene.style.setProperty('--fc-run','0px');
+   progress=1;removeModel();
+  }
   else for(const actor of actors)actor.tried=false;
   refresh();
  });

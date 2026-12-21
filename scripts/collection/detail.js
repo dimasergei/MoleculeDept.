@@ -485,7 +485,7 @@
     const buy = pack ? t('Packs','Formats') : t('Buy','Acheter');
     chapter(top,t('Overview','Aperçu'),'pd-top');
     chapter(options,pack ? t('Pack sizes','Formats') : t('Options','Options'),'configure');
-    (pack ? options : region).after(tour);
+    (pack ? options.closest('.pd-configurator') : region).after(tour);
     tour.dataset.size = selectedSize() || '';
     chapter(tour,t('360° view','Vue à 360°'),'view-360');
     const look = labelChapter();
@@ -548,7 +548,11 @@
   if (pack) {
     const options = find('.pack-options');
     if (!options) return;
-    pack.before(title);
+    // The gallery must leave with the last pack option. A sticky grid item
+    // directly inside main can otherwise remain pinned for the whole page.
+    const configurator = create('div','pd-configurator');
+    pack.before(configurator);
+    configurator.append(title,pack,options);
     const breadcrumb = find('.pack-category');
     const family = breadcrumb.textContent.split('/').pop().trim();
     const route = {'Nasal sprays':'neuromist',Capsules:'biocaps',Pens:'pen',Supplies:'accessories',Creams:'hydraveil',Vials:'peptides',Stacks:'corestack',Bottles:'shop'}[family];
