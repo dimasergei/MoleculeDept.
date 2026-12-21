@@ -35,6 +35,9 @@ assertExists(path.join(destination,'account.html'),'existing account handoff');
 
 copyRequired(path.join(exported,'index.html'),path.join(destination,'index.html'));
 copyRequired(path.join(exported,'packshots'),path.join(destination,'packshots'));
+const pen=path.join(root,'images/studio/pen-cutout.webp');
+copyRequired(pen,path.join(destination,'images/studio/pen-cutout.webp'));
+copyRequired(pen,path.join(destination,'packshots/pen.webp'));
 for(const shape of ['bottle','box','jar','pen','spray']){
  assertExists(path.join(destination,'packshots',shape+'.webp'),'packaging artwork '+shape);
 }
@@ -82,10 +85,10 @@ for(const marker of ['pure-header','pure-links','pure-footer','/assets/pure-ligh
  if(!homepage.includes(marker))throw Error('Missing Pure storefront element: '+marker);
 }
 const labels=(homepage.match(/class="pure-label"/g)||[]).length;
-const brands=(homepage.match(/<strong class="pure-print"><i class="pure-label-mark"><\/i>Pure<\/strong>/g)||[]).length;
+const brands=(homepage.match(/<strong class="pure-print"><i class="pure-label-mark"><\/i><\/strong>/g)||[]).length;
 if(!labels || brands<labels || brands!==(homepage.match(/class="pure-label-mark"/g)||[]).length ||
    (homepage.match(/class="pure-label"><strong class="pure-print">/g)||[]).length!==labels)
- throw Error('Each vial needs a mark before Pure and none in the strength line.');
+ throw Error('Each package needs an icon-only mark and none in the strength line.');
 for(const id of ids){
  const supply=isStandardSupply(id);
  const viewer=path.join(destination,'product',id,'view.html');

@@ -179,7 +179,7 @@ export default function FormatVariants({group,viewerOnly=false}:{group:Format;vi
 
  return <>
   {tiles.map(({card,selected,text,title})=><article key={card.id} className={"pure-format-card "+styles.card}>
-    <FormatPhoto name={card.name} group={group} selected={selected}/>
+    <FormatPhoto name={card.name} group={group} selected={selected} choices={card.choices}/>
     <h2><a id={card.target} href={card.href} aria-haspopup="dialog" aria-label={ready?title+", "+text:undefined} onClick={event=>{
      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
      event.preventDefault();

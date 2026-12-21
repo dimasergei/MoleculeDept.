@@ -15,16 +15,18 @@ function measure(value, weight = 600) {
   return run(value, weight).advance;
 }
 
-function project(value, weight, {left, width, drop, start, end, baseline, size}) {
+function project(value, weight, {left, width, drop, start, end, baseline, size, flat = false}) {
   const {em, glyphRun, advance} = run(value, weight);
   const radius = width / 2, center = left + radius;
   const angle = x => Math.asin(Math.max(-1, Math.min(1, (x - center) / radius)));
-  const origin = angle(start);
-  // Use the available arc length, not the shorter chord on the screen.
-  size = Math.min(size, radius * (angle(end) - origin) / (advance || 1));
+  const origin = flat ? 0 : angle(start);
+  // On flat stock the printable length is the direct span between margins.
+  const available = flat ? end - start : radius * (angle(end) - origin);
+  size = Math.min(size, available / (advance || 1));
   const scale = size / em, round = n => Math.round(n * 100) / 100;
   let cursor = 0, path = '';
   function point(x, y) {
+    if (flat) return [start + cursor + x * scale, baseline - y * scale];
     const theta = origin + (cursor + x * scale) / radius;
     return [center + radius * Math.sin(theta), baseline - y * scale - drop * (1 - Math.cos(theta))];
   }
@@ -41,7 +43,9 @@ function project(value, weight, {left, width, drop, start, end, baseline, size})
       const ctrl = op === 'Q' ? [glyph[i++], glyph[i++]] : null;
       const next = op === 'Z' ? first : [glyph[i++], glyph[i++]];
       const endPoint = point(...next);
-      if (ctrl || Math.abs(last[0] - next[0]) * scale > radius * .08) {
+      if (flat && ctrl) {
+        path += 'Q' + xy(point(...ctrl)) + ' ' + xy(endPoint);
+      } else if (!flat && (ctrl || Math.abs(last[0] - next[0]) * scale > radius * .08)) {
         // Fit the projected midpoint, including long, originally straight bars.
         const startPoint = point(...last);
         const mid = point(...last.map((v, j) => ctrl ? (v + 2 * ctrl[j] + next[j]) / 4 : (v + next[j]) / 2));
@@ -65,6 +69,24 @@ const panels = {
   bottle: [440, 384, 31, 60, 40, 31],
   jar:    [608, 242, 43, 50, 60, 25]
 };
+
+// A label describes one container. Its outer pack count, per-spray amount
+// and catalog suffix still belong to the picker and order confirmation.
+function packPrint(shape, name, selection) {
+  const spray = shape === 'spray';
+  if (!spray && !(shape === 'bottle' && /\s+capsules?$/i.test(name))) return null;
+  const unit = selection.split(' / ')[0];
+  const amount = (spray ? unit.split('(')[0] : unit
+    .replace(/^(\d+)\s+caps(?:ules)?\s*\(?/i,'$1 Caps ')
+    .replace(/\s*(?:each|\/capsule)\)?$/i,''))
+    .replace(/(\d)\s*(mc?g)\b/gi, (_,n,u) => n + u.toLowerCase())
+    .replace(/\s*\+\s*/g, '+').trim();
+  return {
+    title: spray ? 'NeuroMist' : 'BioCaps',
+    compound: name.replace(/\s+(?:nasal spray|capsules?)$/i,''),
+    amount
+  };
+}
 
 // Use the same faces in generated front/back photos, selectable packshots
 // and stacks. Each line starts at the same longitude on the printed label.
@@ -96,6 +118,20 @@ function catalogInk(shape, name, strength, code) {
     line(code, 600, width * .082, height * .465) : '';
   const divider = code ? 'M' + start + ' ' + (height * .30 - rise) +
     'A' + r + ' ' + drop + ' 0 0 0 ' + end + ' ' + (height * .30 - rise) : '';
+  const edge = Math.round(height * .035), bottomEdge = height - edge;
+  const paper = 'M0 0A' + r + ' ' + edge + ' 0 0 0 ' + width + ' 0V' + bottomEdge +
+    'A' + r + ' ' + edge + ' 0 0 1 0 ' + bottomEdge + 'Z';
+
+  // Fit both secondary lines to the longer one, keeping their type identical
+  // and the family name stationary when another count is selected.
+  const print = packPrint(shape,name,strength);
+  if (print) {
+    const size = Math.min(strengthSize, arc / Math.max(measure(print.compound,400), measure(print.amount,400)));
+    const title = line(print.title,600,width*.155,height*.566);
+    const spec = line(print.compound,400,size,height*.728) +
+      line(print.amount,400,size,height*.85);
+    return {width,height,logo,rear,divider,paper,title,spec};
+  }
 
   // Keep quantities together with their units. When a line is too wide,
   // move whole words before reducing the size of a long indivisible word.
@@ -140,9 +176,6 @@ function catalogInk(shape, name, strength, code) {
   }
   const spec = block(amount, 400);
   cursor -= gap;
-  const edge = Math.round(height * .035), bottomEdge = height - edge;
-  const paper = 'M0 0A' + r + ' ' + edge + ' 0 0 0 ' + width + ' 0V' + bottomEdge +
-    'A' + r + ' ' + edge + ' 0 0 1 0 ' + bottomEdge + 'Z';
   return {width, height, paper, logo, rear, divider, spec, title: block(title, 600)};
 }
 
@@ -171,4 +204,4 @@ function catalogBackInk(shape) {
   return {width, height, paper, logo, notice};
 }
 
-module.exports = {measure, project, catalogInk, catalogBackInk};
+module.exports = {measure, project, packPrint, catalogInk, catalogBackInk};

@@ -101,7 +101,8 @@ main{overflow:clip}
 /* The spray, pump and grip come from one photograph. Keep the whole
    product still and reveal only the droplets above the nozzle. */
 #tiles :is(.nasal,.pen):before{content:none}
-#tiles :is(.nasal,.pen) .visual{filter:none}
+/* The jar and capsules already carry grounded shadows in the artwork. */
+#tiles :is(.nasal,.pen,.cream,.caps) .visual{filter:none}
 .hand-shot{position:absolute;bottom:-14px;width:min(405px,126.5%);aspect-ratio:4/5}
 .hand-shot img{display:block;width:100%;height:100%;object-fit:contain;object-position:bottom}
 .pen .hand-shot{width:min(478px,105%);bottom:-14px}
@@ -114,8 +115,9 @@ main{overflow:clip}
  transform:translate(-50%,-50%) rotate(var(--print-rotation,0deg));fill:#fff;
 }
 .pen .hand-shot {--print-x:35%;--print-y:44.6%;--print-width:3.6%;--print-rotation:-3.6deg}
-.nasal .hand-shot {--print-x:49.5%;--print-y:66.5%;--print-width:4.5%}
-.nasal .packaging-mark { filter:drop-shadow(0 1px 1px #363a4766) }
+.nasal .hand-shot {--print-x:45.7%;--print-y:66.8%;--print-width:2.8%}
+.nasal .hand-shot>.packaging-mark,.nasal .mist-print {color:#292930;fill:currentColor;opacity:.92;mix-blend-mode:multiply}
+.nasal .mist-print {position:absolute;display:block;z-index:1;pointer-events:none;left:42.3%;width:14.4%;height:auto;top:62.75%}
 @media(max-width:734px){
  .nasal .hand-shot{bottom:-73px}
  .pen .hand-shot{bottom:clamp(-50px,305px - 79vw,-5px)}

@@ -44,7 +44,7 @@ a { color:inherit; text-decoration:none }
 .pure-label strong { font-weight:750; margin-bottom:auto }
 .pure-label-name { white-space:nowrap }
 .pure-label-strength { display:flex; justify-content:space-between; align-items:center; font-size:4.9cqw; font-weight:400; letter-spacing:-.04em; margin-top:2cqw }
-/* The symbol uses 18 of the SVG's 32 units. Match its ink height to the P. */
+/* The symbol uses 18 of the SVG's 32 units. */
 .pure-print { display:inline-flex; align-items:center; white-space:nowrap }
 .pure-label-mark { flex:none; width:.88em; height:.86em; margin-right:.14em; background:center / 1.4em 1.4em no-repeat url(/assets/pure-studio-mark.svg); filter:brightness(0) }
 .pure-slides { position:absolute; bottom:1%; left:50%; transform:translateX(-50%); display:flex }
@@ -89,7 +89,7 @@ a { color:inherit; text-decoration:none }
 [data-packshot="spray"]::after { background-image:url(/packshots/spray.webp) }
 [data-packshot="jar"]::after { background-image:url(/packshots/jar.webp) }
 [data-packshot="box"]::after { background-image:url(/packshots/box.webp) }
-[data-packshot="pen"]::after { background-image:url(/packshots/pen.webp) }
+[data-packshot="pen"]::after { background-image:url(/images/studio/pen-cutout.webp); filter:drop-shadow(0 2cqw 2cqw #18223922) }
 .pure-card-price,.pure-format-price { font-size:.92em; margin-top:auto; color:var(--pure-muted); font-variant-numeric:tabular-nums }
 .pure-card-price[aria-busy=true] { color:transparent; background:#eaecf4; border-radius:4px; min-width:4.5em }
 .pure-catalog-grid > a>strong,.pure-format-card>h2,.pure-solution>a>strong { font-weight:600; margin:0; text-wrap:balance; letter-spacing:-.024em; font-size:inherit; padding-inline:4px }

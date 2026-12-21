@@ -124,14 +124,26 @@
     for (let i=0; i<count; i++) group.append(shot.cloneNode(true));
     return group;
   }
+  // The comparison and the selected pack have independent sizes. Match the
+  // portion before the outer pack count, including the complete blend.
+  function selectPrint(shot,size) {
+    const key = size.split(' / ')[0].replace(/\s/g,'').toLowerCase();
+    const layers = [...shot.querySelectorAll('[data-printed-size]')];
+    const active = layers.find(path=>path.dataset.printedSize === key);
+    if (!active || !active.hasAttribute('display')) return false;
+    for (const path of layers) path.setAttribute('display','none');
+    active.removeAttribute('display');
+    return true;
+  }
   function showPack(row) {
     updateCaption();
     const art = find('.pack-art:not(.is-stack)');
     const shot = art && find(':scope > .pack-shot:not(.pack-box)',art);
     if (!shot) return;
+    const changed = selectPrint(shot,find('th a',row).textContent.trim());
     const count = Number(find('[data-pack-count]', row)?.dataset.packCount);
     const old = find('.pd-units',art);
-    if (old?.childElementCount === count) return;
+    if (!changed && old?.childElementCount === count) return;
     old?.remove();
     if ([3,5,10].includes(count)) art.append(containers(shot,count));
   }
@@ -270,12 +282,13 @@
       const image = create('div','pd-sample');
       image.setAttribute('aria-hidden','true');
       if (pack) {
-        const shot = shots[index];
+        const shot = shots[index].cloneNode(true);
+        selectPrint(shot,item.size);
         if (!shot.matches('.pack-box') && [3,5,10].includes(item.count)) {
           const row = containers(shot,item.count);
           row.className = 'pd-samples';
           image.append(row);
-        } else image.append(shot.cloneNode(true));
+        } else image.append(shot);
       } else if (/^\/assets\/(?:pure-variants|yeezy-products)\/[\w-]+\.webp$/.test(item.image)) {
         const photo = create('img');
         photo.loading = 'lazy';

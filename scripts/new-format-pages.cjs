@@ -6,7 +6,7 @@ const {createHash} = require('node:crypto');
 const {transformSync} = require('esbuild');
 const {productHeader,publicFooter} = require('../lib/plain-shell.cjs');
 const {catalogPacks} = require('../nextzy-app/lib/catalog-packs.ts');
-const {catalogInk} = require('../nextzy-app/lib/ink.js');
+const {catalogInk,packPrint} = require('../nextzy-app/lib/ink.js');
 const groups = ['Products','Nasal sprays','Capsules','Pens','Creams','Supplies'];
 const escape = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 
@@ -22,18 +22,28 @@ function quantity(label) {
   return match && Number(match[1]) > 0 ? Number(match[1]) : null;
 }
 
-// Keep the artwork descriptive of the format, not a promise of a specific
-// strength, count or lot. The pack links below carry those exact selections.
+// Each selectable container size has its own projected print. Keep the
+// commercial name and exact pack string in the table, off the illustration.
 function artwork(row,key,unit) {
   const shape = {products:unit==='bottle'?'bottle':'vial','nasal-sprays':'spray',capsules:'bottle',pens:'pen',creams:'jar',supplies:'box'}[key];
-  const src = shape === 'vial' ? '/assets/pure-vial.webp' : '/packshots/'+shape+'.webp';
+  const src = shape === 'vial' ? '/assets/pure-vial.webp'
+    : shape === 'pen' ? '/images/studio/pen-cutout.webp' : '/packshots/'+shape+'.webp';
   const names = shape === 'vial' && row.variants[0].endsWith(' / 1 Stack') ? row.name.split(' + ') : [row.name];
+  const specs = ['spray','bottle','jar'].includes(shape)
+    ? [...new Set(row.variants.map(value=>value.split(' / ')[0]))] : [];
   const items = names.map(name=>{
-    let label = `<b>Pure</b><span>${escape(name)}</span>`;
-    if (shape !== 'pen' && shape !== 'box') {
-      const ink = catalogInk(shape,name,'');
-      label = `<svg viewBox="0 0 ${ink.width} ${ink.height}" fill="currentColor"><title>Pure ${escape(name)}</title>`+
-        `<path d="${ink.logo}" stroke="currentColor" stroke-width="${ink.width*.0022}"/><path d="${ink.title}"/></svg>`;
+    if (shape === 'pen') return `<span class="pack-shot pack-pen"><img src="${src}" alt="" width="1400" height="1400"></span>`;
+    let label = `<b></b><span>${escape(name)}</span>`;
+    if (shape !== 'box') {
+      const ink = catalogInk(shape,name,units(specs[0]||''));
+      const print = packPrint(shape,name,specs[0]||'');
+      const lines = specs.map((size,i)=>{
+        const id = size.replace(/\s/g,'').toLowerCase();
+        const path = i ? catalogInk(shape,name,units(size)).spec : ink.spec;
+        return `<path data-printed-size="${escape(id)}" d="${path}"${i?' display="none"':''}/>`;
+      }).join('');
+      label = `<svg viewBox="0 0 ${ink.width} ${ink.height}" fill="currentColor"><title>${escape(print?print.title+' '+print.compound:name)}</title>`+
+        `<path d="${ink.logo}" stroke="currentColor" stroke-width="${ink.width*.0022}"/><path d="${ink.title}"/>${lines}</svg>`;
     }
     return `<span class="pack-shot pack-${shape}"><img src="${src}" alt="" width="600" height="600"><span class="pack-label">${label}</span></span>`;
   });
@@ -96,7 +106,7 @@ function packOptions(row,key,slug,url,target,image,unit) {
     const count = quantity(label);
     const link = url+'?size='+encodeURIComponent(label);
     const item = {'@type':'Product',name:row.name+' '+label,size:label,
-      sku:skuKey(slug,label),url:link,image,brand:{'@type':'Brand',name:'PURE'}};
+      sku:skuKey(slug,label),url:link,image,brand:{'@type':'Brand',name:'Pure'}};
     let cell = '<td>Unavailable</td><td>—</td>';
     let option = escape(label);
     if (price) {
@@ -351,8 +361,8 @@ function render(page,pages,assets) {
   // The select ID contains an encoded name. Escape the whole ID for a URL fragment.
   const target = '/#'+encodeURIComponent('option-format-'+key+'-'+encodeURIComponent(row.name));
   const subject = copy.unit==='vial' ? 'Vial prices' : copy.unit==='stack' ? 'Stack price' : 'Pack prices';
-  const fullTitle = row.name+(copy.size?' '+copy.size:'')+' | '+subject+' | PURE';
-  const title = fullTitle.length>60 ? row.name+' | PURE' : fullTitle;
+  const fullTitle = row.name+(copy.size?' '+copy.size:'')+' | '+subject+' | Pure';
+  const title = fullTitle.length>60 ? row.name+' | Pure' : fullTitle;
   const formula=key==='creams'?'GHK-Cu face cream with hyaluronic acid'+(slug.endsWith('snap-8')?' and Snap-8.':'.'):'';
   const description = formula?formula+' '+copy.summary:copy.description;
   const {src,html} = artwork(row,key,copy.unit);
@@ -368,7 +378,7 @@ function render(page,pages,assets) {
 <link rel="canonical" href="${url}">
 <meta property="og:type" content="website"><meta property="og:url" content="${url}">
 <meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
-<meta property="og:image" content="${image}"><meta property="og:image:alt" content="Illustrative PURE packaging for ${escape(format.toLowerCase())}">
+<meta property="og:image" content="${image}"><meta property="og:image:alt" content="Illustrative Pure packaging for ${escape(format.toLowerCase())}">
 <meta name="twitter:card" content="summary"><meta name="twitter:image" content="${image}">
 <link rel="stylesheet" href="/assets/plain-store.css"><link rel="stylesheet" href="/assets/pure-light.css">
 <link rel="stylesheet" href="/assets/format-page.css">

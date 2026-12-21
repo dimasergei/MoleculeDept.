@@ -88,5 +88,4 @@
 .jar .packaging { inset:46.5% 12% 23.25% }
 .box { --contact:76% 2% 8%; --shadow-angle:skewY(2.5deg) }
 .box .packaging { inset:27% 34% 22% 24%; transform:skewY(2.5deg) }
-.pen { --contact:65% 0 22%; --shadow-angle:skewY(3.4deg) }
-.pen .packaging { inset:38% 22% 33.5% 11%; transform:skewY(3.4deg) }
+.pen::before { display:none }

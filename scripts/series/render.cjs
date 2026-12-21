@@ -68,7 +68,7 @@ tiles.forEach(([key,heading,sub,a,b],i)=>{
 // Keep existing #aeromist bookmarks aligned to the full-size panel.
 $('.nasal .cover').id='aeromist';
 $('.storage .cover').id='prepkit';
-$('#showcase').insertAdjacentHTML('afterbegin','<div class="journal-heading"><h2>PURE Journal</h2><a href="/journal">Explore Journal <span aria-hidden="true">›</span></a></div>');
+$('#showcase').insertAdjacentHTML('afterbegin','<div class="journal-heading"><h2>Pure Journal</h2><a href="/journal">Explore Journal <span aria-hidden="true">›</span></a></div>');
 const footerGroups=[['Shop and Learn',['Collections','/collection-directory'],['Journal','/journal'],['Peptides','Vials'],...familyLinks,['Pen','Pens']],
 ['Your Account',['Sign in','/my-account'],['Shopping bag','/cart'],['Volume pricing','/volume-pricing']],
 ['Verify',['Certificates of analysis','/coas'],['Reading a COA','/guides/reading-coa'],['Research guides','/research-documentation'],['Free laboratory calculators','/research-tools'],['Research use','/research-use-policy']],

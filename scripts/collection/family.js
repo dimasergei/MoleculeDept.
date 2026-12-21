@@ -101,7 +101,7 @@
    if(supply)holder.dataset.packshot='box';
    const container=el('span',supply?'family-box':'pure-vial');
    const label=el('span',supply?'family-box-label':'pure-label');
-   const brand=el('strong','pure-print','Pure');
+   const brand=el('strong','pure-print');
    brand.prepend(el('i','pure-label-mark'));
    label.append(brand,el('span','family-name',name(id)),el('span','pure-label-strength',offer.label));
    container.append(label);
@@ -112,8 +112,17 @@
   // Refresh that line only, retaining the original logo, name and packaging.
   const photo=items.get(id).querySelector('.pure-catalog-photo').cloneNode(true);
   const amount=offer?.label.split(' / ')[0];
-  const print=photo.querySelector('small,.pure-label-strength');
   const normalized=value=>value.toLowerCase().replace(/\s/g,'');
+  const layers=[...photo.querySelectorAll('[data-printed-size]')];
+  if(layers.length){
+   const active=layers.find(layer=>layer.dataset.printedSize===normalized(amount||''))||layers[0];
+   active.removeAttribute('display');
+   for(const layer of layers)if(layer!==active)layer.remove();
+   const text=photo.querySelector('[data-printed-text]');
+   if(text)text.textContent=active.dataset.printedValue;
+   return photo;
+  }
+  const print=photo.querySelector('small,.pure-label-strength');
   if(amount&&print&&photo.querySelectorAll('.pure-vial').length<2&&normalized(print.textContent)!==normalized(amount)){
    print.textContent=amount;
    const ink=photo.querySelector('svg[data-catalog-ink]');

@@ -1,7 +1,8 @@
 'use strict';
 const {cylinder}=require('./print.cjs');
+const {catalogInk}=require('../../nextzy-app/lib/ink.js');
 
-const svg=(vb,items,cls='')=>'<svg aria-hidden="true" class="art '+cls+'" preserveAspectRatio="'+(cls==='family'?'xMidYMid':'xMidYMax')+' meet" viewBox="'+vb+'" xmlns="http://www.w3.org/2000/svg">'+items+'</svg>';
+const svg=(vb,items,cls='')=>'<svg aria-hidden="true" class="art '+cls+'" preserveAspectRatio="'+(cls==='family'||cls==='jar'?'xMidYMid':'xMidYMax')+' meet" viewBox="'+vb+'" xmlns="http://www.w3.org/2000/svg">'+items+'</svg>';
 const use=(id,x=0,y=0,s=1,r=0)=>'<use href="#'+id+'" transform="translate('+x+' '+y+') rotate('+r+') scale('+s+')"/>';
 const pos=(x,y,s,r,art,cls='')=>'<g class="'+cls+'" transform="translate('+x+' '+y+') rotate('+r+') scale('+s+')">'+art+'</g>';
 const shadow=(x,y,w,h,fill='ground')=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+w+'" ry="'+h+'" fill="url(#'+fill+')"/>';
@@ -40,25 +41,26 @@ const lineup=floating(143,258,.64,-13,'Retatrutide','30 mg',true)+
  floating(390,201,.685,16,'Tirzepatide','30 mg')+
  floating(930,248,.69,-16,'Wolverine','10 mg + 10 mg');
 const foreground=floating(660,221,.89,0,'GHK-Cu','50 mg');
-function pack(id,name,amount,finish=''){
- const jar=id==='jar';
- const [x,y,w,h]=jar?[99,388,601,170]:[184,318,431,379];
+// The same projected outlines used by the picker sit on the unprinted studio
+// originals. Pin each contact shadow to the last opaque row of its photograph.
+function pack(id,name,amount,cx,base,scale,finish=''){
+ const jar=id==='jar', [x,y,floor,half]=jar?[96,372,649,307]:[180,308,742,218];
  const body=use(id),cap=finish?clip('lid',filterArt(finish,body)):'';
- const {line,logo}=cylinder(0,w,jar?38:20);
- const start=w*.105,end=w*.8,fs=w*(jar?.111:.115),base=h*(jar?.575:.66);
- // Soft left reflection and darker centre follow the studio light on the label.
- const ink='url(#'+id+'Ink)';
- const gradient='<defs><linearGradient id="'+id+'Ink" gradientUnits="userSpaceOnUse" x2="'+w+'">'+
-  [[0,.78],[.14,.88],[.22,.79],[.36,.98],[.6,1],[.84,.91],[1,.7]].map(([at,a])=>
-   '<stop offset="'+at+'" stop-color="#1e1e22" stop-opacity="'+a+'"/>').join('')+'</linearGradient></defs>';
- const mark=jar?logo(.79*w,h*.30,w*.0047,'#1e1e22'):logo(start,33,w*.0049,'#1e1e22');
- const label=mark+line(start,base,end,fs,name,600,ink)+
-  line(start,base+fs*.94,end,fs*.64,amount,400,ink);
- return body+cap+pos(x,y,1,0,(finish?'':gradient)+'<g opacity=".9">'+label+'</g>');
+ const print=catalogInk(id,name,amount);
+ const label='<path fill="#222226" d="'+print.logo+print.title+print.spec+'"/>';
+ return contact(cx,base,half*scale*1.05)+pos(cx-400*scale,base-floor*scale,scale,0,body+cap+pos(x,y,1,0,label));
 }
-const faceCream=pack('jar','HydraVeil','30 mL');
-const bpcCaps=pack('bottle','BPC-157','60 capsules');
-const kpvCaps=pack('bottle','KPV','60 capsules','metal');
+const faceCreams=pack('jar','HydraVeil','30 mL',172,278,.438)+
+ pack('jar','HydraVeil⁸','60 mL',426,328,.51);
+const caps=pack('bottle','KPV Capsules','60 Caps 500mcg',503,423,.556,'metal')+
+ pack('bottle','BPC-157 Capsules','60 Caps 500mcg',217,454,.60);
+// Printed below the thumb on the photographed atomizer. Keep the strokes
+// on the same arc as the base of its frosted glass.
+const mist=cylinder(0,288,10);
+const mistPrint='<svg class="mist-print" aria-hidden="true" viewBox="0 0 288 320">'+
+ mist.line(37,181,251,44.6,'NeuroMist',600,'currentColor')+
+ mist.line(37,233,251,22,'Semax',400,'currentColor')+
+ mist.line(37,272,251,22,'30mg',400,'currentColor')+'</svg>';
 // Keep the nozzle and its plume in one coordinate space at every width.
 function hand(product,alt){
  const spray=product==='aeromist';
@@ -66,7 +68,7 @@ function hand(product,alt){
  const plume=spray?'<span class="plume" aria-hidden="true"><img src="'+src+'" alt=""></span>':'';
  const mark='<svg class="packaging-mark" aria-hidden="true" viewBox="0 0 30 27"><use href="#PureMark"/></svg>';
  const dims=spray?'width="1122" height="1402"':'width="1024" height="1280"';
- return '<div class="hand-shot"><img src="'+src+'" ' + dims + ' alt="'+alt+'">'+plume+mark+'</div>';
+ return '<div class="hand-shot"><img src="'+src+'" ' + dims + ' alt="'+alt+'">'+plume+mark+(spray?mistPrint:'')+'</div>';
 }
 const artwork={
  pen:hand('pen','A matte black and brushed silver pen balanced on fingertips'),
@@ -78,8 +80,8 @@ const artwork={
   '<button class="film-toggle" type="button" hidden aria-controls="stack-film" aria-label="Play CoreStack video">'+
   '<svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2l9 6-9 6z"/></svg></button>',
  nasal:hand('aeromist','A fine mist spraying from a frosted glass bottle held in one hand'),
- cream:svg('176 96 388 302',contact(370,376,185)+pos(156,28,.535,0,faceCream),'jar'),
- caps:svg('51 34 610 442',contact(503,423,157)+pos(281,10,.556,0,kpvCaps)+contact(217,454,162)+pos(-21,9,.60,0,bpcCaps),'paircaps'),
+ cream:svg('0 0 614 358',faceCreams,'jar'),
+ caps:svg('51 34 610 442',caps,'paircaps'),
  storage:svg('108 107 784 455',pos(-137,-320,1.018,0,use('trayShadow')+filterArt('contrast',clip('trayCut','<image href="@asset(vial-organizer.webp)" width="1254" height="1254"/>'))),'storagecase')
 };
 
