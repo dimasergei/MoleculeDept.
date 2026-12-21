@@ -5,7 +5,7 @@ const path = require('node:path');
 const sharp = require('sharp');
 const { createHash } = require('node:crypto');
 const {products} = require('../nextzy-app/lib/products.ts');
-const {catalogInk,catalogBackInk} = require('../nextzy-app/lib/ink.js');
+const {catalogInk,catalogBackInk,project} = require('../nextzy-app/lib/ink.js');
 const catalog = require('../lib/catalog.json');
 const artwork = require('../assets/products-pure/manifest.json');
 
@@ -17,46 +17,26 @@ const source = filename => sharp(path.join(__dirname, 'studio-products', filenam
 // Keep the studio crop and rotation surface aligned on both sides.
 const powder = {front:'vial.webp',back:'vial-back.webp',labelWidth:538,labelHeight:580,labelTop:493};
 const water = {front:'water.webp',back:'water.webp',labelWidth:466,labelHeight:490,labelTop:535};
-const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-const mark = (x,y,scale) => `<g transform="translate(${x} ${y}) scale(${scale})"><g fill="#070709" transform="matrix(1 0 -0.3333333333 1 10.6666666667 7)"><rect x="0" y="4" width="4" height="10"/><rect x="6" y="0" width="4" height="18"/><rect x="12" y="2" width="4" height="14"/></g></g>`;
 function strengthLabel(product){
   const variant=[...product.variants].sort((a,b)=>parseFloat(a.size)-parseFloat(b.size))[0];
   if(!variant)throw Error('Missing product variant: '+product.id);
   return (variant.sizeLabel||variant.size).replace(/(\d)(mg|mL|mcg|IU|mm)\b/g,'$1 $2').replace(/\s*\/\s*/g,' / ');
 }
-function names(name,max=22){
-  const words=name.split(/\s+/), lines=[];
-  for(const word of words){
-    const previous=lines.at(-1);
-    if(previous&&previous.length+word.length+1<=max)lines[lines.length-1]+=' '+word;
-    else lines.push(word);
-  }
-  return lines;
-}
+// Match the catalog's outlined Inter and three-bar icon on both supply views.
+// All lettering comes from the product record, never the host's installed fonts.
 function flatLabel(width,height,product){
-  const brandSize=Math.round(width*.08), x=Math.round(width*.17);
-  // The visible mark spans x=6..26, y=7..25 of the original 32-unit glyph.
-  const brandY=Math.round(height*.22);
-  const scale=brandSize*.78/18;
-  const brandX=Math.round(x+20*scale+brandSize*.14);
-  const nameLines=names(product.name);
-  const maxChars=Math.max(...nameLines.map(line=>line.length));
-  const nameSize=Math.min(Math.round(width*.125),Math.floor((width-x-24)/(maxChars*.62)));
-  const spec=strengthLabel(product);
-  const specSize=Math.min(Math.round(width*.098),Math.floor((width-x-24)/(spec.length*.61)));
-  const bottom=height-Math.round(height*.10);
-  const nameY=bottom-specSize-23-(nameLines.length-1)*(nameSize+5);
-  const svg = content => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${content}</svg>`);
-  const paper = `
-    <rect width="${width}" height="${height}" rx="${Math.round(width*.04)}" fill="#f7f8fa" stroke="#d3d6df" stroke-width="1"/>`;
-  const ink = `
-    <g font-family="Arial, Helvetica, sans-serif" fill="#070709">
-      ${mark(x-6*scale,brandY-25*scale,scale)}
-      <text x="${brandX}" y="${brandY}" font-size="${brandSize}" font-weight="700" letter-spacing="-2">Pure</text>
-      ${nameLines.map((line,i)=>`<text x="${x}" y="${nameY+i*(nameSize+5)}" font-size="${nameSize}" font-weight="700" letter-spacing="-1">${escape(line)}</text>`).join('')}
-      <text x="${x}" y="${bottom}" font-size="${specSize}">${escape(spec)}</text>
-    </g>`;
-  return svg(paper + ink);
+  const margin=width*.10;
+  const line=(value,weight,size,baseline)=>project(value,weight,{
+    left:0,width,drop:0,start:margin,end:width-margin,baseline,size,flat:true
+  }).path;
+  const title=line(product.name,600,width*.12,height*.64);
+  const spec=line(strengthLabel(product),400,width*.075,height*.85);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="#111113">
+    <rect width="${width}" height="${height}" rx="${Math.round(width*.04)}" fill="#f7f8fa" stroke="#d3d6df" stroke-width="1"/>
+    <path transform="translate(${margin} ${height*.13}) scale(${height*.17/27})" d="M5 6H11L6 21H0ZM16 0H22L13 27H7ZM24 3H30L23 24H17Z"/>
+    <path d="${title}"/>
+    <path d="${spec}"/>
+  </svg>`);
 }
 
 // Project the whole print before rasterizing so the selected size and the

@@ -6,6 +6,7 @@ const path = require('node:path');
 const {digest, assetVersions, navigationFiles} = require('../lib/storefront-asset-versions.cjs');
 const {JSDOM} = require('jsdom');
 const {publishResponsiveMedia,optimizeImages} = require('./integration/responsive-media.cjs');
+const {publishVial,publishHeroPhotos} = require('./integration/legacy-ink.cjs');
 const {createPublicAssetPublisher, restoreDelivery, prefix:deliveryPrefix} = require('./integration/public-assets.cjs');
 const {usGuide, languageForRoute} = require('../lib/public-markets.cjs');
 const {renderUSGuide, publishMarket} = require('./integration/market-publication.cjs');
@@ -102,11 +103,8 @@ async function productArtwork() {
     const bytes=fs.readFileSync(path.join(out,image));
     if(bytes.toString('ascii',1,4)!=='PNG'||bytes.toString('ascii',12,16)!=='IHDR')throw Error('Missing product preview dimensions for '+file);
     const width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20);
-    // Preserve the original public Merchant PNG paths and dimensions while
-    // regenerating the two archived previews from the approved Recon vectors.
-    if(id==='bac-3'||id==='bac-10'){
-      await require('sharp')(path.join(root,file)).resize(width,height,{fit:'fill'}).png().toFile(path.join(out,image));
-    }
+    // Reuse the original SKU paths and sizes for the SVG, Merchant and social images.
+    await publishVial({root,out,file,image,width,height});
     records.set('/'+file,{image,width,height});
   }
   return records;
@@ -227,6 +225,7 @@ async function build() {
   // Preserve its position in the script chain and leave private payment clients alone.
   const supabaseBrowser = '/assets/vendor/supabase.js';
   write(path.join(out, supabaseBrowser), fs.readFileSync(path.join(root, 'node_modules/@supabase/supabase-js/dist/umd/supabase.js')));
+  await publishHeroPhotos({root,out,assetDir,artwork,visual});
   const imageCandidates=await publishResponsiveMedia({out,assetDir,artwork,visual});
   const assets={};
   // Fingerprint the related styles as one resource. Native pages can be rebuilt

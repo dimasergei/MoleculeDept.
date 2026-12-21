@@ -123,7 +123,16 @@ function publish(doc,out){
  const journalCss=asset('journal.css',esbuild.transformSync(read('journal.css'),{loader:'css',minify:true,target:'es2020'}).code);
  require('./journal.cjs').publishIssues(out,gallery,journalCss);
  const source=path.join(__dirname,'assets');
- const media=new Map(fs.readdirSync(source).map(k=>[k,asset(k,fs.readFileSync(path.join(source,k)))]));
+ // The SVG supplies the entire label. Use the same unprinted glass as the
+ // catalog, including in the preload, so there is no second label underneath.
+ const glass=new Map([['retatrutide-3.webp','vial.webp'],['bac-water.webp','water.webp']]);
+ const media=new Map();
+ for(const file of fs.readdirSync(source)){
+  if(!glass.has(file))media.set(file,asset(file,fs.readFileSync(path.join(source,file))));
+ }
+ for(const [key,file] of glass){
+  media.set(key,asset(key,fs.readFileSync(path.join(__dirname,'../studio-products',file))));
+ }
  const film=root.querySelector('#corestack video');
  for(const [attr,file] of [['src','corestack.mp4'],['poster','corestack-intro.webp'],['data-still','corestack-still.webp']]){
   assert(media.has(file),'Missing CoreStack asset '+file);

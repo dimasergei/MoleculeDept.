@@ -1,6 +1,6 @@
 """Original Pure paperboard macro. Run blender -b -t 2 -noaudio -P pure_carton.py -- carton 100 22
 Depth pass: blender -b -t 2 -noaudio -P pure_carton.py -- carton 100 1 z
-All units millimetres, keyline matched to the Pen carton artwork. Nimbus Sans Bold font.
+Icon-only embossed presentation sleeve for Shop. Units are millimetres.
 """
 import os, sys, math
 import bpy
@@ -123,7 +123,7 @@ def mark_shape(name, pts):
     a.points.add(3)
     a.use_cyclic_u = True
     for i in range(4):
-        a.points[i].co = (9.45 + pts[2 * i] * 0.365, -8.96 - pts[2 * i + 1] * 0.365, 0, 1)
+        a.points[i].co = (16.52 + pts[2 * i] * 0.615, -5.76 - pts[2 * i + 1] * 0.615, 0, 1)
     c.materials.append(ink)
     o = bpy.data.objects.new(name, c)
     s.collection.objects.link(o)
@@ -134,26 +134,6 @@ for n, pts in enumerate([[5, 6, 11, 6, 6, 21, 0, 21], [16, 0, 22, 0, 13, 27, 7, 
     [24, 3, 30, 3, 23, 24, 17, 24]]):
     mark_shape('Pure logo stroke ' + str(n), pts)
 
-font=os.path.abspath(os.path.expanduser(os.environ.get('NIMBUS_BOLD',
-    '/usr/share/fonts/opentype/urw-base35/NimbusSans-Bold.otf')))
-if not os.path.isfile(font):
-    raise FileNotFoundError('Set NIMBUS_BOLD to the installed NimbusSans-Bold.otf file')
-
-c = bpy.data.curves.new('Pure logotype', 'FONT')
-c.body = 'Pure'
-c.align_x = 'LEFT'
-c.align_y = 'TOP_BASELINE'
-c.font = bpy.data.fonts.load(font)
-c.size = 15.1
-c.space_character = 0.997
-c.bevel_depth = 0.032
-c.extrude = 0.029
-c.bevel_resolution = 6
-c.resolution_u = 40
-c.materials.append(ink)
-o = bpy.data.objects.new('Pure logotype', c)
-s.collection.objects.link(o)
-o.location = (21.72, -18.1, 0.056)
 bpy.context.view_layer.update()
 
 # Fixed studio bounce from a large reflector on the camera-left edge of frame.
