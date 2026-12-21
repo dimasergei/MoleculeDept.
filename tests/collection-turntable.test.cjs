@@ -7,6 +7,8 @@ const source=fs.readFileSync(require.resolve('../scripts/collection/turntable.js
 function stage(live=true,js=true){
  const dom=new JSDOM('<section class="pure-viewer"><nav aria-label="Product navigation"></nav><section data-pure-turntable data-id="semaglutide" data-name="Semaglutide" data-size="5mg" data-image="/sample.webp"></section><section></section></section>',{runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window, q=s=>w.document.querySelector(s),host=q('[data-pure-turntable]');
+ let near=false;
+ host.getBoundingClientRect=()=>({top:near?96:1500,bottom:near?920:2450,height:near?824:950});
  const events=[];
  const flags=new w.EventTarget();
  flags.matches=false;
@@ -22,7 +24,7 @@ function stage(live=true,js=true){
  w.eval(source);
  if(js)w.document.dispatchEvent(new w.Event('pure:turntable'));
  const tick=()=>new Promise(resolve=>w.requestAnimationFrame(resolve));
- return {dom,events,host,flags,q,w,tick,show(value=true){onscreen([{isIntersecting:value}]);return tick()}};
+ return {dom,events,host,flags,q,w,tick,show(value=true){near=value;onscreen([{isIntersecting:value}]);return tick()}};
 }
 test('Turntable mounts once after hydration and respects the active size, motion preferences and disposal',async()=>{
  const {w,events,host,q,show,flags,tick}=stage();

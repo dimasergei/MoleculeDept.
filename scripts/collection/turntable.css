@@ -47,3 +47,6 @@ main.pd-detail [data-pure-turntable] .pt-screen[data-view=image] canvas{display:
 [data-pure-turntable]{scroll-margin-block-start:-15px}
 main.pd-detail [data-pure-turntable]{scroll-margin-block-start:-23px}
 .pt-screen .pt-control button,.pt-screen button.pt-next{min-height:44px;min-width:44px}
+
+.pd-detail .pt-screen .pt-product h2,.pd-detail .pt-screen .pt-product p{text-align:center}
+.pt-screen:not([data-view]) .pt-bar{visibility:hidden}

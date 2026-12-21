@@ -59,7 +59,8 @@
    screen.style.setProperty('--pt-tint',String(hue));
    get('h2').textContent=name;
    if(name.length>31)screen.classList.add('pt-long');else screen.classList.remove('pt-long');
-   get('.pt-product p').textContent=size.replace(/(\d)(mg|ml|iu|mcg)\b/gi,'$1 $2');
+   get('.pt-product p').textContent=size.replace(/(\d)\s*(mg|ml|iu|mcg)\b/gi,
+    (_,n,unit)=>n+' '+({ml:'mL',iu:'IU'}[unit.toLowerCase()]||unit.toLowerCase()));
    if(renderer)renderer.update(details());
    if(screen.dataset.view==='image')showImage();
    schedule();
@@ -81,13 +82,13 @@
   }
   function render(time){
    frame=0;
-   if(!visible||document.hidden)return;
+   if(!visible)return;
    if(!attempted){
     attempted=true;
     renderer=window.PureOrbit?.mount(canvas,details());
     display(!!renderer);
    }
-   if(!renderer||bar.hidden)return;
+   if(!renderer||bar.hidden||document.hidden)return;
    if(playing){
     const p=clamp((time-start)/6400);
     pose(from+360*smooth(p),5+7*Math.sin(Math.PI*p),1+.14*Math.sin(Math.PI*p)**2);
@@ -137,27 +138,37 @@
    pose(pointer.angle+(e.clientX-pointer.x)*360/Math.min(620,canvas.clientWidth*.9),5,1);
   });
   listen(canvas,'lostpointercapture',()=>{pointer=null});
-  listen(scroll,'scroll',()=>{if(!manual)schedule()});
-  listen(window,'resize',resize);
-  listen(document,'visibilitychange',()=>{if(document.hidden)pause();else schedule()});
+  function sync(){
+   // A hash jump may cross the observer's entire margin before the first
+   // callback. Use the current bounds, never a stale queued entry.
+   const bounds=host.getBoundingClientRect();
+   const near=bounds.bottom>-100&&bounds.top<(viewer?.clientHeight||window.innerHeight)+100;
+   if(near){
+    if(!visible){visible=true;resize()}
+    if(!manual||!attempted)schedule();
+   }else if(visible){
+    visible=false;pause();pointer=null;manual=false;
+   }
+  }
+  listen(scroll,'scroll',sync);
+  listen(window,'pageshow',sync);
+  listen(window,'resize',()=>{resize();sync()});
+  listen(document,'visibilitychange',()=>{if(document.hidden)pause();else{sync();schedule()}});
   listen(motion,'change',()=>{pause();manual=false;resize()});
   const updates=new MutationObserver(change);
   updates.observe(host,{attributes:true,attributeFilter:['data-size','data-id','data-name','data-image','data-code']});
   pause();change();resize();
   let watch;
   if(window.IntersectionObserver){
-   watch=new IntersectionObserver(([entry])=>{
-    visible=entry.isIntersecting;
-    if(visible)resize();
-    else {pause();pointer=null;manual=false}
-   },{root:viewer,rootMargin:'100px 0px'});
+   watch=new IntersectionObserver(sync,{root:viewer,rootMargin:'100px 0px'});
    watch.observe(host);
-  }else{visible=true;schedule()}
+  }
+  sync();
   // The static pack template creates the anchor after HTML parsing. Align
   // incoming links once, without overriding restored history positions.
   if(location.hash==='#view-360'&&performance.getEntriesByType?.('navigation')[0]?.type!=='back_forward'){
    requestAnimationFrame(()=>{
-    if(host.isConnected&&location.hash==='#view-360')host.scrollIntoView({block:'start',behavior:'instant'});
+    if(host.isConnected&&location.hash==='#view-360'){host.scrollIntoView({block:'start',behavior:'instant'});sync()}
    });
   }
   return ()=>{controller.abort();updates.disconnect();watch?.disconnect();cancelAnimationFrame(frame);renderer?.destroy()};
