@@ -2,6 +2,7 @@
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const url=new URL(req.url||'/api/customer-config','https://account.internal');
+ if(url.searchParams.has('report_file'))return require('../lib/public-report.cjs').handle(req,res,url.searchParams);
  if(['shop','coas'].includes(url.searchParams.get('catalog_view')))return require('../lib/public-catalog-view.cjs').handle(req,res,url.searchParams);
  if(url.searchParams.has('commerce_form'))return require('../lib/commerce-form').handle(req,res,url.searchParams.get('commerce_form'));
  if(url.searchParams.has('age_gate'))return require('../lib/age-consent').handle(req,res,url.searchParams);

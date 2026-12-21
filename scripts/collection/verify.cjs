@@ -7,6 +7,7 @@ const {validReport, safeUrl, reportSourceUrl} = require('../../supplier-coas.js'
 const results = require('../../data/coa-results.json');
 const source = require('../../data/supplier-coas.json');
 const origin = 'https://getpurelabs.com';
+const reader='report-'+require('pdfjs-dist/package.json').version;
 const art = '/assets/pure-variants/ghk-cu-0.webp';
 const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
 const natural = new Intl.Collator('en', {numeric:true});
@@ -123,7 +124,7 @@ function page(products,rows) {
     <a href="/testing-process">Testing process ${arrow}</a></div></div>
   </section>
   <p class="vf-ruo">For laboratory research only. Not for human or animal use.</p>
-  <dialog class="vf-viewer" aria-labelledby="vf-title">
+  <dialog data-reader="/assets/vendor/${reader}/" class="vf-viewer" aria-labelledby="vf-title">
     <div><header><div><h2 id="vf-title"></h2><p></p></div><button type="button" aria-label="Close report" autofocus>${icon('M6 6l12 12M6 18L18 6')}</button></header>
     <div class="vf-source"></div><div class="vf-document"></div></div>
   </dialog>`;
@@ -166,7 +167,23 @@ function generate(home,lot,assets) {
   return html;
 }
 
+function publishReader(out) {
+  const src=path.dirname(require.resolve('pdfjs-dist/package.json'));
+  const dir=path.join(out,'assets/vendor',reader);
+  fs.mkdirSync(dir,{recursive:true});
+  for(const file of ['pdf.min.mjs','pdf.worker.min.mjs']){
+    const location=['legacy/build','build'].map(sub=>path.join(src,sub,file)).find(fs.existsSync);
+    assert(location,'PDF reader asset missing '+file);
+    fs.copyFileSync(location,path.join(dir,file));
+  }
+  for(const asset of ['LICENSE','standard_fonts','wasm','cmaps']){
+    const location=path.join(src,asset);
+    if(fs.existsSync(location))fs.cpSync(location,path.join(dir,asset),{recursive:true});
+  }
+}
+
 function publish({out,config,home,family,lot,lineup,chrome,verify,shell}) {
+  publishReader(out);
   const files = config.rewrites.filter(r=>r.source==='/coas'&&r.destination.endsWith('.html')).map(r=>r.destination);
   assert(files.length,'Missing Verify route');
   const html = generate(home,lot,family+lineup+lot+chrome+verify);
