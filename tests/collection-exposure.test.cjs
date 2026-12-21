@@ -67,3 +67,13 @@ test('Unavailable family art restores original group photography and controls',(
  assert(d.querySelector('a[href="#lineup"]'));
  w.close();
 });
+test('The old pack stylesheet cannot hide active hero media or expose hidden stills',()=>{
+ const css=fs.readFileSync(require.resolve('../scripts/collection/exposure.css'),'utf8');
+ const dom=new JSDOM('<style>img,video,picture,canvas{display:none!important}</style><style>'+css+'</style><div class="px-opening"><div class="px-art"><img><canvas></canvas></div></div><img id="unrelated">');
+ const w=dom.window,q=s=>w.document.querySelector(s);
+ for(const s of ['.px-art img','canvas'])assert.equal(w.getComputedStyle(q(s)).display,'block');
+ q('.px-art img').hidden=true;
+ assert.equal(w.getComputedStyle(q('.px-art img')).display,'none');
+ assert.equal(w.getComputedStyle(q('#unrelated')).display,'none');
+ w.close();
+});

@@ -1,7 +1,7 @@
 /* The image sits on the same black as the stage. Keep the copy and the
    sharpest parts of the package in separate lanes at every breakpoint. */
 .px-opening, #series .family-head.px-opening {
- --px-height:clamp(460px,75svh,840px);
+ --px-height:clamp(460px,75svh,840px);--link:#54acff;
  position:relative;isolation:isolate;box-sizing:border-box;
  width:100%;margin:0;padding:0;display:grid;align-items:center;
  grid-template-columns:100%;min-height:var(--px-height);overflow:hidden;
@@ -22,6 +22,10 @@
  object-fit:cover;object-position:var(--px-center,56%) 36%;max-width:none;
  border:0;background:transparent;box-shadow:none;
 }
+/* The older regional and pack templates suppress images and canvases at
+   document level. Only opt in the active media inside this exact stage. */
+.px-opening .px-art > :is(canvas,img):not([hidden]){display:block!important;visibility:visible!important}
+#series .family-main .family-head.px-opening .family-intro .family-compare{color:#54acff}
 .px-opening .px-art canvas{opacity:0;transition:opacity .32s ease}
 .px-opening .px-art canvas.px-lit{opacity:1}
 .px-opening[data-plate=glass]{--px-center:65%}
@@ -32,7 +36,7 @@
  position:relative;width:min(43%,690px);margin:0 0 0 max(6.25vw,(100% - 1500px)/2);padding:62px 0 74px;
 }
 .px-opening .px-title,#series .family-head.px-opening h1{
- display:block;color:#f5f5f7;margin:0;font-size:clamp(44px,6.8vw,108px);letter-spacing:-.059em;
+ display:block;color:#f5f5f7;margin:0;font-size:clamp(44px,6.8vw,108px);letter-spacing:-.036em;
  line-height:1.02;font-weight:600;text-wrap:balance;overflow-wrap:anywhere;
 }
 .px-opening .px-title{font-size:clamp(40px,var(--px-size,6.25vw),var(--px-max,104px))}
@@ -77,7 +81,7 @@
  }
  .px-opening .px-copy,#series .px-opening .family-intro{margin:0;width:91%;padding:clamp(34px,6svh,64px) 0 0}
  .px-opening .px-label{font-size:18px;margin-bottom:9px}
- .px-opening .px-title,#series .family-head.px-opening h1{font-size:clamp(39px,12.4vw,72px);letter-spacing:-.05em}
+ .px-opening .px-title,#series .family-head.px-opening h1{font-size:clamp(39px,12.4vw,72px);letter-spacing:-.031em}
  .px-opening .px-title{font-size:clamp(32px,var(--px-small,12vw),66px)}
  #series .family-head.px-opening p{max-width:18em;margin:12px auto 0;font-size:clamp(18px,4.9vw,23px)}
  .px-opening .px-links,#series .px-opening .family-intro>div{justify-content:center;gap:2px 19px;margin-top:19px;font-size:16px}
