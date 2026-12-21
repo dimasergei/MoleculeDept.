@@ -1,0 +1,425 @@
+/* The membership view uses the same mount. Only style the two partner states. */
+html[data-pure-identity] #account-root #ap-account-panel:has(.rd-partner-dashboard,.rd-partner-form) {
+  container:partner / inline-size;
+  min-width:0;
+  color:var(--id-ink);
+  overflow-wrap:anywhere;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard {
+  --partner-gap:18px;
+  --partner-line:var(--id-line);
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard,
+html[data-pure-identity] #account-root [data-partner-panel],
+html[data-pure-identity] #account-root .rd-partner-overview {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--partner-gap);
+  margin:0;
+  padding:0;
+  min-width:0;
+  border:0;
+  background:transparent;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard [hidden] { display:none !important }
+html[data-pure-identity] #account-root .rd-partner-tabs {
+  display:grid;
+  grid-template-columns:1fr 1.25fr 1fr;
+  gap:2px;
+  padding:4px;
+  background:var(--id-panel);
+  border:0;
+  border-radius:100px;
+  margin:0 auto 5px;
+  width:min(100%,460px);
+}
+html[data-pure-identity] #account-root .rd-partner-tabs [role=tab] {
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  padding:7px 4px;
+  min-width:0;
+  min-height:44px;
+  border:0;
+  border-radius:100px;
+  margin:0;
+  color:var(--id-ink);
+  background:transparent;
+  box-shadow:none;
+  font:inherit;
+  font-size:clamp(13px,3.5cqi,15px);
+  letter-spacing:-.012em;
+  font-weight:500;
+  line-height:1.25;
+}
+html[data-pure-identity] #account-root .rd-partner-tabs [aria-selected=true] {
+  background:var(--id-bg);
+  box-shadow:0 1px 2px #00000012,0 2px 7px #0000000d;
+  font-weight:600;
+}
+html[data-pure-identity] #account-root .rd-partner-tabs [aria-selected=false]:hover { color:var(--id-blue) }
+
+/* Each panel responds to its own column, including the two-up overview. */
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard .ae-panel,.ae-panel:has(.rd-partner-form)) {
+  container:partner-card / inline-size;
+  min-width:0;
+  margin:0;
+  padding:clamp(18px,5cqi,30px);
+  background:var(--id-panel);
+  border:0;
+  border-radius:22px;
+  box-shadow:none;
+  text-align:start;
+  font-size:15px;
+  line-height:1.48;
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.ae-panel:has(.rd-partner-form)) :is(h2,h3) {
+  font:inherit;
+  font-size:21px;
+  line-height:1.2;
+  letter-spacing:-.028em;
+  font-weight:600;
+  text-align:start;
+  text-transform:none;
+  color:var(--id-ink);
+  margin:0;
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.ae-panel:has(.rd-partner-form)) h2 {
+  font-size:clamp(23px,5cqi,28px);
+}
+html[data-pure-identity] #account-root .rd-referral > small {
+  display:block;
+  margin:0 0 7px;
+  color:var(--id-muted);
+  font:inherit;
+  font-size:11px;
+  letter-spacing:.045em;
+  font-weight:600;
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.ae-panel:has(.rd-partner-form)) p {
+  margin:8px 0 0;
+  color:var(--id-muted);
+  font-size:15px;
+  line-height:1.48;
+  text-wrap:pretty;
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.ae-panel:has(.rd-partner-form)) a {
+  color:var(--id-blue);
+  text-underline-offset:.16em;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard .ae-panel > a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  margin-top:4px;
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.ae-panel:has(.rd-partner-form)) [role=status] {
+  margin:0;
+  color:var(--id-ink);
+  font-weight:550;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard [role=status]:not(:empty) { margin-top:10px }
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) [role=status]:empty {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+}
+
+/* Keep native validation, selection, keyboard focus and wallet disclosure controls. */
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard form,.rd-partner-form,.rd-referral-fields,.rd-bank-fields,.rd-crypto-fields) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-items:start;
+  margin:20px 0 0;
+  padding:0;
+  min-width:0;
+  max-width:none;
+  gap:16px;
+  border:0;
+  background:none;
+  box-shadow:none;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard :is(.rd-bank-fields,.rd-crypto-fields) { margin:0 }
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) :is(label,legend) {
+  display:block;
+  margin:0;
+  padding:0;
+  font-size:14px;
+  font-weight:550;
+  line-height:1.45;
+  min-width:0;
+  color:var(--id-ink);
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) :is(input:not([type=checkbox],[type=hidden]),select,textarea) {
+  display:block;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:48px;
+  margin:6px 0 0;
+  padding:11px 13px;
+  border:1px solid #86868b;
+  border-radius:11px;
+  background-color:var(--id-bg);
+  color:var(--id-ink);
+  font:inherit;
+  font-size:16px;
+  font-weight:400;
+  line-height:1.4;
+  text-overflow:ellipsis;
+  text-transform:none;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard select {
+  appearance:auto;
+  background-image:none;
+  padding-inline-end:6px;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard [data-referral-url] {
+  margin-top:13px;
+  border-color:var(--partner-line);
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard [data-referral-caption] {
+  min-height:10em;
+  resize:vertical;
+  overflow-wrap:anywhere;
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) :is(label small,.dc-note) {
+  display:block;
+  margin-top:6px;
+  color:var(--id-muted);
+  font-size:13px;
+  font-weight:400;
+  line-height:1.45;
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) .ap-checkbox-label {
+  display:block;
+  position:relative;
+  min-height:24px;
+  padding-inline-start:30px;
+  font-weight:400;
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) [type=checkbox] {
+  position:absolute;
+  inset:1px auto auto 0;
+  width:20px;
+  height:20px;
+  margin:0;
+  accent-color:var(--id-blue);
+}
+html[data-pure-identity] #account-root .rd-referral-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin:16px 0 0;
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) .ap-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  justify-self:start;
+  width:auto;
+  min-height:44px;
+  margin:0;
+  padding:11px 21px;
+  border:1px solid transparent;
+  border-radius:100px;
+  background:var(--id-blue);
+  color:#fff;
+  font-size:15px;
+  line-height:1.28;
+  font-weight:500;
+  text-transform:none;
+  letter-spacing:normal;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard .ap-button-secondary {
+  color:var(--id-blue);
+  border-color:currentColor;
+  background:transparent;
+}
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) .ap-button:disabled { opacity:.55; cursor:default }
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) .ap-button:enabled:hover { filter:brightness(.93) }
+html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) :focus-visible {
+  outline:3px solid var(--id-blue);
+  outline-offset:3px;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard details {
+  margin:18px 0 0;
+  padding:8px 0 0;
+  border:0;
+  border-top:1px solid var(--partner-line);
+  background:none;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  min-height:44px;
+  padding:0;
+  gap:12px;
+  color:var(--id-blue);
+  font-size:15px;
+  font-weight:500;
+  list-style:none;
+  cursor:pointer;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard summary::after {
+  content:"";
+  flex:0 0 8px;
+  width:8px;
+  height:8px;
+  margin:0 4px;
+  border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard details[open] > summary::after { transform:translateY(2px) rotate(225deg) }
+html[data-pure-identity] #account-root .rd-partner-dashboard details > form { margin-top:10px }
+
+/* Referral codes and activity */
+html[data-pure-identity] #account-root .rd-code-list { display:grid; gap:0; margin-top:14px }
+html[data-pure-identity] #account-root .rd-code-list > div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  margin:0;
+  padding:4px 0;
+  border:0;
+  border-bottom:1px solid var(--partner-line);
+  border-radius:0;
+}
+html[data-pure-identity] #account-root .rd-code-list code { font-size:14px; overflow-wrap:anywhere }
+html[data-pure-identity] #account-root .rd-code-list small {
+  padding:0;
+  font-size:13px;
+  color:var(--id-muted);
+  background:none;
+  text-transform:none;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard :is([data-copy],[data-copy-disclosure]) {
+  flex:none;
+  min-width:44px;
+  min-height:44px;
+  margin:0;
+  padding:5px 0;
+  background:none;
+  border:none;
+  color:var(--id-blue);
+  font-size:15px;
+  font-weight:500;
+  text-decoration:none;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard :is([data-copy],[data-copy-disclosure]):hover { text-decoration:underline }
+html[data-pure-identity] #account-root .rd-partner-dashboard .rd-stat-grid {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:0;
+  padding:0;
+  margin:14px 0 0;
+  background:none;
+  border:0;
+  border-radius:0;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard .rd-stat-grid > div {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:2px 8px;
+  min-width:0;
+  padding:12px 0;
+  margin:0;
+  border:0;
+  border-top:1px solid var(--partner-line);
+}
+html[data-pure-identity] #account-root .rd-stat-grid dt {
+  flex:1 1 100px;
+  color:var(--id-muted);
+  font-size:14px;
+  line-height:1.32;
+  font-weight:400;
+}
+html[data-pure-identity] #account-root .rd-stat-grid dd {
+  margin:0;
+  color:var(--id-ink);
+  font:inherit;
+  font-size:19px;
+  line-height:1.14;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+  text-align:start;
+  letter-spacing:-.025em;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard .rd-table { margin-top:18px; overflow-x:auto }
+html[data-pure-identity] #account-root .rd-partner-dashboard table {
+  display:table;
+  width:100%;
+  margin:0;
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard thead { background:none }
+html[data-pure-identity] #account-root .rd-partner-dashboard :is(td,th) {
+  padding:12px 8px 12px 0;
+  min-width:0;
+  border-bottom:1px solid var(--partner-line);
+}
+html[data-pure-identity] #account-root .rd-partner-dashboard :is(td,th):last-child { text-align:end; padding-right:0 }
+html[data-pure-identity] #account-root .rd-partner-dashboard th { font-weight:500; color:var(--id-muted) }
+html[data-pure-identity] #account-root .rd-partner-dashboard .rd-empty { padding:28px 0 14px; text-align:center }
+html[data-pure-identity] #account-root .rd-payout-entry {
+  min-width:0;
+  margin:6px 0 0;
+  padding:16px 0 0;
+  border:0;
+  border-top:1px solid var(--partner-line);
+  border-radius:0;
+  font-variant-numeric:tabular-nums;
+}
+html[data-pure-identity] #account-root .rd-payout-state {
+  font-size:13px;
+  font-weight:500;
+  padding:4px 10px;
+  color:var(--id-ink);
+  background:var(--id-bg);
+}
+html[data-pure-identity] #account-root .rd-payout-state[data-state=paid] { color:#176238; background:#dcf3e4 }
+html[data-pure-identity] #account-root .rd-payout-destination { overflow-wrap:anywhere; white-space:normal }
+@container partner (min-width:660px) {
+  html[data-pure-identity] #account-root .rd-partner-overview { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@container partner-card (min-width:470px) {
+  html[data-pure-identity] #account-root .rd-partner-dashboard .rd-bank-fields,
+  html[data-pure-identity] #account-root .rd-referral-fields:has([data-link-code]):not(:has([data-bulk-link-field]:not([hidden]))) {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  html[data-pure-identity] #account-root .rd-partner-dashboard .rd-stat-grid {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    border-top:1px solid var(--partner-line);
+  }
+  html[data-pure-identity] #account-root .rd-partner-dashboard .rd-stat-grid > div {
+    flex-direction:column;
+    align-items:start;
+    gap:8px;
+    padding:16px 12px 4px 0;
+    border:0;
+  }
+  html[data-pure-identity] #account-root .rd-stat-grid dt { flex:none }
+  html[data-pure-identity] #account-root .rd-stat-grid dd { font-size:clamp(20px,4cqi,25px) }
+}
+@container partner-card (max-width:320px) {
+  html[data-pure-identity] #account-root :is(.rd-partner-dashboard,.rd-partner-form) .ap-button {
+    width:100%;
+    padding-inline:10px;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  html[data-pure-identity] #account-root .rd-partner-tabs button { transition:color .18s, background-color .2s, box-shadow .2s }
+  html[data-pure-identity] #account-root .rd-partner-dashboard summary::after { transition:transform .24s ease }
+  html[data-pure-identity] #account-root .rd-partner-dashboard .ap-button:enabled { transition:filter .15s, transform .15s }
+  html[data-pure-identity] #account-root .rd-partner-dashboard .ap-button:enabled:active { transform:scale(.98) }
+}
+@media (forced-colors:active) {
+  html[data-pure-identity] #account-root .rd-partner-tabs [aria-selected=true] { box-shadow:none; border:2px solid Highlight }
+}

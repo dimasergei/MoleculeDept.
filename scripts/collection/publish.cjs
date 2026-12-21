@@ -261,8 +261,12 @@ function publish(out,config,products){
  const write=(filename,bytes)=>{fs.mkdirSync(path.dirname(from(filename)),{recursive:true});fs.writeFileSync(from(filename),bytes);};
  const block=name=>(['atmosphere','orbit','optics-reel'].includes(name)?['js']:['css','js']).map(ext=>{
   const filename=name+'.'+ext;
-  const code=fs.readFileSync(path.join(__dirname,filename),'utf8');
-  const min=require('esbuild').transformSync(ext==='js'?require('../pure-brand.cjs').javascript(code):code,{loader:ext,minify:true,target:'es2020',charset:'utf8'}).code;
+  let code=fs.readFileSync(path.join(__dirname,filename),'utf8');
+  if(name==='account'){
+   if(ext==='css')code+='\n'+fs.readFileSync(path.join(__dirname,'partner-account.css'),'utf8');
+   else code=code.replace('identityMark()',()=>JSON.stringify(require('./identity-mark.js')()));
+  }
+  const min=require('esbuild').transformSync(ext==='js'?require('../pure-brand.cjs').javascript(code):code,{loader:ext,minify:true,target:'es2020',charset:'utf8',...(name==='account'&&ext==='css'?{supported:{nesting:false}}:{})}).code;
   const file='/assets/collection/'+createHash('sha256').update(min).digest('hex').slice(0,12)+'-'+filename;
   write(file,min);
   return ext==='css'?'<link rel="stylesheet" href="'+file+'">':'<script defer src="'+file+'"></script>';
@@ -346,6 +350,13 @@ function publish(out,config,products){
   write(file,fs.readFileSync(path.join(__dirname,'../..',file)));
  }
  write('gift-cards.html',require('./gift-card.cjs').generate(home,family+block('card-art')+block('gift-card')));
+ write('partner-program.html',require('./partner.cjs').generate(home,family+block('partner')));
+ const identity=block('account');
+ for(const file of ['account.html','monthly-orders.html']){
+  if(!fs.existsSync(from(file)))continue;
+  const page=fs.readFileSync(from(file),'utf8').replace(/<!-- account assets -->[\s\S]*?<!-- end account assets -->/g,'');
+  write(file,page.replace('</head>','<!-- account assets -->'+identity+'<!-- end account assets --></head>'));
+ }
  const sitemap=fs.readFileSync(from('sitemap.xml'),'utf8');
  const publicPages=[...sitemap.matchAll(/<loc>https:\/\/getpurelabs\.com(\/(?:ca\/)?(?:product|shop|collections|collection-directory|coas)(?:\/[^<]*)?)<\/loc>/g)].map(m=>m[1]);
  for(const route of publicPages){
