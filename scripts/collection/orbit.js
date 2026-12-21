@@ -696,5 +696,5 @@
     }
   }
 
-  window.PureOrbit={mount};
+  window.PureOrbit={mount,product};
 })();
