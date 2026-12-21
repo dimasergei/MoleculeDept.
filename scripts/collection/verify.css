@@ -244,3 +244,14 @@ html:has(.vf-viewer[open]) {overflow:hidden}
 @keyframes vf-refract {from{transform:translate3d(-7.44%,34.1%,0)}to{transform:translate3d(0,0,0)}}
 @keyframes vf-glint {from{background-position:0 50%}to{background-position:90% 50%}}
 @keyframes vf-light {0%,100%{opacity:0}55%{opacity:1}}
+/* Keep the interactive lookup and the server response on the same paper. */
+#pure-query-main:has(>.pc-page:is([data-coa-lot-lookup],[data-coa-archive])){background:#f5f5f7;color:#1d1d1f;color-scheme:light}
+#series .vf-check .vf-note a{display:inline-flex;align-items:center;width:fit-content;white-space:nowrap;gap:3px}
+#series .vf-check .lot-response:not(:empty):has(a)~.vf-note a{display:none}
+#pure-query-main .pc-page:is([data-coa-archive],[data-coa-lot-lookup]) .pc-reports td[data-label]::before{margin-right:8px}
+#pure-query-main .pc-page:is([data-coa-archive],[data-coa-lot-lookup]) .pc-reports .pc-preview{margin-right:8px}
+@media(max-width:660px){
+ #series .vf-check .vf-note a{display:flex}
+ #pure-query-main .pc-page:is([data-coa-archive],[data-coa-lot-lookup]) .pc-reports tr{border-top:1px solid #d2d2d7;border-radius:0;padding:20px 0}
+ #pure-query-main .pc-page:is([data-coa-archive],[data-coa-lot-lookup]) .pc-reports td{line-height:1.45;padding-block:6px}
+}

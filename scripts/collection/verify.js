@@ -183,7 +183,7 @@
           const frame=document.createElement('iframe');
           frame.title=title;
           frame.referrerPolicy='no-referrer';
-          frame.src=original.href+'#view=FitH';
+          frame.src=original.href+'#toolbar=0&navpanes=0&view=FitH';
           sheets.removeAttribute('tabindex');
           sheets.append(frame);
         }
