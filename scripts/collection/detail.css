@@ -164,8 +164,15 @@ main.pd-detail {
   .pd-detail .detail-tabs { margin-bottom:24px }
   .pd-detail .pack-guide,.pd-detail [role=tabpanel] { font-size:16px }
   .pd-detail .pack-related>a { padding:18px; font-size:18px }
-  .pd-detail .related-grid { grid-auto-flow:column; grid-auto-columns:min(82%,300px); grid-template-columns:none; overflow:auto; scroll-snap-type:x mandatory; gap:14px; padding-block:12px }
-  .pd-detail .related-grid>article { scroll-snap-align:start }
+  .pd-detail .shop-related { min-width:0; max-width:100% }
+  .pd-detail .shop-related .shop-grid.related-grid {
+    display:flex; flex-flow:row nowrap; align-items:stretch; width:100%; min-width:0;
+    overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x mandatory;
+    gap:14px; padding-block:12px; scrollbar-width:none;
+  }
+  .pd-detail .shop-related .related-grid>article { flex:0 0 min(82%,300px); min-width:0; scroll-snap-align:start }
+  .pd-detail .shop-related .related-grid>article:only-child { flex-basis:100% }
+  .pd-detail .related-grid :is(.card-controls,.card-size,select,.product-body) { min-width:0;max-width:100% }
 }
 @media (max-width:449px) {
   .pd-local .pd-jump { display:none }

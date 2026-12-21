@@ -17,8 +17,14 @@
  -webkit-font-smoothing:antialiased;
  overscroll-behavior:contain;
  outline:none;
- padding-block:var(--global) env(safe-area-inset-bottom);
+ padding-block:0 env(safe-area-inset-bottom);
  scroll-padding-block-start:calc(var(--global) + 68px);
+}
+/* Both bars occupy space in the same scroll container, including at scrollTop 0. */
+.viewer:global(.pure-viewer) > header:global(.pure-viewer-header) {
+ position:sticky;
+ inset-block-start:0;
+ height:var(--global);
 }
 .viewer :is(button,a,summary):focus-visible {
  outline:3px solid var(--accent);
@@ -147,6 +153,9 @@
 .amount span {font-size:14px;color:var(--secondary)}
 .caption {margin:24px 0 10px;font-size:17px;line-height:1.2;font-weight:600}
 .choices {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,102px),1fr));gap:10px}
+.choices[aria-label="Pack quantities"]:has(button:nth-child(4):last-child) {
+ grid-template-columns:repeat(4,minmax(0,1fr));
+}
 .choices button {
  min-height:48px;
  padding:10px 8px;

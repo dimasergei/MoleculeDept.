@@ -47,7 +47,7 @@ function indexCards(doc,products) {
   assert(pic,'Missing product artwork '+id);
   const prices=amount?'<span class="family-price" data-usd="'+html(amount.dataset.usd)+'" data-cad="'+html(amount.dataset.cad)+'">'+html(amount.dataset.usd)+'</span>':'';
   const sizes=options.get(id)||options.get(name)||[];
-  const label=sizes.map(s=>s.replace(/(\d)(mg|mcg|mL|iu)\b/ig,'$1 $2')).join(' · ');
+  const label=sizes.map(s=>s.replace(/(\d)\s*(mg|mcg|mL|iu)\b/ig,'$1\u00a0$2')).join(' · ');
   cards.set(id,{id,type:blends.includes(id)?'Blends':type,name,pic,prices,label,url:'/product/'+id});
  }
  return {cards,catalog};
