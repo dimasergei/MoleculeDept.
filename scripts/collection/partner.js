@@ -4,13 +4,15 @@
  if(!page)return;
  const demo=page.querySelector('.pp-demo'),total=demo.querySelector('#pp-total');
  const usd=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:0,maximumFractionDigits:2});
+ const dollarsAndCents=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
  function estimate(){
   const amount=Number(total.value),bps=Number(demo.querySelector('input:checked').value);
   demo.querySelector('#pp-amount').textContent=usd.format(amount);
   total.setAttribute('aria-valuetext',usd.format(amount)+' USD');
   total.style.setProperty('--filled',100*(amount-total.min)/(total.max-total.min)+'%');
   demo.querySelector('#pp-rate').textContent=bps/100+'%';
-  demo.querySelector('output').value=usd.format(Math.round(amount*bps/100)/100);
+  const cents=Math.round(amount*bps/100);
+  demo.querySelector('output').value=(cents%100?dollarsAndCents:usd).format(cents/100);
  }
  demo.addEventListener('input',estimate);
  estimate();demo.hidden=false;

@@ -51,7 +51,8 @@ test('Commission estimate uses configured first and repeat rates even without We
   for(const amount of [slider.min,'371',slider.max]){
    slider.value=amount;slider.dispatchEvent(new w.Event('input',{bubbles:true}));
    assert.equal(slider.getAttribute('aria-valuetext'),show.format(Number(amount))+' USD');
-   assert.equal(doc.querySelector('output').value,show.format(Number(amount)*bps/10000));
+   const result=Number(amount)*bps/10000;
+   assert.equal(doc.querySelector('output').value,Number.isInteger(result)?show.format(result):'$'+result.toFixed(2));
   }
  }
 });

@@ -33,6 +33,8 @@ header.pure-public-header a.pure-wordmark:has(> svg) {
 }
 header.pure-public-header a.pure-wordmark > svg { display:block; width:15px; height:15px; fill:currentColor }
 header.pure-public-header .pure-actions > a > svg { width:15px; height:15px }
+header.pure-public-header .pure-actions > a[data-plain-bag] > span:empty { display:none }
+header.pure-public-header .pure-actions > a[data-plain-bag] > span:not(:empty) { position:absolute }
 .plain-footer { margin-top:auto; text-align:center }
 .plain-footer nav { display:flex; justify-content:center; flex-wrap:wrap; gap:10px 24px }
 .plain-footer a:hover { text-decoration:underline }

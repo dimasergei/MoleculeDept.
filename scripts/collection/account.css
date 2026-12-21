@@ -6,6 +6,11 @@ html[data-pure-identity] {
  --id-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;
  --id-width:980px;
  color-scheme:light;
+ /* The account and partner screens share the light storefront masthead. */
+ & :is(header.pure-public-header,footer.pure-footer,dialog.pc-search){
+  --pc-ink:var(--id-ink);--pc-gray:#636366;--pc-surface:#fafafc;--pc-section:var(--id-panel);
+  --pc-hover:#ededf0;--pc-rule:#d2d2d7;--pc-link:var(--id-blue);--pc-paper:#fff;--pc-bar:rgb(251 251 253 / .8)
+ }
  & body {background:var(--id-bg);color:var(--id-ink);margin:0}
  & :is(#ap-main-account,#monthly-main,.id-local) {
   -webkit-font-smoothing:antialiased;letter-spacing:-.016em;text-align:left;box-sizing:border-box;
