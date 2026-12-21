@@ -2849,7 +2849,50 @@
   // invoke a command. Keep raw prompts, files and model output out of the port.
   function createSuiteBridge(win, canUse, show) {
     const protocol = 'pure-suite.v1', origins = new Set(['http://localhost:8000','http://127.0.0.1:8000']);
-    const supported = new Set(['status','analyze','links','leads','graph','keywords','ai','console','briefs','audit','discover','grow']);
+    const legacy = new Set(['status','analyze','links','leads','graph','keywords','ai','console','briefs','audit','discover','grow']);
+    const reports = new Map([
+      ['tasks','SEO tasks'],
+      ['priorities','Page priorities'],
+      ['pulse','Alerts & history'],
+      ['competitive','Keyword Gap & Ads'],
+      ['portfolio','Projects'],
+      ['traffic','Traffic & Market'],
+      ['forecast','Traffic forecast'],
+      ['keywords','Keyword Overview'],
+      ['magic','Keyword Magic'],
+      ['writing','Writing Assistant'],
+      ['rankings','Position Tracking'],
+      ['share','Search share'],
+      ['briefs','Content briefs'],
+      ['web_index','Web index'],
+      ['explorer','Backlink Analytics'],
+      ['backlink_audit','Backlink Audit'],
+      ['links','Backlink Gap'],
+      ['coverage','Citation coverage'],
+      ['history','Link changes'],
+      ['sources','Source index'],
+      ['publishers','Invitations'],
+      ['register','Publisher register'],
+      ['activity','Discovery log'],
+      ['graph','Site structure'],
+      ['comparison','Crawl changes'],
+      ['release','Release comparison'],
+      ['quality','Technical quality'],
+      ['extraction','Custom extraction'],
+      ['logs','Log file analysis'],
+      ['prompts','Prompt Tracking'],
+      ['perception','AI Brand Performance'],
+      ['ai','AI citations'],
+      ['voice','AI Share of Voice'],
+      ['social','Social performance'],
+      ['maps','Map Rank Tracker'],
+      ['analytics','Google performance'],
+      ['console','Search Console'],
+      ['experiments','SEO experiments'],
+      ['delivery','Report schedule']
+    ]);
+    const supported = new Set([...legacy,...reports.keys()]);
+    let available = legacy;
     const aliases = new Map([
       ['show my backlinks','links'], ['check backlinks','links'], ['backlinks','links'],
       ['find backlinks','discover'], ['find citation opportunities','discover'],
@@ -2858,12 +2901,13 @@
       ['search console','console'], ['show my keyword gaps','keywords'], ['rank publishers','leads'],
       ['run growth checks','grow'], ['run seo checks','grow']
     ]);
-    const help = 'Use /suite connect, then /suite status, analyze, links, leads, graph, keywords, ai, console, briefs, discover, audit or grow. Use /suite disconnect to close.';
+    for (const [key,label] of reports) aliases.set(label.toLowerCase(),key);
+    const help = 'Use /suite connect, then /suite reports for the report list. Try /suite status, /suite backlinks or /suite ai. Use /suite disconnect to close.';
     let peer = null, port = null, pending = null;
     function close() {
       if (pending) win.clearTimeout(pending.timer);
       if (port) { port.postMessage({type:'closed'}); port.close(); }
-      pending = null; peer = null; port = null;
+      pending = null; peer = null; port = null; available = legacy;
     }
     function ready() {
       if (win.location.hash !== '#suite-connect' || !win.opener || !canUse()) return;
@@ -2874,6 +2918,9 @@
     win.addEventListener('message',event => {
       if (!peer || peer.closed || event.source !== peer || !origins.has(event.origin) || !canUse() ||
           event.data?.protocol !== protocol || event.data?.type !== 'offer' || port || event.ports?.length !== 1) return;
+      const advertised = event.data.actions;
+      available = Array.isArray(advertised) && advertised.length <= 100
+        ? new Set(advertised.filter(value => supported.has(value))) : legacy;
       const channel = port = event.ports[0];
       channel.onmessage = ({data}) => {
         if (channel !== port) return;
@@ -2894,6 +2941,13 @@
       const phrase = (match[1] || '').trim().toLowerCase().replace(/[.?!]+$/,'').replace(/\s+/g,' ');
       const action = aliases.get(phrase) || phrase;
       if (action === 'disconnect') { close(); show('Disconnected from PureStudio.'); return true; }
+      if (action === 'reports') {
+        const paired = port && peer && !peer.closed;
+        const keys = Array.from(reports).filter(([key]) => !paired || available.has(key));
+        const label = paired ? 'Available on this Mac' : 'Report commands · use /suite connect to check this Mac';
+        show(label+' ('+keys.length+')\n'+keys.map(([key,title]) => '/suite '+key+' · '+title).join('\n'));
+        return true;
+      }
       if (action !== 'connect' && !supported.has(action)) { show(help); return true; }
       if (pending) { show('Wait for the current PureStudio response.'); return true; }
       if (!port || !peer || peer.closed) {
@@ -2904,6 +2958,10 @@
         return true;
       }
       if (action === 'connect') { show('PureStudio is already connected. '+help); return true; }
+      if (!available.has(action)) {
+        show('This report requires an updated local dashboard. Reload and reconnect after updating PureStudio. Use /suite reports for the current list.',true);
+        return true;
+      }
       const id = win.crypto.randomUUID();
       pending = {id,timer:win.setTimeout(() => {
         if (pending?.id !== id) return;
