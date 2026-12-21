@@ -71,9 +71,13 @@
       if (value) fields.append(el('dt',name),el('dd',value));
     }
     item.append(fields);
-    if (['pending','pending_payment'].includes(order.status)) item.append(control(order,'fund'));
-    if (['funded','claimed'].includes(order.status)) item.append(control(order,'refund_start'));
-    if (order.status==='refund_pending') item.append(el('p','Return the reserved amount through your bank, then record the completed transfer.'),control(order,'refund_finish'));
+    if (order.card) {
+      item.append(el('p','Card order. The payment gateway confirms payment. Do not send a bank transfer.'));
+      if (['funded','claimed'].includes(order.status)) item.append(el('p','Reserve the gift balance here before refunding the original card through the payment processor.'),control(order,'refund_start'));
+      if (order.status==='refund_pending') item.append(el('p','Check the payment processor before issuing a refund. The gateway confirms the refund automatically.'));
+    } else if (['pending','pending_payment'].includes(order.status)) item.append(control(order,'fund'));
+    if (!order.card && ['funded','claimed'].includes(order.status)) item.append(control(order,'refund_start'));
+    if (!order.card && order.status==='refund_pending') item.append(el('p','Return the reserved amount through your bank, then record the completed transfer.'),control(order,'refund_finish'));
     if (['funded','claimed'].includes(order.status) && ['failed','waiting','review'].includes(order.notification_status)) item.append(control(order,'notify'));
     return item;
   }
@@ -103,3 +107,4 @@
   panel.addEventListener('toggle',()=>{if(panel.open&&window.PureAdminAuth?.authenticated)load();else{version++;root.replaceChildren();}});
   window.addEventListener('pure-admin-auth-change',event=>{if(!event.detail?.authenticated){version++;offset=0;panel.open=false;root.replaceChildren();}});
 })();
+

@@ -12,7 +12,8 @@ import {useLocaleMoney} from "@/lib/use-locale";
 import {markCheckoutFunnel} from "@/lib/checkout-funnel";
 import {CartLine,cartCount,readCart,writeCart} from "@/lib/cart";
 import {
- CheckoutPublicData,CheckoutTotals,GuestCheckoutPayload,checkoutTotals,totalsMatch,
+ CheckoutPublicData,CheckoutTotals,GuestCheckoutPayload,CreditCheckoutPayload,checkoutTotals,totalsMatch,
+ quoteCreditOrder,placeCreditOrder,
  loadCheckoutConfig,placeGuestOrder,quoteGuestOrder,cardPaymentUrl,guestPaymentPath,matchesOrder,validQuote
 } from "@/lib/checkout";
 
@@ -34,6 +35,8 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
  const [billing,setBilling]=useState(empty);
  const [walletPrompt,setWalletPrompt]=useState(false);
  const [coupon,setCoupon]=useState("");
+ const [spendCredit,setSpendCredit]=useState(false);
+ const [signIn,setSignIn]=useState(false);
  const [refresh,setRefresh]=useState(0);
  const [summary,setSummary]=useState<{key:string;totals:CheckoutTotals}|null>(null);
  const [priceError,setPriceError]=useState("");
@@ -58,12 +61,15 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
  const reset=useCallback(()=>{setError("");requestId.current="";},[]);
  const retry=()=>{setPriceError("");setRefresh(n=>n+1);};
  useEffect(()=>{
+  if(location.pathname==="/checkout"&&new URLSearchParams(location.search).get("balance")==="1")setSpendCredit(true);
+ },[]);
+ useEffect(()=>{
   const onCart=(event?:Event)=>{
    if(event instanceof StorageEvent&&event.key&&event.key!=="pp-cart")return;
    const next=readCart();
    setLines(next);
    if(!next.length){
-    setForm(initial);setCoupon("");setData(null);setWalletPrompt(false);
+    setForm(initial);setCoupon("");setData(null);setWalletPrompt(false);setSignIn(false);
     setAddress(empty);setBilling(empty);setPriceError("");setSummary(null);
    }
    if(!submitting.current)reset();
@@ -107,31 +113,37 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
  },[open,data,detectedCountry,refresh,hasItems,recovery,unpriced,localeReady]);
 
  const countries=data?.config.shipping_countries??["CA","US"];
- const method=data?.methods.find(m=>m.native_provider==="pure_gateway"&&m.payment_kind==="card"&&
+ const card=data?.methods.find(m=>m.native_provider==="pure_gateway"&&m.payment_kind==="card"&&
   data.guest_methods.includes(m.id)&&m.countries?.includes(address.country)&&/^https:\/\/[a-zA-Z0-9.-]+$/.test(m.gateway_origin||""));
+ const method=useMemo(()=>card&&spendCredit?{...card,currency:"USD"}:card,[card,spendCredit]);
  const items=useMemo(()=>lines.map(({id,size,qty})=>({id,size,qty})),[lines]);
- const key=JSON.stringify([items,method?.id,address.country,coupon,refresh]);
+ const key=JSON.stringify([items,method?.id,address.country,coupon,refresh,spendCredit]);
  const totals=!unpriced&&summary?.key===key?summary.totals:null;
+ const email=spendCredit?totals?.account_email??"":form.email.trim();
+ const covered=spendCredit&&totals?.total_cents===0;
  useEffect(()=>{
   setSummary(null);
   if(!open||!data||!items.length||recovery||unpriced)return;
   if(!method){setPriceError("Card payment is unavailable for this destination.");return;}
-  setPriceError("");
+  setPriceError("");setSignIn(false);
   const controller=new AbortController();
   const timer=setTimeout(()=>{
-   checkoutTotals(items,method,address.country,data.config.version,coupon,controller.signal).then(result=>{
+   checkoutTotals(items,method,address.country,data.config.version,coupon,controller.signal,spendCredit).then(result=>{
     if(!controller.signal.aborted)setSummary({key,totals:result});
    }).catch(reason=>{
-    if(!controller.signal.aborted)setPriceError(reason instanceof Error?reason.message:"Unable to calculate your order.");
+    if(!controller.signal.aborted){
+     setSignIn(spendCredit&&reason?.status===401);
+     setPriceError(reason instanceof Error?reason.message:"Unable to calculate your order.");
+    }
    });
   },225);
   return()=>{clearTimeout(timer);controller.abort();};
- },[address.country,coupon,data,method,items,open,key,recovery,unpriced]);
+ },[address.country,coupon,data,method,items,open,key,recovery,unpriced,spendCredit]);
 
  const count=cartCount(lines);
  const phoneOK=form.phone?(form.phone.startsWith("+1")?/^\+1\d{10}$/:/^\+[1-9]\d{6,14}$/).test(form.phone):!form.smsOpt;
- const complete=Boolean(!unpriced&&hasItems&&method&&totals&&form.email.includes("@")&&form.firstName.trim()&&form.lastName.trim()&&
-  filled(address)&&(form.same||filled(billing))&&phoneOK&&form.consent);
+ const complete=Boolean(!unpriced&&hasItems&&method&&totals&&email.includes("@")&&form.firstName.trim()&&form.lastName.trim()&&
+  filled(address)&&(covered||form.same||filled(billing))&&phoneOK&&form.consent);
  function edit(patch:Partial<typeof initial>){setForm(current=>({...current,...patch}));reset();}
  const preferences={contact_phone:form.phone,email_opt_in:form.emailOpt,sms_opt_in:form.smsOpt};
  function begin(){
@@ -146,39 +158,58 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
   let accepted=false;
   try{
    requestId.current ||= crypto.randomUUID();
-   const request:GuestCheckoutPayload={
-    guest:true,kind:"goods",id:requestId.current,email:form.email.trim(),items,address:pack(address),
+   const request:GuestCheckoutPayload|CreditCheckoutPayload={
+    ...(spendCredit?{guest:false as const,credit_cents:totals.credit_redeemed_cents!}:{guest:true as const,credit_cents:0 as const}),
+    kind:"goods",id:requestId.current,email,items,address:pack(address),
     name:[form.firstName.trim(),form.lastName.trim()].join(" "),organization:"",research_use:true,consent:true,
-    method_id:method.id,points:0,credit_cents:0,coupon,delivery:totals.delivery,checkout_version:data.config.version,
-    ...preferences,billing_same:form.same,...(!form.same?{billing_address:pack(billing)}:{})
+    method_id:method.id,points:0,coupon,delivery:totals.delivery,checkout_version:data.config.version,
+    ...preferences,billing_same:covered||form.same,...(!covered&&!form.same?{billing_address:pack(billing)}:{})
    };
-   const quote=await quoteGuestOrder(request);
-   if(!validQuote(quote,method)||!totalsMatch(quote,totals)||JSON.stringify(readCart())!==JSON.stringify(lines)){
+   const quote=await (request.guest?quoteGuestOrder(request):quoteCreditOrder(request));
+   if(!validQuote(quote,method,request.credit_cents)||!totalsMatch(quote,totals)||JSON.stringify(readCart())!==JSON.stringify(lines)){
     retry();
     throw Error("Your order changed. Review the updated total and submit again.");
    }
-   const path=guestPaymentPath(request.id,method);
-   const placed=await placeGuestOrder(request,quote).catch(reason=>{
+   const path=request.guest?guestPaymentPath(request.id,method):"/account/purchases?id="+encodeURIComponent(request.id);
+   const placed=await (request.guest?placeGuestOrder(request,quote):placeCreditOrder(request,quote)).catch(reason=>{
     if(!(reason?.status>=400&&reason.status<500))receipt=path;
     throw reason;
    });
    receipt=path;
    if(!matchesOrder(placed,request.id,quote,method))throw Error("Check your order status.");
    accepted=true;
-   const destination=placed.replayed?path:await cardPaymentUrl(request,quote,method);
+   const destination=covered||placed.replayed?path:await cardPaymentUrl(request,quote,method);
    if(JSON.stringify(readCart())===JSON.stringify(lines))writeCart([]);
    window.location.assign(destination);
   }catch(reason){
    if(accepted&&JSON.stringify(readCart())===JSON.stringify(lines))writeCart([]);
    if(receipt)setRecovery(receipt);
-   else setError(reason instanceof Error?reason.message:"Checkout could not be completed.");
+   else{
+    if(spendCredit)retry();
+    setError(reason instanceof Error?reason.message:"Checkout could not be completed.");
+   }
   }finally{end();}
  }
  const host=method?.gateway_origin&&new URL(method.gateway_origin).hostname;
  const payment=<section className="pure-payment" aria-labelledby="payment-heading">
   {hasItems&&!filled(address)&&<p className="pure-hint">Enter your shipping address to calculate shipping.</p>}
   <h2 id="payment-heading">Payment details</h2>
-  {!hasItems||method?<div className="pure-card">
+  {hasItems&&<div className="mb-5">
+   <label className="pure-check">
+    <input type="checkbox" checked={spendCredit} onChange={e=>{
+     setSpendCredit(e.target.checked);setSignIn(false);reset();edit({consent:false});
+    }}/>
+    <span>Use gift card or store credit (USD)</span>
+   </label>
+   {spendCredit&&<div className="mt-2 text-sm leading-relaxed text-neutral-600" aria-live="polite">
+    {signIn?<a className="pure-link" href="/account/login?returnTo=%2Fcheckout%3Fbalance%3D1">Sign in to use your balance</a>:
+     totals?<p>{covered?"Your balance covers this order. No card needed.":"The remaining amount will be charged in US dollars."}{" "}
+     After this order, your balance will be US${(((totals.credit_balance_cents??0)-(totals.credit_redeemed_cents??0))/100).toFixed(2)}.</p>:
+     <p>{priceError||"Checking your USD balance…"}</p>}
+    <a className="pure-link" href="/gift-cards">Claim a gift card</a>
+   </div>}
+  </div>}
+  {covered?null:!hasItems||method?<div className="pure-card">
    <span><CreditCard aria-hidden/></span>
    <div><strong>Credit / Debit Card</strong><small>Visa, Mastercard, Amex, Discover</small></div>
    <Check aria-hidden strokeWidth={3}/>
@@ -219,7 +250,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
      <form id="pure-order" onInputCapture={e=>{if(e.nativeEvent.isTrusted&&open&&hasItems&&!recovery)markCheckoutFunnel("checkout");}}
       onSubmit={e=>{e.preventDefault();void submit();}}>
       <fieldset disabled={busy} className="relative min-w-0">
-       {hasItems&&open&&data&&method&&totals?.publishableKey&&<ExpressWallets lines={lines} method={method} country={address.country}
+       {hasItems&&!spendCredit&&open&&data&&method&&totals?.publishableKey&&<ExpressWallets lines={lines} method={method} country={address.country}
         totals={totals} version={data.config.version} busy={busy} recover={setRecovery} begin={begin} end={end}
         consent={form.consent&&phoneOK} preferences={preferences} onConsent={()=>{
          if(!phoneOK){document.getElementById("contact-phone")?.focus();return;}
@@ -229,7 +260,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
         <h2 id="contact-heading">Contact information</h2>
         <label className="pure-field"><span>Email address</span>
          <input className="pure-input" type="email" required autoComplete="email" maxLength={254}
-          value={form.email} onChange={event=>edit({email:event.target.value})}/>
+          readOnly={spendCredit} value={spendCredit?email:form.email} onChange={event=>edit({email:event.target.value})}/>
         </label>
         <label className="pure-check pure-email"><input type="checkbox" checked={form.emailOpt} onChange={e=>edit({emailOpt:e.target.checked})}/>
          <span>Subscribe to updates and notifications</span>
@@ -256,7 +287,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
         </label>
        </section>}
        {hasItems&&payment}
-       <section className="pure-billing" aria-labelledby="billing-heading">
+       {!covered&&<section className="pure-billing" aria-labelledby="billing-heading">
         <h2 id="billing-heading">Billing address</h2>
         {hasItems&&<>
          <p><span aria-hidden>⚠️</span> Must match that on file with your card issuer to successfully proceed</p>
@@ -265,20 +296,20 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
          </label>
         </>}
         {(!hasItems||!form.same)&&<div className="pure-fields"><AddressFields billing value={billing} countries={countries} onChange={a=>{setBilling(a);reset();}}/></div>}
-       </section>
+       </section>}
        {!hasItems&&payment}
       </fieldset>
      </form>
-     <CheckoutSummary lines={lines} busy={busy} totals={totals} showShipping={filled(address)}
+     <CheckoutSummary lines={lines} busy={busy} totals={totals} showShipping={spendCredit||filled(address)}
       coupon={coupon} changeCode={code=>{setCoupon(code);reset();}} error={priceError} retry={()=>{
        if(!method)setData(null);retry();
       }}/>
      <section className="pure-submit">
       {hasItems&&<label className="pure-check"><input type="checkbox" required form="pure-order" disabled={busy} checked={form.consent} onChange={e=>edit({consent:e.target.checked})}/>
-       <span>{agreement} {host&&<>Card payment opens on {host}.</>}</span>
+       <span>{agreement} {!covered&&host&&<>Card payment opens on {host}.</>}</span>
       </label>}
       {error&&<p role="alert" className="pure-note">{error}</p>}
-      <button form="pure-order" type="submit" disabled={!complete||busy} className="pure-button">{busy?"Processing…":"Submit order"}</button>
+      <button form="pure-order" type="submit" disabled={!complete||busy} className="pure-button">{busy?"Processing…":covered?"Place order with credit":"Submit order"}</button>
       <div>{terms}</div>
      </section>
      <Dialog.Root open={walletPrompt} onOpenChange={setWalletPrompt}>

@@ -23,6 +23,7 @@ export type CheckoutPublicData={
 };
 export type CheckoutQuote={
  pricing?:{lines?:{id:string;size:string;gross_cents:number}[]};
+ credit_redeemed_cents?:number;
  quote:string;subtotal_cents:number;discount_cents:number;shipping_cents:number;tax_cents:number;total_cents:number;currency:string;
  total_cad_cents?:number|null;estimated_cad?:boolean;fx_quote?:string|null;shipping_fx_quote?:string|null;method_id:string;
 };
@@ -34,6 +35,48 @@ export type GuestCheckoutPayload={
  billing_address?:GuestCheckoutPayload["address"];
  delivery:{shipping:string;extras:string[]};checkout_version:string;fx_quote?:string;
 };
+export type CreditCheckoutPayload=Omit<GuestCheckoutPayload,"guest"|"credit_cents">&{guest:false;credit_cents:number};
+type CheckoutPayload=GuestCheckoutPayload|CreditCheckoutPayload;
+type AuthClient={auth:{getSession:()=>Promise<{data:{session:{access_token:string}|null}}>}}; 
+let account:Promise<AuthClient>|undefined;
+
+// Use the same persisted, refreshed session as the gift claim page. The SDK
+// stays off the ordinary guest checkout path, including express wallets.
+async function accountClient(){
+ const site=window as Window&{supabase?:{createClient:(url:string,key:string,options:object)=>AuthClient}};
+ if(!site.supabase)await new Promise<void>((resolve,reject)=>{
+  const script=document.createElement("script");
+  script.src="/assets/vendor/supabase.js";
+  script.onload=()=>resolve();
+  script.onerror=()=>{script.remove();reject(Error("Could not load your account. Please retry."));};
+  document.head.append(script);
+ });
+ const config=await json<{supabaseUrl:string;anonKey:string}>(await fetch("/api/customer-config",{cache:"no-store"}));
+ if(!site.supabase||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(config.supabaseUrl)||!config.anonKey)
+  throw Error("Your account is unavailable. Please retry.");
+ return site.supabase.createClient(config.supabaseUrl,config.anonKey,{
+  auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}
+ });
+}
+async function creditHeaders(){
+ account??=accountClient().catch(error=>{account=undefined;throw error;});
+ const token=(await (await account).auth.getSession()).data.session?.access_token;
+ if(!token)throw Object.assign(Error("Sign in to apply your gift card balance."),{status:401});
+ return {Authorization:"Bearer "+token};
+}
+async function creditRequest<T>(body:object,signal?:AbortSignal):Promise<T>{
+ return json<T>(await fetch("/api/customer-config?checkout=customer&balance=usd",{
+  method:"POST",credentials:"same-origin",cache:"no-store",signal,
+  headers:{"Content-Type":"application/json",...await creditHeaders()},body:JSON.stringify(body)
+ }));
+}
+export function quoteCreditOrder(payload:CreditCheckoutPayload){
+ return creditRequest<CheckoutQuote>({...payload,action:"quote"});
+}
+export function placeCreditOrder(payload:CreditCheckoutPayload,quote:CheckoutQuote){
+ return creditRequest<Record<string,unknown>>({...payload,action:"place",quote:quote.quote,
+  shipping_fx_quote:quote.shipping_fx_quote,funnel_day:checkoutFunnelDay()});
+}
 
 async function json<T>(response:Response):Promise<T>{
  const body=await response.json().catch(()=>({error:"Checkout returned an unreadable response."}));
@@ -59,16 +102,19 @@ export async function placeGuestOrder(payload:GuestCheckoutPayload,quote:Checkou
  return placed;
 }
 
-export function validQuote(quote:CheckoutQuote,method:CheckoutMethod){
+export function validQuote(quote:CheckoutQuote,method:CheckoutMethod,credit=0){
  return Boolean(quote.quote && quote.method_id===method.id && quote.currency===method.currency &&
   (quote.currency==="CAD"?quote.fx_quote:quote.currency==="USD"&&quote.shipping_fx_quote) &&
+  Number.isSafeInteger(credit)&&credit>=0&&(credit===0||quote.currency==="USD")&&(quote.credit_redeemed_cents??0)===credit&&
   [quote.subtotal_cents,quote.shipping_cents,quote.discount_cents,quote.tax_cents,quote.total_cents]
    .every(cents=>Number.isSafeInteger(cents)&&cents>=0) &&
-  quote.total_cents>=50 && quote.total_cents===quote.subtotal_cents+quote.shipping_cents+quote.tax_cents-quote.discount_cents);
+  (quote.total_cents>=50||credit>0&&quote.total_cents===0) &&
+  quote.total_cents===quote.subtotal_cents+quote.shipping_cents+quote.tax_cents-quote.discount_cents-credit);
 }
 
 export function matchesOrder(order:Record<string,unknown>,id:string,quote:CheckoutQuote,method:CheckoutMethod){
- return order.id===id && order.status==="accepted" && !order.request_only && !order.cancellation_status &&
+ const covered=quote.total_cents===0&&(quote.credit_redeemed_cents??0)>0;
+ return order.id===id && order.status===(covered?"paid":"accepted") && !order.request_only && !order.cancellation_status &&
   !order.cancellation_requested_at && !order.card_payment_unconfirmed &&
   (order.currency==null||order.currency===quote.currency) &&
   (order.method_id==null||order.method_id===method.id) &&
@@ -85,17 +131,18 @@ export function guestPaymentPath(invoice:string,method:CheckoutMethod){
 export type ExpressWallet = "apple_pay" | "google_pay";
 type CardSession = {url:string; wallet?:{clientSecret:string;publishableKey:string;paymentIntentId:string}};
 
-export async function cardPaymentUrl(request:GuestCheckoutPayload,quote:CheckoutQuote,method:CheckoutMethod):Promise<string>{
+export async function cardPaymentUrl(request:CheckoutPayload,quote:CheckoutQuote,method:CheckoutMethod):Promise<string>{
  return (await startCardSession(request,quote,method)).url;
 }
 
 // Ordinary card payments stay on the existing payment page. A wallet can confirm
 // only the same invoice and intent, using Stripe Elements on the registered site.
-export async function startCardSession(request:GuestCheckoutPayload,quote:CheckoutQuote,method:CheckoutMethod,express?:ExpressWallet):Promise<CardSession>{
- if(method.native_provider!=="pure_gateway"||!method.gateway_origin||!validQuote(quote,method))
+export async function startCardSession(request:CheckoutPayload,quote:CheckoutQuote,method:CheckoutMethod,express?:ExpressWallet):Promise<CardSession>{
+ if(method.native_provider!=="pure_gateway"||!method.gateway_origin||quote.total_cents<50||
+    !validQuote(quote,method,request.credit_cents)||(!request.guest&&express))
   throw new Error("Card payment details changed. Check the saved order.");
  const response=await fetch("/api/checkout?native=customer&invoice="+encodeURIComponent(request.id),{
-  method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},
+  method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json",...(request.guest?{}:await creditHeaders())},
   body:JSON.stringify({
    action:"pay",invoice_id:request.id,attempt_id:crypto.randomUUID(),
    confirm_amount_cents:quote.total_cents,confirm_currency:quote.currency,consent:request.consent,
@@ -103,7 +150,7 @@ export async function startCardSession(request:GuestCheckoutPayload,quote:Checko
   })
  });
  const payment=await json<{state?:string;redirect_url?:string;wallet?:CardSession["wallet"]}>(response);
- if(payment.state==="paid")return {url:guestPaymentPath(request.id,method)};
+ if(payment.state==="paid")return {url:request.guest?guestPaymentPath(request.id,method):"/account/purchases?id="+encodeURIComponent(request.id)};
  if(payment.state!=="redirected"||!payment.redirect_url)throw new Error("Check the saved order before paying.");
  const url=new URL(payment.redirect_url);
  if(url.origin!==method.gateway_origin||url.protocol!=="https:"||url.username||url.password||url.hash||
@@ -119,28 +166,36 @@ export async function startCardSession(request:GuestCheckoutPayload,quote:Checko
 
 export type CheckoutTotals=Omit<CheckoutQuote,"quote">&{
  publishableKey:string|null;
+ account_email?:string;
+ credit_balance_cents?:number;
  requested_coupon:string;
  delivery:GuestCheckoutPayload["delivery"];
 };
 export function totalsMatch(a:CheckoutQuote,b:CheckoutTotals){
  return a.method_id===b.method_id&&a.currency===b.currency&&a.total_cents===b.total_cents&&
+  (a.credit_redeemed_cents??0)===(b.credit_redeemed_cents??0)&&
   a.subtotal_cents===b.subtotal_cents&&a.shipping_cents===b.shipping_cents&&
   a.discount_cents===b.discount_cents&&a.tax_cents===b.tax_cents;
 }
 
 // The preview has no contact or address fields. The signed quote is verified again before placing an order.
 export async function checkoutTotals(items:GuestCheckoutPayload["items"],method:CheckoutMethod,country:string,
- version:string,coupon:string,signal:AbortSignal):Promise<CheckoutTotals>{
- const result=await json<CheckoutTotals>(await fetch("/api/customer-config?checkout=guest&storefront=1",{
+ version:string,coupon:string,signal:AbortSignal,spendCredit=false):Promise<CheckoutTotals>{
+ const result=spendCredit?await creditRequest<CheckoutTotals>({action:"credit-estimate",items,method_id:method.id,country,
+  checkout_version:version,coupon},signal):await json<CheckoutTotals>(await fetch("/api/customer-config?checkout=guest&storefront=1",{
   method:"POST",credentials:"same-origin",cache:"no-store",signal,
   headers:{"Content-Type":"application/json"},
   body:JSON.stringify({action:"wallet-estimate",items,method_id:method.id,country,
    delivery:{shipping:"economy",extras:[]},checkout_version:version,coupon})
  }));
  const {subtotal_cents,shipping_cents,discount_cents,tax_cents,total_cents}=result;
+ const credit=result.credit_redeemed_cents??0;
+ if(spendCredit?(!result.account_email?.includes("@")||result.currency!=="USD"||!Number.isSafeInteger(credit)||credit<1||
+   !Number.isSafeInteger(result.credit_balance_cents)||credit>(result.credit_balance_cents??0)):credit!==0)
+  throw Error("Your gift card balance could not be confirmed. Please retry.");
  if(result.method_id!==method.id||result.currency!==method.currency||!result.delivery?.shipping||
   ![subtotal_cents,shipping_cents,discount_cents,tax_cents,total_cents].every(n=>Number.isSafeInteger(n)&&n>=0)||
-  total_cents<50||total_cents!==subtotal_cents+shipping_cents+tax_cents-discount_cents)
+  (total_cents<50&&!(spendCredit&&total_cents===0))||total_cents!==subtotal_cents+shipping_cents+tax_cents-discount_cents-credit)
   throw Error("Your total could not be verified. Please retry.");
  if(coupon&&(result.requested_coupon!==coupon||discount_cents<=0))throw Error("This code does not apply to your bag.");
  return result;

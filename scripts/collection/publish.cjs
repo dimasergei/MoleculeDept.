@@ -340,6 +340,12 @@ function publish(out,config,products){
  const thumbnails=products.map(p=>({id:p.id,name:p.name,variants:p.variants.map(v=>({size:v.size,image:productImage(p,v.size)}))}));
  const images='<script type="application/json" id="pure-commerce-data">'+JSON.stringify({products:thumbnails}).replace(/</g,'\\u003c')+'</script>';
  fs.writeFileSync(shell,html.replace('</head>','<!-- collection assets -->'+images+lineup+lot+chrome+'<!-- end collection assets --></head>'));
+ require('./verify.cjs').publish({out,config,home,family,lot,lineup,chrome,verify:block('verify'),shell});
+ for(const color of ['ocean','iris','ruby','graphite']){
+  const file='images/studio/gift-'+color+'.jpg';
+  write(file,fs.readFileSync(path.join(__dirname,'../..',file)));
+ }
+ write('gift-cards.html',require('./gift-card.cjs').generate(home,family+block('card-art')+block('gift-card')));
  const sitemap=fs.readFileSync(from('sitemap.xml'),'utf8');
  const publicPages=[...sitemap.matchAll(/<loc>https:\/\/getpurelabs\.com(\/(?:ca\/)?(?:product|shop|collections|collection-directory|coas)(?:\/[^<]*)?)<\/loc>/g)].map(m=>m[1]);
  for(const route of publicPages){

@@ -75,7 +75,8 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
    {totals&&totals.discount_cents>0&&<div><dt>Discount</dt><dd>−{money(totals.discount_cents)}</dd></div>}
    {hasItems&&<div><dt>Shipping</dt><dd>{!showShipping?"Calculated at next step":totals?money(totals.shipping_cents):"—"}</dd></div>}
    <div><dt>Taxes</dt><dd>{!hasItems?money(0):totals?money(totals.tax_cents):"—"}</dd></div>
-   <div><dt>Total</dt><dd>{showShipping&&!totals?"—":due}</dd></div>
+   {!!totals?.credit_redeemed_cents&&<div><dt>Gift card / store credit</dt><dd>−{money(totals.credit_redeemed_cents)}</dd></div>}
+   <div><dt>Total{totals?.currency?" ("+totals.currency+")":""}</dt><dd>{showShipping&&!totals?"—":due}</dd></div>
   </dl>
   <div className="pure-promo">
    {editing||Boolean(error&&coupon)?<form onSubmit={event=>{

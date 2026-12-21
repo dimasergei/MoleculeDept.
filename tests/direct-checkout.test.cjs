@@ -488,3 +488,68 @@ test('verified signup after guest purchase retains the original partner and cann
   else assert.equal(history.res.code,503);
  }
 });
+
+function creditSetup(country='CA',credit_cents=3000){
+ const environment={...env,PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.fixture.test',
+  PURE_GATEWAY_API_SECRET:'a'.repeat(40),PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'USD,CAD'};
+ const card={...method,native_provider:'pure_gateway',currency:'CAD',countries:['CA','US']};
+ const balance={credit_cents,points:0};
+ const db=dbMock({paymentMethods:[card],environment,balance});
+ const opts={db,deps:{env:environment},params:'checkout=customer&balance=usd',headers:{'x-vercel-ip-country':country}};
+ const preview={action:'credit-estimate',method_id:mid,items:body.items,country,checkout_version:config.version,coupon:''};
+ const input={...body,email:user.email,address:{...body.address,country},guest:false,points:0,billing_same:true,action:'quote'};
+ return {opts,balance,preview,input};
+}
+
+test('gift credit uses verified USD balances in US and Canadian checkout, including partial, minimum card and full payment',async()=>{
+ for(const country of ['US','CA'])for(const available of [3000,9999,15000]){
+  const {opts,preview,input}=creditSetup(country,available);
+  const {res:estimate}=await call(preview,opts);
+  assert.equal(estimate.code,200,estimate.body.error);
+  const total=estimate.body.subtotal_cents+estimate.body.shipping_cents-estimate.body.discount_cents;
+  const credit=estimate.body.credit_redeemed_cents;
+  assert.equal(estimate.body.account_email,user.email);
+  assert.equal(estimate.body.currency,'USD');
+  assert.equal(estimate.body.publishableKey,null);
+  assert.equal(credit,available===9999?9950:Math.min(total,available));
+  assert.equal(estimate.body.total_cents,total-credit);
+  const choice={...input,delivery:estimate.body.delivery,credit_cents:credit};
+  const {res:quote}=await call(choice,opts);
+  assert.equal(quote.code,200,quote.body.error);
+  for(const key of ['subtotal_cents','shipping_cents','tax_cents','total_cents','credit_redeemed_cents','currency'])
+   assert.equal(quote.body[key],estimate.body[key],key);
+  assert.equal(quote.body.config.currency,'USD');
+  const {res:placed}=await call({...choice,action:'place',quote:quote.body.quote},opts);
+  assert.equal(placed.code,201,placed.body.error);
+  const save=opts.db.calls.find(c=>c.name==='commerce_place_checkout').args.p_data;
+  assert.equal(save.currency,'USD');
+  assert.equal(save.request.checkout.currency_country,country);
+  assert.equal(save.request.checkout.guest,undefined);
+  assert.equal(save.credit_redeemed_cents,credit);
+  assert.equal(save.total_cents,total-credit);
+ }
+});
+
+test('gift credit checks account, regular goods, payment route, opt-in and available credit again on place',async()=>{
+ const {opts,preview,input,balance}=creditSetup();
+ const {res:estimate}=await call(preview,opts);
+ const choice={...input,delivery:estimate.body.delivery,credit_cents:estimate.body.credit_redeemed_cents};
+ const {res:quote}=await call(choice,opts);
+ assert.equal(quote.code,200,quote.body.error);
+ for(const [body,override] of [
+  [preview,{headers:{authorization:undefined}}],[preview,{headers:{'x-vercel-ip-country':'GB'}}],
+  [preview,{db:dbMock()}],[{...preview,guest:true}],[{...preview,bulk_order:true}],
+  [choice,{params:'checkout=customer'}],[{...choice,email:'someone-else@example.test'}],
+  [{...choice,credit_cents:0}],[{...choice,credit_cents:1}],[{...choice,credit_cents:4000}],
+  [{...choice,membership_addon:{plan:'elite',period:'monthly'}}],[{...choice,points:100}],
+  [{...choice,guest:true},{params:'checkout=guest&storefront=1',headers:{authorization:undefined}}]
+ ]){
+  const {res}=await call(body,{...opts,...override});
+  assert.ok([400,401,403,409].includes(res.code),String(res.code)+' '+res.body.error);
+ }
+ balance.credit_cents=0;
+ const {res:stale}=await call({...choice,action:'place',quote:quote.body.quote},opts);
+ assert.equal(stale.code,409);
+ assert.equal((await call(preview,opts)).res.code,409);
+ assert.ok(!opts.db.calls.some(c=>c.name==='commerce_place_checkout'));
+});
