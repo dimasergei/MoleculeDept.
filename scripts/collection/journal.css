@@ -177,7 +177,8 @@
  #series .journal-page *,#series .journal-page :before,#series .journal-page :after{animation:none!important;transition:none!important}
  #series .journal-page .pj-card:hover img,#series .journal-page .pj-tool-grid a:hover{transform:none}
 }
-#series #latest[hidden]~#research{padding-top:var(--pj-space)}
+#series #latest:not([hidden])~#research{padding-top:0}
+#series #latest .pj-card img,#series .journal-page #archive li[data-kind="3"] img{aspect-ratio:4/3;object-fit:contain;object-position:center}
 #series #latest .pj-dek{max-width:54ch;font-size:17px;color:var(--pj-muted);text-wrap:pretty;line-height:1.42;margin-top:10px}
 #series #latest:has(.pj-card:only-child) .pj-rail{grid-auto-columns:100%}
 #series #latest .pj-card:only-child{display:grid;grid-template-columns:1.2fr 1fr;align-content:center;column-gap:clamp(24px,5vw,86px)}
@@ -187,12 +188,13 @@
 #series #latest .pj-card:only-child .pj-dek{align-self:start}
 #series .pj-reader{width:min(820px,94vw);max-height:90dvh;background:#fff}
 #series .pj-reader>button{display:grid;place-items:center;position:sticky;top:16px;z-index:1;margin:0 16px -44px auto;border-radius:50%;width:44px;height:44px;background:#eeeef0e8;color:#1d1d1f;font:400 27px/1 var(--pure-font);backdrop-filter:blur(20px)}
-#series .pj-reader img{display:block;width:100%;height:auto;aspect-ratio:16/8;object-fit:cover}
+#series .pj-reader img{display:block;width:min(100%,68dvh);height:auto;aspect-ratio:4/3;object-fit:contain;margin-inline:auto}
 #series .pj-reader .pj-loading{padding:80px 40px 48px}
-#series .pj-read-body{padding:clamp(26px,6vw,70px);font-size:18px;line-height:1.55;overflow-wrap:anywhere}
+#series .pj-read-body{padding:clamp(20px,3dvh,36px) clamp(26px,6vw,70px) clamp(26px,6vw,70px);font-size:18px;line-height:1.55;overflow-wrap:anywhere}
 #series .pj-read-body h2{font-size:clamp(33px,4.5vw,54px);letter-spacing:-.045em;margin:16px 0}
 #series .pj-read-body h3{font-size:clamp(23px,2.6vw,30px);margin:36px 0 12px}
 #series .pj-read-body p{margin-bottom:18px;white-space:pre-line}
+#series .pj-read-body .pj-eyebrow{margin-bottom:0}
 #series .pj-read-body .pj-intro{font-size:clamp(20px,2.3vw,24px);line-height:1.32;font-weight:500;letter-spacing:-.02em}
 #series .pj-read-body .pj-link{white-space:normal}
 #series .pj-share,#series .pj-share-url{display:block;border-radius:24px;background:var(--grey);padding:12px 18px;font-size:15px;margin-top:30px;min-height:44px}

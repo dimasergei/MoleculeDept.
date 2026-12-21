@@ -1,13 +1,13 @@
 (() => {
  'use strict';
  const endpoint='/api/customer-config?journal=manage';
- const artwork=['prism','blue','silver','amber'];
+ const artwork=['silver','barcode','transit','serial','blue','cells','parcel','chart','vials','layers','prism','amber'];
  const auth=()=>window.PureAdminAuth;
  const permitted=()=>auth()?.authenticated&&auth().role==='ADMIN'&&!auth().impersonating&&auth().canAccess('studio');
  const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
  const format=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
  const when=iso=>format.format(new Date(iso));
- const image=art=>'/images/journal/'+(artwork.includes(art)?art:'prism')+'.webp';
+ const image=art=>'/images/journal/'+(artwork.includes(art)?art:'prism')+'.svg';
  const localTime=iso=>{
   const date=new Date(iso);
   date.setMinutes(date.getMinutes()-date.getTimezoneOffset());
@@ -140,7 +140,7 @@
   const covers=node('fieldset','sj-covers');covers.append(node('legend','','Cover'));
   for(const art of artwork){
    const pick=node('input');pick.type='radio';pick.name='sj-art';pick.value=art;pick.checked=art===draft.art;
-   const img=node('img');img.src=image(art);img.alt='';
+   const img=node('img');img.width=1600;img.height=1200;img.src=image(art);img.alt='';
    const label=node('label');label.append(pick,img,node('span','',art[0].toUpperCase()+art.slice(1)));covers.append(label);
   }
   editor.append(covers);
@@ -190,7 +190,7 @@
    toggle.textContent=show?'Edit':'Preview';
    body.scrollTop=0;
    if(!show)return;
-   const doc=read();const cover=node('img');cover.src=image(doc.art);cover.alt='';
+   const doc=read();const cover=node('img');cover.width=1600;cover.height=1200;cover.src=image(doc.art);cover.alt='';
    preview.replaceChildren(cover,node('small','',doc.topic),node('h3','',doc.title||'Untitled article'),node('p','sj-dek',doc.dek));
    for(const item of doc.sections){
     if(item.heading)preview.append(node('h4','',item.heading));

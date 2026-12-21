@@ -47,7 +47,11 @@ copyRequired(path.join(exported,'assets','pure-variants'),path.join(destination,
 copyRequired(path.join(__dirname,'pure-light.css'),path.join(destination,'assets','pure-light.css'));
 copyRequired(path.join(__dirname,'studio-products','vial.webp'),path.join(destination,'assets','pure-vial.webp'));
 copyRequired(path.join(exported,'assets','pure-vial-mobile.webp'),path.join(destination,'assets','pure-vial-mobile.webp'));
-copyRequired(path.join(root,'images','journal'),path.join(destination,'images','journal'));
+const covers=path.join(destination,'images','journal');
+require('./collection/covers.cjs')(covers);
+for(const {art} of require('./collection/issues.json')){
+ assertExists(path.join(covers,art+'.svg'),'Journal cover '+art);
+}
 for(const ext of ['css','js']){
  const name='admin-studio-journal.'+ext;
  copyRequired(path.join(root,name),path.join(destination,name));

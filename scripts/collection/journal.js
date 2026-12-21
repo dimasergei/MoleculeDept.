@@ -148,7 +148,7 @@
  const article=dialog.querySelector('article'), archive=$('#archive ul'), headline=document.title;
  const api='/api/customer-config?journal=feed';
  const idPattern=/^(issue|post)-[a-z0-9][a-z0-9-]{0,95}$/;
- const artNames=['blue','silver','amber','prism'];
+ const artNames=['silver','barcode','transit','serial','blue','cells','parcel','chart','vials','layers','prism','amber'];
  const dates=new Intl.DateTimeFormat('en-CA',{day:'numeric',month:'long',year:'numeric',timeZone:'America/Toronto'});
  function el(tag,cls,copy){
   const node=document.createElement(tag);
@@ -158,8 +158,8 @@
  }
  function artwork(post){
   const img=el('img');
-  img.alt='';img.width=1600;img.height=900;img.loading='lazy';
-  img.src='/images/journal/'+(artNames.includes(post.art)?post.art:'prism')+'.webp';
+  img.alt='';img.width=1600;img.height=1200;img.loading='lazy';
+  img.src='/images/journal/'+(artNames.includes(post.art)?post.art:'prism')+'.svg';
   return img;
  }
  function postCard(post,compact){

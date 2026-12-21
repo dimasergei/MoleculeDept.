@@ -33,7 +33,7 @@
     "title": "Fifteen reports, one code",
     "dek": "Two certificates from the same laboratory carry the same lot text and material name. One more detail separates them.",
     "topic": "Inside the archive",
-    "art": "blue",
+    "art": "barcode",
     "sections": [
       {
         "heading": "Try the search",
@@ -62,7 +62,7 @@
     "title": "When does the first day in transit begin?",
     "dek": "An order confirmation, a label and a carrier scan can put three different beginnings on the same journey.",
     "topic": "Field notes",
-    "art": "amber",
+    "art": "transit",
     "sections": [
       {
         "heading": "An ordinary Friday",
@@ -91,7 +91,7 @@
     "title": "The last six characters",
     "dek": "A real lot number makes a demanding test for the typography on a small label.",
     "topic": "Design",
-    "art": "prism",
+    "art": "serial",
     "sections": [
       {
         "heading": "A difficult line of type",
@@ -149,7 +149,7 @@
     "title": "The cell that wanted a number",
     "dek": "A spreadsheet asks for a decimal. The source document says “below the reporting limit.” What belongs in the cell?",
     "topic": "Data design",
-    "art": "silver",
+    "art": "cells",
     "sections": [
       {
         "heading": "A small disagreement with a form",
@@ -178,7 +178,7 @@
     "title": "The address on the box",
     "dek": "A return label, a laboratory letterhead and an invoice can put the same parcel in three cities. Which one tells you where the contents were made?",
     "topic": "Field notes",
-    "art": "amber",
+    "art": "parcel",
     "sections": [
       {
         "heading": "Three pins on a map",
@@ -207,7 +207,7 @@
     "title": "A chart without its caption",
     "dek": "Two bars, one taller than the other. A few lines below the figure change the story you can tell about it.",
     "topic": "Reading research",
-    "art": "prism",
+    "art": "chart",
     "sections": [
       {
         "heading": "The picture arrives first",
@@ -236,7 +236,7 @@
     "title": "Two vials, one frame",
     "dek": "Why two perfectly centred photographs can make it harder to judge the size of a package.",
     "topic": "Photography",
-    "art": "silver",
+    "art": "vials",
     "sections": [
       {
         "heading": "A trick of the crop",
@@ -265,7 +265,7 @@
     "title": "The fourth line",
     "dek": "A single extra row changes the reading of two blend labels. The arithmetic comes later.",
     "topic": "Label design",
-    "art": "blue",
+    "art": "layers",
     "sections": [
       {
         "heading": "Read down the page",
