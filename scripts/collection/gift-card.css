@@ -97,3 +97,5 @@
  @keyframes gc-in{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
 }
 @media(prefers-reduced-motion:reduce){#series .gc-page *{transition:none!important;animation:none!important}}
+#series .gc-page :is(.gc-support a,#gc-credit){display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+#series .gc-page .gc-nav>div>a{color:inherit}
