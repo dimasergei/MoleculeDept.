@@ -81,25 +81,29 @@
  let trigger;
  const fields=[0,1].map(i=>{
   const section=document.createElement('section');
+  const field=document.createElement('div');
+  field.className='family-picker';
+  const name=document.createElement('h3');
   const menu=document.createElement('select');
   menu.setAttribute('aria-label','Product '+(i+1));
   for(const [id,card] of items)menu.add(new Option(title(card),id));
   const options=document.createElement('div');
-  section.append(menu,options);
+  field.append(name,menu);
+  section.append(field,options);
   find('.family-pairs').append(section);
   menu.addEventListener('change',()=>{draw();reflect()});
-  return {menu,options};
+  return {menu,options,name};
  });
  function draw(){
-  fields.forEach(({menu,options},i)=>{
+  fields.forEach(({menu,options,name},i)=>{
    const card=items.get(menu.value);
    for(const option of menu.options)option.disabled=option.value===fields[1-i].menu.value;
-   const name=document.createElement('h3');name.textContent=title(card);
+   name.textContent=title(card);
    const format=document.createElement('p');format.textContent=card.dataset.group;
    const description=document.createElement('p');description.textContent=spec(card);
    const link=document.createElement('a');link.className='pill';link.href=card.querySelector('a').href;link.textContent='View product';
    const price=card.querySelector('.family-price');
-   options.replaceChildren(photo(card),name,format,description,...(price?[price.cloneNode(true)]:[]),link);
+   options.replaceChildren(photo(card),format,description,...(price?[price.cloneNode(true)]:[]),link);
   });
  }
  function reflect(){

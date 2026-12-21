@@ -45,7 +45,17 @@ function indexCards(doc,products) {
   let pic=photo?.outerHTML;
   if(!photo&&id==='bac-10')pic='<span class="pure-catalog-photo"><img src="/assets/yeezy-products/bac-10.webp" alt="" loading="lazy"></span>';
   assert(pic,'Missing product artwork '+id);
-  const prices=amount?'<span class="family-price" data-usd="'+html(amount.dataset.usd)+'" data-cad="'+html(amount.dataset.cad)+'">'+html(amount.dataset.usd)+'</span>':'';
+  // On the home page both Recon sizes share a single price. On a separate
+  // 10 mL card the label must be calculated from the 10 mL variant itself.
+  let quote=amount?.dataset;
+  if(!quote&&id==='bac-10'){
+   const variant=products.find(p=>p.id===id).variants[0];
+   const cents=Math.round((variant.priceUSD??variant.price)*100);
+   const {formatUsdCents}=require('../../display-pricing.js');
+   quote={usd:formatUsdCents(cents),cad:formatUsdCents(cents,{currency:'CAD'})};
+  }
+  assert(quote?.usd&&quote.cad,'Missing price for '+id);
+  const prices='<span class="family-price" data-usd="'+html(quote.usd)+'" data-cad="'+html(quote.cad)+'">'+html(quote.usd)+'</span>';
   const sizes=options.get(id)||options.get(name)||[];
   const label=sizes.map(s=>s.replace(/(\d)\s*(mg|mcg|mL|iu)\b/ig,'$1\u00a0$2')).join(' · ');
   cards.set(id,{id,type:blends.includes(id)?'Blends':type,name,pic,prices,label,url:'/product/'+id});
