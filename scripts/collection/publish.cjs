@@ -203,9 +203,9 @@ function collectionMarkup(name,set) {
  <section class="family-help"><div class="family-wrap"><h2>Product information.</h2>
  <details name="answers"><summary>What does the label show?</summary><p>Check the printed identity and quantity against the selected format. Package images are illustrative. <a href="/#catalog">Browse the catalog</a></p></details>
  <details name="answers"><summary>How can I check a report?</summary><p>Match the product, quantity and lot number to the record. Supplier reports apply to the sample tested. They do not verify an individual order. <a href="/coas">Find a report</a></p></details>
- <details name="answers"><summary>Where can I get help?</summary><p>For a missing record, a label discrepancy or a question about an order, <a href="/customer-care">contact PURE</a>.</p></details></div></section>
+ <details name="answers"><summary>Where can I get help?</summary><p>For a missing record, a label discrepancy or a question about an order, <a href="/customer-care">contact Pure</a>.</p></details></div></section>
  ${journal}
- <section class="family-wrap family-related"><h2>More from PURE.</h2><div>${more}</div></section>
+ <section class="family-wrap family-related"><h2>More from Pure.</h2><div>${more}</div></section>
  <dialog class="family-modal" aria-labelledby="compare-title"><button aria-label="Close comparison" class="family-dismiss">×</button><h2 id="compare-title">Compare ${name}.</h2><div class="family-switch" role="group" aria-label="Visible products"><button type="button" aria-label="Show first two products">${arrow(-1)}</button><button type="button" aria-label="Show last two products">${arrow(1)}</button></div>
  <div class="family-pairs" aria-label="Compared products"></div>
  <p>Supplier reports describe tested samples. Check the lot on your label before relying on a report. <a href="/customer-care">Get help</a></p><p>For laboratory research only. Not for human or animal use.</p></dialog>`;
@@ -223,7 +223,7 @@ function generate(out,home,products,assets){
  const files=new Map();
  for(const [name,url] of routes){
   const target=origin+url;
-  doc.title=name+' | PURE';
+  doc.title=name+' | Pure';
   const description=profiles[name][1]+' For laboratory research only. Not for human or animal use.';
   doc.querySelector('link[rel=canonical]').href=target;
   for(const meta of doc.head.querySelectorAll('meta[name=description],meta[property="og:description"],meta[name="twitter:description"]'))meta.content=description;

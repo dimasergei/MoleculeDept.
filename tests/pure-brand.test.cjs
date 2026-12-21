@@ -62,3 +62,11 @@ test('a dry run detects stale display text and a second pass leaves published fi
   assert.equal(read('search-index.json'),'[{"title":"Pure Labs","url":"/PURE"}]');
   assert.deepEqual(brand.publish(out,{check:true}),[]);
 });
+
+test('Client-side compound notes preserve the display name after hydration',()=>{
+ const file=require.resolve('../lib/product-research-notes.cjs');
+ const source=fs.readFileSync(file,'utf8');
+ const compiled=require('../scripts/pure-brand-loader.cjs').call({resourcePath:file},source);
+ assert(compiled.includes('Wolverine is Pure’s'));
+ assert(!compiled.split('\n').some(line=>!line.trim().startsWith('//')&&/\bPURE\b/.test(line)));
+});

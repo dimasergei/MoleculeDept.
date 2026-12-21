@@ -325,7 +325,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     <button type="button" className={styles.closeSheet} onClick={()=>verification.current?.close()} aria-label="Close product records"><X size={19}/></button>
     <h2 id="record-name">{product.name}</h2>
     <p>{choiceLabel} · {product.code}</p>
-    {supportOnly?<p>For questions about this item, include the product code and the package description when you contact PURE.</p>:<>
+    {supportOnly?<p>For questions about this item, include the product code and the package description when you contact Pure.</p>:<>
      <div data-pure-lot="" data-product={productId} data-size={selected.size}/>
      <h3>Supplier reports</h3>
      {samples.length?<>
@@ -340,7 +340,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      <a href={reportLink} className={styles.inlineLink} target="_blank" rel="noopener noreferrer">Search this size in the archive ↗</a>
      <p>If your lot is missing, unreadable or different, send the order number and a photo of the label to customer care.</p>
     </>}
-    <a className={styles.inlineLink} href="/customer-care" target="_blank" rel="noopener noreferrer">Contact PURE ↗</a>
+    <a className={styles.inlineLink} href="/customer-care" target="_blank" rel="noopener noreferrer">Contact Pure ↗</a>
    </div>
   </dialog>
 
@@ -453,7 +453,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     </div>
     <a ref={journal} href={href} className={styles.editorial}>
      <Image unoptimized loading="lazy" alt="" width={1600} height={900} src={"/images/carousel/"+poster+".webp"}/>
-     <div><span>PURE Journal</span><h3>{headline}</h3><span>Read the story <ChevronRight size={16}/></span></div>
+     <div><span>Pure Journal</span><h3>{headline}</h3><span>Read the story <ChevronRight size={16}/></span></div>
     </a>
    </div>
   </section>

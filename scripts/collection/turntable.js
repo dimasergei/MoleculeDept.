@@ -153,6 +153,13 @@
    },{root:viewer,rootMargin:'100px 0px'});
    watch.observe(host);
   }else{visible=true;schedule()}
+  // The static pack template creates the anchor after HTML parsing. Align
+  // incoming links once, without overriding restored history positions.
+  if(location.hash==='#view-360'&&performance.getEntriesByType?.('navigation')[0]?.type!=='back_forward'){
+   requestAnimationFrame(()=>{
+    if(host.isConnected&&location.hash==='#view-360')host.scrollIntoView({block:'start',behavior:'instant'});
+   });
+  }
   return ()=>{controller.abort();updates.disconnect();watch?.disconnect();cancelAnimationFrame(frame);renderer?.destroy()};
  }
  let active,dispose;

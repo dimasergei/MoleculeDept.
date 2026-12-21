@@ -75,7 +75,7 @@
     const help = node('details','pl-guide pl-lot-help');
     const advice = node('p');
     advice.append('Check the product, size and lot printed on the label. If the lot is missing, unreadable or different from the report, ',
-      anchorLink('contact PURE','/customer-care'), ' with your order number and a photo of the label.');
+      anchorLink('contact Pure','/customer-care'), ' with your order number and a photo of the label.');
     help.append(node('summary','','Can’t find your lot?'), advice);
     if (product) {
       // Keep exact lot lookup separate from the archive's keyword search.

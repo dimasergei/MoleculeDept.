@@ -27,7 +27,7 @@ function reading(id:string,accessory:boolean){
 export function highlights(product:Product){
  const notes=compoundNotes[product.id],item=supplyDetails[product.id];
  const topics=notes?[["Identity",notes.identity],["Research",notes.research],["Records",notes.sourcing]]:
-  item?[["Specs",item.comparison],["Receiving",item.receiving],["Questions",item.question||item.comparisonNote||"Ask PURE about "+product.name+" using catalog code "+product.code+"."]]:[];
+  item?[["Specs",item.comparison],["Receiving",item.receiving],["Questions",item.question||item.comparisonNote||"Ask Pure about "+product.name+" using catalog code "+product.code+"."]]:[];
  return {topics,article:reading(product.id,product.group==="Supplies")};
 }
 
@@ -63,7 +63,7 @@ function RecordGuide({product}:{product:Product}){
  const reports=product.reports;
  return <>
   <h3>Matching {product.name} to an order</h3>
-  <p>The PURE catalog code for {product.name} is {product.code}. {solution
+  <p>The Pure catalog code for {product.name} is {product.code}. {solution
     ? <>This entry covers the {size} volume. Each volume has its own product code. Keep the container size and the number of containers in separate fields when comparing a packing slip with your order.</>
     : blend
     ? <>The listed {multiple?"sizes are":"size is"} {listSizes(product)}. {size.includes("/")

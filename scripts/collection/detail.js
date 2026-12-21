@@ -231,7 +231,7 @@
     archive.target = '_blank';
     archive.rel = 'noopener';
     archive.textContent += ' ↗';
-    const help = create('a','',t('Contact PURE','Contacter PURE'));
+    const help = create('a','',t('Contact Pure','Contacter Pure'));
     help.href = '/customer-care';
     const note = create('p','pd-note',t('Missing report, unreadable label or different lot? ',
       'Rapport manquant, étiquette illisible ou lot différent ? '));
@@ -320,7 +320,7 @@
         }
         if (facts.childElementCount) group.append(facts);
       }
-      const link = create('a','',record ? t('View sample report','Voir le rapport') : t('Contact PURE','Contacter PURE'));
+      const link = create('a','',record ? t('View sample report','Voir le rapport') : t('Contact Pure','Contacter Pure'));
       link.href = record ? '/coas?'+new URLSearchParams({product:region.dataset.detailProduct,size:items[0].size})+
         '#report-'+encodeURIComponent(record.dataset.pureReport) : '/customer-care';
       group.append(link);
@@ -423,7 +423,7 @@
     cover.alt = '';
     cover.src = '/images/carousel/'+slug+'.webp';
     const copy = create('div');
-    copy.append(create('span','','PURE Journal'),create('h2','',title),create('p','',deck),create('strong','','Read the article'));
+    copy.append(create('span','','Pure Journal'),create('h2','',title),create('p','',deck),create('strong','','Read the article'));
     poster.append(cover,copy);
     const index = create('a','pd-index',topicName);
     index.href = '/research-library/'+topic;

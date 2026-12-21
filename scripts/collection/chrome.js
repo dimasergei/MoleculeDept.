@@ -161,10 +161,10 @@
     if (document.querySelector('dialog.pc-search[open]')) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'pc-search';
-    dialog.setAttribute('aria-label','Search PURE');
+    dialog.setAttribute('aria-label','Search Pure');
     dialog.innerHTML = `<form role="search" method="get" action="/search">
       <div><button type="submit" aria-label="Submit search"></button>
-      <input type="search" autocomplete="off" maxlength="120" name="q" autofocus aria-label="Search PURE" placeholder="Search PURE">
+      <input type="search" autocomplete="off" maxlength="120" name="q" autofocus aria-label="Search Pure" placeholder="Search Pure">
       <button type="button" class="pc-clear" hidden aria-label="Clear search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m8 8 8 8M16 8l-8 8" stroke="var(--pc-surface)" stroke-width="1.8" stroke-linecap="round"/></svg></button>
       <button type="button" aria-label="Close search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
       <p role="status">Quick links</p><nav aria-label="Suggestions"></nav></form>`;
@@ -221,7 +221,7 @@
           return matches.length;
         };
         const count = show('family','Collections',2) + show('product','Products',4) +
-          show('journal','PURE Journal',3) + show('docs','Documentation',2) + show('other','More from PURE',2);
+          show('journal','Pure Journal',3) + show('docs','Documentation',2) + show('other','More from Pure',2);
         heading.textContent = count ? count + (count === 1 ? ' suggested link' : ' suggested links') :
           'No matching pages. Try a different name or check the report archive.';
       } catch {

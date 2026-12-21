@@ -6,8 +6,8 @@ const nextConfig: NextConfig = {
   // chunks. Keep the resulting hashes and React hydration model in sync.
   webpack(config) {
     config.module.rules.push({
-      test: /\.(?:tsx?|json)$/,
-      include: ["app", "components", "lib"].map(dir => path.join(__dirname, dir)),
+      test: /\.(?:tsx?|json|cjs)$/,
+      include: ["app", "components", "lib", "../lib/product-research-notes.cjs"].map(dir => path.join(__dirname, dir)),
       enforce: "pre",
       use: [{ loader: path.resolve(__dirname, "../scripts/pure-brand-loader.cjs") }]
     });

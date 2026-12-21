@@ -140,7 +140,7 @@
  }
  function proof(a,id,offer){
   const support=items.get(id).dataset.group==='Supplies';
-  a.textContent=offer?.report?'Supplier report':support?'Product support':'No report listed · Ask PURE';
+  a.textContent=offer?.report?'Supplier report':support?'Product support':'No report listed · Ask Pure';
   a.href=offer?.report?'/coas/search?product='+id+'&size='+encodeURIComponent(offer.size):'/customer-care';
  }
  // Native controls handle the operating system's popup, arrows and touch.
