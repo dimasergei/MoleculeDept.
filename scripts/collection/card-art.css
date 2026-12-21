@@ -86,3 +86,7 @@
 .gc-art:not(.gc-rendered) > canvas {
   display:none;
 }
+.gc-art>.gc-still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;opacity:0;transition:opacity .16s;pointer-events:none}
+.gc-art:not(.gc-rendered)>.gc-still,.gc-art>.gc-still.gc-rest{opacity:1}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.gc-art.gc-rendered:hover>.gc-still.gc-rest{opacity:0}}
+@media(prefers-reduced-motion:reduce){.gc-art>.gc-still,.gc-art.gc-rendered>.gc-still{transition:none;opacity:1}}

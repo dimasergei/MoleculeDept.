@@ -93,7 +93,7 @@ function generate(doc,set,routes,assets){
  </section>
  <section class="gg-wrap gg-card" id="gift-card">
   <div><p>Pure Gift Card</p><h2>Let them choose.</h2><a class="pill" href="/gift-cards">Explore gift cards</a></div>
-  <div class="gg-credit" aria-hidden="true"><i></i><i></i><i>${mark}</i></div>
+  <div class="gc-art" data-design="ruby" aria-hidden="true">${mark}</div>
  </section>
  <nav class="gg-wrap gg-links" aria-label="Shopping help"><h2>Quick links</h2>
   <a href="/shipping-policy">Shipping</a><a href="/coas">Lab reports</a><a href="/customer-care">Contact support</a><a href="/series/shop">Shop all products</a>

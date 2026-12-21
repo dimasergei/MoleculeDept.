@@ -19,7 +19,7 @@ function page(){
   </figure>
   <form id="gc-form" autocomplete="off" method="post">
    <fieldset><legend>Design. <span id="gc-color">Ocean</span></legend>
-    <div class="gc-swatches">${colors.map(([id,name,color],i)=>radio('design',id,`<i style="--swatch:${color}" title="${name}"></i><b>${name}</b>`,!i)).join('')}</div>
+    <div class="gc-swatches">${colors.map(([id,name,color],i)=>radio('design',id,`<i style="--swatch:${color}" title="${name}" aria-hidden="true"></i><b>${name}</b>`,!i)).join('')}</div>
    </fieldset>
    <fieldset><legend>Amount. <span>Choose in USD.</span></legend>
     <div class="gc-grid">${[25,50,100,250,500].map(n=>radio('amount',n,'$'+n,n===100)).join('')}${radio('amount','custom','Other')}</div>

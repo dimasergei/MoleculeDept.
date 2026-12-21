@@ -195,7 +195,7 @@
   if(!u)return;
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   let t=reduced.matches?1:0,swap=1;
-  let ink=colors(host.dataset.design),from=ink,to=ink;
+  let selected=host.dataset.design,ink=colors(selected),from=ink,to=ink;
   let x=0,y=0,tx=0,ty=0,prev=null,frame=0,onscreen=true;
   function request(){
    if(frame||!u||document.hidden||!onscreen)return;
@@ -236,6 +236,7 @@
    gl.drawArrays(gl.TRIANGLES,0,3);
    if(!canvas.parentNode)host.appendChild(canvas);
    host.classList.add('gc-rendered');
+   if(swap===1&&t===1)canvas.dataset.finish=selected;
    if(t<1||swap<1||x!==tx||y!==ty)request();
    else prev=null;
   }
@@ -260,12 +261,19 @@
   host.addEventListener('pointercancel',reset);
   if(reduced.addEventListener)reduced.addEventListener('change',reset);
   else reduced.addListener(reset);
-  new MutationObserver(()=>{
+  function switchFinish(){
+   if(selected===host.dataset.design)return;
+   selected=host.dataset.design;
    from=ink;
-   to=colors(host.dataset.design);
+   to=colors(selected);
    swap=0;
+   prev=null;
+   cancelAnimationFrame(frame);
+   frame=0;
    request();
-  }).observe(host,{attributeFilter:['data-design']});
+  }
+  host.addEventListener('pure-gift-design',switchFinish);
+  new MutationObserver(switchFinish).observe(host,{attributes:true,attributeFilter:['data-design']});
   if('ResizeObserver' in window)new ResizeObserver(request).observe(host);
   else window.addEventListener('resize',request,{passive:true});
   if('IntersectionObserver' in window){
@@ -287,7 +295,27 @@
   request();
  }
  stages.forEach(host=>{
-  // Keep the fully styled SVG version on browsers without a graphics context.
+  // Use a full resolution render of this exact plate when the GPU is
+  // unavailable, and as a resting frame when the camera comes to rest.
+  const still=new Image();
+  still.alt='';still.decoding='async';still.className='gc-still';
+  let id,serial=0;
+  function loadPlate(){
+   const selected=host.dataset.design;
+   if(!Object.prototype.hasOwnProperty.call(themes,selected))return;
+   const version=++serial;
+   clearTimeout(id);still.classList.remove('gc-rest');
+   const next=new Image();
+   next.onload=()=>{
+    if(serial!==version)return;
+    still.src=next.src;
+    if(!still.parentNode)host.appendChild(still);
+    id=setTimeout(()=>still.classList.add('gc-rest'),version===1?1750:720);
+   };
+   next.src='/images/studio/gift-'+selected+'.jpg';
+  }
+  host.addEventListener('pure-gift-design',loadPlate);
+  if(host.closest('.gc-showcase'))loadPlate();
   try{studio(host);}catch{}
  });
 })();

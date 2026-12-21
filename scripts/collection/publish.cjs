@@ -276,7 +276,7 @@ function publish(out,config,products){
   write(file,fs.readFileSync(path.join(__dirname,'../..',file)));
  }
  write('images/studio/gifts.webp',fs.readFileSync(path.join(__dirname,'../../images/studio/gifts.webp')));
- const generated=generate(out,home,products,family+orbit+block('atmosphere')+block('cinema')+exposure,family+orbit+block('gifts'));
+ const generated=generate(out,home,products,family+orbit+block('atmosphere')+block('cinema')+exposure,family+orbit+block('gifts')+block('card-art'));
  const lot=block('lot')+require('./lot.cjs').manifest(home,generated.get('/series/shop'));
  const reels=block('optics-reel')+block('reel');
  for(const {art} of require('./issues.json')){

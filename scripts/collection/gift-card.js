@@ -43,8 +43,11 @@
  }
  function update(){
   const design=f.design.value;
-  if(art.dataset.design!==design)art.dataset.design=design;
-  el('color').textContent=form.querySelector('[name=design]:checked+b, [name=design]:checked+span b').textContent;
+  if(art.dataset.design!==design){
+   art.dataset.design=design;
+   art.dispatchEvent(new Event('pure-gift-design'));
+  }
+  el('color').textContent=form.querySelector('[name=design]:checked+span b').textContent;
   el('custom').hidden=f.custom.disabled=f.amount.value!=='custom';
   el('schedule').hidden=f.send_date.disabled=!f.later.checked;
   f.send_date.min=day(new Date());f.send_date.max=day(new Date(Date.now()+28*86400000));
