@@ -307,3 +307,12 @@ main.pd-detail {
   main.pd-detail,.pd-detail .detail-copy { display:block }
   .pd-detail .detail-copy>.pd-gallery,.pd-detail .pack-intro { position:static }
 }
+@media(prefers-reduced-motion:no-preference) {
+ .pd-local :is(button,a,summary){transition:color .25s,background-color .25s}
+ @supports (animation-timeline:view()) {
+  .pd-detail :is(.pd-visuals,.pd-components,.pd-reading,.pd-single){
+   animation:pd-chapter linear both;animation-timeline:view();animation-range:entry 0% entry 58%
+  }
+  @keyframes pd-chapter {from{opacity:.65;translate:0 20px}to{opacity:1;translate:none}}
+ }
+}

@@ -198,9 +198,15 @@
  const dialog=find('.family-modal'),pairs=find('.family-pairs');
  const switcher=find('.family-switch');
  const [back,forward]=switcher.querySelectorAll('button');
+ const position=el('span','family-position');
+ position.setAttribute('role','status');
+ switcher.prepend(position);
  const syncBounds=()=>{
   const end=pairs.scrollWidth-pairs.clientWidth;
   switcher.hidden=end<3;
+  const first=pairs.scrollLeft>end/2?2:1;
+  const label=first+'–'+(first+1)+' of '+pairs.childElementCount;
+  if(!switcher.hidden&&position.textContent!==label)position.textContent=label;
   back.disabled=pairs.scrollLeft<=2;
   forward.disabled=pairs.scrollLeft>=end-2;
  };

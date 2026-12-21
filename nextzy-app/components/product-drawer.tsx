@@ -292,7 +292,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
 
   <nav className={styles.local} aria-label="Product navigation">
    <div>
-    <a href={familyHref}>{family}</a>
+    <button type="button" onClick={()=>goTo("Overview")} className={styles.productJump} aria-label={product.name+" overview"}>{product.name}</button>
     <button className={styles.explore} type="button" aria-label="Explore product" aria-controls="product-chapters" aria-haspopup="dialog" onClick={()=>chapters.current?.showModal()}>Explore <ChevronDown size={15}/></button>
     <button className={styles.wideLink} type="button" onClick={()=>goTo("A closer look")}>A closer look</button>
     <button className={styles.wideLink} type="button" onClick={event=>{infoOrigin.current=event.currentTarget;goTo("Details");}}>Details</button>
@@ -379,7 +379,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     </div>}
    </div>
 
-   <div ref={chooser} id="configure" tabIndex={-1} className={styles.configuration}>
+   <div ref={chooser} aria-label={product.name+" options"} id="configure" tabIndex={-1} className={styles.configuration}>
     <p className={styles.summary} aria-live="polite">{choiceLabel}</p>
     <div className={styles.amount} aria-live="polite" aria-atomic="true" aria-busy={!ready}>
      <strong>{total}</strong>{available&&<span>{currency}</span>}

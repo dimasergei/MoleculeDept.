@@ -51,7 +51,7 @@
  letter-spacing:-.01em;
 }
 .local :is(a,button) {display:inline-flex;align-items:center;min-height:44px}
-.local a:first-child {margin-right:auto;font-size:21px;font-weight:600;letter-spacing:-.025em}
+.local .productJump {margin-right:auto;font-size:21px;font-weight:600;letter-spacing:-.025em}
 .local .buy {
  background:var(--accent);
  color:#fff;
@@ -244,7 +244,7 @@
 @media(max-width:760px) {
  .layout {display:flex;flex-direction:column;margin-block:28px 44px}
  .local > div {min-height:48px}
- .local a:first-child {font-size:18px}
+ .local .productJump {font-size:18px}
  .heading :global(.pure-viewer-title),.moreHeading h2 {font-size:32px}
  .heading p {font-size:15px;margin-top:8px}
  .gallery {position:static;width:100%;margin-top:20px}
@@ -369,7 +369,7 @@
  .sheet{margin:auto auto max(12px,env(safe-area-inset-bottom))}
 }
 @media(max-width:360px){
- .local a:first-child{font-size:16px}
+ .local .productJump{font-size:16px}
  .local>div{width:94%;gap:8px}
  .local .buy{padding-inline:10px}
  .chapters button{font-size:14px}
@@ -413,4 +413,26 @@
  .topicText p{animation:featureIn .38s ease-out}
  .topicNav button{transition:background-color .18s,color .18s}
  @keyframes featureIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+}
+.local .productJump{min-width:0;text-align:left;line-height:1.12;overflow-wrap:anywhere;padding-block:5px;text-wrap:balance}
+.local>div>button:not(.productJump){flex-shrink:0}
+.viewer .configuration:focus{outline:none}
+@media(max-width:390px){.local .productJump{font-size:16px}.local>div{gap:10px}}
+@media(max-width:355px){.local .productJump{font-size:14px}.local>div{gap:7px;width:94%}}
+@media(prefers-reduced-motion:no-preference){
+ .local button,.inlineLink{transition:color .25s ease,background-color .25s ease}
+ .local .buy:active{scale:.96}
+ @supports (animation-timeline:view()){
+  .inspectStage,.feature,.more .lineup{
+    animation:chapterEnter linear both;animation-timeline:view();
+    animation-range:entry 0% entry 58%
+  }
+  .macro{view-timeline-name:--package-inspection}
+  .macro>img{
+    animation:labelApproach linear both;animation-timeline:--package-inspection;
+    animation-range:entry 0% entry 95%
+  }
+  @keyframes chapterEnter{from{opacity:.65;translate:0 20px}to{opacity:1;translate:none}}
+  @keyframes labelApproach{from{scale:.82}to{scale:1}}
+ }
 }

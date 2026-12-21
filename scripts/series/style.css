@@ -423,3 +423,28 @@ body:has(#series dialog[open]){overflow:hidden}
 .journal-heading a{font-size:17px;color:var(--link);letter-spacing:-.015em}
 .journal-heading a:hover{text-decoration:underline}
 .journal-heading span{font-size:1.25em}
+/* Front and rear groups use the same registration and lighting. */
+#landing .hero .visual>.foreground{z-index:1}
+@media(max-width:530px){#landing .hero .ribbon{top:6%}}
+@media(prefers-reduced-motion:no-preference){
+ #drop{animation-duration:.32s;animation-timing-function:cubic-bezier(.24,.74,.24,1)}
+ .mega{animation:none}
+ .mega section,.mobilelist>div{animation:psRise .32s cubic-bezier(.2,.75,.25,1) both}
+ .mega section:nth-child(2),.mobilelist>div:nth-child(n+4){animation-delay:.035s}
+ .mega section:nth-child(3),.mobilelist>div:nth-child(n+8){animation-delay:.07s}
+ .mobilelist{animation:none}
+ .mobilelist>div button svg,#matches a:before{transition:transform .25s ease}
+ .mobilelist>div button:hover svg{transform:translateX(3px)}
+ @supports (animation-timeline:view()){
+  #landing .hero{view-timeline-name:--pure-arrangement}
+  #landing .hero .visual>.foreground{
+   animation:pureFloat linear both;animation-timeline:--pure-arrangement;
+   animation-range:exit 0% exit 70%
+  }
+  @keyframes pureFloat{to{translate:0 -5%}}
+ }
+}
+@media(prefers-reduced-motion:no-preference){
+ #nav :is(a,button),#drop .mega a{transition:color .32s cubic-bezier(.4,0,.6,1),opacity .32s cubic-bezier(.4,0,.6,1)}
+ #nav :is(a,button):is(:hover,:focus-visible,[aria-expanded=true]){opacity:1}
+}

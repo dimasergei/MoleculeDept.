@@ -38,8 +38,8 @@ function floating(x,y,s,angle,name,qty,wing=false){
 const lineup=floating(143,258,.64,-13,'Retatrutide','30 mg',true)+
  floating(1177,273,.615,15,'Recon','10 mL',true)+
  floating(390,201,.685,16,'Tirzepatide','30 mg')+
- floating(930,248,.69,-16,'Wolverine','10 mg + 10 mg')+
- floating(660,221,.89,0,'GHK-Cu','50 mg');
+ floating(930,248,.69,-16,'Wolverine','10 mg + 10 mg');
+const foreground=floating(660,221,.89,0,'GHK-Cu','50 mg');
 function pack(id,name,amount,finish=''){
  const jar=id==='jar';
  const [x,y,w,h]=jar?[99,388,601,170]:[184,318,431,379];
@@ -70,7 +70,7 @@ function hand(product,alt){
 }
 const artwork={
  pen:hand('pen','A matte black and brushed silver pen balanced on fingertips'),
- hero:svg('0 0 1320 487',lineup,'family'),
+ hero:svg('0 0 1320 487',lineup,'family')+svg('0 0 1320 487',foreground,'family').replace('class="art family"','class="art family foreground"'),
  duo:svg('-438 -30 876 565',leaning(-214,-1,'Retatrutide')+leaning(214,1,'Tirzepatide')+
      stand(0,496,1.09,'Semaglutide','10 mg'),'pair'),
  copper:svg('0 -9 572 505',stand(407,411,.91,'Glow','70 mg',true)+stand(173,463,.96,'GHK-Cu','50 mg',true),'copperpair'),

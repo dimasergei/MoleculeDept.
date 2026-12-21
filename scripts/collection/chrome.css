@@ -219,3 +219,7 @@ main.pure-reading a:hover {text-decoration:underline}
  @keyframes pcReveal {from{clip-path:inset(0 0 100%)}to{clip-path:inset(0)}}
  @keyframes pcSettle {from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 }
+@media(prefers-reduced-motion:no-preference){
+ .pure-public-header :is(.pure-links a,.pure-actions>a,.pure-actions>button){transition:color .32s cubic-bezier(.4,0,.6,1),opacity .32s cubic-bezier(.4,0,.6,1)}
+ .pure-public-header .pure-links .pure-submenu-panel,.pure-public-menu[open]>nav,dialog.pc-search[open]{animation-duration:.32s}
+}
