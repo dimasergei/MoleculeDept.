@@ -331,7 +331,7 @@
 .chapters button[aria-current]{background:var(--ink);color:var(--paper)}
 .sample{display:grid;gap:4px;padding:18px 0 8px;border-top:1px solid var(--line);font-size:15px}
 .sample strong{font-size:17px;color:var(--ink)}
-.sample span:last-child{color:var(--link)}
+.sample a{color:var(--link);display:flex;align-items:center;min-height:40px;width:fit-content}
 .inspection{width:var(--lane);margin:clamp(56px,8vw,116px) auto}
 .inspection h2{font-size:clamp(32px,4.2vw,56px);font-weight:600;letter-spacing:-.037em;line-height:1.08;margin:0 0 clamp(22px,3vw,38px)}
 .inspectStage{
@@ -379,7 +379,7 @@
  .segment button[aria-pressed=true]{color:#151516}
 }
 @media(hover:hover){
- .inlineLink:hover,.sample:hover span:last-child{text-decoration:underline}
+ .inlineLink:hover,.sample a:hover{text-decoration:underline}
 }
 @media(prefers-reduced-motion:no-preference){
  .sheet[open]{animation:sheetIn .34s cubic-bezier(.2,.8,.2,1)}

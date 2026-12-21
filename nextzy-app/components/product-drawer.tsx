@@ -34,7 +34,7 @@ function familyFor(item:Product){
 
 // The 30 mL supply has its own route. The 3 mL and 10 mL items share one picker.
 const solutions=products.filter(item=>item.id==="bac-3"||item.id==="bac-10");
-type Sample={product_id:string;size:string;report_id:string;lab_name:string;lot:string;report_date:string;document_url:string};
+type Sample={product_id:string;size:string;report_id:string;lab_name:string;lot:string;report_date:string;document_url:string;document_pages?:string[]};
 type PanelMode="sizes"|"information";
 type Props={initialSize?:string;product:Product|null;open:boolean;onOpenChange:(open:boolean)=>void;onProductChange?:(id:string)=>void};
 
@@ -202,8 +202,9 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      (event.shiftKey?last:first).focus();
     }
    }
-   const headerFocus=document.activeElement?.closest(".pure-viewer-header, nav, #pure-product-information, [aria-label='Related products']");
-   if(canRotate&&!headerFocus&&!document.activeElement?.closest("#configure,[data-inspection],[aria-labelledby=story-heading]")&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
+   const focused=document.activeElement;
+   const galleryFocus=focused===dialog.current||focused===overview.current||focused?.closest("[data-product-gallery]");
+   if(canRotate&&galleryFocus&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
     event.preventDefault();
     setHalfTurns(n=>n+(event.key==="ArrowRight"?1:-1));
    }
@@ -320,9 +321,12 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      <h3>Supplier reports</h3>
      {samples.length?<>
       <p>Each report covers a submitted sample. Match the lot on your package before relying on a result.</p>
-      {samples.map(r=><a href={r.document_url} key={r.report_id+r.lot} className={styles.sample} target="_blank" rel="noopener noreferrer">
-       <strong>{r.lab_name}</strong><span>Report {r.report_id} · {r.report_date}</span><span>Lot · {r.lot}</span><span>Open original report ↗</span>
-      </a>)}
+      {samples.map(r=><div key={r.lab_name+r.report_id+r.lot} className={styles.sample}>
+       <strong>{r.lab_name}</strong><span>Report {r.report_id} · {r.report_date}</span><span>Lot · {r.lot}</span>{(r.document_pages?.length?r.document_pages:[r.document_url]).map((url,i,pages)=>
+        <a key={url} href={url} target="_blank" rel="noopener noreferrer">
+         {pages.length===1?"Open original report":"Report page "+(i+1)+" of "+pages.length} ↗
+        </a>)}
+      </div>)}
      </>:<p>{records?"No supplier report is listed here for this size.":"Check the archive for this exact product and size."}</p>}
      <a href={reportLink} className={styles.inlineLink} target="_blank" rel="noopener noreferrer">Search this size in the archive ↗</a>
      <p>If your lot is missing, unreadable or different, send the order number and a photo of the label to customer care.</p>
@@ -336,7 +340,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     <h1 id={`viewer-title-${productId}`} className="pure-viewer-title">{product.name}{isSolution?" "+selected.label:""}</h1>
     <p>{product.description}</p>
    </div>
-   <div className={styles.gallery}>
+   <div className={styles.gallery} data-product-gallery="">
    <div className={`max-h-[620px] ${styles.stage}`} data-zoomed={zoomed}>
     <button type="button" className={styles.zoom} aria-label={zoomed?"Zoom out":"Zoom in"} onClick={()=>setZoomed(value=>!value)}>
      {zoomed?<ZoomOut size={20}/>:<ZoomIn size={20}/>}

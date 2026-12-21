@@ -357,8 +357,14 @@
  }
  const ids=params.get('compare')?.split(',');
  const amounts=params.get('sizes')?.split(';')||[];
- if(ids&&ids.length>=2&&ids.length<=3&&new Set(ids).size===ids.length&&ids.every(id=>items.has(id)))
-  compare(find('.family-compare'),ids.map((id,i)=>[id,amounts[i]]));
+ if(ids&&ids.length>=2&&ids.length<=3&&new Set(ids).size===ids.length&&ids.every(id=>items.has(id))){
+  const page=dialog.closest('.pure-page');
+  const show=()=>{if(!dialog.open)compare(find('.family-compare'),ids.map((id,i)=>[id,amounts[i]]))};
+  if(page?.inert){
+   const ready=new MutationObserver(()=>{if(!page.inert){ready.disconnect();show()}});
+   ready.observe(page,{attributes:true,attributeFilter:['inert']});
+  }else show();
+ }
  sync();prices();
  const money=window.AltaLocale;
  money?.ready?.then(prices);

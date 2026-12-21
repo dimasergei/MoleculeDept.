@@ -269,8 +269,8 @@ function publish(out,config,products){
   if(!id)return '';
   const ids=['bac-3','bac-10'].includes(id)?['bac-3','bac-10']:[id];
   const data=records.filter(row=>ids.includes(row.product_id)).map(
-   ({product_id,size,lab_name,report_id,report_date,lot,document_url})=>
-   ({product_id,size,lab_name,report_id,report_date,lot,document_url}));
+   ({product_id,size,lab_name,report_id,report_date,lot,document_url,document_pages})=>
+   ({product_id,size,lab_name,report_id,report_date,lot,document_url,document_pages}));
   return '<script type="application/json" id="pure-matched-reports">'+JSON.stringify(data).replace(/</g,'\\u003c')+'</script>';
  }
  const covered=new Set();

@@ -60,7 +60,7 @@ function showNav(k,trigger,focus=false){
     ||('glp1'.startsWith(v)&&group('Metabolic peptides').some(row=>row[2]===id))).slice(0,6).map(([,n,id])=>[n,id]);
   const reports=[['Search lab reports','/coas/search?q='+encodeURIComponent(query)],['Read a certificate','/research-documentation/reading-a-coa'],['Contact support','/customer-care']];
   results.innerHTML=(families.length?section('Collections',families):'')+
-   (choices.length?section('Products',choices):families.length?'':'<p>No matching products.</p>')+section('Documentation',reports);
+   (choices.length?section('Products',choices):families.length?'':'<p>No matching products.</p>'+section('Search',[['View full search','/search?q='+encodeURIComponent(query)]]))+section('Documentation',reports);
  };
  clear.onclick=()=>{input.value='';input.oninput();input.focus()};
  input.onkeydown=e=>{
@@ -309,8 +309,15 @@ function afterScroll(){
 // Never rotate the track under a finger that is still resting on the screen.
 function takeControl(){if(isPlaying){isPlaying=false;paintPlay()}}
 win.addEventListener('wheel',e=>{if(Math.abs(e.deltaX)>Math.abs(e.deltaY))takeControl()},{passive:true});
-win.addEventListener('touchmove',takeControl,{passive:true});
-win.addEventListener('touchstart',()=>{
+let initialTouch;
+win.addEventListener('touchmove',e=>{
+ if(!initialTouch||e.touches.length!==1)return;
+ const dx=Math.abs(e.touches[0].clientX-initialTouch.clientX);
+ const dy=Math.abs(e.touches[0].clientY-initialTouch.clientY);
+ if(dx>10&&dx>dy*1.2)takeControl();
+},{passive:true});
+win.addEventListener('touchstart',e=>{
+ initialTouch=e.touches[0];
  touching=true;
  requested=null;
  clearTimeout(settling);
