@@ -161,7 +161,7 @@ const storefrontRewrites=[
  {source:'/checkout',destination:'/index.html'},
  // The redesign build recreates vercel.json from its native route list.
  ...require('../nextzy-app/lib/public-navigation.json')
-   .filter(([,url])=>url.startsWith('/series/'))
+   .filter(([,url])=>url.startsWith('/series/')||url==='/journal')
    .map(([,source])=>({source,destination:source+'.html'})),
  ...ids.flatMap(id=>{
    const promoted=rollout.get(id);
@@ -173,6 +173,8 @@ const storefrontRewrites=[
  // existing rewrites. The shorter storefront pages have separate canonicals.
  {source:'/data-privacy-request',destination:'/privacy-choices/index.html'}
 ];
+config.redirects=[{source:'/series/prepkit',destination:'/series/accessories',statusCode:301},
+ ...(config.redirects||[]).filter(r=>r.source!=='/series/prepkit')];
 const ownedSources=new Set(storefrontRewrites.map(route=>route.source));
 const preserved=Array.isArray(config.rewrites)?config.rewrites.filter(route=>!ownedSources.has(route&&route.source)):[];
 config.buildCommand='npm run build';

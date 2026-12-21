@@ -176,6 +176,58 @@ main.pd-detail {
 .pd-detail .pd-related { display:grid; place-items:center; background:#f5f5f7; border-radius:16px; margin-bottom:15px }
 .pd-detail .pd-related img { display:block!important; width:min(100%,220px); aspect-ratio:1; object-fit:contain; mix-blend-mode:multiply }
 .pd-detail :is(select,textarea,input:not([type=radio],[type=number])) { color:var(--pd-ink); background:var(--pd-paper); border:1px solid var(--pd-line) }
+/* Separate the browsing chapter from the purchase table. The two label
+   columns share their rows even when one long pack name wraps. */
+.pd-detail .pd-look,.pd-detail .pd-reading { grid-column:1/-1; width:min(100%,1050px); margin:clamp(64px,8vw,124px) auto 0 }
+.pd-detail .pd-look+.pack-guide { margin-top:clamp(30px,5vw,72px) }
+.pd-look .pd-product-name { color:var(--pd-dim); font-size:17px; font-weight:500; line-height:1.3; text-wrap:balance }
+.pd-detail .pd-look h2,.pd-detail .pd-poster h2 { font-size:clamp(32px,4.5vw,56px); font-weight:600; line-height:1.07; margin:8px 0 clamp(26px,4vw,44px); letter-spacing:-.035em; text-wrap:balance }
+.pd-look .pd-compare,.pd-look .pd-facts,.pd-look .pd-visuals,.pd-detail .pd-reading { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:clamp(12px,2vw,24px) }
+.pd-compare .pd-heading { font-size:14px; color:var(--pd-dim); margin:0 0 10px }
+.pd-compare :is(.pd-fixed,.pd-other) { display:flex; align-items:center; position:relative; font-size:clamp(16px,1.65vw,21px); line-height:1.22; font-weight:600; letter-spacing:-.025em; padding:12px 0; border-top:1px solid var(--pd-line); min-height:54px; overflow-wrap:anywhere }
+.pd-compare .pd-other { padding-right:26px; color:var(--pd-link) }
+.pd-compare .pd-other::after { content:""; position:absolute; right:5px; top:calc(50% - 8px); width:10px; height:10px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg) }
+.pd-compare .pd-other:focus-within { outline:3px solid var(--pd-link); outline-offset:2px; border-radius:6px }
+.pd-detail .pd-other select { margin:0; width:100%; height:100%; position:absolute; inset:0; opacity:0; cursor:pointer; z-index:1 }
+.pd-look .pd-visuals,.pd-look .pd-facts,.pd-compare .pd-fact-title { grid-column:1/-1 }
+.pd-look .pd-visuals { margin-block:10px 8px }
+.pd-compare .pd-fact-title { margin-top:20px; padding-top:18px; border-top:1px solid var(--pd-line); font-size:14px; color:var(--pd-dim) }
+.pd-compare .pd-facts p { color:var(--pd-ink); margin:5px 0 0; font-size:clamp(16px,2vw,24px); line-height:1.25; letter-spacing:-.025em; font-weight:500; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.pd-look .pd-sample { display:grid; place-items:center; grid-template:minmax(0,1fr) / minmax(0,1fr); width:100%; aspect-ratio:1.48; overflow:hidden; border-radius:24px; isolation:isolate; background:radial-gradient(ellipse at 50% 25%,#fff,#f3f4f7 67%,#e7e9ee) }
+.pd-look .pd-sample>img { display:block!important; height:100%; width:100%; object-fit:contain; mix-blend-mode:multiply }
+.pd-look .pd-sample>.pack-shot { width:64% }
+.pd-look .pd-samples { display:grid; width:89%; grid-template-columns:repeat(var(--pd-cols),minmax(0,1fr)); justify-items:center }
+.pd-look .pd-samples .pack-shot { width:100% }
+.pd-look .pd-samples :is(.pack-vial,.pack-spray) { width:146%; clip-path:inset(0 16%) }
+.pd-look .pd-samples .pack-bottle { width:123%; clip-path:inset(0 10%) }
+.pd-look .pd-components { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px }
+.pd-components .pd-sample { aspect-ratio:1 }
+.pd-components .pd-sample>.pack-shot { width:93% }
+.pd-components figcaption { display:grid; text-align:center; gap:5px; padding:18px 0 0; color:var(--pd-dim); font-size:17px }
+.pd-components figcaption strong { color:var(--pd-ink); font-size:clamp(20px,2.4vw,32px); letter-spacing:-.035em; font-weight:600; line-height:1.17 }
+.pd-look .pd-single { display:grid; grid-template-columns:1.1fr 1fr; gap:clamp(26px,6vw,88px); align-items:center }
+.pd-single .pd-sample { aspect-ratio:1.15 }
+.pd-single .pd-sample>img { object-position:center; transform-origin:50% 60%; transform:scale(1.65) }
+.pd-single h3 { margin:0 0 14px; font-size:clamp(32px,4.5vw,58px); font-weight:600; letter-spacing:-.04em; line-height:1.08 }
+.pd-single p,.pd-single dt { color:var(--pd-dim) }
+.pd-single dl { margin-block:22px 0 }
+.pd-single dl>div { display:grid; grid-template-columns:1fr 1.3fr; gap:12px; padding-block:12px; margin:0; border-top:1px solid var(--pd-line); font-size:15px }
+.pd-single dt { font-weight:400 }
+.pd-single dd { text-align:right; overflow-wrap:anywhere }
+.pd-single a { display:inline-block; margin-top:12px; padding:8px 0 }
+.pd-single a::after,.pd-index::after { content:""; display:inline-block; width:.42em; height:.42em; border:solid var(--pd-link); border-width:2px 2px 0 0; transform:translateY(-.08em) rotate(45deg); margin-left:.32em }
+.pd-detail .pd-poster { position:relative; isolation:isolate; overflow:hidden; display:flex; align-items:end; grid-column:1/-1; border-radius:28px; background:#161619; min-height:clamp(340px,43vw,530px); padding:clamp(26px,5vw,66px); color:white; margin-bottom:18px }
+.pd-detail .pd-poster:hover,.pd-detail .pd-index:hover { text-decoration:none }
+.pd-detail .pd-poster img,.pd-poster::before { display:block!important; position:absolute; width:100%; height:100%; inset:0; object-fit:cover; z-index:-2 }
+.pd-poster::before { content:""; z-index:-1; background:linear-gradient(90deg,#04050ad9,transparent 100%),linear-gradient(0deg,#080a0e91,transparent 95%) }
+.pd-poster>div { max-width:610px }
+.pd-poster span { font-weight:500; font-size:16px; letter-spacing:-.015em }
+.pd-detail .pd-poster h2 { margin:14px 0; color:white }
+.pd-poster p { max-width:43ch; line-height:1.35; color:white; font-size:clamp(17px,1.7vw,21px); text-wrap:pretty }
+.pd-poster strong { display:inline-flex; align-items:center; min-height:44px; margin-top:24px; padding:10px 20px; border-radius:28px; background:white; color:#1d1d1f; font-size:16px; font-weight:500 }
+.pd-detail .pd-index { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:20px 22px; border-radius:16px; background:var(--pd-soft); color:var(--pd-ink); font-weight:500; line-height:1.2; font-size:clamp(17px,1.8vw,22px) }
+.pd-detail .pd-index::after { flex:none; transform:rotate(45deg) }
+.pd-detail .pd-index:hover { color:var(--pd-link) }
 @media (max-width:760px) {
   .pd-local>div { min-height:48px; gap:14px }
   .pd-local .pd-name { font-size:16px }
@@ -211,6 +263,16 @@ main.pd-detail {
   .pd-detail .shop-related .related-grid>article { flex:0 0 min(82%,300px); min-width:0; scroll-snap-align:start }
   .pd-detail .shop-related .related-grid>article:only-child { flex-basis:100% }
   .pd-detail .related-grid :is(.card-controls,.card-size,select,.product-body) { min-width:0;max-width:100% }
+  .pd-look .pd-components,.pd-look .pd-single,.pd-detail .pd-reading { grid-template-columns:minmax(0,1fr); gap:12px }
+  .pd-look .pd-single { gap:24px }
+  .pd-look .pd-components figure { display:grid; grid-template-columns:32% 1fr; align-items:center; gap:18px }
+  .pd-components figcaption { padding:0; text-align:left; font-size:15px }
+  .pd-compare .pd-sample { aspect-ratio:1 }
+  .pd-compare .pd-sample>.pack-shot { width:90% }
+  .pd-look .pd-sample { border-radius:16px }
+  .pd-detail .pd-poster { border-radius:22px; margin:0 }
+  .pd-poster::before { background:linear-gradient(0deg,#06070bea,#06070b58) }
+  .pd-detail .pd-index { min-height:64px; padding:16px 20px }
 }
 @media (max-width:449px) {
   .pd-local .pd-jump { display:none }
@@ -228,6 +290,9 @@ main.pd-detail {
   .pd-detail .pd-media .pd-units { width:min(90%,155cqh) }
 }
 @media (prefers-reduced-motion:no-preference) {
+  .pd-look .pd-visuals .pd-sample>* { animation:pd-arrive .4s cubic-bezier(.2,.75,.3,1) }
+  .pd-poster img { transition:transform .6s cubic-bezier(.2,.75,.3,1) }
+  .pd-poster:is(:hover,:focus-visible) img { transform:scale(1.035) }
   .pd-media { transition:transform .42s cubic-bezier(.2,.75,.3,1) }
   .pd-detail .pd-zoom::after,.pd-detail summary::after,.pd-local .pd-name::after { transition:transform .24s ease }
   .pd-detail .pd-related img,.pd-detail .pack-related a { transition:transform .34s cubic-bezier(.2,.75,.3,1) }

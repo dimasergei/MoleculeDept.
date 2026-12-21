@@ -321,8 +321,12 @@
       "destination": "/series/hydraveil.html"
     },
     {
-      "source": "/series/prepkit",
-      "destination": "/series/prepkit.html"
+      "source": "/series/accessories",
+      "destination": "/series/accessories.html"
+    },
+    {
+      "source": "/journal",
+      "destination": "/journal.html"
     },
     {
       "source": "/series/pen",
@@ -2481,6 +2485,11 @@
     "deploymentEnabled": false
   },
   "redirects": [
+    {
+      "source": "/series/prepkit",
+      "destination": "/series/accessories",
+      "statusCode": 301
+    },
     {
       "source": "/guides/cold-chain",
       "destination": "/research-documentation/storage-records-for-research-peptides",

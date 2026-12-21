@@ -9,7 +9,7 @@
         ],
         [
           "Shop gifts",
-          "/series/prepkit?edit=winter#lineup"
+          "/series/accessories?edit=winter#lineup"
         ],
         [
           "Shop all products",
@@ -44,8 +44,8 @@
           "/series/hydraveil"
         ],
         [
-          "PrepKit",
-          "/series/prepkit"
+          "Accessories",
+          "/series/accessories"
         ],
         [
           "Pen",
@@ -579,13 +579,13 @@
       ]
     }
   ],
-  "PrepKit": [
+  "Accessories": [
     {
-      "heading": "Explore PrepKit",
+      "heading": "Explore Accessories",
       "links": [
         [
           "Explore the collection",
-          "/series/prepkit"
+          "/series/accessories"
         ],
         [
           "Multi-Vial Case",
@@ -619,7 +619,7 @@
       ]
     },
     {
-      "heading": "Accessories",
+      "heading": "Lab essentials",
       "links": [
         [
           "Pen Tips (4 mm, 32G)",
@@ -740,7 +740,7 @@
         ],
         [
           "Lab supplies",
-          "/series/prepkit#lineup"
+          "/series/accessories#lineup"
         ]
       ]
     },
@@ -758,6 +758,79 @@
         [
           "Contact support",
           "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "Journal": [
+    {
+      "heading": "Explore Journal",
+      "links": [
+        [
+          "Explore Journal",
+          "/journal"
+        ],
+        [
+          "Featured stories",
+          "/journal#featured"
+        ],
+        [
+          "PURE News",
+          "/journal#news"
+        ],
+        [
+          "Research stories",
+          "/journal#research"
+        ],
+        [
+          "Field notes",
+          "/journal#field-notes"
+        ],
+        [
+          "Tools and guides",
+          "/journal#tools"
+        ],
+        [
+          "All articles",
+          "/journal#archive"
+        ]
+      ]
+    },
+    {
+      "heading": "In focus",
+      "links": [
+        [
+          "Receptor signaling",
+          "/guides/metabolic-architecture"
+        ],
+        [
+          "Copper peptide studies",
+          "/guides/cellular-longevity"
+        ],
+        [
+          "Reading a COA",
+          "/research-documentation/reading-a-coa"
+        ],
+        [
+          "Storage records",
+          "/research-documentation/storage-records-for-research-peptides"
+        ]
+      ]
+    },
+    {
+      "heading": "Resources",
+      "links": [
+        [
+          "Research library",
+          "/research-documentation"
+        ],
+        [
+          "Laboratory calculators",
+          "/research-tools"
+        ],
+        [
+          "Lab reports",
+          "/coas"
         ]
       ]
     }

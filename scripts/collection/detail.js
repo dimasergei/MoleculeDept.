@@ -26,11 +26,13 @@
   const selectedSize = () => pack
     ? find('[data-pack-table] tr[aria-current="true"] th a')?.textContent.trim()
     : sizeField?.value;
+  let refreshComparison;
   const updateCaption = () => {
     const size = selectedSize();
     const text = size || t('Choose a listed format','Choisissez un format proposé');
     if (selection.textContent === text) return;
     selection.textContent = text;
+    refreshComparison?.();
     if (!reduced.matches) selection.animate?.([{ opacity:.3, transform:'translateY(4px)' }, {opacity:1, transform:'none'}],{duration:230});
   };
   const labels = new Map();
@@ -107,6 +109,12 @@
 
   // Show the published number of containers, never the capsule count, strength
   // or an estimate. The close-up always uses the original single label.
+  function containers(shot,count) {
+    const group = create('div','pd-units');
+    group.style.setProperty('--pd-cols',count === 3 ? 3 : 5);
+    for (let i=0; i<count; i++) group.append(shot.cloneNode(true));
+    return group;
+  }
   function showPack(row) {
     updateCaption();
     const art = find('.pack-art:not(.is-stack)');
@@ -116,11 +124,7 @@
     const old = find('.pd-units',art);
     if (old?.childElementCount === count) return;
     old?.remove();
-    if (![3,5,10].includes(count)) return;
-    const group = create('div','pd-units');
-    group.style.setProperty('--pd-cols',count === 3 ? 3 : 5);
-    for (let i=0; i<count; i++) group.append(shot.cloneNode(true));
-    art.append(group);
+    if ([3,5,10].includes(count)) art.append(containers(shot,count));
   }
 
   function configurePacks() {
@@ -175,13 +179,17 @@
 
   // Only a matching published row may supply report details. Pack pages have
   // no per-pack report mapping. Never infer one from a similar product name.
+  function sampleReport(size) {
+    if (pack || !sizeField || !size) return;
+    const id = [...sizeField.options].find(option=>option.value===size)?.dataset.reportId;
+    return id && [...main.querySelectorAll('[data-pure-report]')].find(row =>
+      row.dataset.pureReport === id && row.dataset.reportProduct === region.dataset.detailProduct && row.dataset.reportSize === size);
+  }
   function verify(opener) {
     const size = selectedSize();
-    const id = sizeField?.selectedOptions[0]?.dataset.reportId;
     const canonical = document.querySelector('link[rel="canonical"]')?.href || location.href;
     const product = region?.dataset.detailProduct || new URL(canonical).pathname.match(/^\/product\/([a-z0-9-]+)$/)?.[1];
-    const record = !pack && id && size && product && [...main.querySelectorAll('[data-pure-report]')].find(row =>
-      row.dataset.pureReport === id && row.dataset.reportProduct === product && row.dataset.reportSize === size);
+    const record = sampleReport(size);
     const dialog = create('dialog','pd-record');
     dialog.setAttribute('aria-labelledby','pd-record-title');
     const close = create('button','pd-close','×');
@@ -206,7 +214,7 @@
     }
     const query = size && product ? '?'+new URLSearchParams({product,size}) : '';
     const archive = create('a','pd-archive',record ? t('View sample report','Voir le rapport') : t('Search the archive','Rechercher dans les archives'));
-    archive.href = record ? '/coas'+query+'#report-'+encodeURIComponent(id) : '/coas/search'+query;
+    archive.href = record ? '/coas'+query+'#report-'+encodeURIComponent(record.dataset.pureReport) : '/coas/search'+query;
     archive.target = '_blank';
     archive.rel = 'noopener';
     archive.textContent += ' ↗';
@@ -225,6 +233,198 @@
     dialog.addEventListener('close',()=>{dialog.remove();opener.focus({preventScroll:true});},{once:true});
     document.body.append(dialog);
     dialog.showModal();
+  }
+
+  // This comparison is independent of the order. Only the native size/pack
+  // controls change merchandise, quantity, locale, price or the checkout URL.
+  function labelChapter() {
+    const section = create('section','pd-look');
+    const heading = create('h2');
+    heading.id = 'pd-look-title';
+    section.setAttribute('aria-labelledby',heading.id);
+    section.append(create('p','pd-product-name',name),heading);
+    const shots = [...main.querySelectorAll('.pd-media .pack-art > .pack-shot')];
+    const items = pack
+      ? [...main.querySelectorAll('[data-pack-table] tbody th a')].map(a=>{
+          const row = a.closest('tr');
+          const size = a.textContent.trim();
+          return {size,row,label:size.split(' / ')[0],count:Number(find('[data-pack-count]',row)?.dataset.packCount)};
+        })
+      : labels.get(region.dataset.detailProduct)?.variants || [];
+    if (!items.length || (pack && !shots.length)) return;
+
+    function art(item, index=0) {
+      const image = create('div','pd-sample');
+      image.setAttribute('aria-hidden','true');
+      if (pack) {
+        const shot = shots[index];
+        if (!shot.matches('.pack-box') && [3,5,10].includes(item.count)) {
+          const row = containers(shot,item.count);
+          row.className = 'pd-samples';
+          image.append(row);
+        } else image.append(shot.cloneNode(true));
+      } else if (/^\/assets\/(?:pure-variants|yeezy-products)\/[\w-]+\.webp$/.test(item.image)) {
+        const photo = create('img');
+        photo.loading = 'lazy';
+        photo.decoding = 'async';
+        photo.alt = '';
+        photo.src = item.image;
+        image.append(photo);
+      }
+      return image;
+    }
+
+    if (shots.length>1) {
+      const names = name.split(' + '), amounts = items[0].label.split(' + ');
+      if (names.length !== shots.length || amounts.length !== names.length) return;
+      heading.textContent = t('Inside the stack.','Dans cet ensemble.');
+      const strip = create('div','pd-components');
+      names.forEach((part,i)=>{
+        const card = create('figure');
+        const caption = create('figcaption');
+        caption.append(create('strong','',part),create('span','',amounts[i]));
+        card.append(art(items[0],i),caption);
+        strip.append(card);
+      });
+      section.append(strip);
+      return section;
+    }
+
+    if (items.length===1) {
+      heading.textContent = t('A closer look.','De plus près.');
+      const pair = create('div','pd-single');
+      const group = create('div');
+      const record = sampleReport(items[0].size);
+      const scope = create('p','',record
+        ? t('Compare the printed lot with this supplier sample.','Comparez le lot imprimé avec cet échantillon du fournisseur.')
+        : t('No report is linked to this label. For help finding a record, include the full product name, size and lot number.',
+            'Aucun rapport associé. Fournissez le nom complet, le format et le numéro de lot pour obtenir de l’aide.'));
+      group.append(create('h3','',items[0].size),scope);
+      if (record) {
+        const facts = create('dl');
+        for (const field of record.querySelectorAll('.report-metadata > div')) {
+          if (['Printed lot','Report ID','Laboratory'].includes(find('dt',field)?.textContent.trim())) facts.append(field.cloneNode(true));
+        }
+        if (facts.childElementCount) group.append(facts);
+      }
+      const link = create('a','',record ? t('View sample report','Voir le rapport') : t('Contact PURE','Contacter PURE'));
+      link.href = record ? '/coas?'+new URLSearchParams({product:region.dataset.detailProduct,size:items[0].size})+
+        '#report-'+encodeURIComponent(record.dataset.pureReport) : '/customer-care';
+      group.append(link);
+      pair.append(art(items[0]),group);
+      section.append(pair);
+      return section;
+    }
+
+    heading.textContent = pack ? t('Packs side by side.','Comparer les formats.') : t('Compare labels.','Comparer les étiquettes.');
+    const grid = create('div','pd-compare');
+    const fixed = create('strong','pd-fixed');
+    const given = create('span');
+    const field = create('label','pd-other');
+    const pick = create('select');
+    pick.setAttribute('aria-label',t('Compare with another format','Comparer avec un autre format'));
+    given.setAttribute('aria-hidden','true');
+    for (const item of items) pick.add(new Option(item.size,item.size));
+    field.append(given,pick);
+    grid.append(create('span','pd-heading',t('Your selection','Votre sélection')),
+      create('span','pd-heading',t('Compare with','Comparer avec')),fixed,field);
+    const visuals = create('div','pd-visuals');
+    const facts = create('div','pd-facts');
+    facts.setAttribute('aria-live','polite');
+    grid.append(visuals,facts);
+    section.append(grid);
+    let current,other;
+    const row = (title,left,right) => {
+      facts.append(create('div','pd-fact-title',title),create('p','',left),create('p','',right));
+    };
+    function values() {
+      if (!current || !other) return;
+      facts.replaceChildren();
+      if (pack) {
+        if (!shots[0].matches('.pack-box')) row(t('Individual label','Étiquette individuelle'),current.label,other.label);
+        const currency = find('[data-pack-currency]')?.textContent.trim();
+        const headers = find('[data-pack-table] thead tr')?.cells;
+        if (headers && /^(CAD|USD)$/.test(currency)) for (const i of [1,2]) {
+          const text = item=>item.row.cells[i].textContent.trim();
+          if (text(current) && text(other)) row(headers[i].textContent.trim()+' · '+currency,text(current),text(other));
+        }
+      } else {
+        const records = [sampleReport(current.size),sampleReport(other.size)];
+        const fields = label=>records.map(record=>record?.querySelector('[data-label="'+label+'"]')?.textContent.trim());
+        row(t('Supplier sample report','Rapport du fournisseur'),...fields('Report ID').map((value,i)=>
+          value || (records[i] ? t('Available','Disponible') : t('None linked','Aucun rapport'))));
+        for (const [key,title] of [['Lab',t('Laboratory','Laboratoire')],['Date',t('Date issued','Date de publication')]]) {
+          const pair = fields(key);
+          if (pair.some(Boolean)) row(title,...pair.map(value=>value||'—'));
+        }
+      }
+    }
+    refreshComparison = () => {
+      const selected = items.find(item=>item.size===selectedSize());
+      section.hidden = !selected;
+      if (!selected) return;
+      if (!other || selected===other) other = current && current!==selected
+        ? current : items.find(item=>item!==selected && item.label===selected.label) || items.find(item=>item!==selected);
+      current = selected;
+      for (const option of pick.options) option.disabled = option.value===current.size;
+      pick.value = other.size;
+      fixed.textContent = current.size;
+      given.textContent = other.size;
+      if (items.length===2) {
+        pick.hidden = true;
+        given.removeAttribute('aria-hidden');
+        field.className = 'pd-fixed';
+      }
+      visuals.replaceChildren(art(current),art(other));
+      values();
+    };
+    pick.addEventListener('change',()=>{
+      other = items.find(item=>item.size===pick.value);
+      refreshComparison();
+    });
+    // The pack controller writes the localized cells after country detection.
+    if (pack) new MutationObserver(values).observe(find('.pack-options'),{subtree:true,childList:true,characterData:true});
+    refreshComparison();
+    return section;
+  }
+
+  // These are the published Journal covers. Link the COA chapter to its
+  // current documentation route and keep a second route to the topic index.
+  function reading() {
+    const article = [
+      [/GHK[- ]?Cu|AHK[- ]?Cu|GLOW|KLOW/i,'cellular-longevity','Reading copper peptide studies','How does study design affect what a result can tell you?','cosmetic-labels','Cosmetic labels'],
+      [/semaglutide|tirzepatide|retatrutide|Reta \(GLP/i,'metabolic-architecture','Receptor signaling in research','Which receptor did the study measure? What can that test establish?','metabolic-research','Metabolic research'],
+      [/semax|selank|pinealon|adamax/i,'focus-stack','Reading neuropeptide studies','Find the study model, the comparison and the outcome the researchers measured.','study-design','Study design'],
+      [/bpc-157|tb-500|wolverine/i,'recovery-protocol','Reading recovery studies','See how researchers distinguish laboratory results from clinical outcomes.','study-design','Study design'],
+      [/recon|pen tips/i,'cold-chain','Cold chain and handling','Find out what a temperature record can tell you about a shipment.','purchasing','Purchasing records'],
+      [/.*/,'reading-coa','Reading a certificate of analysis','Match the sample, laboratory and report ID to the original record.','laboratory-records','Laboratory records']
+    ].find(([pattern])=>pattern.test(name));
+    const [,slug,title,deck,topic,topicName] = article;
+    const section = create('section','pd-reading');
+    const poster = create('a','pd-poster');
+    const guides = {'reading-coa':'reading-a-coa','cold-chain':'storage-records-for-research-peptides'};
+    poster.href = guides[slug] ? '/research-documentation/'+guides[slug] : '/guides/'+slug;
+    const cover = create('img');
+    cover.loading = 'lazy';
+    cover.decoding = 'async';
+    cover.alt = '';
+    cover.src = '/images/carousel/'+slug+'.webp';
+    const copy = create('div');
+    copy.append(create('span','','PURE Journal'),create('h2','',title),create('p','',deck),create('strong','','Read the article'));
+    poster.append(cover,copy);
+    const index = create('a','pd-index',topicName);
+    index.href = '/research-library/'+topic;
+    const reference = create('a','pd-index','Batch numbers and lot labels');
+    reference.href = '/research-documentation/batch-numbers-and-lot-labels';
+    if (find('.pack-art.is-stack') || /Wolverine|Glow|Klow|\+ |BPC-157 \+|\/IPA|\/Selank/i.test(name)) {
+      reference.href = '/research-documentation/single-materials-and-blends';
+      reference.textContent = 'Single materials and blends';
+    } else if (find('.pack-pen,.pack-spray,.pack-bottle')) {
+      reference.href = '/research-documentation/measurement-uncertainty-and-detection-limits';
+      reference.textContent = 'Measurement and detection limits';
+    }
+    section.append(poster,index,reference);
+    return section;
   }
 
   function localNav(options, details) {
@@ -259,8 +459,20 @@
     const buy = pack ? t('Packs','Formats') : t('Buy','Acheter');
     chapter(top,t('Overview','Aperçu'),'pd-top');
     chapter(options,pack ? t('Pack sizes','Formats') : t('Options','Options'),'configure');
+    const look = labelChapter();
+    if (look) {
+      (pack ? options : region).after(look);
+      chapter(look,find('h2',look).textContent.replace(/\.$/,''),'pd-look');
+    }
     chapter(details,t('Details','Détails'),'pd-info');
-    chapter(find('.pack-related,.shop-related'),t('Related products','Produits connexes'),'pd-related');
+    const related = find('.pack-related,.shop-related');
+    if (!french) {
+      const journal = reading();
+      if (related) related.before(journal);
+      else main.append(journal);
+      chapter(journal,'Journal','pd-journal');
+    }
+    chapter(related,t('Related products','Produits connexes'),'pd-related');
     menu.addEventListener('toggle',()=>{
       if (!menu.open) return;
       const limit = nav.getBoundingClientRect().bottom + 40;
@@ -310,7 +522,7 @@
     pack.before(title);
     const breadcrumb = find('.pack-category');
     const family = breadcrumb.textContent.split('/').pop().trim();
-    const route = {'Nasal sprays':'neuromist',Capsules:'biocaps',Pens:'pen',Supplies:'prepkit',Creams:'hydraveil',Vials:'peptides',Stacks:'corestack',Bottles:'shop'}[family];
+    const route = {'Nasal sprays':'neuromist',Capsules:'biocaps',Pens:'pen',Supplies:'accessories',Creams:'hydraveil',Vials:'peptides',Stacks:'corestack',Bottles:'shop'}[family];
     if (route) {
       const familyLink = create('a', '', family);
       familyLink.href = '/series/'+route;

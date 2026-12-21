@@ -414,3 +414,12 @@ body:has(#series dialog[open]){overflow:hidden}
  @keyframes unfold{from{opacity:.35}to{opacity:1}}
  @keyframes liftIntoView{from{transform:translateY(28px) scale(.96)}to{transform:none}}
 }
+@media(min-width:834px) and (max-width:1000px){
+ #nav{padding-inline:16px}
+ #nav button,#nav a{padding-inline:clamp(3px,calc(3vw - 22px),8px)}
+}
+#showcase .journal-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;width:var(--gw);margin:clamp(42px,5vw,78px) auto 30px;gap:12px}
+.journal-heading h2{font-size:clamp(32px,5vw,56px);line-height:1.07;font-weight:600;letter-spacing:-.035em}
+.journal-heading a{font-size:17px;color:var(--link);letter-spacing:-.015em}
+.journal-heading a:hover{text-decoration:underline}
+.journal-heading span{font-size:1.25em}

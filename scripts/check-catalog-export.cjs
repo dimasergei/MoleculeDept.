@@ -131,9 +131,10 @@ function check(out, products) {
   assert.equal(doc.querySelectorAll('#series #nav a[href="/cart"][aria-label="Shopping bag"]').length,1,'Homepage needs one visible top bag');
   assert.equal(doc.querySelectorAll('h1').length, 1);
   assert.equal(doc.querySelector('.hero h1').textContent, 'Built for More.');
-  assert.equal(doc.querySelector('.hero .sub').textContent, 'Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.');
+  assert.equal(doc.querySelector('.hero .sub').textContent, 'Research materials and lab supplies.');
+  assert.equal(doc.querySelector('.hero .research-note').textContent, 'For laboratory research only. Not for human or animal use.');
   assert.equal(doc.querySelectorAll('.hero .actions > *').length, 1);
-  assert.equal(doc.querySelector('.hero .actions a.pill[href="#catalog"]')?.textContent, 'Shop gifts', 'Hero Shop gifts must open the visual catalog');
+  assert.equal(doc.querySelector('.hero .actions a.pill[href="/series/accessories?edit=winter#lineup"]')?.textContent, 'Shop gifts', 'Hero Shop gifts must open the winter accessories lineup');
   assert(doc.querySelectorAll('#catalog .pure-catalog-grid a[href^="/product/"]').length>50,'Photo catalog must contain the storefront products');
   assert(doc.querySelectorAll('#catalog .pure-catalog-photo').length>50,'Photo catalog must retain product imagery');
   assert.match(doc.title, /research peptides/i);

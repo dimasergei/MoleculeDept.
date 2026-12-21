@@ -62,7 +62,7 @@ ${fr?publicHeader.replace('<header ','<header lang="en" '):publicHeader}
 <main><article>
 <div class="intro wide">
 <a class="journal-language" hreflang="${alt}" lang="${alt}" href="${alternate}">${fr?'English':'Français'}</a>
-<small>${topic} <span>·</span> ${fr?minutes+' min de lecture':minutes+' min read'}</small>
+<small><a href="/journal">PURE Journal</a> <span>·</span> ${topic} <span>·</span> ${fr?minutes+' min de lecture':minutes+' min read'}</small>
 <h1>${title}</h1><p>${summary}</p>
 </div>
 <img class="feature wide" fetchpriority="high" width="1600" height="900" src="${art}" alt="">
@@ -70,7 +70,7 @@ ${fr?publicHeader.replace('<header ','<header lang="en" '):publicHeader}
 ${slug==='reading-coa'?'<a class="pill" href="/coas">'+verify+'</a>':''}
 <section class="sources"><h2>Sources</h2><ol>${bibliography}</ol></section>
 </div></article>
-<aside class="wide"><div class="line"><h2>${fr?'À lire aussi':'More from PURE Journal'}</h2><a href="${home}#showcase">${all} ›</a></div><div class="more">${related}</div></aside>
+<aside class="wide"><div class="line"><h2>${fr?'À lire aussi':'More from PURE Journal'}</h2><a href="${fr?home+'#showcase':'/journal#archive'}">${all} ›</a></div><div class="more">${related}</div></aside>
 </main>
 <footer><div class="wide">
 <p>${fr?'Produits destinés uniquement à la recherche en laboratoire. Ne pas utiliser chez les humains ni les animaux.':'Products are for laboratory research only. Not for human or animal use.'} <a href="/research-use-policy">${fr?'Politique de recherche':'Research use policy'}</a></p>

@@ -213,6 +213,13 @@
   function artFor(card, lazy = false) {
     return artwork(variantFor(card,sizeFor(card))?.image,lazy);
   }
+  function setSize(card,size) {
+    const select = option(card);
+    if (!select || !variantFor(card,size)) return;
+    if (select.value === size && card.dataset.pureSize === size) return;
+    select.value = size;
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+  }
 
   // A visible product link and a separate route to evidence, both following
   // the native selection even after price sorting, region changes or Back.
@@ -250,6 +257,27 @@
     sync();
   }
 
+  // /shop saves its own filters and variant selections. Editorial collections
+  // use the same card controls but have no filter bar or native restore step.
+  if (!main.querySelector('#catalog-results')) {
+    const saved = history.state?.pureLineup;
+    const sizes = saved?.path === location.pathname ? {...saved.sizes} : {};
+    const restore = () => {
+      for (const card of cards) setSize(card,sizes[card.dataset.shopCard]);
+    };
+    restore();
+    window.addEventListener('pageshow',restore);
+    main.addEventListener('change',event => {
+      if (!event.target.matches('[data-pure-card-size]')) return;
+      const card = event.target.closest('[data-shop-card]');
+      if (!cards.includes(card) || !variantFor(card,event.target.value)) return;
+      sizes[card.dataset.shopCard] = event.target.value;
+      try {
+        history.replaceState({...history.state,pureLineup:{path:location.pathname,sizes}},'');
+      } catch { /* Browsing and native changes work with history storage disabled. */ }
+    });
+  }
+
   // Reveal once on entry, without rendering off-screen cards invisible when
   // scripting, motion or intersection observers are unavailable.
   const motion = window.matchMedia?.('(prefers-reduced-motion: no-preference)');
@@ -280,12 +308,6 @@
       ids.every((id,index) => variantFor(catalog.get(id),sizes[index]))));
   let pair = valid ? ids.map(id => catalog.get(id)) : [];
 
-  function setSize(card,size) {
-    const select = option(card);
-    if (!select || select.value === size || !variantFor(card,size)) return;
-    select.value = size;
-    select.dispatchEvent(new Event('change',{bubbles:true}));
-  }
   function reflect(open) {
     const url = new URL(location.href);
     if (open) {

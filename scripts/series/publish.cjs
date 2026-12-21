@@ -181,7 +181,7 @@ function publish(doc,out){
  assert.equal(root.querySelectorAll('.panel .mark').length,2);
  assert.deepEqual([...root.querySelectorAll('#features > .panel')].map(el=>el.id),['','glp-1','blucu']);
  assert.deepEqual([...root.querySelectorAll('#tiles > .panel')].map(el=>el.id),
-  ['corestack','neuromist','biocaps','hydraveil','prepkit','pen']);
+  ['corestack','neuromist','biocaps','hydraveil','accessories','pen']);
  assert(root.querySelector('#tiles #pen:last-child img[src="/images/products/pen-hand.webp"]'));
  assert.equal(root.querySelector('#neuromist h2').textContent,'NeuroMist');
  assert(root.querySelector('#neuromist #aeromist.cover'));
@@ -194,7 +194,7 @@ function publish(doc,out){
  assert.equal(root.querySelectorAll('#tiles .packaging-mark').length,2,'Do not brand other packshots');
  assert.equal(root.querySelectorAll('#tiles #neuromist img[src^="/images/products/aeromist-hand.webp?v="]').length,2);
  assert.deepEqual([...root.querySelectorAll('#blucu [data-print]')].map(el=>el.dataset.print),['Glow','70 mg','GHK-Cu','50 mg']);
- assert(root.querySelector('#tiles #prepkit image[href$="vial-organizer.webp"]'));
+ assert(root.querySelector('#tiles #accessories image[href$="vial-organizer.webp"]'));
  assert.equal(new Set(gallery.map(([slug])=>slug)).size,9);
  assert.equal(root.querySelectorAll('#track article img').length,9);
  assert.equal(root.querySelectorAll('#track article img[loading="lazy"]').length,gallery.length);
@@ -206,7 +206,7 @@ function publish(doc,out){
  verifyJournalRoutes(out,gallery);
  assert.equal(root.querySelectorAll('.hero .mark,.hero .series,.hero .status').length,0);
  assert.equal(root.querySelectorAll('.hero a,.hero button').length,1);
- assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="/series/prepkit?edit=winter#lineup"]').textContent,'Shop gifts');
+ assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="/series/accessories?edit=winter#lineup"]').textContent,'Shop gifts');
  console.log('Series 01 storefront, '+catalog.length+' native product links.');
 }
 module.exports={publish,verifyJournalRoutes};

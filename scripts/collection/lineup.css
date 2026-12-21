@@ -246,7 +246,7 @@ html:has(.pl-dialog[open]) { overflow:hidden }
   grid-template-columns:repeat(4,minmax(0,1fr)); background:var(--pl-surface); border-radius:22px; padding:clamp(18px,2vw,28px);
 }
 .pure-integrated-design #view .report-filters label:first-child { grid-column:1/-1 }
-.pure-integrated-design #view .report-filters .field :is(input,select) { margin-top:7px }
+.pure-integrated-design #view .report-filters .field > :is(input,select) { margin-top:7px }
 .pure-integrated-design #view .report-filters .field:first-child input { min-height:56px; font-size:20px }
 .pure-integrated-design #view .report-filters [data-reset-reports] { color:var(--pl-blue); background:transparent; border-color:var(--pl-line) }
 .pure-integrated-design #view #supplier-archive-title { margin:34px 0 14px }

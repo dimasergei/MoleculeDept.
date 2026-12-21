@@ -56,15 +56,15 @@ dialog.pc-search :is(a,button):focus-visible, footer.pure-footer :focus-visible 
  /* Keyboard navigation takes precedence over a resting mouse pointer. */
  .pure-header.pure-public-header[data-pc-keys] .pure-links .pure-public-nav-item:not(:focus-within) > .pure-submenu-panel {display:none}
  .pure-header.pure-public-header[data-pc-keys] .pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):focus-within > .pure-submenu-panel {display:grid}
- .pure-header.pure-public-header:has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):focus-within) {
+ .pure-header.pure-public-header:has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):focus-within > .pure-submenu-panel) {
   background:var(--pc-surface);-webkit-backdrop-filter:none;backdrop-filter:none
  }
- .pure-header.pure-public-header:has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):focus-within)::before {visibility:visible}
+ .pure-header.pure-public-header:has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):focus-within > .pure-submenu-panel)::before {visibility:visible}
  @media (hover:hover) and (pointer:fine) {
-  .pure-header.pure-public-header:not([data-pc-keys]):has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):hover) {
+  .pure-header.pure-public-header:not([data-pc-keys]):has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):hover > .pure-submenu-panel) {
    background:var(--pc-surface);-webkit-backdrop-filter:none;backdrop-filter:none
   }
-  .pure-header.pure-public-header:not([data-pc-keys]):has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):hover)::before {visibility:visible}
+  .pure-header.pure-public-header:not([data-pc-keys]):has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):hover > .pure-submenu-panel)::before {visibility:visible}
  }
 }
 @media (max-width:833px) {

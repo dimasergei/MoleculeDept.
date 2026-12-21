@@ -103,7 +103,7 @@
         const sub = activeSubmenu();
         if (sub) closeLevel(sub,true);
         else closeMenu(true);
-      } else if (item && !item.hasAttribute('data-pc-collapsed')) {
+      } else if (item?.querySelector('.pure-submenu-panel') && !item.hasAttribute('data-pc-collapsed')) {
         dismiss(item);
       } else return;
       event.preventDefault();
@@ -134,16 +134,22 @@
   if (!search || !window.HTMLDialogElement?.prototype.showModal) return;
   let request;
   const normalize = text => text.normalize('NFD').toLowerCase().replace(/[\u0300-\u036f\-‐‑–—]/g,'').trim();
-  // Series pages are published after the search index. Use the same current
-  // names and canonical destinations as both versions of the header.
+  // Collections and Journal may be published after the search index. Reuse
+  // the header's actual names and routes, including new categories.
   const families = [...header.querySelectorAll('.pure-links [data-primary-link][href^="/series/"]')]
     .map(link=>({title:link.textContent.trim(),url:link.pathname,type:'Collection'}));
+  const journal = header.querySelector('.pure-links [data-primary-link][href="/journal"]');
+  const destinations = [...families];
+  if (journal) destinations.push({title:journal.textContent.trim(),url:journal.pathname,type:'Journal',keywords:'articles reading'});
+  const primaryUrls = new Set(destinations.map(item=>item.url));
+  const french = document.documentElement.lang.startsWith('fr');
   const fetchIndex = () => request ||= fetch('/assets/pure-design/search-index.json').then(res=>{
     if (!res.ok) throw Error('Unavailable');
     return res.json();
-  }).then(rows => [...families,...rows.filter(row=>!row.url.startsWith('/series/'))].map(row=>({
+  }).then(rows => [...destinations,...rows.filter(row=>!primaryUrls.has(row.url)&&!row.url.startsWith('/series/'))].map(row=>({
     title:row.title,url:row.url,name:normalize(row.title),
     group:/^\/(?:ca\/)?product\//.test(row.url) ? 'product' :
+      /^\/(?:fr\/)?(?:journal|guides)(?:[/?#]|$)/.test(row.url) ? 'journal' :
       /^\/(?:research-documentation|research-library|research-glossary|coas|testing)(?:[/?#]|$)/.test(row.url) ? 'docs' :
       /^\/(?:series|shop|collections?)(?:[/?#]|$)/.test(row.url) ? 'family' : 'other',
     terms:normalize([row.title,row.type,row.keywords,row.description].join(' '))
@@ -192,7 +198,8 @@
         heading.textContent = 'Quick links';
         add('Shop all products',families[0]?.url || '/shop');
         add('Find a lab report','/coas');
-        add('Research guides','/research-documentation');
+        if (journal) add(journal.textContent.trim(),journal.pathname);
+        else add('Research guides','/research-documentation');
         add('Shipping','/shipping-policy');
         add('Customer Care','/customer-care');
         return;
@@ -204,7 +211,8 @@
         if (version !== revision || !dialog.open) return;
         const phrase = normalize(value);
         const words = phrase.split(/\s+/);
-        const score = row=>row.name === phrase ? 0 : row.name.startsWith(phrase) ? 1 : row.name.includes(phrase) ? 2 : 3;
+        const score = row=>(row.name === phrase ? 0 : row.name.startsWith(phrase) ? 1 : row.name.includes(phrase) ? 2 : 3) +
+          (row.group==='journal' && row.url.startsWith('/fr/')!==french ? .5 : 0);
         const rows = phrase ? all.filter(row=>words.every(word=>row.terms.includes(word))).sort((a,b)=>score(a)-score(b)) : [];
         const show = (group,label,limit) => {
           const matches = rows.filter(row=>row.group===group).slice(0,limit);
@@ -213,7 +221,7 @@
           return matches.length;
         };
         const count = show('family','Collections',2) + show('product','Products',4) +
-          show('docs','Documentation',2) + show('other','More from PURE',2);
+          show('journal','PURE Journal',3) + show('docs','Documentation',2) + show('other','More from PURE',2);
         heading.textContent = count ? count + (count === 1 ? ' suggested link' : ' suggested links') :
           'No matching pages. Try a different name or check the report archive.';
       } catch {

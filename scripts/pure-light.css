@@ -269,3 +269,7 @@
   font:400 9px/13px var(--pure-masthead-font); text-align:center;
  }
 }
+@media(min-width:834px) and (max-width:1000px){
+ .pure-header.pure-public-header{--masthead-hit-pad:clamp(3px,calc(3vw - 22px),8px);padding-inline:16px}
+ .pure-header.pure-public-header .pure-links>.pure-public-nav-item:first-child{margin-left:0}
+}

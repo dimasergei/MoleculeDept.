@@ -23,7 +23,7 @@
  const [prev,next]=all('.family-controls button');
  const live=find('.family-controls [role=status]');
  const filter=all('.family-filter button');
- const stage=find('.family-stage'), tabs=all('[data-feature]');
+ const tabs=all('[data-feature]');
  const jump=()=>motion.matches?'instant':'smooth';
  function prices(){
   const cad=window.AltaLocale?.effectiveCurrency==='CAD';
@@ -35,7 +35,8 @@
   next.disabled=track.scrollLeft>=end-2;
   prev.hidden=next.hidden=end<3;
   const count=cards.filter(c=>!c.hidden).length;
-  live.textContent=count===1?'1 product':count+' products';
+  const text=count===1?'1 product':count+' products';
+  if(live.textContent!==text)live.textContent=text;
  };
  let frame=0;
  const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;sync()})};
@@ -71,11 +72,11 @@
   if(label)n.textContent=label;
   return n;
  };
- if(main.dataset.family==='PrepKit'&&params.get('edit')==='winter'){
+ if(main.dataset.family==='Accessories'&&params.get('edit')==='winter'){
   const featured=['vial-organizer','insulated-travel-pouch','silicone-vial-caps','portable-peptide-fridge'];
   cards.forEach(c=>c.hidden=!featured.includes(c.dataset.item));
   find('#lineup-title').textContent='The Winter Edit.';
-  const link=el('a','family-all','Show all PrepKit');
+  const link=el('a','family-all','Show all accessories');
   link.href=location.pathname+'#lineup';
   find('.family-row').after(link);
  }
@@ -83,11 +84,11 @@
  const name=id=>items.get(id).querySelector('h3').textContent;
  const selected=(id,size)=>catalog[id].options.find(v=>v.size===size)||catalog[id].options[0];
  const target=(id,offer)=>'/product/'+id+(offer?'?size='+encodeURIComponent(offer.size):'')+'#configure';
- function picture(id,offer){
-  const photo=items.get(id).querySelector('.pure-catalog-photo').cloneNode(true);
+ function picture(id,offer,lazy=false){
   if(offer?.image){
    // Reusing the starting image or its srcset would show a different label.
    const img=new Image();
+   if(lazy)img.loading='lazy';
    img.alt='';img.src=offer.image;
    const holder=el('span','pure-catalog-photo');
    holder.append(img);
@@ -107,15 +108,25 @@
    holder.append(container);
    return holder;
   }
-  // Pack counts can share a photograph. Keep the name, remove a conflicting
-  // strength from the projected print and show the exact size beside it.
-  if(offer){
-   const choices=catalog[id].options;
-   const cheapest=choices.reduce((a,b)=>Number(a.usd.replace(/[^0-9]/g,''))<=Number(b.usd.replace(/[^0-9]/g,''))?a:b);
-   const measure=o=>o.label.split(' / ')[0];
-   if(measure(offer)!==measure(cheapest)){
-    photo.querySelectorAll('svg[data-catalog-ink] > :last-child,.pure-label-strength').forEach(n=>n.remove());
-    photo.querySelectorAll('small').forEach(n=>n.textContent=measure(offer));
+  // The shared packshot has the default quantity printed in the artwork.
+  // Refresh that line only, retaining the original logo, name and packaging.
+  const photo=items.get(id).querySelector('.pure-catalog-photo').cloneNode(true);
+  const amount=offer?.label.split(' / ')[0];
+  const print=photo.querySelector('small,.pure-label-strength');
+  const normalized=value=>value.toLowerCase().replace(/\s/g,'');
+  if(amount&&print&&photo.querySelectorAll('.pure-vial').length<2&&normalized(print.textContent)!==normalized(amount)){
+   print.textContent=amount;
+   const ink=photo.querySelector('svg[data-catalog-ink]');
+   if(ink?.lastElementChild){
+    const [,,w,h]=ink.getAttribute('viewBox').split(/\s+/).map(Number);
+    const text=document.createElementNS(ink.namespaceURI,'text');
+    text.textContent=amount;
+    text.setAttribute('x',w*.13);
+    text.setAttribute('y',h*.89);
+    text.setAttribute('font-size',Math.min(h*.066,w*1.15/amount.length));
+    text.setAttribute('font-weight','400');
+    text.setAttribute('letter-spacing','0');
+    ink.lastElementChild.replaceWith(text);
    }
   }
   return photo;
@@ -139,13 +150,14 @@
   const face=el(kind);
   const menu=el('select');
   menu.setAttribute('aria-label',label);
+  menu.autocomplete='off';
   for(const [value,text] of options)menu.add(new Option(text,value));
   menu.value=initial;
   const syncFace=()=>face.textContent=menu.selectedOptions[0]?.text||'';
   menu.addEventListener('change',()=>{syncFace();onChange(menu.value)});
   syncFace();
   field.append(face,menu);
-  return {field,menu,syncFace};
+  return {field,menu};
  }
  function sizes(id,offer,change){
   const rows=catalog[id].options;
@@ -154,17 +166,19 @@
  }
  const subject=find('.family-subject'),caption=find('.family-caption');
  const focusChoices=new Map();
+ let trigger,columns=[],remember;
  function feature(button,size){
   const id=button.dataset.feature;
   tabs.forEach(t=>t.setAttribute('aria-pressed',String(t===button)));
   caption.querySelector('h3').textContent=name(id);
   function preview(offer,save){
-   subject.replaceChildren(picture(id,offer));
+   subject.replaceChildren(picture(id,offer,!save));
    showPrice(caption.querySelector('.family-offer span'),id,offer);
    proof(caption.querySelector('.family-offer a'),id,offer);
    caption.querySelector('.pill').href=target(id,offer);
-   if(!save)return;
    focusChoices.set(id,offer?.size);
+   if(!save)return;
+   remember=null;
    const url=new URL(location.href);
    url.searchParams.set('item',id);
    if(offer)url.searchParams.set('option',offer.size);else url.searchParams.delete('option');
@@ -194,7 +208,6 @@
  forward.onclick=()=>pairs.scrollTo({left:pairs.scrollWidth,behavior:jump()});
  pairs.addEventListener('scroll',syncBounds,{passive:true});
  if('ResizeObserver' in window)new ResizeObserver(syncBounds).observe(pairs);
- let trigger,columns=[],remember;
  function reflect(){
   const url=new URL(location.href);
   if(dialog.open){
@@ -209,7 +222,11 @@
  }
  function exclude(){
   const used=new Set(columns.map(c=>c.menu.value));
-  for(const c of columns)for(const o of c.menu.options)o.disabled=o.value!==c.menu.value&&used.has(o.value);
+  for(const c of columns){
+   c.menu.disabled=used.size===items.size;
+   c.menu.parentElement.classList.toggle('fixed',c.menu.disabled);
+   for(const o of c.menu.options)o.disabled=o.value!==c.menu.value&&used.has(o.value);
+  }
  }
  function column(id,size,index){
   const section=el('section');
@@ -259,6 +276,85 @@
   const r=dialog.getBoundingClientRect();
   if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
  });
+ if('IntersectionObserver' in window&&!motion.matches){
+  const observer=new IntersectionObserver(entries=>{
+   for(const {target,isIntersecting} of entries)if(isIntersecting){
+    target.classList.add('family-enter');
+    observer.unobserve(target);
+   }
+  },{threshold:.12});
+  for(const target of all('.family-stage,.family-study,.family-reading,.family-related>div'))observer.observe(target);
+ }
+ const chapters=all('.family-local a');
+ const sections=chapters.map(a=>find(a.hash));
+ const marker=find('.family-local');
+ let pending=false;
+ function markChapter(){
+  pending=false;
+  const y=marker.getBoundingClientRect().bottom+56;
+  let active=0;
+  sections.forEach((section,index)=>{if(section.getBoundingClientRect().top<=y)active=index});
+  chapters.forEach((a,i)=>{
+   if(i===active)a.setAttribute('aria-current','location');
+   else a.removeAttribute('aria-current');
+  });
+ }
+ window.addEventListener('scroll',()=>{
+  if(!pending){pending=true;requestAnimationFrame(markChapter)}
+ },{passive:true});
+ markChapter();
+ const amountButtons=all('.family-sizes [data-amount]');
+ function showAmount(btn){
+  amountButtons.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+  const results=find('.family-matches');
+  const links=[];
+  for(const [id,card] of items){
+   const offer=catalog[id].options.find(v=>v.size===btn.dataset.amount);
+   if(!offer)continue;
+   const link=el('a');
+   const label=el('strong',null,name(id));
+   label.append(el('small',null,offer.label));
+   link.href=target(id,offer);
+   link.append(picture(id,offer,true),label,card.querySelector('.family-links svg').cloneNode(true));
+   links.push(link);
+  }
+  results.replaceChildren(...links);
+ }
+ if(amountButtons.length){
+  for(const b of amountButtons)b.onclick=()=>showAmount(b);
+  showAmount(amountButtons[0]);
+ }
+ const counter=find('[data-bottles]');
+ if(counter){
+  const id=counter.dataset.bottles;
+  const [caps,bottles]=counter.querySelectorAll('select');
+  const packs=catalog[id].options.map(offer=>{
+   const [size,qty]=offer.size.split(' / ');
+   return {offer,count:parseInt(size,10),n:parseInt(qty,10)};
+  });
+  function total(){
+   const count=Number(caps.value);
+   const available=packs.filter(p=>p.count===count);
+   for(const o of bottles.options)o.disabled=!available.some(p=>p.n===Number(o.value));
+   const match=available.find(p=>p.n===Number(bottles.value))||available[0];
+   if(!match)return;
+   bottles.value=String(match.n);
+   counter.querySelector('output').replaceChildren(el('strong',null,(count*match.n).toLocaleString('en-US')),' capsules in this pack');
+   counter.querySelector('a').href=target(id,match.offer);
+  }
+  counter.onchange=total;
+  window.addEventListener('pageshow',total);
+  total();
+ }
+ const clip=find('.family-study video');
+ if(clip){
+  const stop=()=>clip.pause();
+  if('IntersectionObserver' in window)new IntersectionObserver(([entry])=>{
+   if(!entry.isIntersecting)stop();
+  }).observe(clip);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  dialog.addEventListener('toggle',()=>{if(dialog.open)stop()});
+ }
  const ids=params.get('compare')?.split(',');
  const amounts=params.get('sizes')?.split(';')||[];
  if(ids&&ids.length>=2&&ids.length<=3&&new Set(ids).size===ids.length&&ids.every(id=>items.has(id)))

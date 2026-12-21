@@ -17,10 +17,10 @@ const profiles = {
  NeuroMist:['Explore the sprays.','Compare nasal spray labels and bottle counts.','semax-nasal-spray selank-nasal-spray glow-nasal-spray bpc-157-nasal-spray','Nasal sprays'],
  BioCaps:['Explore the capsules.','Compare capsule counts and bottle sizes.','bpc-157-capsules kpv-capsules bpc-157-kpv-capsules','Capsules'],
  HydraVeil:['Two formulas, side by side.','GHK-Cu face creams with and without Snap-8.','ghk-cu-face-cream ghk-cu-face-cream-snap-8','Creams'],
- PrepKit:['Explore the essentials.','Storage, organization and laboratory supplies.','vial-organizer insulated-travel-pouch silicone-vial-caps portable-peptide-fridge bac-3 bac-10','Supplies'],
+ Accessories:['Explore the essentials.','Storage, organization and laboratory supplies.','vial-organizer insulated-travel-pouch silicone-vial-caps portable-peptide-fridge bac-3 bac-10','Supplies'],
  Pen:['Explore the pens.','View each pen format and its available pack sizes.','retatrutide-pen tirzepatide-pen glow-pen mots-c-pen','Pens']
 };
-const families={Vials:'Peptides','Nasal sprays':'NeuroMist',Capsules:'BioCaps',Creams:'HydraVeil',Pens:'Pen',Supplies:'PrepKit'};
+const families={Vials:'Peptides','Nasal sprays':'NeuroMist',Capsules:'BioCaps',Creams:'HydraVeil',Pens:'Pen',Supplies:'Accessories'};
 const arrow=dir=>'<svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20"><path d="'+(dir<0?'M15 5L8 12L15 19':'M9 5L16 12L9 19')+'" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 function packageOptions(products) {
  // The main product viewer accepts a strength key. Standalone pack pages
@@ -89,7 +89,9 @@ function indexCards(doc,products) {
   const code=products.find(p=>p.id===id)?.code;
   cards.set(id,{id,type:blends.includes(id)?'Blends':type,name,pic,prices,label,choices,code,url:'/product/'+id});
  }
- return {cards,catalog};
+ const film=doc.querySelector('#corestack video[src]');
+ const photos={NeuroMist:doc.querySelector('#tiles .nasal .hand-shot')?.outerHTML,Pen:doc.querySelector('#tiles .pen .hand-shot')?.outerHTML};
+ return {cards,catalog,photos,film:film&&{src:film.getAttribute('src'),poster:film.dataset.still||film.getAttribute('poster')}};
 }
 function collectionMarkup(name,set) {
  const [heading,deck,priority,type]=profiles[name];
@@ -123,14 +125,60 @@ function collectionMarkup(name,set) {
   Peptides:['ghk-cu','mots-c','bpc-157'],
   CoreStack:['bpc-tb-500','tb-500','mots-c'],
   Pen:['retatrutide-pen','tirzepatide-pen'],
-  PrepKit:['vial-organizer','insulated-travel-pouch']
+  Accessories:['vial-organizer','insulated-travel-pouch']
  };
  const models=portraitIDs[name]?.map(id=>set.cards.get(id))||list.slice(0,3);
  const portrait=models.map((p,i)=>'<div>'+p.pic.replace(/loading="lazy"/g,'loading="eager"'+(!i?' fetchpriority="high"':''))+'</div>').join('');
  const choices=Object.fromEntries(list.map(p=>[p.id,{options:p.choices,code:p.code}]));
  const related=routes.filter(([key])=>key!==name&&key!=='Shop').sort(([a],[b])=>Number(b===families[first.type])-Number(a===families[first.type]));
- const featured=name==='Shop'?['Peptides','NeuroMist','HydraVeil']:name==='GLP-1'?['Peptides','Pen','PrepKit']:name==='BluCu'?['HydraVeil','CoreStack','Peptides']:name==='PrepKit'?['Peptides','Pen','CoreStack']:['PrepKit','Peptides','BluCu','CoreStack'].filter(x=>x!==name).slice(0,3);
+ const featured=name==='Shop'?['Peptides','NeuroMist','HydraVeil']:name==='GLP-1'?['Peptides','Pen','Accessories']:name==='BluCu'?['HydraVeil','CoreStack','Peptides']:name==='Accessories'?['Peptides','Pen','CoreStack']:['Accessories','Peptides','BluCu','CoreStack'].filter(x=>x!==name).slice(0,3);
  const more=featured.map(key=>{const [,url]=related.find(([k])=>k===key);return '<a href="'+url+'">'+set.cards.get(profiles[key][2].split(' ')[0]).pic+'<span>'+key+arrow(1)+'</span></a>';}).join('');
+ // Vary the chapter by the decision a family actually requires.
+ const study={
+  Shop:['One name. Three formats.','Semax appears in three parts of the catalog. Start with the container to find the right listing.','reading-peptide-names-and-suffixes','Reading names and suffixes','focus-stack','Reading neuropeptide studies',
+   [['semax','Vial','Compare amounts per vial.'],['semax-nasal-spray','Spray','Check the label on each bottle.'],['semax-pen','Pen','Compare the number of pens in each pack.']]],
+  Peptides:['What’s in a vial?','A plus sign can mean a blend in one vial or a set of separate vials. Check how the components are packaged.','single-materials-and-blends','Single materials and blends','recovery-protocol','Reading recovery studies',
+   [['bpc-157','One compound','BPC-157 comes in a single vial.'],['bpc-tb-500','One blend','Wolverine lists two amounts for BPC-157 and TB-500 in one vial.'],['bpc-157-tb-500-kpv','Three vials','This set keeps BPC-157, TB-500 and KPV in separate vials.']]],
+  'GLP-1':['Find a size in common.','Choose a labeled quantity to see which vials share it. Each entry opens at the selected size.','semaglutide-tirzepatide-retatrutide-comparison','Compare the three compounds','metabolic-architecture','Receptor signaling in research'],
+  BluCu:['Count the components.','GHK-Cu appears on its own and in two blends. The amount shown for each blend is the total mass per vial.','glow-vs-klow','What changes from Glow to KLOW?','cellular-longevity','Reading copper peptide studies',
+   [['ghk-cu','GHK-Cu','One compound. Two vial sizes.','1'],['glow','Glow','Three components in one 70 mg vial.','3'],['klow','KLOW','Four components in one 80 mg vial.','4']]],
+  CoreStack:['Read the two labels.','Glow lists 70 mg for the entire blend. Wolverine lists 5 mg / 5 mg for its two components, BPC-157 and TB-500.','bpc-157-vs-tb-500','Compare BPC-157 and TB-500','recovery-protocol','Reading recovery studies'],
+  NeuroMist:['What’s in a pack?','The Semax and Selank spray labels show different amounts per bottle. Both listings offer packs of 1, 3, 5 or 10 bottles.','selank-and-semax-research-records','Semax and Selank records','focus-stack','Reading neuropeptide studies'],
+  BioCaps:['Count the capsules.','For BPC-157, the first number on the label counts capsules in one bottle. The second counts bottles in the pack.','batch-numbers-and-lot-labels','Reading batch and lot labels','micro-dosing','Measurement precision'],
+  HydraVeil:['Look beyond the jar size.','The two creams share a 60 mL size. The full ingredient name distinguishes them.','investigating-mismatched-peptide-records','Checking mismatched records','cellular-longevity','Reading copper peptide studies',
+   [['ghk-cu-face-cream','GHK-Cu','Hyaluronic acid. Available in 30 mL and 60 mL jars.'],['ghk-cu-face-cream-snap-8','GHK-Cu + Snap-8','Hyaluronic acid and Snap-8. Available in 60 mL jars.']]],
+  Accessories:['Which case fits?','Count the slots and check the vial size. Vials are sold separately.','storage-records-for-research-peptides','Storage records for research materials','cold-chain','Reading a temperature record',
+   [['vial-organizer','10 slots','A clear case for ten 3 mL vials. The exterior measures 67 × 46 × 41 mm.'],['insulated-travel-pouch','9 slots','A zippered case with space for six 3 mL vials and three 10 mL vials.']]],
+  Pen:['One pen or a pack?','Reta pens carry a 16 mg or 40 mg label. Tirzepatide pens carry a 40 mg label. Both come in packs of 1, 3, 5 or 10.','reading-peptide-names-and-suffixes','Reading product names and suffixes','micro-dosing','Measurement precision']
+ }[name];
+ const [topic,context,slug,reading,issue,issueTitle,comparisons]=study;
+ const studyText='<div class="family-text"><h2 id="study-title">'+html(topic)+'</h2><p>'+html(context)+'</p><a href="/research-documentation/'+slug+'">'+html(reading)+arrow(1)+'</a></div>';
+ let example='',mode='side';
+ if(comparisons){
+  mode='matrix';
+  const cells=comparisons.map(([id,label,description,number])=>{
+   const p=set.cards.get(id);
+   const art=number?'<strong aria-hidden="true">'+number+'</strong>':p.pic;
+   return '<a href="'+p.url+'">'+art+'<h3>'+html(label)+arrow(1)+'</h3><p>'+html(description)+'</p></a>';
+  });
+  example='<div class="family-examples" style="--examples:'+cells.length+'">'+cells.join('')+'</div>';
+ }else if(name==='GLP-1'){
+  const keys=Array.from(new Set(list.flatMap(p=>p.choices.map(v=>v.size)))).sort((a,b)=>parseFloat(a)-parseFloat(b));
+  const controls=keys.map((key,i)=>'<button type="button" data-amount="'+html(key)+'" aria-pressed="'+(!i)+'">'+html(key.replace('mg',' mg'))+'</button>');
+  example='<div class="family-sizes"><div role="group" aria-label="Amount per vial">'+controls.join('')+'</div><div aria-live="polite" class="family-matches"></div></div>';
+ }else if(name==='BioCaps'){
+  const packs=first.choices.map(v=>[v.size,parseInt(v.size,10),parseInt(v.size.split(' / ')[1],10)]);
+  const counters=(key,label)=>'<label>'+label+'<select>'+[...new Set(packs.map(p=>p[key]))].map(n=>'<option>'+n+'</option>').join('')+'</select></label>';
+  example='<div class="family-count" data-bottles="'+first.id+'">'+counters(1,'Capsules per bottle')+counters(2,'Bottles')+'<output aria-live="polite"></output><a href="'+first.url+'">View pack '+arrow(1)+'</a></div>';
+ }else if(name==='CoreStack'&&set.film){
+  mode='film';
+  example='<video muted controls playsinline preload="none" width="1920" height="1080" src="'+html(set.film.src)+'" poster="'+html(set.film.poster)+'" aria-label="Glow 70 mg and Wolverine 5 mg / 5 mg packaging"></video>';
+ }else if(set.photos[name]){
+  mode='held '+(name==='Pen'?'pen':'nasal');
+  example='<div class="family-hand">'+set.photos[name]+'</div>';
+ }else example=first.pic;
+ const chapter='<section class="family-study '+mode+'" id="field-guide" aria-labelledby="study-title"><div class="family-wrap">'+studyText+example+'</div></section>';
+ const journal='<div class="family-wrap"><a class="family-reading" href="/guides/'+issue+'"><img src="/images/carousel/'+issue+'.webp" width="1600" height="900" alt="" loading="lazy" decoding="async"><div><p>From the Journal</p><h2>'+html(issueTitle)+'.</h2><span>Read the story '+arrow(1)+'</span></div></a></div>';
  return `<p class="family-notice">For laboratory research only. Not for human or animal use. <a href="/coas">Verify a lot ${arrow(1)}</a></p>
  <section class="family-head family-wrap">
  <div class="family-intro"><h1>${name}</h1><p>${html(deck)}</p>
@@ -138,11 +186,12 @@ function collectionMarkup(name,set) {
  <div class="family-portrait" aria-hidden="true">${portrait}</div>
  </section>
  <nav aria-label="${name} shortcuts" class="family-shortcuts">${rail}</nav>
+ <nav class="family-local" aria-label="${name} sections"><div class="family-wrap"><strong>${name}</strong><a href="#lineup">Lineup</a><a href="#closer-look">A closer look</a><a href="#field-guide">Guide</a><button type="button" class="family-compare">Compare ${arrow(1)}</button></div></nav>
  <section class="family-shelf" id="lineup" aria-labelledby="lineup-title">
- <div class="family-wrap family-row"><h2 id="lineup-title">${heading}</h2><button type="button" class="family-compare">Compare ${arrow(1)}</button></div>
+ <div class="family-wrap family-row"><h2 id="lineup-title">${heading}</h2></div>
  ${filters}<div class="family-track" tabindex="0" aria-label="${name} lineup">${lineup}</div>
  <div class="family-wrap family-controls"><span role="status"></span><button type="button" aria-label="Previous products">${arrow(-1)}</button><button type="button" aria-label="Next products">${arrow(1)}</button></div></section>
- <section class="family-wrap family-focus" aria-labelledby="look-title"><h2 id="look-title">A closer look.</h2>
+ <section id="closer-look" class="family-wrap family-focus" aria-labelledby="look-title"><h2 id="look-title">A closer look.</h2>
  <div class="family-tabs" role="group" aria-label="Featured products">${tabs}</div>
  <div class="family-stage"><div class="family-subject">${first.pic}</div>
  <div class="family-caption"><p>${name}</p><h3>${html(first.name)}</h3>
@@ -150,10 +199,12 @@ function collectionMarkup(name,set) {
  <div class="family-offer" aria-live="polite"><span></span><a href="/coas">Lab reports</a></div>
  <a class="pill" href="${first.url}#configure">Choose options</a></div></div></section>
  <script id="family-options" type="application/json">${JSON.stringify(choices).replace(/</g,'\\u003c')}</script>
+ ${chapter}
  <section class="family-help"><div class="family-wrap"><h2>Product information.</h2>
  <details name="answers"><summary>What does the label show?</summary><p>Check the printed identity and quantity against the selected format. Package images are illustrative. <a href="/#catalog">Browse the catalog</a></p></details>
  <details name="answers"><summary>How can I check a report?</summary><p>Match the product, quantity and lot number to the record. Supplier reports apply to the sample tested. They do not verify an individual order. <a href="/coas">Find a report</a></p></details>
  <details name="answers"><summary>Where can I get help?</summary><p>For a missing record, a label discrepancy or a question about an order, <a href="/customer-care">contact PURE</a>.</p></details></div></section>
+ ${journal}
  <section class="family-wrap family-related"><h2>More from PURE.</h2><div>${more}</div></section>
  <dialog class="family-modal" aria-labelledby="compare-title"><button aria-label="Close comparison" class="family-dismiss">×</button><h2 id="compare-title">Compare ${name}.</h2><div class="family-switch" role="group" aria-label="Visible products"><button type="button" aria-label="Show first two products">${arrow(-1)}</button><button type="button" aria-label="Show last two products">${arrow(1)}</button></div>
  <div class="family-pairs" aria-label="Compared products"></div>
@@ -202,6 +253,10 @@ function publish(out,config,products){
  const family=block('family'),chrome=block('chrome'),lineup=block('lineup'),detail=block('detail');
  const home=fs.readFileSync(from('index.html'),'utf8');
  const generated=generate(out,home,products,family);
+ const journal=require('./journal.cjs').generate(home,block('journal'));
+ assert(config.rewrites.some(r=>r.source==='/journal'&&r.destination==='/journal.html'));
+ for(const id of ['featured','research','field-notes','tools','archive','news'])assert(journal.includes('id="'+id+'"'),'Missing Journal section '+id);
+ write('journal.html',journal);
  for(const [route,page] of generated){
   assert(config.rewrites.some(r=>r.source===route&&r.destination===route+'.html'),'Missing family route '+route);
   write(route+'.html',page);
@@ -239,6 +294,9 @@ function publish(out,config,products){
   covered.add(path.normalize(file).replace(/^\//,''));
  }
  for(const dir of ['product','__pure_viewer','__pure_design/pages/product','__pure_design/pages/ca/product','__pure_design/variants/product','__pure_design/variants/ca/product','__pure_design/pages/shop','__pure_design/pages/collections','__pure_design/pages/collection-directory','__pure_design/pages/coas','__pure_design/pages/assortment','__pure_design/pages/search','__pure_design/pages/ca/search'])visit(dir);
+ for(const [slug] of require('../series/render.cjs').gallery){
+  for(const prefix of ['','fr/'])dress(prefix+'guides/'+slug+'.html');
+ }
  for(const file of ['search.html','customer-care.html','customer-care/index.html'])dress(file);
  for(const row of config.rewrites)if(/^\/(?:ca\/)?(?:product|shop|collections|collection-directory|assortment|search|coas|customer-care)(?:\/|$)/.test(row.source)&&row.destination.endsWith('.html')&&!row.destination.includes(':'))dress(row.destination);
  // Server-rendered catalog searches are assembled outside public-build.
@@ -256,7 +314,7 @@ function publish(out,config,products){
   const file=rule?rule.destination:route+'.html';
   assert(covered.has(file.replace(/^\//,'')),'Collection coverage missed '+route);
  }
- const missing=routes.filter(([,url])=>!sitemap.includes('<loc>'+origin+url+'</loc>'));
+ const missing=[...routes,['Journal','/journal']].filter(([,url])=>!sitemap.includes('<loc>'+origin+url+'</loc>'));
  write('sitemap.xml',sitemap.replace('</urlset>',missing.map(([,url])=>'<url><loc>'+origin+url+'</loc></url>').join('\n')+'\n</urlset>'));
  require('./check-coverage.cjs').check(out,config,products);
  console.log('Collection review:',generated.size,'family pages,',publicPages.length,'mapped storefront routes,',covered.size,'published documents including variants.');

@@ -9,7 +9,7 @@ const families={
  nasal:['Neuro','Mist','Nasal sprays'],
  caps:['Bio','Caps','Capsules'],
  cream:['Hydra','Veil','Creams'],
- storage:['Prep','Kit','Supplies']
+ storage:['Accessories','','Supplies']
 };
 const familyURLs=new Map(publicNavigation);
 const familyLinks=Object.values(families).map(([base,end,target])=>[base+end,target]);
@@ -36,7 +36,7 @@ $('#navlinks').innerHTML=publicNavigation.map(([label,href])=>{
  return '<a data-primary-link href="'+href+'" aria-expanded="false" aria-controls="drop" data-nav="'+label+'"'+(family?' data-family="'+family+'"':'')+'>'+label.replaceAll('&','&amp;')+'</a>';
 }).join('');
 const tiles=[
- ['hero','Built for More.','Research materials and lab supplies.',['Shop gifts','/series/prepkit?edit=winter#lineup']],
+ ['hero','Built for More.','Research materials and lab supplies.',['Shop gifts','/series/accessories?edit=winter#lineup']],
  ['duo',null,'Retatrutide, Tirzepatide and Semaglutide.',['Learn more','Compare'],['Buy','Metabolic peptides']],
  ['copper',null,'GHK-Cu, on its own and in blends.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu#configure']],
  ['blend',null,'See what’s in each blend.',['Learn more','StackInfo'],['Buy','Stack']],
@@ -67,7 +67,9 @@ tiles.forEach(([key,heading,sub,a,b],i)=>{
 });
 // Keep existing #aeromist bookmarks aligned to the full-size panel.
 $('.nasal .cover').id='aeromist';
-const footerGroups=[['Shop and Learn',['Collections','/collection-directory'],['Peptides','Vials'],...familyLinks,['Pen','Pens']],
+$('.storage .cover').id='prepkit';
+$('#showcase').insertAdjacentHTML('afterbegin','<div class="journal-heading"><h2>PURE Journal</h2><a href="/journal">Explore Journal <span aria-hidden="true">›</span></a></div>');
+const footerGroups=[['Shop and Learn',['Collections','/collection-directory'],['Journal','/journal'],['Peptides','Vials'],...familyLinks,['Pen','Pens']],
 ['Your Account',['Sign in','/my-account'],['Shopping bag','/cart'],['Volume pricing','/volume-pricing']],
 ['Verify',['Certificates of analysis','/coas'],['Reading a COA','/guides/reading-coa'],['Research guides','/research-documentation'],['Free laboratory calculators','/research-tools'],['Research use','/research-use-policy']],
 ['Help',['Customer care','/customer-care'],['Shipping policy','/shipping-policy'],['Buying in the U.S.','/buying-in-the-united-states'],['U.S. delivery','/delivery'],['Waterloo Region service','/local'],['Contact Pure','/contact']],

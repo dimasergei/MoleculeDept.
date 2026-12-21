@@ -32,8 +32,8 @@
     "/series/hydraveil"
   ],
   [
-    "PrepKit",
-    "/series/prepkit"
+    "Accessories",
+    "/series/accessories"
   ],
   [
     "Verify",
@@ -42,6 +42,10 @@
   [
     "Pen",
     "/series/pen"
+  ],
+  [
+    "Journal",
+    "/journal"
   ],
   [
     "Support",

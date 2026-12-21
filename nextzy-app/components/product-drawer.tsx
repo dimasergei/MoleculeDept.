@@ -25,7 +25,7 @@ const supplyViews:Record<string,readonly [string,string]>={
 };
 
 function familyFor(item:Product){
- if(item.group==="Supplies")return "PrepKit";
+ if(item.group==="Supplies")return "Accessories";
  if(["retatrutide","tirzepatide","semaglutide"].includes(item.id))return "GLP-1";
  if(["ghk-cu","glow","klow"].includes(item.id))return "BluCu";
  if(item.category==="Research blends"||["mots-c","tb-500"].includes(item.id))return "CoreStack";
