@@ -339,3 +339,6 @@
  #series .family-shortcuts .pure-catalog-photo{transition:translate .38s cubic-bezier(.2,.75,.25,1)}
  @media(hover:hover){#series .family-shortcuts a:hover .pure-catalog-photo{translate:0 -4px}}
 }
+
+/* Shared silhouette of the 1254px white-background studio vial. */
+#series :is(.gift-guide,.family-cinema[data-set=refraction]){--studio-vial:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201254%201254%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20d%3D%22M627%2021C420%2021%20397%2025%20385%2045L373%2061Q372%2062%20372%2072V130Q372%20143%20397%20148V248Q398%20268%20450%20275V308C449%20349%20350%20365%20350%20452V1158Q354%201209%20410%201214Q627%201229%20844%201214Q899%201209%20903%201158V452C903%20365%20805%20349%20803%20308V275Q855%20268%20856%20248V148Q881%20143%20881%20130V72Q881%2062%20880%2061L868%2045C856%2025%20834%2021%20627%2021Z%22%2F%3E%3C%2Fsvg%3E")}

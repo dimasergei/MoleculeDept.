@@ -64,48 +64,63 @@
   return mix(c,paper,.56*smoothstep(.22,.8,q.y));
  }
  `,
- // Macro pearl surfaces. An off-axis silvered dome, thin-film edge and
- // two strip lights reflected at the true normal of each analytic sphere.
+ // The shoulder of one large optical glass cylinder is just outside
+ // the focus plane. Reflected strip lights follow its curved surface.
  Peptides:`
- const vec3 paper=vec3(.956,.974,.997);
- vec3 pearl(vec3 c,vec2 q,float r,float b,float angle){
-  vec2 uv=q/r;
-  float sd=length(uv);
-  vec3 sapphire=vec3(.183,.302,.466);
-  c=mix(c,sapphire,.35*gleam(sd-1.,.17+b));
-  if(sd>1.+b+pixel/r)return c;
-  float z=sqrt(max(0.,1.-dot(uv,uv)));
-  vec3 normal=vec3(rot(angle)*uv,z);
-  vec3 v=reflect(vec3(0.,0.,-1.),normal);
-  float fresnel=pow(1.-z,3.);
-  vec3 layer=mix(vec3(.56,.686,.873),vec3(1.,.997,.976),.58-.41*normal.y);
-  float stripe=gleam(v.y+.38*v.x+.59,.22+b);
-  float bounce=gleam(v.y+.084+.09*v.x,.09+b);
-  layer+=.192*stripe-.123*bounce;
-  layer*=.949-.084*gleam(sd-.972,.032+b);
-  layer-=sapphire.bgr*.45*gleam(sd-.92,.112+b)*(.62+normal.x*.44);
-  layer+=vec3(.04,.116,.21)*gleam(sd-.978,.036+b);
-  layer+=vec3(.33,.245,.18)*gleam(sd-.846,.105+b)*(.54+normal.y*.52);
-  vec2 a=rot(.16)*v.xy;
-  float strip=box(a.x,-.89,-.32,.033+b)*box(a.y,-.72,-.31,.046+b)*smoothstep(-.24,.48,v.z);
-  layer=mix(layer,white,strip*.9);
-  float flag=gleam(v.z+.48,.022+b)*smoothstep(.28,.65,a.y)*smoothstep(.1,.43,a.x);
-  layer+=.40*flag;
-  layer=mix(layer,white,.78*fresnel);
-  layer+=vec3(.4,.48,.4)*gleam(sd-.992,.009+b)*max(0.,-v.x);
-  return mix(c,layer,fall(sd,.996-b-pixel/r,1.+b+pixel/r));
+ const vec3 paper=vec3(.975,.979,.986);
+ const vec3 steel=vec3(.255,.358,.465);
+ const vec3 ice=vec3(.668,.814,.924);
+ vec3 edgeLight(vec2 p,float d,float soft,float key,float bend){
+  float u=max(d,0.);
+  float n=sqrt(u*(2.+u))/(1.+u);
+  float reflection=2.*n*n-1.;
+  float caustic=gleam(reflection+.76-.095*key,.068+soft*5.);
+  float strip=gleam(reflection+.34-.23*key,.38);
+  float flag=gleam(reflection+.915+.02*key,.114+soft*4.);
+  vec3 surface=mix(vec3(.62,.72,.81),paper,.24+.72*strip);
+  surface=mix(surface,steel,flag*.65);
+  surface+=vec3(.28,.32,.35)*caustic;
+  surface+=vec3(.17,.14,.11)*gleam(d-.009,soft+.008);
+  surface-=vec3(.23,.22,.19)*gleam(d-.024,soft+.009);
+  surface+=vec3(.41,.36,.29)*gleam(d-.043,soft+.004)*bend;
+  surface+=vec3(.31,.31,.28)*gleam(d,soft+.002);
+  return mix(surface,paper,.08+.65*smoothstep(.1,.8,p.y));
  }
  vec3 film(vec2 p,float t){
-  vec2 q=rot(-.31+.48*t)*p;
-  q*=.94-.19*sin(3.14*t);
-  vec3 c=mix(paper,vec3(.48,.643,.795),.78*gleam(q.x-q.y*.24-.23,.62));
-  c=pearl(c,q-vec2(.55,-.66),.49,.12,.38);
-  c=pearl(c,q-vec2(.02,.63),.51,.15,.01);
-  c=pearl(c,q-vec2(-.48+.14*t,-.325),.335,.016,-t*.44);
-  c=pearl(c,q-vec2(-.21,-.633),.106,.012,t*.5);
-  c=pearl(c,q-vec2(.53,.053-.23*t),.432,.0015,.33-.56*t);
-  c=pearl(c,q-vec2(.078,-.353-.1*t),.111,.004,-.15);
-  c=pearl(c,q-vec2(-.62,.81-.09*t),.625,.013,t*.36);
+  float dolly=smoothstep(.0,.48,t)*fall(t,.49,.99);
+  float slide=smoothstep(0.,1.,t);
+  float key=sin(t*4.65-.88);
+  // The paired contours are the inside and outside walls of the
+  // same glass. Keep their lower edges in the soft cyclorama.
+  vec2 q=rot(.49-.34*slide)*p;
+  float arc=.431+.044*slide-.185*dolly+.29*q.y*q.y;
+  float d=q.x-arc;
+  float soft=.002+.003*dolly+.020*sq(q.y+.27);
+  float streak=gleam(q.x+.66-.36*key+.046*q.y,.17+.21*slide);
+  vec3 c=mix(paper,ice,.62*gleam(q.x-.42,.96)*(.64-.34*p.y));
+  c-=vec3(.266,.212,.158)*gleam(d+.027,.24);
+  c+=vec3(.12,.129,.125)*gleam(d+.084,.094);
+  c-=vec3(.087,.078,.056)*streak;
+  c+=.125*gleam(q.x+.42-.34*key,.153);
+  vec3 rim=edgeLight(p,d,soft,key,.72+.27*cos(5.*q.y+3.*t));
+  c=mix(c,rim,smoothstep(-soft,soft,d));
+  // One transmitted ribbon of light tracks across the curved wall
+  // and spreads out when it reaches the satin floor.
+  float x=q.x+.44+.15*q.y*q.y+.3*key;
+  c=mix(c,steel,.33*gleam(x,.125));
+  c+=vec3(.13,.14,.15)*gleam(x+.084,.033+.075*abs(q.y-.04));
+  float inner=x+.067+.039*sq(q.y-.24);
+  float blur=.004+.024*abs(q.y-.35)+.018*(1.-dolly);
+  c-=vec3(.15,.127,.102)*gleam(inner,blur*2.);
+  c+=vec3(.21,.225,.235)*gleam(inner-.034,blur+.003);
+  c+=vec3(.182,.17,.149)*gleam(inner-.077,blur+.001);
+  c+=vec3(.228,.235,.24)*gleam(d+.015,.002+soft);
+  float horizon=.237-.042*dolly;
+  vec3 floorTint=mix(paper,ice,.43*gleam(p.y-horizon,.4));
+  floorTint+=.108*gleam(p.x-.6+.54*slide,.43);
+  floorTint-=vec3(.146,.112,.086)*gleam(p.y-.49-.08*p.x,.084);
+  floorTint+=.112*gleam(p.y-.53-.05*p.x,.047);
+  c=mix(c,floorTint,smoothstep(horizon-.14,horizon+.21,p.y));
   return c;
  }
  `,
@@ -430,7 +445,7 @@
  // Low-power fallback for browsers without fragment processing. A
  // continuous softbox drifts across a broad, elliptical light field.
  const inks={
-  Shop:['#fff9f7','#efa483','#aa68cc'],Peptides:['#f4f8fe','#bed2e4','#849eb9'],
+  Shop:['#fff9f7','#efa483','#aa68cc'],Peptides:['#f9fafb','#d6e5f0','#9fb6c9'],
   'GLP-1':['#f7f3ff','#d2c7fd','#9179eb'],BluCu:['#ecf9ff','#84d6fa','#206dd8'],
   CoreStack:['#0a090e','#4b1a2d','#cf562c'],NeuroMist:['#eff9ff','#acd5ef','#5a9dc8'],
   BioCaps:['#fff9ef','#ffdda3','#e6843d'],HydraVeil:['#f2fefd','#aee1df','#59bdbb'],
@@ -441,6 +456,22 @@
   const narrow=w/h<1.03;
   const size=Math.min(w*(narrow?.87:.53),h*(narrow?.444:.76));
   ctx.fillStyle=base;ctx.fillRect(0,0,w,h);
+  if(family==='Peptides'){
+   // No WebGL. Keep the same soft strip light and a quiet caption area.
+   const x=w*(narrow?.5:.698),y=h*(narrow?.574:.486);
+   const a=.49-.34*t*t*(3-2*t),dx=Math.cos(a)*size,dy=Math.sin(a)*size;
+   const shift=.16*Math.sin(4.65*t-.88);
+   const g=ctx.createLinearGradient(x-dx,y-dy,x+dx,y+dy);
+   for(const [at,tint] of [[0,base],[.21-shift,base],[.31-shift,fill],[.46-shift,base],
+    [.69-shift*.25,fill],[.735-shift*.25,edge],[.75-shift*.25,'white'],[1,base]]){
+    g.addColorStop(at,tint);
+   }
+   ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+   const shade=ctx.createLinearGradient(0,0,narrow?0:w,narrow?h:0);
+   shade.addColorStop(.27,base);shade.addColorStop(.53,'transparent');
+   ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
+   return;
+  }
   ctx.save();
   ctx.translate(w*(narrow?.5:.698),h*(narrow?.574:.486));
   ctx.rotate(-.41+.55*t);ctx.scale(size*1.22,size*.84);

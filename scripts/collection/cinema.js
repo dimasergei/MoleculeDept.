@@ -10,7 +10,7 @@
  const films={
   Shop:{set:'silk',palette:['#fbf7f7','#ffe2d8','#ef765d','#874ab9'],items:['ghk-cu','semax-nasal-spray','bpc-157-capsules'],kind:'vial',angle:-18,
    shots:[['Pure.','One collection, three formats.'],['GHK-Cu.','Copper blue, seen through glass.'],['Three formats.','NeuroMist, GHK-Cu and BioCaps.']]},
-  Peptides:{set:'pearls',palette:['#f4f8fc','#d8e1ee','#637e99','#3a4b60'],items:['mots-c','ghk-cu','bpc-157'],kind:'vial',angle:10,
+  Peptides:{set:'refraction',palette:['#f9fafb','#d6e5f0','#637e99','#3a4b60'],items:['mots-c','ghk-cu','bpc-157'],kind:'vial',angle:0,
    shots:[['Peptides.','Individual compounds and blends.'],['MOTS-c.','Three vial sizes. One compound.'],['In glass.','GHK-Cu, MOTS-c and BPC-157.']]},
   'GLP-1':{set:'lens',palette:['#f6f5fe','#e4ddff','#8f80ef','#658ed8'],items:['semaglutide','retatrutide','tirzepatide'],kind:'vial',angle:-12,
    shots:[['GLP-1.','Three compounds in individual vials.'],['Semaglutide.','Vials of 10, 20 and 30 mg.'],['Side by side.','Retatrutide, Semaglutide and Tirzepatide.']]},
@@ -86,7 +86,7 @@
  const camera={
   // Opening yaw, elevation, angle at the label, closing elevation, dolly.
   silk:    [-78, 22,  7, 6, .87],
-  pearls:  [ 89, 13, -6, 4, .79],
+  refraction:[ 41, 10, -3, 4, .83],
   lens:    [-99, 19,  6, 6, .94],
   crystal: [ 66, -9, -7, 5, .82],
   eclipse: [-116,27,  6, 4, .95],
@@ -97,6 +97,7 @@
   metal:   [-67, 16,  8, 8, .96]
  }[film.set];
  const [opening,elevation,readAngle,landing,wide]=camera;
+ const studio=film.set==='refraction';
  const matrix=JSON.parse(main.querySelector('#family-options').textContent);
  let report='';
  actors.forEach((actor,i)=>{
@@ -235,7 +236,7 @@
   backdrop(t);
   // One moving softbox bridges the slow front view and the wider group.
   const cut=ease(.463,.689,t);
-  sweep.style.opacity=.125*Math.sin(cut*pi);
+  sweep.style.opacity=studio?0:.125*Math.sin(cut*pi);
   sweep.style.transform='translate3d('+(cx+u*(cut-.5)*1.72)+'px,'+cy+'px,0) translate(-50%,-50%) rotate(17deg)';
   sweep.style.width=u*.72+'px';sweep.style.height=u*1.45+'px';
   const metal=film.set==='metal',glass=film.set==='glass',jar=film.set==='water';
@@ -257,9 +258,9 @@
    const spread=pair?.27:kind==='bottle'?.349:metal?.18:.327;
    const x=cx+side*u*spread*(hero?group:mix(1.077,1,arrive));
    const offset=metal?(hero?0:side*.05):pair?side*.024:hero?0:.037;
-   const rise=hero?.021*Math.sin(t*tau)*(1-settle):-.078*(1-arrive);
+   const rise=studio?(hero?0:-.044*(1-arrive)):hero?.021*Math.sin(t*tau)*(1-settle):-.078*(1-arrive);
    const y=cy+u*(offset*group+rise);
-   const roll=jar?0:hero?mix(film.angle,0,ease(.007,.622,t)):side*(1-arrive)*(broad?6:12);
+   const roll=jar||studio?0:hero?mix(film.angle,0,ease(.007,.622,t)):side*(1-arrive)*(broad?6:12);
    // Allocate once at maximum display size. Only the composite transform
    // changes on playback. The supporting models never need a lead buffer.
    const sideLength=Math.ceil((hero?1.05:flank)*u);
@@ -275,7 +276,7 @@
    if(!hero&&!arrive)return;
    if(actor.model&&!motion.matches){
     const angle=hero?mix(mix(opening,readAngle,ease(0,.398,t)),glass?-14:0,ease(.381,.901,t)):
-     side*mix(broad?45:66,glass?16:3,arrive);
+     side*mix(studio?23:broad?45:66,glass?16:3,arrive);
     const tilt=hero?mix(mix(elevation,jar?7:glass?17:4,ease(.012,.39,t)),landing,ease(.435,.904,t)):
       mix(landing+9,landing,arrive);
     try{
@@ -286,7 +287,7 @@
      drawn++;
     }catch{dropActor(actor)}
    }
-   if(!actor.model&&film.set!=='eclipse'&&ctx&&scale>1){
+   if(!actor.model&&!studio&&film.set!=='eclipse'&&ctx&&scale>1){
     ctx.save();ctx.translate(x,y);ctx.globalAlpha=opacity;
     const glow=gradient(ctx.createRadialGradient(0,0,.5*scale,0,0,.79*scale),['#fff','#ffffffc4','#ffffff40','#fff0']);
     ellipse(0,0,.79*scale,.79*scale,glow);ctx.restore();
