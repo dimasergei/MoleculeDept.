@@ -7,6 +7,27 @@ const {header,publicHeader,isPrivateShell,page}=require('../lib/plain-shell.cjs'
 const navigation=require('../nextzy-app/lib/public-navigation.json');
 const root=path.join(__dirname,'..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+test('collection searches recognize the permanent slugs and present the short names',async()=>{
+ const {JSDOM}=require('jsdom');
+ const dom=new JSDOM(publicHeader,{url:'https://getpurelabs.com/series/shop',runScripts:'outside-only'});
+ const w=dom.window;
+ w.matchMedia=()=>({matches:false,addEventListener(){}});
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+ const url='/product/ghk-cu-face-cream-snap-8';
+ w.fetch=async()=>({ok:true,json:async()=>[{title:'Veil⁸',url}]});
+ w.eval(read('scripts/collection/chrome.js'));
+ w.document.querySelector('.pure-actions a[href="/search"]').click();
+ const input=w.document.querySelector('dialog.pc-search input');
+ for(const [name,path] of [...navigation.slice(5,9),['Veil⁸',url]]){
+  for(const term of [name,path===url?'Veil8':path.split('/').pop()]){
+   input.value=term;
+   await input.oninput();
+   const links=[...w.document.querySelectorAll('dialog.pc-search nav a')];
+   assert.equal(links.find(a=>a.pathname===path)?.textContent,name,term);
+  }
+ }
+ w.close();
+});
 test('public server masthead shares the homepage mark and complete desktop/mobile navigation',()=>{
  const home=read('scripts/series/frame.html');
  const mark=home.match(/id="PureMark" d="([^"]+)"/)[1];

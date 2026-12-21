@@ -133,11 +133,12 @@
   const search = header.querySelector('.pure-actions a[href="/search"]');
   if (!search || !window.HTMLDialogElement?.prototype.showModal) return;
   let request;
-  const normalize = text => text.normalize('NFD').toLowerCase().replace(/[\u0300-\u036f\-‐‑–—]/g,'').trim();
+  const normalize = text => text.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f\-‐‑–—]/g,'').trim();
   // Collections and Journal may be published after the search index. Reuse
   // the header's actual names and routes, including new categories.
+  // Keep the original slug searchable while showing only the current label.
   const families = [...header.querySelectorAll('.pure-links [data-primary-link][href^="/series/"]')]
-    .map(link=>({title:link.textContent.trim(),url:link.pathname,type:'Collection'}));
+    .map(link=>({title:link.textContent.trim(),url:link.pathname,type:'Collection',keywords:link.pathname.slice('/series/'.length)}));
   const journal = header.querySelector('.pure-links [data-primary-link][href="/journal"]');
   const destinations = [...families];
   if (journal) destinations.push({title:journal.textContent.trim(),url:journal.pathname,type:'Journal',keywords:'articles reading'});
