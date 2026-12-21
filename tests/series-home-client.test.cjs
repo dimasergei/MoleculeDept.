@@ -5,6 +5,23 @@ const fs=require('node:fs');
 const src=fs.readFileSync(require('node:path').join(__dirname,'../scripts/series/client.js'),'utf8');
 const nav=require('../nextzy-app/lib/public-navigation.json');
 const names=['Shop','Peptides','GLP-1','BluCu','Pen','Stack','Mist','Caps','Veil','Accessories','Verify','Journal','Support'];
+test('the home grid follows the navigation from Pen through Accessories and preserves each destination',()=>{
+ const {JSDOM}=require('jsdom');
+ const {render}=require('../scripts/series/render.cjs');
+ const frame=fs.readFileSync(require.resolve('../scripts/series/frame.html'),'utf8');
+ const dom=new JSDOM('<div id="series">'+frame+'</div>');
+ const root=dom.window.document.querySelector('#series');
+ render(root);
+ const grid=[...root.querySelectorAll('#tiles > .panel')];
+ assert.deepEqual(grid.map(tile=>tile.querySelector('h2').textContent),names.slice(4,10));
+ for(const [i,tile] of grid.entries()){
+  const href=nav[i+4][1];
+  assert.equal(tile.id,href.split('/').pop());
+  assert.equal(tile.querySelector('a.cover').getAttribute('href'),href);
+  assert.deepEqual([...tile.querySelectorAll('.actions a')].map(a=>a.getAttribute('href')),[href,href+'#lineup']);
+ }
+ dom.window.close();
+});
 test('current family labels, desktop activation, and expandable mobile entries',()=>{
  assert.deepEqual(nav.map(([name])=>name),names);
  const one=()=>null;

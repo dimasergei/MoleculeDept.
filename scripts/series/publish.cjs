@@ -191,8 +191,9 @@ function publish(doc,out){
  assert.equal(root.querySelectorAll('.panel .mark').length,2);
  assert.deepEqual([...root.querySelectorAll('#features > .panel')].map(el=>el.id),['','glp-1','blucu']);
  assert.deepEqual([...root.querySelectorAll('#tiles > .panel')].map(el=>el.id),
-  ['corestack','neuromist','biocaps','hydraveil','accessories','pen']);
- assert(root.querySelector('#tiles #pen:last-child img[src^="/images/products/pen-hand.webp?v="]'));
+  ['pen','corestack','neuromist','biocaps','hydraveil','accessories']);
+ assert(root.querySelector('#tiles #pen:first-child img[src^="/images/products/pen-hand.webp?v="]'));
+ assert(root.querySelector('#tiles #accessories:last-child a.cover[href="/series/accessories"]'));
  for(const [id,label] of Object.entries({corestack:'Stack',neuromist:'Mist',biocaps:'Caps',hydraveil:'Veil',blucu:'BluCu'})){
   const href='/series/'+id;
   assert.equal(root.querySelector('#'+id+' h2').textContent,label);

@@ -39,12 +39,12 @@ const tiles=[
  ['hero','Built for More.','Research materials and lab supplies.',['Shop gifts','/gifts']],
  ['duo',null,'Retatrutide, Tirzepatide and Semaglutide.',['Learn more','Compare'],['Buy','Metabolic peptides']],
  ['copper',null,'GHK-Cu, on its own and in blends.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu#configure']],
+ ['pen','Pen','Explore pen formats and pack sizes.',['Learn more','PenInfo'],['Explore','Pens']],
  ['blend',null,'See what’s in each blend.',['Learn more','StackInfo'],['Buy','Stack']],
  ['nasal',null,'Explore the spray collection.',['Learn more','MistInfo'],['Buy','Nasal sprays']],
  ['caps',null,'Compare capsule counts and formats.',['Learn more','CapsInfo'],['Buy','Capsules']],
  ['cream',null,'Two GHK-Cu creams. Side by side.',['Learn more','CreamCompare'],['Buy','Creams']],
- ['storage',null,'Storage, cases and lab essentials.',['Learn more','vial-organizer'],['Shop','Supplies']],
- ['pen','Pen','Explore pen formats and pack sizes.',['Learn more','PenInfo'],['Explore','Pens']]
+ ['storage',null,'Storage, cases and lab essentials.',['Learn more','vial-organizer'],['Shop','Supplies']]
 ];
 const pureMark='<svg aria-hidden="true" viewBox="0 0 30 27" class="mark"><use href="#PureMark"/></svg>';
 const ribbon='<svg class="ribbon" aria-hidden="true" viewBox="0 0 1825 862" preserveAspectRatio="none"><image href="@asset(ribbon.webp)" width="1825" height="862" clip-path="url(#heroRibbon)"/></svg>';
@@ -72,7 +72,7 @@ tiles.forEach(([key,heading,sub,a,b],i)=>{
 $('.nasal .cover').id='aeromist';
 $('.storage .cover').id='prepkit';
 $('#showcase').insertAdjacentHTML('afterbegin','<div class="journal-heading"><h2>Pure Journal</h2><a href="/journal">Explore Journal <span aria-hidden="true">›</span></a></div>');
-const footerGroups=[['Shop and Learn',['Collections','/collection-directory'],['Journal','/journal'],['Peptides','Vials'],...familyLinks,['Pen','Pens']],
+const footerGroups=[['Shop and Learn',['Collections','/collection-directory'],['Journal','/journal'],...publicNavigation.filter(([,href])=>href.startsWith('/series/')&&href!=='/series/shop')],
 ['Your Account',['Sign in','/my-account'],['Shopping bag','/cart'],['Volume pricing','/volume-pricing']],
 ['Verify',['Certificates of analysis','/coas'],['Reading a COA','/guides/reading-coa'],['Research guides','/research-documentation'],['Free laboratory calculators','/research-tools'],['Research use','/research-use-policy']],
 ['Help',['Customer care','/customer-care'],['Shipping policy','/shipping-policy'],['Buying in the U.S.','/buying-in-the-united-states'],['U.S. delivery','/delivery'],['Waterloo Region service','/local'],['Contact Pure','/contact']],
