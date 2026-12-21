@@ -363,6 +363,7 @@
    play.setAttribute('aria-label',playing?'Pause film':what==='restart'?'Replay film':'Play film');
    play.innerHTML=icons[what];
   }
+  replay.hidden=what==='restart';
   follow.setAttribute('aria-pressed',String(mode==='scroll'));
   follow.title=mode==='scroll'?'Pause scroll animation':'Animate with scroll';
  }
@@ -400,7 +401,13 @@
  }
  function start(rewind){
   if(rewind||progress>=1)progress=0;
-  change('play');last=0;refresh();
+  change('play');
+  // Center the frame when playback starts from a partially visible scene.
+  if(!fullscreen()){
+   const gap=screen.getBoundingClientRect().top-(parseFloat(getComputedStyle(screen).top)||0);
+   if(Math.abs(gap)>1)window.scrollBy({top:gap,behavior:'instant'});
+  }
+  last=0;refresh();
  }
  play.onclick=()=>mode==='play'?change('pause'):start(false);
  replay.onclick=()=>start(true);

@@ -116,24 +116,29 @@
     'portable-peptide-fridge':'fridge', 'sharps-container':'container',
     'silicone-vial-caps':'covers'
   };
+  const printHeights = {vial:631,stack:631,jar:272,bottle:588,spray:680,box:800,pen:304};
+  const stacks = ['semax-selank-pinealon','cjc-1295-ipamorelin-sermorelin','bpc-157-tb-500-kpv',
+    'nad-mots-c-tesamorelin','dsip-epitalon-selank'];
 
   function product(options) {
-    const id = String(options.id || '').toLowerCase();
+    let id = String(options.id || '').toLowerCase();
+    // The format picker uses encoded names while public routes use slugs.
+    if (id.startsWith('format-')) id=id.replace(/%[\da-f]{2}/g,'-').replace(/[^a-z0-9]+/g,'-').replace(/-$/,'');
     const name = String(options.name || '').trim();
     const selected = String(options.size || '').trim();
     const size = selected.split(' / ')[0].replace(/(\d)(mcg|mg|iu|ml)\b/gi,
       (_, n, unit) => n + ' ' + ({iu:'IU',ml:'mL'}[unit.toLowerCase()] || unit.toLowerCase()));
     let kind = accessories[id] || options.kind;
-    if (/ \/ 1 Stack$/.test(selected)) kind = 'stack';
+    if (/ \/ 1 Stack$/.test(selected) || stacks.includes(id.replace(/^format-products-/,''))) kind = 'stack';
     if (!/^(vial|stack|jar|bottle|pen|box|spray|syringe|organizer|pouch|container|covers|fridge)$/.test(kind)) {
-      if (/nasal-spray$/.test(id)) kind = 'spray';
-      else if (/ghk-cu-face-cream/.test(id)) kind = 'jar';
-      else if (/pen-tips/.test(id)) kind = 'box';
-      else if (/-pen$/.test(id)) kind = 'pen';
+      if (/nasal-spray$/.test(id) || / \/ \d+ Sprays?$/.test(selected)) kind = 'spray';
+      else if (/ghk-cu-face-cream/.test(id) || / \/ \d+ Jars?$/.test(selected)) kind = 'jar';
+      else if (/pen-tips/.test(id) || /^pen tips\b/i.test(name)) kind = 'box';
+      else if (/-pen$/.test(id) || / \/ \d+ Pens?$/.test(selected)) kind = 'pen';
       else if (/-capsules$|l-carnitine$|b12-cobalamin$/.test(id) || / \/ \d+ Bottles?$/.test(selected)) kind = 'bottle';
       else kind = 'vial';
     }
-    const names = name.split(' + '), sizes = size.split(' + ');
+    const names = name.split(' + '), sizes = size ? size.split(' + ') : ['','',''];
     if (kind === 'stack' && (names.length !== 3 || sizes.length !== 3)) kind = 'vial';
     return {kind, id, name, size, names, sizes};
   }
@@ -182,7 +187,7 @@
     }
     function row(index, title, amount) {
       // The drawing units follow the aspect ratio of the physical print area.
-      const h = {vial:631,stack:631,jar:272,bottle:588,spray:680,box:800,pen:304}[kind];
+      const h = printHeights[kind];
       if (!h) return;
       ctx.setTransform(1,0,0,512/h,0,512*index);
       ctx.fillStyle = '#fff';
@@ -214,6 +219,7 @@
         ctx.textAlign='left';
       }
       mark(1536,h*.5,Math.min(96,h*.26));
+      if (flat) mark(1024,h*.5,h*.167);
     }
     if (rows === 1) row(0,name,size);
     else names.forEach((title,i) => row(i,title,sizes[i]));
@@ -280,7 +286,7 @@
       const samples=half.map(a=>[-a,-a+b*.42,-a+b,a-b,a-b*.42,a]);
       for (let axis=0;axis<3;axis++) for (const side of [-1,1]) {
         const a=(axis+1)%3, c=(axis+2)%3;
-        const label = printed && axis===2;
+        const label = printed && axis!==1;
         grid(label ? paper : material,5,5,(i,j) => {
           const p=[];
           p[axis]=side*half[axis]; p[a]=samples[a][i]; p[c]=samples[c][j];
@@ -289,7 +295,8 @@
           const len=Math.hypot(...normal);
           const n=normal.map(v=>v/len);
           const xyz=core.map((v,k)=>v+b*n[k]);
-          const u = label ? (side===1 ? .25 : .75)+side*.31*xyz[0]/w : i/5;
+          const u = !label ? i/5 : axis===0 ? .5-side*xyz[2]*printHeights[kind]/h/2048
+            : (side===1 ? .25 : .75)+side*.31*xyz[0]/w;
           return [xyz[0]+x,xyz[1]+y,xyz[2]+z,...n,u,.5-xyz[1]/h];
         });
       }
@@ -314,7 +321,7 @@
           const u=i/144, a=(u-.25)*tau, t=Math.min(1,(22-j)/16);
           const x=Math.sin(a),z=Math.cos(a),r=(.433-.015*Math.max(0,1-j/2))*t;
           const rise=(.014*Math.sin(a*7+2*t)+.024*Math.sin(a*3+4*t)+.005*Math.cos(a*26))*t;
-          const y=-.91+Math.min(1,j/6)*(.177+.113*(1-t*t)+rise);
+          const y=-.91+Math.min(1,j/6)*(.153+.102*(1-t*t)+rise);
           return [x*r,y,z*r,x*t,j<6?-.07:1,z*t,u,j/22];
         });
       }
@@ -469,7 +476,7 @@
   }
 
   function mount(canvas, options={}) {
-    let gl, program, texture, mesh, rotation, scale, locations, observer;
+    let gl, program, texture, mesh, rotation, scale, locations, observer, filtering;
     let lost=false, destroyed=false, parts=[];
     let angle=finite(options.angle,0), tilt=finite(options.tilt,6), zoom=finite(options.zoom,1);
     const fail = error => { if (typeof options.onError==='function') options.onError(error); };
@@ -485,20 +492,28 @@
 
     function upload() {
       if (destroyed || lost) return;
-      drop();
       const descriptor=product(options);
-      mesh=geometry(descriptor);
-      texture=gl.createTexture();
+      // A strength change only changes the ink. Keep all meshes on the GPU.
+      const repaint=mesh && mesh.kind===descriptor.kind && mesh.id===descriptor.id;
+      if (!repaint) {
+        drop();
+        mesh=geometry(descriptor);
+        mesh.kind=descriptor.kind; mesh.id=descriptor.id;
+        texture=gl.createTexture();
+      }
       gl.bindTexture(gl.TEXTURE_2D,texture);
-      if (['vial','stack','jar','bottle','spray','box','pen'].includes(descriptor.kind)) {
+      if (printHeights[descriptor.kind]) {
         const print=labelTexture(descriptor);
         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,print);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+        if (filtering) gl.texParameterf(gl.TEXTURE_2D,filtering.TEXTURE_MAX_ANISOTROPY_EXT,2);
         gl.generateMipmap(gl.TEXTURE_2D);
       } else {
         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
       }
+      if (repaint) return;
       for (const {vertices,indices,clear} of mesh.groups) {
         const position=gl.createBuffer(), index=gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER,position);
@@ -559,6 +574,7 @@
         .map(([attr,size,off])=>[gl.getAttribLocation(program,attr),size,off]);
       rotation=gl.getUniformLocation(program,'rotation');
       scale=gl.getUniformLocation(program,'scale');
+      filtering=gl.getExtension('EXT_texture_filter_anisotropic');
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
@@ -584,7 +600,7 @@
       fail(Error('3D context interrupted'));
     }
     function onRestored() {
-      parts=[]; texture=null; lost=false;
+      parts=[]; texture=null; mesh=null; lost=false;
       try {
         init();
         if (typeof options.onRestore==='function') options.onRestore();

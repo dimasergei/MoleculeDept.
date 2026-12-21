@@ -187,3 +187,15 @@ test('Public story links hydrate, archive search includes new titles and static 
   }finally{dom.window.close()}
  }
 });
+test('standalone review deployments serve only released editorial pages, with no writes or private database',async()=>{
+ const res={setHeader(){},status(code){this.code=code;return this},json(data){this.data=data}};
+ const opts={env:{VERCEL_ENV:'preview'},now:()=>first};
+ await handle({method:'GET'},res,new URLSearchParams('journal=feed'),opts);
+ assert.equal(res.code,200);assert.equal(res.data.posts.length,1);
+ await handle({method:'GET'},res,new URLSearchParams('journal=feed&id=issue-'+issues[1].slug),opts);
+ assert.equal(res.code,404);
+ await handle({method:'GET'},res,new URLSearchParams('journal=feed&id=issue-'+issues[0].slug),opts);
+ assert.equal(res.data.post.title,issues[0].title);
+ await handle({method:'POST'},res,new URLSearchParams('journal=feed'),opts);
+ assert.equal(res.code,405);
+});

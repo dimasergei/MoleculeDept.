@@ -40,3 +40,10 @@ html:has(.pd-detail),body:has(.pd-detail){overflow-x:clip}
 @media(max-width:620px){.pt-product{padding-inline:48px}.pt-screen .pt-bar{gap:6px}.pt-screen button.pt-next{top:8px;right:5px}.pt-screen .pt-product h2{font-size:clamp(25px,7.75vw,39px)}}
 @media(max-height:525px){.pt-screen .pt-product{padding-top:12px}.pt-screen .pt-control{padding-bottom:10px}.pt-screen .pt-control p{margin-top:4px}.pt-screen .pt-product p{margin-top:3px}}
 @media(prefers-reduced-motion:reduce),(max-height:515px){[data-pure-turntable]{height:var(--pt-h)}.pt-screen{position:relative;top:0}}
+/* The legacy static pack shell hides its old drawing surfaces. This is a
+   separate interactive renderer, sized before the WebGL context is opened. */
+main.pd-detail [data-pure-turntable] .pt-lens>canvas{display:block!important;visibility:visible!important}
+main.pd-detail [data-pure-turntable] .pt-screen[data-view=image] canvas{display:none!important}
+[data-pure-turntable]{scroll-margin-block-start:-15px}
+main.pd-detail [data-pure-turntable]{scroll-margin-block-start:-23px}
+.pt-screen .pt-control button,.pt-screen button.pt-next{min-height:44px;min-width:44px}

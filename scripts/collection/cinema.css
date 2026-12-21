@@ -80,3 +80,7 @@
 }
 @media(prefers-reduced-motion:reduce){#series .family-cinema{--fc-run:0px}}
 @media print{#series .family-cinema{display:none}}
+#series .family-cinema{overflow-anchor:none}
+#series .fc-controls .fc-replay[hidden]{display:none!important}
+#series .fc-tall .fc-copy{top:12%}
+#series .fc-tall .fc-copy p{max-width:21em}
