@@ -47,6 +47,12 @@ function check(out, config, products) {
     const html = read(pages.get(url));
     assets(html,url,'family');
     assets(html,url,'cinema');
+    assert(html.includes('-atmosphere.js"'), 'Missing film lighting '+url);
+    if (name==='Pen') {
+      assert(html.includes('data-plate="pen"'), 'Expected pen studio scene');
+      const cutout=fs.readFileSync(path.join(out,'images/studio/pen-cutout.webp'));
+      assert.equal(cutout.toString('ascii',8,12),'WEBP');
+    }
     assets(html,url,'exposure');
     const plate=html.match(/data-plate="([a-z0-9]+)"/)?.[1];
     assert(plate&&html.includes('/images/studio/'+plate+'-a.webp'), 'Missing opening image '+url);

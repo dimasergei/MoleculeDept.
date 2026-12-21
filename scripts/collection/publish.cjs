@@ -8,18 +8,18 @@ const navigation = require('../../nextzy-app/lib/public-navigation.json');
 const routes = navigation.filter(([,url])=>url.startsWith('/series/'));
 const html = s=>String(s).replace(/[&"<>]/g,c=>({'&':'&amp;','"':'&quot;','<':'&lt;','>':'&gt;'}[c]));
 const origin = 'https://getpurelabs.com';
-const openings={Shop:'carton',Peptides:'glass','GLP-1':'glp1',BluCu:'blucu',CoreStack:'stack',NeuroMist:'mist',BioCaps:'caps',HydraVeil:'jar',Accessories:'case',Pen:'carton'};
+const openings={Shop:'carton',Peptides:'glass','GLP-1':'glp1',BluCu:'blucu',CoreStack:'stack',NeuroMist:'mist',BioCaps:'caps',HydraVeil:'jar',Accessories:'case',Pen:'pen'};
 const profiles = {
  Shop:['Explore the collection.','Research materials and laboratory supplies.','retatrutide ghk-cu semax-nasal-spray bpc-157-capsules ghk-cu-face-cream retatrutide-pen vial-organizer'],
  Peptides:['Explore the lineup.','Individual compounds and blends, by vial size.','retatrutide tirzepatide semaglutide ghk-cu bpc-157 mots-c tb-500 nad','Vials'],
  'GLP-1':['Explore the lineup.','Retatrutide, Tirzepatide and Semaglutide. Compare vial sizes side by side.','retatrutide tirzepatide semaglutide'],
  BluCu:['Explore the copper collection.','See GHK-Cu on its own and in blends.','ghk-cu glow klow'],
  CoreStack:['Explore the lineup.','Single compounds and blends, side by side.','bpc-tb-500 glow klow mots-c tb-500 cjc-ipamorelin tesa-ipa semax-selank'],
- NeuroMist:['Explore the sprays.','Compare nasal spray labels and bottle counts.','semax-nasal-spray selank-nasal-spray glow-nasal-spray bpc-157-nasal-spray','Nasal sprays'],
- BioCaps:['Explore the capsules.','Compare capsule counts and bottle sizes.','bpc-157-capsules kpv-capsules bpc-157-kpv-capsules','Capsules'],
+ NeuroMist:['Explore the sprays.','Semax, Selank and more in spray form.','semax-nasal-spray selank-nasal-spray glow-nasal-spray bpc-157-nasal-spray','Nasal sprays'],
+ BioCaps:['Explore the capsules.','Individual compounds and blends in capsules.','bpc-157-capsules kpv-capsules bpc-157-kpv-capsules','Capsules'],
  HydraVeil:['Two formulas, side by side.','GHK-Cu face creams with and without Snap-8.','ghk-cu-face-cream ghk-cu-face-cream-snap-8','Creams'],
  Accessories:['Explore the essentials.','Storage, organization and laboratory supplies.','vial-organizer insulated-travel-pouch silicone-vial-caps portable-peptide-fridge bac-3 bac-10','Supplies'],
- Pen:['Explore the pens.','View each pen format and its available pack sizes.','retatrutide-pen tirzepatide-pen glow-pen mots-c-pen','Pens']
+ Pen:['Explore the pens.','Explore the premixed pen collection.','retatrutide-pen tirzepatide-pen glow-pen mots-c-pen','Pens']
 };
 const families={Vials:'Peptides','Nasal sprays':'NeuroMist',Capsules:'BioCaps',Creams:'HydraVeil',Pens:'Pen',Supplies:'Accessories'};
 const arrow=dir=>'<svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20"><path d="'+(dir<0?'M15 5L8 12L15 19':'M9 5L16 12L9 19')+'" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>';
@@ -185,19 +185,28 @@ function collectionMarkup(name,set) {
  }else example=first.pic;
  const chapter='<section class="family-study '+mode+'" id="field-guide" aria-labelledby="study-title"><div class="family-wrap">'+studyText+example+'</div></section>';
  const journal='<div class="family-wrap"><a class="family-reading" href="/guides/'+issue+'"><img src="/images/carousel/'+issue+'.webp" width="1600" height="900" alt="" loading="lazy" decoding="async"><div><p>From the Journal</p><h2>'+html(issueTitle)+'.</h2><span>Read the story '+arrow(1)+'</span></div></a></div>';
- return `<p class="family-notice">For laboratory research only. Not for human or animal use. <a href="/coas">Verify a lot ${arrow(1)}</a></p>
- <section class="family-head family-wrap px-opening" data-plate="${openings[name]}">
+ const directory={
+  Shop:['Inside the collection.','From glass vials to creams and sprays.'],
+  Accessories:['In its place.','Ten individual slots in a clear case.'],
+  Peptides:['Under the cap.','Compare the labels and amounts on individual vials.']
+ }[name];
+ const actions='<div><a href="#lineup" class="pill">Explore lineup</a><button type="button" class="family-compare">Compare '+arrow(1)+'</button></div>';
+ const directoryHeader='<section class="family-directory family-wrap"><div><h1>'+name+'</h1><p>'+html(deck)+'</p></div>'+actions+'</section>';
+ const opening=`<section class="family-head family-wrap px-opening" data-plate="${openings[name]}"${directory?' data-featured=""':''}>
  <div class="px-art" aria-hidden="true"><img alt="" width="2048" height="1320" fetchpriority="high" src="/images/studio/${openings[name]}-a.webp"></div>
- <div class="family-intro"><h1>${name}</h1><p>${html(deck)}</p>
- <div><a href="#lineup" class="pill">Explore lineup</a><button type="button" class="family-compare">Compare ${arrow(1)}</button></div></div>
+ <div class="family-intro">${directory?'<h2>'+directory[0]+'</h2><p>'+directory[1]+'</p>':'<h1>'+name+'</h1><p>'+html(deck)+'</p>'}
+ ${directory?'<div><a class="pill" href="#closer-look">A closer look</a></div>':actions}</div>
  <div class="family-portrait" aria-hidden="true">${portrait}</div>
- </section>
+ </section>`;
+ return `<p class="family-notice">For laboratory research only. Not for human or animal use. <a href="/coas">Verify a lot ${arrow(1)}</a></p>
+ ${directory?directoryHeader:opening}
  <nav aria-label="${name} shortcuts" class="family-shortcuts">${rail}</nav>
  <nav class="family-local" aria-label="${name} sections"><div class="family-wrap"><strong>${name}</strong><a href="#lineup">Lineup</a><a href="#closer-look">A closer look</a><a href="#field-guide">Guide</a><button type="button" class="family-compare">Compare ${arrow(1)}</button></div></nav>
  <section class="family-shelf" id="lineup" aria-labelledby="lineup-title">
  <div class="family-wrap family-row"><h2 id="lineup-title">${heading}</h2></div>
  ${filters}<div class="family-track" tabindex="0" aria-label="${name} lineup">${lineup}</div>
  <div class="family-wrap family-controls"><span role="status"></span><button type="button" aria-label="Previous products">${arrow(-1)}</button><button type="button" aria-label="Next products">${arrow(1)}</button></div></section>
+ ${directory?opening:''}
  <section id="closer-look" class="family-wrap family-focus" aria-labelledby="look-title"><h2 id="look-title">A closer look.</h2>
  <div class="family-tabs" role="group" aria-label="Featured products">${tabs}</div>
  <div class="family-stage"><div class="family-subject">${first.pic}</div>
@@ -249,7 +258,7 @@ function generate(out,home,products,assets){
 function publish(out,config,products){
  const from=filename=>path.join(out,filename);
  const write=(filename,bytes)=>{fs.mkdirSync(path.dirname(from(filename)),{recursive:true});fs.writeFileSync(from(filename),bytes);};
- const block=name=>(name==='orbit'?['js']:['css','js']).map(ext=>{
+ const block=name=>(['atmosphere','orbit'].includes(name)?['js']:['css','js']).map(ext=>{
   const filename=name+'.'+ext;
   const code=fs.readFileSync(path.join(__dirname,filename),'utf8');
   const min=require('esbuild').transformSync(ext==='js'?require('../pure-brand.cjs').javascript(code):code,{loader:ext,minify:true,target:'es2020',charset:'utf8'}).code;
@@ -265,7 +274,7 @@ function publish(out,config,products){
   const file='images/studio/'+name+'-'+pass+'.webp';
   write(file,fs.readFileSync(path.join(__dirname,'../..',file)));
  }
- const generated=generate(out,home,products,family+orbit+block('cinema')+exposure);
+ const generated=generate(out,home,products,family+orbit+block('atmosphere')+block('cinema')+exposure);
  const lot=block('lot')+require('./lot.cjs').manifest(home,generated.get('/series/shop'));
  const journal=require('./journal.cjs').generate(home,block('journal'));
  assert(config.rewrites.some(r=>r.source==='/journal'&&r.destination==='/journal.html'));

@@ -96,13 +96,76 @@
    }};
   }catch{destroy()}
  }
- function stage(root,model){
+ // Light table and optical close-up share a single pair of controls.
+ // Keep the still mounted until every mesh is ready. The focal plane
+ // stays fixed while the two smaller subjects swing out from behind.
+ function gallery(root,models,first){
+  const choice=el('div','px-choice');
+  choice.setAttribute('role','group');choice.setAttribute('aria-label',t('Product view','Vue du produit'));
+  const buttons=[t('Product','Produit'),t('Detail','Détail')].map((text,i)=>{
+   const b=el('button','px-view',text);
+   b.type='button';b.onclick=()=>select(i);choice.append(b);return b;
+  });
+  root.append(choice);
+  let release,index=-1,closed=false;
+  function select(i){
+   if(closed||index===i)return;
+   index=i;release?.();
+   buttons.forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)));
+   root.classList.toggle('px-table',i===0);
+   release=stage(root,models[0],i===0?models:null,()=>{
+    if(closed)return;
+    if(index===0){
+     const refocus=document.activeElement===buttons[0];
+     select(1);choice.hidden=true;
+     if(refocus)root.querySelector('.px-primary,.pill')?.focus({preventScroll:true});
+    }
+   });
+  }
+  select(first);
+  return ()=>{closed=true;release?.();choice.remove();root.classList.remove('px-table')};
+ }
+ function groupScene(art,canvas,models,fail){
+  const cameras=[],extras=[];
+  const pair=models.length===2;
+  art.dataset.count=models.length;
+  function destroy(){
+   for(const camera of cameras)camera.destroy();
+   for(const node of extras)node.remove();
+   delete art.dataset.count;
+  }
+  try{
+   models.forEach((model,n)=>{
+    const node=n?el('canvas','px-wing px-lit'):canvas;
+    if(n){extras.push(node);art.append(node)}
+    const side=pair?n?1:-1:n===0?0:n===1?-1:1;
+    const camera=window.PureOrbit.mount(node,{...model,maxDpr:n?2:2.6,zoom:1,angle:side*16,tilt:8,onError:fail});
+    if(!camera)throw Error('Model unavailable');
+    cameras.push(camera);
+   });
+   return {destroy,draw:p=>{
+    cameras.forEach((camera,n)=>{
+     const side=pair?n?1:-1:n===0?0:n===1?-1:1;
+     const d=(1-Math.min(1,Math.max(0,(p-.055*n)/.86)))**4;
+     const node=n?extras[n-1]:canvas;
+     const spray=models[n].kind==='spray';
+     const pen=models[n].kind==='pen';
+     const spread=pair?46:spray?42:55;
+     const shift=side*spread*(1-.53*d);
+     node.style.transform='translateX('+shift+'%) rotate('+(pen?42-28*d:side*d*(pair?0:9))+'deg)';
+     node.style.opacity=n?Math.min(1,p*5):1;
+     camera.setPose({angle:(side||-1)*(d*(pair?43:72)+(n||pair?6:0)),tilt:(pair?9:6)+d*(pair?19:12),zoom:.98-.13*d});
+    });
+   }};
+  }catch{destroy();return null}
+ }
+ function stage(root,model,models,unavailable){
   const kind=root.dataset.plate,art=root.querySelector('.px-art');
   const poster=art.querySelector('img'),canvas=el('canvas','');
   const control=el('button','px-toggle');
   control.type='button';control.hidden=true;
   root.append(control);art.append(canvas);
-  const object=kind==='object';
+  const object=kind==='object'||!!models;
   const abort=new AbortController(),on=(target,event,handler)=>target.addEventListener(event,handler,{signal:abort.signal});
   let active=false,playing=!motion.matches,stopped=false,scene,frame=0,time=0,last=0,loading=false;
   const duration=4300;
@@ -131,7 +194,9 @@
    frame=requestAnimationFrame(tick);
   }
   function fallback(){
+   if(stopped)return;
    stopped=true;pause();control.hidden=true;
+   if(models&&!abort.signal.aborted)queueMicrotask(()=>{if(!abort.signal.aborted)unavailable?.()});
    canvas.classList.remove('px-lit');scene?.destroy();scene=null;
    if(object&&poster)poster.hidden=false;
    if(object&&!poster)root.hidden=true;
@@ -142,7 +207,9 @@
   async function load(){
    loading=true;
    try{
-    if(object){
+    if(models){
+     scene=groupScene(art,canvas,models,()=>queueMicrotask(fallback));
+    }else if(object){
      const camera=window.PureOrbit?.mount(canvas,{...model,noShadow:true,zoom:1.16,tilt:13,angle:-15,onError:()=>queueMicrotask(fallback)});
      if(camera)scene={destroy:camera.destroy,draw:p=>{
       const d=(1-p)**3;
@@ -152,7 +219,7 @@
      const plates=[poster,newImage('b'),newImage('z')];
      await Promise.all(plates.map(p=>p.decode()));
      if(stopped)return;
-     scene=optical(canvas,plates,({glass:.79,carton:.71,jar:.9,blucu:.75,caps:.87,mist:.68,case:.6,glp1:.72,stack:.78})[kind]||.72);
+     scene=optical(canvas,plates,({glass:.79,carton:.71,pen:.65,jar:.9,blucu:.75,caps:.87,mist:.68,case:.6,glp1:.72,stack:.78})[kind]||.72);
     }
     if(!scene||stopped){fallback();return}
     if(object&&poster)poster.hidden=true;
@@ -187,7 +254,18 @@
  const family=document.querySelector('#series .family-head.px-opening');
  if(family){
   const image=family.querySelector('.px-art img');
-  const release=stage(family);
+  const group={mist:'spray',caps:'bottle',jar:'jar'}[family.dataset.plate];
+  const products=[];
+  const page=family.closest('.family-main'),options=page?.querySelector('#family-options');
+  if(group&&window.PureOrbit&&options){
+   const matrix=JSON.parse(options.textContent);
+   for(const card of Array.from(page.querySelectorAll('article[data-item]')).slice(0,3)){
+    const id=card.dataset.item;
+    if(!matrix[id]?.options?.[0]||!card.querySelector('h3'))continue;
+    products.push({id,kind:group,size:matrix[id].options[0].size,name:card.querySelector('h3').textContent});
+   }
+  }
+  const release=products.length?gallery(family,products,0):stage(family);
   const recover=()=>{
    release();family.classList.remove('px-opening');image.parentNode.remove();
   };
@@ -225,7 +303,7 @@
    const {id,name,kind,size}=model;
    // A three-vial composition belongs to the GLP-1 family. Keep a single
    // vial on each corresponding product page to avoid implying pack count.
-   const plate=({pen:'carton',bottle:'caps',spray:'mist',jar:'jar',organizer:'case',stack:'stack'})[kind]||
+   const plate=({pen:'pen',bottle:'caps',spray:'mist',jar:'jar',organizer:'case',stack:'stack'})[kind]||
     (kind!=='vial'?'object':/^(ghk-cu|ahk-cu|glow|klow)$/.test(id)?'blucu':
      /^(bpc-tb-500|cjc-ipamorelin|tesa-ipa|semax-selank)$/.test(id)?'stack':'glass');
    const format=name.match(/ (Nasal Spray|Premixed Pen|Capsules)$/i)?.[1];
@@ -233,15 +311,16 @@
    title.textContent=headline;
    explore.setAttribute('aria-label',t('Explore ','Découvrir ')+name);
    rotate.setAttribute('aria-label',t('See in 360°','Voir à 360°')+' · '+name);
-   const category=format||({jar:t('Face Cream','Crème pour le visage'),stack:t('Stack','Ensemble'),vial:t('Vial','Flacon'),bottle:t('Bottle','Bouteille')})[kind]||'';
-   label.textContent=[category,size].filter((item,i)=>item&&!(i&&headline.toLowerCase().includes(item.toLowerCase()))).join(' · ');
+   const category=({spray:'NeuroMist',bottle:/capsules?$/i.test(name)?'BioCaps':'',pen:'Pen'})[kind]||format||({jar:t('Face Cream','Crème pour le visage'),stack:t('Stack','Ensemble'),vial:t('Vial','Flacon'),bottle:t('Bottle','Bouteille')})[kind]||'';
+   const quantity=kind==='spray'?size.split('(')[0].trim():kind==='bottle'?size.replace(/^(\d+)\s+caps(?:ules)?\s*\(?/i,'$1 Caps · ').replace(/\s*(?:each|\/capsule)\)?$/i,''):size;
+   label.textContent=[category,quantity].filter((item,i)=>item&&!(i&&headline.toLowerCase().includes(item.toLowerCase()))).join(' · ');
    label.hidden=!label.textContent;
    const longest=Math.max(...headline.split(/\s+/).map(s=>s.length));
    const factor=Math.min(1,11/longest,headline.length>23?.7:headline.length>14?.8:1);
    root.style.setProperty('--px-size',(6.25*factor)+'vw');
    root.style.setProperty('--px-max',Math.round(100*factor)+'px');
    root.style.setProperty('--px-small',(12*factor)+'vw');
-   const key=plate==='object'?[id,size,host.dataset.image].join(':'):plate;
+   const key=[plate,id,size,host.dataset.image].join(':');
    if(key===current)return;
    release?.();current=key;root.hidden=false;
    root.dataset.plate=plate;
@@ -252,7 +331,7 @@
     image.onerror=()=>{if(art.contains(image)&&plate!=='object'){release?.();root.hidden=true}};
     art.append(image);
    }
-   release=stage(root,model);
+   release=plate==='object'?stage(root,model):gallery(root,[{...model, size:host.dataset.size||size}],1);
   }
   update();
   const observer=new MutationObserver(update);

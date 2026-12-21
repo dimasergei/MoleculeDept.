@@ -43,7 +43,7 @@ test('Format pages retain one heading, full identity and correct macro materials
   ['ghk-cu','GHK-Cu','blucu'],
   ['bpc-tb-500','Wolverine','stack'],
   ['vial-organizer','Clear Plastic Multi-Vial Case','case'],
-  ['tirzepatide-pen','Tirzepatide Premixed Pen','carton','Tirzepatide'],
+  ['tirzepatide-pen','Tirzepatide Premixed Pen','pen','Tirzepatide'],
   ['selank-nasal-spray','Selank Nasal Spray','mist','Selank'],
   ['bpc-157-capsules','BPC-157 Capsules','caps','BPC-157'],
   ['mots-c','MOTS-c','glass']
