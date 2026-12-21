@@ -158,7 +158,7 @@
   const sheets=viewer.querySelector('.vf-document');
   const close=viewer.querySelector('header button');
   const sources=viewer.querySelector('.vf-source');
-  const vendor=viewer.dataset.reader;
+  const vendor=new URL(viewer.dataset.reader,location.origin).href;
   let previous,dispose;
   function magnification(){
     const button=document.createElement('button');
@@ -190,9 +190,9 @@
       const [pdf,bytes]=await Promise.all([
         import(vendor+'pdf.min.mjs'),
         fetch('/api/customer-config?report_file='+encodeURIComponent(row.dataset.pureReport),{
-          signal,credentials:'omit',referrerPolicy:'no-referrer'
+          signal,credentials:'same-origin',referrerPolicy:'no-referrer'
         }).then(response=>{
-          if(!response.ok)throw Error('Report unavailable');
+          if(!response.ok)throw Error('Report HTTP '+response.status);
           return response.arrayBuffer();
         })
       ]);
@@ -225,8 +225,9 @@
         }
         sheets.append(canvas);
       }
-    }catch{
+    }catch(error){
       if(signal.aborted)return;
+      console.warn('Report preview is using the browser viewer.',error?.message);
       // Preserve native viewing when the publisher does not supply bytes
       // to the server. The original also stays in the dialog header.
       const frame=document.createElement('iframe');
