@@ -23,7 +23,7 @@
     '}',
     'void main(){',
     '  n=orient(normal); p=orient(point); tex=uv; material=surface;',
-    '  gl_Position=vec4(p.xy*scale,-p.z*.2,1.-.088*p.z);',
+    '  gl_Position=vec4(p.xy*scale,-p.z*.2,1.-.046*p.z);',
     '}'
   ].join('\n');
 
@@ -45,7 +45,7 @@
     '  t+=dot(t,t.yzx+33.33);return fract((t.x+t.y)*t.z)-.5;',
     '}',
     'void main(){',
-    '  vec3 N=normalize(n), V=normalize(vec3(0.,0.,11.36)-p);',
+    '  vec3 N=normalize(n), V=normalize(vec3(0.,0.,21.739)-p);',
     '  float type=floor(material.a+.5);',
     '  vec3 base=material.rgb;',
     '  if(type==9.){',
@@ -150,7 +150,7 @@
     canvas.height = rows * 512;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw Error('Canvas labels are unavailable');
-    const font = (weight, px) => { ctx.font = weight + ' ' + px + 'px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif'; };
+    const font = (weight, px) => { ctx.font = weight + ' ' + px + 'px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, "Liberation Sans", sans-serif'; };
     function mark(cx, cy, w) {
       ctx.save();
       ctx.translate(cx - w / 2, cy - .45 * w);
@@ -182,7 +182,7 @@
     }
     function row(index, title, amount) {
       // The drawing units follow the aspect ratio of the physical print area.
-      const h = {vial:667,stack:667,jar:272,bottle:548,spray:726,box:800,pen:304}[kind];
+      const h = {vial:631,stack:631,jar:272,bottle:588,spray:680,box:800,pen:304}[kind];
       if (!h) return;
       ctx.setTransform(1,0,0,512/h,0,512*index);
       ctx.fillStyle = '#fff';
@@ -318,7 +318,7 @@
           return [x*r,y,z*r,x*t,j<6?-.07:1,z*t,u,j/22];
         });
       }
-      turn(matte,[[-.66,.469],[.31,.469]]);
+      turn(matte,[[-.596,.469],[.31,.469]]);
       disc(metal,.548,.761,.388,.038);
       disc(metal,.547,.565,.371,.006);
       disc(black,.746,.786,.394,.006);

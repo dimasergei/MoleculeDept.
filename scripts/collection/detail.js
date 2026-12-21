@@ -223,7 +223,7 @@
       dialog.append(create('p','',t('This report covers a supplier sample. Compare the lot on your package with the original report.',
         'Ce rapport concerne un échantillon du fournisseur. Comparez le lot sur votre emballage avec le rapport original.')));
     } else {
-      dialog.append(create('p','',t('No report is linked to this selection.','Aucun rapport n’est associé à cette sélection.')));
+      dialog.append(create('p','',t('No supplier report is linked to this selection.','Aucun rapport fournisseur n’est associé à cette sélection.')));
     }
     const query = size && product ? '?'+new URLSearchParams({product,size}) : '';
     const archive = create('a','pd-archive',record ? t('View sample report','Voir le rapport') : t('Search the archive','Rechercher dans les archives'));

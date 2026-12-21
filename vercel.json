@@ -283,7 +283,7 @@
       "maxDuration": 60
     },
     "api/customer-config.js": {
-      "includeFiles": "{README.md,companion/README.md,{docs,compliance}/*.md,data/pure-cosmetics.json,scripts/collection/issues.json,data/verified-coas.json,lib/{catalog.json,public-catalog-shell.html,public-site-facts.json},node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs,node_modules/pdfjs-dist/{cmaps,standard_fonts,wasm}/**}",
+      "includeFiles": "{README.md,companion/README.md,{docs,compliance}/*.md,data/pure-cosmetics.json,lib/{catalog.json,public-catalog-shell.html,public-site-facts.json},node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs,node_modules/pdfjs-dist/{cmaps,standard_fonts,wasm}/**}",
       "maxDuration": 300
     }
   },
