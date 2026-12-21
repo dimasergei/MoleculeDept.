@@ -6,7 +6,7 @@ import {ChevronDown,ChevronLeft,ChevronRight,Search,X,ZoomIn,ZoomOut} from "luci
 import {StoreNavigation,StoreMobileNavigation} from "./public-store-navigation";
 import Bag from "./bag";
 import PureMark from "./pure-mark";
-import ProductReference from "./product-reference";
+import ProductReference,{highlights} from "./product-reference";
 import FormatPhoto from "./format-photo";
 import VialTurn from "./vial-turn";
 import {choicesFor,priceCents,startingOffer,type SizeChoice} from "@/lib/product-offers";
@@ -53,6 +53,10 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  const chapters=useRef<HTMLDialogElement>(null);
  const verification=useRef<HTMLDialogElement>(null);
  const overview=useRef<HTMLElement>(null);
+ const [topic,setTopic]=useState(0);
+ const story=useRef<HTMLElement>(null);
+ const journal=useRef<HTMLAnchorElement>(null);
+ const {topics,article:[poster,headline,href]}=highlights(product);
  const closeUp=useRef<HTMLElement>(null);
  const [halfTurns,setHalfTurns]=useState(0);
  const viewIndex=Math.abs(halfTurns%2);
@@ -161,7 +165,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
   const update=()=>{
    frame=0;
    const edge=(container.querySelector("nav[aria-label='Product navigation']")?.getBoundingClientRect().bottom??96)+65;
-   const visible=([["Details",infoButton.current],["A closer look",closeUp.current],["Options",chooser.current]] as const)
+   const visible=([["Details",infoButton.current],["Journal",journal.current],["Highlights",story.current],["A closer look",closeUp.current],["Options",chooser.current]] as const)
     .find(([,el])=>el&&el.getBoundingClientRect().top<=edge);
    setChapter(visible?.[0]??"Overview");
   };
@@ -178,7 +182,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  function goTo(label:string){
   chapters.current?.close();
   if(label==="Details")setPanel("information");
-  jump(label==="Details"?infoButton.current:label==="Options"?chooser.current:label==="A closer look"?closeUp.current:overview.current);
+  jump(label==="Journal"?journal.current:label==="Highlights"?story.current:label==="Details"?infoButton.current:label==="Options"?chooser.current:label==="A closer look"?closeUp.current:overview.current);
  }
  function jump(node:HTMLElement|null){
   node?.focus({preventScroll:true});
@@ -301,7 +305,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     <h2 id="chapter-name">{product.name}</h2>
     <p>{choiceLabel}{available?" · "+total+" "+currency:""}</p>
     <nav aria-label="Product chapters" className={styles.chapters}>
-     {["Overview","Options","A closer look","Details"].map(label=><button key={label} type="button" aria-current={chapter===label?"location":undefined} onClick={()=>goTo(label)}>{label}</button>)}
+     {["Overview","Options","A closer look","Highlights","Journal","Details"].map(label=><button key={label} type="button" aria-current={chapter===label?"location":undefined} onClick={()=>goTo(label)}>{label}</button>)}
     </nav>
     <button type="button" className={styles.inlineLink} onClick={openReports}>{supportOnly?"Product support":"Verify this size"} <ChevronRight size={15}/></button>
     <a className={styles.inlineLink} href={familyHref}>Explore {family} <ChevronRight size={15}/></a>
@@ -417,6 +421,24 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      </div>
      <button type="button" className={styles.inlineLink} onClick={()=>goTo("Options")}>Review options <ChevronRight size={16}/></button>
     </div>
+   </div>
+  </section>
+  <section ref={story} tabIndex={-1} className={styles.story} aria-labelledby="story-heading">
+   <h2 id="story-heading">Get to know {product.name}.</h2>
+   <div className={styles.feature}>
+    <div className={styles.focus}>
+     <div className={styles.topicNav} role="group" aria-label="Product highlights">
+      {topics.map(([name],i)=><button type="button" key={name} onClick={()=>setTopic(i)} aria-pressed={topic===i}>{name}</button>)}
+     </div>
+     <div aria-live="polite" className={styles.topicText}>
+      {topics.map(([name,copy],i)=><p key={name} hidden={topic!==i}>{copy}</p>)}
+     </div>
+     <button type="button" className={styles.inlineLink} onClick={()=>goTo("Details")}>Product information <ChevronRight size={16}/></button>
+    </div>
+    <a ref={journal} href={href} className={styles.editorial}>
+     <Image unoptimized loading="lazy" alt="" width={1600} height={900} src={"/images/carousel/"+poster+".webp"}/>
+     <div><span>PURE Journal</span><h3>{headline}</h3><span>Read the story <ChevronRight size={16}/></span></div>
+    </a>
    </div>
   </section>
   <section className={styles.details}>

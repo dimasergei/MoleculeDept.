@@ -11,6 +11,26 @@ const {compoundNotes,productSources}:{
 const sizeText=(size:string)=>size.replace(/(\d)(mg|mL|mm|mcg|IU)\b/gi,"$1 $2");
 const listSizes=(item:Product)=>item.variants.map(v=>sizeText(v.sizeLabel??v.size)).join(", ");
 
+function reading(id:string,accessory:boolean){
+ if(accessory)return ["cold-chain","How to read a storage record","/research-documentation/storage-records-for-research-peptides"];
+ if(["retatrutide","tirzepatide","semaglutide"].includes(id))return ["metabolic-architecture","Three GLP-1 labels, side by side","/research-documentation/semaglutide-tirzepatide-retatrutide-comparison"];
+ if(["ghk-cu","ahk-cu","snap8"].includes(id))return ["cellular-longevity","Measuring changes in skin","/guides/cellular-longevity"];
+ if(["glow","klow"].includes(id))return ["cellular-longevity","Inside GLOW and KLOW","/research-documentation/glow-vs-klow"];
+ if(["bpc-157","tb-500","bpc-tb-500"].includes(id))return ["recovery-protocol","Reading BPC-157 and TB-500 records","/research-documentation/bpc-157-vs-tb-500"];
+ if(["semax","selank","semax-selank","adamax"].includes(id))return ["focus-stack","Semax and Selank in the literature","/research-documentation/selank-and-semax-research-records"];
+ if(["cjc-ipamorelin","tesa-ipa"].includes(id))return ["recovery-protocol","One material or a blend?","/research-documentation/single-materials-and-blends"];
+ if(id==="kpv")return ["gut-inflammation","From a dish of cells to a human study","/guides/gut-inflammation"];
+ if(id.startsWith("cjc-")||id.startsWith("melanotan"))return ["micro-dosing","The suffix on the label","/research-documentation/reading-peptide-names-and-suffixes"];
+ return ["reading-coa","Inside a certificate of analysis","/research-documentation/reading-a-coa"];
+}
+
+export function highlights(product:Product){
+ const notes=compoundNotes[product.id],item=supplyDetails[product.id];
+ const topics=notes?[["Identity",notes.identity],["Research",notes.research],["Records",notes.sourcing]]:
+  item?[["Specs",item.comparison],["Receiving",item.receiving],["Questions",item.question||item.comparisonNote||"Ask PURE about "+product.name+" using catalog code "+product.code+"."]]:[];
+ return {topics,article:reading(product.id,product.group==="Supplies")};
+}
+
 function Related({ids}:{ids:string[]}){
  const rows=ids.map(getProduct).filter((p):p is Product=>!!p);
  if(!rows.length)return null;
@@ -25,8 +45,6 @@ function AccessoryDetails({product}:{product:Product}){
  if(!detail)return null;
  return <section className="pure-record">
   <h2>{detail.heading}</h2>
-  <p>{detail.comparison}</p>
-  <p>{detail.receiving}</p>
   {detail.comparisonNote&&<p>{detail.comparisonNote}</p>}
   <h3>{detail.question?"Example question for customer care":"Questions about this item"}</h3>
   {detail.question&&<blockquote className="mb-3">“{detail.question}”</blockquote>}
@@ -68,11 +86,7 @@ export default function ProductReference({product}:{product:Product}){
  const notes=compoundNotes[product.id];
  if(!notes)return <AccessoryDetails product={product}/>;
  return <section className="pure-record">
-  <h2>What is {product.name}?</h2>
-  <p>{notes.identity}</p>
-  <p>{notes.research}</p>
-  <h3>What does the batch record show?</h3>
-  <p>{notes.sourcing}</p>
+  <h2>{product.name} records and references</h2>
   {product.id==="kpv"&&<p>For a KPV record, distinguish the single material from the BPC-157, TB-500 and KPV stack. The stack lists three separate amounts. Check which entry the supplier sampled before attaching a report to the single KPV listing.</p>}
   <RecordGuide product={product}/>
   {notes.sources.length>0&&<>

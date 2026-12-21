@@ -390,3 +390,27 @@
  @keyframes sheetIn{from{opacity:.25;transform:translateY(18px) scale(.98)}}
  @keyframes veilIn{from{opacity:0}}
 }
+.story{width:var(--lane);margin:0 auto clamp(52px,8vw,108px);outline:none}
+.story h2{font-size:clamp(32px,4.2vw,56px);line-height:1.08;letter-spacing:-.037em;font-weight:600;text-wrap:balance;margin:0 0 clamp(22px,3vw,38px)}
+.feature{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(16px,2vw,26px)}
+.focus,.editorial{padding:clamp(26px,3.1vw,46px);border-radius:30px;display:flex;flex-direction:column;align-items:flex-start;overflow:hidden}
+.focus{background:var(--surface);justify-content:space-between;gap:34px}
+.topicNav{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:26px;background:var(--paper)}
+.topicNav button{border-radius:24px;padding:10px 15px;font-size:15px;min-height:42px;letter-spacing:-.01em}
+.topicNav [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.topicText{font-size:clamp(20px,1.85vw,26px);font-weight:500;letter-spacing:-.025em;line-height:1.3}
+.topicText p{margin:0;text-wrap:pretty}
+.editorial{position:relative;isolation:isolate;justify-content:flex-end;min-height:410px;background:#171719;color:white}
+.editorial img,.editorial::before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.editorial::before{content:"";background:linear-gradient(0deg,#000e 0%,#0009 41%,#0001 100%);z-index:-1}
+.editorial h3{font-size:clamp(30px,3vw,42px);font-weight:600;letter-spacing:-.031em;line-height:1.08;text-wrap:balance;margin:12px 0 24px;color:#fff}
+.editorial span{display:inline-flex;align-items:center;font-weight:500;font-size:17px;color:#fff}
+@media(max-width:900px){.feature{grid-template-columns:1fr}.editorial{min-height:340px}.topicNav button{padding:8px 12px}}
+@media(max-width:480px){.focus,.editorial{border-radius:23px;padding:22px}.topicNav{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px}.topicNav button{padding:5px 0;font-size:13px}.focus{gap:25px}.editorial{min-height:360px}}
+@media(prefers-reduced-motion:no-preference){
+ .editorial img{transition:transform .65s cubic-bezier(.25,.1,.25,1)}
+ .editorial:is(:hover,:focus-visible) img{transform:scale(1.045)}
+ .topicText p{animation:featureIn .38s ease-out}
+ .topicNav button{transition:background-color .18s,color .18s}
+ @keyframes featureIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+}
