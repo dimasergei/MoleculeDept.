@@ -13,7 +13,7 @@
     'attribute vec2 uv;',
     'attribute vec4 surface;',
     'uniform vec4 rotation;',
-    'uniform vec2 scale;',
+    'uniform mediump vec2 scale;',
     'varying mediump vec3 n, p;',
     'varying mediump vec4 material;',
     'varying mediump vec2 tex;',
@@ -39,6 +39,7 @@
     'varying mediump vec4 material;',
     'varying mediump vec2 tex;',
     'uniform sampler2D print;',
+    'uniform mediump vec2 scale;',
     'float band(float x,float a,float w,float b){return 1.-smoothstep(w,w+b,abs(x-a));}',
     'float noise(vec2 x){',
     '  vec3 t=fract(vec3(x.xyx)*vec3(.1031,.103,.0973));',
@@ -52,9 +53,13 @@
     '    if(dot(V,N)<0.)discard;',
     '    vec2 d=abs(tex);',
     '    float r=mix(length(d),pow(dot(d*d,d*d),.25),base.r);',
-    '    float penumbra=.28*(1.-smoothstep(.67,1.86,r));',
-    '    float contact=.51*(1.-smoothstep(.73,1.12,r));',
-    '    gl_FragColor=vec4(.002,.002,.006,penumbra+contact);return;',
+    // The viewer can be wider or narrower than the object. Only the
+    // ground fades, never the product itself, before the viewport edge.
+    '    vec2 ndc=abs(p.xy*scale/(1.-.046*p.z));',
+    '    float edge=1.-smoothstep(.855,.998,max(ndc.x,ndc.y));',
+    '    float penumbra=.23*(1.-smoothstep(.71,1.62,r));',
+    '    float contact=.49*(1.-smoothstep(.74,1.09,r));',
+    '    gl_FragColor=vec4(.008,.013,.024,edge*(penumbra+contact));return;',
     '  }',
     '  float nv=clamp(dot(N,V),0.,1.);',
     '  float rim=pow(1.-nv,3.);',
@@ -546,6 +551,22 @@
       mesh.groups=null;
     }
 
+    // Project the actual foot of a round package onto the shared set.
+    // This is the same perspective and scale as the vertex shader. The
+    // near and far edges have different foreshortening at grazing angles.
+    function footprint() {
+      if (!mesh || destroyed || lost) return null;
+      const r=({jar:1.033,bottle:.519,spray:.275,vial:.399})[mesh.kind];
+      if(!r)return null;
+      const t=clamp(tilt,-85,85)*degree, c=Math.cos(t), s=Math.sin(t);
+      const base=mesh.height;
+      if(s+.046*base<=0)return null;
+      const k=.433*clamp(zoom,.1,8)/Math.max(mesh.radius,base*c+mesh.radius*Math.abs(s));
+      const q=1+.046*base*s, near=k*(base*c+r*s)/(q-.046*r*c);
+      const far=k*(base*c-r*s)/(q+.046*r*c);
+      const rx=k*r/Math.sqrt(q*q-(.046*r*c)**2);
+      return {y:(near+far)*.5,rx,ry:(near-far)*.5};
+    }
     function draw() {
       if (destroyed || lost || !mesh) return;
       const w=canvas.width,h=canvas.height;
@@ -667,7 +688,7 @@
         observer=new window.ResizeObserver(resize);
         observer.observe(canvas);
       } else window.addEventListener('resize',resize);
-      return {setAngle:degrees=>setPose({angle:degrees}),setPose,update,resize,destroy};
+      return {setAngle:degrees=>setPose({angle:degrees}),setPose,update,resize,destroy,footprint};
     } catch (error) {
       if (gl) destroy();
       fail(error);

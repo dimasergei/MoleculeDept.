@@ -118,7 +118,8 @@
    actor.canvas.hidden=false;
    actor.model=window.PureOrbit.mount(actor.canvas,{
     id,name:cards[i].querySelector('h3').textContent,size,kind:actor.kind,
-    maxDpr:i?2:3
+    maxDpr:i?2:3,
+    noShadow:!!ctx&&['vial','jar','spray','bottle'].includes(actor.kind)
    });
    if(actor.model)actor.wrapper.classList.add('fc-turntable');
    else actor.canvas.hidden=true;
@@ -147,6 +148,33 @@
  }
  function ellipse(x,y,rx,ry,paint,rotation=0){
   ctx.beginPath();ctx.ellipse(x,y,rx,ry,rotation,0,tau);ctx.fillStyle=paint;ctx.fill();
+ }
+ // Draw on the entire set, not the cropped product buffers. Each foot
+ // has a short contact falloff and an independent, softer cast shadow.
+ // The pass is behind every object, including the incoming second jar.
+ function ground(actor,x,y,span,roll,visibility){
+  if(!ctx||!actor.model?.footprint)return;
+  const f=actor.model.footprint();
+  if(!f)return;
+  const rx=span*f.rx,ry=span*f.ry;
+  if(rx<1||ry<.1)return;
+  ctx.save();
+  ctx.translate(x,y);ctx.rotate(roll*pi/180);ctx.translate(0,f.y*span);
+  ctx.globalAlpha=visibility*ease(0,.042,ry/rx);
+  const tone=film.set==='water'?'#062a35':'#060811';
+  function shade(x,y,w,h,colors){
+   ctx.save();ctx.translate(x,y);ctx.scale(w,h);
+   const g=ctx.createRadialGradient(0,0,0,0,0,1);
+   for(const [r,a] of colors)g.addColorStop(r,alpha(tone,a));
+   ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+  }
+  shade(rx*.19,-rx*.041,rx*1.64,ry*1.34+rx*.14,
+    [[0,.29],[.42,.2],[.73,.051],[1,0]]);
+  shade(0,0,rx*1.23,ry*1.10+rx*.054,
+    [[0,.43],[.69,.35],[.82,.18],[.924,.03],[1,0]]);
+  shade(0,0,rx*1.08,ry+rx*.022,
+    [[0,.48],[.84,.39],[.955,.11],[1,0]]);
+  ctx.restore();
  }
  function pearl(x,y,r,color){
   const g=ctx.createRadialGradient(x-r*.35,y-r*.45,0,x,y,r);
@@ -369,9 +397,9 @@
    const scale=hero?focusSize:u*flank*(.82+.18*arrive);
    const spread=count===2?.266:kind==='bottle'?.347:metal?.178:.327;
    const x=cx+side*u*spread*(hero?group:(1+.65*(1-arrive)));
-   const offset=metal?(hero?0:side*.261):count===2?side*.052:hero?0:.037;
+   const offset=metal?(hero?0:side*.29):count===2?side*.052:hero?0:.037;
    const y=cy+u*(offset*group+(metal?side*.09:.086)*(1-arrive)+.028*Math.sin(t*tau+i*.42)*(1-settle));
-   const roll=hero?mix(film.angle,0,ease(.01,.69,t)):side*(1-arrive)*(broad?8:16);
+   const roll=jar?0:hero?mix(film.angle,0,ease(.01,.69,t)):side*(1-arrive)*(broad?8:16);
    // Allocate once at maximum display size. Only the composite transform
    // changes on playback. The supporting models never need a lead buffer.
    const sideLength=Math.ceil((hero?1.05:flank)*u);
@@ -380,9 +408,8 @@
     actor.dimension=sideLength;
    }
    wrapper.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%) rotate('+roll+'deg) scale('+(scale/sideLength)+')';
-   wrapper.style.opacity=hero?1:ease(0,.7,arrive);
-   // The turntable casts its own ground-plane shadow. The stills already
-   // include contact shadows. Duplicate shadows would float off the floor.
+   const opacity=hero?1:ease(0,jar?.27:.62,arrive);
+   wrapper.style.opacity=opacity;
 
    if(hero||t>.31+i*.071)mountActor(actor,i);
    if(!hero&&!arrive)return;
@@ -395,6 +422,7 @@
      if(actor.lastA!==angle||actor.lastT!==tilt){
       actor.model.setPose({angle,tilt,zoom:1});actor.lastA=angle;actor.lastT=tilt;
      }
+     ground(actor,x,y,scale,roll,opacity);
      drawn++;
     }catch{dropActor(actor)}
    }
