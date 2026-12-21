@@ -8,6 +8,7 @@ const navigation = require('../../nextzy-app/lib/public-navigation.json');
 const routes = navigation.filter(([,url])=>url.startsWith('/series/'));
 const html = s=>String(s).replace(/[&"<>]/g,c=>({'&':'&amp;','"':'&quot;','<':'&lt;','>':'&gt;'}[c]));
 const origin = 'https://getpurelabs.com';
+const openings={Shop:'carton',Peptides:'glass','GLP-1':'glp1',BluCu:'blucu',CoreStack:'stack',NeuroMist:'mist',BioCaps:'caps',HydraVeil:'jar',Accessories:'case',Pen:'carton'};
 const profiles = {
  Shop:['Explore the collection.','Research materials and laboratory supplies.','retatrutide ghk-cu semax-nasal-spray bpc-157-capsules ghk-cu-face-cream retatrutide-pen vial-organizer'],
  Peptides:['Explore the lineup.','Individual compounds and blends, by vial size.','retatrutide tirzepatide semaglutide ghk-cu bpc-157 mots-c tb-500 nad','Vials'],
@@ -185,7 +186,8 @@ function collectionMarkup(name,set) {
  const chapter='<section class="family-study '+mode+'" id="field-guide" aria-labelledby="study-title"><div class="family-wrap">'+studyText+example+'</div></section>';
  const journal='<div class="family-wrap"><a class="family-reading" href="/guides/'+issue+'"><img src="/images/carousel/'+issue+'.webp" width="1600" height="900" alt="" loading="lazy" decoding="async"><div><p>From the Journal</p><h2>'+html(issueTitle)+'.</h2><span>Read the story '+arrow(1)+'</span></div></a></div>';
  return `<p class="family-notice">For laboratory research only. Not for human or animal use. <a href="/coas">Verify a lot ${arrow(1)}</a></p>
- <section class="family-head family-wrap">
+ <section class="family-head family-wrap px-opening" data-plate="${openings[name]}">
+ <div class="px-art" aria-hidden="true"><img alt="" width="2048" height="1320" fetchpriority="high" src="/images/studio/${openings[name]}-a.webp"></div>
  <div class="family-intro"><h1>${name}</h1><p>${html(deck)}</p>
  <div><a href="#lineup" class="pill">Explore lineup</a><button type="button" class="family-compare">Compare ${arrow(1)}</button></div></div>
  <div class="family-portrait" aria-hidden="true">${portrait}</div>
@@ -258,7 +260,12 @@ function publish(out,config,products){
  const family=block('family'),chrome=block('chrome'),lineup=block('lineup'),detail=block('detail');
  const home=fs.readFileSync(from('index.html'),'utf8');
  const orbit=block('orbit'), turntable=block('turntable');
- const generated=generate(out,home,products,family+orbit+block('cinema'));
+ const exposure=block('exposure');
+ for(const name of new Set(Object.values(openings)))for(const pass of ['a','b','z']){
+  const file='images/studio/'+name+'-'+pass+'.webp';
+  write(file,fs.readFileSync(path.join(__dirname,'../..',file)));
+ }
+ const generated=generate(out,home,products,family+orbit+block('cinema')+exposure);
  const lot=block('lot')+require('./lot.cjs').manifest(home,generated.get('/series/shop'));
  const journal=require('./journal.cjs').generate(home,block('journal'));
  assert(config.rewrites.some(r=>r.source==='/journal'&&r.destination==='/journal.html'));
@@ -295,7 +302,7 @@ function publish(out,config,products){
   const catalog=/(?:^|\/)(?:shop|collections|collection-directory|assortment|coas)(?:\/|\.html$)/.test(file)||/(?:id="(?:catalog-results|report-results)"|class="[^"]*merch-page|data-pure-page="\/(?:collections?[-/]|shop|coas))/.test(content);
   const product=/class="pack-page|data-detail-product=|data-detail-product\s/.test(content);
   const id=content.match(/id="viewer-title-([a-z0-9-]+)"/)?.[1];
-  const tags=(catalog?lineup:'')+(product?detail:'')+(id||product?orbit+turntable:'')+(id||product||catalog?lot:'')+chrome+reportData(id);
+  const tags=(catalog?lineup:'')+(product?detail:'')+(id||product?orbit+turntable+exposure:'')+(id||product||catalog?lot:'')+chrome+reportData(id);
   assert(content.includes('</head>'),'Missing head '+file);
   write(file,content.replace('</head>',tags+'</head>'));
   covered.add(path.normalize(file).replace(/^\//,''));

@@ -47,6 +47,14 @@ function check(out, config, products) {
     const html = read(pages.get(url));
     assets(html,url,'family');
     assets(html,url,'cinema');
+    assets(html,url,'exposure');
+    const plate=html.match(/data-plate="([a-z0-9]+)"/)?.[1];
+    assert(plate&&html.includes('/images/studio/'+plate+'-a.webp'), 'Missing opening image '+url);
+    for (const pass of ['a','b','z']) {
+      const bytes=fs.readFileSync(path.join(out,'images/studio/'+plate+'-'+pass+'.webp'));
+      assert.equal(bytes.toString('ascii',8,12),'WEBP');
+      assert.equal(bytes.readUInt32LE(4)+8,bytes.length,'Truncated plate '+plate);
+    }
     assert(html.includes('-orbit.js"'),'No family renderer '+url);
     assert(html.includes('id="lineup"') && html.includes('class="family-modal"'), 'Missing lineup or comparison '+url);
     const options = JSON.parse(html.match(/<script\b[^>]*\bid="family-options"[^>]*>([\s\S]*?)<\/script>/)?.[1] || '{}');
@@ -103,6 +111,7 @@ function check(out, config, products) {
     }
     const [,region,id,viewer,variant] = item;
     assets(html,file,'turntable');
+    assets(html,file,'exposure');
     assets(html,file,'lot');
     assert(html.includes('-orbit.js"') && html.includes('id="pure-lot-index"'),'Product missing model or lookup '+url);
     assert(ids.has(id) && /<h1[ >]/.test(html), 'Missing catalog identity '+url);
