@@ -64,6 +64,8 @@
    options.append(requests);
   }
   const title=root.querySelector(':scope>h1');
+  // Keep the account switcher above the section heading on narrow screens.
+  if(title&&nav.parentNode===root)nav.after(title);
   if(title&&path==='/account')title.textContent='Account Overview';
   if(title&&path==='/account/partner')title.textContent='Partner Program';
   if(title&&path==='/account/profile')title.textContent='Personal Information';
