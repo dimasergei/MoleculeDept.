@@ -609,7 +609,7 @@
       if (showVoice) $('send').hidden = true;
       if (talking) $('stop').hidden = true;
       $('composer').dataset.primaryAction = talking ? 'voice-end' : responding ? 'stop' : showVoice ? 'voice' : 'send';
-      resizeComposer(); renderSummary(); return;
+      suiteControls(); resizeComposer(); renderSummary(); return;
     }
     voice?.activityChanged?.();
     const busy = locked(), model = state.thread.model, modern = enhanced(), running = modern && (runs?.active() || state.thread.active_run_id);
@@ -651,7 +651,7 @@
     $('input-help').textContent = modern && workspace?.canRun() === false ? 'This project is archived. Choose an active project.' : !composerReady() ? (state.status?.capabilities?.workers?.state==='ready'?'Choose a worker or connect a hosted model.':'Connect a model provider to send.') : routingProblem() || (!modern && !model ? 'Choose a model to send.' : !modern && !state.models.some(item => item.id === model) ? 'Refresh models or choose another model.' : '');
     if ($('input-help').textContent) $('send').title = $('input-help').textContent;
     historyControls();
-    resizeComposer(); renderSummary();
+    suiteControls(); resizeComposer(); renderSummary();
   }
   const projectSelect = node('select');
   const groupStorageKey = () => 'pure-studio-history-groups-v1:' + state.identity;
@@ -2845,6 +2845,95 @@
     if (pending.content) pending.status = 'completed'; else messages.splice(index, 1);
     clearReplyPaint();
   }
+  // Local SEO command transport. Only an explicit composer submission can
+  // invoke a command. Keep raw prompts, files and model output out of the port.
+  function createSuiteBridge(win, canUse, show) {
+    const protocol = 'pure-suite.v1', origins = new Set(['http://localhost:8000','http://127.0.0.1:8000']);
+    const supported = new Set(['status','analyze','links','leads','graph','keywords','ai','console','briefs','audit','discover','grow']);
+    const aliases = new Map([
+      ['show my backlinks','links'], ['check backlinks','links'], ['backlinks','links'],
+      ['find backlinks','discover'], ['find citation opportunities','discover'],
+      ['run a site audit','audit'], ['audit my site','audit'], ['analyze my site','analyze'],
+      ['show ai visibility','ai'], ['ai visibility','ai'], ['content briefs','briefs'],
+      ['search console','console'], ['show my keyword gaps','keywords'], ['rank publishers','leads'],
+      ['run growth checks','grow'], ['run seo checks','grow']
+    ]);
+    const help = 'Use /suite connect, then /suite status, analyze, links, leads, graph, keywords, ai, console, briefs, discover, audit or grow. Use /suite disconnect to close.';
+    let peer = null, port = null, pending = null;
+    function close() {
+      if (pending) win.clearTimeout(pending.timer);
+      if (port) { port.postMessage({type:'closed'}); port.close(); }
+      pending = null; peer = null; port = null;
+    }
+    function ready() {
+      if (win.location.hash !== '#suite-connect' || !win.opener || !canUse()) return;
+      peer = win.opener;
+      for (const origin of origins) peer.postMessage({type:'ready',protocol},origin);
+    }
+    win.addEventListener('pagehide',close);
+    win.addEventListener('message',event => {
+      if (!peer || peer.closed || event.source !== peer || !origins.has(event.origin) || !canUse() ||
+          event.data?.protocol !== protocol || event.data?.type !== 'offer' || port || event.ports?.length !== 1) return;
+      const channel = port = event.ports[0];
+      channel.onmessage = ({data}) => {
+        if (channel !== port) return;
+        if (!canUse()) return close();
+        if (data?.type === 'closed') { close(); show('PureStudio disconnected.'); return; }
+        if (!pending || data?.type !== 'result' || data.id !== pending.id || typeof data.message !== 'string') return;
+        win.clearTimeout(pending.timer);
+        pending = null;
+        show('PureStudio · ' + data.message.slice(0,2800),data.ok !== true);
+      };
+      channel.postMessage({type:'connected'});
+      show('Connected to PureStudio on this Mac. Enter /suite analyze or /suite grow.');
+    });
+    function run(text) {
+      const match = /^\/suite(?:\s+([\s\S]*))?$/i.exec(text.trim());
+      if (!match) return false;
+      if (!canUse()) return true;
+      const phrase = (match[1] || '').trim().toLowerCase().replace(/[.?!]+$/,'').replace(/\s+/g,' ');
+      const action = aliases.get(phrase) || phrase;
+      if (action === 'disconnect') { close(); show('Disconnected from PureStudio.'); return true; }
+      if (action !== 'connect' && !supported.has(action)) { show(help); return true; }
+      if (pending) { show('Wait for the current PureStudio response.'); return true; }
+      if (!port || !peer || peer.closed) {
+        close();
+        peer = win.open('http://localhost:8000/intelligence#connect', '_blank');
+        show(peer ? 'Select Connect Admin Studio in the local tab. Return here and enter your command after connecting.' :
+          'Allow this tab to open PureStudio, or use Connect Admin Studio in the local SEO Intelligence page.',!peer);
+        return true;
+      }
+      if (action === 'connect') { show('PureStudio is already connected. '+help); return true; }
+      const id = win.crypto.randomUUID();
+      pending = {id,timer:win.setTimeout(() => {
+        if (pending?.id !== id) return;
+        close();
+        if (canUse()) show('No response. Check the local dashboard before retrying. No automatic replay.',true);
+      },35000)};
+      show('Checking PureStudio on this Mac…');
+      port.postMessage({type:'command',id,action});
+      return true;
+    }
+    return {run,ready,close};
+  }
+  const suiteBridge = createSuiteBridge(window, () => allowed() && state.identity === auth.username, notice);
+  const suiteCommand = () => /^\/suite(?:\s|$)/i.test($('input').value.trim());
+  function suiteControls() {
+    if (!suiteCommand() || !allowed() || locked() || files?.busy() || files?.selected()?.length) return;
+    $('send').disabled = false;
+    $('send').title = 'Run locally in PureStudio';
+  }
+  function submitComposer() {
+    if (!suiteCommand()) return void send();
+    if (locked() || !allowed() || state.identity !== auth.username || files?.busy() || files?.selected()?.length) {
+      notice('Finish the current task and remove attachments before using a local command.',true); return;
+    }
+    suiteBridge.run($('input').value);
+    $('input').value = '';
+    drafts.delete(currentDraftKey());
+    $('input').dispatchEvent(new Event('input', {bubbles:true}));
+  }
+
   async function send(retryText, options = {}) {
     if (localSelection) {
       if (!allowed() || !localSession || state.busy || state.loading || localBusy || files?.busy()) return false;
@@ -3081,6 +3170,7 @@
     }
   }
   function reset() {
+    suiteBridge.close();
     externalModels?.reset(); releaseLocal();
     window.PureStudioLocal?.stop?.();
     window.PureStudioLocalChat?.reset();
@@ -3103,7 +3193,7 @@
     if (pendingWorkspaceRoute || location.hash === '#local') openPendingWorkspaceRoute();
     const epoch = state.epoch;
     await Promise.allSettled([loadStatus(), loadModels(), loadThreads()]);
-    if (alive(epoch)) { openPendingWorkspaceRoute(); scheduleViewportFit(); }
+    if (alive(epoch)) { openPendingWorkspaceRoute(); scheduleViewportFit(); suiteBridge.ready(); }
   }
   const moduleContext = {
     node, button, api, allowed, alive, epoch: () => state.epoch, openDialog, closeDialog,
@@ -3220,8 +3310,8 @@
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   });
   $('input').oninput = () => { preserveDraft(); controls(); };
-  $('input').onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); if (!$('send').disabled) void send(); } };
-  $('composer').onsubmit = event => { event.preventDefault(); void send(); }; $('stop').onclick = stop;
+  $('input').onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); if (!$('send').disabled) submitComposer(); } };
+  $('composer').onsubmit = event => { event.preventDefault(); submitComposer(); }; $('stop').onclick = stop;
   $('logout').onclick = async () => { try { await auth.logout(); } catch (error) { notice(failure(error), true); } };
   window.addEventListener('pure-admin-auth-change', event => { if (!event.detail?.authenticated || !allowed() || (state.identity && state.identity !== auth.username)) reset(); if (allowed()) void unlock(); });
   window.addEventListener('hashchange', receiveWorkspaceRoute);

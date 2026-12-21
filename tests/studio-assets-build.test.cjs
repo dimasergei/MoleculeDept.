@@ -29,8 +29,10 @@ test('published Studio bundles execute the real authenticated chat in source ord
   window.HTMLElement.prototype.getClientRects = function () { return this.closest('[hidden]') ? [] : [{}]; };
   t.after(() => { window.dispatchEvent(new window.Event('pagehide')); window.close(); });
   const scripts = [...window.document.querySelectorAll('script[src]')];
-  assert.equal(scripts.length, 4);
-  assert.equal(window.document.querySelectorAll('link[rel="stylesheet"]').length, 1);
+  assert.equal(scripts.length, 5);
+  assert.equal(new URL(scripts.at(-1).src).pathname, '/admin-studio-journal.js');
+  assert.equal(window.document.querySelectorAll('link[rel="stylesheet"]').length, 2);
+  assert.ok(window.document.querySelector('link[rel="stylesheet"][href^="/admin-studio-journal.css"]'));
   for (const element of scripts) {
     const name = new URL(element.src).pathname.slice(1);
     const directory = name.startsWith('admin-studio-core.') ? out : root;
@@ -41,6 +43,41 @@ test('published Studio bundles execute the real authenticated chat in source ord
   await settle();
   assert.equal(window.document.getElementById('st-app').hidden, false);
   const prompt = window.document.getElementById('st-input');
+  // Local Suite commands must neither reach a model nor replay on connecting.
+  const local = { closed: false }, commands = [], notices = () => window.document.getElementById('st-notice').textContent;
+  const submit = async text => {
+    prompt.value = text;
+    prompt.dispatchEvent(new window.Event('input',{bubbles:true}));
+    window.document.getElementById('st-composer').dispatchEvent(new window.Event('submit',{cancelable:true,bubbles:true}));
+    await settle();
+  };
+  window.open = url => { assert.equal(url,'http://localhost:8000/intelligence#connect'); return local; };
+  await submit('/suite grow');
+  assert.match(notices(),/Connect Admin Studio/);
+  const port = {postMessage(data) { commands.push(data); }, close() { this.closed=true; }};
+  function offer(origin, source) {
+    const event = new window.Event('message');
+    Object.assign(event, {origin, source, ports:[port], data:{type:'offer',protocol:'pure-suite.v1'}});
+    window.dispatchEvent(event);
+  }
+  offer('https://example.org',local);
+  offer('http://localhost:8000',{closed:false});
+  assert.equal(commands.length,0);
+  offer('http://localhost:8000',local);
+  assert.deepEqual(commands.map(m=>m.type),['connected']);
+  await submit('/suite run a site audit');
+  assert.equal(commands.length,2);
+  assert.equal(commands[1].action,'audit');
+  assert.deepEqual(Object.keys(commands[1]).sort(), ['action','id','type']);
+  port.onmessage({data:{type:'result',id:'another',ok:true,message:'wrong receipt'}});
+  assert.doesNotMatch(notices(),/wrong receipt/);
+  port.onmessage({data:{type:'result',id:commands[1].id,ok:true,message:'Audit #42 started.'}});
+  assert.match(notices(),/Audit #42 started/);
+  await submit('/suite publish https://example.org');
+  assert.equal(commands.length,2);
+  await submit('/suite disconnect');
+  assert.ok(port.closed);
+  assert.equal(api.runs.length,0);
   prompt.value = 'Return a synthetic build verification result.';
   prompt.dispatchEvent(new window.Event('input', { bubbles: true }));
   window.document.getElementById('st-composer').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
@@ -94,8 +131,9 @@ test('bundling preserves published branding, font preloads, metadata and labels 
   assert.ok(html.includes(branding));
   assert.ok(html.includes('Published Studio access'));
   const dom = new JSDOM(html);
-  assert.equal(dom.window.document.querySelectorAll('link[rel="stylesheet"]').length, 2);
-  assert.equal(dom.window.document.querySelectorAll('script[src]').length, 4);
+  assert.equal(dom.window.document.querySelectorAll('link[rel="stylesheet"]').length, 3);
+  assert.ok(html.includes('/admin-studio-journal.css') && html.includes('/admin-studio-journal.js'));
+  assert.equal(dom.window.document.querySelectorAll('script[src]').length, 5);
   assert.ok(html.includes(first.assets.css.file));
   assert.ok(html.includes(first.assets.js.file));
   dom.window.close();
