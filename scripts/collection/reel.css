@@ -1,0 +1,16 @@
+/* The cover remains the layout box and fallback. Its live lighting pass
+   uses the same crop, below the chapter title and the contrast gradient. */
+:is(.issue-optics,.slide-optics,.pj-optics,.pj-reader-optics)>canvas.pr-light {
+ position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:0;
+}
+:is(.issue-optics,.slide-optics,.pj-optics,.pj-reader-optics)>canvas.pr-light.pr-lit {opacity:1}
+.issue-hero .pr-transport,#series .pj-reader-optics .pr-transport {
+ position:absolute;z-index:4;display:grid;place-items:center;right:clamp(14px,2.3vw,44px);bottom:clamp(14px,2.3vw,44px);
+ margin:0;box-sizing:border-box;padding:0;width:44px;height:44px;min-width:44px;min-height:44px;border-radius:50%;
+ color:white;background:#242424a8;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:0;cursor:pointer;
+}
+.issue-hero .pr-transport[hidden],#series .pj-reader-optics .pr-transport[hidden]{display:none!important}
+:is(.issue-hero,.pj-reader-optics) .pr-transport:focus-visible{outline:3px solid #2697ff;outline-offset:4px}
+:is(.issue-hero,.pj-reader-optics) .pr-transport svg{width:18px;height:18px;fill:currentColor}
+@media(prefers-reduced-motion:no-preference){canvas.pr-light{transition:opacity .32s ease}}
+@media print{.pr-light,.pr-transport{display:none!important}}

@@ -217,8 +217,23 @@ if(win){
 // viewport, then fetch a directly selected cover if the visitor jumps ahead.
 const posters=slides.map(s=>s.querySelector('img'));
 const count=slides.length, middle=Math.floor(count/2);
-let slide=0,requested=null,isPlaying=!reduced.matches,hovered=false,inView=false,touching=false,delay,settling;
-let galleryNear=false;
+let slide=0,requested=null,isPlaying=!reduced.matches,inView=false,touching=false,delay,settling;
+let galleryNear=false,remaining=9000,started=0,progressFrame=0;
+function stopClock(){
+ if(delay!=null){
+  clearTimeout(delay);
+  remaining=Math.max(0,remaining-(performance.now()-started));
+  delay=null;
+ }
+ cancelAnimationFrame(progressFrame);
+ win.classList.remove('running');
+}
+function clock(now){
+ if(delay==null)return;
+ const elapsed=Math.min(1,Math.max(0,1-(remaining-(now-started))/9000));
+ dots[slide].style.setProperty('--elapsed',(elapsed*100)+'%');
+ if(elapsed<1)progressFrame=requestAnimationFrame(clock);
+}
 function warmPosters(index){
  for(const offset of [0,1,-1]){
   const poster=posters[(index+offset+count)%count];
@@ -234,19 +249,29 @@ const galleryApproach=new IntersectionObserver((entries,observer)=>{
 },{rootMargin:'420px'});
 galleryApproach.observe(win);
 function schedule(){
- clearTimeout(delay);
- const run=inView&&isPlaying&&!document.hidden&&!hovered&&!touching&&!win.matches(':focus-within')&&!popup.open&&!opened;
- dots[slide].classList.toggle('timing',run&&!reduced.matches);
+ stopClock();
+ const run=inView&&isPlaying&&!document.hidden&&!touching&&!win.matches(':focus-within')&&!popup.open&&!opened;
  if(run){
+  win.classList.add('running');
+  started=performance.now();
   delay=setTimeout(()=>{
+   delay=null;
    const next=(slide+1)%count;
    if(posters[next].complete&&posters[next].naturalWidth)advance(next,false);
-   else schedule();
-  },7500);
+   else{
+    // Skip missing artwork without hanging on a single failed request.
+    const loaded=slides.findIndex((_,i)=>i!==slide&&posters[i].naturalWidth);
+    if(posters[next].complete&&loaded>=0)advance(loaded,false);
+    else{remaining=1000;schedule()}
+   }
+  },remaining);
+  progressFrame=requestAnimationFrame(clock);
  }
 }
 function markActive(n){
- slide=n;
+ stopClock();
+ dots[slide].style.removeProperty('--elapsed');
+ slide=n;remaining=9000;
  if(galleryNear)warmPosters(n);
  slides.forEach((s,i)=>{
   const active=i===slide;
@@ -254,7 +279,7 @@ function markActive(n){
   s.setAttribute('aria-hidden',!active);
   for(const link of s.querySelectorAll('a'))link.tabIndex=active?0:-1;
   dots[i].setAttribute('aria-current',active);
-  if(!active)dots[i].classList.remove('timing');
+  if(active&&isPlaying)dots[i].style.setProperty('--elapsed','0%');
  });
 }
 function distance(card){
@@ -283,16 +308,26 @@ function advance(n,manual=true){
  clearTimeout(settling);
  const target=(n+count)%count;
  warmPosters(target);
- const delta=distance(slides[target]);
- if(reduced.matches||Math.abs(delta)>slides[target].offsetWidth*1.5||Math.abs(delta)<1){
+ let delta=distance(slides[target]);
+ // An offscreen selection enters from one side. Keep native swiping
+ // and the live anchor stationary while exchanging the remote cover.
+ if(!reduced.matches&&Math.abs(delta)>slides[target].offsetWidth*1.5){
+  const adjacent=slides[(slide+count+Math.sign(delta))%count];
+  const order=adjacent.style.order;
+  adjacent.style.order=slides[target].style.order;
+  slides[target].style.order=order;
+  delta=distance(slides[target]);
+ }
+ if(reduced.matches||Math.abs(delta)<1){
   requested=null;
   markActive(target);
   center();
  }else{
   requested=target;
+  stopClock();
   win.scrollTo({left:win.scrollLeft+delta,behavior:'smooth'});
  }
- schedule();
+ if(requested===null)schedule();
  return target;
 }
 function settle(){
@@ -321,7 +356,7 @@ win.addEventListener('touchstart',e=>{
  touching=true;
  requested=null;
  clearTimeout(settling);
- clearTimeout(delay);
+ stopClock();
 },{passive:true});
 function release(e){
  touching=e.touches.length>0;
@@ -331,12 +366,13 @@ win.addEventListener('touchend',release,{passive:true});
 win.addEventListener('touchcancel',release,{passive:true});
 win.addEventListener('scroll',()=>{
  syncPosition();
- clearTimeout(delay);
+ stopClock();
  afterScroll();
 },{passive:true});
 function paintPlay(){
  play.innerHTML='<svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="'+(isPlaying?'M4 3h3v10H4zM9 3h3v10H9z':'M5 2l9 6-9 6z')+'"/></svg>';
- play.setAttribute('aria-label',isPlaying?'Pause gallery':'Play gallery');
+ const fr=document.documentElement.lang.startsWith('fr');
+ play.setAttribute('aria-label',fr?(isPlaying?'Suspendre le diaporama':'Lire le diaporama'):(isPlaying?'Pause gallery':'Play gallery'));
  schedule();
 }
 play.onclick=()=>{
@@ -349,6 +385,7 @@ play.onclick=()=>{
 };
 reduced.addEventListener('change',()=>{if(reduced.matches){isPlaying=false;paintPlay()}});
 dots.forEach((d,i)=>d.onclick=()=>advance(i));
+for(const btn of $$('#showcase [data-shift]'))btn.onclick=()=>advance((requested??slide)+Number(btn.dataset.shift));
 let down=null,dragged=false;
 win.addEventListener('pointerdown',e=>{down=e.pointerType==='mouse'?e.clientX:null;dragged=false});
 win.addEventListener('pointerup',e=>{
@@ -363,8 +400,7 @@ win.addEventListener('click',e=>{
  const card=e.target.closest('.slide');
  if(card&&!card.classList.contains('on')){e.preventDefault();e.stopPropagation();advance(slides.indexOf(card))}
 },true);
-win.onpointerenter=e=>{if(e.pointerType==='mouse'){hovered=true;schedule()}};
-win.onpointerleave=()=>{hovered=false;schedule()};
+
 win.addEventListener('focusin',schedule);
 win.addEventListener('focusout',()=>queueMicrotask(schedule));
 $('#showcase').onkeydown=e=>{
@@ -531,6 +567,10 @@ function updateMarketLabel(){
 function setHomeLanguage(next){
  french=next;document.documentElement.lang=french?'fr-CA':window.AltaLocale?.effectiveCurrency==='CAD'?'en-CA':'en-US';
  renderLanguage(root);paintFilm();updateMarketLabel();
+ if(play){
+  play.setAttribute('aria-label',french?(play.querySelector('path')?.getAttribute('d')?.startsWith('M4')?'Suspendre le diaporama':'Lire le diaporama'):(play.querySelector('path')?.getAttribute('d')?.startsWith('M4')?'Pause gallery':'Play gallery'));
+  for(const b of $$('#showcase [data-shift]'))b.setAttribute('aria-label',b.dataset.shift==='1'?(french?'Article suivant':'Next story'):(french?'Article précédent':'Previous story'));
+ }
  for(const link of $$('#track a[href*="/guides/"],#directory a[href*="/guides/"]')){
   if(link.hasAttribute('data-coa-english'))continue;
   link.setAttribute('href',link.pathname.replace(/^\/(fr\/)?guides\//,french?'/fr/guides/':'/guides/'));
@@ -539,8 +579,12 @@ function setHomeLanguage(next){
   link.setAttribute('href',french?link.dataset.coaFrench:link.dataset.coaEnglish);
  }
  slides.forEach((card,i)=>{
+  for(const item of card.querySelectorAll('[data-fr]')){
+   item.dataset.en ||= item.textContent;
+   item.textContent=french?item.dataset.fr:item.dataset.en;
+  }
   const action=card.querySelector('.pill'),title=card.querySelector('h2').textContent;
-  action.setAttribute('aria-label',action.textContent+' — '+title);
+  card.querySelector('.poster').setAttribute('aria-label',action.textContent+' — '+title);
   dots[i].setAttribute('aria-label',(french?'Afficher ':'Show ')+title);
  });
  document.title=french&&film?'PURE Labs | Peptides de recherche et fournitures de laboratoire aux États-Unis et au Canada':originalTitle

@@ -75,93 +75,32 @@ const footerGroups=[['Shop and Learn',['Collections','/collection-directory'],['
 ['Help',['Customer care','/customer-care'],['Shipping policy','/shipping-policy'],['Buying in the U.S.','/buying-in-the-united-states'],['U.S. delivery','/delivery'],['Waterloo Region service','/local'],['Contact Pure','/contact']],
 ['About Pure',['About us','/about'],['Service directory','/service-directory'],['Privacy choices','/privacy-choices']]];
 $('#directory').innerHTML=footerGroups.map(([k,...m])=>'<details'+(k==='Verify'?' id="verify"':'')+'><summary>'+k+'</summary>'+m.map(([n,dest])=>cta(n,familyURLs.get(n)||dest)).join('')+'</details>').join('');
-// Preserve a single readable title when display type is set on multiple lines.
-const lockups={
- 'cellular-longevity':'Longev<em>ity</em>',
- 'metabolic-architecture':'META<span>BOLIC</span>',
- 'cold-chain':'COLD <span>CHAIN</span>',
- 'reading-coa':'<em>Pure</em> Verified',
- 'winter-edit':'<em>The</em> Winter <span>Edit</span>'
-};
-// Give the neutral editorial headlines the original layered poster typography.
-const editorialLockups = {
- 'recovery-protocol':'READING <span>RECOVERY STUDIES</span>',
- 'cellular-longevity':'Copper <em>peptide</em><span>studies</span>',
- 'metabolic-architecture':'RECEPTOR <span>SIGNALING</span>',
- 'focus-stack':'NEUROPEPTIDE <span>STUDIES</span>',
- 'gut-inflammation':'Reading <span>barrier research</span>',
- 'micro-dosing':'Measurement <span>precision</span>'
-};
-const homeGuides = {
- "recovery-protocol": [
-  "Reading recovery studies",
-  "Research methods",
-  "How to distinguish laboratory findings from clinical outcomes.",
-  null
- ],
- "cellular-longevity": [
-  "Reading copper peptide studies",
-  "Research methods",
-  "How study design changes what a copper-peptide result can tell you.",
-  null
- ],
- "metabolic-architecture": [
-  "Receptor signaling in research",
-  "Research methods",
-  "How to interpret receptor measurements and study limitations.",
-  null
- ],
- "focus-stack": [
-  "Reading neuropeptide studies",
-  "Research methods",
-  "How to compare what researchers measured and what remains unknown.",
-  null
- ],
- "cold-chain": [
-  null,
-  null,
-  "What a temperature record can and cannot establish about a shipment.",
-  null
- ],
- "reading-coa": [
-  null,
-  null,
-  "What HPLC and mass spectrometry reports can tell you about the sample tested.",
-  null
- ],
- "gut-inflammation": [
-  "Reading barrier research",
-  "Research methods",
-  "How to distinguish cell, animal, and human study evidence.",
-  null
- ],
- "micro-dosing": [
-  "Measurement precision",
-  "Laboratory tools",
-  "Understand units, rounding, and measurement uncertainty.",
-  "/research-tools/molar-concentration"
- ],
- "winter-edit": [
-  null,
-  null,
-  "A seasonal reading list on documentation, storage, and shipping records.",
-  null
- ]
-};
-const homeGallery=gallery.map(([slug,title,topic,summary,label,href,display,action])=>{
- const [heading,category,description,target]=homeGuides[slug];
- return [slug,title,category||topic,description||summary,label,target||href,heading||display,target||action,Boolean(heading)];
-});
-// Render each issue once. CSS order keeps both adjacent covers in view at the ends.
-track.innerHTML=homeGallery.map(([slug,title,category,description,label,href,display,action,changedHeading],i)=>{
+// Keep the title, subject, CTA and focal point tied to the issue. One link
+// covers the poster, so the visible button and the rest of the slide agree.
+const editions=[
+ ['Which day counts as recovery?', 'Recovery studies', 72,'Quel jour marque la guérison?', 'Rétablissement'],
+ ['Skin through a different lens.', 'Copper peptides', 66,'La peau sous un autre angle.', 'Peptides de cuivre'],
+ ['Two receptors or three?', 'Metabolic research', 60,'Deux ou trois récepteurs?', 'Métabolisme'],
+ ['Can a scan measure focus?', 'Neuroscience', 69,'Une image peut-elle mesurer l’attention?', 'Neurosciences'],
+ ['Two hours off the record.', 'Cold chain', 63,'Deux heures sans relevé.', 'Chaîne du froid'],
+ ['What does a lab report prove?', 'Reading a COA', 70,'Que prouve un rapport de laboratoire?', 'Certificat d’analyse'],
+ ['From a dish to a human study.', 'Gut research', 69,'Des cellules aux études humaines.', 'Recherche intestinale'],
+ ['A precise mistake.', 'Measurement', 71,'Une erreur précise.', 'Mesures'],
+ ['One storm. Two lost nights.', 'The winter edit', 68,'Une tempête. Deux nuits perdues.', 'Lectures d’hiver']
+];
+const photo=(slug,w,h)=>'<img width="'+w+'" height="'+h+'" loading="lazy" fetchpriority="low" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">';
+track.innerHTML=gallery.map(([slug,,,,,href],i)=>{
  const order=(i+Math.floor(gallery.length/2))%gallery.length;
- const heading=(changedHeading?editorialLockups[slug]:lockups[slug])||display;
- return '<article data-slide="'+i+'" data-issue="'+slug+'" aria-roledescription="slide" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide'+(i===0?' on':'')+'" style="order:'+order+'">'+
-  '<img width="1600" height="900" loading="lazy" fetchpriority="low" decoding="async" draggable="false" src="/images/carousel/'+slug+'.webp" alt="">'+
-  '<a class="poster" href="'+href+'" draggable="false"><span class="badge">'+pureMark+'lab</span><h2 aria-label="'+display+'">'+heading+'</h2></a>'+
-  '<div class="caption"><div class="byline"><a class="pill" href="'+(action||href)+'" draggable="false" aria-label="'+label+' — '+display+'">'+label+'</a>'+
-  '<span class="meta"><strong>'+category+'</strong> · <span>'+description+'</span></span></div></div></article>';
+ const [title,topic,crop,frTitle,frTopic]=editions[i];
+ return '<article data-slide="'+i+'" data-issue="'+slug+'" aria-roledescription="slide" aria-label="'+(i+1)+' of '+gallery.length+'" class="slide'+(i===0?' on':'')+'" style="order:'+order+';--crop:'+crop+'%">'+
+  '<div class="slide-optics" data-cover="'+slug+'">'+photo(slug,1600,900)+'</div>'+
+  '<a class="poster" href="'+href+'" draggable="false"><div class="slide-title"><p data-fr="'+frTopic+'">'+topic+'</p><h2 data-fr="'+frTitle+'">'+title+'</h2></div>'+
+  '<span class="pill" data-fr="Lire l’article">Read story</span></a></article>';
 }).join('');
-$('#dots').innerHTML=homeGallery.map((row,i)=>'<button aria-label="Show '+row[6]+'" data-dot="'+i+'"></button>').join('');
+const caret=sign=>'<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+(sign>0?'M9 5l7 7-7 7':'M15 5l-7 7 7 7')+'"/></svg>';
+const controls=$('#showcase .controls');
+controls.insertAdjacentHTML('afterbegin','<button type="button" aria-label="Previous story" data-shift="-1">'+caret(-1)+'</button>');
+$('#play').insertAdjacentHTML('beforebegin','<button type="button" aria-label="Next story" data-shift="1">'+caret(1)+'</button>');
+$('#dots').innerHTML=gallery.map(([slug],i)=>'<button type="button" aria-label="Show '+editions[i][0]+'" data-dot="'+i+'"><span>'+photo(slug,320,180)+'</span></button>').join('');
 }
 module.exports={render,gallery};

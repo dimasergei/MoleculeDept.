@@ -258,7 +258,7 @@ function generate(out,home,products,assets){
 function publish(out,config,products){
  const from=filename=>path.join(out,filename);
  const write=(filename,bytes)=>{fs.mkdirSync(path.dirname(from(filename)),{recursive:true});fs.writeFileSync(from(filename),bytes);};
- const block=name=>(['atmosphere','orbit'].includes(name)?['js']:['css','js']).map(ext=>{
+ const block=name=>(['atmosphere','orbit','optics-reel'].includes(name)?['js']:['css','js']).map(ext=>{
   const filename=name+'.'+ext;
   const code=fs.readFileSync(path.join(__dirname,filename),'utf8');
   const min=require('esbuild').transformSync(ext==='js'?require('../pure-brand.cjs').javascript(code):code,{loader:ext,minify:true,target:'es2020',charset:'utf8'}).code;
@@ -276,7 +276,15 @@ function publish(out,config,products){
  }
  const generated=generate(out,home,products,family+orbit+block('atmosphere')+block('cinema')+exposure);
  const lot=block('lot')+require('./lot.cjs').manifest(home,generated.get('/series/shop'));
- const journal=require('./journal.cjs').generate(home,block('journal'));
+ const reels=block('optics-reel')+block('reel');
+ for(const {art} of require('./issues.json')){
+  assert(/^[a-z]+$/.test(art));
+  const file='images/editorial/'+art+'.webp';
+  const bytes=fs.readFileSync(path.join(__dirname,'../..',file));
+  assert.equal(bytes.toString('ascii',8,12),'WEBP');
+  write(file,bytes);
+ }
+ const journal=require('./journal.cjs').generate(home,block('journal')+reels);
  assert(config.rewrites.some(r=>r.source==='/journal'&&r.destination==='/journal.html'));
  for(const id of ['featured','research','field-notes','tools','archive','news'])assert(journal.includes('id="'+id+'"'),'Missing Journal section '+id);
  write('journal.html',journal);
@@ -284,7 +292,7 @@ function publish(out,config,products){
   assert(config.rewrites.some(r=>r.source===route&&r.destination===route+'.html'),'Missing family route '+route);
   write(route+'.html',page);
  }
- write('index.html',home.replace('</head>',family+'</head>'));
+ write('index.html',home.replace('</head>',family+reels+'</head>'));
  // Restrict each page to its own validated public sample records. The
  // two Recon volumes share a viewer, so keep both identities in that case.
  const records=require('../../data/supplier-coas.json').reports.filter(require('../../supplier-coas.js').validReport);
@@ -311,7 +319,7 @@ function publish(out,config,products){
   const catalog=/(?:^|\/)(?:shop|collections|collection-directory|assortment|coas)(?:\/|\.html$)/.test(file)||/(?:id="(?:catalog-results|report-results)"|class="[^"]*merch-page|data-pure-page="\/(?:collections?[-/]|shop|coas))/.test(content);
   const product=/class="pack-page|data-detail-product=|data-detail-product\s/.test(content);
   const id=content.match(/id="viewer-title-([a-z0-9-]+)"/)?.[1];
-  const tags=(catalog?lineup:'')+(product?detail:'')+(id||product?orbit+turntable+exposure:'')+(id||product||catalog?lot:'')+chrome+reportData(id);
+  const tags=(content.includes('class="issue-optics"')?reels:'')+(catalog?lineup:'')+(product?detail:'')+(id||product?orbit+turntable+exposure:'')+(id||product||catalog?lot:'')+chrome+reportData(id);
   assert(content.includes('</head>'),'Missing head '+file);
   write(file,content.replace('</head>',tags+'</head>'));
   covered.add(path.normalize(file).replace(/^\//,''));
