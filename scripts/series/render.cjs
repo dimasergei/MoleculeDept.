@@ -36,15 +36,15 @@ $('#navlinks').innerHTML=publicNavigation.map(([label,href])=>{
  return '<a data-primary-link href="'+href+'" aria-expanded="false" aria-controls="drop" data-nav="'+label+'"'+(family?' data-family="'+family+'"':'')+'>'+label.replaceAll('&','&amp;')+'</a>';
 }).join('');
 const tiles=[
- ['hero','Built for More.','Research materials, laboratory supplies, and lot documentation. For laboratory research only. Not for human or animal use.',['Shop gifts','#catalog']],
- ['duo',null,'Compare catalog formats, labeled quantities, and available sample reports.',['Learn more','Compare'],['Buy','Metabolic peptides']],
- ['copper',null,'Copper peptide catalog entries, labeled quantities, and documentation.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu']],
- ['blend',null,'Compare listed components and labeled quantities for laboratory research blends.',['Learn more','StackInfo'],['Buy','Stack']],
- ['nasal',null,'Compare catalog formats and available product documentation.',['Learn more','MistInfo'],['Buy','Nasal sprays']],
- ['caps',null,'Compare catalog package sizes, label details, and documentation.',['Learn more','CapsInfo'],['Buy','Capsules']],
- ['cream',null,'Compare listed format, package size, and label details.',['Learn more','CreamCompare'],['Buy','Creams']],
- ['storage',null,'Precision reconstitution supplies and daily hardware.',['Learn more','vial-organizer'],['Shop','Supplies']],
- ['pen','Pen','Compare device dimensions and product documentation.',['Learn more','PenInfo'],['Explore','Pens']]
+ ['hero','Built for More.','Research materials and lab supplies.',['Shop gifts','/series/prepkit?edit=winter#lineup']],
+ ['duo',null,'Retatrutide, Tirzepatide and Semaglutide.',['Learn more','Compare'],['Buy','Metabolic peptides']],
+ ['copper',null,'GHK-Cu, on its own and in blends.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu#configure']],
+ ['blend',null,'See what’s in each blend.',['Learn more','StackInfo'],['Buy','Stack']],
+ ['nasal',null,'Explore the spray collection.',['Learn more','MistInfo'],['Buy','Nasal sprays']],
+ ['caps',null,'Compare capsule counts and formats.',['Learn more','CapsInfo'],['Buy','Capsules']],
+ ['cream',null,'Two GHK-Cu creams. Side by side.',['Learn more','CreamCompare'],['Buy','Creams']],
+ ['storage',null,'Storage, cases and lab essentials.',['Learn more','vial-organizer'],['Shop','Supplies']],
+ ['pen','Pen','Explore pen formats and pack sizes.',['Learn more','PenInfo'],['Explore','Pens']]
 ];
 const pureMark='<svg aria-hidden="true" viewBox="0 0 30 27" class="mark"><use href="#PureMark"/></svg>';
 const ribbon='<svg class="ribbon" aria-hidden="true" viewBox="0 0 1825 862" preserveAspectRatio="none"><image href="@asset(ribbon.webp)" width="1825" height="862" clip-path="url(#heroRibbon)"/></svg>';
@@ -61,8 +61,9 @@ tiles.forEach(([key,heading,sub,a,b],i)=>{
  const anchor=i===0?'':' id="'+title.toLowerCase()+'"';
  const titleArt=(key==='blend'||key==='pen'?pureMark:'')+(end?'<span class="compound">'+base+'<span class="accent">'+end+'</span></span>':base);
  const buttons=cta(...a,'pill')+(b?cta(...b,'pill alt'):'');
+ const notice=i?'':'<p class="research-note">For laboratory research only. Not for human or animal use.</p>';
  const section=['hero','duo','copper'].includes(key)?'#features':'#tiles';
- $(section).insertAdjacentHTML('beforeend','<section'+anchor+' class="panel '+key+'" aria-labelledby="'+key+'Title">'+cover+(key==='hero'?ribbon:'')+'<div class="copy"><'+tag+' id="'+key+'Title">'+titleArt+'</'+tag+'><p class="sub">'+sub+'</p><div class="actions">'+buttons+'</div></div><div class="visual">'+artwork[key]+'</div></section>')
+ $(section).insertAdjacentHTML('beforeend','<section'+anchor+' class="panel '+key+'" aria-labelledby="'+key+'Title">'+cover+(key==='hero'?ribbon:'')+'<div class="copy"><'+tag+' id="'+key+'Title">'+titleArt+'</'+tag+'><p class="sub">'+sub+'</p><div class="actions">'+buttons+'</div>'+notice+'</div><div class="visual">'+artwork[key]+'</div></section>')
 });
 // Keep existing #aeromist bookmarks aligned to the full-size panel.
 $('.nasal .cover').id='aeromist';

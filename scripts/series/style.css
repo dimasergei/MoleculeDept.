@@ -333,3 +333,84 @@ body:has(#series dialog[open]){overflow:hidden}
 #catalog{scroll-margin-top:0;padding-top:40px;background:var(--grey);min-height:66vh}
 #catalog:target,#catalog:target+.pure-catalog-help{display:block}
 #main:has(#catalog:target) #landing{display:none}
+
+/* Keep the artwork on its own stage so the invitation and lab notice never cross the ribbon. */
+#landing #features .hero{
+ padding:0 0 clamp(30px,5svh,50px);
+ min-height:var(--hero);
+ height:auto;
+ background:#fbfbfd;
+}
+#landing .hero .visual{
+ order:-1;flex:1 0 268px;margin-top:32px;
+}
+#landing .hero .ribbon{inset:0 auto auto 50%;height:64%;width:100%}
+#landing .hero .art{height:100%;bottom:auto}
+#landing .hero .copy{margin-top:22px}
+#landing #features .hero .sub,
+#landing #features .panel:not(.hero) .sub{
+ font-size:clamp(22px,2.6vw,28px);
+ line-height:1.143;letter-spacing:-.018em;
+ color:inherit;max-width:860px;
+}
+#landing .hero .research-note{
+ color:#595961;font-size:14px;line-height:1.36;margin:16px auto 0;
+ max-width:90%;text-wrap:balance;
+}
+#landing #features .panel:not(.hero){min-height:580px}
+#landing #features .actions{gap:17px}
+#landing #features .hero .pill{min-width:122px}
+#landing #features .duo .art{max-width:94%;bottom:0}
+#landing #features .duo{background:linear-gradient(180deg,#f5f5f7 0%,#e5e6f4 90%,#fafaff)}
+#landing #features .copper{background:linear-gradient(180deg,#f5f7fb 0%,#e0edff 90%,#f7fbff)}
+#landing #tiles .blend .pill.alt{color:#70b8ff;border-color:currentColor}
+#landing #tiles .blend .pill.alt:hover{color:white;border-color:var(--blue)}
+#bar .quick .clear-query{display:grid;place-items:center;width:28px;height:28px;padding:0;border-radius:50%;background:#e6e6eb;font-size:19px;color:#424245}
+#bar .quick input::-webkit-search-cancel-button{display:none}
+#matches{display:flex;align-items:flex-start;gap:28px 54px;flex-wrap:wrap}
+#matches h3{margin:0 0 6px 9px}
+#matches a{min-height:34px;font-size:14px;line-height:1.25}
+#matches a:before{content:'→';display:inline-block;margin-right:10px;color:#6e6e73}
+#matches a:is(:focus-visible,:hover):before{transform:translateX(2px);color:#1d1d1f}
+#matches p{padding:8px;font-size:16px}
+@media(max-width:833px){
+ .mobilelist{padding-inline:clamp(24px,12.3vw,48px)}
+ .mega,.quick{padding-inline:clamp(24px,12.3vw,48px)}
+ #matches{flex-direction:column;gap:20px}
+ #matches a{font-size:17px;min-height:44px}
+ #matches h3{font-size:14px}
+ #bar .mega :is(a,button){min-height:44px;display:flex;align-items:center}
+ #bar .mobilelist>div a{letter-spacing:-.025em;line-height:1.12}
+}
+@media(max-width:734px){
+ #landing #features .hero{padding-bottom:30px}
+ #landing .hero .visual{flex-basis:200px;margin-top:24px}
+ #landing .hero .ribbon{height:51%;width:120%}
+ #landing .hero .copy{margin-top:18px}
+ #landing #features .panel:not(.hero){min-height:500px;padding-top:40px}
+ #landing #features .hero .sub,
+ #landing #features .panel:not(.hero) .sub,#landing #tiles .sub{font-size:19px;line-height:1.21;max-width:380px}
+ #landing .hero .research-note{font-size:13px;margin-top:14px;max-width:min(92%,310px)}
+ #landing #features .hero .pill{min-width:97px}
+ #landing #features .duo .art{bottom:5%;height:min(94%,70vw)}
+ #landing #tiles .panel{min-height:500px}
+}
+@media(max-width:530px){
+ #landing .hero .art{width:156%;max-width:156%}
+ #landing .hero .ribbon{width:146%}
+}
+@media(prefers-reduced-motion:no-preference){
+ .hero .family > g > g:last-child{animation:arrive .95s cubic-bezier(.16,.84,.25,1) both}
+ .hero .family > g:nth-child(3) > g:last-child,.hero .family > g:nth-child(4) > g:last-child{animation-delay:70ms}
+ .hero .family > g:last-child > g:last-child{animation-delay:140ms}
+ .hero .ribbon image{animation:unfold .9s ease-out both}
+ .family-reveal .art{animation:liftIntoView .85s cubic-bezier(.16,.8,.22,1) both}
+ #dots button[aria-current=true].timing:after{
+  background:linear-gradient(#1d1d1f,#1d1d1f) left/100% 100% no-repeat,#c8c8cd;
+  animation:timeGuide 7.5s linear both;
+ }
+ @keyframes timeGuide{from{background-size:0% 100%}to{background-size:100% 100%}}
+ @keyframes arrive{from{translate:0 -26px;opacity:.55}to{translate:0 0;opacity:1}}
+ @keyframes unfold{from{opacity:.35}to{opacity:1}}
+ @keyframes liftIntoView{from{transform:translateY(28px) scale(.96)}to{transform:none}}
+}

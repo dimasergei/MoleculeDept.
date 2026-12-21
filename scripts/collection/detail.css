@@ -12,19 +12,42 @@ body:has(.pd-detail) { background:var(--pd-paper) }
     --pd-line:#424245; --pd-soft:#1d1d1f; --pd-link:#2997ff; --pd-layer:rgb(18 18 20 / .85);
   }
 }
-.pd-local, main.pd-detail {
+.pd-local, main.pd-detail,dialog.pd-record {
   color:var(--pd-ink); font:400 17px/1.47 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
   -webkit-font-smoothing:antialiased; letter-spacing:-.02em;
 }
 .pd-local { position:sticky; top:var(--pd-top); z-index:15; border-bottom:1px solid var(--pd-line); background:var(--pd-layer); backdrop-filter:saturate(180%) blur(20px); -webkit-backdrop-filter:saturate(180%) blur(20px) }
-.pd-local>div { width:min(90%,1120px); margin:auto; display:flex; gap:clamp(14px,2vw,26px); align-items:center; min-height:52px }
-.pd-local a { color:inherit; text-decoration:none; font-size:13px; letter-spacing:-.015em; padding-block:12px }
-.pd-local a:hover { color:var(--pd-link) }
-.pd-local .pd-name { font-size:20px; font-weight:600; letter-spacing:-.035em; margin-right:auto; padding:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.pd-local>div { width:min(90%,1120px); margin:auto; display:flex; gap:clamp(14px,2vw,26px); align-items:center; min-height:52px; position:relative }
+.pd-local a,.pd-local .pd-check { flex:none; color:inherit; background:none; border:0; text-decoration:none; font-size:13px; font-weight:400; letter-spacing:-.015em; padding:12px 0 }
+.pd-local a:hover,.pd-local .pd-check:hover { color:var(--pd-link) }
+.pd-local .pd-chapters { margin:0 auto 0 0 }
+.pd-local .pd-name { display:flex; align-items:center; gap:12px; min-height:44px; font-size:20px; font-weight:600; line-height:1.17; letter-spacing:-.032em; margin:0; padding:6px 0 }
+.pd-name span:last-child { display:none }
+.pd-local .pd-name::after { content:""; display:block; flex:none; margin:0 5px 4px 0; width:9px; height:9px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg) }
+.pd-chapters[open] .pd-name::after { transform:rotate(225deg) translate(-2px,-2px) }
+.pd-sheet { position:absolute; top:calc(100% + 10px); left:0; display:grid; width:min(380px,100%); padding:20px; border-radius:24px; box-shadow:0 16px 50px #0002; background:var(--pd-paper); border:1px solid var(--pd-line); overflow:auto; max-height:calc(100dvh - var(--pd-top) - 84px); overscroll-behavior:contain }
+.pd-sheet strong { padding:4px 15px 12px; font-size:20px; line-height:1.15; font-weight:600; letter-spacing:-.03em }
+.pd-sheet a { font-size:16px; padding:11px 15px; border-radius:28px; font-weight:500 }
+.pd-sheet a:hover { background:var(--pd-soft) }
+.pd-sheet a[aria-current] { background:var(--pd-ink); color:var(--pd-paper) }
 .pd-local .pd-buy,.pd-local .pd-buy:hover { color:white; background:#0071e3; padding:5px 15px; border-radius:30px }
 .pd-detail a { color:var(--pd-link); text-decoration:none }
 .pd-detail a:hover { text-decoration:underline }
-.pd-detail :focus-visible,.pd-local :focus-visible { outline:3px solid #0071e3; outline-offset:3px }
+.pd-detail :focus-visible,.pd-local :focus-visible,.pd-record :focus-visible { outline:3px solid #0071e3; outline-offset:3px }
+:root:has(.pd-record[open]) { overflow:hidden }
+dialog.pd-record { width:min(520px,calc(100% - 28px)); padding:clamp(24px,4vw,46px); background:var(--pd-paper); border:0; border-radius:28px; overscroll-behavior:contain; box-shadow:0 24px 90px #0003; margin:auto; text-align:left }
+.pd-record::backdrop { background:rgb(0 0 0 / .35); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px) }
+.pd-record .pd-close { position:absolute; inset:14px 14px auto auto; margin:0; width:44px; height:44px; min-height:44px; padding:0; background:var(--pd-soft); color:var(--pd-ink); border:0; font-size:25px; font-weight:400 }
+.pd-record .pd-kicker { margin:0 40px 14px 0; color:var(--pd-dim); font-size:14px; font-weight:500 }
+.pd-record h2 { margin:0; font-size:clamp(27px,4vw,36px); line-height:1.08; letter-spacing:-.035em; font-weight:600; overflow-wrap:anywhere }
+.pd-record .pd-spec { margin:6px 0 18px; color:var(--pd-dim); font-size:20px; font-weight:500; text-wrap:balance }
+.pd-record dl { border-block:1px solid var(--pd-line); margin:22px 0; padding:10px 0 }
+.pd-record dl div { display:grid; grid-template-columns:1fr 1.2fr; gap:14px; font-size:15px; margin:0; padding-block:6px }
+.pd-record dt { color:var(--pd-dim); font-weight:400 }
+.pd-record dd { text-align:right; font-weight:500; overflow-wrap:anywhere }
+.pd-record .pd-archive { display:inline-block; background:#0071e3; color:white; padding:11px 20px; border-radius:30px; text-decoration:none; margin:22px 0 }
+.pd-record .pd-note,.pd-record .pd-note a { font-size:14px; color:var(--pd-dim); margin:0 }
+.pd-record .pd-note a { color:var(--pd-link) }
 main.pd-detail {
   --pd-columns:minmax(0,1.62fr) minmax(350px,1fr);
   width:min(90%,1120px); max-width:none; padding:clamp(34px,4vw,68px) 0 90px; margin:auto;
@@ -39,7 +62,7 @@ main.pd-detail {
 .pd-detail .detail-copy>.pd-gallery { grid-row:1/30 }
 .pd-detail .pd-title { grid-row:1; padding:0; margin:0 0 24px }
 .pd-detail .pd-title :is(.product-type,.pack-category) { display:block; margin:0 0 10px; color:var(--pd-dim); font-size:14px; font-weight:500 }
-.pd-detail .pd-title h1 { color:var(--pd-ink); font:600 clamp(34px,3.55vw,48px)/1.08 var(--pure-font); letter-spacing:-.04em; overflow-wrap:anywhere; margin:0; text-wrap:balance }
+.pd-detail .pd-title h1 { color:var(--pd-ink); font-family:inherit; font-weight:600; font-size:clamp(34px,3.55vw,48px); line-height:1.08; letter-spacing:-.035em; overflow-wrap:anywhere; margin:0; text-wrap:balance }
 .pd-detail .pd-title .detail-blurb { margin:14px 0 0; color:var(--pd-dim); font-size:17px; line-height:1.45 }
 .pd-detail h2,.pd-detail .pack-heading h2,.pd-detail .pack-guide h2 { font-size:24px; font-weight:600; line-height:1.18; color:var(--pd-ink); letter-spacing:-.028em }
 .pd-detail :is(.pack-note,.detail-technical,.pure-purchase-note,.product-availability,.retail-currency,small) { font-size:14px; color:var(--pd-dim); line-height:1.45 }
@@ -47,18 +70,28 @@ main.pd-detail {
 .pd-detail .pack-intro>.pack-note { text-align:center; font-size:13px }
 .pd-detail .pack-heading [data-pack-currency] { color:var(--pd-dim) }
 /* One image surface, including the existing container-relative vector labels. */
-.pd-detail .pd-gallery { display:grid; place-items:center; position:relative; isolation:isolate; overflow:hidden; background:#f5f5f7; border-radius:24px; width:100%; height:clamp(380px,min(50vw,66svh),660px) }
+.pd-detail .pd-gallery { margin:0; display:grid; position:relative; isolation:isolate; overflow:hidden; background:#f5f5f7; border-radius:24px; width:100%; color:#1d1d1f }
+.pd-scene { position:relative; display:grid; place-items:center; overflow:hidden; height:clamp(274px,min(50vw,60svh,100svh - 235px),638px); background:radial-gradient(ellipse at 50% 12%,#fff,transparent 72%),linear-gradient(transparent 80%,#f5f5f7),var(--pd-tint,#e9ebef) }
+.pd-scene:has(.pack-jar,.pack-spray) { --pd-tint:#e2edf5 }
+.pd-scene:has(.pack-bottle,.pack-pen) { --pd-tint:#f1eae3 }
+.pd-gallery .pd-selection { color:inherit; font-weight:500; font-size:15px; text-align:center; text-wrap:balance; line-height:1.3; padding:9px 18px 20px; font-variant-numeric:tabular-nums }
 .pd-gallery .pd-media { display:grid; place-items:center; width:100%; height:100%; overflow:hidden; transform-origin:50% 50% }
+.pd-gallery :is(.pd-scene,.pd-media) { grid-template:minmax(0,1fr) / minmax(0,1fr) }
 .pd-detail .pd-media .pack-art { width:100%; height:100%; align-items:center; background:none; margin:0; padding:0; border:0 }
 .pd-detail .pd-media .pack-shot { width:min(84%,58svh,540px) }
 .pd-detail .pd-media .is-stack .pack-shot { width:min(60%,50svh); margin-inline:max(-14%,-11.7svh) }
+.pd-gallery:not(.pd-zoomed) .pack-art:has(.pd-units) > .pack-shot,.pd-gallery.pd-zoomed .pd-units { display:none }
+.pd-units { display:grid; width:min(90%,104svh); grid-template-columns:repeat(var(--pd-cols),minmax(0,1fr)); justify-items:center; gap:8px 0 }
+.pd-detail .pd-media .pd-units .pack-shot { width:100%; max-width:none }
+.pd-detail .pd-media .pd-units :is(.pack-vial,.pack-spray) { width:146%; clip-path:inset(0 16%) }
+.pd-detail .pd-media .pd-units .pack-bottle { width:123%; clip-path:inset(0 10%) }
 .pd-detail .pd-media :is(.pd-image,.shared-product-image) { display:block!important; width:min(98%,66svh); max-height:100%; height:auto; aspect-ratio:1; object-fit:contain; mix-blend-mode:multiply; margin:0 }
 .pd-gallery.pd-zoomed .pd-media { transform:scale(1.68) }
 .pd-gallery .pd-zoom {
   position:absolute; inset:16px 16px auto auto; margin:0; padding:0; min-height:44px; width:44px; height:44px;
   border-radius:50%; background:rgb(225 225 230 / .85); border:0; color:#1d1d1f; cursor:zoom-in;
 }
-.pd-gallery .pd-zoom::before,.pd-gallery .pd-zoom::after { content:""; position:absolute; background:currentColor; width:17px; height:2px; border-radius:4px }
+.pd-gallery .pd-zoom::before,.pd-gallery .pd-zoom::after { content:""; position:absolute; inset:0; margin:auto; background:currentColor; width:17px; height:2px; border-radius:4px }
 .pd-gallery .pd-zoom::after { transform:rotate(90deg) }
 .pd-gallery .pd-zoom[aria-pressed=true] { background:#1d1d1f; color:white; cursor:zoom-out }
 .pd-gallery .pd-zoom[aria-pressed=true]::after { transform:rotate(0) }
@@ -74,6 +107,7 @@ main.pd-detail {
 .pd-detail [data-pack-table] tbody tr::after { content:""; position:absolute; inset:0; border-radius:12px; border:1px solid var(--pd-line); pointer-events:none }
 .pd-detail [data-pack-table] tbody tr[aria-current]::after { border:2px solid #0071e3 }
 .pd-detail [data-pack-table] tbody tr[aria-current] { background:transparent }
+.pd-detail [data-pack-table] tbody tr:hover { background:var(--pd-soft) }
 .pd-detail [data-pack-table] tbody th { padding:0 0 0 12px; height:54px }
 .pd-detail [data-pack-table] tbody tr:focus-within::after { outline:2px solid var(--pd-link); outline-offset:2px }
 .pd-detail [data-pack-table] tbody th a { color:var(--pd-ink); display:inline-block; vertical-align:middle; min-height:0; width:calc(100% - 28px); text-decoration:none; font-size:14px; padding:13px 0 }
@@ -145,7 +179,9 @@ main.pd-detail {
 @media (max-width:760px) {
   .pd-local>div { min-height:48px; gap:14px }
   .pd-local .pd-name { font-size:16px }
-  .pd-local a { font-size:12px }
+  .pd-local>div>a,.pd-local .pd-check { font-size:12px }
+  .pd-name span:first-child { display:none }
+  .pd-name span:last-child { display:inline }
   .pd-local .pd-buy { padding:5px 12px }
   main.pd-detail { width:calc(100% - 44px); max-width:556px; margin:0 auto; padding:26px 0 64px }
   .pd-detail.pack-page,.pd-detail .detail-copy { display:block }
@@ -153,7 +189,9 @@ main.pd-detail {
   .pd-detail .pd-title { margin-bottom:20px }
   .pd-detail .pd-title h1 { font-size:32px }
   .pd-detail .pd-title .detail-blurb { font-size:16px; margin-top:10px }
-  .pd-detail .pd-gallery { height:clamp(246px,min(82vw,44svh),420px); border-radius:20px }
+  .pd-detail .pd-gallery { border-radius:20px }
+  .pd-detail .pd-scene { height:clamp(218px,min(76vw,41svh),398px) }
+  .pd-gallery .pd-selection { font-size:14px; padding:8px 16px 16px }
   .pd-detail .pd-gallery .pd-zoom { inset:10px 10px auto auto }
   .pd-detail .pd-media .pack-shot { width:min(78%,max(228px,39svh),370px) }
   .pd-detail .pd-media .is-stack .pack-shot { width:min(60%,max(196px,35svh)); margin-inline:max(-14%,-9svh) }
@@ -181,13 +219,21 @@ main.pd-detail {
   .pd-detail [data-pack-table] tbody th a { font-size:13px }
   .pd-detail [data-pack-table] :is(th,td):not(:first-child) { width:25% }
 }
+/* Keep the label and the artwork on the same square in landscape and
+   split-view windows, regardless of the intrinsic dimensions of an image. */
+@supports (height:1cqh) {
+  .pd-detail .pd-scene { container-type:size }
+  .pd-detail .pd-media .pack-shot { width:min(84%,96cqh,540px) }
+  .pd-detail .pd-media .is-stack .pack-shot { width:min(60%,88cqh); margin-inline:max(-14%,-20cqh) }
+  .pd-detail .pd-media .pd-units { width:min(90%,155cqh) }
+}
 @media (prefers-reduced-motion:no-preference) {
   .pd-media { transition:transform .42s cubic-bezier(.2,.75,.3,1) }
-  .pd-detail .pd-zoom::after,.pd-detail summary::after { transition:transform .24s ease }
+  .pd-detail .pd-zoom::after,.pd-detail summary::after,.pd-local .pd-name::after { transition:transform .24s ease }
   .pd-detail .pd-related img,.pd-detail .pack-related a { transition:transform .34s cubic-bezier(.2,.75,.3,1) }
   .pd-detail .pd-related:hover img,.pd-detail .pack-related a:hover { transform:scale(1.025) }
-  .pd-detail .pd-gallery:not(.pd-zoomed)>.pd-media>* { animation:pd-arrive .52s cubic-bezier(.2,.75,.3,1) }
-  .pd-detail details[open]>:not(summary),.pd-detail [role=tabpanel]:not([hidden]) { animation:pd-open .26s ease-out }
+  .pd-detail .pd-media>*,.pd-units .pack-shot { animation:pd-arrive .52s cubic-bezier(.2,.75,.3,1) }
+  .pd-detail details[open]>:not(summary),.pd-detail [role=tabpanel]:not([hidden]),.pd-chapters[open] .pd-sheet,dialog.pd-record[open] { animation:pd-open .26s ease-out }
   @keyframes pd-arrive { from { opacity:.5; scale:.96 } }
   @keyframes pd-open { from { opacity:.3; translate:0 5px } }
 }

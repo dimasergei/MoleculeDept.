@@ -31,6 +31,15 @@ dialog.pc-search :is(a,button):focus-visible, footer.pure-footer :focus-visible 
  background:var(--pc-ink);color:var(--pc-paper);font:400 10px/14px var(--pc-font);text-align:center
 }
 @media (min-width:834px) {
+ /* Keep the active panel above a non-intercepting glass backdrop. */
+ .pure-header.pure-public-header {
+  --pc-shade:rgb(80 80 90 / .16);
+ }
+ .pure-header.pure-public-header::before {
+  content:"";position:absolute;inset:100% 0 auto;height:calc(100dvh - var(--pure-masthead-height));
+  background:var(--pc-shade);pointer-events:none;visibility:hidden;
+  -webkit-backdrop-filter:blur(15px);backdrop-filter:blur(15px)
+ }
  .pure-header.pure-public-header .pure-links .pure-submenu-panel {
   grid-template-columns:minmax(210px,max-content) minmax(144px,max-content) minmax(150px,1fr);
   gap:clamp(30px,4.1vw,56px);padding-block:40px 72px;box-shadow:0 12px 22px -24px #0005;
@@ -43,13 +52,23 @@ dialog.pc-search :is(a,button):focus-visible, footer.pure-footer :focus-visible 
  .pure-header.pure-public-header .pure-links .pure-submenu-panel section:not(:first-child) a {
   font:600 12px/16px var(--pc-font);padding-block:5px
  }
- .pure-header.pure-public-header .pure-links .pure-public-nav-item[data-menu-dismissed] .pure-submenu-panel {display:none}
- .pure-header.pure-public-header:has(.pure-links .pure-public-nav-item:not([data-menu-dismissed]):focus-within) {background:var(--pc-surface)}
+ .pure-header.pure-public-header .pure-links .pure-public-nav-item:is([data-menu-dismissed],[data-pc-collapsed]) .pure-submenu-panel {display:none}
+ /* Keyboard navigation takes precedence over a resting mouse pointer. */
+ .pure-header.pure-public-header[data-pc-keys] .pure-links .pure-public-nav-item:not(:focus-within) > .pure-submenu-panel {display:none}
+ .pure-header.pure-public-header[data-pc-keys] .pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):focus-within > .pure-submenu-panel {display:grid}
+ .pure-header.pure-public-header:has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):focus-within) {
+  background:var(--pc-surface);-webkit-backdrop-filter:none;backdrop-filter:none
+ }
+ .pure-header.pure-public-header:has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):focus-within)::before {visibility:visible}
  @media (hover:hover) and (pointer:fine) {
-  .pure-header.pure-public-header:has(.pure-links .pure-public-nav-item:not([data-menu-dismissed]):hover) {background:var(--pc-surface)}
+  .pure-header.pure-public-header:not([data-pc-keys]):has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):hover) {
+   background:var(--pc-surface);-webkit-backdrop-filter:none;backdrop-filter:none
+  }
+  .pure-header.pure-public-header:not([data-pc-keys]):has(.pure-links .pure-public-nav-item:not([data-menu-dismissed],[data-pc-collapsed]):hover)::before {visibility:visible}
  }
 }
 @media (max-width:833px) {
+ html:has(.pure-public-header .pure-public-menu[open]),.pure-viewer:has(.pure-public-menu[open]) {overflow:hidden}
  .pure-header.pure-public-header {--pure-masthead-height:48px;display:grid;grid-template-columns:1fr auto}
  .pure-header.pure-public-header .pure-actions {display:flex;gap:0}
  .pure-header.pure-public-header .pure-public-menu > summary {width:44px;height:48px;display:grid;place-items:center}
@@ -64,7 +83,7 @@ dialog.pc-search :is(a,button):focus-visible, footer.pure-footer :focus-visible 
  }
  .pure-header.pure-public-header .pure-public-menu[open] > summary:is(summary)::after {transform:rotate(-45deg)}
  .pure-header.pure-public-header .pure-public-menu[open] > nav {
-  height:calc(100vh - 48px);height:calc(100dvh - 48px);padding:2px clamp(24px,11vw,48px) calc(60px + env(safe-area-inset-bottom));
+  height:calc(100vh - 48px);height:calc(100dvh - 48px);padding:2px clamp(24px,12.31vw,48px) calc(60px + env(safe-area-inset-bottom));
   overflow:auto;overscroll-behavior:contain;display:block;box-sizing:border-box;background:var(--pc-surface);color:var(--pc-ink)
  }
  .pure-header.pure-public-header .pure-public-menu .pure-public-nav-item {align-items:center}
@@ -76,8 +95,14 @@ dialog.pc-search :is(a,button):focus-visible, footer.pure-footer :focus-visible 
  .pure-header.pure-public-header .pure-public-menu nav:has(.pure-submenu[open]) :is(.pure-public-nav-item:not(:has([open])),[data-primary-link]) {display:none}
  .pure-header.pure-public-header .pure-public-menu .pure-public-nav-item:has(.pure-submenu[open]) {display:block}
  .pure-header.pure-public-header .pure-public-menu .pure-submenu[open] > summary {
-  grid-column:1/-1;width:44px;height:42px;justify-self:start;margin-left:-13px
+  grid-column:1/-1;display:flex;justify-content:flex-start;align-items:center;gap:4px;
+  width:100%;height:44px;margin:0 0 12px -4px;position:sticky;top:-2px;z-index:1;
+  background:var(--pc-surface);color:var(--pc-ink);font:500 15px/20px var(--pc-font)
  }
+ .pure-header.pure-public-header .pure-public-menu .pure-submenu[open] > summary[data-original-label]::after {
+  content:attr(aria-label);margin:0;letter-spacing:-.01em
+ }
+ .pure-header.pure-public-header .pure-public-menu .pure-submenu-panel a {scroll-margin-top:50px}
  .pure-header.pure-public-header .pure-public-menu .pure-submenu[open] > summary svg {transform:rotate(90deg);color:var(--pc-ink);width:22px;height:22px}
  .pure-header.pure-public-header .pure-public-menu .pure-submenu-panel {grid-column:1/-1;gap:32px;padding:0}
  .pure-header.pure-public-header .pure-public-menu .pure-submenu-panel h3 {font-size:16px;line-height:22px}
@@ -94,23 +119,32 @@ dialog.pc-search {
  padding:0;border:0;border-radius:0;background:var(--pc-surface);overscroll-behavior:contain;box-shadow:none;
  text-align:left;font:400 15px/1.45 var(--pc-font)
 }
+html:has(dialog.pc-search[open]),body:has(dialog.pc-search[open]) .pure-viewer {overflow:hidden}
 dialog.pc-search::backdrop {background:rgb(120 120 130/.22);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 dialog.pc-search form {display:block;width:min(92%,980px);margin:auto;padding:40px 0 56px}
-dialog.pc-search form > div:first-child {display:flex;align-items:center;gap:10px}
+dialog.pc-search form > div:first-child {display:flex;align-items:center;gap:6px}
 dialog.pc-search form :is(button,a) {margin:0;color:var(--pc-ink);text-transform:none}
 dialog.pc-search form button {
  background:transparent;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;
  border:0;cursor:pointer;flex:none
 }
 dialog.pc-search form button:hover {background:var(--pc-hover)}
+dialog.pc-search form button[hidden] {display:none}
+dialog.pc-search form button.pc-clear {color:var(--pc-gray)}
+dialog.pc-search form .pc-clear svg {width:19px;height:19px}
 dialog.pc-search form svg {width:22px;height:22px}
 dialog.pc-search form input[type=search] {
  background:transparent;color:var(--pc-ink);font:600 24px/30px var(--pc-font);letter-spacing:-.015em;
  outline:0;box-shadow:none;padding:0;margin:0;border:0;border-radius:0;height:48px;max-width:none;width:100%;min-width:0
 }
 dialog.pc-search form input[type=search]::placeholder {color:var(--pc-gray);opacity:1}
-dialog.pc-search form > p {color:var(--pc-gray);font:400 13px/18px var(--pc-font);margin:28px 11px 8px}
-dialog.pc-search form > nav {margin:0;display:grid}
+dialog.pc-search form input[type=search]::-webkit-search-cancel-button {display:none}
+dialog.pc-search form > p,dialog.pc-search form > nav h2 {
+ color:var(--pc-gray);font:400 13px/18px var(--pc-font);margin:24px 11px 8px;
+ letter-spacing:0;overflow-wrap:anywhere;text-transform:none;text-align:left
+}
+dialog.pc-search form > nav {margin:0;display:grid;grid-template-columns:minmax(0,1fr)}
+dialog.pc-search form > nav h2:first-child {margin-top:8px}
 dialog.pc-search form > nav a {
  display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:8px;text-decoration:none;
  color:var(--pc-ink);font:600 14px/20px var(--pc-font);overflow-wrap:anywhere
@@ -119,6 +153,7 @@ dialog.pc-search form > nav a::before {content:'→';font-weight:400;color:var(-
 dialog.pc-search form > nav a:is(:hover,:focus-visible){background:var(--pc-hover)}
 @media(max-width:833px) {
  dialog.pc-search form {padding:20px 0 46px}
+ dialog.pc-search form > div:first-child {gap:0}
  dialog.pc-search form input[type=search] {font-size:21px}
  dialog.pc-search form > nav a {font-size:17px;padding-block:12px}
  dialog.pc-search[open] {height:100dvh;max-height:100dvh}
@@ -176,8 +211,11 @@ main.pure-reading a:hover {text-decoration:underline}
  .pure-header.pure-public-header :is(.pure-wordmark,.pure-links [data-primary-link],.pure-actions > a,.pure-actions > button) {color:var(--pc-ink)}
 }
 @media (prefers-reduced-motion:no-preference) {
- .pure-public-header .pure-links .pure-submenu-panel, .pure-public-menu[open] > nav, dialog.pc-search[open] {animation:pcReveal .22s ease-out}
- .pure-public-header .pure-submenu-panel section {animation:pcSettle .22s ease-out}
+ .pure-public-header .pure-links .pure-submenu-panel, .pure-public-menu[open] > nav, dialog.pc-search[open] {animation:pcReveal .28s cubic-bezier(.2,.7,.25,1)}
+ .pure-public-header .pure-submenu-panel section,dialog.pc-search form > nav {animation:pcSettle .28s ease-out both}
+ .pure-public-header .pure-submenu-panel section:nth-child(2) {animation-delay:.035s}
+ .pure-public-header .pure-submenu-panel section:nth-child(3) {animation-delay:.07s}
+ .pure-public-header .pure-public-menu[open] .pure-public-nav-item:not(:has(.pure-submenu[open])) {animation:pcSettle .24s ease-out}
  @keyframes pcReveal {from{clip-path:inset(0 0 100%)}to{clip-path:inset(0)}}
  @keyframes pcSettle {from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 }

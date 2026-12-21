@@ -64,72 +64,205 @@
  filter.forEach(btn=>btn.onclick=()=>setGroup(btn,true));
  const active=filter.find(btn=>btn.dataset.type===new URL(location.href).searchParams.get('group'));
  if(active)setGroup(active,false);
- const photo=card=>{const n=card.querySelector('.pure-catalog-photo').cloneNode(true);n.querySelectorAll('img').forEach(img=>img.loading='eager');return n};
- const title=card=>card.querySelector('h3').textContent;
- const spec=card=>card.querySelector('.family-spec').textContent;
- for(const btn of tabs)btn.addEventListener('click',()=>{
-  if(btn.getAttribute('aria-pressed')==='true')return;
-  const card=items.get(btn.dataset.feature);
-  tabs.forEach(t=>t.setAttribute('aria-pressed',String(t===btn)));
-  stage.querySelector('.family-subject').replaceChildren(photo(card));
-  stage.querySelector('h3').textContent=title(card);
-  stage.querySelector('.family-caption span').textContent=spec(card);
-  stage.querySelector('a').href=card.querySelector('a').href;
-  if(!motion.matches)stage.querySelector('.family-caption').animate?.([{opacity:.35,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:360,easing:'ease-out'});
- });
- const dialog=find('.family-modal');
- let trigger;
- const fields=[0,1].map(i=>{
-  const section=document.createElement('section');
-  const field=document.createElement('div');
-  field.className='family-picker';
-  const name=document.createElement('h3');
-  const menu=document.createElement('select');
-  menu.setAttribute('aria-label','Product '+(i+1));
-  for(const [id,card] of items)menu.add(new Option(title(card),id));
-  const options=document.createElement('div');
-  field.append(name,menu);
-  section.append(field,options);
-  find('.family-pairs').append(section);
-  menu.addEventListener('change',()=>{draw();reflect()});
-  return {menu,options,name};
- });
- function draw(){
-  fields.forEach(({menu,options,name},i)=>{
-   const card=items.get(menu.value);
-   for(const option of menu.options)option.disabled=option.value===fields[1-i].menu.value;
-   name.textContent=title(card);
-   const format=document.createElement('p');format.textContent=card.dataset.group;
-   const description=document.createElement('p');description.textContent=spec(card);
-   const link=document.createElement('a');link.className='pill';link.href=card.querySelector('a').href;link.textContent='View product';
-   const price=card.querySelector('.family-price');
-   options.replaceChildren(photo(card),format,description,...(price?[price.cloneNode(true)]:[]),link);
-  });
+ const params=new URL(location.href).searchParams;
+ const el=(tag,cls,label)=>{
+  const n=document.createElement(tag);
+  if(cls)n.className=cls;
+  if(label)n.textContent=label;
+  return n;
+ };
+ if(main.dataset.family==='PrepKit'&&params.get('edit')==='winter'){
+  const featured=['vial-organizer','insulated-travel-pouch','silicone-vial-caps','portable-peptide-fridge'];
+  cards.forEach(c=>c.hidden=!featured.includes(c.dataset.item));
+  find('#lineup-title').textContent='The Winter Edit.';
+  const link=el('a','family-all','Show all PrepKit');
+  link.href=location.pathname+'#lineup';
+  find('.family-row').after(link);
  }
+ const catalog=JSON.parse(find('#family-options').textContent);
+ const name=id=>items.get(id).querySelector('h3').textContent;
+ const selected=(id,size)=>catalog[id].options.find(v=>v.size===size)||catalog[id].options[0];
+ const target=(id,offer)=>'/product/'+id+(offer?'?size='+encodeURIComponent(offer.size):'')+'#configure';
+ function picture(id,offer){
+  const photo=items.get(id).querySelector('.pure-catalog-photo').cloneNode(true);
+  if(offer?.image){
+   // Reusing the starting image or its srcset would show a different label.
+   const img=new Image();
+   img.alt='';img.src=offer.image;
+   const holder=el('span','pure-catalog-photo');
+   holder.append(img);
+   return holder;
+  }
+  if(offer?.scheduled){
+   // The viewer renders fixed-price sizes separately from pre-rendered variants.
+   const supply=items.get(id).dataset.group==='Supplies';
+   const holder=el('span','pure-catalog-photo');
+   if(supply)holder.dataset.packshot='box';
+   const container=el('span',supply?'family-box':'pure-vial');
+   const label=el('span',supply?'family-box-label':'pure-label');
+   const brand=el('strong','pure-print','Pure');
+   brand.prepend(el('i','pure-label-mark'));
+   label.append(brand,el('span','family-name',name(id)),el('span','pure-label-strength',offer.label));
+   container.append(label);
+   holder.append(container);
+   return holder;
+  }
+  // Pack counts can share a photograph. Keep the name, remove a conflicting
+  // strength from the projected print and show the exact size beside it.
+  if(offer){
+   const choices=catalog[id].options;
+   const cheapest=choices.reduce((a,b)=>Number(a.usd.replace(/[^0-9]/g,''))<=Number(b.usd.replace(/[^0-9]/g,''))?a:b);
+   const measure=o=>o.label.split(' / ')[0];
+   if(measure(offer)!==measure(cheapest)){
+    photo.querySelectorAll('svg[data-catalog-ink] > :last-child,.pure-label-strength').forEach(n=>n.remove());
+    photo.querySelectorAll('small').forEach(n=>n.textContent=measure(offer));
+   }
+  }
+  return photo;
+ }
+ function showPrice(node,id,offer){
+  const quote=offer||items.get(id).querySelector('.family-price').dataset;
+  node.className='family-price';
+  node.dataset.usd=quote.usd;
+  node.dataset.cad=quote.cad;
+  node.textContent=quote[window.AltaLocale?.effectiveCurrency==='CAD'?'cad':'usd'];
+ }
+ function proof(a,id,offer){
+  const support=items.get(id).dataset.group==='Supplies';
+  a.textContent=offer?.report?'Supplier report':support?'Product support':'No report listed · Ask PURE';
+  a.href=offer?.report?'/coas/search?product='+id+'&size='+encodeURIComponent(offer.size):'/customer-care';
+ }
+ // Native controls handle the operating system's popup, arrows and touch.
+ // The visible face wraps independently so units cannot disappear under a caret.
+ function picker(label,options,initial,onChange,kind='span'){
+  const field=el('div','family-picker');
+  const face=el(kind);
+  const menu=el('select');
+  menu.setAttribute('aria-label',label);
+  for(const [value,text] of options)menu.add(new Option(text,value));
+  menu.value=initial;
+  const syncFace=()=>face.textContent=menu.selectedOptions[0]?.text||'';
+  menu.addEventListener('change',()=>{syncFace();onChange(menu.value)});
+  syncFace();
+  field.append(face,menu);
+  return {field,menu,syncFace};
+ }
+ function sizes(id,offer,change){
+  const rows=catalog[id].options;
+  if(rows.length<2)return el('span','family-single',offer?.label||items.get(id).querySelector('.family-spec').textContent);
+  return picker('Size for '+name(id),rows.map(v=>[v.size,v.label]),offer.size,size=>change(selected(id,size))).field;
+ }
+ const subject=find('.family-subject'),caption=find('.family-caption');
+ const focusChoices=new Map();
+ function feature(button,size){
+  const id=button.dataset.feature;
+  tabs.forEach(t=>t.setAttribute('aria-pressed',String(t===button)));
+  caption.querySelector('h3').textContent=name(id);
+  function preview(offer,save){
+   subject.replaceChildren(picture(id,offer));
+   showPrice(caption.querySelector('.family-offer span'),id,offer);
+   proof(caption.querySelector('.family-offer a'),id,offer);
+   caption.querySelector('.pill').href=target(id,offer);
+   if(!save)return;
+   focusChoices.set(id,offer?.size);
+   const url=new URL(location.href);
+   url.searchParams.set('item',id);
+   if(offer)url.searchParams.set('option',offer.size);else url.searchParams.delete('option');
+   history.replaceState(history.state,'',url);
+  }
+  const choice=selected(id,size??focusChoices.get(id));
+  caption.querySelector('.family-choice').replaceChildren(sizes(id,choice,offer=>preview(offer,true)));
+  preview(choice,typeof size==='undefined');
+  if(!motion.matches&&typeof size==='undefined')
+   caption.animate?.([{opacity:.35,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:360,easing:'ease-out'});
+ }
+ for(const btn of tabs)btn.addEventListener('click',()=>{
+  if(btn.getAttribute('aria-pressed')!=='true')feature(btn);
+ });
+ const initial=tabs.find(t=>t.dataset.feature===params.get('item'));
+ feature(initial||tabs[0],initial?params.get('option'):null);
+ const dialog=find('.family-modal'),pairs=find('.family-pairs');
+ const switcher=find('.family-switch');
+ const [back,forward]=switcher.querySelectorAll('button');
+ const syncBounds=()=>{
+  const end=pairs.scrollWidth-pairs.clientWidth;
+  switcher.hidden=end<3;
+  back.disabled=pairs.scrollLeft<=2;
+  forward.disabled=pairs.scrollLeft>=end-2;
+ };
+ back.onclick=()=>pairs.scrollTo({left:0,behavior:jump()});
+ forward.onclick=()=>pairs.scrollTo({left:pairs.scrollWidth,behavior:jump()});
+ pairs.addEventListener('scroll',syncBounds,{passive:true});
+ if('ResizeObserver' in window)new ResizeObserver(syncBounds).observe(pairs);
+ let trigger,columns=[],remember;
  function reflect(){
   const url=new URL(location.href);
-  if(dialog.open)url.searchParams.set('compare',fields.map(x=>x.menu.value).join(','));
-  else url.searchParams.delete('compare');
+  if(dialog.open){
+   remember=columns.map(c=>[c.menu.value,c.offer?.size||'']);
+   url.searchParams.set('compare',remember.map(x=>x[0]).join(','));
+   url.searchParams.set('sizes',remember.map(x=>x[1]).join(';'));
+  }else{
+   url.searchParams.delete('compare');
+   url.searchParams.delete('sizes');
+  }
   history.replaceState(history.state,'',url);
  }
- function compare(button,left,right){
-  const pool=cards.filter(c=>!c.hidden).map(c=>c.dataset.item);
-  trigger=button;
-  fields[0].menu.value=left||pool[0];
-  fields[1].menu.value=right||pool.find(id=>id!==fields[0].menu.value)||cards.find(c=>c.dataset.item!==fields[0].menu.value).dataset.item;
-  draw();
-  dialog.showModal();reflect();
+ function exclude(){
+  const used=new Set(columns.map(c=>c.menu.value));
+  for(const c of columns)for(const o of c.menu.options)o.disabled=o.value!==c.menu.value&&used.has(o.value);
  }
- find('.family-compare').onclick=e=>compare(e.currentTarget);
- for(const el of all('[data-pair]'))el.onclick=()=>compare(el,el.dataset.pair);
+ function column(id,size,index){
+  const section=el('section');
+  const photo=el('div','family-thumb'),info=el('p','family-type'),pickerSlot=el('div','family-select');
+  const price=el('div','family-price'),action=el('a','pill','Choose'),report=el('a','family-proof');
+  price.setAttribute('aria-live','polite');
+  const field=picker('Product '+(index+1),[...items.keys()].map(key=>[key,name(key)]),id,
+   ()=>{update();exclude();reflect()},'h3');
+  section.append(field.field,photo,info,pickerSlot,price,action,report);
+  const col={section,menu:field.menu};
+  function update(key){
+   const current=col.menu.value;
+   const entry=catalog[current];
+   info.textContent=[items.get(current).dataset.group,entry.code].filter(Boolean).join(' · ');
+   action.setAttribute('aria-label','Choose '+name(current));
+   function preview(offer){
+    col.offer=offer;
+    photo.replaceChildren(picture(current,offer));
+    showPrice(price,current,offer);
+    proof(report,current,offer);
+    action.href=target(current,offer);
+   }
+   preview(selected(current,key));
+   pickerSlot.replaceChildren(sizes(current,col.offer,offer=>{preview(offer);reflect()}));
+  }
+  update(size);
+  return col;
+ }
+ function compare(button,requested){
+  const pool=cards.filter(c=>!c.hidden).map(c=>c.dataset.item);
+  const from=button.dataset.pair;
+  const defaults=[...new Set([from,...pool,...items.keys()].filter(Boolean))].slice(0,Math.min(3,Math.max(2,pool.length)));
+  trigger=button;
+  const saved=remember?.every(([id])=>pool.includes(id))&&!from?remember:null;
+  const selection=requested||saved||defaults.map(id=>[id,focusChoices.get(id)]);
+  columns=selection.map(([id,size],i)=>column(id,size,i));
+  pairs.style.setProperty('--columns',columns.length);
+  pairs.replaceChildren(...columns.map(c=>c.section));
+  exclude();
+  dialog.showModal();dialog.scrollTop=0;pairs.scrollLeft=0;
+  reflect();syncBounds();
+ }
+ for(const btn of all('.family-compare,[data-pair]'))btn.onclick=()=>compare(btn);
  find('.family-dismiss').onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{reflect();trigger?.focus({preventScroll:true})});
  dialog.addEventListener('click',e=>{
   const r=dialog.getBoundingClientRect();
   if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
  });
- const requested=new URL(location.href).searchParams.get('compare')?.split(',');
- if(requested?.length===2&&requested[0]!==requested[1]&&requested.every(id=>items.has(id)))compare(find('.family-compare'),...requested);
+ const ids=params.get('compare')?.split(',');
+ const amounts=params.get('sizes')?.split(';')||[];
+ if(ids&&ids.length>=2&&ids.length<=3&&new Set(ids).size===ids.length&&ids.every(id=>items.has(id)))
+  compare(find('.family-compare'),ids.map((id,i)=>[id,amounts[i]]));
  sync();prices();
  const money=window.AltaLocale;
  money?.ready?.then(prices);

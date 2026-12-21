@@ -164,7 +164,7 @@ function publish(doc,out){
  root.querySelector('#main').append(native);
  if(help)root.querySelector('#main').append(help);
  const data=doc.createElement('script');data.id='series-data';data.type='application/json';
- data.textContent=JSON.stringify({catalog,blends,gallery}).replace(/</g,'\\u003c');
+ data.textContent=JSON.stringify({catalog,blends,gallery,menus:require('../../nextzy-app/lib/public-navigation-submenus.json')}).replace(/</g,'\\u003c');
  root.append(data);
  page.replaceChildren(root,bridge);
  doc.body.id='top';
@@ -173,6 +173,8 @@ function publish(doc,out){
  doc.head.append(script);
  assert.equal(root.querySelectorAll('#nav [data-primary-link]').length,require('../../nextzy-app/lib/public-navigation.json').length);
  assert.equal(root.querySelectorAll('.panel').length,9);
+ assert.deepEqual([...root.querySelectorAll('#glp-1 [data-print]')].map(el=>el.dataset.print),
+  ['Retatrutide','30 mg','Tirzepatide','30 mg','Semaglutide','10 mg']);
  for(const id of ['corestack','pen']){
   assert(root.querySelector('#'+id+' h2 > .mark:first-child[aria-hidden="true"] use[href="#PureMark"]'));
  }
@@ -204,7 +206,7 @@ function publish(doc,out){
  verifyJournalRoutes(out,gallery);
  assert.equal(root.querySelectorAll('.hero .mark,.hero .series,.hero .status').length,0);
  assert.equal(root.querySelectorAll('.hero a,.hero button').length,1);
- assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="#catalog"]').textContent,'Shop gifts');
+ assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="/series/prepkit?edit=winter#lineup"]').textContent,'Shop gifts');
  console.log('Series 01 storefront, '+catalog.length+' native product links.');
 }
 module.exports={publish,verifyJournalRoutes};

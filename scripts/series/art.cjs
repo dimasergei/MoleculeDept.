@@ -71,7 +71,8 @@ function hand(product,alt){
 const artwork={
  pen:hand('pen','A matte black and brushed silver pen balanced on fingertips'),
  hero:svg('0 0 1320 487',lineup,'family'),
- duo:svg('-330 -18 660 520',leaning(-141,-1,'Retatrutide')+leaning(141,1,'Tirzepatide'),'pair'),
+ duo:svg('-438 -30 876 565',leaning(-214,-1,'Retatrutide')+leaning(214,1,'Tirzepatide')+
+     stand(0,496,1.09,'Semaglutide','10 mg'),'pair'),
  copper:svg('0 -9 572 505',stand(407,411,.91,'Glow','70 mg',true)+stand(173,463,.96,'GHK-Cu','50 mg',true),'copperpair'),
  blend:'<video id="stack-film" width="1920" height="1080" muted playsinline preload="none" aria-label="Glow 70 mg and Wolverine 5 mg / 5 mg"></video>'+
   '<button class="film-toggle" type="button" hidden aria-controls="stack-film" aria-label="Play CoreStack video">'+

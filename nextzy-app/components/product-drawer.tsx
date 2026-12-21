@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import {useEffect,useRef,useState} from "react";
-import {ChevronDown,ChevronLeft,ChevronRight,Search,ZoomIn,ZoomOut} from "lucide-react";
+import {ChevronDown,ChevronLeft,ChevronRight,Search,X,ZoomIn,ZoomOut} from "lucide-react";
 import {StoreNavigation,StoreMobileNavigation} from "./public-store-navigation";
 import Bag from "./bag";
 import PureMark from "./pure-mark";
@@ -26,7 +26,7 @@ const supplyViews:Record<string,readonly [string,string]>={
 
 function familyFor(item:Product){
  if(item.group==="Supplies")return "PrepKit";
- if(["retatrutide","tirzepatide"].includes(item.id))return "GLP-1";
+ if(["retatrutide","tirzepatide","semaglutide"].includes(item.id))return "GLP-1";
  if(["ghk-cu","glow","klow"].includes(item.id))return "BluCu";
  if(item.category==="Research blends"||["mots-c","tb-500"].includes(item.id))return "CoreStack";
  return "Peptides";
@@ -34,6 +34,7 @@ function familyFor(item:Product){
 
 // The 30 mL supply has its own route. The 3 mL and 10 mL items share one picker.
 const solutions=products.filter(item=>item.id==="bac-3"||item.id==="bac-10");
+type Sample={product_id:string;size:string;report_id:string;lab_name:string;lot:string;report_date:string;document_url:string};
 type PanelMode="sizes"|"information";
 type Props={initialSize?:string;product:Product|null;open:boolean;onOpenChange:(open:boolean)=>void;onProductChange?:(id:string)=>void};
 
@@ -46,6 +47,13 @@ export default function ProductDrawer({product,open,...props}:Props){
 function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Omit<Props,"product"|"open">&{product:Product;isSolution:boolean}){
  const {ready,convertUsdAmount,currency}=useLocaleMoney();
  const [selection,setSelection]=useState<{id:string;size:string;pack:number}|null>(null);
+ const [records,setRecords]=useState<Sample[]|null>(null);
+ const [chapter,setChapter]=useState("Overview");
+ const [closeView,setCloseView]=useState<"label"|"package">("label");
+ const chapters=useRef<HTMLDialogElement>(null);
+ const verification=useRef<HTMLDialogElement>(null);
+ const overview=useRef<HTMLElement>(null);
+ const closeUp=useRef<HTMLElement>(null);
  const [halfTurns,setHalfTurns]=useState(0);
  const viewIndex=Math.abs(halfTurns%2);
  const swipe=useRef<{pointerId:number;x:number;y:number}|null>(null);
@@ -120,7 +128,58 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  const family=familyFor(product);
  const familyHref="/series/"+family.toLowerCase();
  const related=products.filter(item=>familyFor(item)===family&&item.id!==productId&&!(isSolution&&solutions.includes(item))).slice(0,3);
- const proofHref=supply?"/customer-care":"/coas?product="+encodeURIComponent(productId)+"&size="+encodeURIComponent(selected.size);
+ const reportLink="/coas/search?product="+encodeURIComponent(productId)+"&size="+encodeURIComponent(selected.size);
+ const samples=records?.filter(r=>r.product_id===productId&&r.size===selected.size)??[];
+ const supportOnly=supply&&!isSolution;
+ const packLabel=selected.packs.length>1?(productId==="insulin-syringes"?option.label:option.units+" "+unit+(option.units===1?"":"s")):"";
+ const printed=productId==="insulin-syringes"?selected.label.replace(/ · 10-Pack$/,""):selected.label;
+ const choiceLabel=[printed,packLabel].filter(Boolean).join(" · ");
+ // The archive includes supplier references for more sizes than the short
+ // product description. Never substitute a neighboring size or a lot match.
+ useEffect(()=>{
+  const json=document.getElementById("pure-matched-reports")?.textContent;
+  if(json)try{setRecords(JSON.parse(json))}catch{setRecords(null)}
+  const url=new URL(window.location.href);
+  const value=url.searchParams.get("size"),units=url.searchParams.get("pack");
+  const choice=choices.find(c=>c.size===value&&(!isSolution||c.id===productId));
+  if(choice){
+   const pack=choice.packs.findIndex(p=>String(p.units)===units);
+   setSelection({id:choice.id,size:choice.size,pack:Math.max(0,pack)});
+  }
+  if(url.hash==="#configure"){
+   const frame=requestAnimationFrame(()=>{
+    chooser.current?.focus({preventScroll:true});
+    chooser.current?.scrollIntoView({block:"start",behavior:"instant"});
+   });
+   return ()=>cancelAnimationFrame(frame);
+  }
+ },[productId]);
+ useEffect(()=>{
+  const container=dialog.current;
+  if(!container)return;
+  let frame=0;
+  const update=()=>{
+   frame=0;
+   const edge=(container.querySelector("nav[aria-label='Product navigation']")?.getBoundingClientRect().bottom??96)+65;
+   const visible=([["Details",infoButton.current],["A closer look",closeUp.current],["Options",chooser.current]] as const)
+    .find(([,el])=>el&&el.getBoundingClientRect().top<=edge);
+   setChapter(visible?.[0]??"Overview");
+  };
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(update)};
+  container.addEventListener("scroll",schedule,{passive:true});
+  window.addEventListener("resize",schedule);
+  schedule();
+  return ()=>{container.removeEventListener("scroll",schedule);window.removeEventListener("resize",schedule);cancelAnimationFrame(frame)};
+ },[]);
+ function openReports(){
+  chapters.current?.close();
+  verification.current?.showModal();
+ }
+ function goTo(label:string){
+  chapters.current?.close();
+  if(label==="Details")setPanel("information");
+  jump(label==="Details"?infoButton.current:label==="Options"?chooser.current:label==="A closer look"?closeUp.current:overview.current);
+ }
  function jump(node:HTMLElement|null){
   node?.focus({preventScroll:true});
   node?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
@@ -140,7 +199,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     }
    }
    const headerFocus=document.activeElement?.closest(".pure-viewer-header, nav, #pure-product-information, [aria-label='Related products']");
-   if(canRotate&&!headerFocus&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
+   if(canRotate&&!headerFocus&&!document.activeElement?.closest("#configure,[data-inspection]")&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
     event.preventDefault();
     setHalfTurns(n=>n+(event.key==="ArrowRight"?1:-1));
    }
@@ -152,11 +211,11 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
      menu.querySelector("summary")?.focus();
      return;
     }
+    if(zoomed){setZoomed(false);return;}
     if(panel==="information"){
      setPanel("sizes");
      (infoOrigin.current??infoButton.current)?.focus();
-    }else if(zoomed)setZoomed(false);
-    else onOpenChange(false);
+    }else onOpenChange(false);
    }
   };
   window.addEventListener("keydown",onKey);
@@ -166,12 +225,16 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  function preview(choice:SizeChoice,pack=0){
   setError("");
   setSelection({id:choice.id,size:choice.size,pack});
-  if(choice.id!==selected.id||choice.size!==selected.size)setHalfTurns(0);
+  if(choice.id!==selected.id||choice.size!==selected.size){setHalfTurns(0);setZoomed(false)}
   const changedProduct=isSolution&&choice.id!==productId;
   // Fixed-price pack SKUs belong in the bag, not in the public viewer URL.
   const explicitViewer=viewerOfferPath(window.location.href,changedProduct?choice.id:productId,choice.size);
   if(changedProduct||explicitViewer){
-   const href=explicitViewer||productPath(choice.id);
+   const url=new URL(explicitViewer||productPath(choice.id),window.location.origin);
+   const option=choice.packs[pack];
+   if(pack>0&&option)url.searchParams.set("pack",String(option.units));
+   else url.searchParams.delete("pack");
+   const href=url.pathname+url.search;
    if(changedProduct&&!onProductChange){window.location.replace(href);return;}
    const state=window.history.state?.pureProductOverlay?{...window.history.state,id:choice.id}:window.history.state;
    window.history.replaceState(state,"",href);
@@ -225,13 +288,46 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
   <nav className={styles.local} aria-label="Product navigation">
    <div>
     <a href={familyHref}>{family}</a>
-    <button type="button" onClick={event=>{infoOrigin.current=event.currentTarget;setPanel("information");jump(infoButton.current);}}>Details</button>
-    <a href={proofHref}>{supply?"Support":"Verify"}</a>
-    <button type="button" className={styles.buy} onClick={()=>jump(chooser.current)}>Buy</button>
+    <button className={styles.explore} type="button" aria-label="Explore product" aria-controls="product-chapters" aria-haspopup="dialog" onClick={()=>chapters.current?.showModal()}>Explore <ChevronDown size={15}/></button>
+    <button className={styles.wideLink} type="button" onClick={()=>goTo("A closer look")}>A closer look</button>
+    <button className={styles.wideLink} type="button" onClick={event=>{infoOrigin.current=event.currentTarget;goTo("Details");}}>Details</button>
+    <button type="button" aria-haspopup="dialog" onClick={openReports}>{supportOnly?"Support":"Verify"}</button>
+    <button type="button" className={styles.buy} onClick={()=>goTo("Options")}>Buy</button>
    </div>
   </nav>
+  <dialog ref={chapters} id="product-chapters" aria-labelledby="chapter-name" className={styles.sheet} onClick={e=>{if(e.target===e.currentTarget)chapters.current?.close()}}>
+   <div>
+    <button type="button" className={styles.closeSheet} onClick={()=>chapters.current?.close()} aria-label="Close chapters"><X size={19}/></button>
+    <h2 id="chapter-name">{product.name}</h2>
+    <p>{choiceLabel}{available?" · "+total+" "+currency:""}</p>
+    <nav aria-label="Product chapters" className={styles.chapters}>
+     {["Overview","Options","A closer look","Details"].map(label=><button key={label} type="button" aria-current={chapter===label?"location":undefined} onClick={()=>goTo(label)}>{label}</button>)}
+    </nav>
+    <button type="button" className={styles.inlineLink} onClick={openReports}>{supportOnly?"Product support":"Verify this size"} <ChevronRight size={15}/></button>
+    <a className={styles.inlineLink} href={familyHref}>Explore {family} <ChevronRight size={15}/></a>
+   </div>
+  </dialog>
+  <dialog ref={verification} className={styles.sheet} aria-labelledby="record-name" onClick={e=>{if(e.target===e.currentTarget)verification.current?.close()}}>
+   <div>
+    <button type="button" className={styles.closeSheet} onClick={()=>verification.current?.close()} aria-label="Close product records"><X size={19}/></button>
+    <h2 id="record-name">{product.name}</h2>
+    <p>{choiceLabel} · {product.code}</p>
+    {supportOnly?<p>For questions about this item, include the product code and the package description when you contact PURE.</p>:<>
+     <h3>Supplier reports</h3>
+     {samples.length?<>
+      <p>Each report covers a submitted sample. Match the lot on your package before relying on a result.</p>
+      {samples.map(r=><a href={r.document_url} key={r.report_id+r.lot} className={styles.sample} target="_blank" rel="noopener noreferrer">
+       <strong>{r.lab_name}</strong><span>Report {r.report_id} · {r.report_date}</span><span>Lot · {r.lot}</span><span>Open original report ↗</span>
+      </a>)}
+     </>:<p>{records?"No supplier report is listed here for this size.":"Check the archive for this exact product and size."}</p>}
+     <a href={reportLink} className={styles.inlineLink} target="_blank" rel="noopener noreferrer">Search this size in the archive ↗</a>
+     <p>If your lot is missing, unreadable or different, send the order number and a photo of the label to customer care.</p>
+    </>}
+    <a className={styles.inlineLink} href="/customer-care" target="_blank" rel="noopener noreferrer">Contact PURE ↗</a>
+   </div>
+  </dialog>
 
-  <section className={styles.layout}>
+  <section ref={overview} tabIndex={-1} className={styles.layout} data-family={family}>
    <div className={styles.heading}>
     <h1 id={`viewer-title-${productId}`} className="pure-viewer-title">{product.name}{isSolution?" "+selected.label:""}</h1>
     <p>{product.description}</p>
@@ -275,10 +371,10 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     </div>}
    </div>
 
-   <div ref={chooser} tabIndex={-1} className={styles.configuration}>
-    {!isSolution&&<p className={styles.summary}>{productId==="insulin-syringes"?selected.label.replace(/ · 10-Pack$/,""):selected.label}{selected.packs.length>1?" · "+(productId==="insulin-syringes"?option.label:option.units+" "+unit+(option.units===1?"":"s")):""}</p>}
+   <div ref={chooser} id="configure" tabIndex={-1} className={styles.configuration}>
+    <p className={styles.summary} aria-live="polite">{choiceLabel}</p>
     <div className={styles.amount} aria-live="polite" aria-atomic="true" aria-busy={!ready}>
-     <strong>{total}</strong>
+     <strong>{total}</strong>{available&&<span>{currency}</span>}
      {available&&option.units>1&&<span>{money.format(Math.round(cents/option.units)/100)} per {unit}</span>}
     </div>
     <div className={styles.options} role="group" aria-label={`Choose ${product.name} option`}>
@@ -294,6 +390,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
        {selected.packs.map((item,i)=><button type="button" key={item.size+":"+item.qty} aria-pressed={option===item} onClick={()=>preview(selected,i)}>{item.label}</button>)}
       </div>
      </>}
+     <button type="button" className={styles.inlineLink} aria-haspopup="dialog" onClick={openReports}>{supportOnly?"Questions about this item?":"Check reports for this size"} <ChevronRight size={15}/></button>
      <button type="button" className="pure-select-size" disabled={!available} onClick={()=>addVariant(option.size)}>Add to bag</button>
      {error&&<p className="mt-3 text-sm text-red-800" role="alert">{error}</p>}
     </div>
@@ -301,6 +398,27 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
    </div>
   </section>
 
+  <section ref={closeUp} data-inspection="" tabIndex={-1} className={styles.inspection} aria-labelledby="close-heading">
+   <h2 id="close-heading">A closer look.</h2>
+   <div className={styles.inspectStage} data-vial={vial} data-mode={closeView}>
+    <div className={styles.macro} aria-hidden="true" key={imageLabel}>
+     {scheduled?<div className={styles.scheduled}><FormatPhoto name={product.name} group={product.group} selected={option.size}/></div>:
+      <Image loading="lazy" src={image} alt="" width={820} height={820} unoptimized/>}
+    </div>
+    <div className={styles.inspectText}>
+     <div role="group" aria-label="Inspect packaging" className={styles.segment}>
+      <button type="button" aria-pressed={closeView==="label"} onClick={()=>setCloseView("label")}>{vial?"Label":"Detail"}</button>
+      <button type="button" aria-pressed={closeView==="package"} onClick={()=>setCloseView("package")}>Package</button>
+     </div>
+     <div key={closeView+imageLabel} aria-live="polite">
+      <h3>{closeView==="label"?product.name:printed}</h3>
+      <p>{closeView==="label"?printed:packLabel||product.name}</p>
+      <p>{closeView==="label"?"Catalog code "+product.code:"Selected format · "+family}</p>
+     </div>
+     <button type="button" className={styles.inlineLink} onClick={()=>goTo("Options")}>Review options <ChevronRight size={16}/></button>
+    </div>
+   </div>
+  </section>
   <section className={styles.details}>
    <button type="button" ref={infoButton} aria-controls="pure-product-information" aria-label={panel==="information"?"Hide product information":"Show product information"}
       aria-expanded={panel==="information"} onClick={event=>{infoOrigin.current=event.currentTarget;setPanel(panel==="information"?"sizes":"information");}} className={styles.infoLink}>
@@ -310,10 +428,10 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     <ProductReference product={product}/>
     {extraInformation&&<div className="pure-record" dangerouslySetInnerHTML={{__html:extraInformation}}/>}
    </div>
-   <a href={proofHref} className={styles.infoLink}>
-    {supply?"Ask about this item":"Find a report"} <ChevronRight aria-hidden="true"/>
-   </a>
-   <p className={styles.support}>{supply?"For help with specifications, mention catalog code "+product.code+".":"Check the name, size and lot number against the label. A supplier sample alone cannot confirm your lot."}</p>
+   <button type="button" aria-haspopup="dialog" onClick={openReports} className={styles.infoLink}>
+    {supportOnly?"Ask about this item":"Find a report"} <ChevronRight aria-hidden="true"/>
+   </button>
+   <p className={styles.support}>{supportOnly?"For help with specifications, mention catalog code "+product.code+".":"Check the name, size and lot number against the label. A supplier sample alone cannot confirm your lot."}</p>
   </section>
 
   {related.length>0&&<section className={styles.more} aria-label="Related products">
