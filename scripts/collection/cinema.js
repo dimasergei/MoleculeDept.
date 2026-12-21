@@ -231,18 +231,23 @@
     break;
    }
    case 'water':{
-    ctx.translate(0,u*.14);ctx.scale(1,.43);
-    for(let i=0;i<14;i++){
-     const r=(.17+i*.11+travel*.11)*u;
-     const g=gradient(ctx.createLinearGradient(-r,0,r,0),[alpha(edge,.18),'#fff',alpha(hue,.23),'#ffffff8f',alpha(edge,.2)]);
-     ctx.lineWidth=u*.022;ctx.strokeStyle=g;
-     ctx.beginPath();
-     for(let n=0;n<=124;n++){
-      const a=n/124*tau,v=r+u*.008*Math.cos(6*a+travel*2+i*.72);
-      if(!n)ctx.moveTo(v,0);else ctx.lineTo(Math.cos(a)*v,Math.sin(a)*v);
-     }
-     ctx.closePath();ctx.stroke();
+    // Refracted light on a shallow plane. Each crest has a soft trough,
+    // a narrow specular edge and a longer highlight facing the light.
+    ctx.translate(0,u*.28);ctx.scale(1,.37);
+    ctx.rotate(.045*Math.sin(travel));
+    for(let i=-2;i<12;i++){
+     const r=(.19+i*.158+travel*.24)*u;
+     if(r<.09*u)continue;
+     ctx.globalAlpha=ease(.09,.45,r/u)*(1-ease(.9,1.9,r/u));
+     const g=ctx.createRadialGradient(0,0,r-.07*u,0,0,r+.075*u);
+     g.addColorStop(0,alpha(hue,0));g.addColorStop(.31,alpha(hue,.08));
+     g.addColorStop(.44,alpha(edge,.27));g.addColorStop(.49,alpha(edge,.08));
+     g.addColorStop(.52,'#fffffffa');g.addColorStop(.61,'#ffffff80');
+     g.addColorStop(.87,'#ffffff1f');g.addColorStop(1,'#fff0');
+     ellipse(0,0,r+.075*u,r+.075*u,g);
     }
+    ctx.globalAlpha=1;
+    beam(0,0,u*1.6,-.48,['#ffffff00','#ffffffd0','#fff0','#ffffff69','#fff0']);
     break;
    }
    case 'glass':{
@@ -326,6 +331,15 @@
    const offset=count===2?side*.07:hero?0:film.kind==='pen'?.215:.028;
    const y=cy+u*(offset*group+.15*(1-arrive)+.042*Math.sin(t*tau+i*.42)*(1-settle));
    const roll=hero?mix(film.angle,0,ease(.01,.76,t)):side*(1-arrive)*28+side*5*(1-settle);
+   if(film.set==='water'&&ctx&&scale>1){
+    // The catalog packshots use a white matte. Move the bounce light
+    // with each jar to keep the opaque label free of water reflections.
+    ctx.save();ctx.translate(x,y);
+    ctx.globalAlpha=hero?ease(.48,.58,t):arrive;
+    const glow=gradient(ctx.createRadialGradient(0,0,.5*scale,0,0,.78*scale),
+      ['#fff','#ffffffc4','#ffffff40','#fff0']);
+    ellipse(0,0,.78*scale,.78*scale,glow);ctx.restore();
+   }
    const sideLength=Math.min(w*(tall?.93:.59),h*.84);
    wrapper.style.width=sideLength+'px';
    wrapper.style.height=sideLength+'px';
@@ -333,7 +347,8 @@
    wrapper.style.opacity=arrive;
    shadow.style.width=(broad?.91:.59)*scale+'px';
    shadow.style.height=u*.056+'px';
-   shadow.style.transform='translate3d('+x+'px,'+(cy+u*(broad?.328:.391))+'px,0) translate(-50%,-50%)';
+   const floor=film.set==='water'?y+scale*.327:cy+u*(broad?.328:.391);
+   shadow.style.transform='translate3d('+x+'px,'+floor+'px,0) translate(-50%,-50%)';
    shadow.style.opacity=arrive*(.18+.6*settle);
    if(!hero)return;
    if(t<.6&&!motion.matches)loadModel();
@@ -399,19 +414,21 @@
   draw(progress);control();
   if(mode==='play'&&!frame)frame=requestAnimationFrame(tick);
  }
- function start(rewind){
-  if(rewind||progress>=1)progress=0;
-  change('play');
-  // Center the frame when playback starts from a partially visible scene.
+ function centerFrame(){
   if(!fullscreen()){
    const gap=screen.getBoundingClientRect().top-(parseFloat(getComputedStyle(screen).top)||0);
    if(Math.abs(gap)>1)window.scrollBy({top:gap,behavior:'instant'});
   }
+ }
+ function start(rewind){
+  if(rewind||progress>=1)progress=0;
+  change('play');
+  centerFrame();
   last=0;refresh();
  }
  play.onclick=()=>mode==='play'?change('pause'):start(false);
  replay.onclick=()=>start(true);
- bar.oninput=()=>{change('pause');progress=Number(bar.value)/1200;refresh()};
+ bar.oninput=()=>{change('pause');if(bar.matches(':focus-visible'))centerFrame();progress=Number(bar.value)/1200;refresh()};
  follow.onclick=()=>{change(mode==='scroll'?'pause':'scroll');refresh()};
  const fullscreen=()=>document.fullscreenElement===screen;
  full.hidden=!screen.requestFullscreen||!document.fullscreenEnabled;
