@@ -281,14 +281,14 @@
     // the catalog name intact for the picker, accessibility and checkout.
     function familyLabel(title,amount,h) {
       const spray = kind === 'spray';
-      const brand = spray ? 'NeuroMist' : 'BioCaps';
+      const brand = spray ? 'Mist' : 'Caps';
       const compound = title.replace(/\s+(?:nasal spray|capsules?)$/i,'');
       const strength = (spray ? amount.split('(')[0] : amount
         .replace(/^(\d+)\s+caps(?:ules)?\s*\(?/i,'$1 Caps ')
         .replace(/\s*(?:each|\/capsule)\)?$/i,''))
         .replace(/(\d)\s*(mc?g)\b/gi,(_,n,u)=>n+u.toLowerCase()).trim();
       const left=238, width=548;
-      const heading=lines(brand,600,spray?104:110,width,1);
+      const heading=lines(brand,600,spray?132:138,width,1);
       const second=lines(compound,400,56,width,1);
       const third=lines(strength,400,56,width,1);
       const detail=Math.min(second.px,third.px);
@@ -305,7 +305,7 @@
       const h = printHeights[kind];
       if (!h) return;
       const jar = kind === 'jar';
-      const snap = jar && /(?:snap|hydraveil)[\s-]*[8⁸]/i.test(title + ' ' + model.id);
+      const snap = jar && /(?:snap|veil)[\s-]*[8⁸]/i.test(title + ' ' + model.id);
       ctx.setTransform(density,0,0,512*density/h,0,512*density*index);
       ctx.fillStyle = '#fff';
       if (pen) return mark(256,256,272);
@@ -319,7 +319,7 @@
         const logo = Math.min(h*.152,76);
         mark(left+logo*.5,h*.14+logo*.33,logo);
       }
-      const titleText = jar ? lines('HydraVeil',600,h*.242,540,1)
+      const titleText = jar ? lines('Veil',600,h*.276,540,1)
         : lines(title,600,dark ? 90 : Math.min(80,h*.168),dark ? 458 : flat ? 477 : 585,2);
       const qtyText = lines(amount,400,Math.min(titleText.px*.77,h*.11,57),flat ? 477 : 570,2);
       const total = titleText.px*titleText.out.length + qtyText.px*qtyText.out.length;

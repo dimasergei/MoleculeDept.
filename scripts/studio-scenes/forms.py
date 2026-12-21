@@ -262,7 +262,7 @@ def make(kind):
         ridge('Grips', 0.595, 0.938, 0.546, 0.0064, 152, polymer)
         disk('Lid', 0.933, 0.991, 0.5495, 0.016, lid)
     else:
-        # Proportions taken from the hand-held NeuroMist photograph.
+        # Proportions taken from the hand-held Mist photograph.
         disk('Ferrule', -.043, .188, .196, .006, white)
         disk('Valve cap', .183, .294, .168, .007, white)
         disk('Stem', .289, .416, .152, .005, white)

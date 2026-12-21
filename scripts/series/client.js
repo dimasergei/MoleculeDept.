@@ -7,6 +7,12 @@ for(const photo of $$('.hand-shot > img')){
  else photo.addEventListener('load',()=>photo.decode?photo.decode().then(show,show):show(),{once:true});
 }
 const {catalog,blends,menus}=JSON.parse($('#series-data').textContent);
+// The embedded catalog can carry full chemical descriptions. The display
+// titles here mirror the two jars without changing the underlying SKU.
+for(const row of catalog){
+ if(row[2]==='ghk-cu-face-cream')row[1]='Veil';
+ if(row[2]==='ghk-cu-face-cream-snap-8')row[1]='Veil⁸';
+}
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const ic=k=>'<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#'+k+'"/></svg>';
 const items=new Map(catalog.map(row=>[row[2],row])),cats=['Vials','Blends','Pens','Nasal sprays','Creams','Capsules','Supplies'];
@@ -26,7 +32,7 @@ const links=Object.fromEntries(Object.entries(menus).map(([key,groups])=>
 const bar=$('#bar'),drop=$('#drop'),shade=$('#shade'),small=matchMedia('(max-width:833px)'),mobile=$('#hamb'),back=$('.back'),popup=$('#results'),pane=$('#content');
 const order=Object.keys(links);
 const destinations=new Map($$('#navlinks a[data-nav]').map(a=>[a.dataset.nav,a.getAttribute('href')]));
-const familyRoute=new Map([...familyLinks,['Pen','Pens'],['Peptides','Vials'],['CoreStack','Blends']].map(([name,type])=>[type,destinations.get(name)]));
+const familyRoute=new Map([...familyLinks,['Pen','Pens'],['Peptides','Vials'],['Stack','Blends']].map(([name,type])=>[type,destinations.get(name)]));
 function destination(target){
  if(target==='#catalog')return '/#catalog';
  if(items.has(target))return '/product/'+target;
@@ -52,7 +58,17 @@ function showNav(k,trigger,focus=false){
  }else if(k==='search'){
  drop.innerHTML='<div class="wide quick"><div class="field">'+ic('searchicon')+'<input id="find" aria-label="Search Pure" type="search" autocomplete="off" maxlength="120" placeholder="Search Pure"><button type="button" class="clear-query" hidden aria-label="Clear search">×</button></div><div id="matches" aria-live="polite"></div></div>';
  const input=$('#find'),clear=$('.clear-query'),results=$('#matches');
- const normalize=value=>value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\s‐‑–—-]/g,'');
+ // Match a typed 8 and the superscript on the jar. Old searches still resolve
+ // via the series slug, while every result displays the current name.
+ const normalize=value=>value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\s‐‑–—-]/g,'');
+ const slug=path=>path?.startsWith('/series/')?path.slice(8):'';
+ const searchCatalog=catalog.map(([cat,name,id])=>{
+  const group=blends.includes(id)||id==='mots-c'||id==='tb-500'?'Stack':cat;
+  const label=brandName(group),alias=slug(familyRoute.get(group));
+  const cream=cat==='Creams'?'GHK-Cu face cream hyaluronic acid '+(id.endsWith('snap-8')?'Veil8 '+alias+'8 snap-8':''):'';
+  const solution=/^bac-(?:3|10)$/.test(id)?'reconstitution solution bacteriostatic water':'';
+  return [normalize([name,cat,id,label,alias,cream,solution].join(' ')),name,id];
+ });
  const section=(heading,rows)=>'<section><h3>'+heading+'</h3>'+rows.map(([name,path])=>cta(escape(name),destination(path))).join('')+'</section>';
  input.oninput=()=>{
   const query=input.value.trim(),v=normalize(query);
@@ -61,8 +77,8 @@ function showNav(k,trigger,focus=false){
    results.innerHTML=section('Quick links',[['Shop all products','#catalog'],['Compare strengths',menus['GLP-1'][0].links.find(([n])=>n==='Compare strengths')[1]],['Lab reports','/coas'],['Shipping','/shipping-policy'],['Contact support','/customer-care']]);
    return;
   }
-  const families=[...destinations].filter(([n])=>normalize(n).includes(v));
-  const choices=catalog.filter(([cat,name,id])=>normalize(name+' '+cat+' '+id+(cat==='Creams'?' GHK-Cu face cream hyaluronic acid '+(id.endsWith('snap-8')?'hydraVeil8 snap-8':''):'')+(/^bac-(?:3|10)$/.test(id)?' reconstitution solution bacteriostatic water':'')).includes(v)
+  const families=[...destinations].filter(([n,path])=>normalize(n).includes(v)||normalize(slug(path)).includes(v));
+  const choices=searchCatalog.filter(([terms,,id])=>terms.includes(v)
     ||('glp1'.startsWith(v)&&group('Metabolic peptides').some(row=>row[2]===id))).slice(0,6).map(([,n,id])=>[n,id]);
   const reports=[['Search lab reports','/coas/search?q='+encodeURIComponent(query)],['Read a certificate','/research-documentation/reading-a-coa'],['Contact support','/customer-care']];
   results.innerHTML=(families.length?section('Collections',families):'')+
@@ -124,7 +140,7 @@ function dialog(k){
  if(price&&price!=='—')info=[info,price].filter(Boolean).join(' · ');
  pane.innerHTML=cta('‹　'+brandName(cat),cat,'eyebrow')+'<h2 id="dialogTitle">'+escape(name)+'</h2>'+(info?'<div class="summary"><strong>'+(variants[id]?'Product details':'Featured format')+'</strong><p>'+escape(info)+'</p></div>':'')+'<p>Check current sizes, availability and pricing on the product page.</p><div class="buttons">'+cta('View product','/product/'+id,'pill')+cta('All '+cat.toLowerCase(),cat,'pill alt')+'</div>';
  }else if(['Compare','CreamCompare'].includes(k)){
- const c=k==='Compare';pane.innerHTML='<h2 id="dialogTitle">'+(c?'Compare vial sizes':'Compare face creams')+'</h2><p>'+(c?'Labelled amount per vial.':'Both formulas contain GHK-Cu and hyaluronic acid.')+'</p>'+ (c?[['Retatrutide','10, 15, 20, 30, 40 and 60 mg','retatrutide'],['Tirzepatide','10, 15, 20, 30, 40 and 60 mg','tirzepatide'],['Semaglutide','10, 20 and 30 mg','semaglutide']]:[['HydraVeil','30 mL and 60 mL','ghk-cu-face-cream'],['HydraVeil⁸','60 mL with Snap-8','ghk-cu-face-cream-snap-8']]).map(([n,z,id])=>'<div class="summary"><strong>'+n+'</strong><p>'+z+'</p>'+cta('View details ›',id,'product-link')+'</div>').join('')
+ const c=k==='Compare';pane.innerHTML='<h2 id="dialogTitle">'+(c?'Compare vial sizes':'Compare face creams')+'</h2><p>'+(c?'Labelled amount per vial.':'Both formulas contain GHK-Cu and hyaluronic acid.')+'</p>'+ (c?[['Retatrutide','10, 15, 20, 30, 40 and 60 mg','retatrutide'],['Tirzepatide','10, 15, 20, 30, 40 and 60 mg','tirzepatide'],['Semaglutide','10, 20 and 30 mg','semaglutide']]:[['Veil','30 mL and 60 mL','ghk-cu-face-cream'],['Veil⁸','60 mL with Snap-8','ghk-cu-face-cream-snap-8']]).map(([n,z,id])=>'<div class="summary"><strong>'+n+'</strong><p>'+z+'</p>'+cta('View details ›',id,'product-link')+'</div>').join('')
  }else{
  const products=group(k);
  const tabs=['All products',...cats];
@@ -159,7 +175,7 @@ function paintFilm(){
  if(!film)return;
  const fr=document.documentElement.lang.startsWith('fr');
  const action=film.ended?'Replay':film.paused?'Play':'Pause';
- const label=fr?({Replay:'Revoir',Play:'Lire',Pause:'Suspendre'})[action]+' la vidéo CoreStack':action+' CoreStack video';
+ const label=fr?({Replay:'Revoir',Play:'Lire',Pause:'Suspendre'})[action]+' la vidéo Stack':action+' Stack video';
  filmToggle.setAttribute('aria-label',label);
  filmToggle.querySelector('path').setAttribute('d',film.paused?'M5 2l9 6-9 6z':'M4 3h3v10H4zM9 3h3v10H9z');
 }
@@ -542,6 +558,7 @@ const messages={
  'Shop all products':'Tous les produits','All products':'Tous les produits','Featured':'En vedette','Shopping help':'Aide aux achats','Your account':'Votre compte',
  'All peptides':'Tous les peptides','All blends':'Tous les mélanges','MOTS-c and TB-500':'MOTS-c et TB-500','Choose a vial':'Choisir une fiole','View both compounds':'Voir les deux composés',
  'Explore all sprays':'Tous les vaporisateurs','Explore all capsules':'Toutes les capsules','Explore both formulas':'Les deux formules','Shop by size':'Choisir un format','Explore the collection':'Découvrir la collection','Accessories':'Accessoires',
+ 'Explore compounds and blends':'Composés et mélanges','Explore all nasal sprays':'Tous les vaporisateurs nasaux','Explore both face creams':'Les deux crèmes pour le visage','More for creams':'À propos des crèmes',
  'Find a lab report':'Trouver un rapport de laboratoire','Read a certificate':'Lire un certificat','Report details':'Détails du rapport','Get help':'Obtenir de l’aide',
  'View details ›':'Voir les détails ›','View product':'Voir le produit','Compare vial sizes':'Comparer les formats','Compare face creams':'Comparer les crèmes','Check current sizes, availability and pricing on the product page.':'Consultez la fiche du produit pour les formats, la disponibilité et les prix.',
  'Product details':'Détails du produit','Featured format':'Format présenté','Labelled amount per vial.':'Quantité par fiole selon l’étiquette.',

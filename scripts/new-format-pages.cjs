@@ -281,7 +281,7 @@ function packGuide({row,key,copy},related) {
       `The volume on each line refers to a single ${unit} of ${name}. For example, the ${small} mL option totals ${three*small} mL across ${three} ${unit}s and ${five*small} mL across ${five}. The container size stays at ${small} mL in both packs.`,
       example,'What to check on the label',
       unit==='jar'
-        ? `Both HydraVeil formulas contain GHK-Cu and hyaluronic acid. The raised 8 identifies HydraVeil⁸ with Snap-8. A size such as 60 mL can appear on both. Keep the ingredient wording from the full product name alongside the jar size and lot number when you compare a label with a product record.`
+        ? `Both Veil formulas contain GHK-Cu and hyaluronic acid. The raised 8 identifies Veil⁸ with Snap-8. A size such as 60 mL can appear on both. Keep the ingredient wording from the full product name alongside the jar size and lot number when you compare a label with a product record.`
         : `The full single-bottle label reads “${specs[0]}”. Preserve the units and any text in parentheses when copying it to a purchase record. A total volume such as ${five*small} mL alone leaves the individual bottle size unclear. For a batch check, match the product name and the lot number on each bottle with the sample identified in the report.`,
       unit==='jar'?'/research-library/cosmetic-labels':batch,unit==='jar'?'Read the guide to cosmetic labels':'How to match batch numbers and lot labels');
   }
@@ -378,7 +378,7 @@ function render(page,pages,assets) {
 <link rel="canonical" href="${url}">
 <meta property="og:type" content="website"><meta property="og:url" content="${url}">
 <meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
-<meta property="og:image" content="${image}"><meta property="og:image:alt" content="Illustrative Pure packaging for ${escape(format.toLowerCase())}">
+<meta property="og:image" content="${image}"><meta property="og:image:alt" content="Illustrative packaging for ${escape(format.toLowerCase())}">
 <meta name="twitter:card" content="summary"><meta name="twitter:image" content="${image}">
 <link rel="stylesheet" href="/assets/plain-store.css"><link rel="stylesheet" href="/assets/pure-light.css">
 <link rel="stylesheet" href="/assets/format-page.css">
@@ -388,7 +388,7 @@ function render(page,pages,assets) {
 ${slug===identitySlug?schema:''}
 </head><body>${slug!==identitySlug?schema:''}${productHeader}<main class="pack-page">
 <div class="pack-intro">
-  <p class="pack-category"><a href="/#catalog">Catalog</a> / ${format}</p>
+  <p class="pack-category"><a href="/#catalog">Catalog</a> / ${({'Nasal sprays':'Mist',Capsules:'Caps',Creams:'Veil',Stacks:'Stack'})[format]||format}</p>
   <h1>${escape(row.name)}</h1>
   ${formula?'<p class="detail-blurb">'+escape(formula)+'</p>':''}
   ${html}
@@ -444,9 +444,9 @@ function publish(destination, products) {
     // The encoded option ID, SKU and amounts still use the original catalog key.
     // Change only printed titles, prose and structured-data names.
     const result=render(page,pages,assets)
-      .replaceAll('GHK-Cu Face Cream (w/ Hyaluronic Acid &amp; Snap-8)','HydraVeil⁸')
-      .replaceAll('GHK-Cu Face Cream (w/ Hyaluronic Acid & Snap-8)','HydraVeil⁸')
-      .replaceAll('GHK-Cu Face Cream (w/ Hyaluronic Acid)','HydraVeil');
+      .replaceAll('GHK-Cu Face Cream (w/ Hyaluronic Acid &amp; Snap-8)','Veil⁸')
+      .replaceAll('GHK-Cu Face Cream (w/ Hyaluronic Acid & Snap-8)','Veil⁸')
+      .replaceAll('GHK-Cu Face Cream (w/ Hyaluronic Acid)','Veil');
     fs.writeFileSync(path.join(destination,'product',page.slug+'.html'),result);
   }
   const clean = xml.replace(/<url>\s*<loc>https:\/\/getpurelabs\.com\/product\/([a-z0-9-]+)<\/loc>(?:(?!<\/url>)[\s\S])*<\/url>\s*/g,

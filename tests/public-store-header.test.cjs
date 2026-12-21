@@ -31,8 +31,8 @@ test('public server masthead shares the homepage mark and complete desktop/mobil
  assert.match(client,/inert=\{viewerOnly\|\|undefined\}/);
 });
 test('private and stateful routes keep existing native navigation and isolated processor shell',()=>{
- for(const name of ['account.html','checkout-result.html','pay.html','cart.html','guest-interac-pay.html','subscribe-and-save.html','__pure_design/pages/my-account/index.html','admin-studio.html'])assert(isPrivateShell(name),name);
- for(const name of ['delivery.html','shipping-policy.html','coas.html','__pure_design/pages/research-documentation/reading-a-coa/index.html','__pure_design/pages/ca/product/example/index.html'])assert(!isPrivateShell(name),name);
+ for(const name of ['account.html','checkout-result.html','pay.html','cart.html','guest-interac-pay.html','monthly-orders.html','__pure_design/pages/my-account/index.html','admin-studio.html'])assert(isPrivateShell(name),name);
+ for(const name of ['subscribe-and-save.html','delivery.html','shipping-policy.html','coas.html','__pure_design/pages/research-documentation/reading-a-coa/index.html','__pure_design/pages/ca/product/example/index.html'])assert(!isPrivateShell(name),name);
  assert.doesNotMatch(header,/pure-public-header/);
  assert.doesNotMatch(page('Private receipt','<p>Fixture</p>'),/pure-public-header/);
  assert.match(read('scripts/plain-pages.cjs'),/isPrivateShell\(name\)\?header:publicHeader/);
@@ -46,8 +46,8 @@ test('full screen viewer has one masthead, shared links, preserved back/bag and 
  for(const marker of ['pure-public-header','<StoreNavigation/>','<StoreMobileNavigation/>','<PureMark home/>','onClick={openBag}','href="/search"']) assert(header.includes(marker),marker);
  assert.match(src,/viewer-header \.pure-public-menu\[open\]/);
  assert.match(src,/menu\.open=false;\s*menu\.querySelector\("summary"\)\?\.focus\(\);\s*return;/);
- assert.match(src,/if\(canRotate&&!headerFocus/);
- assert.match(src,/querySelectorAll<HTMLElement>\("a\[href\],button:not\(:disabled\),summary"\)/);
+ assert.match(src,/if\(canRotate&&galleryFocus/);
+ assert.match(src,/querySelectorAll<HTMLElement>\("a\[href\],button:not\(:disabled\),input:not\(:disabled\),select:not\(:disabled\),summary"\)/);
  assert.match(src,/window\.location\.assign\("\/cart"\)/);
 });
 
@@ -63,8 +63,18 @@ test('public footer keeps useful links but has no duplicate mobile docking contr
 });
 test('restored branded menus share normal links, disclosure groups and safe panel targets',()=>{
  const submenus=require('../nextzy-app/lib/public-navigation-submenus.json');
- const labels=['Shop','Peptides','GLP-1','BluCu','CoreStack','NeuroMist','BioCaps','HydraVeil','PrepKit','Verify','Pen','Support'];
+ const labels=['Shop','Peptides','GLP-1','BluCu','Pen','Stack','Mist','Caps','Veil','Accessories','Verify','Journal','Support'];
  assert.deepEqual(Object.keys(submenus),labels);
+ assert.deepEqual(navigation.map(([label])=>label),labels);
+ const shop=submenus.Shop[0].links.filter(([,link])=>link.startsWith('/series/')&&link!=='/series/shop');
+ assert.deepEqual(shop,navigation.filter(([,link])=>link.startsWith('/series/')&&link!=='/series/shop'));
+ const landingPages={BluCu:'blucu',Pen:'pen',Stack:'corestack',Mist:'neuromist',Caps:'biocaps',Veil:'hydraveil'};
+ for(const [label,slug] of Object.entries(landingPages)){
+  const route='/series/'+slug;
+  assert.equal(new Map(navigation).get(label),route);
+  assert(submenus[label].flatMap(group=>group.links).some(([,href])=>href===route),label);
+ }
+ assert.deepEqual(submenus.Veil[0].links.slice(1).map(([name])=>name),['Veil','Veil⁸']);
  const allowed=new Set(['PeptideOverview','Compare','StackInfo','CreamCompare','Metabolic peptides','Stack','Vials','Blends','Pens','Nasal sprays','Capsules','Creams','Supplies']);
  for(const [label,groups] of Object.entries(submenus)){
   assert.equal(groups.length,3,label);
@@ -93,17 +103,18 @@ test('desktop reveals groups on pointer hover and focus without a dedicated cont
  const css=read('scripts/pure-light.css');
  assert.match(css,/:focus-within > \.pure-submenu-panel/);
  assert.match(css,/:hover > \.pure-submenu-panel/);
- const mounts={};
- const anchored={focus(){this.focused=true;}};
- const focused={closest(sel){return sel.includes('.pure-links')?item:null;}};
- const item={dataset:{},contains(node){return node===focused;},closest(){return null;},querySelector(sel){
-  return sel.includes('primary')?anchored:{getClientRects:()=>[{}]};
- }};
- const document={documentElement:{dataset:{}},activeElement:focused,getElementById:()=>null,addEventListener:(key,handler)=>{mounts[key]=handler;}};
- let handled=0;
- require('node:vm').runInNewContext(read('public-build/public-store-nav.js'),{document});
- mounts.keydown({key:'Escape',preventDefault(){handled++;},stopPropagation(){}});
- assert.equal(handled,1);
- assert.equal(item.dataset.menuDismissed,'true');
- assert.equal(anchored.focused,true);
+ const {JSDOM}=require('jsdom');
+ const dom=new JSDOM(publicHeader,{runScripts:'outside-only'});
+ const {window:w}=dom;
+ try{
+  w.eval(read('scripts/public-store-nav.js'));
+  const item=w.document.querySelector('.pure-links .pure-public-nav-item');
+  const link=item.querySelector('.pure-submenu-panel a');
+  link.focus();
+  const event=new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true});
+  link.dispatchEvent(event);
+  assert(event.defaultPrevented);
+  assert(item.hasAttribute('data-menu-dismissed'));
+  assert.equal(w.document.activeElement,item.querySelector('[data-primary-link]'));
+ }finally{w.close();}
 });

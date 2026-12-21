@@ -202,7 +202,7 @@
  `,
  // A burnished copper limb around a deep graphite disc. The key light
  // catches the turned edges one by one as the camera crosses the axis.
- CoreStack:`
+ Stack:`
  const vec3 paper=vec3(.038,.034,.047);
  vec3 limb(vec3 c,vec2 q,float radius,float t,float tone){
   q.y*=1.08;
@@ -238,7 +238,7 @@
  `,
  // The mist is a continuous field of vapor advected into a curved jet
  // with suspended microdroplets at three distances from the focal plane.
- NeuroMist:`
+ Mist:`
  const vec3 paper=vec3(.937,.978,1.);
  float curl(vec2 z){
   float v=.55*noise(z);
@@ -277,7 +277,7 @@
   return c;
  }
  `,
- BioCaps:`
+ Caps:`
  const vec3 paper=vec3(1.,.975,.938);
  vec3 gel(vec3 c,vec2 q,float a,float radius,float axial,float softness,float seed){
   vec2 w=rot(a)*q/radius;
@@ -315,7 +315,7 @@
  `,
  // A submerged light field. Reflections and projected caustics are
  // intentionally out of phase so water reads as a volume, not a pattern.
- HydraVeil:`
+ Veil:`
  const vec3 paper=vec3(.95,.994,.992);
  vec3 film(vec2 p,float t){
   vec2 q=rot(-.13+.15*t)*p;
@@ -447,8 +447,8 @@
  const inks={
   Shop:['#fff9f7','#efa483','#aa68cc'],Peptides:['#f9fafb','#d6e5f0','#9fb6c9'],
   'GLP-1':['#f7f3ff','#d2c7fd','#9179eb'],BluCu:['#ecf9ff','#84d6fa','#206dd8'],
-  CoreStack:['#0a090e','#4b1a2d','#cf562c'],NeuroMist:['#eff9ff','#acd5ef','#5a9dc8'],
-  BioCaps:['#fff9ef','#ffdda3','#e6843d'],HydraVeil:['#f2fefd','#aee1df','#59bdbb'],
+  Stack:['#0a090e','#4b1a2d','#cf562c'],Mist:['#eff9ff','#acd5ef','#5a9dc8'],
+  Caps:['#fff9ef','#ffdda3','#e6843d'],Veil:['#f2fefd','#aee1df','#59bdbb'],
   Accessories:['#f5faf9','#bfd7d9','#54818d'],Pen:['#faf8f6','#dbd7d3','#858691']
  };
  function wash(ctx,family,w,h,t){

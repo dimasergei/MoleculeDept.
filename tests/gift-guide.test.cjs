@@ -32,7 +32,7 @@ test('Gift shortcuts, pack links, price boundaries and motion fallback preserve 
   assert.doesNotMatch(css,/\.gg-photo[^{]*\{[^}]*mix-blend-mode:\s*multiply/);
   for(const [family,ids] of Object.entries(families)){
    for(const id of ids){
-    const mask=['Peptides','GLP-1','BluCu','CoreStack'].includes(family)?'vial':family==='Accessories'?id:undefined;
+    const mask=['Peptides','GLP-1','BluCu','Stack'].includes(family)?'vial':family==='Accessories'?id:undefined;
     const copies=all('[data-product="'+id+'"] .gg-photo');
     assert.equal(copies.length,2,id);
     for(const copy of copies)assert.equal(copy.dataset.cut,mask,id);

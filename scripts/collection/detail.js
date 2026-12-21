@@ -555,7 +555,7 @@
     configurator.append(title,pack,options);
     const breadcrumb = find('.pack-category');
     const family = breadcrumb.textContent.split('/').pop().trim();
-    const route = {'Nasal sprays':'neuromist',Capsules:'biocaps',Pens:'pen',Supplies:'accessories',Creams:'hydraveil',Vials:'peptides',Stacks:'corestack',Bottles:'shop'}[family];
+    const route = {Mist:'neuromist',Caps:'biocaps',Pens:'pen',Supplies:'accessories',Veil:'hydraveil',Vials:'peptides',Stack:'corestack',Bottles:'shop'}[family];
     if (route) {
       const familyLink = create('a', '', family);
       familyLink.href = '/series/'+route;

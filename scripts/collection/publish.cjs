@@ -8,20 +8,20 @@ const navigation = require('../../nextzy-app/lib/public-navigation.json');
 const routes = navigation.filter(([,url])=>url.startsWith('/series/'));
 const html = s=>String(s).replace(/[&"<>]/g,c=>({'&':'&amp;','"':'&quot;','<':'&lt;','>':'&gt;'}[c]));
 const origin = 'https://getpurelabs.com';
-const openings={Shop:'carton',Peptides:'glass','GLP-1':'glp1',BluCu:'blucu',CoreStack:'stack',NeuroMist:'mist',BioCaps:'caps',HydraVeil:'jar',Accessories:'case',Pen:'pen'};
+const openings={Shop:'carton',Peptides:'glass','GLP-1':'glp1',BluCu:'blucu',Stack:'stack',Mist:'mist',Caps:'caps',Veil:'jar',Accessories:'case',Pen:'pen'};
 const profiles = {
  Shop:['Explore the collection.','Research materials and laboratory supplies.','retatrutide ghk-cu semax-nasal-spray bpc-157-capsules ghk-cu-face-cream retatrutide-pen vial-organizer'],
  Peptides:['Explore the lineup.','Individual compounds and blends, by vial size.','retatrutide tirzepatide semaglutide ghk-cu bpc-157 mots-c tb-500 nad','Vials'],
  'GLP-1':['Explore the lineup.','Retatrutide, Tirzepatide and Semaglutide. Compare vial sizes side by side.','retatrutide tirzepatide semaglutide'],
  BluCu:['Explore the copper collection.','See GHK-Cu on its own and in blends.','ghk-cu glow klow'],
- CoreStack:['Explore the lineup.','Single compounds and blends, side by side.','bpc-tb-500 glow klow mots-c tb-500 cjc-ipamorelin tesa-ipa semax-selank'],
- NeuroMist:['Explore the sprays.','Semax, Selank and more in spray form.','semax-nasal-spray selank-nasal-spray glow-nasal-spray bpc-157-nasal-spray','Nasal sprays'],
- BioCaps:['Explore the capsules.','Individual compounds and blends in capsules.','bpc-157-capsules kpv-capsules bpc-157-kpv-capsules','Capsules'],
- HydraVeil:['Two formulas, side by side.','GHK-Cu face creams with and without Snap-8.','ghk-cu-face-cream ghk-cu-face-cream-snap-8','Creams'],
+ Stack:['Explore the lineup.','Single compounds and blends, side by side.','bpc-tb-500 glow klow mots-c tb-500 cjc-ipamorelin tesa-ipa semax-selank'],
+ Mist:['Explore the sprays.','Semax, Selank and more in spray form.','semax-nasal-spray selank-nasal-spray glow-nasal-spray bpc-157-nasal-spray','Nasal sprays'],
+ Caps:['Explore the capsules.','Individual compounds and blends in capsules.','bpc-157-capsules kpv-capsules bpc-157-kpv-capsules','Capsules'],
+ Veil:['Two formulas, side by side.','GHK-Cu face creams with and without Snap-8.','ghk-cu-face-cream ghk-cu-face-cream-snap-8','Creams'],
  Accessories:['Explore the essentials.','Storage, organization and laboratory supplies.','vial-organizer insulated-travel-pouch silicone-vial-caps portable-peptide-fridge bac-3 bac-10','Supplies'],
  Pen:['Explore the pens.','Explore the premixed pen collection.','retatrutide-pen tirzepatide-pen glow-pen mots-c-pen','Pens']
 };
-const families={Vials:'Peptides','Nasal sprays':'NeuroMist',Capsules:'BioCaps',Creams:'HydraVeil',Pens:'Pen',Supplies:'Accessories'};
+const families={Vials:'Peptides','Nasal sprays':'Mist',Capsules:'Caps',Creams:'Veil',Pens:'Pen',Supplies:'Accessories'};
 const arrow=dir=>'<svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20"><path d="'+(dir<0?'M15 5L8 12L15 19':'M9 5L16 12L9 19')+'" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 function packageOptions(products) {
  // The main product viewer accepts a strength key. Standalone pack pages
@@ -95,7 +95,7 @@ function indexCards(doc,products) {
   cards.set(id,{id,type:blends.includes(id)?'Blends':type,name,pic,prices,label,choices,code,url:'/product/'+id});
  }
  const film=doc.querySelector('#corestack video[src]');
- const photos={NeuroMist:doc.querySelector('#tiles .nasal .hand-shot')?.outerHTML,Pen:doc.querySelector('#tiles .pen .hand-shot')?.outerHTML};
+ const photos={Mist:doc.querySelector('#tiles .nasal .hand-shot')?.outerHTML,Pen:doc.querySelector('#tiles .pen .hand-shot')?.outerHTML};
  return {cards,catalog,photos,film:film&&{src:film.getAttribute('src'),poster:film.dataset.still||film.getAttribute('poster')}};
 }
 function collectionMarkup(name,set) {
@@ -107,8 +107,8 @@ function collectionMarkup(name,set) {
  const strip=name==='Shop'?routes.slice(1).map(([family,url])=>({...set.cards.get(profiles[family][2].split(' ')[0]),name:family,url})):list.slice(0,8);
  // Keep the published label and its packshot together at every scale.
  const shorthand=p=>p.name.replace(/ (Nasal Spray|Capsules|Premixed Pen)$/,'')
-  .replace('GHK-Cu Face Cream (w/ Hyaluronic Acid & Snap-8)','HydraVeil⁸')
-  .replace('GHK-Cu Face Cream (w/ Hyaluronic Acid)','HydraVeil')
+  .replace('GHK-Cu Face Cream (w/ Hyaluronic Acid & Snap-8)','Veil⁸')
+  .replace('GHK-Cu Face Cream (w/ Hyaluronic Acid)','Veil')
   .replace('Clear Plastic Multi-Vial Case','Vial Case');
  const rail=strip.map(p=>'<a href="'+p.url+'">'+p.pic+'<span>'+html(shorthand(p))+'</span></a>').join('');
  const groupNames=[...new Set(list.map(p=>p.type))];
@@ -129,7 +129,7 @@ function collectionMarkup(name,set) {
  const portraitIDs={
   Shop:['ghk-cu','semax-nasal-spray','bpc-157-capsules'],
   Peptides:['ghk-cu','mots-c','bpc-157'],
-  CoreStack:['bpc-tb-500','tb-500','mots-c'],
+  Stack:['bpc-tb-500','tb-500','mots-c'],
   Pen:['retatrutide-pen','tirzepatide-pen'],
   Accessories:['vial-organizer','insulated-travel-pouch']
  };
@@ -137,7 +137,7 @@ function collectionMarkup(name,set) {
  const portrait=models.map((p,i)=>'<div>'+p.pic.replace(/loading="lazy"/g,'loading="eager"'+(!i?' fetchpriority="high"':''))+'</div>').join('');
  const choices=Object.fromEntries(list.map(p=>[p.id,{options:p.choices,code:p.code}]));
  const related=routes.filter(([key])=>key!==name&&key!=='Shop').sort(([a],[b])=>Number(b===families[first.type])-Number(a===families[first.type]));
- const featured=name==='Shop'?['Peptides','NeuroMist','HydraVeil']:name==='GLP-1'?['Peptides','Pen','Accessories']:name==='BluCu'?['HydraVeil','CoreStack','Peptides']:name==='Accessories'?['Peptides','Pen','CoreStack']:['Accessories','Peptides','BluCu','CoreStack'].filter(x=>x!==name).slice(0,3);
+ const featured=name==='Shop'?['Peptides','Mist','Veil']:name==='GLP-1'?['Peptides','Pen','Accessories']:name==='BluCu'?['Veil','Stack','Peptides']:name==='Accessories'?['Peptides','Pen','Stack']:['Accessories','Peptides','BluCu','Stack'].filter(x=>x!==name).slice(0,3);
  const more=featured.map(key=>{const [,url]=related.find(([k])=>k===key);return '<a href="'+url+'">'+set.cards.get(profiles[key][2].split(' ')[0]).pic+'<span>'+key+arrow(1)+'</span></a>';}).join('');
  // Vary the chapter by the decision a family actually requires.
  const study={
@@ -148,11 +148,11 @@ function collectionMarkup(name,set) {
   'GLP-1':['Find a size in common.','Choose a labeled quantity to see which vials share it. Each entry opens at the selected size.','semaglutide-tirzepatide-retatrutide-comparison','Compare the three compounds','metabolic-architecture','Receptor signaling in research'],
   BluCu:['Count the components.','GHK-Cu appears on its own and in two blends. The amount shown for each blend is the total mass per vial.','glow-vs-klow','What changes from Glow to KLOW?','cellular-longevity','Reading copper peptide studies',
    [['ghk-cu','GHK-Cu','One compound. Two vial sizes.','1'],['glow','Glow','Three components in one 70 mg vial.','3'],['klow','KLOW','Four components in one 80 mg vial.','4']]],
-  CoreStack:['Read the two labels.','Glow lists 70 mg for the entire blend. Wolverine lists 5 mg / 5 mg for its two components, BPC-157 and TB-500.','bpc-157-vs-tb-500','Compare BPC-157 and TB-500','recovery-protocol','Reading recovery studies'],
-  NeuroMist:['What’s in a pack?','The Semax and Selank spray labels show different amounts per bottle. Both listings offer packs of 1, 3, 5 or 10 bottles.','selank-and-semax-research-records','Semax and Selank records','focus-stack','Reading neuropeptide studies'],
-  BioCaps:['Count the capsules.','For BPC-157, the first number on the label counts capsules in one bottle. The second counts bottles in the pack.','batch-numbers-and-lot-labels','Reading batch and lot labels','micro-dosing','Measurement precision'],
-  HydraVeil:['What does the 8 mean?','Both creams pair GHK-Cu with hyaluronic acid. The raised 8 identifies the formula with Snap-8.','investigating-mismatched-peptide-records','Checking mismatched records','cellular-longevity','Reading copper peptide studies',
-   [['ghk-cu-face-cream','HydraVeil','Original. Available in 30 mL and 60 mL jars.'],['ghk-cu-face-cream-snap-8','HydraVeil⁸','With Snap-8. Available in 60 mL jars.']]],
+  Stack:['Read the two labels.','Glow lists 70 mg for the entire blend. Wolverine lists 5 mg / 5 mg for its two components, BPC-157 and TB-500.','bpc-157-vs-tb-500','Compare BPC-157 and TB-500','recovery-protocol','Reading recovery studies'],
+  Mist:['What’s in a pack?','The Semax and Selank spray labels show different amounts per bottle. Both listings offer packs of 1, 3, 5 or 10 bottles.','selank-and-semax-research-records','Semax and Selank records','focus-stack','Reading neuropeptide studies'],
+  Caps:['Count the capsules.','For BPC-157, the first number on the label counts capsules in one bottle. The second counts bottles in the pack.','batch-numbers-and-lot-labels','Reading batch and lot labels','micro-dosing','Measurement precision'],
+  Veil:['What does the 8 mean?','Both creams pair GHK-Cu with hyaluronic acid. The raised 8 identifies the formula with Snap-8.','investigating-mismatched-peptide-records','Checking mismatched records','cellular-longevity','Reading copper peptide studies',
+   [['ghk-cu-face-cream','Veil','Original. Available in 30 mL and 60 mL jars.'],['ghk-cu-face-cream-snap-8','Veil⁸','With Snap-8. Available in 60 mL jars.']]],
   Accessories:['Which case fits?','Count the slots and check the vial size. Vials are sold separately.','storage-records-for-research-peptides','Storage records for research materials','cold-chain','Reading a temperature record',
    [['vial-organizer','10 slots','A clear case for ten 3 mL vials. The exterior measures 67 × 46 × 41 mm.'],['insulated-travel-pouch','9 slots','A zippered case with space for six 3 mL vials and three 10 mL vials.']]],
   Pen:['One pen or a pack?','Reta pens carry a 16 mg or 40 mg label. Tirzepatide pens carry a 40 mg label. Both come in packs of 1, 3, 5 or 10.','reading-peptide-names-and-suffixes','Reading product names and suffixes','micro-dosing','Measurement precision']
@@ -172,11 +172,11 @@ function collectionMarkup(name,set) {
   const keys=Array.from(new Set(list.flatMap(p=>p.choices.map(v=>v.size)))).sort((a,b)=>parseFloat(a)-parseFloat(b));
   const controls=keys.map((key,i)=>'<button type="button" data-amount="'+html(key)+'" aria-pressed="'+(!i)+'">'+html(key.replace('mg',' mg'))+'</button>');
   example='<div class="family-sizes"><div role="group" aria-label="Amount per vial">'+controls.join('')+'</div><div aria-live="polite" class="family-matches"></div></div>';
- }else if(name==='BioCaps'){
+ }else if(name==='Caps'){
   const packs=first.choices.map(v=>[v.size,parseInt(v.size,10),parseInt(v.size.split(' / ')[1],10)]);
   const counters=(key,label)=>'<label>'+label+'<select>'+[...new Set(packs.map(p=>p[key]))].map(n=>'<option>'+n+'</option>').join('')+'</select></label>';
   example='<div class="family-count" data-bottles="'+first.id+'">'+counters(1,'Capsules per bottle')+counters(2,'Bottles')+'<output aria-live="polite"></output><a href="'+first.url+'">View pack '+arrow(1)+'</a></div>';
- }else if(name==='CoreStack'&&set.film){
+ }else if(name==='Stack'&&set.film){
   mode='film';
   example='<video muted controls playsinline preload="none" width="1920" height="1080" src="'+html(set.film.src)+'" poster="'+html(set.film.poster)+'" aria-label="Glow 70 mg and Wolverine 5 mg / 5 mg packaging"></video>';
  }else if(set.photos[name]){

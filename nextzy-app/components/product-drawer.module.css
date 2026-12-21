@@ -310,7 +310,7 @@
 .options .inlineLink+:global(.pure-select-size){margin-top:10px}
 .layout[data-family="BluCu"] .stage{background:radial-gradient(ellipse at 50% 68%,#fff 25%,#e8f1fe)}
 .layout[data-family="GLP-1"] .stage{background:radial-gradient(ellipse at 50% 68%,#fff 25%,#eff0fa)}
-.layout[data-family="CoreStack"] .stage{background:radial-gradient(ellipse at 50% 68%,#fff 25%,#f1edf9)}
+.layout[data-family="Stack"] .stage{background:radial-gradient(ellipse at 50% 68%,#fff 25%,#f1edf9)}
 .sheet{
  position:fixed;inset:0;margin:auto;border:0;color:var(--ink);background:var(--paper);padding:0;
  max-height:min(86dvh,780px);width:min(540px,calc(100% - 24px));max-width:none;

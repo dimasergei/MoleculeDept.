@@ -35,11 +35,11 @@ test('Public product viewer waits for hydration, follows selection and removes t
  assert.equal(q('.px-opening'),null);w.close();
 });
 test('Format pages retain one heading, full identity and correct macro materials',async()=>{
- const w=setup('<main class="pd-detail"><h1>Product</h1><section data-pure-turntable id="view-360" data-id="ghk-cu-face-cream" data-name="HydraVeil" data-size="30ml / 1 Jar"></section></main>');
+ const w=setup('<main class="pd-detail"><h1>Product</h1><section data-pure-turntable id="view-360" data-id="ghk-cu-face-cream" data-name="Veil" data-size="30ml / 1 Jar"></section></main>');
  const d=w.document,slot=d.querySelector('#view-360');
  for(const [id,name,plate,short] of [
-  ['ghk-cu-face-cream','HydraVeil','jar'],
-  ['ghk-cu-face-cream-snap-8','HydraVeil⁸','jar'],
+  ['ghk-cu-face-cream','Veil','jar'],
+  ['ghk-cu-face-cream-snap-8','Veil⁸','jar'],
   ['ghk-cu','GHK-Cu','blucu'],
   ['bpc-tb-500','Wolverine','stack'],
   ['vial-organizer','Clear Plastic Multi-Vial Case','case'],
@@ -59,7 +59,7 @@ test('Format pages retain one heading, full identity and correct macro materials
  w.close();
 });
 test('Unavailable family art restores original group photography and controls',()=>{
- const w=setup('<div id="series"><section class="family-head px-opening" data-plate="jar"><div class="px-art"><img alt="" src="missing.webp"></div><div class="family-intro"><h1>HydraVeil</h1><a href="#lineup">Lineup</a></div><div class="family-portrait"></div></section></div>');
+ const w=setup('<div id="series"><section class="family-head px-opening" data-plate="jar"><div class="px-art"><img alt="" src="missing.webp"></div><div class="family-intro"><h1>Veil</h1><a href="#lineup">Lineup</a></div><div class="family-portrait"></div></section></div>');
  const d=w.document;
  d.querySelector('img')?.dispatchEvent(new w.Event('error'));
  assert(!d.querySelector('.px-opening'));

@@ -50,15 +50,15 @@ function pack(id,name,amount,cx,base,scale,finish=''){
  const label='<path fill="#222226" d="'+print.logo+print.title+print.spec+'"/>';
  return contact(cx,base,half*scale*1.05)+pos(cx-400*scale,base-floor*scale,scale,0,body+cap+pos(x,y,1,0,label));
 }
-const faceCreams=pack('jar','HydraVeil','30 mL',172,278,.438)+
- pack('jar','HydraVeil⁸','60 mL',426,328,.51);
+const faceCreams=pack('jar','Veil','30 mL',172,278,.438)+
+ pack('jar','Veil⁸','60 mL',426,328,.51);
 const caps=pack('bottle','KPV Capsules','60 Caps 500mcg',503,423,.556,'metal')+
  pack('bottle','BPC-157 Capsules','60 Caps 500mcg',217,454,.60);
 // Printed below the thumb on the photographed atomizer. Keep the strokes
 // on the same arc as the base of its frosted glass.
 const mist=cylinder(0,288,10);
 const mistPrint='<svg class="mist-print" aria-hidden="true" viewBox="0 0 288 320">'+
- mist.line(37,181,251,44.6,'NeuroMist',600,'currentColor')+
+ mist.line(37,181,251,288*.195,'Mist',600,'currentColor')+
  mist.line(37,233,251,22,'Semax',400,'currentColor')+
  mist.line(37,272,251,22,'30mg',400,'currentColor')+'</svg>';
 // Keep the nozzle and its plume in one coordinate space at every width.
@@ -77,7 +77,7 @@ const artwork={
      stand(0,496,1.09,'Semaglutide','10 mg'),'pair'),
  copper:svg('0 -9 572 505',stand(407,411,.91,'Glow','70 mg',true)+stand(173,463,.96,'GHK-Cu','50 mg',true),'copperpair'),
  blend:'<video id="stack-film" width="1920" height="1080" muted playsinline preload="none" aria-label="Glow 70 mg and Wolverine 5 mg / 5 mg"></video>'+
-  '<button class="film-toggle" type="button" hidden aria-controls="stack-film" aria-label="Play CoreStack video">'+
+  '<button class="film-toggle" type="button" hidden aria-controls="stack-film" aria-label="Play Stack video">'+
   '<svg aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M5 2l9 6-9 6z"/></svg></button>',
  nasal:hand('aeromist','A fine mist spraying from a frosted glass bottle held in one hand'),
  cream:svg('0 0 614 358',faceCreams,'jar'),

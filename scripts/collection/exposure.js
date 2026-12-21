@@ -351,7 +351,7 @@
    title.textContent=headline;
    explore.setAttribute('aria-label',t('Explore ','Découvrir ')+name);
    rotate.setAttribute('aria-label',t('See in 360°','Voir à 360°')+' · '+name);
-   const category=({spray:'NeuroMist',bottle:/capsules?$/i.test(name)?'BioCaps':'',pen:'Pen'})[kind]||format||({jar:t('Face Cream','Crème pour le visage'),stack:t('Stack','Ensemble'),vial:t('Vial','Flacon'),bottle:t('Bottle','Bouteille')})[kind]||'';
+   const category=({spray:'Mist',bottle:/capsules?$/i.test(name)?'Caps':'',pen:'Pen'})[kind]||format||({jar:t('Face Cream','Crème pour le visage'),stack:'Stack',vial:/^(bpc-tb-500|cjc-ipamorelin|tesa-ipa|semax-selank|mots-c|tb-500)$/.test(id)?'Stack':t('Vial','Flacon'),bottle:t('Bottle','Bouteille')})[kind]||'';
    const quantity=kind==='spray'?size.split('(')[0].trim():kind==='bottle'?size.replace(/^(\d+)\s+caps(?:ules)?\s*\(?/i,'$1 Caps · ').replace(/\s*(?:each|\/capsule)\)?$/i,''):size;
    label.textContent=[category,quantity].filter((item,i)=>item&&!(i&&headline.toLowerCase().includes(item.toLowerCase()))).join(' · ');
    label.hidden=!label.textContent;

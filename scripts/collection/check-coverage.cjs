@@ -75,8 +75,8 @@ function check(out, config, products) {
       cards.add(id);
     }
     assert(cards.size >= 2, 'Incomplete lineup '+url);
-    if(name==='HydraVeil'){
-      for(const [suffix,title,total] of [['','HydraVeil',8],['-snap-8','HydraVeil⁸',4]]){
+    if(name==='Veil'){
+      for(const [suffix,title,total] of [['','Veil',8],['-snap-8','Veil⁸',4]]){
         const id='ghk-cu-face-cream'+suffix;
         assert(html.includes('<a href="/product/'+id+'">'+title+'</a>'),'Missing jar branding '+title);
         assert.equal(options[id].options.length,total,'Cream formats changed for '+title);

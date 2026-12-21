@@ -28,28 +28,28 @@
           "/series/blucu"
         ],
         [
-          "CoreStack",
+          "Pen",
+          "/series/pen"
+        ],
+        [
+          "Stack",
           "/series/corestack"
         ],
         [
-          "NeuroMist",
+          "Mist",
           "/series/neuromist"
         ],
         [
-          "BioCaps",
+          "Caps",
           "/series/biocaps"
         ],
         [
-          "HydraVeil",
+          "Veil",
           "/series/hydraveil"
         ],
         [
           "Accessories",
           "/series/accessories"
-        ],
-        [
-          "Pen",
-          "/series/pen"
         ]
       ]
     },
@@ -263,7 +263,7 @@
           "/product/klow"
         ],
         [
-          "HydraVeil",
+          "Veil",
           "/series/hydraveil#lineup"
         ]
       ]
@@ -303,12 +303,85 @@
       ]
     }
   ],
-  "CoreStack": [
+  "Pen": [
     {
-      "heading": "Explore CoreStack",
+      "heading": "Explore Pen",
       "links": [
         [
           "Explore the collection",
+          "/series/pen"
+        ],
+        [
+          "Reta (GLP-3)",
+          "/product/retatrutide-pen"
+        ],
+        [
+          "BPC-157 + TB-500",
+          "/product/bpc-157-tb-500-pen"
+        ],
+        [
+          "GLOW",
+          "/product/glow-pen"
+        ],
+        [
+          "KLOW",
+          "/product/klow-pen"
+        ],
+        [
+          "MOTS-c",
+          "/product/mots-c-pen"
+        ],
+        [
+          "Semax",
+          "/product/semax-pen"
+        ],
+        [
+          "Tirzepatide",
+          "/product/tirzepatide-pen"
+        ]
+      ]
+    },
+    {
+      "heading": "Shop Pen",
+      "links": [
+        [
+          "Reta pen sizes",
+          "/product/retatrutide-pen"
+        ],
+        [
+          "Pen tips",
+          "/product/pen-tips-4mm-32g"
+        ],
+        [
+          "Lab supplies",
+          "/series/accessories#lineup"
+        ]
+      ]
+    },
+    {
+      "heading": "More for pens",
+      "links": [
+        [
+          "Lab reports",
+          "/coas"
+        ],
+        [
+          "Shipping",
+          "/shipping-policy"
+        ],
+        [
+          "Contact support",
+          "/customer-care"
+        ]
+      ]
+    }
+  ],
+  "Stack": [
+    {
+      "heading": "Explore Stack",
+      "links": [
+        [
+          "Explore compounds and blends",
           "/series/corestack"
         ],
         [
@@ -322,7 +395,7 @@
       ]
     },
     {
-      "heading": "Shop CoreStack",
+      "heading": "Shop Stack",
       "links": [
         [
           "View both compounds",
@@ -376,12 +449,12 @@
       ]
     }
   ],
-  "NeuroMist": [
+  "Mist": [
     {
-      "heading": "Explore NeuroMist",
+      "heading": "Explore Mist",
       "links": [
         [
-          "Explore all sprays",
+          "Explore all nasal sprays",
           "/series/neuromist"
         ],
         [
@@ -411,7 +484,7 @@
       ]
     },
     {
-      "heading": "More from NeuroMist",
+      "heading": "More from Mist",
       "links": [
         [
           "BPC-157 + TB-500",
@@ -457,9 +530,9 @@
       ]
     }
   ],
-  "BioCaps": [
+  "Caps": [
     {
-      "heading": "Explore BioCaps",
+      "heading": "Explore Caps",
       "links": [
         [
           "Explore all capsules",
@@ -492,7 +565,7 @@
       ]
     },
     {
-      "heading": "More from BioCaps",
+      "heading": "More from Caps",
       "links": [
         [
           "Dihexa",
@@ -534,20 +607,20 @@
       ]
     }
   ],
-  "HydraVeil": [
+  "Veil": [
     {
-      "heading": "Explore HydraVeil",
+      "heading": "Explore Veil",
       "links": [
         [
-          "Explore both formulas",
+          "Explore both face creams",
           "/series/hydraveil"
         ],
         [
-          "HydraVeil",
+          "Veil",
           "/product/ghk-cu-face-cream"
         ],
         [
-          "HydraVeil⁸",
+          "Veil⁸",
           "/product/ghk-cu-face-cream-snap-8"
         ]
       ]
@@ -685,79 +758,6 @@
         [
           "Research use policy",
           "/research-use-policy"
-        ],
-        [
-          "Contact support",
-          "/customer-care"
-        ]
-      ]
-    }
-  ],
-  "Pen": [
-    {
-      "heading": "Explore Pen",
-      "links": [
-        [
-          "Explore the collection",
-          "/series/pen"
-        ],
-        [
-          "Reta (GLP-3)",
-          "/product/retatrutide-pen"
-        ],
-        [
-          "BPC-157 + TB-500",
-          "/product/bpc-157-tb-500-pen"
-        ],
-        [
-          "GLOW",
-          "/product/glow-pen"
-        ],
-        [
-          "KLOW",
-          "/product/klow-pen"
-        ],
-        [
-          "MOTS-c",
-          "/product/mots-c-pen"
-        ],
-        [
-          "Semax",
-          "/product/semax-pen"
-        ],
-        [
-          "Tirzepatide",
-          "/product/tirzepatide-pen"
-        ]
-      ]
-    },
-    {
-      "heading": "Shop Pen",
-      "links": [
-        [
-          "Reta pen sizes",
-          "/product/retatrutide-pen"
-        ],
-        [
-          "Pen tips",
-          "/product/pen-tips-4mm-32g"
-        ],
-        [
-          "Lab supplies",
-          "/series/accessories#lineup"
-        ]
-      ]
-    },
-    {
-      "heading": "More for pens",
-      "links": [
-        [
-          "Lab reports",
-          "/coas"
-        ],
-        [
-          "Shipping",
-          "/shipping-policy"
         ],
         [
           "Contact support",

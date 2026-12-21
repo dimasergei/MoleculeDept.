@@ -7,9 +7,9 @@ const script=fs.readFileSync(require.resolve('../scripts/collection/cinema.js'),
 
 const products={
  Shop:['ghk-cu','semax-nasal-spray','bpc-157-capsules'],
- HydraVeil:['ghk-cu-face-cream','ghk-cu-face-cream-snap-8'],
+ Veil:['ghk-cu-face-cream','ghk-cu-face-cream-snap-8'],
  Accessories:['vial-organizer','insulated-travel-pouch'],
- BioCaps:['bpc-157-capsules','kpv-capsules','bpc-157-kpv-capsules']
+ Caps:['bpc-157-capsules','kpv-capsules','bpc-157-kpv-capsules']
 };
 function screening(family,width,height){
  const names=products[family];

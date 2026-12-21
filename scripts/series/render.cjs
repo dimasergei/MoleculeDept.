@@ -3,16 +3,16 @@ const artwork=require('./art.cjs');
 const publicNavigation=require('../../nextzy-app/lib/public-navigation.json');
 // Keep storefront names separate from the catalog IDs and compound labels.
 const families={
- duo:['GLP-1','','Metabolic peptides'],
- copper:['Blu','Cu','ghk-cu'],
- blend:['Core','Stack','Stack'],
- nasal:['Neuro','Mist','Nasal sprays'],
- caps:['Bio','Caps','Capsules'],
- cream:['Hydra','Veil','Creams'],
- storage:['Accessories','','Supplies']
+ duo:['GLP-1','Metabolic peptides'],
+ copper:['BluCu','ghk-cu'],
+ blend:['Stack','Stack'],
+ nasal:['Mist','Nasal sprays'],
+ caps:['Caps','Capsules'],
+ cream:['Veil','Creams'],
+ storage:['Accessories','Supplies']
 };
 const familyURLs=new Map(publicNavigation);
-const familyLinks=Object.values(families).map(([base,end,target])=>[base+end,target]);
+const familyLinks=Object.values(families);
 const cta=(label,to,cls='')=>/^[#\/]/.test(to)?'<a class="'+cls+'" href="'+to+'">'+label+'</a>':'<button type="button" class="'+cls+'" data-go="'+to+'">'+label+'</button>';
 // A guide remains reachable from its poster even if its pill opens a product.
 const gallery=[
@@ -49,17 +49,20 @@ const tiles=[
 const pureMark='<svg aria-hidden="true" viewBox="0 0 30 27" class="mark"><use href="#PureMark"/></svg>';
 const ribbon='<svg class="ribbon" aria-hidden="true" viewBox="0 0 1825 862" preserveAspectRatio="none"><image href="@asset(ribbon.webp)" width="1825" height="862" clip-path="url(#heroRibbon)"/></svg>';
 tiles.forEach(([key,heading,sub,a,b],i)=>{
- const [base,end]=families[key]||[heading,''];
- const title=base+end;
+ const title=families[key]?.[0]||heading;
+ let anchor='';
  if(i){
   const path=familyURLs.get(title);
+  // Existing bookmarks and media mounts use the permanent series slug.
+  anchor=' id="'+path.split('/').pop()+'"';
   a=[a[0],path];
   if(!b[1].startsWith('/'))b=[b[0],path+'#lineup'];
  }
  const tag=i===0?'h1':'h2';
  const cover=key==='hero'?'':cta('<span class="sr">'+title+'</span>',a[1],'cover').replace('class="cover"','class="cover" aria-hidden="true" tabindex="-1" ');
- const anchor=i===0?'':' id="'+title.toLowerCase()+'"';
- const titleArt=(key==='blend'||key==='pen'?pureMark:'')+(end?'<span class="compound">'+base+'<span class="accent">'+end+'</span></span>':base);
+ const accentStart=key==='copper'?3:key==='nasal'?0:null;
+ const wordmark=accentStart===null?title:'<span class="compound">'+title.slice(0,accentStart)+'<span class="accent">'+title.slice(accentStart)+'</span></span>';
+ const titleArt=(key==='blend'||key==='pen'?pureMark:'')+wordmark;
  const buttons=cta(...a,'pill')+(b?cta(...b,'pill alt'):'');
  const notice=i?'':'<p class="research-note">For laboratory research only. Not for human or animal use.</p>';
  const section=['hero','duo','copper'].includes(key)?'#features':'#tiles';

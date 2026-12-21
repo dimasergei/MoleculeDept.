@@ -39,10 +39,10 @@
 }
 #series .family-main{--g:max(6.25vw,(100vw - 1360px)/2);--tone:#dce9fc;--dark:#1d1d1f;--muted:#606066;--field:#f5f5f7;color:var(--dark);background:#fff;font-size:17px;line-height:1.47;letter-spacing:-.015em}
 #series .family-main[data-family="BluCu"]{--tone:#b2dffa}
-#series .family-main[data-family="CoreStack"]{--tone:#e3d8fa}
-#series .family-main[data-family="HydraVeil"]{--tone:#bfe7f1}
-#series .family-main[data-family="BioCaps"]{--tone:#ece3d8}
-#series .family-main[data-family="NeuroMist"]{--tone:#c4e7f2}
+#series .family-main[data-family="Stack"]{--tone:#e3d8fa}
+#series .family-main[data-family="Veil"]{--tone:#bfe7f1}
+#series .family-main[data-family="Caps"]{--tone:#ece3d8}
+#series .family-main[data-family="Mist"]{--tone:#c4e7f2}
 #series .family-main[data-family="Pen"]{--tone:#ccd2df}
 #series .family-main[data-family="Accessories"]{--tone:#c7e1dd}
 #series .family-main[data-family="GLP-1"]{--tone:#d5d7fc}
@@ -67,16 +67,16 @@
 #series [data-family="Peptides"] .family-portrait>div{--angle:-12deg}
 #series [data-family="Peptides"] .family-portrait>div:nth-child(2){--y:9%}
 #series [data-family="Peptides"] .family-portrait>div:nth-child(3){--y:-12%}
-#series [data-family="CoreStack"] .family-portrait>div:first-child{width:48%;left:26%;bottom:12%}
-#series [data-family="CoreStack"] .family-portrait>div:nth-child(2){--angle:-20deg;--y:12%}
-#series [data-family="CoreStack"] .family-portrait>div:nth-child(3){--angle:20deg;--y:12%}
-#series [data-family="BioCaps"] .family-portrait>div:first-child{width:53%;left:23.5%}
-#series [data-family="BioCaps"] .family-portrait>div:nth-child(2){width:43%;left:-6%;--angle:-8deg}
-#series [data-family="BioCaps"] .family-portrait>div:nth-child(3){width:43%;left:63%;--angle:8deg}
-#series [data-family="NeuroMist"] .family-portrait>div{--angle:13deg}
+#series [data-family="Stack"] .family-portrait>div:first-child{width:48%;left:26%;bottom:12%}
+#series [data-family="Stack"] .family-portrait>div:nth-child(2){--angle:-20deg;--y:12%}
+#series [data-family="Stack"] .family-portrait>div:nth-child(3){--angle:20deg;--y:12%}
+#series [data-family="Caps"] .family-portrait>div:first-child{width:53%;left:23.5%}
+#series [data-family="Caps"] .family-portrait>div:nth-child(2){width:43%;left:-6%;--angle:-8deg}
+#series [data-family="Caps"] .family-portrait>div:nth-child(3){width:43%;left:63%;--angle:8deg}
+#series [data-family="Mist"] .family-portrait>div{--angle:13deg}
 #series [data-family="Shop"] .family-portrait>div:nth-child(3){left:57%;width:44%}
-#series [data-family="HydraVeil"] .family-portrait>div:first-child,#series [data-family="Accessories"] .family-portrait>div:first-child{left:0;width:52%;--y:-6%}
-#series [data-family="HydraVeil"] .family-portrait>div:nth-child(2),#series [data-family="Accessories"] .family-portrait>div:nth-child(2){left:50%;width:50%;--angle:0deg;--y:15%}
+#series [data-family="Veil"] .family-portrait>div:first-child,#series [data-family="Accessories"] .family-portrait>div:first-child{left:0;width:52%;--y:-6%}
+#series [data-family="Veil"] .family-portrait>div:nth-child(2),#series [data-family="Accessories"] .family-portrait>div:nth-child(2){left:50%;width:50%;--angle:0deg;--y:15%}
 #series [data-family="Pen"] .family-portrait>div:first-child{left:0;bottom:14%;width:59%;--angle:-9deg}
 #series [data-family="Pen"] .family-portrait>div:nth-child(2){left:37%;bottom:-23%;width:59%;--angle:-9deg}
 #series .family-row{display:flex;align-items:baseline;justify-content:space-between;gap:28px}
@@ -99,7 +99,7 @@
 #series .family-main :is(.family-filter,.family-tabs) button[aria-pressed=true]{background:var(--dark);color:white}
 #series .family-track{scroll-snap-type:x mandatory;gap:20px;padding-block:38px 16px}
 #series .family-track article{display:flex;flex-direction:column;align-items:center;flex:none;width:clamp(310px,27vw,381px);text-align:center;scroll-snap-align:start;position:relative}
-#series .family-main[data-family="HydraVeil"] article{width:min(47%,515px);flex-grow:1}
+#series .family-main[data-family="Veil"] article{width:min(47%,515px);flex-grow:1}
 @media(min-width:1069px){
  #series .family-main:is([data-family="GLP-1"],[data-family="BluCu"]) article{width:calc((100% - 40px)/3)}
 }
@@ -214,7 +214,7 @@
  #series .family-shelf,#series .family-help{padding-block:44px}
  #series .family-row{display:block}
  #series .family-track{padding-block:24px 6px;gap:14px}
- #series .family-main .family-track article,#series .family-main[data-family="HydraVeil"] article{width:min(77vw,315px);flex-grow:0}
+ #series .family-main .family-track article,#series .family-main[data-family="Veil"] article{width:min(77vw,315px);flex-grow:0}
  #series .family-track h3{font-size:23px;margin-top:21px}
  #series .family-links{gap:16px}
  #series .family-main :is(.family-filter,.family-tabs){padding-top:12px}

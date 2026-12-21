@@ -16,19 +16,23 @@
     "/series/blucu"
   ],
   [
-    "CoreStack",
+    "Pen",
+    "/series/pen"
+  ],
+  [
+    "Stack",
     "/series/corestack"
   ],
   [
-    "NeuroMist",
+    "Mist",
     "/series/neuromist"
   ],
   [
-    "BioCaps",
+    "Caps",
     "/series/biocaps"
   ],
   [
-    "HydraVeil",
+    "Veil",
     "/series/hydraveil"
   ],
   [
@@ -38,10 +42,6 @@
   [
     "Verify",
     "/coas"
-  ],
-  [
-    "Pen",
-    "/series/pen"
   ],
   [
     "Journal",

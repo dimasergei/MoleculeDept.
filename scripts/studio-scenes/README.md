@@ -19,7 +19,7 @@ bash scripts/studio-scenes/export.sh
 
 The PNGs stay in `scripts/studio-scenes/renders/`. Set `PURE_STUDIO_OUT` to the same absolute directory for both commands to move the intermediates. The export updates the corresponding WebPs when their PNGs are newer.
 
-To iterate on just the HydraVeil jar, use a clean output directory or keep the remaining PNGs unchanged.
+To iterate on just the Veil jar, use a clean output directory or keep the remaining PNGs unchanged.
 
 ```sh
 bash scripts/studio-scenes/render.sh jar
@@ -30,8 +30,8 @@ PARTIAL=1 bash scripts/studio-scenes/export.sh
 
 | Selector | Subject | Source |
 | --- | --- | --- |
-| `glass`, `blucu`, `stack`, `glp1` | Vial, copper collection, CoreStack and GLP-1 | [pure_glass.py](pure_glass.py) |
-| `jar`, `caps`, `mist` | HydraVeil, BioCaps and NeuroMist | [forms.py](forms.py) |
+| `glass`, `blucu`, `stack`, `glp1` | Vial, copper collection, Stack and GLP-1 | [pure_glass.py](pure_glass.py) |
+| `jar`, `caps`, `mist` | Veil, Caps and Mist | [forms.py](forms.py) |
 | `carton` | Embossed icon on the Shop carton | [pure_carton.py](pure_carton.py) |
 | `pen` | Pearl-white pen with an optical cap, fluted crown, oval button and recessed dial | [pen.py](pen.py) |
 | `case` | Clear ten-slot organizer | [case.py](case.py) |

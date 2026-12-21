@@ -5,6 +5,7 @@ import {useEffect,useRef,useState} from "react";
 import {ChevronDown,ChevronLeft,ChevronRight,Search,X,ZoomIn,ZoomOut} from "lucide-react";
 import {StoreNavigation,StoreMobileNavigation} from "./public-store-navigation";
 import Bag from "./bag";
+import publicNavigation from "@/lib/public-navigation.json";
 import PureMark from "./pure-mark";
 import ProductReference,{highlights} from "./product-reference";
 import FormatPhoto from "./format-photo";
@@ -28,7 +29,7 @@ function familyFor(item:Product){
  if(item.group==="Supplies")return "Accessories";
  if(["retatrutide","tirzepatide","semaglutide"].includes(item.id))return "GLP-1";
  if(["ghk-cu","glow","klow"].includes(item.id))return "BluCu";
- if(item.category==="Research blends"||["mots-c","tb-500"].includes(item.id))return "CoreStack";
+ if(item.category==="Research blends"||["mots-c","tb-500"].includes(item.id))return "Stack";
  return "Peptides";
 }
 
@@ -138,7 +139,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  const rotate=(direction:1|-1)=>setHalfTurns(n=>n+direction);
  const supply=product.group==="Supplies";
  const family=familyFor(product);
- const familyHref="/series/"+family.toLowerCase();
+ const familyHref=publicNavigation.find(([name])=>name===family)?.[1]??"/series/shop";
  const related=products.filter(item=>familyFor(item)===family&&item.id!==productId&&!(isSolution&&solutions.includes(item))).slice(0,3);
  const reportLink="/coas/search?product="+encodeURIComponent(productId)+"&size="+encodeURIComponent(selected.size);
  const samples=records?.filter(r=>r.product_id===productId&&r.size===selected.size)??[];

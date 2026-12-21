@@ -67,7 +67,7 @@ const panels = {
   water:  [466, 490, 20, 60, 70, 45],
   spray:  [288, 320, 20, 43, 29, 22],
   bottle: [440, 384, 31, 60, 40, 31],
-  jar:    [608, 242, 43, 50, 60, 25]
+  jar:    [608, 242, 43, 50, 68, 25]
 };
 
 // A label describes one container. Its outer pack count, per-spray amount
@@ -82,7 +82,7 @@ function packPrint(shape, name, selection) {
     .replace(/(\d)\s*(mc?g)\b/gi, (_,n,u) => n + u.toLowerCase())
     .replace(/\s*\+\s*/g, '+').trim();
   return {
-    title: spray ? 'NeuroMist' : 'BioCaps',
+    title: spray ? 'Mist' : 'Caps',
     compound: name.replace(/\s+(?:nasal spray|capsules?)$/i,''),
     amount
   };
@@ -94,7 +94,7 @@ function catalogInk(shape, name, strength, code) {
   const [width, height, drop, brand, nameSize, strengthSize] = panels[shape];
   const vial = shape === 'vial' || shape === 'water';
   const jar = shape === 'jar';
-  const snap = jar && /(?:snap|hydraveil)[\s-]*[8⁸]/i.test(name);
+  const snap = jar && /(?:snap|veil)[\s-]*[8⁸]/i.test(name);
   const r = width / 2, start = width * (vial ? .097 : .13), end = width - start;
   const angle = Math.asin((r - start) / r), arc = width * angle;
   const rise = drop * (1 - Math.cos(angle));
@@ -127,7 +127,9 @@ function catalogInk(shape, name, strength, code) {
   const print = packPrint(shape,name,strength);
   if (print) {
     const size = Math.min(strengthSize, arc / Math.max(measure(print.compound,400), measure(print.amount,400)));
-    const title = line(print.title,600,width*.155,height*.566);
+    // Short family names have a larger display cut. Keep the original
+    // baseline and leave room below the descender in Caps.
+    const title = line(print.title,600,width*.195,height*.566);
     const spec = line(print.compound,400,size,height*.728) +
       line(print.amount,400,size,height*.85);
     return {width,height,logo,rear,divider,paper,title,spec};
@@ -152,7 +154,7 @@ function catalogInk(shape, name, strength, code) {
   const titleEnd = vial ? width * .76 : end;
   const titleArc = r * (angle + Math.asin((titleEnd - r) / r));
   const preferred = vial ? Math.max(width * .104, titleArc / measure(name)) : nameSize;
-  const title = wrap(jar ? 'HydraVeil' : name, 600, Math.min(nameSize, preferred), titleArc);
+  const title = wrap(jar ? 'Veil' : name, 600, Math.min(nameSize, preferred), titleArc);
   const amount = wrap(strength, 400, vial ? Math.min(strengthSize, title.size * .72) : strengthSize);
   const top = (code ? height * .465 : vial ? height * .10 : brandY) + height * .04 + rise;
   const bottom = height * .915, gap = height * .032;
@@ -168,7 +170,7 @@ function catalogInk(shape, name, strength, code) {
     return rows.map((row, i) => {
       const baseline = cursor + size * (.84 + i * 1.12);
       const path = line(row, weight, size, baseline);
-      if (!snap || row !== 'HydraVeil') return path;
+      if (!snap || row !== 'Veil') return path;
       // Inter's exported subset omits ⁸. Place a raised 8 along the same arc.
       const x = r + r * Math.sin(-angle + (measure(row) + .04) * size / r);
       return path + line('8', weight, size * .56, baseline - size * .39, x);

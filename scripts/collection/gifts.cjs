@@ -9,14 +9,14 @@ const families={
  Peptides:['mots-c','bpc-157','tb-500','nad','kpv'],
  'GLP-1':['semaglutide','retatrutide','tirzepatide'],
  BluCu:['ghk-cu','glow','klow'],
- CoreStack:['bpc-tb-500','cjc-ipamorelin','tesa-ipa','semax-selank'],
- NeuroMist:['semax-nasal-spray','selank-nasal-spray','glow-nasal-spray','bpc-157-nasal-spray'],
- BioCaps:['bpc-157-capsules','kpv-capsules','bpc-157-kpv-capsules','dihexa-capsules'],
- HydraVeil:['ghk-cu-face-cream-snap-8','ghk-cu-face-cream'],
+ Stack:['bpc-tb-500','cjc-ipamorelin','tesa-ipa','semax-selank'],
+ Mist:['semax-nasal-spray','selank-nasal-spray','glow-nasal-spray','bpc-157-nasal-spray'],
+ Caps:['bpc-157-capsules','kpv-capsules','bpc-157-kpv-capsules','dihexa-capsules'],
+ Veil:['ghk-cu-face-cream-snap-8','ghk-cu-face-cream'],
  Accessories:['vial-organizer','insulated-travel-pouch','silicone-vial-caps','portable-peptide-fridge'],
  Pen:['tirzepatide-pen','retatrutide-pen','glow-pen','mots-c-pen']
 };
-const order=['HydraVeil','NeuroMist','BluCu','Pen','BioCaps','CoreStack','Accessories','GLP-1','Peptides'];
+const order=['Veil','Mist','BluCu','Pen','Caps','Stack','Accessories','GLP-1','Peptides'];
 const numeric=s=>Number(s.replace(/[^\d.]/g,''));
 const mark='<svg viewBox="0 0 30 27" aria-hidden="true"><use href="#PureMark"/></svg>';
 const icon=d=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" aria-hidden="true"><path d="'+d+'"/></svg>';
@@ -25,8 +25,8 @@ function controls(id){
  return '<div class="gg-actions" hidden><button type="button" aria-controls="'+id+'" aria-label="Previous products">'+icon('M15 5l-7 7 7 7')+'</button><button type="button" aria-controls="'+id+'" aria-label="Next products">'+icon('M9 5l7 7-7 7')+'</button></div>';
 }
 function short(p){
- if(p.id==='ghk-cu-face-cream-snap-8')return 'HydraVeil⁸';
- if(p.id==='ghk-cu-face-cream')return 'HydraVeil';
+ if(p.id==='ghk-cu-face-cream-snap-8')return 'Veil⁸';
+ if(p.id==='ghk-cu-face-cream')return 'Veil';
  if(p.id==='vial-organizer')return 'Vial Organizer';
  return p.name.replace(/ (Nasal Spray|Capsules|Premixed Pen)$/i,'');
 }
@@ -46,7 +46,7 @@ function generate(doc,set,routes,assets){
  }
  // The same vial is photographed for both single-size and variant paths.
  // Keep the silhouette with the product, including when Quick Look clones it.
- const vials=new Set(['Peptides','GLP-1','BluCu','CoreStack']);
+ const vials=new Set(['Peptides','GLP-1','BluCu','Stack']);
  function picture(p){
   const cut=vials.has(p.family)?'vial':p.family==='Accessories'?p.id:'';
   return '<span class="gg-photo"'+(cut?' data-cut="'+esc(cut)+'"':'')+' aria-hidden="true">'+p.pic+'</span>';

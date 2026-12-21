@@ -135,10 +135,10 @@ function publish(doc,out){
  }
  const film=root.querySelector('#corestack video');
  for(const [attr,file] of [['src','corestack.mp4'],['poster','corestack-intro.webp'],['data-still','corestack-still.webp']]){
-  assert(media.has(file),'Missing CoreStack asset '+file);
+  assert(media.has(file),'Missing Stack asset '+file);
   film.setAttribute(attr,media.get(file));
  }
- // Keep overlaid artwork in sync with cached photos, including both layers of NeuroMist.
+ // Keep overlaid artwork in sync with cached photos, including both layers of Mist.
  const versions=new Map();
  for(const img of root.querySelectorAll('#tiles .nasal img,#tiles #pen img')){
   const url=img.getAttribute('src');
@@ -193,7 +193,14 @@ function publish(doc,out){
  assert.deepEqual([...root.querySelectorAll('#tiles > .panel')].map(el=>el.id),
   ['corestack','neuromist','biocaps','hydraveil','accessories','pen']);
  assert(root.querySelector('#tiles #pen:last-child img[src^="/images/products/pen-hand.webp?v="]'));
- assert.equal(root.querySelector('#neuromist h2').textContent,'NeuroMist');
+ for(const [id,label] of Object.entries({corestack:'Stack',neuromist:'Mist',biocaps:'Caps',hydraveil:'Veil',blucu:'BluCu'})){
+  const href='/series/'+id;
+  assert.equal(root.querySelector('#'+id+' h2').textContent,label);
+  assert.equal(root.querySelector('#'+id+' a.cover').getAttribute('href'),href);
+  assert.equal(root.querySelector('#navlinks a[href="'+href+'"]').textContent,label);
+  assert.equal(root.querySelector('#directory a[href="'+href+'"]').textContent,label);
+ }
+ assert.equal(root.querySelector('#corestack .film-toggle').getAttribute('aria-label'),'Play Stack video');
  assert(root.querySelector('#neuromist #aeromist.cover'));
  for(const id of ['neuromist','pen']){
   const artwork=root.querySelectorAll('#tiles #'+id+' .hand-shot > .packaging-mark[aria-hidden="true"]');
