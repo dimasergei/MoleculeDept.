@@ -61,6 +61,15 @@ function check(out, config, products) {
       cards.add(id);
     }
     assert(cards.size >= 2, 'Incomplete lineup '+url);
+    if(name==='HydraVeil'){
+      for(const [suffix,title,total] of [['','HydraVeil',8],['-snap-8','HydraVeil⁸',4]]){
+        const id='ghk-cu-face-cream'+suffix;
+        assert(html.includes('<a href="/product/'+id+'">'+title+'</a>'),'Missing jar branding '+title);
+        assert.equal(options[id].options.length,total,'Cream formats changed for '+title);
+        const page=read('product/'+id+'.html');
+        assert(page.includes('<h1>'+title+'</h1>')&&page.includes('GHK-Cu face cream with hyaluronic acid'),'Missing jar formula '+title);
+      }
+    }
     if (name==='Shop') assert.deepEqual(cards,ids,'Shop and catalog differ');
     if (name==='GLP-1') for (const id of glp)
       assert(cards.has(id), 'Missing GLP-1 product '+id);

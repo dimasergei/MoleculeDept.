@@ -23,7 +23,7 @@
   BioCaps:{set:'amber',palette:['#fffbf1','#ffebd8','#e7a358','#bb7138'],items:['bpc-157-capsules','kpv-capsules','bpc-157-kpv-capsules'],kind:'bottle',angle:-9,
    shots:[['BioCaps.','The capsule collection.'],['BPC-157.','Look for the capsule count on each bottle.'],['Count the pack.','Compare individual and combined formulas by bottle count.']]},
   HydraVeil:{set:'water',palette:['#f5ffff','#c6e9e7','#42b5be','#178183'],items:['ghk-cu-face-cream','ghk-cu-face-cream-snap-8'],kind:'jar',angle:6,
-   shots:[['HydraVeil.','Two formulas in the cream collection.'],['GHK-Cu.','The original formula pairs GHK-Cu with hyaluronic acid.'],['With Snap-8.','See both ingredient lists side by side.']]},
+   shots:[['HydraVeil.','Two formulas in the cream collection.'],['HydraVeil.','GHK-Cu and hyaluronic acid.'],['HydraVeil⁸.','The formula with Snap-8.']]},
   Accessories:{set:'glass',palette:['#f5f8f9','#dce6e8','#739697','#41596b'],items:['vial-organizer','insulated-travel-pouch'],kind:'',angle:-7,
    shots:[['Accessories.','Laboratory storage, up close.'],['Ten slots.','A clear case for 3 mL vials.'],['Two cases.','Compare the clear organizer with the nine-slot travel case.']]},
   Pen:{set:'metal',palette:['#f8f7f5','#e0dcd7','#a49581','#58586b'],items:['semax-pen','retatrutide-pen','tirzepatide-pen'],kind:'pen',angle:27,

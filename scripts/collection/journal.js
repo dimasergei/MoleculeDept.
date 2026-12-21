@@ -195,7 +195,7 @@
   if(loading||document.hidden||Date.now()-lastLoad<60000)return;
   loading=true;
   try{
-   const res=await fetch(api,{credentials:'omit',cache:'no-store'});
+   const res=await fetch(api,{credentials:'same-origin',cache:'no-store'});
    if(!res.ok)return;
    const payload=await res.json();
    if(!Array.isArray(payload.posts))return;
@@ -250,7 +250,7 @@
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
   try{
-   const response=await fetch(api+'&id='+encodeURIComponent(id),{signal:controller.signal,credentials:'omit',cache:'no-store'});
+   const response=await fetch(api+'&id='+encodeURIComponent(id),{signal:controller.signal,credentials:'same-origin',cache:'no-store'});
    if(!response.ok)throw Error();
    const {post}=await response.json();
    if(!controller.signal.aborted&&post.id===id)renderArticle(post);

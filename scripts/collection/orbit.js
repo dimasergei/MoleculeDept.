@@ -189,6 +189,8 @@
       // The drawing units follow the aspect ratio of the physical print area.
       const h = printHeights[kind];
       if (!h) return;
+      const jar = kind === 'jar';
+      const snap = jar && /(?:snap|hydraveil)[\s-]*[8⁸]/i.test(title + ' ' + model.id);
       ctx.setTransform(1,0,0,512/h,0,512*index);
       ctx.fillStyle = '#fff';
       const left = flat ? 245 : 216;
@@ -198,7 +200,8 @@
         font(600,logo*1.08);
         ctx.fillText('Pure',left+logo*1.24,h*.14+logo*.76);
       }
-      const titleText = lines(title,600,dark ? 90 : Math.min(80,h*.168),dark ? 458 : flat ? 477 : 585,2);
+      const titleText = jar ? lines('HydraVeil',600,h*.242,540,1)
+        : lines(title,600,dark ? 90 : Math.min(80,h*.168),dark ? 458 : flat ? 477 : 585,2);
       const qtyText = lines(amount,400,Math.min(titleText.px*.77,h*.11,57),flat ? 477 : 570,2);
       const total = titleText.px*titleText.out.length + qtyText.px*qtyText.out.length;
       const ratio = Math.min(1,h*(dark ? .57 : .47)/total);
@@ -207,6 +210,12 @@
         font(block.weight,block.px*ratio);
         for (const line of block.out.reverse()) {
           ctx.fillText(line,left,y,block.width);
+          if (snap && block === titleText) {
+            const px = block.px*ratio;
+            const x = left + ctx.measureText(line).width + px*.04;
+            font(600,px*.56);
+            ctx.fillText('8',x,y-px*.39);
+          }
           y -= 1.075*block.px*ratio;
         }
         y -= h*.039;

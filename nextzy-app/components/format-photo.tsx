@@ -1,5 +1,6 @@
 import {catalogInk} from "@/lib/ink";
 import type {Format} from "@/lib/format-options";
+import {formatTitle} from "@/lib/format-title";
 import styles from "./format-photo.module.css";
 
 type Props={group:Format;name:string;selected:string};
@@ -60,7 +61,7 @@ export default function FormatPhoto({group,name,selected}:Props){
  return <span className={`pure-catalog-photo ${styles.photo} ${styles[shape]}`} data-packshot={shape} aria-hidden="true">
   <span className={styles.packaging}>
    <strong className="pure-print"><i className="pure-label-mark"/>Pure</strong>
-   <span>{name}</span>
+   <span>{formatTitle(name)}</span>
    <small>{strength}</small>
    {round&&<CurvedPrint name={name} strength={strength} shape={round}/>}
   </span>

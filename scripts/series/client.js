@@ -56,7 +56,7 @@ function showNav(k,trigger,focus=false){
    return;
   }
   const families=[...destinations].filter(([n])=>normalize(n).includes(v));
-  const choices=catalog.filter(([cat,name,id])=>normalize(name+' '+cat+' '+id+(/^bac-(?:3|10)$/.test(id)?' reconstitution solution bacteriostatic water':'')).includes(v)
+  const choices=catalog.filter(([cat,name,id])=>normalize(name+' '+cat+' '+id+(cat==='Creams'?' GHK-Cu face cream hyaluronic acid '+(id.endsWith('snap-8')?'hydraVeil8 snap-8':''):'')+(/^bac-(?:3|10)$/.test(id)?' reconstitution solution bacteriostatic water':'')).includes(v)
     ||('glp1'.startsWith(v)&&group('Metabolic peptides').some(row=>row[2]===id))).slice(0,6).map(([,n,id])=>[n,id]);
   const reports=[['Search lab reports','/coas/search?q='+encodeURIComponent(query)],['Read a certificate','/research-documentation/reading-a-coa'],['Contact support','/customer-care']];
   results.innerHTML=(families.length?section('Collections',families):'')+
@@ -118,7 +118,7 @@ function dialog(k){
  if(price&&price!=='—')info=[info,price].filter(Boolean).join(' · ');
  pane.innerHTML=cta('‹　'+brandName(cat),cat,'eyebrow')+'<h2 id="dialogTitle">'+escape(name)+'</h2>'+(info?'<div class="summary"><strong>'+(variants[id]?'Product details':'Featured format')+'</strong><p>'+escape(info)+'</p></div>':'')+'<p>Check current sizes, availability and pricing on the product page.</p><div class="buttons">'+cta('View product','/product/'+id,'pill')+cta('All '+cat.toLowerCase(),cat,'pill alt')+'</div>';
  }else if(['Compare','CreamCompare'].includes(k)){
- const c=k==='Compare';pane.innerHTML='<h2 id="dialogTitle">'+(c?'Compare vial sizes':'Compare face creams')+'</h2><p>'+(c?'Labelled amount per vial.':'Both formulas contain GHK-Cu and hyaluronic acid.')+'</p>'+ (c?[['Retatrutide','10, 15, 20, 30, 40 and 60 mg','retatrutide'],['Tirzepatide','10, 15, 20, 30, 40 and 60 mg','tirzepatide'],['Semaglutide','10, 20 and 30 mg','semaglutide']]:[['GHK-Cu','30 mL and 60 mL','ghk-cu-face-cream'],['GHK-Cu with Snap-8','60 mL','ghk-cu-face-cream-snap-8']]).map(([n,z,id])=>'<div class="summary"><strong>'+n+'</strong><p>'+z+'</p>'+cta('View details ›',id,'product-link')+'</div>').join('')
+ const c=k==='Compare';pane.innerHTML='<h2 id="dialogTitle">'+(c?'Compare vial sizes':'Compare face creams')+'</h2><p>'+(c?'Labelled amount per vial.':'Both formulas contain GHK-Cu and hyaluronic acid.')+'</p>'+ (c?[['Retatrutide','10, 15, 20, 30, 40 and 60 mg','retatrutide'],['Tirzepatide','10, 15, 20, 30, 40 and 60 mg','tirzepatide'],['Semaglutide','10, 20 and 30 mg','semaglutide']]:[['HydraVeil','30 mL and 60 mL','ghk-cu-face-cream'],['HydraVeil⁸','60 mL with Snap-8','ghk-cu-face-cream-snap-8']]).map(([n,z,id])=>'<div class="summary"><strong>'+n+'</strong><p>'+z+'</p>'+cta('View details ›',id,'product-link')+'</div>').join('')
  }else{
  const products=group(k);
  const tabs=['All products',...cats];

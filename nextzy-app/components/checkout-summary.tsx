@@ -8,6 +8,7 @@ import {CartLine,cartSubtotal,syncCartLine} from "@/lib/cart";
 import {getProduct} from "@/lib/products";
 import {productImage} from "@/lib/product-markup";
 import {formatNames,formats,labelFor,type Row} from "@/lib/format-options";
+import {formatTitle} from "@/lib/format-title";
 import {packAmount} from "@/lib/supply-prices";
 import {useLocaleMoney} from "@/lib/use-locale";
 import FormatPhoto from "./format-photo";
@@ -50,18 +51,19 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
     // Scheduled packs keep their full cart labels but print the same name as the product viewer.
     const row:Row|undefined=group?formats[group].find(item=>item.name===line.name):undefined;
     const photoName=(row?.productId&&getProduct(row.productId)?.name)||line.name;
+    const title=formatTitle(product?.name||line.name);
     return <li key={line.key} className="pure-line">
      <div className="pure-thumb">
       {group?<FormatPhoto group={group} name={photoName} selected={line.size}/>:
-       product&&variant&&<Image src={productImage(product,line.size)} alt={`${line.name} ${sizeLabel??line.size}`} fill unoptimized className="object-contain"/>}
+       product&&variant&&<Image src={productImage(product,line.size)} alt={`${title} ${sizeLabel??line.size}`} fill unoptimized className="object-contain"/>}
      </div>
      <div className="min-w-0">
-      <div><span>{product?.name||line.name}</span><span>{linePrice(line).replace(/\.00$/,"")}</span></div>
+      <div><span>{title}</span><span>{linePrice(line).replace(/\.00$/,"")}</span></div>
       <div><span>Size</span><span className={sizeLabel?"normal-case":undefined}>{sizeLabel??line.size}</span></div>
       <div><span>{line.price===null?<button className="underline" type="button" disabled={busy} onClick={()=>syncCartLine(lines,line.key,0)}>Remove</button>:"Qty"}</span><div className="pure-qty">
-       <button type="button" aria-label={`Increase ${line.name} quantity`} disabled={busy||line.qty>=100} onClick={()=>syncCartLine(lines,line.key,line.qty+1)}><Plus/></button>
+       <button type="button" aria-label={`Increase ${title} quantity`} disabled={busy||line.qty>=100} onClick={()=>syncCartLine(lines,line.key,line.qty+1)}><Plus/></button>
        <span>{line.qty}</span>
-       <button type="button" aria-label={`Decrease ${line.name} quantity`} disabled={busy} onClick={()=>syncCartLine(lines,line.key,line.qty-1)}><Minus/></button>
+       <button type="button" aria-label={`Decrease ${title} quantity`} disabled={busy} onClick={()=>syncCartLine(lines,line.key,line.qty-1)}><Minus/></button>
       </div></div>
      </div>
     </li>;

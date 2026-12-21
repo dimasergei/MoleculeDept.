@@ -56,7 +56,7 @@ function pack(id,name,amount,finish=''){
   line(start,base+fs*.94,end,fs*.64,amount,400,ink);
  return body+cap+pos(x,y,1,0,(finish?'':gradient)+'<g opacity=".9">'+label+'</g>');
 }
-const faceCream=pack('jar','GHK-Cu','30 mL');
+const faceCream=pack('jar','HydraVeil','30 mL');
 const bpcCaps=pack('bottle','BPC-157','60 capsules');
 const kpvCaps=pack('bottle','KPV','60 capsules','metal');
 // Keep the nozzle and its plume in one coordinate space at every width.

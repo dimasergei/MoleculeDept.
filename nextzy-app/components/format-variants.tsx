@@ -5,6 +5,7 @@ import {createPortal} from "react-dom";
 import {ChevronLeft} from "lucide-react";
 import {addFormatLine,cartCount,readCart} from "@/lib/cart";
 import type {Format} from "@/lib/format-options";
+import {formatTitle} from "@/lib/format-title";
 import {cardsFor,startingOption,type Card} from "@/lib/format-cards";
 export {formatNames,labelFor,type Format} from "@/lib/format-options";
 import {catalogPacks} from "@/lib/catalog-packs";
@@ -47,6 +48,7 @@ function FormatViewer({card,selected,choose,close,ready,currency}:{
  const dialog=useRef<HTMLDialogElement>(null);
  const [error,setError]=useState("");
  const [count,setCount]=useState(0);
+ const title=formatTitle(card.name);
  const pack=catalogPacks.find(p=>p.name===card.name&&p.label===selected);
  const cents=ready?packAmount(card.id,selected,currency):null;
  const price=cents===null?null:formatPackCents(cents,currency);
@@ -98,10 +100,10 @@ function FormatViewer({card,selected,choose,close,ready,currency}:{
    <button type="button" onClick={openBag} aria-label={`Open checkout, ${count} item${count===1?"":"s"}`}><Bag count={count}/></button>
   </header>
   <section className={styles.content}>
-   <div className={styles.art} role="img" aria-label={card.name+" "+selected}>
+   <div className={styles.art} role="img" aria-label={title+" "+selected}>
     <FormatPhoto key={selected.split(" / ")[0]} name={card.name} group={card.group} selected={selected}/>
    </div>
-   <h2 className="pure-viewer-title" id="format-title">{card.name}</h2>
+   <h2 className="pure-viewer-title" id="format-title">{title}</h2>
    <div aria-live="polite" aria-atomic="true">
     <p className={styles.summary}>{selected}</p>
     {!pack&&<p className={styles.price}>{ready?price??"Unavailable":"—"}
@@ -126,7 +128,7 @@ export default function FormatVariants({group,viewerOnly=false}:{group:Format;vi
   const selected=startingOption(card,currency);
   const price=ready?packDisplay(card.id,selected,currency):null;
   const text=ready?price?(card.choices.length>1?"From ":"")+price:"Unavailable":"—";
-  return {card,selected,text};
+  return {card,selected,text,title:formatTitle(card.name)};
  }),[cards,currency,ready,viewerOnly]);
 
  useEffect(()=>{
@@ -176,13 +178,13 @@ export default function FormatVariants({group,viewerOnly=false}:{group:Format;vi
  }
 
  return <>
-  {tiles.map(({card,selected,text})=><article key={card.id} className={"pure-format-card "+styles.card}>
+  {tiles.map(({card,selected,text,title})=><article key={card.id} className={"pure-format-card "+styles.card}>
     <FormatPhoto name={card.name} group={group} selected={selected}/>
-    <h2><a id={card.target} href={card.href} aria-haspopup="dialog" aria-label={ready?card.name+", "+text:undefined} onClick={event=>{
+    <h2><a id={card.target} href={card.href} aria-haspopup="dialog" aria-label={ready?title+", "+text:undefined} onClick={event=>{
      if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
      event.preventDefault();
      open(card);
-    }}>{card.name}</a></h2>
+    }}>{title}</a></h2>
     <span className="pure-format-price">{text}</span>
    </article>)}
   {preview&&<FormatViewer key={preview.card.id} card={preview.card}

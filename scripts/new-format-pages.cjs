@@ -271,7 +271,7 @@ function packGuide({row,key,copy},related) {
       `The volume on each line refers to a single ${unit} of ${name}. For example, the ${small} mL option totals ${three*small} mL across ${three} ${unit}s and ${five*small} mL across ${five}. The container size stays at ${small} mL in both packs.`,
       example,'What to check on the label',
       unit==='jar'
-        ? `The catalog has two GHK-Cu face cream entries. Both mention hyaluronic acid, and only one name also lists Snap-8. A size such as 60 mL can appear on both. Keep the ingredient wording from the full product name alongside the jar size and lot number when you compare a label with a product record.`
+        ? `Both HydraVeil formulas contain GHK-Cu and hyaluronic acid. The raised 8 identifies HydraVeil⁸ with Snap-8. A size such as 60 mL can appear on both. Keep the ingredient wording from the full product name alongside the jar size and lot number when you compare a label with a product record.`
         : `The full single-bottle label reads “${specs[0]}”. Preserve the units and any text in parentheses when copying it to a purchase record. A total volume such as ${five*small} mL alone leaves the individual bottle size unclear. For a batch check, match the product name and the lot number on each bottle with the sample identified in the report.`,
       unit==='jar'?'/research-library/cosmetic-labels':batch,unit==='jar'?'Read the guide to cosmetic labels':'How to match batch numbers and lot labels');
   }
@@ -353,7 +353,8 @@ function render(page,pages,assets) {
   const subject = copy.unit==='vial' ? 'Vial prices' : copy.unit==='stack' ? 'Stack price' : 'Pack prices';
   const fullTitle = row.name+(copy.size?' '+copy.size:'')+' | '+subject+' | PURE';
   const title = fullTitle.length>60 ? row.name+' | PURE' : fullTitle;
-  const description = copy.description;
+  const formula=key==='creams'?'GHK-Cu face cream with hyaluronic acid'+(slug.endsWith('snap-8')?' and Snap-8.':'.'):'';
+  const description = formula?formula+' '+copy.summary:copy.description;
   const {src,html} = artwork(row,key,copy.unit);
   const image = new URL(src,url).href;
   const {table,variants} = packOptions(row,key,identitySlug,url,target,image,copy.unit);
@@ -379,6 +380,7 @@ ${slug===identitySlug?schema:''}
 <div class="pack-intro">
   <p class="pack-category"><a href="/#catalog">Catalog</a> / ${format}</p>
   <h1>${escape(row.name)}</h1>
+  ${formula?'<p class="detail-blurb">'+escape(formula)+'</p>':''}
   ${html}
   <p class="pack-note">For laboratory research only. Not for human or animal use.</p>
 </div>
@@ -429,7 +431,13 @@ function publish(destination, products) {
   if (migrated.size!==Object.keys(publicSlugs).length) throw Error('Stale format URL mapping');
   const pages = [...routes.values()];
   for (const page of pages) {
-    fs.writeFileSync(path.join(destination,'product',page.slug+'.html'),render(page,pages,assets));
+    // The encoded option ID, SKU and amounts still use the original catalog key.
+    // Change only printed titles, prose and structured-data names.
+    const result=render(page,pages,assets)
+      .replaceAll('GHK-Cu Face Cream (w/ Hyaluronic Acid &amp; Snap-8)','HydraVeil⁸')
+      .replaceAll('GHK-Cu Face Cream (w/ Hyaluronic Acid & Snap-8)','HydraVeil⁸')
+      .replaceAll('GHK-Cu Face Cream (w/ Hyaluronic Acid)','HydraVeil');
+    fs.writeFileSync(path.join(destination,'product',page.slug+'.html'),result);
   }
   const clean = xml.replace(/<url>\s*<loc>https:\/\/getpurelabs\.com\/product\/([a-z0-9-]+)<\/loc>(?:(?!<\/url>)[\s\S])*<\/url>\s*/g,
     (record,slug)=>Object.hasOwn(publicSlugs,slug) ? '' : record);

@@ -63,7 +63,7 @@ const panels = {
   water:  [466, 490, 20, 60, 70, 45],
   spray:  [288, 320, 20, 43, 29, 22],
   bottle: [440, 384, 31, 60, 40, 31],
-  jar:    [608, 242, 43, 50, 32, 25]
+  jar:    [608, 242, 43, 50, 60, 25]
 };
 
 // Use the same faces in generated front/back photos, selectable packshots
@@ -71,6 +71,8 @@ const panels = {
 function catalogInk(shape, name, strength, code) {
   const [width, height, drop, brand, nameSize, strengthSize] = panels[shape];
   const vial = shape === 'vial' || shape === 'water';
+  const jar = shape === 'jar';
+  const snap = jar && /(?:snap|hydraveil)[\s-]*[8⁸]/i.test(name);
   const r = width / 2, start = width * (vial ? .097 : .13), end = width - start;
   const angle = Math.asin((r - start) / r), arc = width * angle;
   const rise = drop * (1 - Math.cos(angle));
@@ -114,7 +116,7 @@ function catalogInk(shape, name, strength, code) {
   const titleEnd = vial ? width * .76 : end;
   const titleArc = r * (angle + Math.asin((titleEnd - r) / r));
   const preferred = vial ? Math.max(width * .104, titleArc / measure(name)) : nameSize;
-  const title = wrap(name, 600, Math.min(nameSize, preferred), titleArc);
+  const title = wrap(jar ? 'HydraVeil' : name, 600, Math.min(nameSize, preferred), titleArc);
   const amount = wrap(strength, 400, vial ? Math.min(strengthSize, title.size * .72) : strengthSize);
   const top = (code ? height * .465 : vial ? height * .10 : brandY) + height * .04 + rise;
   const bottom = height * .915, gap = height * .032;
@@ -127,7 +129,14 @@ function catalogInk(shape, name, strength, code) {
   function block({rows, size}, weight) {
     size *= factor;
     cursor -= rows.length * size * 1.12;
-    return rows.map((row, i) => line(row, weight, size, cursor + size * (.84 + i * 1.12))).join('');
+    return rows.map((row, i) => {
+      const baseline = cursor + size * (.84 + i * 1.12);
+      const path = line(row, weight, size, baseline);
+      if (!snap || row !== 'HydraVeil') return path;
+      // Inter's exported subset omits ⁸. Place a raised 8 along the same arc.
+      const x = r + r * Math.sin(-angle + (measure(row) + .04) * size / r);
+      return path + line('8', weight, size * .56, baseline - size * .39, x);
+    }).join('');
   }
   const spec = block(amount, 400);
   cursor -= gap;

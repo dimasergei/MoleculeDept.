@@ -48,7 +48,11 @@ function packageOptions(products) {
     if(!usd||!cad||choices.some(v=>v.size===size))continue;
     choices.push({size,label:size,usd,cad,scheduled:!!native});
    }
-   if(!native&&choices.length)data.set(row.name,choices);
+   if(!native&&choices.length){
+     data.set(row.name,choices);
+     // Commercial format keys retain the exact formulation in the price file.
+     if(type==='creams')data.set(row.name.includes('Snap-8')?'ghk-cu-face-cream-snap-8':'ghk-cu-face-cream',choices);
+    }
   }
  }
  const natural=new Intl.Collator('en',{numeric:true});
@@ -102,19 +106,20 @@ function collectionMarkup(name,set) {
  const strip=name==='Shop'?routes.slice(1).map(([family,url])=>({...set.cards.get(profiles[family][2].split(' ')[0]),name:family,url})):list.slice(0,8);
  // Keep the published label and its packshot together at every scale.
  const shorthand=p=>p.name.replace(/ (Nasal Spray|Capsules|Premixed Pen)$/,'')
-  .replace('GHK-Cu Face Cream (w/ Hyaluronic Acid & Snap-8)','GHK-Cu + Snap-8')
-  .replace('GHK-Cu Face Cream (w/ Hyaluronic Acid)','GHK-Cu')
+  .replace('GHK-Cu Face Cream (w/ Hyaluronic Acid & Snap-8)','HydraVeil⁸')
+  .replace('GHK-Cu Face Cream (w/ Hyaluronic Acid)','HydraVeil')
   .replace('Clear Plastic Multi-Vial Case','Vial Case');
  const rail=strip.map(p=>'<a href="'+p.url+'">'+p.pic+'<span>'+html(shorthand(p))+'</span></a>').join('');
  const groupNames=[...new Set(list.map(p=>p.type))];
  const filters=groupNames.length>1?'<div class="family-filter" role="group" aria-label="Filter products">'+['All',...groupNames].map((f,i)=>'<button type="button" data-type="'+html(f)+'" aria-pressed="'+(!i)+'">'+html(f)+'</button>').join('')+'</div>':'';
  const lineup=list.map(p=>{
+  const formula=p.id==='ghk-cu-face-cream-snap-8'?'With Snap-8':p.id==='ghk-cu-face-cream'?'Original':'';
   const status=p.choices.some(x=>x.report)?'Supplier reports by size':p.type==='Supplies'?'Product support':'No report listed';
   return `<article data-item="${p.id}" data-group="${html(p.type)}">
   <a class="family-art" aria-label="View ${html(p.name)}" href="${p.url}">${p.pic}</a>
   <button type="button" data-pair="${p.id}" aria-label="Compare ${html(p.name)}" title="Compare ${html(p.name)}"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/></svg></button>
   <h3><a href="${p.url}">${html(p.name)}</a></h3>
-  <p class="family-spec">${html(p.label||p.type)}</p>
+  <p class="family-spec">${formula?formula+' · ':''}${html(p.label||p.type)}</p>
   ${p.prices}
   <small class="family-record">${status}</small>
   <div class="family-links"><a href="${p.url}" class="pill">Learn more</a><a href="${p.url}#configure">Choose ${arrow(1)}</a></div></article>`;
@@ -145,8 +150,8 @@ function collectionMarkup(name,set) {
   CoreStack:['Read the two labels.','Glow lists 70 mg for the entire blend. Wolverine lists 5 mg / 5 mg for its two components, BPC-157 and TB-500.','bpc-157-vs-tb-500','Compare BPC-157 and TB-500','recovery-protocol','Reading recovery studies'],
   NeuroMist:['What’s in a pack?','The Semax and Selank spray labels show different amounts per bottle. Both listings offer packs of 1, 3, 5 or 10 bottles.','selank-and-semax-research-records','Semax and Selank records','focus-stack','Reading neuropeptide studies'],
   BioCaps:['Count the capsules.','For BPC-157, the first number on the label counts capsules in one bottle. The second counts bottles in the pack.','batch-numbers-and-lot-labels','Reading batch and lot labels','micro-dosing','Measurement precision'],
-  HydraVeil:['Look beyond the jar size.','The two creams share a 60 mL size. The full ingredient name distinguishes them.','investigating-mismatched-peptide-records','Checking mismatched records','cellular-longevity','Reading copper peptide studies',
-   [['ghk-cu-face-cream','GHK-Cu','Hyaluronic acid. Available in 30 mL and 60 mL jars.'],['ghk-cu-face-cream-snap-8','GHK-Cu + Snap-8','Hyaluronic acid and Snap-8. Available in 60 mL jars.']]],
+  HydraVeil:['What does the 8 mean?','Both creams pair GHK-Cu with hyaluronic acid. The raised 8 identifies the formula with Snap-8.','investigating-mismatched-peptide-records','Checking mismatched records','cellular-longevity','Reading copper peptide studies',
+   [['ghk-cu-face-cream','HydraVeil','Original. Available in 30 mL and 60 mL jars.'],['ghk-cu-face-cream-snap-8','HydraVeil⁸','With Snap-8. Available in 60 mL jars.']]],
   Accessories:['Which case fits?','Count the slots and check the vial size. Vials are sold separately.','storage-records-for-research-peptides','Storage records for research materials','cold-chain','Reading a temperature record',
    [['vial-organizer','10 slots','A clear case for ten 3 mL vials. The exterior measures 67 × 46 × 41 mm.'],['insulated-travel-pouch','9 slots','A zippered case with space for six 3 mL vials and three 10 mL vials.']]],
   Pen:['One pen or a pack?','Reta pens carry a 16 mg or 40 mg label. Tirzepatide pens carry a 40 mg label. Both come in packs of 1, 3, 5 or 10.','reading-peptide-names-and-suffixes','Reading product names and suffixes','micro-dosing','Measurement precision']

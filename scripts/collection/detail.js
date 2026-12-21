@@ -545,6 +545,8 @@
       breadcrumb.replaceChildren(find('a',breadcrumb),' / ',familyLink);
     }
     title.append(breadcrumb,heading);
+    const formula = find('.detail-blurb',pack);
+    if (formula) title.append(formula);
     pack.prepend(stage);
     gallery(stage);
     configurePacks();
