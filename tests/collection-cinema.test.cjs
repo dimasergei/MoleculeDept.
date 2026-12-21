@@ -61,6 +61,12 @@ for(const [w,h,dpr] of [[390,796,3],[1470,635,2]]){
    }
    assert.equal(count,3);
    assert.equal(d.querySelectorAll('.fc-turntable').length,3);
+   const positions=Array.from(d.querySelectorAll('.fc-actor'),node=>{
+    const [,x]=node.style.transform.match(/translate3d\(([.0-9]+)px/);
+    return parseFloat(x);
+   });
+   assert.equal(positions[0],w*(w<h?.5:.698));
+   assert(positions[1]<positions[0] && positions[0]<positions[2]);
    flags.matches=true;flags.dispatchEvent(new win.Event('change'));frame(1400);
    assert.equal(destroyed,3);
    assert.equal(d.querySelectorAll('.fc-turntable').length,0);

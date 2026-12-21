@@ -359,7 +359,10 @@
   let drawn=0;
   actors.forEach((actor,i)=>{
    const {wrapper,kind}=actor;
-   const hero=i===0,side=count===2?(hero?-1:1):i===1?-1:1;
+   const hero=i===0;
+   // Two items straddle the optical axis. With three the lead stays
+   // centered and the supporting objects arrive on opposite sides.
+   const side=count===2?[-1,1][i]:[0,-1,1][i];
    const arrive=hero?1:ease(.483+i*.046,.755+i*.067,t);
    const flank=count===2?.537:kind==='bottle'?.483:metal?.517:.537;
    // Settle from depth instead of scaling a still up from zero.
@@ -466,7 +469,14 @@
  }
  play.onclick=()=>mode==='play'?change('pause'):start(false);
  replay.onclick=()=>start(true);
- bar.oninput=()=>{change('pause');if(bar.matches(':focus-visible'))centerFrame();progress=Number(bar.value)/1200;refresh()};
+ bar.oninput=()=>{change('pause');progress=Number(bar.value)/1200;refresh()};
+ // Focus navigation may center the slider after the input event, moving
+ // the composition. Realign after the native keyboard action has settled.
+ bar.addEventListener('keyup',event=>{
+  if(/^(Arrow|Home|End|Page)/.test(event.key))requestAnimationFrame(()=>{
+   if(document.activeElement===bar&&mode==='pause')centerFrame();
+  });
+ });
  follow.onclick=()=>{change(mode==='scroll'?'pause':'scroll');refresh()};
  const fullscreen=()=>document.fullscreenElement===screen;
  full.hidden=!screen.requestFullscreen||!document.fullscreenEnabled;

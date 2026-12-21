@@ -83,3 +83,4 @@
 #series .fc-controls .fc-replay[hidden]{display:none!important}
 #series .fc-tall .fc-copy{top:12%}
 #series .fc-tall .fc-copy p{max-width:21em}
+#series .fc-controls :is(input,button){scroll-margin-block-start:max(0px,calc(100cqh - 2 * clamp(38px,6cqh,74px) - 54px))}
