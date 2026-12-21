@@ -76,30 +76,61 @@
   const wrapper=document.createElement('div');wrapper.className='fc-actor';
   const image=card.querySelector('.pure-catalog-photo').cloneNode(true);
   image.querySelectorAll('img').forEach(img=>{img.loading='lazy';img.decoding='async'});
-  const shadow=document.createElement('div');shadow.className='fc-shadow';
-  world.append(shadow,wrapper);wrapper.append(image);
-  return {wrapper,shadow,image};
+  
+  world.append(wrapper);wrapper.append(image);
+  return {wrapper,image};
  });
- const lead=actors[0];
- const canvas=document.createElement('canvas');canvas.className='fc-model';canvas.hidden=true;lead.wrapper.append(canvas);
- let orbit=null,attempt=false;
- function loadModel(){
-  if(attempt||!window.PureOrbit||motion.matches)return;
-  attempt=true;
+ // Keep every label on its own mesh through the cut. Stagger setup just
+ // before the side objects enter. A missing GPU leaves the catalog still.
+ const camera={
+  // Opening yaw, elevation, angle at the label, closing elevation, dolly.
+  silk:    [-78, 22,  7, 6, .87],
+  pearls:  [ 89, 13, -6, 4, .79],
+  lens:    [-99, 19,  6, 6, .94],
+  crystal: [ 66, -9, -7, 5, .82],
+  eclipse: [-116,27,  6, 4, .95],
+  droplets:[ 70, 12, -6, 6, .79],
+  amber:   [-82, 29,  8, 8, .82],
+  water:   [-61, 36,  5, 9, .98],
+  glass:   [ 51, 28,-12,19, .94],
+  metal:   [-67, 16,  8, 8, .96]
+ }[film.set];
+ const [opening,elevation,readAngle,landing,wide]=camera;
+ const matrix=JSON.parse(main.querySelector('#family-options').textContent);
+ let report='';
+ actors.forEach((actor,i)=>{
+  const canvas=document.createElement('canvas');
+  canvas.className='fc-model';canvas.hidden=true;actor.wrapper.append(canvas);
+  actor.canvas=canvas;actor.model=null;actor.tried=false;
+  actor.kind=film.set==='silk'?['vial','spray','bottle'][i]:film.kind;
+  canvas.addEventListener('webglcontextlost',()=>dropActor(actor));
+ });
+ function dropActor(actor){
+  actor.model?.destroy?.();actor.model=null;actor.canvas.hidden=true;
+  actor.wrapper.classList.remove('fc-turntable');
+  actor.tried=true;rendered=-1;refresh();
+ }
+ function mountActor(actor,i){
+  if(actor.tried||!window.PureOrbit||motion.matches)return;
+  actor.tried=true;actor.lastA=actor.lastT=null;
   try{
-   const id=film.items[0];
-   const options=JSON.parse(main.querySelector('#family-options').textContent)[id].options;
-   const size=options[0].size;
-   canvas.hidden=false;
-   orbit=window.PureOrbit.mount(canvas,{id,name:cards[0].querySelector('h3').textContent,size,kind:film.kind});
-   if(!orbit)canvas.hidden=true;
-  }catch{removeModel()}
+   const id=film.items[i],size=matrix[id].options[0].size;
+   actor.canvas.hidden=false;
+   actor.model=window.PureOrbit.mount(actor.canvas,{
+    id,name:cards[i].querySelector('h3').textContent,size,kind:actor.kind,
+    maxDpr:i?2:3
+   });
+   if(actor.model)actor.wrapper.classList.add('fc-turntable');
+   else actor.canvas.hidden=true;
+  }catch{dropActor(actor)}
  }
  function removeModel(){
-  orbit?.destroy?.();orbit=null;canvas.hidden=true;lead.wrapper.classList.remove('fc-turntable');
-  note.textContent='Illustrative packaging';
+  for(const actor of actors){
+   actor.model?.destroy?.();actor.model=null;actor.canvas.hidden=true;
+   actor.wrapper.classList.remove('fc-turntable');actor.tried=false;
+  }
+  note.textContent=report='Illustrative packaging';
  }
- canvas.addEventListener('webglcontextlost',removeModel);
  anchor.after(scene);
  const clamp=x=>Math.min(1,Math.max(0,x));
  const mix=(a,b,t)=>a+(b-a)*t;
@@ -137,23 +168,23 @@
   ctx.save();ctx.translate(cx,cy);
   switch(film.set){
    case 'silk':{
+    // Fold each ribbon along a continuous edge. Start outside the frame
+    // on ultrawide displays as well as phones. No per-strand shimmer.
     for(let layer=0;layer<3;layer++){
-     const radius=.16+layer*.025;
-     const phase=travel+layer*.43;
-     const color=[hue,'#ec9e36',edge][layer];
-     const g=gradient(ctx.createLinearGradient(-w*.62,0,w*.46,0),[alpha(color,0),alpha(color,.08),alpha(color,.48),'#ffffffc9',alpha(color,.67),alpha(color,.16)]);
-     ctx.lineWidth=Math.max(1,u*.005);
-     for(let i=0;i<38;i++){
-      ctx.beginPath();
-      const side=i/37;
-      for(let j=0;j<=74;j++){
-       const a=(j/74-.5)*5.8;
-       const x=a*u*.59;
-       const y=(Math.sin(a+phase)*.36+Math.cos(a*2+phase)*.14+(side-.5)*radius*Math.sin(a*1.38+phase)+layer*.13-.15)*u;
-       if(!j)ctx.moveTo(x,y);else ctx.lineTo(x,y);
-      }
-      ctx.strokeStyle=g;ctx.stroke();
-     }
+     const phase=travel+layer*.43, color=[hue,'#ee9045',edge][layer];
+     const span=Math.max(cx,w-cx)+u*.25;
+     const g=gradient(ctx.createLinearGradient(-cx,0,w-cx,0),[alpha(color,0),alpha(color,.07),alpha(color,.43),'#ffffffcc',alpha(color,.64),alpha(color,.21)]);
+     const samples=120;
+     const point=(i,sign)=>{
+      const x=(i/samples*2-1)*span,a=x/(u*.59);
+      const fold=Math.sin(a*1.38+phase)*(.08+layer*.014);
+      return [x,u*(Math.sin(a+phase)*.36+Math.cos(a*2+phase)*.14+sign*fold+layer*.13-.15)];
+     };
+     ctx.beginPath();ctx.moveTo(...point(0,-1));
+     for(let i=1;i<=samples;i++)ctx.lineTo(...point(i,-1));
+     for(let i=samples;i>=0;i--)ctx.lineTo(...point(i,1));
+     ctx.closePath();ctx.fillStyle=g;ctx.fill();
+     ctx.strokeStyle='#ffffff85';ctx.lineWidth=u*.0016;ctx.stroke();
     }
     break;
    }
@@ -284,7 +315,9 @@
   rendered=-1;
   w=width;h=height;tall=w/h<1.03;
   screen.classList.toggle('fc-tall',tall);
-  dpr=Math.min(window.devicePixelRatio||1,1.5,1340/w,1170/h);
+  // Match Retina pixels without allocating an unbounded backing store.
+  dpr=Math.min(Math.max(1.5,window.devicePixelRatio||1),tall?3:2,
+   3840/w,3200/h,Math.sqrt(3920000/(w*h)));
   sky.width=Math.round(w*dpr);sky.height=Math.round(h*dpr);
   return true;
  }
@@ -309,62 +342,67 @@
   const count=actors.length;
   backdrop(t,cx,cy,u);
   light.style.transform='translate3d('+((t-.5)*35)+'%,0,0) rotate('+(-15+28*t)+'deg)';
-  // A softbox passes across the glass at the cut to the label photograph.
-  const cut=ease(.514,.656,t);
-  sweep.style.opacity=.65*Math.sin(cut*pi);
-  sweep.style.transform='translate3d('+(cx+u*(cut-.5)*1.6)+'px,'+cy+'px,0) translate(-50%,-50%) rotate(17deg)';
-  sweep.style.width=u*.87+'px';sweep.style.height=u*1.52+'px';
+  // One moving softbox bridges the slow front view and the wider group.
+  const cut=ease(.49,.708,t);
+  sweep.style.opacity=.33*Math.sin(cut*pi);
+  sweep.style.transform='translate3d('+(cx+u*(cut-.5)*1.72)+'px,'+cy+'px,0) translate(-50%,-50%) rotate(17deg)';
+  sweep.style.width=u*.72+'px';sweep.style.height=u*1.45+'px';
   for(let i=0;i<floaters.length;i++){
    const k=noise(i+11),spin=noise(i)*tau+(t-.5)*(.44+k*.68);
-   const x=cx+Math.cos(spin)*(.44+k*.49)*u;
-   const y=cy+Math.sin(spin)*(.38+k*.32)*u;
+   const x=cx+Math.cos(spin)*(.65+k*.38)*u;
+   const y=cy+Math.sin(spin)*(.58+k*.34)*u;
    floaters[i].style.transform='translate3d('+x+'px,'+y+'px,0) rotate('+(spin*57)+'deg) scale('+(k+.5)+')';
   }
-  const end=(broad?.61:film.kind==='bottle'?.53:.68);
-  const focusSize=u*mix(.85+.22*close,end,group);
-  actors.forEach(({wrapper,image,shadow},i)=>{
-   const hero=i===0,side=count===2?(hero?-1:1):i===1?-1:i===2?1:0;
-   const arrive=hero?1:ease(.48+i*.042,.76+i*.075,t);
-   const scale=hero?focusSize:u*arrive*(count===2?.54:film.kind==='bottle'?.43:film.kind==='pen'?.36:.52);
-   const spread=count===2?.257:film.kind==='bottle'?.339:film.kind==='pen'?.32:.326;
+  const metal=film.set==='metal',glass=film.set==='glass',jar=film.set==='water';
+  const end=metal?.72:glass?.64:jar?.605:film.kind==='bottle'?.59:.691;
+  const focusSize=u*mix(mix(wide,1.03,close),end,group);
+  let drawn=0;
+  actors.forEach((actor,i)=>{
+   const {wrapper,kind}=actor;
+   const hero=i===0,side=count===2?(hero?-1:1):i===1?-1:1;
+   const arrive=hero?1:ease(.483+i*.046,.755+i*.067,t);
+   const flank=count===2?.537:kind==='bottle'?.483:metal?.517:.537;
+   // Settle from depth instead of scaling a still up from zero.
+   const scale=hero?focusSize:u*flank*(.82+.18*arrive);
+   const spread=count===2?.266:kind==='bottle'?.347:metal?.178:.327;
    const x=cx+side*u*spread*(hero?group:(1+.65*(1-arrive)));
-   const offset=count===2?side*.07:hero?0:film.kind==='pen'?.215:.028;
-   const y=cy+u*(offset*group+.15*(1-arrive)+.042*Math.sin(t*tau+i*.42)*(1-settle));
-   const roll=hero?mix(film.angle,0,ease(.01,.76,t)):side*(1-arrive)*28+side*5*(1-settle);
-   if(film.set==='water'&&ctx&&scale>1){
-    // The catalog packshots use a white matte. Move the bounce light
-    // with each jar to keep the opaque label free of water reflections.
-    ctx.save();ctx.translate(x,y);
-    ctx.globalAlpha=hero?ease(.48,.58,t):arrive;
-    const glow=gradient(ctx.createRadialGradient(0,0,.5*scale,0,0,.78*scale),
-      ['#fff','#ffffffc4','#ffffff40','#fff0']);
-    ellipse(0,0,.78*scale,.78*scale,glow);ctx.restore();
+   const offset=metal?(hero?0:side*.261):count===2?side*.052:hero?0:.037;
+   const y=cy+u*(offset*group+(metal?side*.09:.086)*(1-arrive)+.028*Math.sin(t*tau+i*.42)*(1-settle));
+   const roll=hero?mix(film.angle,0,ease(.01,.69,t)):side*(1-arrive)*(broad?8:16);
+   // Allocate once at maximum display size. Only the composite transform
+   // changes on playback. The supporting models never need a lead buffer.
+   const sideLength=Math.ceil((hero?1.05:flank)*u);
+   if(actor.dimension!==sideLength){
+    wrapper.style.width=wrapper.style.height=sideLength+'px';
+    actor.dimension=sideLength;
    }
-   const sideLength=Math.min(w*(tall?.93:.59),h*.84);
-   wrapper.style.width=sideLength+'px';
-   wrapper.style.height=sideLength+'px';
    wrapper.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%) rotate('+roll+'deg) scale('+(scale/sideLength)+')';
-   wrapper.style.opacity=arrive;
-   shadow.style.width=(broad?.91:.59)*scale+'px';
-   shadow.style.height=u*.056+'px';
-   const floor=film.set==='water'?y+scale*.327:cy+u*(broad?.328:.391);
-   shadow.style.transform='translate3d('+x+'px,'+floor+'px,0) translate(-50%,-50%)';
-   shadow.style.opacity=arrive*(.18+.6*settle);
-   if(!hero)return;
-   if(t<.6&&!motion.matches)loadModel();
-   if(orbit&&!motion.matches){
+   wrapper.style.opacity=hero?1:ease(0,.7,arrive);
+   // The turntable casts its own ground-plane shadow. The stills already
+   // include contact shadows. Duplicate shadows would float off the floor.
+
+   if(hero||t>.31+i*.071)mountActor(actor,i);
+   if(!hero&&!arrive)return;
+   if(actor.model&&!motion.matches){
+    const angle=hero?mix(mix(opening,readAngle,ease(0,.405,t)),glass?-14:0,ease(.41,.91,t)):
+     side*mix(broad?45:66,glass?16:3,arrive);
+    const tilt=hero?mix(mix(elevation,jar?7:glass?17:4,ease(.012,.39,t)),landing,ease(.435,.904,t)):
+      mix(landing+9,landing,arrive);
     try{
-     // The packaging photograph completes the shot. Rotate the physical
-     // object in perspective in the first two shots, then land on its label.
-     const model=t<.585;
-     if(model)orbit.setPose({angle:mix(-106,8,ease(0,.42,t))+16*Math.sin(t*tau),tilt:mix(19,3,ease(0,.47,t)),zoom:1});
-     if(wrapper.classList.contains('fc-turntable')!==model){
-      wrapper.classList.toggle('fc-turntable',model);
-      note.textContent=model?'Illustrative 3D model':'Illustrative packaging';
+     if(actor.lastA!==angle||actor.lastT!==tilt){
+      actor.model.setPose({angle,tilt,zoom:1});actor.lastA=angle;actor.lastT=tilt;
      }
-    }catch{removeModel()}
+     drawn++;
+    }catch{dropActor(actor)}
+   }
+   if(!actor.model&&film.set!=='eclipse'&&ctx&&scale>1){
+    ctx.save();ctx.translate(x,y);ctx.globalAlpha=arrive;
+    const glow=gradient(ctx.createRadialGradient(0,0,.5*scale,0,0,.79*scale),['#fff','#ffffffc4','#ffffff40','#fff0']);
+    ellipse(0,0,.79*scale,.79*scale,glow);ctx.restore();
    }
   });
+  const next=drawn>1?'Illustrative 3D models':drawn?'Illustrative 3D model':'Illustrative packaging';
+  if(report!==next)note.textContent=report=next;
   bar.value=Math.round(t*1200);
   bar.style.setProperty('--position',t*100+'%');
   bar.setAttribute('aria-valuetext',time(t)+' of 0:12');
@@ -459,13 +497,13 @@
  motion.addEventListener('change',()=>{
   follow.hidden=motion.matches; rendered=-1;
   if(motion.matches){change('pause');progress=1;removeModel()}
-  else attempt=false;
+  else for(const actor of actors)actor.tried=false;
   refresh();
  });
- if('ResizeObserver' in window)new ResizeObserver(()=>{orbit?.resize?.();refresh()}).observe(screen);
+ if('ResizeObserver' in window)new ResizeObserver(()=>{for(const actor of actors)actor.model?.resize?.();refresh()}).observe(screen);
  window.addEventListener('resize',refresh,{passive:true});
  window.addEventListener('pageshow',refresh);
- window.addEventListener('pagehide',()=>{removeModel();attempt=false;rendered=-1});
+ window.addEventListener('pagehide',()=>{removeModel();rendered=-1});
  if('IntersectionObserver' in window){
   new IntersectionObserver(([entry])=>{
    visible=entry.isIntersecting;

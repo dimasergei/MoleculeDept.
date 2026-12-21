@@ -56,7 +56,7 @@
     '    float contact=.51*(1.-smoothstep(.73,1.12,r));',
     '    gl_FragColor=vec4(.002,.002,.006,penumbra+contact);return;',
     '  }',
-    '  float nv=max(dot(N,V),0.);',
+    '  float nv=clamp(dot(N,V),0.,1.);',
     '  float rim=pow(1.-nv,3.);',
     '  vec3 R=reflect(-V,N);',
     '  float spec=R.x*.54+N.x*.46;',
@@ -64,7 +64,7 @@
     '  float key=dot(N,vec3(-.57,.67,.47));',
     '  float diffuse=.761+.225*key+.058*N.z-.054*N.x+.042*p.y-.023*p.x;',
     '  float grain=noise(gl_FragCoord.xy);',
-    '  float strips=band(x,-.53,.086,.077)+.78*band(x,.773,.04,.05);',
+    '  float strips=band(x,-.53,.086,.055)+.78*band(x,.773,.04,.037);',
     '  float fade=.67+.33*R.y;',
     '  float light=strips*fade+.36*band(x,-.26,.01,.026)+.15*band(x,.49,.01,.036);',
     '  float top=smoothstep(.39,.95,N.y)*(.42+.39*spec+.17*p.x-.12*p.z);',
@@ -72,16 +72,18 @@
     '  float alpha=1.;',
     '  vec3 color=base*diffuse;',
     '  if(type==1.){', // Coated paper
-    '    float ink=texture2D(print,tex).a;',
+    '    float coverage=texture2D(print,tex,-.19).a;',
+    '    float ink=mix(coverage,smoothstep(.06,.94,coverage),.44);',
     '    vec3 lettering=base.r<.5?vec3(.97,.975,1.):vec3(.093,.095,.105);',
     '    color=mix(base,lettering,ink)*diffuse;',
     '    float foil=soft*(.89+.34*p.y);',
-    '    color+=foil*.079+rim*.117+grain*.016;',
+    '    color+=foil*.079+rim*.117+grain*.011;',
     '    color+=.013*light+.012*band(x,-.92,.02,.06);',
     '  }else if(type==2.){', // Polished crimp
-    '    float metal=.069+.055*R.y+.13*soft+.024*grain;',
+    '    float metal=.069+.055*R.y+.13*soft+.017*grain;',
     '    metal+=light*1.28+top*.91+rim*.64+.28*band(x,-.9,.02,.06);',
     '    metal+=.09*band(x,.53,.09,.09)+.48*band(x,.9,.009,.02);',
+    '    metal+=.24*band(x,-.68,.004,.014)+.36*band(R.y,.59,.018,.064);',
     '    color=vec3(.967,.981,1.)*metal;',
     '  }else if(type==3.||type==4.){', // Smooth and knurled lids
     '    float ribs=type==4.?sin(tex.x*754.):0.;',
@@ -93,9 +95,10 @@
     '  }else if(type==6.||type==7.){', // Clear and frosted surfaces
     '    if(dot(N,V)<0.)discard;',
     '    float e=1.-nv;',
-    '    float reflection=light+.54*band(x,-.87,.012,.02)+.31*top;',
+    '    float reflection=light+.58*band(x,-.87,.01,.017)+.31*top;',
+    '    reflection+=.36*band(x,.638,.006,.013)+.26*band(R.y,.68,.014,.05);',
     '    float edge=smoothstep(.36,.81,e);',
-    '    float wall=band(e,.585,.028,.125)+.65*band(e,.86,.031,.06);',
+    '    float wall=band(e,.585,.028,.103)+.65*band(e,.86,.027,.052);',
     '    color=mix(vec3(.79,.832,.89),vec3(.095,.135,.191),.84*wall+.1*edge);',
     '    color+=reflection+rim*.44+R.y*.19;',
     '    alpha=(type==6.?.085:.18)+.39*edge+.38*wall+.38*reflection+.195*abs(R.y);',
@@ -145,14 +148,14 @@
 
   // Each row is the unwrapped circumference. The texture seam sits on the
   // left side. The front and back are centered at 1/4 and 3/4 respectively.
-  function labelTexture(model) {
+  function labelTexture(model, density) {
     const {kind, names, sizes, name, size} = model;
     const dark = kind === 'vial' || kind === 'stack';
     const flat = kind === 'box' || kind === 'pen';
     const rows = kind === 'stack' ? 4 : 1;
     const canvas = document.createElement('canvas');
-    canvas.width = 2048;
-    canvas.height = rows * 512;
+    canvas.width = 2048 * density;
+    canvas.height = rows * 512 * density;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw Error('Canvas labels are unavailable');
     const font = (weight, px) => { ctx.font = weight + ' ' + px + 'px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, "Liberation Sans", sans-serif'; };
@@ -191,7 +194,7 @@
       if (!h) return;
       const jar = kind === 'jar';
       const snap = jar && /(?:snap|hydraveil)[\s-]*[8⁸]/i.test(title + ' ' + model.id);
-      ctx.setTransform(1,0,0,512/h,0,512*index);
+      ctx.setTransform(density,0,0,512*density/h,0,512*density*index);
       ctx.fillStyle = '#fff';
       const left = flat ? 245 : 216;
       if (!dark) {
@@ -486,6 +489,7 @@
 
   function mount(canvas, options={}) {
     let gl, program, texture, mesh, rotation, scale, locations, observer, filtering;
+    let maxEdge=3840, maxTexture=2048, anisotropy=1, printDensity=1;
     let lost=false, destroyed=false, parts=[];
     let angle=finite(options.angle,0), tilt=finite(options.tilt,6), zoom=finite(options.zoom,1);
     const fail = error => { if (typeof options.onError==='function') options.onError(error); };
@@ -499,6 +503,12 @@
       texture=null;
     };
 
+    function densityFor(kind) {
+      // Keep a stack's three labels on a single 2K atlas. A large close-up
+      // uses an oversampled, single-channel mask when the GPU supports it.
+      return kind!=='stack' && maxTexture>=4096 && canvas.height>=900 &&
+        finite(options.maxDpr,2)>=1.5 ? 2 : 1;
+    }
     function upload() {
       if (destroyed || lost) return;
       const descriptor=product(options);
@@ -512,24 +522,26 @@
       }
       gl.bindTexture(gl.TEXTURE_2D,texture);
       if (printHeights[descriptor.kind]) {
-        const print=labelTexture(descriptor);
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,print);
+        printDensity=densityFor(descriptor.kind);
+        const print=labelTexture(descriptor,printDensity);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.ALPHA,gl.ALPHA,gl.UNSIGNED_BYTE,print);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-        if (filtering) gl.texParameterf(gl.TEXTURE_2D,filtering.TEXTURE_MAX_ANISOTROPY_EXT,2);
+        if (filtering) gl.texParameterf(gl.TEXTURE_2D,filtering.TEXTURE_MAX_ANISOTROPY_EXT,anisotropy);
         gl.generateMipmap(gl.TEXTURE_2D);
       } else {
         gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
       }
       if (repaint) return;
-      for (const {vertices,indices,clear} of mesh.groups) {
+      for (const {vertices,indices,clear,layer} of mesh.groups) {
         const position=gl.createBuffer(), index=gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER,position);
         gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index);
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
-        parts.push({position,index,count:indices.length,clear});
+        parts.push({position,index,count:indices.length,clear,shadow:layer===1});
       }
       mesh.groups=null;
     }
@@ -547,6 +559,7 @@
       gl.uniform2f(scale,factor/w,factor/h);
       gl.bindTexture(gl.TEXTURE_2D,texture);
       for (const part of parts) {
+        if (part.shadow && options.noShadow) continue;
         gl.depthMask(!part.clear);
         gl.bindBuffer(gl.ARRAY_BUFFER,part.position);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.index);
@@ -559,21 +572,34 @@
       gl.depthMask(true);
     }
 
-    function resize() {
-      if (destroyed || lost) return;
+    function backingSize() {
       const w=canvas.clientWidth, h=canvas.clientHeight;
       if (w && h) {
-        const dpr=Math.min(2,window.devicePixelRatio||1,2048/Math.max(w,h));
-        const width=Math.max(1,Math.round(w*dpr)), height=Math.max(1,Math.round(h*dpr));
+        const phone=Math.min(window.innerWidth||w,window.innerHeight||h)<=600;
+        const target=clamp(window.devicePixelRatio||1,1.5,phone?3:2);
+        const dpr=Math.min(target,Math.max(.1,finite(options.maxDpr,target)),
+          maxEdge/Math.max(w,h),Math.sqrt(3600000/(w*h)));
+        const width=Math.max(1,Math.floor(w*dpr)), height=Math.max(1,Math.floor(h*dpr));
         if (canvas.width!==width) canvas.width=width;
         if (canvas.height!==height) canvas.height=height;
       }
+    }
+    function resize() {
+      if (destroyed || lost) return;
+      backingSize();
+      if (mesh && printHeights[mesh.kind] && densityFor(mesh.kind)!==printDensity) upload();
       draw();
     }
     function init() {
+      maxEdge=Math.min(3840,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)||3840);
+      maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE)||2048;
+      backingSize();
+      // Both stages must use matching interpolator precision. Half floats
+      // cannot address every texel in a 4K label on a curved surface.
+      const highp=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT)?.precision>0;
       program=gl.createProgram();
       for (const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
-        const stage=shader(gl,type,source);
+        const stage=shader(gl,type,highp ? source.replace(/varying mediump/g,'varying highp') : source);
         gl.attachShader(program,stage);
         gl.deleteShader(stage);
       }
@@ -584,11 +610,12 @@
       rotation=gl.getUniformLocation(program,'rotation');
       scale=gl.getUniformLocation(program,'scale');
       filtering=gl.getExtension('EXT_texture_filter_anisotropic');
+      if (filtering) anisotropy=Math.min(4,gl.getParameter(filtering.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1);
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
       upload();
-      resize();
+      draw();
     }
     function setPose(pose={}) {
       angle=finite(pose.angle,angle);
@@ -599,8 +626,10 @@
     function update(next={}) {
       if (destroyed) return;
       const change=['id','name','size','kind'].some(key=>key in next && next[key]!==options[key]);
+      const resized='maxDpr' in next && options.maxDpr!==next.maxDpr;
       options=Object.assign({},options,next);
-      if (change) upload();
+      if (resized && !lost) backingSize();
+      if (change || (resized && mesh && densityFor(mesh.kind)!==printDensity)) upload();
       setPose(next);
     }
     function onLost(event) {
