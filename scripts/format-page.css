@@ -125,6 +125,14 @@
 .pack-page tr[aria-current] { background:#edf3ff }
 .pack-page tr[aria-current] a { text-decoration:underline }
 .pack-page tbody th { padding:0 }
+/* Reserve the remaining width for the pack name. Chromium can count the
+   enhanced row's outline pseudo-element as a fourth column in a fixed table. */
+.pack-page.pd-detail [data-pack-table] th:first-child { text-align:left }
+.pack-page.pd-detail [data-pack-table] thead th:first-child { width:52% }
+.pack-page.pd-detail [data-pack-table] input[type=radio] { margin:0 8px 0 0; vertical-align:middle }
+@media (max-width:449px) {
+  .pack-page.pd-detail [data-pack-table] thead th:first-child { width:50% }
+}
 .pack-page tbody a {
   display:flex;
   align-items:center;
