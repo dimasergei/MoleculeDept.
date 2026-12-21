@@ -255,3 +255,10 @@ html:has(.vf-viewer[open]) {overflow:hidden}
  #pure-query-main .pc-page:is([data-coa-archive],[data-coa-lot-lookup]) .pc-reports tr{border-top:1px solid #d2d2d7;border-radius:0;padding:20px 0}
  #pure-query-main .pc-page:is([data-coa-archive],[data-coa-lot-lookup]) .pc-reports td{line-height:1.45;padding-block:6px}
 }
+#series .vf-viewer .vf-source{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#series .vf-source button{color:#06c;font-size:16px;padding:10px 0 14px;min-height:44px}
+#series .vf-document:has(canvas){background:#e8e8ed;border:1px solid #e1e1e6}
+#series .vf-document canvas{width:100%;display:block;height:auto;max-width:none;background:white}
+#series .vf-document :is(img,canvas)+:is(img,canvas){margin-top:10px}
+#series .vf-document.vf-zoom :is(img,canvas){width:190%;max-width:none}
+#series .vf-progress{display:grid;place-items:center;height:100%;color:#616168;font-size:17px}
