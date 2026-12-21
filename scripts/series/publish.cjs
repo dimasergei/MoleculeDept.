@@ -138,11 +138,12 @@ function publish(doc,out){
   assert(media.has(file),'Missing CoreStack asset '+file);
   film.setAttribute(attr,media.get(file));
  }
- // Both parts of the NeuroMist photograph share one versioned request.
- const mistPath='/images/products/aeromist-hand.webp';
- const mistVersion=createHash('sha256').update(fs.readFileSync(path.join(out,mistPath))).digest('hex').slice(0,12);
- for(const img of root.querySelectorAll('#tiles .nasal img'))img.setAttribute('src',mistPath+'?v='+mistVersion);
+ // Keep overlaid artwork in sync with cached photos, including both layers of NeuroMist.
+ const versions=new Map();
  for(const img of root.querySelectorAll('#tiles .nasal img,#tiles #pen img')){
+  const url=img.getAttribute('src');
+  if(!versions.has(url))versions.set(url,createHash('sha256').update(fs.readFileSync(path.join(out,url))).digest('hex').slice(0,12));
+  img.setAttribute('src',url+'?v='+versions.get(url));
   img.setAttribute('loading','lazy');
   img.setAttribute('decoding','async');
  }
@@ -191,7 +192,7 @@ function publish(doc,out){
  assert.deepEqual([...root.querySelectorAll('#features > .panel')].map(el=>el.id),['','glp-1','blucu']);
  assert.deepEqual([...root.querySelectorAll('#tiles > .panel')].map(el=>el.id),
   ['corestack','neuromist','biocaps','hydraveil','accessories','pen']);
- assert(root.querySelector('#tiles #pen:last-child img[src="/images/products/pen-hand.webp"]'));
+ assert(root.querySelector('#tiles #pen:last-child img[src^="/images/products/pen-hand.webp?v="]'));
  assert.equal(root.querySelector('#neuromist h2').textContent,'NeuroMist');
  assert(root.querySelector('#neuromist #aeromist.cover'));
  for(const id of ['neuromist','pen']){

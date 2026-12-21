@@ -105,6 +105,8 @@ main{overflow:clip}
 #tiles :is(.nasal,.pen,.cream,.caps) .visual{filter:none}
 .hand-shot{position:absolute;bottom:-14px;width:min(405px,126.5%);aspect-ratio:4/5}
 .hand-shot img{display:block;width:100%;height:100%;object-fit:contain;object-position:bottom}
+@media (scripting:enabled){.hand-shot:not(.photo-ready){opacity:0}}
+@media (prefers-reduced-motion:no-preference){.hand-shot{transition:opacity .24s ease-out}}
 .pen .hand-shot{width:min(478px,105%);bottom:-14px}
 .pen .hand-shot img{filter:brightness(1.014);-webkit-mask-image:linear-gradient(transparent 20%,black 38%);mask-image:linear-gradient(transparent 20%,black 38%)}
 .nasal .hand-shot{bottom:-47px;aspect-ratio:1122/1402}

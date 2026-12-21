@@ -39,7 +39,8 @@
 #series .gg-copy p{font-size:13px;line-height:1.3;font-weight:600;letter-spacing:-.005em}
 #series .gg-copy h3{font-size:28px;line-height:1.1;margin:7px 0 12px;letter-spacing:-.024em;overflow-wrap:anywhere}
 #series .gg-copy>div{font-size:15px;letter-spacing:-.01em;line-height:1.25}
-#series .gg-featured article{background:linear-gradient(160deg,var(--tone),var(--pale));height:500px}
+#series .gg-featured article{height:500px}
+#series .gg-featured article>a{background:linear-gradient(160deg,var(--tone),var(--pale))}
 #series .gg-featured [data-line=HydraVeil]{--tone:#efbfd3;--pale:#fcdee1}
 #series .gg-featured [data-line=NeuroMist]{--tone:#b2ceed;--pale:#e1f1ff}
 #series .gg-featured [data-line=BluCu]{--tone:#c6b8ee;--pale:#d9e1ff}
@@ -51,10 +52,13 @@
 #series .gg-featured [data-line=Peptides]{--tone:#ebe0c7;--pale:#fff8e7}
 #series .gg-featured .gg-copy{padding:36px 30px 0}
 #series .gg-featured .gg-photo{position:absolute;width:81%;bottom:5%;left:9.5%;filter:drop-shadow(7px 16px 14px #2718261e)}
-#series .gg-featured [data-line=HydraVeil] .gg-photo{width:98%;left:1%;bottom:-2%}
+#series .gg-featured [data-line=HydraVeil] .gg-photo{width:96%;left:2%;bottom:0}
 #series .gg-featured [data-line=Pen] .gg-photo{width:87%;left:6.5%;bottom:3%}
-#series .gg-featured [data-line=Accessories] .gg-photo{width:74%;left:13%;bottom:8%;mix-blend-mode:multiply}
+#series .gg-featured [data-line=Accessories] .gg-photo{width:74%;left:13%;bottom:8%}
 #series .gg-featured .pure-catalog-photo{mix-blend-mode:normal}
+/* Blend white studio sweeps into the card. Keep clear packaging in its own colour space. */
+#series .gift-guide .gg-photo:has(img){mix-blend-mode:multiply;filter:none}
+#series .gg-featured .gg-photo:has(img[src^="/assets/pure-variants/"]):before{content:"";position:absolute;inset:94% 23% -2%;background:radial-gradient(ellipse,#281a3629,transparent 70%)}
 #series .gg-featured article>a:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 85% 47% at 37% 65%,#fff8,transparent),linear-gradient(133deg,transparent 30%,#fff2 50%,transparent 75%);background-size:130% 100%}
 #series .gift-guide button:is(.gg-more,.gg-close),#series .gg-actions button{display:grid;place-items:center;flex:none;border-radius:50%;width:36px;height:36px;position:relative;background:#dedee2d9;color:#38383b}
 #series .gift-guide button:is(.gg-more,.gg-close){position:absolute;z-index:2;bottom:18px;right:18px;color:white;background:#242426e8}

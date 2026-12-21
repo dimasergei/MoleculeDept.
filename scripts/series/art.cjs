@@ -67,7 +67,7 @@ function hand(product,alt){
  const src='/images/products/'+product+'-hand.webp';
  const plume=spray?'<span class="plume" aria-hidden="true"><img src="'+src+'" alt=""></span>':'';
  const mark='<svg class="packaging-mark" aria-hidden="true" viewBox="0 0 30 27"><use href="#PureMark"/></svg>';
- const dims=spray?'width="1122" height="1402"':'width="1122" height="1402"';
+ const dims='width="1122" height="1402"';
  return '<div class="hand-shot"><img src="'+src+'" ' + dims + ' alt="'+alt+'">'+plume+mark+(spray?mistPrint:'')+'</div>';
 }
 const artwork={

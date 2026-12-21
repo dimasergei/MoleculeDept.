@@ -1,5 +1,11 @@
 const root=document.getElementById('series');
 const $=s=>root.querySelector(s), $$=s=>[...root.querySelectorAll(s)];
+// Reveal the photograph and its vector artwork in the same paint.
+for(const photo of $$('.hand-shot > img')){
+ const show=()=>{if(photo.naturalWidth)photo.parentElement?.classList.add('photo-ready')};
+ if(photo.complete)show();
+ else photo.addEventListener('load',()=>photo.decode?photo.decode().then(show,show):show(),{once:true});
+}
 const {catalog,blends,menus}=JSON.parse($('#series-data').textContent);
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const ic=k=>'<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#'+k+'"/></svg>';
