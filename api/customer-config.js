@@ -25,6 +25,7 @@ module.exports=async(req,res)=>{
      query.set('code',nested[1]);
    }
  }
+ if(url.searchParams.has('journal'))return require('../lib/journal-publishing').handle(req,res,url.searchParams);
  if(url.searchParams.has('studio'))return require('../lib/admin-studio').handle(req,res,url.searchParams);
  if(url.searchParams.has('inventory'))return require('../lib/standalone-inventory').handle(req,res);
  if(url.searchParams.has('research_builder'))return require('../lib/research-builder-handler')(req,res);

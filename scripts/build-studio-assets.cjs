@@ -50,7 +50,7 @@ async function buildStudioAssets({ root = process.cwd(), out = path.join(root, '
     if (extension === 'css' && contents.some(content => /@(?:import|charset)\b/i.test(content))) {
       throw new Error('Studio styles need independent loading: an import or charset rule was added.');
     }
-    const content = contents.map((source, index) => '/* ' + names[index] + ' */\n' + source).join(extension === 'js' ? '\n;\n' : '\n') + '\n';
+    const content = contents.map((source, index) => '/* ' + names[index] + ' */\n' + (extension==='js'?require('./pure-brand.cjs').javascript(source):source)).join(extension === 'js' ? '\n;\n' : '\n') + '\n';
     const hash = createHash('sha256').update(content).digest('hex');
     const name = 'admin-studio-core.' + hash.slice(0, 16) + '.' + extension;
     await fs.writeFile(path.join(out, name), content);

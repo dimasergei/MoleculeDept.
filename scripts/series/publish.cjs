@@ -169,7 +169,7 @@ function publish(doc,out){
  page.replaceChildren(root,bridge);
  doc.body.id='top';
  const script=doc.createElement('script');script.type='module';
- script.src=asset('store.js',esbuild.transformSync(read('client.js'),{format:'esm',target:'es2020',minify:true}).code);
+ script.src=asset('store.js',esbuild.transformSync(require('../pure-brand.cjs').javascript(read('client.js')),{format:'esm',target:'es2020',minify:true}).code);
  doc.head.append(script);
  assert.equal(root.querySelectorAll('#nav [data-primary-link]').length,require('../../nextzy-app/lib/public-navigation.json').length);
  assert.equal(root.querySelectorAll('.panel').length,9);

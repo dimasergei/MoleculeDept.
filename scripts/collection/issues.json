@@ -1,0 +1,350 @@
+[
+  {
+    "slug": "a-case-for-nine",
+    "title": "A case for nine",
+    "dek": "The smaller number on a spec sheet can describe the better fit. It depends on the shape of the empty spaces.",
+    "topic": "Product design",
+    "art": "silver",
+    "sections": [
+      {
+        "heading": "Start with the empty case",
+        "body": "Picture a desk with nine paper circles on it. Six are small and three are large. Your job is to put them away in a case with ten little compartments. The arithmetic looks generous. You have a space to spare. Then you pick up the first large circle. The first thing you need to know about the case is the diameter of each opening."
+      },
+      {
+        "heading": "Two answers to a packing problem",
+        "body": "Pure’s clear organizer measures 67 × 46 × 41 mm and has ten slots sized for Pure’s 3 mL vials. A removable lid gives you a view of the whole arrangement from above. For a row of matching containers, you can describe the interior in a single number and a size."
+      },
+      {
+        "heading": "The shape of the foam",
+        "body": "Open the zippered travel case and the layout changes. Its foam insert has six places for 3 mL vials and three for 10 mL vials. A mesh pocket occupies a different part of the case. Those nine places accommodate the mixed set from our paper exercise. Change the set to seven small containers and two large ones, and the published count of small openings comes up one short. The total stays at nine."
+      },
+      {
+        "heading": "A floor plan in one line",
+        "body": "If you were drawing the product page, which photograph would you put first? The outside of a case tells you how it closes. An overhead view with the lid open lets you count the spaces. Add a caption that reads “Six 3 mL positions and three 10 mL positions” and you have a small floor plan that travels with the photograph. Someone looking at a thumbnail can make the same count as someone holding the case."
+      }
+    ],
+    "link": {
+      "href": "/series/accessories?compare=vial-organizer,insulated-travel-pouch",
+      "label": "Compare the two cases"
+    }
+  },
+  {
+    "slug": "fifteen-reports-one-code",
+    "title": "Fifteen reports, one code",
+    "dek": "Two certificates from the same laboratory carry the same lot text and material name. One more detail separates them.",
+    "topic": "Inside the archive",
+    "art": "blue",
+    "sections": [
+      {
+        "heading": "Try the search",
+        "body": "Enter KIZN072426 in the Pure supplier report archive. In a review of 87 reports on December 16, 2026, that exact string appeared on 15 records spanning 14 catalogue products. The set included ARA-290, BPC-157 and NAD+. Anyone who copied the first result into a receiving log would have skipped a surprisingly interesting part of the search."
+      },
+      {
+        "heading": "The last two rows",
+        "body": "Look for MOTS-c within that group. Two Optiq Health Labs reports carry the name. They even share the same ending in their report numbers. Cover up the size column and the two entries look much alike. Uncover it and the distinction is immediate. Report 0299.OPT.260729-R1 describes a 10 mg sample. Report 0305.OPT.260729-R1 describes a 40 mg sample. Someone looking for the 40 mg record now has a specific document to open and check. On a paper printout, pencil a box around the amount before following the row across to the identifier."
+      },
+      {
+        "heading": "What the search leaves open",
+        "body": "There is a second question for the person holding a package. How does the sample described in that document connect to the contents of this delivery? The repeated text gives us no basis for grouping all 14 products into one manufacturing batch. Neither MOTS-c entry establishes which lot a particular customer received. That part of the record comes from the package and the supplier’s documentation for the order."
+      },
+      {
+        "heading": "A note worth keeping",
+        "body": "Save the exact text you searched, the sample name and amount, the issuing laboratory and the complete report number. Leave room for a separate note about the delivery. If someone revisits the archive after more reports arrive, those details can still lead them to the document you read."
+      }
+    ],
+    "link": {
+      "href": "/research-documentation/report-traceability",
+      "label": "Follow the archive search step by step"
+    }
+  },
+  {
+    "slug": "the-first-day-in-transit",
+    "title": "When does the first day in transit begin?",
+    "dek": "An order confirmation, a label and a carrier scan can put three different beginnings on the same journey.",
+    "topic": "Field notes",
+    "art": "amber",
+    "sections": [
+      {
+        "heading": "An ordinary Friday",
+        "body": "Imagine a team placing an order at four on Friday afternoon. A confirmation arrives almost immediately. At six, a second email supplies a tracking number. Monday morning brings the first carrier acceptance scan. Asked when the shipment started, three people on the team might reasonably point to three different events."
+      },
+      {
+        "heading": "Draw a line at the handoff",
+        "body": "On a blank calendar, mark the time of the order at one end and the destination at the other. Add a vertical line where the carrier takes possession. On the left, the questions belong to the supplier. When did the order arrive relative to the processing cutoff? Which time zone applied? Was there a pickup that day? A tracking number can be available while those questions are still open."
+      },
+      {
+        "heading": "Give the carrier its own calendar",
+        "body": "To the right of the line, look up the selected service and the destination postal code. For this example, suppose the carrier accepts the parcel on Monday and counts the next business day as day one. In a week with no holidays, Tuesday is the first day in transit under that rule and Wednesday is the second. A different acceptance rule changes the pencil marks. The service terms supply the rule for a real shipment."
+      },
+      {
+        "heading": "One useful line in a shared inbox",
+        "body": "“Label issued Friday evening. Carrier acceptance recorded Monday morning. Current estimate Wednesday.” A colleague picking up that thread knows when each event happened and which date can still move. If the acceptance scan is missing, the next useful question is who can confirm the handoff. It takes only a few words to give a tracking number a history."
+      }
+    ],
+    "link": {
+      "href": "/research-documentation/dispatch-vs-delivery",
+      "label": "Read the guide to dispatch and delivery estimates"
+    }
+  },
+  {
+    "slug": "the-last-six-characters",
+    "title": "The last six characters",
+    "dek": "A real lot number makes a demanding test for the typography on a small label.",
+    "topic": "Design",
+    "art": "prism",
+    "sections": [
+      {
+        "heading": "A difficult line of type",
+        "body": "1070-TSBN/TSBN-112A. At first glance, the middle of that string looks like a typing error. A block of four letters repeats on either side of a slash. Find the last six characters, N-112A. Cover them with a thumb and much of the apparent pattern survives. The identifier is now incomplete."
+      },
+      {
+        "heading": "A full-size proof",
+        "body": "The code appears in the Pure archive on an Optiq Health Labs report for a BPC-157 sample labelled 10 mg. It makes a useful specimen for a paper design exercise. Print the string twice, once in a narrow typeface and once in a face with wider spacing. Keep the size of the paper constant. Wrap both proofs around an empty cylinder and turn each until the slash is centred. Leave the lighting and viewing distance unchanged so you can tell which difference came from the type."
+      },
+      {
+        "heading": "Read it backwards",
+        "body": "Start at the right edge and call out the final A, then the 2 and the two 1s. Work back through the hyphen and the repeated letters. Can a second person write down the code from your reading? Ask them to circle the points where they had to ask you to repeat a character. Those marks give the designer something specific to change on the next proof."
+      },
+      {
+        "heading": "The value of a second view",
+        "body": "A photograph of a curved surface presents the same problem. A beautifully centred name can leave the final characters of a lot code disappearing around a corner. A second, overlapping photograph can show the missing end and enough of the first frame to connect the two. The overlap earns its space every time someone checks the transcription."
+      }
+    ],
+    "link": {
+      "href": "/research-documentation/batch-numbers-and-lot-labels",
+      "label": "See which label details to preserve"
+    }
+  },
+  {
+    "slug": "two-letters-after-ghk",
+    "title": "Two letters after GHK",
+    "dek": "A search box can forgive an abbreviated name. A catalogue record needs somewhere to keep every letter.",
+    "topic": "Material names",
+    "art": "blue",
+    "sections": [
+      {
+        "heading": "A search with three letters",
+        "body": "Someone has written GHK on the edge of a meeting agenda. A colleague types it into a catalogue and finds GHK-Cu. The result looks familiar enough to copy into a list. Before replacing the handwritten note, it is worth asking what happened in the space between those two names."
+      },
+      {
+        "heading": "What the suffix carries",
+        "body": "GHK uses the single-letter shorthand for a short peptide sequence. In GHK-Cu, the copper designation identifies a feature of the material that the three letters alone leave unstated. The extra characters are small enough to lose at the end of a narrow spreadsheet cell. They are also the part of the entry someone reviewing the material description may need most."
+      },
+      {
+        "heading": "Give the original a place to live",
+        "body": "Imagine a library card with two lines. The first reproduces the name on the source document, including the hyphen and the suffix. The second holds terms a reader might try when searching. A card headed GHK-Cu could include GHK on that second line. A search for the shorter term could then find the longer entry while leaving the heading intact. If a second source uses a different full name, it gets a card of its own."
+      },
+      {
+        "heading": "Back to the agenda",
+        "body": "The colleague can now write a useful follow-up question. “The catalogue entry I found says GHK-Cu. Is that the full designation on the document you were discussing?” The answer belongs beside the original note. Apply the same courtesy to words such as acetate or amide when they appear in other names. Copy the wording first. A separate search field gives everyone room to be less exact when they come looking for it later."
+      }
+    ],
+    "link": {
+      "href": "/research-documentation/reading-peptide-names-and-suffixes",
+      "label": "Read the guide to names and suffixes"
+    }
+  },
+  {
+    "slug": "the-cell-that-wanted-a-number",
+    "title": "The cell that wanted a number",
+    "dek": "A spreadsheet asks for a decimal. The source document says “below the reporting limit.” What belongs in the cell?",
+    "topic": "Data design",
+    "art": "silver",
+    "sections": [
+      {
+        "heading": "A small disagreement with a form",
+        "body": "Imagine entering three results into a spreadsheet. The first reads 4.0, the second 6.0 and the third “below 2.0,” all in the same unit. The column accepts numbers only. Typing zero clears the warning. Typing two also clears it. A few cells away, a formula quietly offers a different average for each choice."
+      },
+      {
+        "heading": "Two plausible-looking answers",
+        "body": "Use zero and the three entries average about 3.33. Use two and the average is 4.00. Leave the third cell empty and an ordinary average of the two populated cells gives 5.00. You can reproduce every calculation from the entries. To understand the differences, you need to see the words that the form refused to accept. Each new average answers a slightly different question, even though the heading over the column has stayed exactly the same."
+      },
+      {
+        "heading": "A field for the qualifier",
+        "body": "One design for a review sheet keeps the original wording in the first column. A second field names the qualifier, a third stores the reported boundary, and a fourth preserves the unit. There is space for the method and for any definition the issuer gives. The third row can now say “below” and “2.0” without passing a made-up observation into the formula."
+      },
+      {
+        "heading": "What comes next",
+        "body": "A reader can return to the report to see whether the stated boundary concerns detection, quantification or a separate reporting rule. Each can carry a different meaning. Deciding how to analyse a set that includes qualified results calls for an explicit choice about that data set. The person designing the entry form can leave that decision open and still give the next reader a complete record."
+      }
+    ],
+    "link": {
+      "href": "/research-documentation/measurement-uncertainty-and-detection-limits",
+      "label": "Explore measurement limits and uncertainty"
+    }
+  },
+  {
+    "slug": "the-address-on-the-box",
+    "title": "The address on the box",
+    "dek": "A return label, a laboratory letterhead and an invoice can put the same parcel in three cities. Which one tells you where the contents were made?",
+    "topic": "Field notes",
+    "art": "amber",
+    "sections": [
+      {
+        "heading": "Three pins on a map",
+        "body": "For a paper exercise, give an imaginary shipment three addresses. The return label says Mississauga. The invoice lists a company in Montréal. A laboratory in Vancouver signed the attached report. Put a pin in each city, then try to draw the journey of the material from those three pieces of paper. Even the first line between two pins takes a little invention. Which city came first, and did the parcel itself ever visit the other two?"
+      },
+      {
+        "heading": "Write a verb beside each place",
+        "body": "A return address tells a carrier where to direct a parcel coming back. A billing address identifies a place associated with the transaction. A laboratory letterhead gives you a lead on the organization responsible for a report. You still need to check where the work took place if the organization operates more than one site. So far, the map contains three addresses and very little evidence of a route."
+      },
+      {
+        "heading": "A fourth place on the page",
+        "body": "Add a row for the manufacturer and another for the manufacturing site. Look for a statement that connects those names to the particular material and lot under review. A distributor may use a different code on its own documents. In that case, a written record connecting the two codes is more useful than adding another pin."
+      },
+      {
+        "heading": "An honest caption",
+        "body": "Try writing the caption for the map before drawing any arrows. “The documents identify a returns address, a billing contact and an issuing laboratory. The manufacturing site remains open.” That short passage makes a good starting point for a request to the supplier. It also tells the next person exactly which new piece of information would change the drawing."
+      }
+    ],
+    "link": {
+      "href": "/research-documentation/how-manufacturing-origin-appears-in-peptide-records",
+      "label": "Trace manufacturing origin through the records"
+    }
+  },
+  {
+    "slug": "a-chart-without-its-caption",
+    "title": "A chart without its caption",
+    "dek": "Two bars, one taller than the other. A few lines below the figure change the story you can tell about it.",
+    "topic": "Reading research",
+    "art": "prism",
+    "sections": [
+      {
+        "heading": "The picture arrives first",
+        "body": "A cropped chart turns up in a slide deck. The left bar reaches 96 and the right reaches 104. The vertical axis starts at 90. Measured from that line, the right bar is more than twice as tall as the left. In the units printed along the axis, the gap between them is eight. Both observations describe the same picture. Try covering the numbers with a finger. Which conclusion survives the crop?"
+      },
+      {
+        "heading": "Restore the missing words",
+        "body": "Give this hypothetical chart its caption back. The two bars show mean readings from the same instrument at two time points, in arbitrary units. Someone who took the bars for two competing products would have written a very different headline. Look at the methods for the time between readings, the number of observations and the system being measured. Check the figure legend for the meaning of any thin lines above the bars."
+      },
+      {
+        "heading": "Change the drawing",
+        "body": "Sketch the values as two dots on a number line. Draw a bracket between them and write 8 over it. The difference now has a place of its own on the page. With only the two means in hand, the sketch still has nothing to say about how widely individual readings varied. You need the underlying observations or a stated measure of variation for that."
+      },
+      {
+        "heading": "A caption that can travel",
+        "body": "Before sharing a figure, give its source, the comparison, the measured quantity and the time points a few words on the same slide. Keep a reference to the original figure number nearby. The next reader may be seeing a screenshot, too. Give them a way back to the rest of the page."
+      }
+    ],
+    "link": {
+      "href": "/research-documentation/reading-research-studies",
+      "label": "Build a reading note from a research paper"
+    }
+  },
+  {
+    "slug": "two-vials-one-frame",
+    "title": "Two vials, one frame",
+    "dek": "Why two perfectly centred photographs can make it harder to judge the size of a package.",
+    "topic": "Photography",
+    "art": "silver",
+    "sections": [
+      {
+        "heading": "A trick of the crop",
+        "body": "Set a small container on a white sweep of paper. Take a photograph. Replace it with a larger one and take another. Now crop each frame until the cap sits a finger’s width below the top and the base sits the same distance above the bottom. Put the two pictures side by side. You have made a pair of very different objects look remarkably close in height. The camera captured the difference, and a few tidy adjustments to the frames took it away."
+      },
+      {
+        "heading": "What a catalogue tile does well",
+        "body": "A tight crop gives a small label more room on a phone. In the Pure collection of solution formats, the distinguishing quantities are 3 mL and 10 mL. A straight-on view makes a useful companion to the written quantity. The figures tell you the listed volume. You would need actual package dimensions to work out whether either container fits an opening in an organizer."
+      },
+      {
+        "heading": "Leave the camera where it is",
+        "body": "For a second photograph, put the two objects in one frame. Set their bases on the same surface and keep them equally far from the camera. Leave the empty space above the shorter one. That space is carrying information. Crop the pair together, then shrink the whole frame to the width of a phone and check whether both bases are still visible."
+      },
+      {
+        "heading": "Two pictures worth keeping",
+        "body": "The individual portrait gives the eye a place to read. The shared frame gives it a way to compare. A short caption can take care of the remaining ambiguity by naming each format from left to right. If exact physical fit matters, leave a line beside the photograph for the measured dimensions."
+      }
+    ],
+    "link": {
+      "href": "/collections/solution-formats",
+      "label": "Explore the two labelled volumes"
+    }
+  },
+  {
+    "slug": "the-fourth-line",
+    "title": "The fourth line",
+    "dek": "A single extra row changes the reading of two blend labels. The arithmetic comes later.",
+    "topic": "Label design",
+    "art": "blue",
+    "sections": [
+      {
+        "heading": "Read down the page",
+        "body": "Write GLOW and KLOW at the top of two narrow columns. Under GLOW, enter GHK-Cu, BPC-157 and TB-500, each on a line of its own. Copy those three names into the KLOW column and add KPV in a fourth row. Leave the space across from it empty for a moment. The difference between the two lists is visible before you add a single number. Even a black-and-white photocopy preserves the extra line and its position."
+      },
+      {
+        "heading": "Where the total belongs",
+        "body": "The Pure listings describe a 70 mg GLOW blend and an 80 mg KLOW blend. Place those quantities at the bottom of their respective columns, below a horizontal rule. Put the words “Total per vial” beside them. If the figures sat across from TB-500 or KPV, someone scanning the row could easily read a total as the amount of a single component."
+      },
+      {
+        "heading": "An inviting subtraction",
+        "body": "The two totals differ by 10 mg. Is that enough information to assign 10 mg to the fourth ingredient? That calculation would require the first three component amounts to add up to the same value in both blends. The names alone leave that assumption open. You would need the stated breakdown for each formulation to fill in the amounts."
+      },
+      {
+        "heading": "The meaning of an empty space",
+        "body": "Go back to the blank in the GLOW column. “Absent from this list” tells a reader what you saw on the listing. “Amount unspecified” belongs beside a named component whose quantity you could not establish from the source. A dash could stand for either. Two short phrases let the same table answer both questions without asking readers to guess."
+      }
+    ],
+    "link": {
+      "href": "/research-documentation/glow-vs-klow",
+      "label": "Compare the GLOW and KLOW labels"
+    }
+  },
+  {
+    "slug": "the-comma-and-the-decimal",
+    "title": "The comma and the decimal",
+    "dek": "A little arithmetic can settle a disagreement between two labels. A missing unit can put it right back.",
+    "topic": "Measurement",
+    "art": "prism",
+    "sections": [
+      {
+        "heading": "Three slips of paper",
+        "body": "On the first slip, write 0.25 g. On the second, write 250 mg. On the third, write 250,000 µg. Shuffle the slips and ask a friend to put them in order from smallest mass to largest. The numerals offer a very persuasive answer. Once you account for the units, all three slips belong in the same place."
+      },
+      {
+        "heading": "Go the long way around",
+        "body": "There are 1,000 milligrams in a gram. Multiplying 0.25 by 1,000 gives 250 milligrams. Each milligram in turn contains 1,000 micrograms, so 250 multiplied by 1,000 gives 250,000 micrograms. Take the return trip by dividing twice. Writing the units on every line gives you a way to spot a step in the wrong direction. For a quick check, ask whether the number should grow or shrink. The smaller the unit, the more of those units it takes to express the same mass."
+      },
+      {
+        "heading": "Now tear off a corner",
+        "body": "Remove the unit from the second slip. The number 250 could now belong to several different quantities. If someone had written 250 mL, the exercise would have changed altogether. Millilitres express volume. A mass conversion alone gives you no way to put that card in order with the other two."
+      },
+      {
+        "heading": "Design for a loose page",
+        "body": "The torn corner has an everyday equivalent. A colleague copies a handful of cells from a table into a message and leaves the column heading behind. Try selecting the unit along with the value, then paste the pair into a plain text note. Can a reader who has never seen the spreadsheet repeat the conversion? If the answer is yes, the two pieces of information have survived the trip together."
+      }
+    ],
+    "link": {
+      "href": "/research-tools/unit-conversion",
+      "label": "Try the mass and volume converter"
+    }
+  },
+  {
+    "slug": "the-two-copies-of-final",
+    "title": "Two copies of “final”",
+    "dek": "A revised certificate lands in a crowded folder. How do you leave a useful trail for the next person who opens it?",
+    "topic": "Inside the archive",
+    "art": "amber",
+    "sections": [
+      {
+        "heading": "The newer file",
+        "body": "Open an imaginary project folder. It contains Final.pdf and Final (1).pdf. The second file arrived this morning. The first has been there since last week. A colleague has asked which version of a laboratory report the team read at its last meeting. The dates beside those two filenames tell you when copies arrived on one computer. You need a different clock. Look for the date the laboratory assigned to the report itself."
+      },
+      {
+        "heading": "Look inside the document",
+        "body": "Open both copies and read the issuing laboratory, report number, issue date and any revision marks. Suppose the first copy carries revision 2 and the one that arrived this morning carries revision 1. A forwarded attachment can put an older document at the top of a folder sorted by arrival time. Keep both copies while you check which revision the issuer recognizes."
+      },
+      {
+        "heading": "Leave the originals alone",
+        "body": "In a separate note, pair each filename with its printed identifiers and the place you obtained it. Include the sample name, amount and lot. If a value changed between the copies, record the page and field where it appears. A difference in typography alone gives you little information about who made the change. An independently confirmed contact for the laboratory gives you somewhere to ask."
+      },
+      {
+        "heading": "Back to the meeting",
+        "body": "The issuer can help establish the revision history. Your own meeting attachment or a dated reading note can tell you which copy the team actually consulted. Save that reference in the minutes. The next time someone asks about a decision, they can open the document that informed it and see what, if anything, the later revision changed."
+      }
+    ],
+    "link": {
+      "href": "/research-documentation/investigating-mismatched-peptide-records",
+      "label": "Review conflicting documents and labels"
+    }
+  }
+]

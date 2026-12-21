@@ -1,0 +1,625 @@
+/* Pure product illustrations. Geometry and label print are generated locally.
+ * The host owns the still, accessible controls, caption and motion timeline.
+ * No animation loop. A pose is drawn only on request, resize or restoration.
+ */
+(function () {
+  'use strict';
+
+  const tau = Math.PI * 2, degree = Math.PI / 180;
+  const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+  const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
+  const vertex = [
+    'attribute vec3 point, normal;',
+    'attribute vec2 uv;',
+    'attribute vec4 surface;',
+    'uniform vec4 rotation;',
+    'uniform vec2 scale;',
+    'varying mediump vec3 n, p;',
+    'varying mediump vec4 material;',
+    'varying mediump vec2 tex;',
+    'vec3 orient(vec3 v){',
+    '  vec2 h=vec2(dot(v.xz,rotation.xy),dot(v.xz,vec2(-rotation.y,rotation.x)));',
+    '  return vec3(h.x,v.y*rotation.z-h.y*rotation.w,v.y*rotation.w+h.y*rotation.z);',
+    '}',
+    'void main(){',
+    '  n=orient(normal); p=orient(point); tex=uv; material=surface;',
+    '  gl_Position=vec4(p.xy*scale,-p.z*.2,1.-.088*p.z);',
+    '}'
+  ].join('\n');
+
+  // View-space softboxes, edge flags and overhead light are stationary while
+  // the object moves. Different materials sample a different reflection width.
+  const fragment = [
+    '#ifdef GL_FRAGMENT_PRECISION_HIGH',
+    'precision highp float;',
+    '#else',
+    'precision mediump float;',
+    '#endif',
+    'varying mediump vec3 n, p;',
+    'varying mediump vec4 material;',
+    'varying mediump vec2 tex;',
+    'uniform sampler2D print;',
+    'float band(float x,float a,float w,float b){return 1.-smoothstep(w,w+b,abs(x-a));}',
+    'float noise(vec2 x){',
+    '  vec3 t=fract(vec3(x.xyx)*vec3(.1031,.103,.0973));',
+    '  t+=dot(t,t.yzx+33.33);return fract((t.x+t.y)*t.z)-.5;',
+    '}',
+    'void main(){',
+    '  vec3 N=normalize(n), V=normalize(vec3(0.,0.,11.36)-p);',
+    '  float type=floor(material.a+.5);',
+    '  vec3 base=material.rgb;',
+    '  if(type==9.){',
+    '    if(dot(V,N)<0.)discard;',
+    '    vec2 d=abs(tex);',
+    '    float r=mix(length(d),pow(dot(d*d,d*d),.25),base.r);',
+    '    float penumbra=.28*(1.-smoothstep(.67,1.86,r));',
+    '    float contact=.51*(1.-smoothstep(.73,1.12,r));',
+    '    gl_FragColor=vec4(.002,.002,.006,penumbra+contact);return;',
+    '  }',
+    '  float nv=max(dot(N,V),0.);',
+    '  float rim=pow(1.-nv,3.);',
+    '  vec3 R=reflect(-V,N);',
+    '  float spec=R.x*.54+N.x*.46;',
+    '  float x=N.x-.09*N.y+.035*p.y;',
+    '  float key=dot(N,vec3(-.57,.67,.47));',
+    '  float diffuse=.761+.225*key+.058*N.z-.054*N.x+.042*p.y-.023*p.x;',
+    '  float grain=noise(gl_FragCoord.xy);',
+    '  float strips=band(x,-.53,.086,.077)+.78*band(x,.773,.04,.05);',
+    '  float fade=.67+.33*R.y;',
+    '  float light=strips*fade+.36*band(x,-.26,.01,.026)+.15*band(x,.49,.01,.036);',
+    '  float top=smoothstep(.39,.95,N.y)*(.42+.39*spec+.17*p.x-.12*p.z);',
+    '  float soft=band(x,-.36,.02,.53)*.65+band(x,.77,.02,.23)*.32;',
+    '  float alpha=1.;',
+    '  vec3 color=base*diffuse;',
+    '  if(type==1.){', // Coated paper
+    '    float ink=texture2D(print,tex).a;',
+    '    vec3 lettering=base.r<.5?vec3(.97,.975,1.):vec3(.093,.095,.105);',
+    '    color=mix(base,lettering,ink)*diffuse;',
+    '    float foil=soft*(.89+.34*p.y);',
+    '    color+=foil*.079+rim*.117+grain*.016;',
+    '    color+=.013*light+.012*band(x,-.92,.02,.06);',
+    '  }else if(type==2.){', // Polished crimp
+    '    float metal=.069+.055*R.y+.13*soft+.024*grain;',
+    '    metal+=light*1.28+top*.91+rim*.64+.28*band(x,-.9,.02,.06);',
+    '    metal+=.09*band(x,.53,.09,.09)+.48*band(x,.9,.009,.02);',
+    '    color=vec3(.967,.981,1.)*metal;',
+    '  }else if(type==3.||type==4.){', // Smooth and knurled lids
+    '    float ribs=type==4.?sin(tex.x*754.):0.;',
+    '    color+=vec3(.955,.965,1.)*(top*.37+.165*soft+.32*rim+.066*light+.024*grain);',
+    '    color+=ribs*(.028+.058*soft);',
+    '  }else if(type==5.){', // Powder
+    '    float g=noise(floor(tex*vec2(750.,88.)));',
+    '    color=base*(.71+.27*key+.12*grain+.16*g+.038*sin(tex.x*110.));',
+    '  }else if(type==6.||type==7.){', // Clear and frosted surfaces
+    '    if(dot(N,V)<0.)discard;',
+    '    float e=1.-nv;',
+    '    float reflection=light+.54*band(x,-.87,.012,.02)+.31*top;',
+    '    float edge=smoothstep(.36,.81,e);',
+    '    float wall=band(e,.585,.028,.125)+.65*band(e,.86,.031,.06);',
+    '    color=mix(vec3(.79,.832,.89),vec3(.095,.135,.191),.84*wall+.1*edge);',
+    '    color+=reflection+rim*.44+R.y*.19;',
+    '    alpha=(type==6.?.085:.18)+.39*edge+.38*wall+.38*reflection+.195*abs(R.y);',
+    '    if(type==7.)alpha*=.83;',
+    '  }else if(type==8.){', // Woven fabric
+    '    color+=.096*soft+.11*rim+.064*grain+.017*sin(tex.y*940.);',
+    '  }else{',
+    '    color+=.046*soft+.031*light+.068*top+.075*rim+grain*.009;',
+    '  }',
+    '  color-=max(color-.919,vec3(0.))*.51;',
+    '  gl_FragColor=vec4(color,clamp(alpha,0.,1.));',
+    '}'
+  ].join('\n');
+
+  const accessories = {
+    'insulin-syringes':'syringe', 'alcohol-prep-pads':'box',
+    'vial-organizer':'organizer', 'insulated-travel-pouch':'pouch',
+    'portable-peptide-fridge':'fridge', 'sharps-container':'container',
+    'silicone-vial-caps':'covers'
+  };
+
+  function product(options) {
+    const id = String(options.id || '').toLowerCase();
+    const name = String(options.name || '').trim();
+    const selected = String(options.size || '').trim();
+    const size = selected.split(' / ')[0].replace(/(\d)(mcg|mg|iu|ml)\b/gi,
+      (_, n, unit) => n + ' ' + ({iu:'IU',ml:'mL'}[unit.toLowerCase()] || unit.toLowerCase()));
+    let kind = accessories[id] || options.kind;
+    if (/ \/ 1 Stack$/.test(selected)) kind = 'stack';
+    if (!/^(vial|stack|jar|bottle|pen|box|spray|syringe|organizer|pouch|container|covers|fridge)$/.test(kind)) {
+      if (/nasal-spray$/.test(id)) kind = 'spray';
+      else if (/ghk-cu-face-cream/.test(id)) kind = 'jar';
+      else if (/pen-tips/.test(id)) kind = 'box';
+      else if (/-pen$/.test(id)) kind = 'pen';
+      else if (/-capsules$|l-carnitine$|b12-cobalamin$/.test(id) || / \/ \d+ Bottles?$/.test(selected)) kind = 'bottle';
+      else kind = 'vial';
+    }
+    const names = name.split(' + '), sizes = size.split(' + ');
+    if (kind === 'stack' && (names.length !== 3 || sizes.length !== 3)) kind = 'vial';
+    return {kind, id, name, size, names, sizes};
+  }
+
+  // Each row is the unwrapped circumference. The texture seam sits on the
+  // left side. The front and back are centered at 1/4 and 3/4 respectively.
+  function labelTexture(model) {
+    const {kind, names, sizes, name, size} = model;
+    const dark = kind === 'vial' || kind === 'stack';
+    const flat = kind === 'box' || kind === 'pen';
+    const rows = kind === 'stack' ? 4 : 1;
+    const canvas = document.createElement('canvas');
+    canvas.width = 2048;
+    canvas.height = rows * 512;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw Error('Canvas labels are unavailable');
+    const font = (weight, px) => { ctx.font = weight + ' ' + px + 'px -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif'; };
+    function mark(cx, cy, w) {
+      ctx.save();
+      ctx.translate(cx - w / 2, cy - .45 * w);
+      ctx.scale(w / 30, w / 30);
+      for (const coords of [[5,6,11,6,6,21,0,21],[16,0,22,0,13,27,7,27],[24,3,30,3,23,24,17,24]]) {
+        ctx.beginPath();
+        ctx.moveTo(coords[0],coords[1]);
+        for (let i=2;i<8;i+=2) ctx.lineTo(coords[i],coords[i+1]);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    function lines(text, weight, px, width, maxLines) {
+      const words = text.split(/ (?!mc?g\b|mL\b|IU\b|DAC\b)/i);
+      let out;
+      do {
+        font(weight, px);
+        out = [];
+        for (const word of words) {
+          const next = out[out.length-1] + ' ' + word;
+          if (out.length && ctx.measureText(next).width <= width) out[out.length-1] = next;
+          else out.push(word);
+        }
+        if (out.length <= maxLines && out.every(t => ctx.measureText(t).width <= width)) break;
+        px *= .94;
+      } while (px > 12);
+      return {out, px, weight, width};
+    }
+    function row(index, title, amount) {
+      // The drawing units follow the aspect ratio of the physical print area.
+      const h = {vial:667,stack:667,jar:272,bottle:548,spray:726,box:800,pen:304}[kind];
+      if (!h) return;
+      ctx.setTransform(1,0,0,512/h,0,512*index);
+      ctx.fillStyle = '#fff';
+      const left = flat ? 245 : 216;
+      if (!dark) {
+        const logo = Math.min(h*.152,76);
+        mark(left+logo*.5,h*.14+logo*.33,logo);
+        font(600,logo*1.08);
+        ctx.fillText('Pure',left+logo*1.24,h*.14+logo*.76);
+      }
+      const titleText = lines(title,600,dark ? 90 : Math.min(80,h*.168),dark ? 458 : flat ? 477 : 585,2);
+      const qtyText = lines(amount,400,Math.min(titleText.px*.77,h*.11,57),flat ? 477 : 570,2);
+      const total = titleText.px*titleText.out.length + qtyText.px*qtyText.out.length;
+      const ratio = Math.min(1,h*(dark ? .57 : .47)/total);
+      let y = (dark ? .866 : .88)*h;
+      for (const block of [qtyText,titleText]) {
+        font(block.weight,block.px*ratio);
+        for (const line of block.out.reverse()) {
+          ctx.fillText(line,left,y,block.width);
+          y -= 1.075*block.px*ratio;
+        }
+        y -= h*.039;
+      }
+      if (dark) {
+        mark(758,h*.672,85);
+        font(400,26);
+        ctx.textAlign='center';
+        ctx.fillText('research use only',1536,h*.87);
+        ctx.textAlign='left';
+      }
+      mark(1536,h*.5,Math.min(96,h*.26));
+    }
+    if (rows === 1) row(0,name,size);
+    else names.forEach((title,i) => row(i,title,sizes[i]));
+    return canvas;
+  }
+
+  const white=[.935,.94,.95,0], black=[.055,.057,.064,0];
+  const paper=[.943,.946,.955,1], matte=[.078,.079,.087,1];
+  const metal=[0,0,0,2], lid=[.039,.04,.049,3], ribs=[.037,.038,.045,4];
+  const powder=[.966,.953,.939,5], copper=[.056,.428,.857,5];
+  const glass=[0,0,0,6], frosted=[0,0,0,7], fabric=[.073,.075,.081,8];
+  const gray=[.28,.295,.31,0], light=[.72,.735,.75,0];
+
+  function geometry(model) {
+    const {kind,id} = model;
+    const groups = [];
+    let batch, labelRow=0, dx=0, dz=0;
+    // Profiles and beveled panels share an indexed buffer. Split at 16-bit
+    // index boundaries so that WebGL 1 never needs an extension.
+    function grid(material,nx,ny,emit) {
+      const layer = material[3]===9 ? 1 : material === glass || material === frosted ? 2 : 0;
+      batch = groups.find(g => g.layer === layer && g.vertices.length/12 + (nx+1)*(ny+1) < 65535);
+      if (!batch) { batch = {layer, clear:layer!==0, vertices:[],indices:[]}; groups.push(batch); }
+      let k = batch.vertices.length/12;
+      for (let j=0;j<=ny;j++) for (let i=0;i<=nx;i++) {
+        const [x,y,z,nx0,ny0,nz0,u,v] = emit(i,j);
+        const t = material[3] === 1 && kind === 'stack' ? (v+labelRow)/4 : v;
+        batch.vertices.push(x+dx,y,z+dz,nx0,ny0,nz0,u,t,...material);
+        if (i<nx && j<ny) batch.indices.push(k,k+1,k+nx+1,k+nx+1,k+1,k+nx+2);
+        k++;
+      }
+    }
+
+    // Revolve a profile of [height, radius] samples about the vertical axis.
+    // A third value marks a sharp edge, keeping the adjacent normals separate.
+    function turn(material, path, segments=128) {
+      const first = path[0][0], span = path[path.length-1][0] - first || 1;
+      const slope = path.slice(1).map(([y,r],i) => Math.atan2(path[i][1]-r,y-path[i][0]));
+      const rows = [];
+      path.forEach(([y,r,edge],i) => {
+        if (!i) rows.push([y,r,slope[0]]);
+        else if (i===slope.length) rows.push([y,r,slope[i-1]]);
+        else if (edge) rows.push([y,r,slope[i-1]],[y,r,slope[i]]);
+        else rows.push([y,r,(slope[i-1]+slope[i])*.5]);
+      });
+      grid(material,segments,rows.length-1,(i,j) => {
+        const [y,r,angle] = rows[j], u = i/segments;
+        const a = (u-.25)*tau, x = Math.sin(a), z = Math.cos(a);
+        return [x*r,y,z*r,x*Math.cos(angle),Math.sin(angle),z*Math.cos(angle),u,1-(y-first)/span];
+      });
+    }
+    function disc(material,lo,hi,r,b=.008,segments=128) {
+      const s = Math.min(b,(hi-lo)*.48,r*.45);
+      turn(material,[[lo,0],[lo,r-s,1],[lo+s*.3,r-s*.3],[lo+s,r],[hi-s,r],
+        [hi-s*.3,r-s*.3],[hi,r-s,1],[hi,0]],segments);
+    }
+    function offset(x,z,build) {
+      dx+=x; dz+=z; build(); dx-=x; dz-=z;
+    }
+
+    // Project the border vertices of each face onto a rounded cuboid.
+    function panel(material,x,y,z,w,h,d,bevel,printed) {
+      const half=[w/2,h/2,d/2], b=Math.min(...half.map(v=>v*.95),bevel);
+      const samples=half.map(a=>[-a,-a+b*.42,-a+b,a-b,a-b*.42,a]);
+      for (let axis=0;axis<3;axis++) for (const side of [-1,1]) {
+        const a=(axis+1)%3, c=(axis+2)%3;
+        const label = printed && axis===2;
+        grid(label ? paper : material,5,5,(i,j) => {
+          const p=[];
+          p[axis]=side*half[axis]; p[a]=samples[a][i]; p[c]=samples[c][j];
+          const core=p.map((v,k)=>clamp(v,-half[k]+b,half[k]-b));
+          const normal=p.map((v,k)=>v-core[k]);
+          const len=Math.hypot(...normal);
+          const n=normal.map(v=>v/len);
+          const xyz=core.map((v,k)=>v+b*n[k]);
+          const u = label ? (side===1 ? .25 : .75)+side*.31*xyz[0]/w : i/5;
+          return [xyz[0]+x,xyz[1]+y,xyz[2]+z,...n,u,.5-xyz[1]/h];
+        });
+      }
+    }
+
+    function vial() {
+      const water=/^(bac-3|bac-10|bacteriostatic-water)$/.test(id);
+      // Two concentric heel rings and an inner wall catch different reflections.
+      turn(glass,[[-.996,0],[-.996,.399],[-.99,.433],[-.978,.45],[-.953,.462],[-.926,.465],
+        [.253,.465],[.305,.46],[.346,.446],[.38,.423],[.441,.33],[.462,.308],[.48,.301],[.559,.301]]);
+      turn(glass,[[-.958,.374],[-.95,.411],[-.92,.43],[-.885,.44],[.249,.44],
+        [.303,.435],[.348,.407],[.408,.31],[.447,.28],[.551,.28]]);
+      disc(glass,-.994,-.94,.446,.026);
+      disc(glass,.478,.55,.292,.015);
+      disc(gray,.484,.616,.238,.012);
+      if (water) {
+        disc(glass,-.913,.084,.435,.02);
+      } else {
+        // Slightly irregular granular surface, held inside the glass wall.
+        const material = id==='ghk-cu'||id==='glow' ? copper : powder;
+        grid(material,144,22,(i,j) => {
+          const u=i/144, a=(u-.25)*tau, t=Math.min(1,(22-j)/16);
+          const x=Math.sin(a),z=Math.cos(a),r=(.433-.015*Math.max(0,1-j/2))*t;
+          const rise=(.014*Math.sin(a*7+2*t)+.024*Math.sin(a*3+4*t)+.005*Math.cos(a*26))*t;
+          const y=-.91+Math.min(1,j/6)*(.177+.113*(1-t*t)+rise);
+          return [x*r,y,z*r,x*t,j<6?-.07:1,z*t,u,j/22];
+        });
+      }
+      turn(matte,[[-.66,.469],[.31,.469]]);
+      disc(metal,.548,.761,.388,.038);
+      disc(metal,.547,.565,.371,.006);
+      disc(black,.746,.786,.394,.006);
+      turn(lid,[[.77,0],[.77,.415,1],[.776,.426],[.791,.43],[.904,.43],
+        [.93,.425],[.973,.391],[.986,.376],[.991,.362],[.991,0]]);
+    }
+
+    function bottle() {
+      const spray=kind==='spray', jar=kind==='jar';
+      const r=jar ? 1.15 : spray ? .392 : .636;
+      const shoulder=jar ? .091 : spray ? -.042 : .296;
+      turn(white,[[-1,0],[-1,r-.117],[-.99,r-.061],[-.97,r-.024],[-.946,r-.007],[-.909,r],
+        [shoulder,r],[shoulder+.058,r-.007],[shoulder+.104,r-.038],
+        [shoulder+.139,r-.1],[shoulder+.16,r-.126],[shoulder+.224,r-.126],[shoulder+.224,0]]);
+      turn(paper,[[-.864,r+.004],[shoulder,r+.004]]);
+      if (jar) {
+        disc(black,.155,.196,1.103,.018);
+        disc(metal,.192,.288,1.11,.018);
+        disc(lid,.274,.768,1.145,.044);
+      } else if (spray) {
+        disc(metal,.123,.188,.281,.012);
+        disc(black,.187,.347,.283,.012);
+        turn(ribs,[[.201,.286],[.321,.286]],384);
+        disc(metal,.345,.377,.272,.01);
+        disc(white,.371,.426,.147,.006);
+        disc(white,.412,.483,.341,.033);
+        turn(white,[[.478,.194],[.492,.152],[.529,.12],[.584,.108],[.947,.082],
+          [.977,.077],[.991,.064],[.992,.031,1],[.984,.022]]);
+        disc(gray,.971,.984,.023,.002);
+      } else {
+        disc(metal,.451,.494,.496,.008);
+        disc(lid,.49,.595,.53,.014);
+        disc(ribs,.577,.947,.55,.018,384);
+        disc(lid,.908,.99,.55,.034);
+      }
+    }
+
+    function carton() {
+      const pen=kind==='pen', w=pen ? 2.68 : 1.55, h=pen ? 1.28 : 1.94, d=pen ? .48 : .87;
+      panel(white,0,0,0,w,h,d,.012,true);
+      panel(gray,0,-h*.435,0,w+.006,.008,d+.007,.003);
+      if (pen) panel(black,w*.46,h*.042,d/2,w*.04,h*.916,.005,.002);
+    }
+
+    function accessory() {
+      if (kind==='syringe') {
+        disc(glass,-.48,.59,.076,.007);
+        disc(frosted,-.524,-.48,.164,.009);
+        disc(white,-.876,.429,.046,.004);
+        disc(black,.411,.495,.066,.007);
+        disc(white,-.887,-.863,.094,.005);
+        disc(lid,.58,.997,.087,.017);
+        disc(lid,-.993,-.551,.104,.021);
+        // Unnumbered graduation ticks represent the barrel, never a scale.
+        for (let i=0;i<40;i++) {
+          const len=i%5===0?.091:.049;
+          panel(black,.04-len/2,.361-i*.019,.076,len,.004,.003,.001);
+        }
+      } else if (kind==='covers') {
+        for (const z of [-.297,.297]) for (let i=-2;i<=2;i++) offset(i*.604,z,()=>{
+          turn(lid,[[-.202,.235],[-.211,.254],[-.209,.273],[-.19,.28],
+            [.14,.28],[.186,.269],[.201,.247],[.202,0]],64);
+          disc(black,.202,.208,.234,.002,64);
+          turn(lid,[[-.198,.235],[.143,.235],[.16,.215],[.16,0]],64);
+        });
+      } else if (kind==='organizer') {
+        panel(glass,0,-.126,0,2.28,1.092,1.564,.076);
+        panel(frosted,0,.556,0,2.293,.234,1.584,.063);
+        panel(frosted,0,-.605,0,2.246,.085,1.491,.026);
+        panel(frosted,0,.155,0,2.246,.023,1.514,.01);
+        for (const z of [-.363,.363]) for (let i=-2;i<=2;i++) offset(i*.437,z,()=>{
+          turn(frosted,[[-.556,.183],[.129,.183],[.169,.188],[.185,.197],[.185,.207]],48);
+        });
+        panel(frosted,0,.37,.81,.581,.251,.055,.019);
+        panel(white,0,.343,.846,.411,.074,.023,.011);
+        for (const x of [-.75,.75]) panel(frosted,x,.435,-.8,.376,.134,.086,.021);
+      } else if (kind==='pouch') {
+        for (const z of [-.2,.2]) panel(fabric,0,0,z,2.16,1.389,.376,.184);
+        panel(black,0,0,0,2.124,1.304,.205,.099);
+        panel(gray,0,0,0,2.126,1.31,.028,.011);
+        for (const x of [-.071,.071]) {
+          panel(metal,x,.676,.009,.12,.085,.19,.023);
+          panel(black,x,.613,.243,.09,.042,.304,.019);
+        }
+      } else if (kind==='fridge') {
+        panel(white,0,0,-.104,1.467,1.968,1.185,.119);
+        panel(gray,0,0,.479,1.344,1.845,.072,.03);
+        panel(white,0,0,.6,1.459,1.949,.204,.09);
+        panel(gray,-.526,.015,.702,.171,.485,.024,.011);
+        panel(white,-.57,.015,.722,.098,.437,.055,.026);
+        for (let i=0;i<18;i++) panel(gray,0,.221-i*.044,-.696,.849,.015,.011,.004);
+        for (const x of [-.551,.551]) for (const z of [-.487,.487]) panel(black,x,-.978,z,.167,.042,.158,.016);
+      } else if (kind==='container') {
+        panel(lid,0,-.122,0,1.382,1.754,1.211,.157);
+        panel(black,0,.683,0,1.45,.129,1.291,.046);
+        panel(frosted,0,.796,0,1.515,.159,1.354,.061);
+        for (const x of [-.36,.36]) panel(frosted,x,.92,0,.706,.12,1.235,.055);
+        panel(white,0,.002,.607,.786,.553,.011,.005);
+      }
+    }
+
+    if (kind==='stack') {
+      for (let i=0;i<3;i++) {
+        labelRow=i;
+        offset((i-1)*.931,i===1 ? .307 : -.307,vial);
+      }
+    } else if (kind==='vial') vial();
+    else if (kind==='bottle'||kind==='spray'||kind==='jar') bottle();
+    else if (kind==='pen'||kind==='box') carton();
+    else accessory();
+    let radius=0,height=0;
+    for (const {vertices} of groups) for (let i=0;i<vertices.length;i+=12) {
+      radius=Math.max(radius,Math.hypot(vertices[i],vertices[i+2]));
+      height=Math.max(height,Math.abs(vertices[i+1]));
+    }
+    // Contact shadows live on the ground plane. A stack casts three distinct
+    // shadows, each following its vial when viewed from the side.
+    function shadow(x,z,rx,rz=rx) {
+      grid([rx===rz?0:1,0,0,9],1,1,(i,j) => {
+        const u=(i-.5)*3.8,v=(j-.5)*3.8;
+        return [x+u*rx,-height-.001,z+v*rz,0,1,0,u,v];
+      });
+    }
+    if (kind==='stack') {
+      for (let i=0;i<3;i++) shadow((i-1)*.931,i===1 ? .307 : -.307,.459);
+    } else if (kind==='covers') {
+      for (const z of [-.297,.297]) for (let i=-2;i<=2;i++) shadow(i*.604,z,.274);
+    } else {
+      const footprint={
+        box:[.771,.433],pen:[1.33,.246],organizer:[1.14,.78],pouch:[1.06,.38],
+        fridge:[.69,.679],container:[.65,.58],syringe:[.097]
+      }[kind];
+      shadow(0,0,...(footprint||[radius*.974]));
+    }
+    return {groups:groups.sort((a,b)=>a.layer-b.layer),radius,height};
+  }
+
+  function shader(gl, type, source) {
+    const handle = gl.createShader(type);
+    gl.shaderSource(handle, source);
+    gl.compileShader(handle);
+    if (!gl.getShaderParameter(handle, gl.COMPILE_STATUS)) {
+      const message = gl.getShaderInfoLog(handle);
+      gl.deleteShader(handle);
+      throw Error(message);
+    }
+    return handle;
+  }
+
+  function mount(canvas, options={}) {
+    let gl, program, texture, mesh, rotation, scale, locations, observer;
+    let lost=false, destroyed=false, parts=[];
+    let angle=finite(options.angle,0), tilt=finite(options.tilt,6), zoom=finite(options.zoom,1);
+    const fail = error => { if (typeof options.onError==='function') options.onError(error); };
+    const drop = () => {
+      for (const part of parts) {
+        gl.deleteBuffer(part.position);
+        gl.deleteBuffer(part.index);
+      }
+      parts=[];
+      if (texture) gl.deleteTexture(texture);
+      texture=null;
+    };
+
+    function upload() {
+      if (destroyed || lost) return;
+      drop();
+      const descriptor=product(options);
+      mesh=geometry(descriptor);
+      texture=gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      if (['vial','stack','jar','bottle','spray','box','pen'].includes(descriptor.kind)) {
+        const print=labelTexture(descriptor);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,print);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+        gl.generateMipmap(gl.TEXTURE_2D);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      }
+      for (const {vertices,indices,clear} of mesh.groups) {
+        const position=gl.createBuffer(), index=gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER,position);
+        gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,index);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
+        parts.push({position,index,count:indices.length,clear});
+      }
+      mesh.groups=null;
+    }
+
+    function draw() {
+      if (destroyed || lost || !mesh) return;
+      const w=canvas.width,h=canvas.height;
+      gl.viewport(0,0,w,h);
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(program);
+      const a=(angle%360)*degree, t=clamp(tilt,-85,85)*degree;
+      const extent=mesh.height*Math.cos(t)+mesh.radius*Math.abs(Math.sin(t));
+      const factor=.866*clamp(zoom,.1,8)*Math.min(w/mesh.radius,h/extent);
+      gl.uniform4f(rotation,Math.cos(a),Math.sin(a),Math.cos(t),Math.sin(t));
+      gl.uniform2f(scale,factor/w,factor/h);
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      for (const part of parts) {
+        gl.depthMask(!part.clear);
+        gl.bindBuffer(gl.ARRAY_BUFFER,part.position);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,part.index);
+        for (const [location,size,offset] of locations) {
+          gl.enableVertexAttribArray(location);
+          gl.vertexAttribPointer(location,size,gl.FLOAT,false,48,offset);
+        }
+        gl.drawElements(gl.TRIANGLES,part.count,gl.UNSIGNED_SHORT,0);
+      }
+      gl.depthMask(true);
+    }
+
+    function resize() {
+      if (destroyed || lost) return;
+      const w=canvas.clientWidth, h=canvas.clientHeight;
+      if (w && h) {
+        const dpr=Math.min(2,window.devicePixelRatio||1,2048/Math.max(w,h));
+        const width=Math.max(1,Math.round(w*dpr)), height=Math.max(1,Math.round(h*dpr));
+        if (canvas.width!==width) canvas.width=width;
+        if (canvas.height!==height) canvas.height=height;
+      }
+      draw();
+    }
+    function init() {
+      program=gl.createProgram();
+      for (const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
+        const stage=shader(gl,type,source);
+        gl.attachShader(program,stage);
+        gl.deleteShader(stage);
+      }
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+      locations=[['point',3,0],['normal',3,12],['uv',2,24],['surface',4,32]]
+        .map(([attr,size,off])=>[gl.getAttribLocation(program,attr),size,off]);
+      rotation=gl.getUniformLocation(program,'rotation');
+      scale=gl.getUniformLocation(program,'scale');
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+      upload();
+      resize();
+    }
+    function setPose(pose={}) {
+      angle=finite(pose.angle,angle);
+      tilt=finite(pose.tilt,tilt);
+      zoom=finite(pose.zoom,zoom);
+      draw();
+    }
+    function update(next={}) {
+      if (destroyed) return;
+      const change=['id','name','size','kind'].some(key=>key in next && next[key]!==options[key]);
+      options=Object.assign({},options,next);
+      if (change) upload();
+      setPose(next);
+    }
+    function onLost(event) {
+      event.preventDefault();
+      lost=true;
+      fail(Error('3D context interrupted'));
+    }
+    function onRestored() {
+      parts=[]; texture=null; lost=false;
+      try {
+        init();
+        if (typeof options.onRestore==='function') options.onRestore();
+      } catch (error) { destroy(); fail(error); }
+    }
+    function destroy() {
+      if (destroyed) return;
+      destroyed=true;
+      if (observer) observer.disconnect();
+      else window.removeEventListener('resize',resize);
+      canvas.removeEventListener('webglcontextlost',onLost);
+      canvas.removeEventListener('webglcontextrestored',onRestored);
+      if (!lost) {
+        drop();
+        if (program) gl.deleteProgram(program);
+      }
+    }
+    if (!canvas || typeof canvas.getContext!=='function') return null;
+    try {
+      gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
+      if (!gl) { fail(Error('WebGL unavailable')); return null; }
+      init();
+      canvas.addEventListener('webglcontextlost',onLost);
+      canvas.addEventListener('webglcontextrestored',onRestored);
+      if (window.ResizeObserver) {
+        observer=new window.ResizeObserver(resize);
+        observer.observe(canvas);
+      } else window.addEventListener('resize',resize);
+      return {setAngle:degrees=>setPose({angle:degrees}),setPose,update,resize,destroy};
+    } catch (error) {
+      if (gl) destroy();
+      fail(error);
+      return null;
+    }
+  }
+
+  window.PureOrbit={mount};
+})();

@@ -26,9 +26,16 @@
   const selectedSize = () => pack
     ? find('[data-pack-table] tr[aria-current="true"] th a')?.textContent.trim()
     : sizeField?.value;
+  const tour = create('section');
+  const canonical = document.querySelector('link[rel="canonical"]')?.href || location.href;
+  const id = region?.dataset.detailProduct || new URL(canonical).pathname.match(/\/product\/([a-z0-9-]+)/)?.[1] || location.pathname.split('/').pop();
+  Object.assign(tour.dataset,{pureTurntable:'',id,name});
+  tour.tabIndex = -1;
+  tour.setAttribute('aria-label', name + ' 360°');
   let refreshComparison;
   const updateCaption = () => {
     const size = selectedSize();
+    tour.dataset.size = size || '';
     const text = size || t('Choose a listed format','Choisissez un format proposé');
     if (selection.textContent === text) return;
     selection.textContent = text;
@@ -89,7 +96,9 @@
       if (e.key === 'Escape' && stage.classList.contains('pd-zoomed')) controls.click();
     });
     scene.append(media,controls);
-    stage.append(scene,selection);
+    const spin = create('a','pt-link',t('View in 360°','Vue à 360°'));
+    spin.href = '#view-360';
+    stage.append(scene,selection,spin);
     stage.classList.add('pd-gallery');
     // A tap repositions the close-up on touch screens without capturing page scroll.
     function inspect(e) {
@@ -187,8 +196,7 @@
   }
   function verify(opener) {
     const size = selectedSize();
-    const canonical = document.querySelector('link[rel="canonical"]')?.href || location.href;
-    const product = region?.dataset.detailProduct || new URL(canonical).pathname.match(/^\/product\/([a-z0-9-]+)$/)?.[1];
+    const product = id;
     const record = sampleReport(size);
     const dialog = create('dialog','pd-record');
     dialog.setAttribute('aria-labelledby','pd-record-title');
@@ -200,6 +208,11 @@
     title.id = 'pd-record-title';
     dialog.append(close,create('p','pd-kicker',t('Verify the label','Vérifier l’étiquette')),title,
       create('p','pd-spec',size || t('No format selected','Aucun format sélectionné')));
+    if (product && size) {
+      const field = create('div');
+      Object.assign(field.dataset,{pureLot:'',product,size});
+      dialog.append(field);
+    }
     if (record) {
       const list = create('dl');
       for (const field of record.querySelectorAll('.report-metadata > div')) {
@@ -459,9 +472,12 @@
     const buy = pack ? t('Packs','Formats') : t('Buy','Acheter');
     chapter(top,t('Overview','Aperçu'),'pd-top');
     chapter(options,pack ? t('Pack sizes','Formats') : t('Options','Options'),'configure');
+    (pack ? options : region).after(tour);
+    tour.dataset.size = selectedSize() || '';
+    chapter(tour,t('360° view','Vue à 360°'),'view-360');
     const look = labelChapter();
     if (look) {
-      (pack ? options : region).after(look);
+      tour.after(look);
       chapter(look,find('h2',look).textContent.replace(/\.$/,''),'pd-look');
     }
     chapter(details,t('Details','Détails'),'pd-info');

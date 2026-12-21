@@ -46,6 +46,8 @@ function check(out, config, products) {
     assert(pages.has(url), 'Missing family route '+url);
     const html = read(pages.get(url));
     assets(html,url,'family');
+    assets(html,url,'cinema');
+    assert(html.includes('-orbit.js"'),'No family renderer '+url);
     assert(html.includes('id="lineup"') && html.includes('class="family-modal"'), 'Missing lineup or comparison '+url);
     const options = JSON.parse(html.match(/<script\b[^>]*\bid="family-options"[^>]*>([\s\S]*?)<\/script>/)?.[1] || '{}');
     const cards = new Set();
@@ -91,9 +93,12 @@ function check(out, config, products) {
       continue;
     }
     const [,region,id,viewer,variant] = item;
+    assets(html,file,'turntable');
+    assets(html,file,'lot');
+    assert(html.includes('-orbit.js"') && html.includes('id="pure-lot-index"'),'Product missing model or lookup '+url);
     assert(ids.has(id) && /<h1[ >]/.test(html), 'Missing catalog identity '+url);
     if (html.includes('class="pure-viewer ')) {
-      assert(html.includes('id="configure"') && html.includes('aria-controls="product-chapters"') &&
+      assert(html.includes('data-pure-turntable') && html.includes('id="configure"') && html.includes('aria-controls="product-chapters"') &&
         html.includes('id="pure-product-information"'), 'Missing viewer controls '+url);
       if (url==='/product/semaglutide') {
         const panels = [...html.matchAll(/aria-label="GLP-1 links"[^>]*>([\s\S]*?)<\/div>/g)];

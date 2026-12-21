@@ -289,7 +289,7 @@ test('password setup recipient uses the server admin email override and never re
   const sent = await ctx.call({ action: 'request_setup', email: 'attacker@example.test', recipient: 'attacker@example.test' });
   assert.equal(sent.statusCode, 202);
   assert.deepEqual(ctx.mail[0].message.to, ['override@example.test']);
-  assert.equal(ctx.mail[0].message.subject, 'Set your PURE admin password');
+  assert.equal(ctx.mail[0].message.subject, 'Set your Pure admin password');
   assert.match(ctx.mail[0].message.text, /30 minutes/);
   assert.doesNotMatch(JSON.stringify(sent.body), /override@example|attacker|v2\./);
   for (const action of ['exchange', 'request_link']) {
@@ -462,7 +462,7 @@ test('TEAM reset is bound to its account, registered mailbox and workspace; ADMI
   assert.equal(requested.statusCode, 202);
   const message = ctx.mail.at(-1).message;
   assert.deepEqual(message.to, ['team@example.test']);
-  assert.equal(message.subject, 'Set your PURE team password');
+  assert.equal(message.subject, 'Set your Pure team password');
   assert.match(message.text, /Orders, Inventory/);
   assert.doesNotMatch(message.text, /Marketing/);
   const url = new URL(message.text.match(/https:\/\/[^\s]+/)[0]);

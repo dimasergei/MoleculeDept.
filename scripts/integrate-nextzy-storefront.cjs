@@ -47,6 +47,11 @@ copyRequired(path.join(exported,'assets','pure-variants'),path.join(destination,
 copyRequired(path.join(__dirname,'pure-light.css'),path.join(destination,'assets','pure-light.css'));
 copyRequired(path.join(__dirname,'studio-products','vial.webp'),path.join(destination,'assets','pure-vial.webp'));
 copyRequired(path.join(exported,'assets','pure-vial-mobile.webp'),path.join(destination,'assets','pure-vial-mobile.webp'));
+copyRequired(path.join(root,'images','journal'),path.join(destination,'images','journal'));
+for(const ext of ['css','js']){
+ const name='admin-studio-journal.'+ext;
+ copyRequired(path.join(root,name),path.join(destination,name));
+}
 copyRequired(path.join(root,'assets','pure-studio-mark.svg'),path.join(destination,'assets','pure-studio-mark.svg'));
 for(const route of textRoutes){
  copyRequired(path.join(exported,route+'.html'),path.join(destination,route+'.html'));
@@ -220,4 +225,5 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>sharedProducts.publishRollback(destination,fullPlan,rollout))
  .then(()=>require('./collection/publish.cjs').publish(destination,config,products))
  .then(()=>require('./publish-favicons.cjs').publish(destination))
+ .then(()=>require('./pure-brand.cjs').publish(destination))
  .catch(error => { console.error(error); process.exitCode = 1; });

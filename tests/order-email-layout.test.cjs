@@ -45,7 +45,7 @@ test('every order status uses a summary-contained secure action and the same mon
       'https://getpurelabs.com/assets/pure-wordmark-dark.png'
     ]);
     assert.equal(images[0].closest('tr'), images[1].closest('tr'), 'symbol and name sit side by side');
-    assert.equal(images[1].alt, 'PURE');
+    assert.equal(images[1].alt, 'Pure');
     assert.equal(document.querySelector('script'), null);
     assert.ok(document.body.textContent.includes('Research compound <img src=x>'), 'item text is escaped');
     assert.equal(document.querySelector('[data-pure-email-footer] a').getAttribute('href'), 'mailto:support@getpurelabs.com');
@@ -84,7 +84,7 @@ test('checkout and invoice envelopes keep recipients, support replies, and audie
       assertSummaryAction(mail.html, expectedUrl, !checkout && audience === 'admin' ? 'Open secure payment desk' : 'View secure order');
       assert.deepEqual(mail.to, [audience === 'customer' ? order.customer_email : env.ADMIN_ORDER_EMAIL]);
       assert.equal(mail.reply_to, 'support@getpurelabs.com');
-      assert.equal(mail.from, env.ORDER_CONFIRMATION_FROM);
+      assert.equal(mail.from, 'Pure <orders@example.test>');
       assert.ok(mail.text.includes(expectedUrl));
       assert.doesNotMatch(mail.html, /#143832|#17382f|#f3f5f5|#f4f6ef|#f8f4e8|#5f5638|#cfe3de/i);
       if (checkout) assert.ok(mail.html.includes('This notice does not confirm a refund.'));
@@ -94,7 +94,7 @@ test('checkout and invoice envelopes keep recipients, support replies, and audie
 
 test('order actions reject external or active-content URLs and keep legacy updates on the authenticated order page', () => {
   for (const url of ['javascript:alert(1)', 'https://example.test/order', 'https://user:secret@getpurelabs.com/account/purchases']) {
-    assert.throws(() => buildStatusEmail({ order, notificationType: 'canceled', orderUrl: url }), /PURE website/);
+    assert.throws(() => buildStatusEmail({ order, notificationType: 'canceled', orderUrl: url }), /Pure website/);
   }
   const mail = buildStatusEmail({ order, notificationType: 'tracking_updated' });
   assertSummaryAction(mail.html, 'https://getpurelabs.com/account/purchases');

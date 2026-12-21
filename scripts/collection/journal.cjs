@@ -75,7 +75,7 @@ function shelf(id,title,items){
  </section>`;
 }
 function posts(){
- return `<section id="news" class="pj-block" aria-labelledby="pj-news"><div class="pj-bounds"><h2 id="pj-news">PURE News</h2>
+ return `<section id="news" class="pj-block" aria-labelledby="pj-news"><div class="pj-bounds"><h2 id="pj-news">Pure News</h2>
  ${news.map(p=>`<details id="news-${esc(p.id)}"><summary><time datetime="${esc(p.date)}">${new Date(p.date).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</time><span>${esc(p.title)}</span><span aria-hidden="true"></span></summary>
  <div><p>${esc(p.body)}</p><a class="pj-link" href="${esc(p.url)}">${esc(p.label)} ${arrow}</a></div></details>`).join('')}
  </div></section>`;
@@ -87,7 +87,7 @@ function resources(){
 function archive(){
  return `<section id="archive" class="pj-block" aria-labelledby="pj-archive"><div class="pj-bounds">
  <h2 id="pj-archive">All articles</h2>
- <div class="pj-filters" hidden><div role="group" aria-label="Filter by section">${['All','Research','Field notes'].map((label,i)=>`<button type="button" aria-pressed="${!i}" data-section="${i}">${label}</button>`).join('')}</div>
+ <div class="pj-filters" hidden><div role="group" aria-label="Filter by section">${['All','Research','Field notes'].map((label,i)=>`<button type="button" aria-pressed="${!i}" data-section="${i}">${label}</button>`).join('')}<button hidden type="button" data-section="3">Latest</button></div>
  <label><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" aria-label="Search articles" placeholder="Search articles" autocomplete="off"></label></div>
  <div class="pj-count" role="status"></div>
  <ul>${stories.map(s=>`<li data-kind="${research.includes(s)?1:2}" data-terms="${esc(s.slug.replace(/-/g,' '))}"><a href="${s.href}">${photo(s.slug)}<div><p class="pj-eyebrow">${esc(s.topic)}${guides[s.slug]?'':` · ${s.minutes} min read`}</p><h3>${esc(s.title)}</h3></div>${arrow}</a></li>`).join('')}</ul>
@@ -99,17 +99,25 @@ function generate(home,assets=''){
   const doc=dom.window.document;
   const main=doc.querySelector('#main');
   main.className='journal-page';
-  main.innerHTML=`<div class="pj-local"><div><h1><a href="#featured">PURE Journal</a></h1>
+  main.innerHTML=`<div class="pj-local"><div><h1><a href="#featured">Pure Journal</a></h1>
    <button type="button" hidden aria-controls="pj-nav" aria-label="Journal sections" aria-expanded="false">${arrow}</button>
-   <nav id="pj-nav" aria-label="Journal"><a href="#research">Research</a><a href="#field-notes">Field notes</a><a href="#news">PURE News</a><a href="#tools">Tools and guides</a></nav>
+   <nav id="pj-nav" aria-label="Journal"><a href="#latest" hidden>Latest</a><a href="#research">Research</a><a href="#field-notes">Field notes</a><a href="#news">Pure News</a><a href="#tools">Tools and guides</a></nav>
    <a class="pj-all" href="#archive">All articles</a></div></div>
-   ${covers()}${shelf('research','Research stories',research)}${shelf('field-notes','Field notes',notes)}${posts()}${resources()}${archive()}`;
+   ${covers()}
+   <section id="latest" class="pj-block pj-shelf" aria-labelledby="pj-latest" hidden>
+    <div class="pj-row"><h2 id="pj-latest">Latest from Pure</h2><div class="pj-arrows" hidden><button type="button" aria-label="Previous posts">${arrow}</button><button type="button" aria-label="Next posts">${arrow}</button></div></div>
+    <div class="pj-rail"></div>
+   </section>
+   <dialog class="pj-reader" aria-labelledby="pj-reader-title">
+    <button type="button" aria-label="Close article" autofocus>×</button><article></article>
+   </dialog>
+   ${shelf('research','Research stories',research)}${shelf('field-notes','Field notes',notes)}${posts()}${resources()}${archive()}`;
   doc.querySelector('#series .brand').href='/';
   for(const a of doc.querySelectorAll('a[href="#catalog"]'))a.href='/#catalog';
   for(const el of doc.querySelectorAll('link[rel="preload"][as="image"],link[hreflang],script[type="application/ld+json"]'))el.remove();
   const target=origin+'/journal';
-  const description='Read research stories, field notes and news from PURE. Explore lab calculators, documentation guides and the complete article archive.';
-  doc.title='PURE Journal';
+  const description='Read research stories, field notes and news from Pure. Explore lab calculators, documentation guides and the complete article archive.';
+  doc.title='Pure Journal';
   doc.querySelector('link[rel="canonical"]').href=target;
   for(const [key,content] of Object.entries({'description':description,'og:description':description,'twitter:description':description,'og:title':doc.title,'twitter:title':doc.title,'og:url':target,'og:image':origin+image(features[0][0]),'twitter:image':origin+image(features[0][0])})){
    const attr=key.startsWith('og:')?'property':'name';

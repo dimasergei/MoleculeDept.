@@ -57,6 +57,14 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  const story=useRef<HTMLElement>(null);
  const journal=useRef<HTMLAnchorElement>(null);
  const {topics,article:[poster,headline,href]}=highlights(product);
+ const tour=useRef<HTMLElement>(null);
+ useEffect(()=>{
+  const host=tour.current;
+  if(!host)return;
+  host.dataset.ptReady="";
+  document.dispatchEvent(new Event("pure:turntable"));
+  return ()=>{delete host.dataset.ptReady;queueMicrotask(()=>document.dispatchEvent(new Event("pure:turntable")))};
+ },[]);
  const closeUp=useRef<HTMLElement>(null);
  const [halfTurns,setHalfTurns]=useState(0);
  const viewIndex=Math.abs(halfTurns%2);
@@ -165,7 +173,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
   const update=()=>{
    frame=0;
    const edge=(container.querySelector("nav[aria-label='Product navigation']")?.getBoundingClientRect().bottom??96)+65;
-   const visible=([["Details",infoButton.current],["Journal",journal.current],["Highlights",story.current],["A closer look",closeUp.current],["Options",chooser.current]] as const)
+   const visible=([["Details",infoButton.current],["Journal",journal.current],["Highlights",story.current],["A closer look",closeUp.current],["360° view",tour.current],["Options",chooser.current]] as const)
     .find(([,el])=>el&&el.getBoundingClientRect().top<=edge);
    setChapter(visible?.[0]??"Overview");
   };
@@ -182,7 +190,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
  function goTo(label:string){
   chapters.current?.close();
   if(label==="Details")setPanel("information");
-  jump(label==="Journal"?journal.current:label==="Highlights"?story.current:label==="Details"?infoButton.current:label==="Options"?chooser.current:label==="A closer look"?closeUp.current:overview.current);
+  jump(label==="360° view"?tour.current:label==="Journal"?journal.current:label==="Highlights"?story.current:label==="Details"?infoButton.current:label==="Options"?chooser.current:label==="A closer look"?closeUp.current:overview.current);
  }
  function jump(node:HTMLElement|null){
   node?.focus({preventScroll:true});
@@ -194,7 +202,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
   const onKey=(event:KeyboardEvent)=>{
    if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||document.querySelector("dialog[open], #gate-title"))return;
    if(event.key==="Tab"&&dialog.current){
-    const nodes=Array.from(dialog.current.querySelectorAll<HTMLElement>("a[href],button:not(:disabled),summary")).filter(el=>el.getClientRects().length);
+    const nodes=Array.from(dialog.current.querySelectorAll<HTMLElement>("a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),summary")).filter(el=>el.getClientRects().length);
     if(!nodes.length)return;
     const first=nodes[0],last=nodes[nodes.length-1];
     if(document.activeElement===dialog.current||!dialog.current.contains(document.activeElement)||document.activeElement===(event.shiftKey?first:last)){
@@ -306,7 +314,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     <h2 id="chapter-name">{product.name}</h2>
     <p>{choiceLabel}{available?" · "+total+" "+currency:""}</p>
     <nav aria-label="Product chapters" className={styles.chapters}>
-     {["Overview","Options","A closer look","Highlights","Journal","Details"].map(label=><button key={label} type="button" aria-current={chapter===label?"location":undefined} onClick={()=>goTo(label)}>{label}</button>)}
+     {["Overview","Options","360° view","A closer look","Highlights","Journal","Details"].map(label=><button key={label} type="button" aria-current={chapter===label?"location":undefined} onClick={()=>goTo(label)}>{label}</button>)}
     </nav>
     <button type="button" className={styles.inlineLink} onClick={openReports}>{supportOnly?"Product support":"Verify this size"} <ChevronRight size={15}/></button>
     <a className={styles.inlineLink} href={familyHref}>Explore {family} <ChevronRight size={15}/></a>
@@ -318,6 +326,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     <h2 id="record-name">{product.name}</h2>
     <p>{choiceLabel} · {product.code}</p>
     {supportOnly?<p>For questions about this item, include the product code and the package description when you contact PURE.</p>:<>
+     <div data-pure-lot="" data-product={productId} data-size={selected.size}/>
      <h3>Supplier reports</h3>
      {samples.length?<>
       <p>Each report covers a submitted sample. Match the lot on your package before relying on a result.</p>
@@ -377,6 +386,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
        <span className={styles.dot}/>
       </button>)}
     </div>}
+    <button type="button" className="pt-link" onClick={()=>goTo("360° view")}>View in 360°</button>
    </div>
 
    <div ref={chooser} aria-label={product.name+" options"} id="configure" tabIndex={-1} className={styles.configuration}>
@@ -405,6 +415,8 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     <p className={styles.notice}>For laboratory research only. Not for human or animal use.</p>
    </div>
   </section>
+
+  <section ref={tour} data-pure-turntable="" data-id={productId} data-name={product.name} data-size={selected.size} data-code={product.code} data-image={scheduled?"":image} id="view-360" aria-label={product.name+" 360° view"} tabIndex={-1}/>
 
   <section ref={closeUp} data-inspection="" tabIndex={-1} className={styles.inspection} aria-labelledby="close-heading">
    <h2 id="close-heading">A closer look.</h2>

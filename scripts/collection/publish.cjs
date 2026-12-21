@@ -242,17 +242,19 @@ function generate(out,home,products,assets){
 function publish(out,config,products){
  const from=filename=>path.join(out,filename);
  const write=(filename,bytes)=>{fs.mkdirSync(path.dirname(from(filename)),{recursive:true});fs.writeFileSync(from(filename),bytes);};
- const block=name=>['css','js'].map(ext=>{
+ const block=name=>(name==='orbit'?['js']:['css','js']).map(ext=>{
   const filename=name+'.'+ext;
   const code=fs.readFileSync(path.join(__dirname,filename),'utf8');
-  const min=require('esbuild').transformSync(code,{loader:ext,minify:true,target:'es2020',charset:'utf8'}).code;
+  const min=require('esbuild').transformSync(ext==='js'?require('../pure-brand.cjs').javascript(code):code,{loader:ext,minify:true,target:'es2020',charset:'utf8'}).code;
   const file='/assets/collection/'+createHash('sha256').update(min).digest('hex').slice(0,12)+'-'+filename;
   write(file,min);
   return ext==='css'?'<link rel="stylesheet" href="'+file+'">':'<script defer src="'+file+'"></script>';
  }).join('');
  const family=block('family'),chrome=block('chrome'),lineup=block('lineup'),detail=block('detail');
  const home=fs.readFileSync(from('index.html'),'utf8');
- const generated=generate(out,home,products,family);
+ const orbit=block('orbit'), turntable=block('turntable');
+ const generated=generate(out,home,products,family+orbit+block('cinema'));
+ const lot=block('lot')+require('./lot.cjs').manifest(home,generated.get('/series/shop'));
  const journal=require('./journal.cjs').generate(home,block('journal'));
  assert(config.rewrites.some(r=>r.source==='/journal'&&r.destination==='/journal.html'));
  for(const id of ['featured','research','field-notes','tools','archive','news'])assert(journal.includes('id="'+id+'"'),'Missing Journal section '+id);
@@ -288,7 +290,7 @@ function publish(out,config,products){
   const catalog=/(?:^|\/)(?:shop|collections|collection-directory|assortment|coas)(?:\/|\.html$)/.test(file)||/(?:id="(?:catalog-results|report-results)"|class="[^"]*merch-page|data-pure-page="\/(?:collections?[-/]|shop|coas))/.test(content);
   const product=/class="pack-page|data-detail-product=|data-detail-product\s/.test(content);
   const id=content.match(/id="viewer-title-([a-z0-9-]+)"/)?.[1];
-  const tags=(catalog?lineup:'')+(product?detail:'')+chrome+reportData(id);
+  const tags=(catalog?lineup:'')+(product?detail:'')+(id||product?orbit+turntable:'')+(id||product||catalog?lot:'')+chrome+reportData(id);
   assert(content.includes('</head>'),'Missing head '+file);
   write(file,content.replace('</head>',tags+'</head>'));
   covered.add(path.normalize(file).replace(/^\//,''));
@@ -306,7 +308,7 @@ function publish(out,config,products){
  const {productImage}=require('../../nextzy-app/lib/product-markup.ts');
  const thumbnails=products.map(p=>({id:p.id,name:p.name,variants:p.variants.map(v=>({size:v.size,image:productImage(p,v.size)}))}));
  const images='<script type="application/json" id="pure-commerce-data">'+JSON.stringify({products:thumbnails}).replace(/</g,'\\u003c')+'</script>';
- fs.writeFileSync(shell,html.replace('</head>','<!-- collection assets -->'+images+lineup+chrome+'<!-- end collection assets --></head>'));
+ fs.writeFileSync(shell,html.replace('</head>','<!-- collection assets -->'+images+lineup+lot+chrome+'<!-- end collection assets --></head>'));
  const sitemap=fs.readFileSync(from('sitemap.xml'),'utf8');
  const publicPages=[...sitemap.matchAll(/<loc>https:\/\/getpurelabs\.com(\/(?:ca\/)?(?:product|shop|collections|collection-directory|coas)(?:\/[^<]*)?)<\/loc>/g)].map(m=>m[1]);
  for(const route of publicPages){
