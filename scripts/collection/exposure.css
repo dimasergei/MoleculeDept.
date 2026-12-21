@@ -186,3 +186,25 @@
  #series .family-head.px-studio[data-plate=mist] .px-art{height:min(73vw,48svh)}
  #series .family-head.px-studio[data-plate=caps] .px-art{height:min(61vw,45svh)}
 }
+/* The frosted macro frames extend past the bottom of the stage. Anchor
+   both the still and the moving pass at the tip during the camera push. */
+.px-opening:is([data-plate=mist],[data-plate=caps],[data-plate=jar]):not(.px-table) .px-art :is(canvas,img){
+ object-position:50% top;
+}
+@media(min-width:761px){
+ .px-opening:is([data-plate=mist],[data-plate=caps],[data-plate=jar]):not(.px-table) .px-art{
+  --macro-width:min(66vw,clamp(600px,111svh,1310px));
+  width:var(--macro-width);height:min(96%,47vw);
+  right:max(0px,30% - var(--macro-width)/2);
+ }
+ /* The bottle shoulder continues beyond the plate on the right. */
+ .px-opening[data-plate=caps]:not(.px-table) .px-art{
+  mask-image:linear-gradient(90deg,transparent,#000 29%,#000 89%,transparent);
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 29%,#000 89%,transparent);
+ }
+}
+@media(max-width:760px){
+ .px-opening:is([data-plate=mist],[data-plate=caps],[data-plate=jar]):not(.px-table) .px-art{
+  mask-image:none;-webkit-mask-image:none;
+ }
+}

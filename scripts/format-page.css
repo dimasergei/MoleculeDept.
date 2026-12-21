@@ -74,7 +74,7 @@
 }
 .pack-page .pack-label svg { display:block; width:100%; height:100% }
 .pack-page .pack-bottle .pack-label { inset:38.5% 22.5% 13.5% }
-.pack-page .pack-spray .pack-label { inset:52% 32% 8% }
+.pack-page .pack-spray .pack-label { inset:54% 38.7% 8% }
 .pack-page .pack-jar .pack-label { inset:46.5% 12% 23.25% }
 .pack-page .pack-box .pack-label { inset:27% 34% 22% 24%; transform:skewY(3deg) }
 .pack-page .pack-shot:not(.pack-vial) img { filter:drop-shadow(0 2cqw 2cqw #18223915) }

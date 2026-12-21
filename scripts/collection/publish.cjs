@@ -226,7 +226,7 @@ function collectionMarkup(name,set) {
  <div class="family-pairs" aria-label="Compared products"></div>
  <p>Supplier reports describe tested samples. Check the lot on your label before relying on a report. <a href="/customer-care">Get help</a></p><p>For laboratory research only. Not for human or animal use.</p></dialog>`;
 }
-function generate(out,home,products,assets){
+function generate(out,home,products,assets,giftAssets){
  const dom=new JSDOM(home);
  const doc=dom.window.document;
  const set=indexCards(doc,products);
@@ -252,6 +252,7 @@ function generate(out,home,products,assets){
   script.textContent=JSON.stringify({'@context':'https://schema.org','@type':'CollectionPage',name,url:target,description,mainEntity:{'@type':'ItemList',itemListElement:cards.map((el,i)=>({'@type':'ListItem',position:i+1,url:origin+'/product/'+el.dataset.item}))}}).replace(/</g,'\\u003c');
   files.set(url,dom.serialize().replace('</head>',assets+'</head>'));
  }
+ if(giftAssets)files.set('/gifts',require('./gifts.cjs').generate(doc,set,routes,giftAssets));
  dom.window.close();
  return files;
 }
@@ -274,7 +275,8 @@ function publish(out,config,products){
   const file='images/studio/'+name+'-'+pass+'.webp';
   write(file,fs.readFileSync(path.join(__dirname,'../..',file)));
  }
- const generated=generate(out,home,products,family+orbit+block('atmosphere')+block('cinema')+exposure);
+ write('images/studio/gifts.webp',fs.readFileSync(path.join(__dirname,'../../images/studio/gifts.webp')));
+ const generated=generate(out,home,products,family+orbit+block('atmosphere')+block('cinema')+exposure,family+orbit+block('gifts'));
  const lot=block('lot')+require('./lot.cjs').manifest(home,generated.get('/series/shop'));
  const reels=block('optics-reel')+block('reel');
  for(const {art} of require('./issues.json')){
@@ -345,9 +347,9 @@ function publish(out,config,products){
   const file=rule?rule.destination:route+'.html';
   assert(covered.has(file.replace(/^\//,'')),'Collection coverage missed '+route);
  }
- const missing=[...routes,['Journal','/journal']].filter(([,url])=>!sitemap.includes('<loc>'+origin+url+'</loc>'));
+ const missing=[...routes,['Journal','/journal'],['Gifts','/gifts']].filter(([,url])=>!sitemap.includes('<loc>'+origin+url+'</loc>'));
  write('sitemap.xml',sitemap.replace('</urlset>',missing.map(([,url])=>'<url><loc>'+origin+url+'</loc></url>').join('\n')+'\n</urlset>'));
  require('./check-coverage.cjs').check(out,config,products);
- console.log('Collection review:',generated.size,'family pages,',publicPages.length,'mapped storefront routes,',covered.size,'published documents including variants.');
+ console.log('Collection review:',routes.length,'family pages, gift guide,',publicPages.length,'mapped storefront routes,',covered.size,'published documents including variants.');
 }
 module.exports={publish,generate};

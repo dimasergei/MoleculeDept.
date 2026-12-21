@@ -36,7 +36,7 @@ $('#navlinks').innerHTML=publicNavigation.map(([label,href])=>{
  return '<a data-primary-link href="'+href+'" aria-expanded="false" aria-controls="drop" data-nav="'+label+'"'+(family?' data-family="'+family+'"':'')+'>'+label.replaceAll('&','&amp;')+'</a>';
 }).join('');
 const tiles=[
- ['hero','Built for More.','Research materials and lab supplies.',['Shop gifts','/series/accessories?edit=winter#lineup']],
+ ['hero','Built for More.','Research materials and lab supplies.',['Shop gifts','/gifts']],
  ['duo',null,'Retatrutide, Tirzepatide and Semaglutide.',['Learn more','Compare'],['Buy','Metabolic peptides']],
  ['copper',null,'GHK-Cu, on its own and in blends.',['Learn more','ghk-cu'],['Buy','/product/ghk-cu#configure']],
  ['blend',null,'See what’s in each blend.',['Learn more','StackInfo'],['Buy','Stack']],

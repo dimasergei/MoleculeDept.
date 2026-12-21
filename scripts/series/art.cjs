@@ -67,11 +67,11 @@ function hand(product,alt){
  const src='/images/products/'+product+'-hand.webp';
  const plume=spray?'<span class="plume" aria-hidden="true"><img src="'+src+'" alt=""></span>':'';
  const mark='<svg class="packaging-mark" aria-hidden="true" viewBox="0 0 30 27"><use href="#PureMark"/></svg>';
- const dims=spray?'width="1122" height="1402"':'width="1024" height="1280"';
+ const dims=spray?'width="1122" height="1402"':'width="1122" height="1402"';
  return '<div class="hand-shot"><img src="'+src+'" ' + dims + ' alt="'+alt+'">'+plume+mark+(spray?mistPrint:'')+'</div>';
 }
 const artwork={
- pen:hand('pen','A matte black and brushed silver pen balanced on fingertips'),
+ pen:hand('pen','A white pen with a clear cap balanced on fingertips'),
  hero:svg('0 0 1320 487',lineup,'family')+svg('0 0 1320 487',foreground,'family').replace('class="art family"','class="art family foreground"'),
  duo:svg('-438 -30 876 565',leaning(-214,-1,'Retatrutide')+leaning(214,1,'Tirzepatide')+
      stand(0,496,1.09,'Semaglutide','10 mg'),'pair'),

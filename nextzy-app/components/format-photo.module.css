@@ -82,8 +82,8 @@
 }
 .bottle { --contact:84% 12% 3% }
 .bottle .packaging { inset:38.5% 22.5% 13.5% }
-.spray { --contact:91% 24% 1.5% }
-.spray .packaging { inset:52% 32% 8% }
+.spray { --contact:92.4% 31.5% 1.1% }
+.spray .packaging { inset:54% 38.7% 8% }
 .jar { --contact:71% 4% 15% }
 .jar .packaging { inset:46.5% 12% 23.25% }
 .box { --contact:76% 2% 8%; --shadow-angle:skewY(2.5deg) }

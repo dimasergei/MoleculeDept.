@@ -134,7 +134,7 @@ function check(out, products) {
   assert.equal(doc.querySelector('.hero .sub').textContent, 'Research materials and lab supplies.');
   assert.equal(doc.querySelector('.hero .research-note').textContent, 'For laboratory research only. Not for human or animal use.');
   assert.equal(doc.querySelectorAll('.hero .actions > *').length, 1);
-  assert.equal(doc.querySelector('.hero .actions a.pill[href="/series/accessories?edit=winter#lineup"]')?.textContent, 'Shop gifts', 'Hero Shop gifts must open the winter accessories lineup');
+  assert.equal(doc.querySelector('.hero .actions a.pill[href="/gifts"]')?.textContent, 'Shop gifts', 'Hero Shop gifts must open the gift guide');
   assert(doc.querySelectorAll('#catalog .pure-catalog-grid a[href^="/product/"]').length>50,'Photo catalog must contain the storefront products');
   assert(doc.querySelectorAll('#catalog .pure-catalog-photo').length>50,'Photo catalog must retain product imagery');
   assert.match(doc.title, /research peptides/i);

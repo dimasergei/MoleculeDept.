@@ -114,27 +114,77 @@
     '    if(type==7.)alpha*=.83;',
     '  }else if(type==8.){', // Woven fabric
     '    color+=.096*soft+.11*rim+.064*grain+.017*sin(tex.y*940.);',
-    '  }else if(type==10.||type==11.){', // Soft-touch pen shell
+    '  }else if(type==10.||type==11.){', // Satin pearl barrel and raised actuator
+    // Convert the unwrapped circumference and profile height to the same
+    // units as the dial bezel below. Only the aperture discards fragments.
+    '    vec2 barrel=vec2((tex.x-.25)*.8513716,.272-1.192*tex.y);',
     '    if(type==10.){',
-    // Mill through the outer shell, following the seat of the inset lens.
-    '      vec2 q=abs(vec2((tex.x-.25)*.57931,tex.y*1.46-1.22))-vec2(.020,.129);',
-    '      if(length(max(q,vec2(0.)))<.021)discard;',
+    '      vec2 q=abs(barrel-vec2(.069,-.68))-vec2(.021,.065);',
+    '      if(length(max(q,vec2(0.)))<.012)discard;',
     '    }',
-    // A square patch around the mark, scaled to the barrel circumference.
-    '    vec2 markUV=(tex-vec2(.25,.49/1.46))*vec2(.57931,1.46)*4./.57931+.5;',
+    '    vec2 markUV=vec2(barrel.x,-barrel.y-.22)*5.+.5;',
     '    float ink=type==10.?texture2D(print,clamp(markUV,0.,1.),-.18).a:0.;',
-    '    float polish=.225*band(x,-.51,.017,.434)+.119*band(x,.8,.024,.187);',
-    '    polish+=.102*band(x,-.902,.012,.112)+.018*light+.046*top+.27*rim;',
-    '    color+=vec3(.975,.982,1.)*(polish+.018*grain);',
-    '    color=mix(color,vec3(.985,.98,.967)*(.78+.19*diffuse),smoothstep(.04,.96,ink));',
+    '    float pearl=.827+.087*key-.022*N.x+.017*grain;',
+    '    pearl+=.106*band(x,-.48,.037,.43)+.069*band(x,.82,.031,.27);',
+    '    pearl+=.077*band(x,-.72,.014,.28)+.036*light+.087*top+.07*rim;',
+    '    pearl-=.145*smoothstep(.84,1.,abs(N.x))+.065*band(x,.43,.075,.46);',
+    '    pearl+=.114*smoothstep(.35,.87,N.y);',
+    '    color=mix(base*pearl,vec3(.05,.052,.065),smoothstep(.045,.955,ink));',
     '  }else if(type==12.){', // Turned stainless steel
-    '    float value=.36+.14*key+.055*grain+.14*R.y+.14*rim;',
-    '    value+=.48*band(x,-.46,.03,.48)+.36*band(x,.74,.08,.24);',
-    '    value+=.125*strips+.24*top-.16*band(x,.18,.04,.3);',
+    '    float value=.675+.089*key+.034*grain+.09*R.y+.11*rim;',
+    '    value+=.32*band(x,-.46,.03,.58)+.26*band(x,.74,.08,.28);',
+    '    value+=.125*strips+.18*top-.076*band(x,.18,.04,.33);',
     '    color=vec3(1.,.993,.984)*value;',
-    '  }else if(type==13.){', // Frosted liner behind the instrument window
-    '    float edge=1.-smoothstep(.12,.46,abs(N.x));',
-    '    color+=vec3(.12*soft+.12*edge+.04*light+.016*grain);',
+    '  }else if(type==13.){', // Recessed dial, behind the acrylic lens
+    '    float side=1.-smoothstep(.023,.04,abs(.85137*(tex.x-.25)-.069));',
+    '    color=base*(.79+.13*side+.085*soft+.023*grain);',
+    '  }else if(type==15.){', // Polished acrylic cap
+    '    if(dot(N,V)<0.)discard;',
+    '    float edge=1.-nv;',
+    '    float glints=.54*light+.52*band(x,-.7,.005,.04)+.51*band(x,.77,.004,.033);',
+    '    glints+=.71*band(R.y,.48,.01,.21)+.34*top;',
+    '    float flags=band(edge,.51,.021,.104)+.89*band(edge,.81,.013,.061);',
+    '    color=mix(vec3(.90,.915,.948),vec3(.079,.089,.115),flags);',
+    '    color+=glints+.26*rim+.102*R.y;',
+    '    alpha=.075+.28*edge+.542*flags+.57*glints+.2*abs(R.y);',
+    '  }else if(type==14.){', // Etched glass with ink printed directly on the outside
+    // The profile carries the print bounds and the height of its solid foot.
+    // Cull the rear wall: the frosted front diffuses its reflection and ink.
+    '    if(dot(N,V)<0.)discard;',
+    '    float y=1.-tex.y, heel=y/base.b;',
+    '    float labelY=(tex.y-base.r)/(base.g-base.r);',
+    '    float ink=texture2D(print,vec2(tex.x,clamp(labelY,0.,1.)),-.19).a;',
+    '    ink=mix(ink,smoothstep(.06,.94,ink),.48);',
+    // Refraction at a soda-lime glass/air interface, IOR 1.51. Diffuse
+    // transmission stays strongest in the center, above the thick heel.
+    '    vec3 T=refract(-V,N,.66225);',
+    '    float path=1./max(.65,-dot(N,T));',
+    '    float wall=smoothstep(.27,.68,1.-nv);',
+    '    float foot=1.-smoothstep(.82,1.36,heel);',
+    '    float fresnel=.041+.959*pow(1.-nv,5.);',
+    '    alpha=1.-exp(-path*(1.52-.18*foot+.6*wall));',
+    '    alpha=mix(alpha,1.,fresnel);',
+    '    float keybox=band(x,-.51,.015,.45)+.62*band(x,.46,.026,.44);',
+    '    float flag=band(x,-.82,.012,.21)+.95*band(x,.82,.016,.23);',
+    '    float shoulder=smoothstep(.025,.175,1.-y);',
+    '    float bounce=.085*keybox-.118*flag-.21*(1.-shoulder);',
+    '    bounce+=.046*soft+.024*N.y-.023*N.x+.023*grain;',
+    '    vec3 satin=vec3(.754,.758,.774)+bounce;',
+    '    satin+=.042*strips+.123*band(R.y,.51,.01,.35)+.04*rim;',
+    // The interior floor bends into the wall. Tilt shifts its reflected
+    // horizon while the outside profile and contact point stay put.
+    '    float arc=heel+.32*T.y+.12*nv;',
+    '    float caustic=band(arc,.98,.043,.30)+.72*band(arc,.31,.017,.12);',
+    '    float line=band(arc,.66,.032,.16)+.55*band(arc,1.29,.02,.26);',
+    '    satin+=.052*caustic-.067*line+.022*foot;',
+    '    satin+=.208*band(abs(N.x),.908,.005,.027)+.055*band(abs(x),.72,.002,.048);',
+    '    satin-=.187*smoothstep(.68,1.,1.-nv);',
+    // Refracted highlights in the polished foot below the etching.
+    '    float clean=1.-smoothstep(.48,.66,heel);',
+    '    float lens=.116*light+.123*band(R.y,-.57,.08,.25)-.146*band(abs(x),.62,.04,.096);',
+    '    satin+=clean*(vec3(-.059,-.034,-.006)+lens);',
+    '    color=mix(satin,vec3(.076,.081,.094)*diffuse+.017*soft,ink);',
+    '    alpha=mix(alpha,1.,ink);',
     '  }else{',
     '    color+=.046*soft+.031*light+.068*top+.075*rim+grain*.009;',
     '  }',
@@ -156,7 +206,7 @@
     'portable-peptide-fridge':'fridge', 'sharps-container':'container',
     'silicone-vial-caps':'covers'
   };
-  const printHeights = {vial:631,stack:631,jar:272,bottle:588,spray:680,box:800,pen:512};
+  const printHeights = {vial:631,stack:631,jar:272,bottle:588,spray:856,box:800,pen:512};
   const stacks = ['semax-selank-pinealon','cjc-1295-ipamorelin-sermorelin','bpc-157-tb-500-kpv',
     'nad-mots-c-tesamorelin','dsip-epitalon-selank'];
 
@@ -318,7 +368,7 @@
     // Profiles and beveled panels share an indexed buffer. Split at 16-bit
     // index boundaries so that WebGL 1 never needs an extension.
     function grid(material,nx,ny,emit) {
-      const layer = material[3]===9 ? 1 : material === glass || material === frosted ? 2 : 0;
+      const layer = material[3]===9 ? 1 : material === glass || material === frosted || material[3]===15 ? 2 : 0;
       batch = groups.find(g => g.layer === layer && g.vertices.length/12 + (nx+1)*(ny+1) < 65535);
       if (!batch) { batch = {layer, clear:layer!==0, vertices:[],indices:[]}; groups.push(batch); }
       let k = batch.vertices.length/12;
@@ -413,29 +463,33 @@
 
     function bottle() {
       const spray=kind==='spray', jar=kind==='jar';
-      const r=jar ? 1.15 : spray ? .392 : .636;
-      const shoulder=jar ? .091 : spray ? -.042 : .296;
-      turn(white,[[-1,0],[-1,r-.117],[-.99,r-.061],[-.97,r-.024],[-.946,r-.007],[-.909,r],
-        [shoulder,r],[shoulder+.058,r-.007],[shoulder+.104,r-.038],
-        [shoulder+.139,r-.1],[shoulder+.16,r-.126],[shoulder+.224,r-.126],[shoulder+.224,0]]);
-      turn(paper,[[-.864,r+.004],[shoulder,r+.004]]);
+      const r=jar ? 1.15 : spray ? .247 : .636;
+      const shoulder=jar ? .091 : spray ? -.19 : .296;
+      const neck=spray ? -.037 : shoulder+.224;
+      const foot=spray ? .074 : jar ? .103 : .111;
+      const wall=[(neck-shoulder)/(neck+1),(neck+.864)/(neck+1),foot/(neck+1),14];
+      if(spray)turn(wall,[[-1,0],[-1,.201,1],[-.998,.219],[-.991,.235],[-.978,.244],[-.96,r],
+        [-.91,r],[shoulder,r],[-.165,r],[-.136,.244],[-.11,.234],[-.084,.214],
+        [-.063,.188],[-.053,.165],[-.047,.16],[neck,.16],[neck,0]]);
+      else turn(wall,[[-1,0],[-1,r-.117,1],[-.999,r-.055],[-.992,r-.023],[-.976,r-.006],[-.95,r],
+        [-.896,r],[shoulder-.05,r],[shoulder,r],[shoulder+.058,r-.007],[shoulder+.104,r-.038],
+        [shoulder+.139,r-.1],[shoulder+.16,r-.126],[neck,r-.126],[neck,0]]);
       if (jar) {
         disc(black,.155,.196,1.103,.018);
-        disc(metal,.192,.288,1.11,.018);
+        disc([0,0,0,12],.192,.288,1.11,.009);
         disc(lid,.274,.768,1.145,.044);
       } else if (spray) {
-        disc(metal,.123,.188,.281,.012);
-        disc(black,.187,.347,.283,.012);
-        turn(ribs,[[.201,.286],[.321,.286]],384);
-        disc(metal,.345,.377,.272,.01);
-        disc(white,.371,.426,.147,.006);
-        disc(white,.412,.483,.341,.033);
-        turn(white,[[.478,.194],[.492,.152],[.529,.12],[.584,.108],[.947,.082],
-          [.977,.077],[.991,.064],[.992,.031,1],[.984,.022]]);
-        disc(gray,.971,.984,.023,.002);
+        // Match the stepped white actuator and finger flange of the hand shot.
+        disc(white,-.043,.188,.196,.011);
+        disc(white,.187,.294,.168,.008);
+        disc(white,.293,.415,.152,.009);
+        disc(white,.414,.452,.293,.016);
+        turn(white,[[.448,.101],[.467,.096],[.507,.092],[.955,.05],
+          [.976,.049],[.987,.042],[.99,.017,1],[.983,.013]]);
+        disc(gray,.971,.983,.014,.002);
       } else {
-        disc(metal,.451,.494,.496,.008);
-        disc(lid,.49,.595,.53,.014);
+        disc([0,0,0,12],.451,.501,.508,.008);
+        disc(lid,.499,.595,.53,.014);
         disc(ribs,.577,.947,.55,.018,384);
         disc(lid,.908,.99,.55,.034);
       }
@@ -447,67 +501,74 @@
       panel(gray,0,-h*.435,0,w+.006,.008,d+.007,.003);
     }
 
-    // Match the proportions of the capped pen in the existing hand photo.
-    // The window is open in the shell, with a real recessed surround and
-    // liner. Their parallax stays correct as the barrel turns in close-up.
+    // Pearl shell, transparent crown cap and an unnumbered recessed dial.
+    // Heights follow the source pen, normalized to a two-unit model.
     function pen() {
-      const shell=[.060,.061,.068,10], graphite=[.052,.053,.059,11];
-      const steel=[.56,.562,.57,12], liner=[.76,.76,.717,13];
-      const r=.0922, slot=-.4;
-      turn(shell,[[-.64,.088],[-.638,.0907],[-.635,r],[.81,r],[.815,.091],[.82,.088]]);
-      disc(black,.804,.836,.086,.003);
-      turn(graphite,[[.822,.087],[.825,.090],[.828,r],[.915,r],[.937,.090],
-        [.955,.084],[.971,.074],[.985,.058],[.994,.039],[.999,.019],[1,0]]);
+      const shell=[.996,.993,1,10], pearl=[.996,.993,1,11];
+      const steel=[.68,.68,.693,12], liner=[.89,.888,.863,13], acrylic=[0,0,0,15];
+      const r=.1355;
+      disc(pearl,-1,-.918,.109,.006);
+      disc(shell,-.92,.272,r,.005);
+      disc(gray,.271,.276,r-.001,.001);
+      disc(steel,.275,.307,r,.002);
+      disc(gray,.306,.311,r-.001,.001);
+      disc(pearl,.31,.66,r,.005);
 
-      // Sweep each fillet around a rounded rectangle on the cylindrical wall.
-      // The final column is a duplicate of the first, closing the perimeter.
-      function bezel(material,profile) {
-        const steps=12;
-        grid(material,4*(steps+1),profile.length-1,(i,j)=>{
-          const k=i%(4*(steps+1)), corner=Math.floor(k/(steps+1));
-          const a=(corner+k%(steps+1)/steps)*Math.PI*.5;
+      // Sweep a rounded rectangle around the cylindrical wall, using travel
+      // along the circumference (not a flat tangent) for constant lip depth.
+      function surround(material,center,y0,halfW,halfH,profile){
+        const steps=16;
+        const segments=4*(steps+1);
+        grid(material,segments,profile.length-1,(i,j)=>{
+          const corner=Math.floor(i/(steps+1))%4;
+          const a=(corner+(i%(steps+1))/steps)*tau/4;
           const [round,radius,lean]=profile[j], c=Math.cos(a), s=Math.sin(a);
-          const angle=((corner===0 || corner===3 ? .020 : -.020)+c*round)/r;
-          const y=slot+(corner<2 ? .129 : -.129)+s*round;
-          const X=Math.sin(angle),Z=Math.cos(angle);
-          const face=Math.cos(lean),edge=Math.sin(lean);
-          return [X*radius,y,Z*radius, X*face+Z*c*edge,s*edge,Z*face-X*c*edge,
-            i/(4*(steps+1)),j/(profile.length-1)];
+          const angle=(center+((corner===0 || corner===3 ? halfW : -halfW)+c*round))/r;
+          const y=y0+(corner<2 ? halfH : -halfH)+s*round;
+          const X=Math.sin(angle),Z=Math.cos(angle),face=Math.cos(lean),edge=Math.sin(lean);
+          return [X*radius,y,Z*radius,X*face+Z*c*edge,s*edge,Z*face-X*c*edge,i/segments,j/(profile.length-1)];
         });
       }
-      bezel(graphite,[[.026,.0924,.34],[.024,.0938,.22],[.022,.0942,0],
-        [.020,.0939,-.33],[.018,.092,-.94],[.017,.089,-1.57],[.017,.071,-1.57]]);
-      bezel(steel,[[.0171,.086,-.2],[.016,.0867,.04],[.015,.086,-.88],[.014,.078,-1.57]]);
-      disc(black,-.593,-.215,.070,.004);
-      disc(liner,-.533,-.307,.075,.009);
-      disc(steel,-.537,-.524,.076,.004);
-      disc(steel,-.32,-.308,.076,.004);
-      disc(gray,-.306,-.265,.073,.003);
-      turn(glass,[[-.56,.083],[-.24,.083]]);
 
-      // Independent rings keep the cap seam, machined collar and end button
-      // legible against either a white cyclorama or a dark studio background.
-      disc(black,-.675,-.633,.087,.003);
-      disc(metal,-.653,-.644,.092,.003);
-      disc(steel,-.769,-.651,.095,.006);
-      disc(black,-.788,-.764,.085,.003);
-      turn(steel,[[-1,0],[-.999,.018],[-.996,.038],[-.991,.06],[-.985,.078],
-        [-.981,.087,1],[-.978,.09],[-.778,.09],[-.771,.088],[-.77,.083],[-.77,0]]);
-
-      // Counter-running grooves cut the grip into a diamond knurl. These are
-      // geometric ridges, so the silhouette and lighting both move with yaw.
-      const around=40, along=7, samples=6;
-      grid(steel,around*samples,along*samples,(i,j)=>{
-        const u=i/(around*samples),v=j/(along*samples),angle=tau*(u-.25);
-        const a=i*tau/samples,b=j*tau/samples;
-        const c=Math.cos(angle),s=Math.sin(angle);
-        const depth=.00105,radius=.0973+depth*Math.cos(a)*Math.cos(b);
-        const slope=depth*around*Math.sin(a)*Math.cos(b)/radius;
-        const rise=depth*tau*along*Math.cos(a)*Math.sin(b)/.098;
-        return [radius*s,-.759+.098*v,radius*c,s+slope*c,rise,c-slope*s,u,1-v];
+      // The pill-shaped actuator rises slightly above the barrel, with a
+      // narrow, recessed gasket and a rounded edge catching the key light.
+      surround([.69,.684,.68,0],0,.495,0,.081,[[.058,.135,1.1],[.054,.136,1.1],[.053,.136,0]]);
+      const keycap=[.969,.969,.983,11];
+      surround(keycap,0,.495,0,.081,[[.054,.1354,1.5],[.053,.139,1.2],[.051,.141,.72],[.049,.142,.22]]);
+      grid(keycap,40,1,(i,j)=>{
+        const a=Math.PI*(i/40-.5), angle=.049*Math.sin(a)/r;
+        const s=Math.sin(angle),c=Math.cos(angle), y=.495+(j*2-1)*(.081+.049*Math.cos(a));
+        return [s*.142,y,c*.142,s,0,c,i/40,j];
       });
-      disc(metal,-.765,-.758,.097,.002);
-      disc(metal,-.662,-.655,.097,.002);
+
+      // Cutaway and inset lens. All details turn with the sleeve.
+      surround(pearl,.069,-.68,.021,.065,[[.016,r+.0004,0],[.012,r+.0005,-.57],[.009,.133,-1.1],[.009,.123,-1.5]]);
+      surround(steel,.069,-.68,.021,.065,[[.01,.124,-1.24],[.008,.122,-.85],[.007,.121,-.28]]);
+      disc(liner,-.784,-.574,.119,.005);
+      for(let i=-3;i<=3;i++){
+        const a=.069/r+i*.048,h=i%3===0?.032:.018;
+        turnMark(a,-.619,.1194,h);
+      }
+      function turnMark(a,y,rad,h){
+        grid(gray,1,1,(i,j)=>{
+          const theta=a+(i-.5)*.015,s=Math.sin(theta),c=Math.cos(theta);
+          return [s*rad,y-h*j,c*rad,s,0,c,i,j];
+        });
+      }
+      turn(acrylic,[[-.763,.121],[-.6,.121]]);
+
+      // Inner crown, fine vertical ribs and a clear shell with a rolled lip.
+      disc(steel,.66,.672,.131,.003);
+      disc(pearl,.668,.706,.109,.01);
+      turn(pearl,[[.694,.091],[.738,.087],[.858,.084],[.881,.08],[.895,.074],
+        [.906,.062],[.912,.039],[.914,0]]);
+      for(let i=0;i<10;i++){
+        const a=i*tau/10;
+        offset(.085*Math.sin(a),.085*Math.cos(a),()=>disc(pearl,.725,.806,.008,.006,16));
+      }
+      turn(acrylic,[[.663,.128],[.667,.132],[.697,.132],[.702,.13],[.963,.13],
+        [.979,.128],[.992,.12],[.998,.105],[1,.076],[1,0]]);
+      turn(acrylic,[[.7,.119],[.96,.119],[.974,.111],[.98,.098],[.982,0]]);
     }
 
     function accessory() {
@@ -596,7 +657,7 @@
       for (const z of [-.297,.297]) for (let i=-2;i<=2;i++) shadow(i*.604,z,.274);
     } else {
       const footprint={
-        box:[.771,.433],pen:[.078],organizer:[1.14,.78],pouch:[1.06,.38],
+        box:[.771,.433],pen:[.109],spray:[.232],organizer:[1.14,.78],pouch:[1.06,.38],
         fridge:[.69,.679],container:[.65,.58],syringe:[.097]
       }[kind];
       shadow(0,0,...(footprint||[radius*.974]));
@@ -680,7 +741,7 @@
     // near and far edges have different foreshortening at grazing angles.
     function footprint() {
       if (!mesh || destroyed || lost) return null;
-      const r=({jar:1.033,bottle:.519,spray:.275,vial:.399,pen:.078})[mesh.kind];
+      const r=({jar:1.033,bottle:.519,spray:.201,vial:.399,pen:.103})[mesh.kind];
       if(!r)return null;
       const t=clamp(tilt,-85,85)*degree, c=Math.cos(t), s=Math.sin(t);
       const base=mesh.height;

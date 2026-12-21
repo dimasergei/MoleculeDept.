@@ -171,6 +171,7 @@ const storefrontRewrites=[
  {source:'/',destination:'/index.html'},
  {source:'/cart',destination:'/index.html'},
  {source:'/checkout',destination:'/index.html'},
+ {source:'/gifts',destination:'/gifts.html'},
  // The redesign build recreates vercel.json from its native route list.
  ...require('../nextzy-app/lib/public-navigation.json')
    .filter(([,url])=>url.startsWith('/series/')||url==='/journal')

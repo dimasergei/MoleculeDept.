@@ -325,6 +325,10 @@
       "destination": "/series/accessories.html"
     },
     {
+      "source": "/gifts",
+      "destination": "/gifts.html"
+    },
+    {
       "source": "/journal",
       "destination": "/journal.html"
     },

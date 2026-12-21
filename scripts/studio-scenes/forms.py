@@ -117,7 +117,51 @@ def mat(name):
     # Directional diffuse response sampled continuously across the molded surface.
     N = vec(nt, 'DOT_PRODUCT', n, (-0.835 + 0.228 * STEP, -0.185 - 0.32 * STEP, 0.518 + 0.066 * STEP))
     N = mul(nt, 'ADD', 0.5, mul(nt, 'MULTIPLY', N, 0.5))
-    if name == 'Porcelain white':
+    if name == 'Frosted wall':
+        # The rounded outer wall bends transmitted rays into a diffusive
+        # inner surface. A very fine, etched grain scatters the studio cards.
+        tc = nt.nodes.new('ShaderNodeTexNoise')
+        tc.inputs['Scale'].default_value = 550
+        tc.inputs['Detail'].default_value = 1
+        nt.links.new(pos, tc.inputs['Vector'])
+        grain = mul(nt, 'SUBTRACT', tc.outputs[0], .5)
+        # Distance along the refracted ray to the inner wall. Analytically
+        # integrate its soft, scattered response before the studio reflection
+        # so that interpolating two light passes cannot magnify path noise.
+        wall = {'jar':.037, 'caps':.04, 'mist':.02}[KIND]
+        incoming = vec(nt, 'SCALE',g.outputs['Incoming'],-1)
+        refract = nt.nodes.new('ShaderNodeVectorMath')
+        refract.operation = 'REFRACT'
+        nt.links.new(incoming,refract.inputs[0])
+        nt.links.new(n,refract.inputs[1])
+        refract.inputs['Scale'].default_value = 1/1.47
+        mu = vec(nt, 'DOT_PRODUCT',n,refract.outputs[0])
+        distance = mul(nt, 'DIVIDE',-wall,mu)
+        inside = vec(nt, 'ADD',pos, vec(nt,'SCALE',refract.outputs[0],distance))
+        # Light transmitted by a sandblasted interior, integrated over the
+        # softboxes. The rolled shoulder has a clear rim at the neck.
+        c = curve(nt,N,[(0,(.051,.064,.075)),(.19,(.133,.165,.183)),
+            (.39,(.21,.253,.279)),(.67,(.343,.391,.412)),(.89,(.66,.69,.73)),(1,(1.11,1.175,1.3))])
+        sep = nt.nodes.new('ShaderNodeSeparateXYZ')
+        nt.links.new(inside, sep.inputs[0])
+        z = mul(nt,'ADD',.45, sep.outputs[2])
+        top={'jar': .179, 'caps': .44, 'mist': -.034}[KIND] + .45 - wall
+        h = {'jar': .088, 'caps': .144, 'mist': .095}[KIND]
+        lip = mul(nt, 'DIVIDE', mul(nt, 'SUBTRACT', top, z), 2.05*h)
+        shape = curve(nt, lip, [(0,gray(.12)),(.049,gray(.27)),(.117,gray(1.16)),(.30,gray(.88)),(.52,gray(.69)),(.92,gray(1.01)),(1,gray(1))])
+        exposure = vec(nt, 'MULTIPLY', c, shape)
+        side = mul(nt,'ADD',.5,mul(nt,'MULTIPLY',sep.outputs[0], .5 / ({'jar':1.15,'caps':.636,'mist':.247}[KIND]-wall)))
+        # A white sidecard, flag and backlit interior read through the etch.
+        bounce = curve(nt,side, [(0,gray(.46)),(.041,gray(.23)),(.082,gray(.78)),(.24,gray(1.07)),(.52,gray(.89)),(.78,gray(1.2)),(.95,gray(.54)),(1,gray(.38))])
+        exposure = vec(nt, 'MULTIPLY', exposure,bounce)
+        spread = curve(nt,side, [(0, (.082,.127,.155)),(.013, (.67,.845,.924)),(.043, (.13,.189,.25)),(.094,gray(.03)),
+            (.223,(.26,.26,.241)),(.40,gray(.056)),(.51, (.11,.105,.126)),(.56,(.167,.158,.156)),(.71,gray(.025)),
+            (.868,(.385,.417,.45)),(.95,(.105,.153,.178)),(.99,(.59,.655,.694)),(1,gray(.12))])
+        emission = vec(nt, 'ADD',exposure, vec(nt,'MULTIPLY',spread,shape))
+        strength=mul(nt,'ADD',1,mul(nt,'MULTIPLY',grain,.292))
+        color = vec(nt,'SCALE',emission, strength)
+        refl = mul(nt,'ADD',.36,mul(nt,'MULTIPLY',grain,.85))
+    elif name == 'Porcelain white':
         grain = nt.nodes.new('ShaderNodeTexNoise')
         grain.inputs['Scale'].default_value = 360
         grain.inputs['Detail'].default_value = 1
@@ -131,11 +175,10 @@ def mat(name):
         z = sep.outputs[2]
         profile={'jar':[(0,1),(.061,.91),(.144,.41),(.18,.26),(.2,.12),(.273,.045),(.29,.04),(.35,1)],
         'caps':[(0,.87),(.25,1),(.384,.77),(.442,.074),(.456,.065),(.56,1)],
-        'mist':[(0,.83),(.053,.5),(.115,.065),(.198,.04),(.364,.11),(.4,.6),(.425,.61),(.493,.88),(.551,
-            .83),(.645,1)]}[KIND]
+        'mist':[(0,.93),(.172,.91),(.19,.54),(.219,.95),(.284,.77),(.296,.46),(.34,.84),(.412,.61),(.449,.94),(.48,.87),(.62,1)]}[KIND]
         color = vec(nt, 'MULTIPLY', color, curve(nt, z, [(v, gray(c)) for v, c in profile]))
         color = vec(nt, 'SCALE', color, mul(nt, 'ADD', 0.922, mul(nt, 'MULTIPLY', grain.outputs[0], 0.146)))
-        refl = 0.99
+        refl = 0.46
     else:
         color = curve(nt, N, [(0, gray(0.002)), (0.68, (0.007, 0.008, 0.01)), (0.98, (0.043, 0.046, 0.053))])
         refl = 0.84 if name == 'Polished graphite' else 0.452
@@ -201,11 +244,11 @@ def make(kind):
     lid = mat('Polished graphite')
     polymer = mat('Graphite')
     silver = mat('Chrome')
-    r = 1.15 if jar else 0.392 if mist else 0.636
-    h = 0.091 if jar else -0.042 if mist else 0.296
-    R = 0.088 if jar else 0.144 if cap else 0.165
+    r = 1.15 if jar else 0.247 if mist else 0.636
+    h = 0.091 if jar else -0.129 if mist else 0.296
+    R = 0.088 if jar else 0.144 if cap else 0.095
     lathe('Body', [(-1, .000001)]+arc(r-.066, -.934, .066, -90, 0)+arc(r-R, h, R, 0, 90,
-        16)+[(h+R, .000001)], white)
+        16)+[(h+R, .000001)], mat('Frosted wall'))
     if jar:
         disk('Inset ring', 0.151, 0.191, 1.1, 0.011, polymer)
         disk('Polished collar', 0.187, 0.281, 1.11, 0.012, silver)
@@ -219,19 +262,15 @@ def make(kind):
         ridge('Grips', 0.595, 0.938, 0.546, 0.0064, 152, polymer)
         disk('Lid', 0.933, 0.991, 0.5495, 0.016, lid)
     else:
-        disk('Polished neck', 0.114, 0.188, 0.281, 0.009, silver)
-        disk('Bottom ring', 0.187, 0.224, 0.284, 0.007, lid)
-        ridge('Grips', 0.208, 0.326, 0.282, 0.0042, 114, polymer)
-        disk('Crown', 0.321, 0.345, 0.282, 0.006, lid)
-        disk('Upper lip', 0.345, 0.377, 0.272, 0.008, silver)
-        disk('Stem', 0.37, 0.428, 0.147, 0.006, white)
-        disk('Flange', 0.412, 0.483, 0.341, 0.028, white)
-        lathe('Spray tip', [(.476, .196), (.482, .179), (.486, .166), (.493, .153), (.504, .14),
-            (.516, .131), (.534, .12), (.557, .113), (.585, .108), (.656, .103), (.944, .082), (.966, .079),
-            (.976, .076), (.984, .071), (.989, .065), (.991, .058), (.991, .029), (.989, .026),
-            (.986, .023), (.981, .022), (.968, .022)], white)
-        disk('Orifice', 0.965, 0.977, 0.022, 0.001, polymer)
-
+        # Proportions taken from the hand-held NeuroMist photograph.
+        disk('Ferrule', -.043, .188, .196, .006, white)
+        disk('Valve cap', .183, .294, .168, .007, white)
+        disk('Stem', .289, .416, .152, .005, white)
+        disk('Flange', .414, .452, .293, .016, white)
+        lathe('Spray tip', [(.450, .136), (.452, .125), (.455, .116), (.462, .107), (.474, .102),
+            (.49, .098), (.953, .046), (.965, .045), (.976, .043), (.983, .04), (.988, .036), (.99, .034),
+            (.99, .015), (.988, .012), (.985, .01), (.97, .01)], white)
+        disk('Orifice', .966, .975, .01, .001, polymer)
 
 def point(obj, p):
     d = Vector(p) - obj.location
@@ -240,7 +279,7 @@ def point(obj, p):
 
 def camera(kind):
     size, angle, elev, cz, xshift={'jar':(3.13, 24, 10, .391, .014), 'caps':(1.79, -28, 13, .712, .04),
-        'mist':(1.435, 29, 11, .561, 0)}[kind]
+        'mist':(1.82, 31, 9, .414, 0)}[kind]
     pos = (0, -8, cz + 8 * math.tan(radians(elev)))
     bpy.ops.object.camera_add(location=pos)
     cam = bpy.context.object
@@ -256,8 +295,8 @@ def camera(kind):
 def lighting(kind, step):
     # Studio panels are physical emissive planes with hand-shaped scrim falloff.
     # All are excluded from the camera ray, but visible to glossy reflections.
-    z = {'jar': 0.49, 'caps': 0.68, 'mist': 0.52}[kind]
-    scale = 1.0 if kind == 'jar' else 0.68 if kind == 'caps' else 0.44
+    z = {'jar': 0.49, 'caps': 0.68, 'mist': 0.29}[kind]
+    scale = 1.0 if kind == 'jar' else 0.68 if kind == 'caps' else 0.363
 
     def card(ang, high, w, h, d, power, col=(1, 1, 1), mode=1, spin=0):
         a = radians(ang)
@@ -322,7 +361,7 @@ def depth(kind):
     nt = sc.node_tree
     nt.nodes.clear()
     passes = nt.nodes.new('CompositorNodeRLayers')
-    lo, hi = {'jar': (6.939, 9.151), 'caps': (7.601, 8.664), 'mist': (7.824, 8.491)}[kind]
+    lo, hi = {'jar': (6.939, 9.151), 'caps': (7.601, 8.664), 'mist': (7.786, 8.388)}[kind]
     mapping = nt.nodes.new('CompositorNodeMapRange')
     mapping.use_clamp = False
     mapping.inputs[1].default_value = lo

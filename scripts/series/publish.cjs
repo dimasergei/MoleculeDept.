@@ -215,7 +215,7 @@ function publish(doc,out){
  verifyJournalRoutes(out,gallery);
  assert.equal(root.querySelectorAll('.hero .mark,.hero .series,.hero .status').length,0);
  assert.equal(root.querySelectorAll('.hero a,.hero button').length,1);
- assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="/series/accessories?edit=winter#lineup"]').textContent,'Shop gifts');
+ assert.equal(root.querySelector('.hero .actions a.pill:not(.alt)[href="/gifts"]').textContent,'Shop gifts');
  console.log('Series 01 storefront, '+catalog.length+' native product links.');
 }
 module.exports={publish,verifyJournalRoutes};

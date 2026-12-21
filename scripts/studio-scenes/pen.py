@@ -1,4 +1,4 @@
-"""Original capped pen illustration. Blender 4.3, Cycles.
+"""Pure pearl-white pen. Blender 4.3, Cycles.
 Rebuild via bash scripts/studio-scenes/render.sh pen, then export.sh.
 Draft: blender --background --threads 3 --python-exit-code 1 --python pen.py -- 640 5 a b cutout z
 
@@ -35,7 +35,11 @@ sc.cycles.use_denoising = False
 sc.cycles.use_adaptive_sampling = True
 sc.cycles.adaptive_threshold = 0.020
 sc.cycles.adaptive_min_samples = min(10, samples)
-sc.cycles.max_bounces = 3
+sc.cycles.max_bounces = 12
+sc.cycles.transmission_bounces = 9
+sc.cycles.transparent_max_bounces = 9
+sc.cycles.film_transparent_glass = True
+sc.cycles.film_transparent_roughness = .1
 sc.cycles.glossy_bounces = 2
 sc.cycles.diffuse_bounces = 1
 sc.cycles.caustics_reflective = False
@@ -84,7 +88,7 @@ def surface(name, rgb, gray, high, sheen, grain=0):
     feed(geo.outputs['Normal'],dot.inputs[0])
     response.append(dot.inputs[1])
     factor=math('ADD',.5,math('MULTIPLY',.5,dot.outputs[1]))
-    gain=math('ADD',gray,math('MULTIPLY',high-gray,math('POWER',factor,1.82)))
+    gain=math('ADD',gray,math('MULTIPLY',high-gray,math('POWER',factor,3.62)))
     if grain:
         noise=node('TexNoise')
         axes=(1,1,34) if name=='Brushed silver' else (1,1,1)
@@ -92,12 +96,29 @@ def surface(name, rgb, gray, high, sheen, grain=0):
         noise.inputs['Scale'].default_value=7.8
         noise.inputs['Detail'].default_value=.7
         gain=math('MULTIPLY',gain,math('ADD',1.-grain*.5,math('MULTIPLY',grain,noise.outputs[0])))
+    if name in ('Pearl satin','Button','Porcelain'):
+        # Soft light wrapping around the right flank of the cylinder.
+        fill=node('VectorMath')
+        fill.operation='DOT_PRODUCT'
+        feed(geo.outputs['Normal'],fill.inputs[0])
+        fill.inputs[1].default_value=(.99,-.06,.07)
+        gain=math('ADD',gain,math('MULTIPLY',.63,math('POWER',math('MAXIMUM',fill.outputs[1],0),13)))
+        coord=node('SeparateXYZ')
+        feed(geo.outputs['Position'],coord.inputs[0])
+        north=math('MULTIPLY',.003,coord.outputs[2])
+        gain=math('MULTIPLY',gain,math('ADD',.94,north))
+        if name=='Pearl satin':
+            # Machined shoulder and seams occlude adjacent white surfaces.
+            for z,r,depth in [(-59.1,.68,.48),(42.1,.55,.62),(17.52,.42,.5),(19.54,.38,.44)]:
+                dist=math('ABSOLUTE',math('SUBTRACT',coord.outputs[2],z),0)
+                shade=math('POWER',math('MAXIMUM',math('SUBTRACT',1,math('DIVIDE',dist,r)),0),2)
+                gain=math('MULTIPLY',gain,math('SUBTRACT',1.,math('MULTIPLY',depth,shade)))
     color=node('Emission')
     color.inputs['Color'].default_value=(*rgb,1.)
     feed(gain,color.inputs['Strength'])
     spec=node('BsdfAnisotropic')
-    spec.inputs['Roughness'].default_value=0.
-    if name in ['Satin graphite','Ivory transfer','Clear window']:
+    spec.inputs['Roughness'].default_value=.105 if name in ('Pearl satin','Button','Porcelain') else .025
+    if name in ['Pearl satin','Button','Clear window','Porcelain','Shadow ring','Foil']:
         fresnel=node('Fresnel')
         fresnel.inputs['IOR'].default_value=1.48
         feed(math('MULTIPLY',fresnel.outputs[0],sheen),spec.inputs['Color'])
@@ -110,14 +131,76 @@ def surface(name, rgb, gray, high, sheen, grain=0):
     return mat
 
 
-ceramic=surface('Satin graphite',(.95,.965,1),.0035,.038,.218,.309)
-black=surface('Charcoal groove',(.97,.985,1),.001,.003,.001)
+ceramic=surface('Pearl satin',(.967,.975,1.),.15,2.15,.91,.048)
+button=surface('Button',(.979,.985,1.),.225,2.12,.69,.047)
+white_core=surface('Porcelain',(.989,.991,1.),.21,1.97,.41,.074)
+black=surface('Shadow ring',(.97,.985,1),.005,.012,.05)
+joint=surface('Gasket',(.97,.985,1),.037,.083,.009)
 chrome=surface('Bright palladium',(.95,.964,1),.046,.108,.83)
-silver=surface('Brushed silver',(1,.983,.979),.041,.308,.183,.48)
-machined=surface('Cut knurl',(1,.981,.951),.04,.395,.135,.22)
-gunmetal=surface('Brushed gunmetal',(.95,.965,1),.007,.047,.12)
-ink=surface('Ivory transfer',(1,.982,.966),.52,1.4,.17,.08)
-lens=surface('Clear window',(.885,.953,.922),.132,.615,1.66)
+silver=surface('Brushed silver',(1,.983,.979),.35,1.20,.135,.36)
+ink=surface('Foil',(.97,.979,1),.002,.01,.094,.05)
+lens=surface('Clear window',(.913,.937,.96),.19,1.14,.318)
+
+
+def crystal():
+    # A continuous die-cut optical sleeve. Trace the refracted primary and
+    # integrate the panel highlights analytically along the clear wall. A
+    # stochastic split between a dozen glossy and transmission paths would
+    # cause temporal sparkle as the lighting crossfades.
+    mat=bpy.data.materials.new('Crown • optical clear polymer')
+    mat.use_nodes=True
+    nt=mat.node_tree
+    nt.nodes.clear()
+    def node(kind):
+        return nt.nodes.new('ShaderNode'+kind)
+    def feed(a,b):
+        if hasattr(a,'node'):
+            nt.links.new(a,b)
+        else:
+            b.default_value=a
+    def math(op,a,b):
+        m=node('Math')
+        m.operation=op
+        feed(a,m.inputs[0])
+        feed(b,m.inputs[1])
+        return m.outputs[0]
+    def dot(normal,direction):
+        m=node('VectorMath')
+        m.operation='DOT_PRODUCT'
+        feed(normal,m.inputs[0])
+        feed(direction,m.inputs[1])
+        return m.outputs[1]
+    def peak(normal,direction,power,energy):
+        traced=math('MAXIMUM',dot(normal,Vector(direction).normalized()),0)
+        return math('MULTIPLY',energy,math('POWER',traced,power))
+    geo=node('NewGeometry')
+    normal=geo.outputs['Normal']
+    key=peak(normal,(-.51,-.86,.01),115,2.0)
+    fill=peak(normal,(-.814,-.581,.012),960,9.)
+    edge=peak(normal,(.834,-.55,.005),620,9.2)
+    narrow=peak(normal,(.991,-.134,.007),430,4.5)
+    narrow=math('ADD',narrow, peak(normal,(-.976,-.19,.01),390,3.5))
+    narrow=math('ADD',narrow, peak(normal,(.95,-.31,.01),990,2.8))
+    secondary=peak(normal,(.645,-.737,.012),245,.46)
+    axial=peak(normal,(.0,-.2,.98),53,2.)
+    top=peak(normal,(.0,-.68,.72),27,1.9)
+    panels=math('ADD',key,math('ADD',fill,math('ADD',edge,math('ADD',narrow,secondary))))
+    panels=math('ADD',panels,math('ADD',axial,top))
+    facing=dot(normal,geo.outputs['Incoming'])
+    fresnel=math('ADD',.046,math('MULTIPLY',.954,math('POWER',math('SUBTRACT',1.,facing),4.62)))
+    reflection=node('Emission')
+    reflection.inputs['Color'].default_value=(.964,.989,1.,1.)
+    feed(math('MULTIPLY',fresnel,math('ADD',.127,panels)),reflection.inputs['Strength'])
+    glass=node('BsdfRefraction')
+    opacity=math('MULTIPLY',.992,math('SUBTRACT',1.,fresnel))
+    feed(opacity,glass.inputs['Color'])
+    glass.inputs['IOR'].default_value=1.485
+    glass.inputs['Roughness'].default_value=0.
+    mix=node('AddShader')
+    feed(glass.outputs[0],mix.inputs[0])
+    feed(reflection.outputs[0],mix.inputs[1])
+    feed(mix.outputs[0],node('OutputMaterial').inputs['Surface'])
+    return mat
 
 
 def mesh(name, v, f, material):
@@ -146,27 +229,6 @@ def revolved(name, profile, material, segments=320):
     return mesh(name, v, f, material)
 
 
-def knurl(lo, hi, r, height):
-    # Real intersecting helical cuts. The specular pinpoints move between
-    # lighting passes on the tiny angled faces of each pyramid.
-    segments, rings = 24 * 20, 5 * 20
-    v, f = [], []
-    for j in range(rings+1):
-        z = lo + (hi-lo)*j/rings
-        edge = min(1., j/3., (rings-j)/3.)
-        for i in range(segments):
-            a = i * 2 * pi / segments
-            left = abs(((i+j) % 20) / 10 - 1)
-            right = abs(((i-j) % 20) / 10 - 1)
-            radius = r + height * edge * min(.89, 1. - max(left, right))
-            v.append((sin(a)*radius,-cos(a)*radius,z))
-            if j:
-                k = segments*(j-1)+i
-                l = segments*(j-1)+(i+1)%segments
-                f.append((k,l,l+segments,k+segments))
-    mesh('Diamond-cut grip', v, f, machined)
-
-
 def arc(z, r, edge, start, stop, count=12):
     return [(z + edge * sin(radians(start + (stop-start)*i/count)),
              r + edge * cos(radians(start + (stop-start)*i/count))) for i in range(count+1)]
@@ -177,32 +239,50 @@ def section(name, a, b, r, bevel, material):
                     + arc(b-bevel,r-bevel,bevel,0,90) + [(b, .00001)], material)
 
 
-# Tapered, single-piece satin sleeve with a short rounded end. Profile
-# references the black pen pictured on the hand study in the catalog.
-section('Grip core', -52.,-42.23,4.98,.08,black)
-section('Cap core', 53.,56.,4.98,.08,black)
-barrel=revolved('Injection molded barrel', [(-42.47,.001)]
-         + arc(-42.12,5.79,.35,-90,0) + arc(54.12,5.26,.25,0,90)
-         + [(54.37,.001)],ceramic)
-section('Cap reveal',54.36,54.68,5.3,.053,black)
-revolved('Rounded cap', [(54.68,.001)] + arc(54.89,5.30,.21,-90,0)
-         + [(60.94,5.482)] + arc(61.142,.035,5.448,0,90,38)
-         + [(66.59,.00001)],ceramic)
-section('Sleeve inset', -42.83,-42.47,5.81,.05,black)
-section('Trim',-43.15,-42.8,6.035,.09,chrome)
-section('Knurl core',-51.1,-43.14,6.022,.11,silver)
-knurl(-50.99,-43.27,6.031,.218)
-section('Polished bevel',-51.26,-50.99,6.123,.064,chrome)
-section('Button reveal',-51.58,-51.26,5.941,.065,black)
-revolved('Brushed silver dial',[(-66.66,.001),(-66.66,4.95),(-66.622,5.403)] +
-         arc(-66.106,5.529,.519,-90,0)+arc(-51.87,5.83,.265,0,90) +
-         [(-51.605,.001)],silver)
+# Coordinates are millimetres, +Z at the clear crown. The shoulders and the
+# sight window are measured against the supplied 1536-wide product reference.
+R = 8.68
+section('Foot button', -64, -58.42, 7.04, .30, ceramic)
+section('Foot joint', -59.49,-57.48,7.14,.14,black)
+section('Pearl barrel', -59.03,17.42,R,.225,ceramic)
+section('Lower hairline',17.388,17.635,R-.16,.042,black)
+section('Brushed separator',17.625,19.49,R-.018,.103,silver)
+section('Upper hairline',19.473,19.652,R-.112,.035,black)
+section('Housing',19.642,42.18,R,.228,ceramic)
+section('Crown seat',42.12,42.41,R-.245,.044,joint)
+section('Ring',42.35,43.84,R-.126,.18,chrome)
+section('Core support',42.92,44.36,7.79,.39,white_core)
+revolved('Ceramic core',[(43.2,.001)]+arc(43.58,5.49,.38,-90,0)
+         +[(45.03,5.87),(45.18,5.86),(45.4,5.62),(45.55,5.59),(45.7,5.58)]
+         +arc(55.97,2.81,2.77,0,90,32)+[(58.74,.001)],white_core)
+
+# The crown has longitudinal flutes below its domed top.
+for i in range(12):
+    a=i*(2*pi/12)
+    bpy.ops.mesh.primitive_cube_add(size=1,location=(5.56*sin(a),-5.56*cos(a),49.05))
+    rib=bpy.context.object
+    rib.name='Crown flute'
+    rib.dimensions=(.64,.53,5.24)
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    rib.rotation_euler.z=a
+    mod=rib.modifiers.new('Soft flute edge','BEVEL')
+    mod.segments=5
+    mod.width=.246
+    mod.harden_normals=True
+    rib.data.materials.append(button)
+
+# A double-walled transparent lens is closed across the top, with a shallow
+# molded inset in its face. Bevels define the glints on the lip.
+shell=arc(43.15,8.13,.25,-90,0) + arc(62.38,6.76,1.62,0,90,36)
+shell += [(64,6.22),(63.978,5.91),(63.94,5.84),(63.856,5.79),
+          (63.75,5.75),(63.69,5.67),(63.66,5.54),(63.655,.001),(62.41,.001)]
+shell += arc(61.22,6.26,1.19,90,0,24) + arc(43.065,7.615,.165,180,270)
+shell += [(42.90,8.13)]
+revolved('Clear cap',shell,crystal(),432)
 
 
 def wrap(x,z,offset):
-    r=6.14-(z+42.12)*.63/96.24
-    return ((r+offset)*sin(x/r),-(r+offset)*cos(x/r),z)
-
+    return ((R+offset)*sin(x/R),-(R+offset)*cos(x/R),z)
 
 # Cylindrical mapping of the exact three paths from the 30 x 27 mark.
 for index, pts in enumerate([((5,6),(11,6),(6,21),(0,21)),
@@ -214,82 +294,64 @@ for index, pts in enumerate([((5,6),(11,6),(6,21),(0,21)),
             u, t = i/12, j/30
             x,y = (pts[0][k]*(1-u)*(1-t)+pts[1][k]*u*(1-t)+
                    pts[2][k]*u*t+pts[3][k]*(1-u)*t for k in (0,1))
-            v.append(wrap((x-15)*.178, 22+(13.5-y)*.178, .013))
+            v.append(wrap((x-15)*.222, -14.08+(13.5-y)*.222, .015))
             if i and j:
                 a = j*13+i
                 f.append((a-14,a-1,a,a-13))
     mesh('Ink stroke %d' % index, v, f, ink)
 
 
-def capsule(name, radius, length, center_z, outline, mat):
-    # Glass window, bezel and black reveal share the curvature of the barrel.
+def capsule(name, radius, length, center_z, outline, mat, x0=0, angle=0):
+    # Extrude each button, contact and aperture on the curved housing.
     v, f = [], []
+    def project(x, z, depth):
+        return wrap(x0+x*cos(angle)-z*sin(angle),
+                    center_z+x*sin(angle)+z*cos(angle), depth)
+    # Close solid profiles on a shared pair of axial vertices so that a
+    # specular sweep across the center has no seam in its normals.
+    n=33
+    m=2*n
     for j,(scale,depth) in enumerate(outline):
-        points=[]
+        if scale==0:
+            end=len(v)
+            for sign in (1,-1):
+                v.append(project(0,sign*length/2,depth))
+            for i in range(m):
+                a=end-m+i
+                b=end-m+(i+1)%m
+                c=end+i//n
+                d=end+((i+1)%m)//n
+                f.append((a,b,c) if c==d else (a,b,d,c))
+            break
         for sign in (1,-1):
-            for a in range(33):
-                angle = sign*pi/2 + pi*(a/32-.5)
-                points.append((radius*scale*cos(angle),center_z+
-                               sign*length/2+radius*scale*sin(angle)))
-        m = len(points)
-        for i,(x,z) in enumerate(points):
-            v.append(wrap(x,z,depth))
-            if j:
+            for k in range(n):
+                theta=sign*pi/2+pi*(k/(n-1)-.5)
+                v.append(project(radius*scale*cos(theta),
+                                 sign*length/2+radius*scale*sin(theta),depth))
+        if j:
+            for i in range(m):
                 a=(j-1)*m+i
                 b=(j-1)*m+(i+1)%m
                 f.append((a,b,b+m,a+m))
     mesh(name,v,f,mat)
 
 
-def cut_window():
-    # The aperture is machined into the housing. The internal cylinder is a
-    # separate object so its specular strip sits behind the dark lip.
-    vertices,faces=[],[]
-    for y in (-12.,-1.8):
-        for sign in (1,-1):
-            for i in range(65):
-                theta=pi*(sign/2+i/64-.5)
-                vertices.append((2.67*cos(theta),y,-26.67+7.27*sign+2.67*sin(theta)))
-    count=130
-    faces.append(tuple(range(count)))
-    faces.append(tuple(reversed(range(count,2*count))))
-    for i in range(count):
-        j=(i+1)%count
-        faces.append((j,i,i+count,j+count))
-    tool=mesh('Aperture tool',vertices,faces,black)
-    cut=barrel.modifiers.new('Sight window','BOOLEAN')
-    cut.operation='DIFFERENCE'
-    cut.object=tool
-    cut.solver='EXACT'
-    bpy.context.view_layer.objects.active=barrel
-    bpy.ops.object.modifier_apply(modifier=cut.name)
-    bpy.data.objects.remove(tool,do_unlink=True)
-    # Reconstruct the analytic surface normals around the aperture. Boolean
-    # cut edges otherwise pinch highlights along the entire tapered sidewall.
-    housing=barrel.data
-    normals=[]
-    for loop in housing.loops:
-        point=housing.vertices[loop.vertex_index].co
-        r=6.14-(point.z+42.12)*.63/96.24
-        length=(point.x**2+point.y**2)**.5
-        if -42.121 <= point.z <= 54.121 and length >= r-.01:
-            normals.append(Vector((point.x/length,point.y/length,.63/96.24)).normalized())
-        else:
-            normals.append((0.,0.,0.))
-    housing.normals_split_custom_set(normals)
-    for label,start,end,mat in [('Upper insert',-19.1,-14.85,gunmetal),
-                                ('Upper trim',-19.55,-19.1,silver),
-                                ('Inset',-33.78,-19.55,lens),
-                                ('Lower trim',-34.19,-33.78,chrome),
-                                ('Lower insert',-38.,-34.19,gunmetal)]:
-        section(label,start,end,3.41,.07,mat).location.y=-1.923
-
-
-cut_window()
-capsule('Window reveal', 3.23,14.54,-26.67,[(1.,-.022),(.978,.036),(.95,.067)], black)
-capsule('Window bevel', 3.23,14.54,-26.67,[(.951,.063),(.912,.099),(.84,.101),(.786,.043)], gunmetal)
-capsule('Window gasket', 3.23,14.54,-26.67,[(.788,.04),(.755,.009),(.745,-.52)], black)
-
+# Oval trigger with a narrow seam and a rounded, light-catching upper shoulder.
+capsule('Button seat',3.61,10.31,31.76,[(1.,.001),(.974,.025),(.940,.037),(.90,.037)],joint)
+capsule('Button',3.61,10.31,31.76,[(.963,.008),(.956,.149),(.931,.222),
+     (.907,.284),(.865,.333),(.79,.368),(.742,.383),(.67,.395),(.505,.421),
+     (.32,.439),(.15,.447),(0,.45)],button)
+# The readout is a physical curved recess. Its alignment indicator and zero
+# sit under a gloss finish and remain part of the pen when the label is removed.
+zc=-43.53
+xc=5.10
+capsule('Window seam',2.56,4.8,zc,[(1,.005),(.974,.051),(.904,.076),(.77,.005)],joint,xc)
+capsule('Window bevel',2.56,4.8,zc,[(.920,.03),(.903,.093),(.874,.12),(.852,.117),(.838,.067),(.797,.025)],silver,xc)
+capsule('Indicator',2.56,4.8,zc,[(.842,.016),(.773,.021),(.561,.03),(.25,.035),(0,.035)],lens,xc)
+capsule('Index line',.064,6.25,zc,[(1,.046),(0,.05)],joint,xc+.81)
+capsule('Zero',.46,.54,zc,[(1,.05),(.73,.057)],joint,xc-.51,pi/2)
+for sign in (-1,1):
+    capsule('Tick',.062,.91,zc+sign*2.34,[(1,.05),(0,.056)],joint,xc-.45,pi/2)
 
 # Long-lens portrait with the optical axis crossing the middle of the shaft.
 cam = bpy.data.cameras.new('Studio lens')
@@ -301,14 +363,14 @@ cam.clip_end=1300
 
 
 def camera_pose(catalog):
-    angle = -8 if catalog else -20
+    angle = 6.5 if catalog else 12
     rot = 45 if catalog else 63
     dist = 680 if catalog else 453
-    span = 125 if catalog else 136
+    span = 125 if catalog else 142
     camera.location=(0,-dist*cos(radians(angle)),dist*sin(radians(angle)))
     camera.rotation_mode='QUATERNION'
     camera.rotation_quaternion=(-camera.location).to_track_quat('-Z','Y') @ Quaternion((0,0,1),radians(rot))
-    cam.shift_x=0 if catalog else -.042
+    cam.shift_x=0 if catalog else -.021
     cam.lens=36*dist/span
     cam.sensor_fit='HORIZONTAL'
     cam.sensor_width=36
@@ -341,6 +403,7 @@ def card(angle, height, size, power, color, stops, spin=0, radius=95):
     obj.visible_camera=False
     obj.visible_shadow=False
     obj.visible_diffuse=False
+    obj.visible_transmission=False
     mat=bpy.data.materials.new('Scrim gradient')
     mat.use_nodes=True
     nt=mat.node_tree
@@ -376,7 +439,7 @@ def studio(side):
     feather=[(0.,0.),(.24,.44),(.59,1.),(1.,0.)]
     strip=[(0.,0.),(.31,1.),(.66,.31),(1.,0.)]
     for socket in response:
-        socket.default_value=(-.746+.95*side,-.577-.25*side,.288)
+        socket.default_value=(-.83+1.18*side,-.465-.407*side,.268)
     card(-69+89*side,51,(154,290),10.4,white,feather,3)
     card(-125+10*side,25,(10,272),12.0,warm,soft)
     card(-145+11*side,47,(52,275),13.5,white,strip)
@@ -387,6 +450,7 @@ def studio(side):
     card(162-6*side,22,(8,257),16.,white,soft)
     card(155+33*side,-78,(74,99),2.,cool,strip)
     card(177+6*side,-79,(22,31),3.9,white,soft,-37,52)
+    card(180,55,(37,195),.83,white,soft,0,117)
 
 
 def focus_pass(lo,hi):

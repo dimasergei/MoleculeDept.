@@ -114,9 +114,9 @@ main{overflow:clip}
  width:var(--print-width);height:auto;left:var(--print-x);top:var(--print-y);
  transform:translate(-50%,-50%) rotate(var(--print-rotation,0deg));fill:#fff;
 }
-.pen .hand-shot {--print-x:35%;--print-y:44.6%;--print-width:3.6%;--print-rotation:-3.6deg}
+.pen .hand-shot {--print-x:59.85%;--print-y:44.2%;--print-width:4.6%;--print-rotation:-2.4deg}
 .nasal .hand-shot {--print-x:45.7%;--print-y:66.8%;--print-width:2.8%}
-.nasal .hand-shot>.packaging-mark,.nasal .mist-print {color:#292930;fill:currentColor;opacity:.92;mix-blend-mode:multiply}
+.pen .hand-shot>.packaging-mark,.nasal .hand-shot>.packaging-mark,.nasal .mist-print {color:#292930;fill:currentColor;opacity:.92;mix-blend-mode:multiply}
 .nasal .mist-print {position:absolute;display:block;z-index:1;pointer-events:none;left:42.3%;width:14.4%;height:auto;top:62.75%}
 @media(max-width:734px){
  .nasal .hand-shot{bottom:-73px}
