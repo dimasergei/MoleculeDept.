@@ -2847,6 +2847,313 @@
   }
   // Local SEO command transport. Only an explicit composer submission can
   // invoke a command. Keep raw prompts, files and model output out of the port.
+  // Private, short-lived Google performance report. Opening this surface never
+  // requests data. Its only data source is the signed-in Studio report action.
+  function showSuitePerformance() {
+    const epoch = state.epoch, owner = state.identity;
+    const authorized = () => owner && allowed() && state.epoch === epoch && state.identity === owner && auth.username === owner;
+    if (!authorized()) return notice('Sign in as the Studio administrator to view performance.', true);
+    const existing = document.getElementById('suitePerformance');
+    if (existing?.open) return existing.focus();
+    const dialog = node('dialog'), lifetime = new AbortController();
+    dialog.id = 'suitePerformance';
+    dialog.setAttribute('aria-labelledby', 'suitePerformanceTitle');
+    const css = node('style');
+    css.textContent = [
+      '#suitePerformance{--blue:light-dark(#1758be,#8abaff);--up:light-dark(#08784f,#6ddfb4);--down:light-dark(#b63543,#ff9a9f);color-scheme:dark;width:min(1060px,96vw);max-width:96vw;max-height:92vh;max-height:92dvh;padding:0;border:1px solid var(--st-line);border-radius:18px;background:var(--st-bg);color:var(--st-text);box-shadow:0 24px 90px #0006;font:13px/1.5 inherit;font-family:inherit;font-size:13px;line-height:1.5;overflow:auto;overscroll-behavior:contain;font-variant-numeric:tabular-nums}',
+      ':root[data-admin-theme="light"] #suitePerformance{color-scheme:light}',
+      '#suitePerformance::backdrop{background:#090e1db3}',
+      '#suitePerformance *{box-sizing:border-box}',
+      '#suitePerformance :is(button,input,select){color:inherit;font:inherit;letter-spacing:normal;text-transform:none;padding:8px 12px;background:var(--st-surface);border:1px solid var(--st-line);border-radius:9px;min-height:36px;max-width:100%}',
+      '#suitePerformance button{font-weight:600;cursor:pointer;white-space:nowrap}',
+      '#suitePerformance :is(button:hover,button[aria-pressed=true]){border-color:var(--blue);color:var(--blue)}',
+      '#suitePerformance button.primary{background:#215bce;border-color:#215bce;color:white}',
+      '#suitePerformance button:disabled{opacity:.5;cursor:default}',
+      '#suitePerformance :focus-visible{outline:2px solid var(--blue);outline-offset:1px}',
+      '#suitePerformance .line{display:flex;gap:8px;flex-wrap:wrap;align-items:center}',
+      '#suitePerformance .grow{flex:1 1 auto;min-width:0}',
+      '#suitePerformance .head{position:sticky;top:0;z-index:3;background:var(--st-bg);padding:16px 22px;border-bottom:1px solid var(--st-line)}',
+      '#suitePerformance .title{margin:0;color:inherit;font-size:21px;font-weight:700;letter-spacing:-.6px}',
+      '#suitePerformance .small{font-size:12px;color:var(--st-muted);overflow-wrap:anywhere}',
+      '#suitePerformance .content{padding:18px 22px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}',
+      '#suitePerformance .group{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}',
+      '#suitePerformance .card{padding:12px 14px;border:1px solid var(--st-line);border-radius:12px;background:var(--st-surface);overflow-wrap:anywhere}',
+      '#suitePerformance .value{font-size:clamp(19px,2vw,27px);font-weight:650;letter-spacing:-.6px;margin:4px 0}',
+      '#suitePerformance .good{color:var(--up)} #suitePerformance .bad{color:var(--down)}',
+      '#suitePerformance .action{display:block;text-align:left;width:100%;white-space:normal;overflow-wrap:anywhere;margin-top:6px}',
+      '#suitePerformance .scroll{border:1px solid var(--st-line);border-radius:10px;overflow:auto;max-height:43vh}',
+      '#suitePerformance table{border-collapse:separate;border-spacing:0;width:100%;font:inherit;color:inherit}',
+      '#suitePerformance :is(th,td){padding:9px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--st-line);background:transparent;vertical-align:top}',
+      '#suitePerformance :is(th,td):first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:160px;max-width:410px}',
+      '#suitePerformance th{position:sticky;top:0;background:var(--st-soft);z-index:1}',
+      '#suitePerformance th button{padding:0;border:0;background:none;min-height:26px}',
+      '#suitePerformance tbody tr:hover{background:var(--st-surface)}',
+      '@media(max-width:650px){#suitePerformance .group{grid-template-columns:repeat(2,minmax(0,1fr))}#suitePerformance :is(.content,.head){padding:12px}#suitePerformance .title{font-size:17px}#suitePerformance .head .grow{flex-basis:100%}#suitePerformance .card{padding:10px}#suitePerformance .scroll{max-height:50dvh}}'
+    ].join('\n');
+    const header = node('div','line head'), heading = node('div','grow');
+    const title = node('h2','title','Google performance');
+    title.id = 'suitePerformanceTitle';
+    heading.append(title, node('div','small','getpurelabs.com  ·  Private report'));
+    const refresh = button('Refresh from Google','primary',load);
+    header.append(heading, refresh, button('Close','secondary',dispose));
+    const content = node('div','content'), message = node('div','small'), body = node('div');
+    message.setAttribute('role','status');
+    message.textContent = 'Refresh to compare two periods from Search Console and Google Analytics 4. Results stay in this dialog unless you export them.';
+    content.append(message,body);
+    dialog.append(css,header,content);
+    const live = () => dialog.open && authorized() && !lifetime.signal.aborted;
+    function dispose() {
+      if (lifetime.signal.aborted) return;
+      lifetime.abort();
+      controllers.delete(lifetime);
+      if (dialog.open) dialog.close();
+      body.replaceChildren();
+      dialog.remove();
+    }
+    // The host aborts all registered controllers synchronously on session reset.
+    controllers.add(lifetime);
+    lifetime.signal.addEventListener('abort', () => {
+      if (dialog.open) dialog.close();
+      body.replaceChildren();
+      dialog.remove();
+    }, {once:true});
+    dialog.addEventListener('close',dispose,{once:true});
+    dialog.addEventListener('keydown', event => event.stopPropagation());
+    window.addEventListener('pagehide',dispose,{signal:lifetime.signal});
+    window.addEventListener('pure-admin-auth-change',() => { if (!authorized()) dispose(); },{signal:lifetime.signal});
+    document.body.append(dialog);
+    dialog.showModal();
+
+    const searchMetrics = {clicks:'Clicks',impressions:'Impressions',ctr:'CTR',position:'Avg. position'};
+    const analyticsMetrics = {sessions:'Sessions',activeUsers:'Active users',engagedSessions:'Engaged sessions',keyEvents:'Key events'};
+    const number = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+    const observed = Number.isFinite;
+    function format(key,n) {
+      return !observed(n) ? '—' : key === 'ctr' ? number.format(100*n)+'%' : number.format(n);
+    }
+    function change(row,key) {
+      const now = row.current?.[key], then = row.previous?.[key];
+      return observed(now) && observed(then) ? now-then : null;
+    }
+    function delta(row,key) {
+      const d = change(row,key), better = key === 'position' ? d < 0 : d > 0;
+      const value = key === 'ctr' ? d*100 : d;
+      const label = d === null ? '—' : (d>0?'+':'')+number.format(value)+(key === 'ctr'?' pp':'');
+      return node('span', !d ? '' : better?'good':'bad',label);
+    }
+    function period(p) {
+      const valid = value => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) &&
+        Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+      if (!valid(p?.start) || !valid(p?.end) || p.start>p.end) throw new Error();
+      return p.start+' to '+p.end;
+    }
+    async function load() {
+      if (!live() || refresh.disabled) return;
+      refresh.disabled = true;
+      body.replaceChildren();
+      message.textContent = 'Reading connected Google reports…';
+      try {
+        const {report} = await api('suite_performance',{}, {signal:lifetime.signal});
+        if (!live()) return;
+        const current = period(report.current), previous = period(report.previous);
+        if (report.previous.end >= report.current.start) throw new Error();
+        message.textContent = current+'  ·  Compared with '+previous;
+        renderReport(report,current,previous);
+      } catch {
+        if (!live()) return;
+        body.replaceChildren();
+        message.textContent = 'Could not read a complete report. Check your Google connections in Studio and refresh.';
+      } finally {
+        if (live()) refresh.disabled = false;
+      }
+    }
+
+    // Match the local Search Console importer. Drop unsafe key cells, duplicate
+    // dimensions and incomplete observations. Missing rows never become zeroes.
+    function safeKey(value,kind) {
+      if (typeof value !== 'string' || !value || value.trim() !== value || /^[=+@-]|[\p{C}\p{Zl}\p{Zp}]|[^\S ]/u.test(value)) return false;
+      if (kind === 'pages') {
+        return value.length <= 400 && /^https:\/\/(?:www\.)?getpurelabs\.com(?:\/[A-Za-z0-9_~-][A-Za-z0-9_~.-]{0,99})*\/?$/.test(value)
+          && !/\/(?:admin|wp-admin|wp-login|accounts?|my-account|private|checkout|cart|log[-_]?(?:in|out)|sign[-_]?(?:in|out)|auth|oauth|reset|password|preview|drafts?|orders?|api|dashboard|sessions?|tokens?|invoices?|internal|secret|keys?|members?|profiles?|billing|unsubscribe|callback|verify-email|invite|[a-z0-9_]{26,}|[0-9a-f-]{32,})(?:[./_-]|$)/i.test(value);
+      }
+      return value.length<=300 && !/[@<>]|:\/\/|(?:api[_ -]?key|password|secret|token)\s*[:=]|\b(?:sk-|ghp_|github_pat_|bearer\s+)[a-z0-9_-]{10,}|\b[a-z0-9_-]{32,}\b|(?:\d[\s.()-]*){10,}|%[0-9a-f]{2}/i.test(value);
+    }
+    function metricsCSV(m) {
+      if (!m || ![m.clicks,m.impressions].every(v => Number.isSafeInteger(v) && v>=0 && v<1e15) || m.clicks>m.impressions) return null;
+      if (!m.impressions) return [m.ctr,m.position].every(v=>v==null || v===0) ? ['0','0','',''] : null;
+      if (!observed(m.ctr) || m.ctr<0 || m.ctr>1 || !observed(m.position) || m.position<1 || m.position>999999999) return null;
+      // Preserve the precision Google supplied, without computing an absent CTR.
+      const pct = (m.ctr*100).toFixed(9);
+      if (Math.abs(+pct - 100*m.clicks/m.impressions) > 1e-8) return null;
+      return [m.clicks,m.impressions,pct+'%',m.position.toFixed(6)];
+    }
+    function exportRows(rows,kind,key,compare,current,previous) {
+      const seen = new Set(), values = [];
+      for (const row of rows) {
+        const name = row[key], first = metricsCSV(row.current), prior = compare ? metricsCSV(row.previous) : [];
+        if (!first || !prior || !safeKey(name,kind) || seen.has(name)) continue;
+        seen.add(name);
+        values.push([name,...first,...prior]);
+      }
+      const metrics = ['Clicks','Impressions','CTR','Position'];
+      const columns = compare ? [current,previous].flatMap(label => metrics.map(name => name+' ('+label+')')) : metrics;
+      const quote = v => '"'+String(v).replace(/"/g,'""')+'"';
+      const text = [['Top '+kind,...columns],...values].map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n';
+      return {text,count:values.length};
+    }
+    function renderReport(report,current,previous) {
+      const {gsc,ga4} = report;
+      const section = node('div','content');
+      section.style.padding = '0';
+      function cards(name,source,fields,property) {
+        const block = node('div'), label = node('div','line');
+        label.append(node('strong','',name));
+        block.append(label);
+        if (source?.status !== 'ok') {
+          const disconnected = source?.status === 'disconnected';
+          label.append(node('span','small',disconnected ? 'Disconnected' : 'Unavailable'));
+          const explanation = typeof source?.reason === 'string' ? source.reason.slice(0,220) : '';
+          block.append(node('div','small', explanation || (disconnected?'Check Studio connections.':'Refresh to try again.')));
+        } else {
+          label.append(node('span','small',property || ''));
+          const grid = node('div','group');
+          for (const [key,caption] of Object.entries(fields)) {
+            const card = node('div','card'), baseline = node('div','small');
+            baseline.append(delta(source,key),document.createTextNode('  ·  Prior '+format(key,source.previous?.[key])));
+            card.append(node('div','small',caption),node('div','value',format(key,source.current?.[key])),baseline);
+            grid.append(card);
+          }
+          block.append(grid);
+        }
+        section.append(block);
+      }
+      cards('Search Console',gsc,searchMetrics,gsc?.site);
+      cards('Google Analytics 4',ga4,analyticsMetrics,ga4?.property);
+      section.append(node('div','small','Google totals cover the property. The tables show up to 100 rows per period before privacy filters. Search Console details are limited to public resources and recognized search terms. Missing rows stay unmeasured.'));
+      body.replaceChildren(section);
+      const tables = {};
+      function add(kind,key,label,source,fields) {
+        if (source?.status !== 'ok') return;
+        const rows = Array.isArray(source[kind]) ? source[kind].filter(r=> typeof r?.[key]==='string' && r[key]) : [];
+        tables[kind] = {key,label,fields,rows};
+      }
+      add('pages','page','Pages',gsc,searchMetrics);
+      add('queries','query','Queries',gsc,searchMetrics);
+      add('channels','channel','Channels',ga4,analyticsMetrics);
+      const kinds = Object.keys(tables);
+      if (!kinds.length) return;
+      const actions = node('div'), tabs = node('div','line'), toolbar = node('div','line');
+      const filter = node('input','grow');
+      filter.type = 'search'; filter.placeholder = 'Filter rows'; filter.autocomplete = 'off';
+      filter.setAttribute('aria-label','Filter rows');
+      const mode = node('select');
+      mode.setAttribute('aria-label','CSV periods');
+      mode.append(new Option('Matched periods','matched'),new Option('Current period','current'));
+      const download = button('Export pages CSV','secondary',save);
+      toolbar.append(filter,mode,download);
+      const footer = node('div','small'), scroll = node('div','scroll'), table = node('table');
+      footer.setAttribute('role','status');
+      scroll.append(table);
+      section.append(actions,tabs,toolbar,scroll,footer,node('div','small',
+        'Deltas compare the two periods. Lower position is better. CTR changes use percentage points (pp). A dash means unavailable. Google can omit rows, and pages and queries are separate reports.'));
+      let kind,sortBy,direction,sorted;
+      for (const k of kinds) {
+        const t = tables[k];
+        t.tab = button(t.label,'tab',()=>select(k));
+        tabs.append(t.tab);
+      }
+      function recommend(k,score,caption) {
+        const t = tables[k];
+        if (!t) return;
+        const best = t.rows.map(r=>[r,score(r)]).filter(([,v])=>observed(v)&&v>0).sort((a,b)=>b[1]-a[1])[0];
+        if (!best) return;
+        if (!actions.childElementCount) actions.append(node('strong','','Priorities from this report'));
+        const [row,value] = best, name = row[t.key];
+        actions.append(button(caption(number.format(value))+'  ·  '+name,'action',()=>{
+          select(k,name); filter.focus(); filter.scrollIntoView({block:'nearest'});
+        }));
+      }
+      recommend('pages',r=>-change(r,'clicks'),n=>'Review the page with the largest click decline (−'+n+')');
+      recommend('queries',r=>r.current?.clicks===0 && r.current?.position>=1 && r.current?.position<=10 ? r.current.impressions : null,
+        n=>'Check intent for a top-ten query with '+n+' impressions and no clicks');
+      recommend('channels',r=>-change(r,'engagedSessions'),n=>'Inspect the largest engaged session decline (−'+n+')');
+      if (!actions.childElementCount) actions.remove();
+      function select(k,term='') {
+        kind=k; filter.value=term;
+        const t=tables[k];
+        sortBy=Object.keys(t.fields)[0]; direction=-1;
+        for (const key of kinds) tables[key].tab.setAttribute('aria-pressed',String(k===key));
+        mode.hidden=download.hidden=k==='channels';
+        download.textContent='Export '+kind+' CSV';
+        mode.value=t.rows.some(r=>metricsCSV(r.current) && metricsCSV(r.previous))?'matched':'current';
+        table.setAttribute('aria-label',t.label);
+        draw();
+      }
+      function draw() {
+        const {rows,key,label,fields}=tables[kind];
+        const term=filter.value.trim().toLowerCase();
+        const value = r => sortBy===key ? r[key] : r.current?.[sortBy];
+        sorted = rows.filter(r=>r[key].toLowerCase().includes(term)).sort((a,b)=>{
+          const x=value(a),y=value(b);
+          if (sortBy===key) return direction*x.localeCompare(y);
+          if (!observed(x)||!observed(y)) return Number(observed(y))-Number(observed(x));
+          return direction*(x-y);
+        });
+        const head=node('thead'),tr=node('tr'),tbody=node('tbody');
+        for (const [field,name] of [[key,label],...Object.entries(fields)]) {
+          const th=node('th'), active=field===sortBy;
+          th.scope='col';
+          th.setAttribute('aria-sort',active ? direction===1?'ascending':'descending':'none');
+          const order=button(name+(active ? direction===1?' ↑':' ↓':''),'sort',()=>{
+            direction=active ? -direction : field===key || field==='position' ? 1 : -1;
+            sortBy=field;draw();
+            table.querySelector('th[aria-sort]:not([aria-sort="none"]) button')?.focus();
+          });
+          order.setAttribute('aria-label','Sort by '+name);
+          th.append(order);tr.append(th);
+        }
+        head.append(tr);
+        for (const row of sorted) {
+          const line=node('tr');
+          line.append(node('td','',row[key]));
+          for (const field of Object.keys(fields)) {
+            const cell=node('td','',format(field,row.current?.[field])), detail=node('div','small');
+            detail.append(delta(row,field),document.createTextNode(' · '+format(field,row.previous?.[field])+' prior'));
+            cell.append(detail);line.append(cell);
+          }
+          tbody.append(line);
+        }
+        table.replaceChildren(head,tbody);
+        scroll.scrollTop=0;
+        footnote();
+      }
+      function footnote() {
+        footer.textContent = sorted.length ? sorted.length+' of '+tables[kind].rows.length+' rows' : 'No matching rows';
+        if (kind==='channels') return;
+        const result=exportRows(sorted,kind,tables[kind].key,mode.value==='matched',current,previous);
+        download.disabled=!result.count;
+        footer.textContent+='  ·  '+result.count+' CSV rows. Export skips duplicates, unsafe values and missing periods.';
+      }
+      function save() {
+        if (!live() || kind==='channels') return;
+        const compare=mode.value==='matched';
+        const {text,count}=exportRows(sorted,kind,tables[kind].key,compare,current,previous);
+        if (!count) return;
+        const file=new Blob([text],{type:'text/csv;charset=utf-8'});
+        if(file.size>2097152) {footer.textContent='Filter rows to keep the CSV under 2 MiB.';return;}
+        const url=URL.createObjectURL(file), a=node('a');
+        a.href=url;
+        a.download='getpurelabs-'+kind+'-'+current.replaceAll(' ','-')+(compare?'-vs-'+previous.replaceAll(' ','-'):'')+'.csv';
+        dialog.append(a);a.click();a.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
+      mode.onchange=footnote;
+      filter.oninput=draw;
+      select(kinds.find(k=>tables[k].rows.length) || kinds[0]);
+    }
+  }
+
+
   function createSuiteBridge(win, canUse, show) {
     const protocol = 'pure-suite.v1', origins = new Set(['http://localhost:8000','http://127.0.0.1:8000']);
     const legacy = new Set(['status','analyze','links','leads','graph','keywords','ai','console','briefs','audit','discover','grow']);
@@ -2902,7 +3209,7 @@
       ['run growth checks','grow'], ['run seo checks','grow']
     ]);
     for (const [key,label] of reports) aliases.set(label.toLowerCase(),key);
-    const help = 'Use /suite connect, then /suite reports for the report list. Try /suite status, /suite backlinks or /suite ai. Use /suite disconnect to close.';
+    const help = 'Use /suite performance for the private Google dashboard, or /suite connect then /suite reports to list Mac reports. Try /suite status, /suite backlinks or /suite ai. Use /suite disconnect to close.';
     let peer = null, port = null, pending = null;
     function close() {
       if (pending) win.clearTimeout(pending.timer);
@@ -2941,6 +3248,7 @@
       const phrase = (match[1] || '').trim().toLowerCase().replace(/[.?!]+$/,'').replace(/\s+/g,' ');
       const action = aliases.get(phrase) || phrase;
       if (action === 'disconnect') { close(); show('Disconnected from PureStudio.'); return true; }
+      if (action === 'performance') { showSuitePerformance(); return true; }
       if (action === 'reports') {
         const paired = port && peer && !peer.closed;
         const keys = Array.from(reports).filter(([key]) => !paired || available.has(key));
@@ -2979,7 +3287,8 @@
   function suiteControls() {
     if (!suiteCommand() || !allowed() || locked() || files?.busy() || files?.selected()?.length) return;
     $('send').disabled = false;
-    $('send').title = 'Run locally in PureStudio';
+    $('send').title = /^\/suite\s+performance[.?!]*$/i.test($('input').value.trim()) ?
+      'Open Google performance in Studio' : 'Run locally in PureStudio';
   }
   function submitComposer() {
     if (!suiteCommand()) return void send();
@@ -3229,6 +3538,7 @@
   }
   function reset() {
     suiteBridge.close();
+    document.getElementById('suitePerformance')?.close();
     externalModels?.reset(); releaseLocal();
     window.PureStudioLocal?.stop?.();
     window.PureStudioLocalChat?.reset();
@@ -3251,7 +3561,10 @@
     if (pendingWorkspaceRoute || location.hash === '#local') openPendingWorkspaceRoute();
     const epoch = state.epoch;
     await Promise.allSettled([loadStatus(), loadModels(), loadThreads()]);
-    if (alive(epoch)) { openPendingWorkspaceRoute(); scheduleViewportFit(); suiteBridge.ready(); }
+    if (alive(epoch)) {
+      openPendingWorkspaceRoute(); scheduleViewportFit(); suiteBridge.ready();
+      if (window.location.hash === '#suite-performance') showSuitePerformance();
+    }
   }
   const moduleContext = {
     node, button, api, allowed, alive, epoch: () => state.epoch, openDialog, closeDialog,

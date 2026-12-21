@@ -90,6 +90,17 @@ scope each operation to that owner. Per-object grants follow
 The shared Vercel function allows up to 300 seconds. Studio stops generation
 before that deadline to preserve time for final persistence and cleanup.
 
+## SEO reports and Google performance
+
+Open [Google performance](https://getpurelabs.com/admin-studio.html#suite-performance) as the signed-in administrator, or enter `/suite performance`. Choose **Refresh from Google** to read saved Google Search Console and Google Analytics 4 connections. This command works while the Mac is asleep. It opens an on-demand view and does not send a chat or start a background agent.
+
+- The report compares adjacent 28-day windows ending four days before the current Pacific date. Google properties can use different reporting time zones. Search clicks and Analytics sessions have different definitions.
+- Review source status, page and query samples and channel breakdowns independently. Each sample starts with up to 100 rows per dimension per period. The privacy filter limits detail to recognized query terms, educational paths and standard channel names. Missing observations stay unknown. Provider totals are separate from the displayed sample.
+- To compare URLs on a Mac, export the Pages or Queries CSV to a private folder and load it in [SEO Intelligence → Search Console](http://localhost:8000/intelligence#console). Check the file and replacement prompt before importing. An export is a dated sample. The local service-account sync is separate from this cloud view.
+- The owner-only JSON POST `/api/customer-config?studio=suite_performance` accepts an empty object. It uses the existing free Google connectors, verifies each read against its recorded binding and accepts no caller-supplied URL, account, query, credential or tool. Responses use private no-store caching. This route provides no write operations. Signing out closes the report. Downloads remain under your control.
+- For local work, pair the two tabs using **Connect Admin Studio** followed by **Allow this session**. Enter `/suite reports` to list compatible commands. With Mac release `2255bd6`, all 39 summaries are available by name. For example, `/suite SEO tasks`, `/suite prompts` and `/suite links` return saved summaries. Keep both tabs open. Use `/suite disconnect` to end pairing.
+- The hosted Google report uses the signed-in administrator session directly. The pairing port carries only allowlisted commands, status and report summaries. It does not carry Google credentials or uploaded files.
+
 ## Verification
 
 Run the Studio storage, server, and client tests together with the shared auth
