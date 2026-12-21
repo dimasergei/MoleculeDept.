@@ -27,3 +27,4 @@ encode carton-z carton/carton-depth 94
 encode case-a case/case-2048-0 93
 encode case-b case/case-2048-1 93
 encode case-z case/case-depth 94
+for pass in a b z cutout; do encode "pen-$pass" "pen/pen-$pass" 95; done

@@ -4,21 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if (( $# == 0 )); then
-  set -- glass blucu stack glp1 jar caps mist carton case
+  set -- glass blucu stack glp1 jar caps mist carton case pen
 fi
 
 # Preflight the whole selection before spending time rendering it.
 for scene in "$@"; do
   case "$scene" in
-    glass|blucu|stack|glp1|jar|caps|mist|case) ;;
-    carton)
-      export NIMBUS_BOLD="${NIMBUS_BOLD:-/usr/share/fonts/opentype/urw-base35/NimbusSans-Bold.otf}"
-      if [[ ! -f "$NIMBUS_BOLD" ]]; then
-        echo "Set NIMBUS_BOLD to the path of NimbusSans-Bold.otf." >&2
-        exit 1
-      fi ;;
+    glass|blucu|stack|glp1|jar|caps|mist|carton|case|pen) ;;
     *)
-      echo "Unknown scene $scene. Choose glass, blucu, stack, glp1, jar, caps, mist, carton or case." >&2
+      echo "Unknown scene $scene. Choose glass, blucu, stack, glp1, jar, caps, mist, carton, case or pen." >&2
       exit 2 ;;
   esac
 done
@@ -48,5 +42,7 @@ for scene in "$@"; do
       run_blender 2 pure_carton.py carton 100 1 z ;;
     case)
       run_blender 2 case.py 2048 8 0 1 -1 ;;
+    pen)
+      run_blender 3 pen.py 2048 22 a b cutout z ;;
   esac
 done
