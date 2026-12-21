@@ -26,11 +26,14 @@
    document level. Only opt in the active media inside this exact stage. */
 .px-opening .px-art > :is(canvas,img):not([hidden]){display:block!important;visibility:visible!important}
 #series .family-main .family-head.px-opening .family-intro .family-compare{color:#54acff}
-.px-opening .px-art canvas{opacity:0;transition:opacity .32s ease}
+.px-opening .px-art canvas{opacity:0;transition:opacity .145s ease-out}
 .px-opening .px-art canvas.px-lit{opacity:1}
 .px-opening[data-plate=glass]{--px-center:65%}
 .px-opening[data-plate=carton]{--px-center:60%}
-.px-opening[data-plate=object] .px-art{background:radial-gradient(ellipse closest-side at 52% 50%,#70777f,#34383f 50%,transparent)}
+.px-opening[data-plate=object]{background:radial-gradient(ellipse 30% 13% at 73% 85%,#41464c,transparent),radial-gradient(ellipse 45% 78% at 73% 48%,#404951,#08090c 68%,#000)}
+.px-opening[data-plate=object] .px-art{mask-image:none;-webkit-mask-image:none}
+@media(min-width:761px){.px-opening[data-plate=object] .px-art{width:50%;right:2%}}
+@media(max-width:760px){.px-opening[data-plate=object]{background:radial-gradient(ellipse 47% 7% at 50% 91%,#41464c,transparent),radial-gradient(ellipse 70% 44% at 50% 72%,#404951,#08090c 76%,#000)}}
 .px-opening[data-plate=object] .px-art img{object-fit:contain;width:75%;height:76%;inset:12% 10% auto auto}
 .px-opening .px-copy,#series .px-opening .family-intro{
  position:relative;width:min(43%,690px);margin:0 0 0 max(6.25vw,(100% - 1500px)/2);padding:62px 0 74px;
@@ -142,19 +145,22 @@
 .px-opening.px-table .px-art canvas{inset:0;object-fit:contain;margin:auto}
 #series .family-head.px-opening.px-table{
  display:flex;flex-direction:column;justify-content:center;text-align:center;
- padding:clamp(35px,5svh,72px) 0 72px;gap:6px;min-height:min(84svh,940px);
+ padding:clamp(24px,4svh,72px) 0 72px;gap:6px;min-height:min(86svh,940px);
 }
 #series .family-head.px-table .family-intro{margin:0;width:92%;padding:0}
 #series .family-head.px-table h1{font-size:clamp(44px,min(6.8vw,10svh),104px)}
 #series .family-head.px-table p{margin:12px auto 0;max-width:32em;font-size:clamp(19px,1.9vw,27px)}
 #series .family-head.px-table .family-intro>div{justify-content:center;margin-top:18px}
 #series .family-head.px-table .px-art{
- position:relative;order:2;inset:auto;margin:0;flex:none;width:100%;height:min(48svh,52vw,620px);
+ position:relative;order:2;inset:auto;margin:0;flex:none;width:100%;height:min(45svh,52vw,620px);
 }
 #series .family-head.px-table .px-art canvas{width:auto;aspect-ratio:1}
 #series .family-head.px-table .px-art canvas:not(.px-wing){z-index:1}
 #series .family-head.px-table .px-art[data-count="3"] canvas.px-wing{height:83%;top:9%}
-#series .family-head.px-table .px-choice{left:50%}
+#series .family-head.px-studio .px-choice{left:50%}
+@media(min-width:761px){
+ #series .family-head.px-opening.px-studio{min-height:min(86svh,940px)}
+}
 @media(max-width:760px){
  #series .family-directory{align-items:flex-start;flex-direction:column;gap:20px;padding:36px 0 4px}
  #series .family-directory h1{font-size:clamp(38px,11vw,64px)}
@@ -164,11 +170,19 @@
  .px-opening[data-plate=pen]:not(.px-table) .px-art{width:100%;right:0;height:clamp(220px,65vw,448px)}
  .px-opening:has(.px-choice:not([hidden])){padding-bottom:68px}
  .px-opening .px-choice{left:50%}
- .px-opening.px-table .px-art{width:100%;right:auto;bottom:auto;height:min(82vw,44svh,450px);margin-top:8px}
+ .px-opening.px-table .px-art{width:100%;right:auto;bottom:auto;height:clamp(245px,min(88vw,49svh),468px);margin-top:18px}
+ .px-opening.px-table[data-plate=pen] .px-art{height:clamp(220px,65vw,448px)}
+ /* Keep the toggle under the finger on either view. */
+ #series .family-head.px-opening.px-studio:not(.px-table){padding:clamp(32px,6svh,60px) 0 72px;min-height:0;gap:6px}
+ #series .family-head.px-studio:not(.px-table) .family-intro{margin:0;width:92%;padding:0}
+ #series .family-head.px-studio:not(.px-table) .family-intro>div{margin-top:18px}
+ #series .family-head.px-studio:not(.px-table) .px-art{margin:0}
+ #series .family-head.px-studio:not(.px-table) h1{font-size:clamp(39px,12vw,68px)}
+ #series .family-head.px-studio:not(.px-table) p{font-size:19px}
  #series .family-head.px-opening.px-table{min-height:0;padding-top:clamp(32px,6svh,60px)}
  #series .family-head.px-table h1{font-size:clamp(39px,12vw,68px)}
  #series .family-head.px-table p{max-width:18em}
- #series .family-head.px-table .px-art{height:min(54vw,44svh)}
- #series .family-head.px-table[data-plate=mist] .px-art{height:min(73vw,48svh)}
- #series .family-head.px-table[data-plate=caps] .px-art{height:min(61vw,45svh)}
+ #series .family-head.px-studio .px-art{height:min(51vw,44svh)}
+ #series .family-head.px-studio[data-plate=mist] .px-art{height:min(73vw,48svh)}
+ #series .family-head.px-studio[data-plate=caps] .px-art{height:min(61vw,45svh)}
 }

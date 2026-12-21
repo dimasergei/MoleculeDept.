@@ -28,11 +28,29 @@
  followHash();
  window.addEventListener('hashchange',followHash);
 
+ // Opening a dispatch changes both the written story and its facing plate.
+ function withFallback(img,art){
+  const fallback=()=>{img.src='/images/journal/'+art+'.svg'};
+  if(img.complete&&img.src&&!img.naturalWidth)fallback();
+  else img.addEventListener('error',fallback,{once:true});
+ }
+ const news=all('#news details'), plates=all('.pj-news-art img');
+ plates.forEach(img=>withFallback(img,img.src.split('/').pop().split('.')[0]));
+ news.forEach((item,i)=>{
+  const select=()=>{
+   if(!item.open)return;
+   news.forEach(sibling=>{if(sibling!==item)sibling.open=false});
+   plates.forEach((plate,j)=>plate.classList.toggle('pj-current',i===j));
+  };
+  item.addEventListener('toggle',select);
+  select();
+ });
+
  const cover=$('.pj-cover'), play=$('.pj-play'), stage=$('.pj-stage');
  const stories=all('.pj-feature'),dots=all('.pj-dots button');
  const period=8000;
  cover.style.setProperty('--pj-duration',period+'ms');
- let index=0, auto=!reduced.matches, visible=true, hover=false;
+ let index=0, auto=!reduced.matches, visible=true, hover=false, reading=false;
  let started=0,timer,remaining=period;
  function sync(){
   if(timer!==undefined){
@@ -40,7 +58,7 @@
    timer=undefined;
    remaining=Math.max(0,remaining-(performance.now()-started));
   }
-  const hold=document.hidden||!visible||hover;
+  const hold=document.hidden||!visible||hover||reading;
   cover.classList.toggle('pj-auto',auto);
   cover.classList.toggle('pj-hold',hold);
   play.classList.toggle('pj-running',auto);
@@ -53,13 +71,24 @@
  function setPlay(value){
   if(value===auto)return;
   auto=value;
-  if(timer!==undefined){clearTimeout(timer);timer=undefined}
-  remaining=period;
   sync();
  }
+ function settle(){
+  for(const story of stories)story.classList.remove('pj-outgoing','pj-incoming');
+ }
+ stage.addEventListener('animationend',e=>{
+  if(e.target===stories[index]&&e.animationName==='pj-dissolve')settle();
+ });
  function show(next,manual=true){
   if(manual)setPlay(false);
-  index=(next+stories.length)%stories.length;
+  next=(next+stories.length)%stories.length;
+  if(next===index)return;
+  settle();
+  if(!reduced.matches){
+   stories[index].classList.add('pj-outgoing');
+   stories[next].classList.add('pj-incoming');
+  }
+  index=next;
   stories.forEach((story,i)=>{
    if(i===index)story.removeAttribute('aria-hidden');
    else story.setAttribute('aria-hidden','true');
@@ -71,6 +100,8 @@
   sync();
  }
  dots.forEach((dot,i)=>dot.addEventListener('click',()=>show(i)));
+ $('.pj-cover .pj-arrows').hidden=false;
+ all('.pj-cover .pj-arrows button').forEach((button,i)=>button.addEventListener('click',()=>show(index+(i?1:-1))));
  play.addEventListener('click',()=>setPlay(!auto));
  cover.addEventListener('keydown',e=>{
   if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
@@ -79,9 +110,12 @@
   dots[index].focus({preventScroll:true});
  });
  cover.addEventListener('focusin',e=>{if(e.target!==play)setPlay(false)});
- stage.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){hover=true;sync()}});
- stage.addEventListener('pointerleave',()=>{hover=false;sync()});
- reduced.addEventListener('change',()=>setPlay(false));
+ // A stationary desktop pointer in the middle of the art must not halt playback.
+ for(const link of all('.pj-feature a')){
+  link.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){hover=true;sync()}});
+  link.addEventListener('pointerleave',()=>{hover=false;sync()});
+ }
+ reduced.addEventListener('change',()=>{settle();setPlay(false)});
  document.addEventListener('visibilitychange',sync);
  if('IntersectionObserver' in window){
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(cover);
@@ -110,7 +144,21 @@
    next.disabled=rail.scrollLeft>=max-2;
   };
   railSizes.set(rail,refresh);
-  const scroll=step=>rail.scrollBy({left:step*(rail.children[1].offsetLeft-rail.children[0].offsetLeft),behavior:reduced.matches?'instant':'smooth'});
+  const scroll=step=>{
+   if(rail.childElementCount<2)return;
+   const width=rail.children[1].offsetLeft-rail.children[0].offsetLeft;
+   rail.scrollBy({left:step*width,behavior:reduced.matches?'instant':'smooth'});
+  };
+  rail.addEventListener('keydown',event=>{
+   if(!['ArrowRight','ArrowLeft','Home','End'].includes(event.key))return;
+   event.preventDefault();
+   const place=Array.from(rail.children).indexOf(event.target);
+   const end=rail.childElementCount-1;
+   const to=event.key==='Home'?0:event.key==='End'?end:place+(event.key==='ArrowRight'?1:-1);
+   const card=rail.children[Math.min(end,Math.max(0,to))];
+   card?.focus({preventScroll:true});
+   card?.scrollIntoView({block:'nearest',inline:'start',behavior:reduced.matches?'instant':'smooth'});
+  });
   prev.addEventListener('click',()=>scroll(-1));
   next.addEventListener('click',()=>scroll(1));
   rail.addEventListener('scroll',refresh,{passive:true});
@@ -156,10 +204,13 @@
   if(copy)node.textContent=copy;
   return node;
  }
+ const artFor=post=>artNames.includes(post.art)?post.art:'prism';
  function artwork(post){
   const img=el('img');
   img.alt='';img.width=1600;img.height=1200;img.loading='lazy';
-  img.src='/images/journal/'+(artNames.includes(post.art)?post.art:'prism')+'.svg';
+  const art=artFor(post);
+  withFallback(img,art);
+  img.src='/images/editorial/'+art+'.webp';
   return img;
  }
  function postCard(post,compact){
@@ -168,7 +219,12 @@
   const info=el('p','pj-eyebrow',post.topic+' · '+dates.format(new Date(post.publishedAt)));
   const title=el('h3','',post.title);
   if(!compact){
-   copy.append(artwork(post));link.append(copy,info,title,el('p','pj-dek',post.dek));
+   const frame=el('div','pj-photo'), more=el('span','pj-more','Read article');
+   frame.append(artwork(post));
+   more.append($('#archive li a svg').cloneNode(true));
+   copy.className='pj-caption';
+   copy.append(info,title,el('p','pj-dek',post.dek),more);
+   link.append(frame,copy);
    return link;
   }
   const item=el('li');
@@ -209,8 +265,13 @@
  function renderArticle(post){
   const title=el('h2','',post.title);title.id='pj-reader-title';
   const image=artwork(post);image.loading='eager';
+  const optics=el('div','pj-reader-optics'), lead=el('header','pj-read-lead');
+  optics.dataset.cover=artFor(post);
+  optics.append(image);
+  const words=post.sections.map(s=>s.body).join(' ').trim().split(/\s+/).length;
+  const minutes=Math.max(1,Math.ceil(words/210));
+  lead.append(el('p','pj-eyebrow',post.topic+' · '+dates.format(new Date(post.publishedAt))+' · '+minutes+' min read'),title,el('p','pj-intro',post.dek));
   const content=el('div','pj-read-body');
-  content.append(el('p','pj-eyebrow',post.topic+' · '+dates.format(new Date(post.publishedAt))),title,el('p','pj-intro',post.dek));
   for(const s of post.sections){
    if(s.heading)content.append(el('h3','',s.heading));
    for(const paragraph of s.body.split(/\n\s*\n/))content.append(el('p','',paragraph));
@@ -232,9 +293,17 @@
    }
   });
   content.append(copy);
-  article.replaceChildren(image,content);
+  article.replaceChildren(lead,optics,content);
+  progress();
   document.title=post.title+' | Pure Journal';
  }
+ const meter=$('.pj-progress');
+ function progress(){
+  const distance=dialog.scrollHeight-dialog.clientHeight;
+  meter.style.transform='scaleX('+(distance>0?Math.min(1,Math.max(0,dialog.scrollTop/distance)):0)+')';
+ }
+ dialog.addEventListener('scroll',progress,{passive:true});
+ if('ResizeObserver' in window)new ResizeObserver(progress).observe(article);
  let request;
  async function openStory(){
   const id=location.hash.slice(1);
@@ -248,7 +317,10 @@
   const status=el('h2','pj-loading','Loading article…');status.id='pj-reader-title';
   article.replaceChildren(status);
   if(!dialog.open)dialog.showModal();
+  reading=true;
+  sync();
   dialog.scrollTop=0;
+  progress();
   try{
    const response=await fetch(api+'&id='+encodeURIComponent(id),{signal:controller.signal,credentials:'same-origin',cache:'no-store'});
    if(!response.ok)throw Error();
@@ -263,6 +335,9 @@
  }
  dialog.querySelector('button').addEventListener('click',()=>dialog.close());
  dialog.addEventListener('close',()=>{
+  if(dialog.open)return;
+  reading=false;
+  sync();
   request?.abort();
   if(idPattern.test(location.hash.slice(1)))history.replaceState(history.state,'',location.pathname+location.search);
   article.replaceChildren();document.title=headline;

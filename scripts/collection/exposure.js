@@ -18,7 +18,16 @@
   pause:svg('M8 5H10V19H8ZM15 5H17V19H15Z'),
   replay:svg('M4 4V10H10 M4.4 9A8.4 8.4 0 1 1 4 15')
  };
- function optical(canvas,plates,subject){
+ // Focus distance, highlight axis and travel. A small device needs the
+ // ends of the barrel in frame. Wider subjects permit a deeper approach.
+ const rigs={
+  glass:[.79,.69,.34,.155],carton:[.71,.56,.48,.112],
+  pen:[.65,.38,.59,.067],jar:[.90,.64,.39,.128],
+  blucu:[.75,.43,.40,.176],caps:[.87,.50,.37,.142],
+  mist:[.68,.49,.64,.123],case:[.60,.57,.55,.162],
+  glp1:[.72,.53,.51,.149],stack:[.78,.61,.42,.158]
+ };
+ function optical(canvas,plates,rig){
   const gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:true,powerPreference:'low-power'});
   if(!gl)return;
   const program=gl.createProgram(),textures=[],buffer=gl.createBuffer();
@@ -30,33 +39,45 @@
   precision mediump float;
   varying vec2 uv;
   uniform sampler2D keyLight,edgeLight,distanceMap;
-  uniform float time,subject;
+  uniform float time;
+  uniform vec4 rig;
   vec3 sampleFilm(vec2 pt,float powerA){
    vec3 a=texture2D(keyLight,pt).rgb;
    vec3 b=texture2D(edgeLight,pt).rgb;
    return mix(b*b,a*a,powerA);
   }
   void main(){
-   float stepIn=1.-smoothstep(0.,1.,time);
-   vec2 pt=mix(uv,vec2(.55,.52),stepIn*.068);
-   float key=smoothstep(.04,.94,time);
+   // Register both ends of the move exactly to the still. Ease through a
+   // shallow arc, racking focus while the key crosses the subject.
+   float u=smoothstep(.035,.985,time);
+   float travel=smoothstep(.035,.43,time)*(1.-smoothstep(.43,1.,time));
+   vec2 pivot=mix(rig.yz,1.-rig.yz,u);
+   vec2 pt=mix(uv,pivot,rig.w*travel);
    float z=texture2D(distanceMap,pt).r;
-   float focus=mix(.26,subject,smoothstep(0.,.57,time));
-   float iris=(1.-smoothstep(.22,.72,time));
-   float blur=max(0.,abs(z-focus)-.10)*iris;
+   float lightPos=pt.x+.24*(pt.y-.5)+.23*(z-rig.x);
+   float lamp=mix(-.65,1.65,smoothstep(.01,.985,time))-lightPos;
+   float key=smoothstep(-.46,.47,lamp);
+   float focus=mix(.22,rig.x,smoothstep(.04,.61,time));
+   float iris=1.-smoothstep(.28,.79,time);
+   float blur=max(0.,abs(z-focus)-.078)*iris;
    vec3 rgb=sampleFilm(pt,key);
    if(blur>.025){
     // Vogel disk around each point of confusion. Pull from the same two
     // exposures at each tap, then resolve in approximately linear light.
-    vec2 offset=vec2(.0055,.00853)*blur;
+    vec2 offset=vec2(.0063,.00977)*blur;
     vec2 dir=vec2(1.,0.);
+    vec3 center=rgb;
     for(int i=0;i<10;i++){
      dir=mat2(-.737369,.675490,-.675490,-.737369)*dir;
      rgb+=sampleFilm(pt+dir*offset*sqrt((float(i)+.5)*.1),key);
     }
-    rgb/=11.;
+    rgb=mix(center,rgb/11.,smoothstep(.025,.12,blur));
    }
-   gl_FragColor=vec4(sqrt(rgb)*(.84+.16*smoothstep(.02,.55,time)),1.);
+   // Compress the moving highlight into the plate's existing headroom.
+   // Black stays black and the final frame is the unmodified key light.
+   float glint=exp2(-lamp*lamp*14.)*travel;
+   rgb+=rgb*(1.-rgb)*glint*.32;
+   gl_FragColor=vec4(sqrt(rgb)*(.79+.21*smoothstep(.015,.58,time)),1.);
   }`;
   try{
    const vs='attribute vec2 pos; varying vec2 uv; void main(){uv=pos*vec2(.5,-.5)+.5; gl_Position=vec4(pos,0.,1.);}';
@@ -84,16 +105,27 @@
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,plates[i]);
     gl.uniform1i(loc(name),i);
    });
-   gl.uniform1f(loc('subject'),subject);
+   gl.uniform4f(loc('rig'),...rig);
    const time=loc('time');
    const area=canvas.parentNode;
-   const width=Math.max(area.clientWidth,area.clientHeight*2048/1320);
-   canvas.width=Math.min(2048,Math.round(width*devicePixelRatio));canvas.height=Math.round(canvas.width*1320/2048);
-   gl.viewport(0,0,canvas.width,canvas.height);
+   let shown=0;
+   function paint(){
+    gl.uniform1f(time,shown);gl.drawArrays(gl.TRIANGLES,0,3);
+   }
+   function resize(){
+    const width=Math.max(area.clientWidth,area.clientHeight*2048/1320);
+    if(!width)return;
+    const pixels=Math.min(2048,Math.round(width*devicePixelRatio));
+    if(canvas.width===pixels&&canvas.height===Math.round(pixels*1320/2048))return;
+    canvas.width=pixels;canvas.height=Math.round(pixels*1320/2048);
+    gl.viewport(0,0,canvas.width,canvas.height);
+    paint();
+   }
+   resize();
    if(gl.getError()!==gl.NO_ERROR)throw Error('Plate upload unavailable');
-   return {destroy,draw(value){
-    gl.uniform1f(time,value);gl.drawArrays(gl.TRIANGLES,0,3);
-   }};
+   const observer=window.ResizeObserver&&new ResizeObserver(resize);
+   observer?.observe(area);
+   return {destroy(){observer?.disconnect();destroy()},draw(value){shown=value;paint()}};
   }catch{destroy()}
  }
  // Light table and optical close-up share a single pair of controls.
@@ -101,6 +133,7 @@
  // stays fixed while the two smaller subjects swing out from behind.
  function gallery(root,models,first){
   const choice=el('div','px-choice');
+  if(root.classList.contains('family-head'))root.classList.add('px-studio');
   choice.setAttribute('role','group');choice.setAttribute('aria-label',t('Product view','Vue du produit'));
   const buttons=[t('Product','Produit'),t('Detail','Détail')].map((text,i)=>{
    const b=el('button','px-view',text);
@@ -117,14 +150,17 @@
     if(closed)return;
     if(index===0){
      const refocus=document.activeElement===buttons[0];
-     select(1);choice.hidden=true;
+     select(1);choice.hidden=true;root.classList.remove('px-studio');
      if(refocus)root.querySelector('.px-primary,.pill')?.focus({preventScroll:true});
     }
    });
   }
   select(first);
-  return ()=>{closed=true;release?.();choice.remove();root.classList.remove('px-table')};
+  return ()=>{closed=true;release?.();choice.remove();root.classList.remove('px-table','px-studio')};
  }
+ // Ease in, carry momentum through the first third, and coast to rest.
+ // The endpoint velocities are both zero, including on a replay.
+ const settle=p=>(1-p)**3*(1+3*p);
  function groupScene(art,canvas,models,fail){
   const cameras=[],extras=[];
   const pair=models.length===2;
@@ -146,14 +182,17 @@
    return {destroy,draw:p=>{
     cameras.forEach((camera,n)=>{
      const side=pair?n?1:-1:n===0?0:n===1?-1:1;
-     const d=(1-Math.min(1,Math.max(0,(p-.055*n)/.86)))**4;
+     const delay=pair?0:.055*n;
+     const u=Math.max(0,(p-delay)/(1-delay)),d=settle(u);
      const node=n?extras[n-1]:canvas;
      const spray=models[n].kind==='spray';
      const pen=models[n].kind==='pen';
-     const spread=pair?46:spray?42:55;
-     const shift=side*spread*(1-.53*d);
+     const spread=pair?46:spray?42:62;
+     // Preserve the gap between the two jars even at the first frame.
+     // Only the three-object layout has a second row behind its lead.
+     const shift=side*spread*(1-(pair?.045:.46)*d);
      node.style.transform='translateX('+shift+'%) rotate('+(pen?42-28*d:side*d*(pair?0:9))+'deg)';
-     node.style.opacity=n?Math.min(1,p*5):1;
+     node.style.opacity=n&&!pair?1-settle(Math.min(1,u*3)):1;
      camera.setPose({angle:(side||-1)*(d*(pair?43:72)+(n||pair?6:0)),tilt:(pair?9:6)+d*(pair?19:12),zoom:.98-.13*d});
     });
    }};
@@ -188,7 +227,8 @@
   function tick(stamp){
    frame=0;
    if(!active||document.hidden||!playing||stopped||!scene)return;
-   if(last)time=Math.min(duration,time+Math.min(stamp-last,90));
+   if(last)time=Math.min(duration,time+Math.max(0,Math.min(stamp-last,90)));
+   if(duration-time<.01)time=duration;
    last=stamp;draw();
    if(time>=duration){playing=false;status();return}
    frame=requestAnimationFrame(tick);
@@ -210,16 +250,16 @@
     if(models){
      scene=groupScene(art,canvas,models,()=>queueMicrotask(fallback));
     }else if(object){
-     const camera=window.PureOrbit?.mount(canvas,{...model,noShadow:true,zoom:1.16,tilt:13,angle:-15,onError:()=>queueMicrotask(fallback)});
+     const camera=window.PureOrbit?.mount(canvas,{...model,noShadow:true,zoom:1,tilt:13,angle:-15,onError:()=>queueMicrotask(fallback)});
      if(camera)scene={destroy:camera.destroy,draw:p=>{
-      const d=(1-p)**3;
-      camera.setPose({angle:41*d-15,tilt:13+10*d,zoom:1.16+.16*d});
+      const d=settle(p);
+      camera.setPose({angle:41*d-15,tilt:13+10*d,zoom:1.035-.085*d});
      }};
     }else{
      const plates=[poster,newImage('b'),newImage('z')];
      await Promise.all(plates.map(p=>p.decode()));
      if(stopped)return;
-     scene=optical(canvas,plates,({glass:.79,carton:.71,pen:.65,jar:.9,blucu:.75,caps:.87,mist:.68,case:.6,glp1:.72,stack:.78})[kind]||.72);
+     scene=optical(canvas,plates,rigs[kind]||rigs.glass);
     }
     if(!scene||stopped){fallback();return}
     if(object&&poster)poster.hidden=true;
@@ -297,7 +337,7 @@
   rotate.insertAdjacentHTML('beforeend',svg('M9 5L16 12 9 19'));
   copy.append(label,title,links);root.append(art,copy,fine);
   details.before(root);
-  let release,current;
+  let release,current,currentId;
   function update(){
    const model=window.PureOrbit.product(host.dataset);
    const {id,name,kind,size}=model;
@@ -322,7 +362,8 @@
    root.style.setProperty('--px-small',(12*factor)+'vw');
    const key=[plate,id,size,host.dataset.image].join(':');
    if(key===current)return;
-   release?.();current=key;root.hidden=false;
+   const keepProduct=currentId===id&&root.classList.contains('px-table');
+   release?.();current=key;currentId=id;root.hidden=false;
    root.dataset.plate=plate;
    art.replaceChildren();
    const src=plate==='object'?host.dataset.image:'/images/studio/'+plate+'-a.webp';
@@ -331,7 +372,7 @@
     image.onerror=()=>{if(art.contains(image)&&plate!=='object'){release?.();root.hidden=true}};
     art.append(image);
    }
-   release=plate==='object'?stage(root,model):gallery(root,[{...model, size:host.dataset.size||size}],1);
+   release=plate==='object'?stage(root,model):gallery(root,[{...model, size:host.dataset.size||size}],keepProduct?0:1);
   }
   update();
   const observer=new MutationObserver(update);

@@ -30,19 +30,19 @@ const notes=[
 ];
 const stories=[...research,...notes];
 const features=[
- ['reading-coa','Reading a COA.','What does a purity percentage tell you about the sample in a lab report?','Read the guide'],
- ['cellular-longevity','A closer look at skin.','A camera, a questionnaire and a lab test can tell three different stories about copper peptides.','Read the story'],
- ['winter-edit','The winter edit.','One snowstorm. Two lost nights. Follow the trail through a shipping record, a sleep diary and a training log.','Explore the reading list']
+ ['reading-coa','Reading a COA.','The report says 99% pure. How much peptide is in the vial?','Read the guide'],
+ ['cellular-longevity','A closer look at skin.','A camera and a questionnaire tell two stories about copper peptides.','Read the story'],
+ ['winter-edit','The winter edit.','One snowstorm. Two lost nights. Follow the missing hours through three records.','Explore the reading list']
 ];
 // Newest first. IDs are permanent so links to a particular release keep working.
 const news=[
- {id:'compare-formats',date:'2026-12-20',title:'Compare formats with a single link',
+ {id:'compare-formats',art:'vials',date:'2026-12-20',title:'Compare formats with a single link',
   body:'Choose up to three products to see their formats and pack sizes side by side. Copy the comparison link to share those choices with a colleague or reopen them later.',
   label:'Compare the GLP-1 lineup',url:'/series/glp-1?compare=retatrutide,tirzepatide,semaglutide'},
- {id:'accessories',date:'2026-12-20',title:'Lab supplies have a new home in Accessories',
+ {id:'accessories',art:'parcel',date:'2026-12-20',title:'Lab supplies have a new home in Accessories',
   body:'Looking for a vial organizer, spare caps or an insulated pouch? The new Accessories page brings storage and lab supplies together. Open an item to check the pack size before adding it to your bag.',
   label:'Explore Accessories',url:'/series/accessories'},
- {id:'report-labels',date:'2026-12-20',title:'Start a report check with the label',
+ {id:'report-labels',art:'barcode',date:'2026-12-20',title:'Start a report check with the label',
   body:'Use the product name and size to narrow your search in the certificate archive. Then compare the lot number on the label with the one in the report. Two packs of the same size can come from different lots.',
   label:'Find a report',url:'/coas'}
 ];
@@ -58,26 +58,32 @@ function covers(){
  return `<section id="featured" class="pj-cover" aria-label="Featured stories" aria-roledescription="carousel">
  <div class="pj-stage">${features.map(([slug,title,dek,action],i)=>`
   <article class="pj-feature" data-cover="${slug}"${i?' aria-hidden="true" inert':''}>
-   ${photo(slug,!i)}
+   <div class="pj-optics">${photo(slug,!i)}</div>
    <div class="pj-feature-copy"><p class="pj-eyebrow">${esc(stories.find(s=>s.slug===slug).topic)}</p><h2>${esc(title)}</h2>
     <p>${esc(dek)}</p><a href="${stories.find(s=>s.slug===slug).href}">${esc(action)}</a>
    </div>
   </article>`).join('')}</div>
- <div class="pj-transport" hidden><div class="pj-dots">${features.map(([,title],i)=>`<button type="button" aria-label="Show ${esc(title)}" aria-current="${!i}"><span></span></button>`).join('')}</div>
+ <div class="pj-transport" hidden><div class="pj-dots" role="group" aria-label="Choose a story">${features.map(([,title],i)=>`<button type="button" aria-label="Show ${esc(title)}" aria-current="${!i}"><span></span></button>`).join('')}</div>
  <button type="button" class="pj-play" aria-label="Play featured stories"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M6 5Q6 3 8 4L20 11Q22 12 20 13L8 20Q6 21 6 19Z"/><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button></div>
+ <div class="pj-arrows" hidden><button type="button" aria-label="Previous featured story">${arrow}</button><button type="button" aria-label="Next featured story">${arrow}</button></div>
  <span class="pj-sr" role="status"></span>
  </section>`;
 }
 function shelf(id,title,items){
  return `<section id="${id}" class="pj-shelf pj-block" aria-labelledby="pj-${id}">
  <div class="pj-row"><h2 id="pj-${id}">${title}</h2><div class="pj-arrows" hidden><button type="button" aria-label="Previous ${title.toLowerCase()}">${arrow}</button><button type="button" aria-label="Next ${title.toLowerCase()}">${arrow}</button></div></div>
- <div class="pj-rail">${items.map(s=>`<a class="pj-card" href="${s.href}"><div>${photo(s.slug)}</div><p class="pj-eyebrow">${esc(s.topic)}</p><h3>${esc(s.title)}</h3></a>`).join('')}</div>
+ <div class="pj-rail">${items.map(s=>`<a class="pj-card" href="${s.href}"><div class="pj-photo">${photo(s.slug)}</div>
+   <div class="pj-caption"><p class="pj-eyebrow">${esc(s.topic)}</p><h3>${esc(s.title)}</h3></div>
+   <span class="pj-hint" aria-hidden="true">${arrow}</span></a>`).join('')}</div>
  </section>`;
 }
 function posts(){
- return `<section id="news" class="pj-block" aria-labelledby="pj-news"><div class="pj-bounds"><h2 id="pj-news">Pure News</h2>
- ${news.map(p=>`<details id="news-${esc(p.id)}"><summary><time datetime="${esc(p.date)}">${new Date(p.date).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</time><span>${esc(p.title)}</span><span aria-hidden="true"></span></summary>
- <div><p>${esc(p.body)}</p><a class="pj-link" href="${esc(p.url)}">${esc(p.label)} ${arrow}</a></div></details>`).join('')}
+ return `<section id="news" class="pj-block" aria-labelledby="pj-news"><div class="pj-news-art" aria-hidden="true">
+ ${news.map(({art},i)=>`<img src="/images/editorial/${art}.webp" width="1600" height="1200" alt="" loading="lazy" decoding="async"${i?'':' class="pj-current"'}>`).join('')}
+ </div>
+ <div class="pj-news-copy"><h2 id="pj-news">Pure News</h2>
+ ${news.map(p=>`<details id="news-${esc(p.id)}"><summary><span>${esc(p.title)}</span><span aria-hidden="true"></span></summary>
+ <div><time datetime="${esc(p.date)}">${new Date(p.date).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})}</time><p>${esc(p.body)}</p><a class="pj-link" href="${esc(p.url)}">${esc(p.label)} ${arrow}</a></div></details>`).join('')}
  </div></section>`;
 }
 function resources(){
@@ -109,7 +115,10 @@ function generate(home,assets=''){
     <div class="pj-rail"></div>
    </section>
    <dialog class="pj-reader" aria-labelledby="pj-reader-title">
-    <button type="button" aria-label="Close article" autofocus>×</button><article></article>
+    <div class="pj-reader-bar"><span>Pure Journal</span>
+     <button type="button" aria-label="Close article" autofocus><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+     <div class="pj-progress" aria-hidden="true"></div>
+    </div><article></article>
    </dialog>
    ${shelf('research','Research stories',research)}${shelf('field-notes','Field notes',notes)}${posts()}${resources()}${archive()}`;
   doc.querySelector('#series .brand').href='/';
