@@ -104,21 +104,21 @@ const summaries={
  PenInfo:['Pen','Compare the available pen formats and product details.',list('Pens')],
  PeptideOverview:['Peptides','Series 01 brings individual compounds and blends together. Choose a product to compare the available vial sizes.',[['Individual compounds and blends','Vials'],['Blends','Blends'],['Browse all products','All products']]],
  StackInfo:[brandName('Stack'),'MOTS-c and TB-500 are separate products. Select a vial to see its available strengths.',[['MOTS-c','mots-c'],['TB-500','tb-500'],['All blends','Blends']]],
- MistInfo:[brandName('Nasal sprays'),'Compare twelve nasal sprays. Each listing includes the amount in the bottle.',[['Semax','format-nasal-sprays-semax-nasal-spray'],['Selank','format-nasal-sprays-selank-nasal-spray'],['Explore all sprays','Nasal sprays']]],
- CapsInfo:[brandName('Capsules'),'Compare BPC-157 and KPV as individual capsules or in a combined formula.',[['BPC-157','format-capsules-bpc-157-capsules'],['KPV','format-capsules-kpv-capsules'],['BPC-157 + KPV','format-capsules-bpc-157-kpv-capsules'],['Explore all capsules','Capsules']]]};
+ MistInfo:[brandName('Nasal sprays'),'Compare twelve nasal sprays. Each listing includes the amount in the bottle.',[['Semax','semax-nasal-spray'],['Selank','selank-nasal-spray'],['Explore all sprays','Nasal sprays']]],
+ CapsInfo:[brandName('Capsules'),'Compare BPC-157 and KPV as individual capsules or in a combined formula.',[['BPC-157','bpc-157-capsules'],['KPV','kpv-capsules'],['BPC-157 + KPV','bpc-157-kpv-capsules'],['Explore all capsules','Capsules']]]};
 function dialog(k){
  closeNav();
  if(summaries[k]){
  const [name,detail,choices]=summaries[k];
  pane.innerHTML='<h2 id="dialogTitle">'+name+'</h2><p>'+detail+'</p><div class="rows">'+choices.map(([n,id])=>cta(n+ic('chev'),id)).join('')+'</div>';
  }else if(items.has(k)){
- const [cat,name,id,size]=items.get(k),variants={'mots-c':'10 mg, 20 mg or 40 mg','tb-500':'5 mg or 10 mg',retatrutide:'10, 15, 20, 30, 40 or 60 mg',tirzepatide:'10, 15, 20, 30, 40 or 60 mg',semaglutide:'10, 20 or 30 mg','ghk-cu':'50 mg or 100 mg','bpc-tb-500':'5 mg + 5 mg, 10 mg + 10 mg or 15 mg + 15 mg','format-pens-reta-glp-3-premixed-pen':'16 mg or 40 mg per pen · Packs of 1, 3, 5 or 10',glow:'70 mg',klow:'80 mg','cjc-ipamorelin':'10 mg + 10 mg','tesa-ipa':'5 mg + 5 mg','semax-selank':'10 mg + 10 mg','vial-organizer':'10 slots · 67 × 46 × 41 mm · Vials sold separately'};
+ const [cat,name,id,size]=items.get(k),variants={'mots-c':'10 mg, 20 mg or 40 mg','tb-500':'5 mg or 10 mg',retatrutide:'10, 15, 20, 30, 40 or 60 mg',tirzepatide:'10, 15, 20, 30, 40 or 60 mg',semaglutide:'10, 20 or 30 mg','ghk-cu':'50 mg or 100 mg','bpc-tb-500':'5 mg + 5 mg, 10 mg + 10 mg or 15 mg + 15 mg','retatrutide-pen':'16 mg or 40 mg per pen · Packs of 1, 3, 5 or 10',glow:'70 mg',klow:'80 mg','cjc-ipamorelin':'10 mg + 10 mg','tesa-ipa':'5 mg + 5 mg','semax-selank':'10 mg + 10 mg','vial-organizer':'10 slots · 67 × 46 × 41 mm · Vials sold separately'};
  let info=variants[id]||size;
  const price=document.querySelector('#catalog a[href="/product/'+CSS.escape(id)+'"]')?.closest('article, a:has([data-cad])')?.querySelector('[data-cad]')?.textContent;
  if(price&&price!=='—')info=[info,price].filter(Boolean).join(' · ');
  pane.innerHTML=cta('‹　'+brandName(cat),cat,'eyebrow')+'<h2 id="dialogTitle">'+escape(name)+'</h2>'+(info?'<div class="summary"><strong>'+(variants[id]?'Product details':'Featured format')+'</strong><p>'+escape(info)+'</p></div>':'')+'<p>Check current sizes, availability and pricing on the product page.</p><div class="buttons">'+cta('View product','/product/'+id,'pill')+cta('All '+cat.toLowerCase(),cat,'pill alt')+'</div>';
  }else if(['Compare','CreamCompare'].includes(k)){
- const c=k==='Compare';pane.innerHTML='<h2 id="dialogTitle">'+(c?'Compare vial sizes':'Compare face creams')+'</h2><p>'+(c?'Labelled amount per vial.':'Both formulas contain GHK-Cu and hyaluronic acid.')+'</p>'+ (c?[['Retatrutide','10, 15, 20, 30, 40 and 60 mg','retatrutide'],['Tirzepatide','10, 15, 20, 30, 40 and 60 mg','tirzepatide'],['Semaglutide','10, 20 and 30 mg','semaglutide']]:[['GHK-Cu','30 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid'],['GHK-Cu with Snap-8','60 mL','format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8']]).map(([n,z,id])=>'<div class="summary"><strong>'+n+'</strong><p>'+z+'</p>'+cta('View details ›',id,'product-link')+'</div>').join('')
+ const c=k==='Compare';pane.innerHTML='<h2 id="dialogTitle">'+(c?'Compare vial sizes':'Compare face creams')+'</h2><p>'+(c?'Labelled amount per vial.':'Both formulas contain GHK-Cu and hyaluronic acid.')+'</p>'+ (c?[['Retatrutide','10, 15, 20, 30, 40 and 60 mg','retatrutide'],['Tirzepatide','10, 15, 20, 30, 40 and 60 mg','tirzepatide'],['Semaglutide','10, 20 and 30 mg','semaglutide']]:[['GHK-Cu','30 mL and 60 mL','ghk-cu-face-cream'],['GHK-Cu with Snap-8','60 mL','ghk-cu-face-cream-snap-8']]).map(([n,z,id])=>'<div class="summary"><strong>'+n+'</strong><p>'+z+'</p>'+cta('View details ›',id,'product-link')+'</div>').join('')
  }else{
  const products=group(k);
  const tabs=['All products',...cats];
@@ -558,7 +558,13 @@ for (const root of [drop,pane])watchLanguage.observe(root,{childList:true,subtre
 
 const linkedPanel=marketQuery.get('panel');
 const approvedPanels=new Set(['PeptideOverview','Compare','StackInfo','CreamCompare','Metabolic peptides','Stack','Vials','Blends','Pens','Nasal sprays','Capsules','Creams','Supplies']);
-if(approvedPanels.has(linkedPanel)){
+const comparePaths=new Map([
+ ['Compare','/series/glp-1?compare=retatrutide,tirzepatide,semaglutide'],
+ ['CreamCompare','/series/hydraveil?compare=ghk-cu-face-cream,ghk-cu-face-cream-snap-8'],
+ ['Stack','/series/corestack?compare=mots-c,tb-500']
+]);
+if(comparePaths.has(linkedPanel))location.replace(comparePaths.get(linkedPanel));
+else if(approvedPanels.has(linkedPanel)){
  const openLinkedPanel=()=>{if(!filmPage.inert)dialog(linkedPanel);else{
   const wait=new MutationObserver(()=>{if(!filmPage.inert){wait.disconnect();dialog(linkedPanel);}});
   wait.observe(filmPage,{attributes:true,attributeFilter:['inert']});

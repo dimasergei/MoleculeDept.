@@ -209,6 +209,11 @@ function check(out, products) {
       for (const link of info.querySelectorAll('a[href^="/"]')) {
         const target = new URL(link.getAttribute('href'),url);
         if (target.pathname==='/customer-care') continue;
+        if (target.pathname==='/coas/search') {
+          assert.equal(target.searchParams.get('product'),product.id,'Incorrect report library link');
+          assert(config.rewrites.some(r=>r.source===target.pathname&&r.destination.includes('catalog_view=coas')));
+          continue;
+        }
         assert(urls.has(target.origin+target.pathname) && target.pathname!==route,
           'Invalid product reference on '+route+' to '+target.pathname);
       }

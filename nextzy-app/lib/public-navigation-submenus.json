@@ -151,7 +151,7 @@
         ],
         [
           "MOTS-c and TB-500",
-          "/?panel=Stack"
+          "/series/corestack?compare=mots-c,tb-500"
         ],
         [
           "Recon",
@@ -277,7 +277,7 @@
         ],
         [
           "Compare face creams",
-          "/?panel=CreamCompare"
+          "/series/hydraveil?compare=ghk-cu-face-cream,ghk-cu-face-cream-snap-8"
         ]
       ]
     },
@@ -322,7 +322,7 @@
       "links": [
         [
           "View both compounds",
-          "/?panel=Stack"
+          "/series/corestack?compare=mots-c,tb-500"
         ],
         [
           "All blends",
@@ -553,11 +553,11 @@
       "links": [
         [
           "30 mL",
-          "/product/ghk-cu-face-cream"
+          "/product/ghk-cu-face-cream?size=30ml%20%2F%201%20Jar"
         ],
         [
           "60 mL",
-          "/product/ghk-cu-face-cream-snap-8"
+          "/product/ghk-cu-face-cream-snap-8?size=60ml%20%2F%201%20Jar"
         ]
       ]
     },

@@ -203,7 +203,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
     }
    }
    const headerFocus=document.activeElement?.closest(".pure-viewer-header, nav, #pure-product-information, [aria-label='Related products']");
-   if(canRotate&&!headerFocus&&!document.activeElement?.closest("#configure,[data-inspection]")&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
+   if(canRotate&&!headerFocus&&!document.activeElement?.closest("#configure,[data-inspection],[aria-labelledby=story-heading]")&&(event.key==="ArrowLeft"||event.key==="ArrowRight")){
     event.preventDefault();
     setHalfTurns(n=>n+(event.key==="ArrowRight"?1:-1));
    }
