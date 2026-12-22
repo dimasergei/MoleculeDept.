@@ -9,9 +9,11 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'admin-studio.js'), 'u
 const start = source.indexOf('  function classifyBrandEvidence(');
 const end = source.indexOf('  function showBrandEvidence(', start);
 assert.ok(start >= 0 && end > start, 'Expected the brand evidence classifier before its dialog');
-const classifyBrandEvidence = vm.runInNewContext(source.slice(start, end) + '\nclassifyBrandEvidence', { URL });
+const { classifyBrandEvidence, brandSourceStats } = vm.runInNewContext(
+  source.slice(start, end) + '\n({ classifyBrandEvidence, brandSourceStats })', { URL });
 // Bring the browser helper's arrays and objects into this realm for strict comparisons.
 const classify = (raw, rivals = ['purelabpeptides.com']) => structuredClone(classifyBrandEvidence(raw, rivals));
+const stats = (rows, rivals) => structuredClone(brandSourceStats(rows, rivals));
 
 test('empty input and runs of blank lines produce no answers', () => {
   assert.deepEqual(classify(''), []);
@@ -110,4 +112,61 @@ test('allows exactly 500 answers and 200000 characters and rejects any excess', 
   const long = ((answer + '?ref=').padEnd(999, 'x') + '\n').repeat(200);
   assert.deepEqual(classify(long), [{ direct: [answer], owned: [], other: [], collision: false, invalid: 0 }]);
   assert.throws(() => classify(long + 'x'));
+});
+
+test('source counts overlap by answer, with one vote per host even across different cited pages', () => {
+  const rivals = ['purelabpeptides.com'];
+  const rows = classify([
+    'https://www.getpurelabs.com/one', 'https://getpurelabs.com/two', 'https://getpurelabs.com/two',
+    'https://purelabsresearch.wordpress.com/a', 'https://purelabsresearch.wordpress.com/b',
+    'https://purelabpeptides.com/one', 'https://example.org/a', 'https://example.org/b',
+    '', 'https://www.getpurelabs.com/one', 'https://example.org/a',
+    '', 'https://purelabsresearch.wordpress.com/a', 'https://example.org/a',
+    '', 'https://purelabpeptides.com/two', 'https://example.org/b',
+    '', 'https://example.org/a'
+  ].join('\n'), rivals);
+  assert.deepEqual(stats(rows, rivals), {
+    eligible: 5, excluded: 0,
+    hosts: [
+      { host: 'example.org', answers: 5, direct: 2, similar: 2, neither: 2, ids: [1, 2, 3, 4, 5], kind: 'other' },
+      { host: 'getpurelabs.com', answers: 2, direct: 2, similar: 1, neither: 0, ids: [1, 2], kind: 'direct' },
+      { host: 'purelabpeptides.com', answers: 2, direct: 1, similar: 2, neither: 1, ids: [1, 4], kind: 'similar' },
+      { host: 'purelabsresearch.wordpress.com', answers: 2, direct: 1, similar: 1, neither: 0, ids: [1, 3], kind: 'owned' }
+    ]
+  });
+});
+
+test('source counts exclude whole invalid or uncited groups without renumbering remaining answers', () => {
+  assert.deepEqual(stats([]), { eligible: 0, excluded: 0, hosts: [] });
+  const rows = classify([
+    'https://getpurelabs.com/', 'https://example.org/', 'bad line',
+    '', 'https://example.org/', '', 'missing URL', 'another bad line', '', 'https://example.org/'
+  ].join('\n'), []);
+  rows.push({ direct: [], owned: [], other: [], collision: false, invalid: 0 });
+  assert.deepEqual(stats(rows), {
+    eligible: 2, excluded: 3,
+    hosts: [{ host: 'example.org', answers: 2, direct: 0, similar: 0, neither: 2, ids: [2, 4], kind: 'other' }]
+  });
+});
+
+test('source stats preserve original IDs and distinguish nested rivals, lookalikes and www hosts', () => {
+  const rivals = ['rival.org', 'also.org'];
+  const rows = classify([
+    'https://www.example.org/', 'https://www.rival.org/', 'https://news.shop.also.org/', 'https://notrival.org/',
+    '', 'https://example.org/', 'https://notrival.org/', 'https://rival.org.example.org/', 'https://blog.getpurelabs.com/'
+  ].join('\n'), rivals);
+  rows[0].id = 8;
+  rows[1].id = 17;
+  assert.deepEqual(stats(rows, rivals), {
+    eligible: 2, excluded: 0,
+    hosts: [
+      { host: 'notrival.org', answers: 2, direct: 0, similar: 1, neither: 2, ids: [8, 17], kind: 'other' },
+      { host: 'blog.getpurelabs.com', answers: 1, direct: 0, similar: 0, neither: 1, ids: [17], kind: 'other' },
+      { host: 'example.org', answers: 1, direct: 0, similar: 0, neither: 1, ids: [17], kind: 'other' },
+      { host: 'news.shop.also.org', answers: 1, direct: 0, similar: 1, neither: 1, ids: [8], kind: 'similar' },
+      { host: 'rival.org.example.org', answers: 1, direct: 0, similar: 0, neither: 1, ids: [17], kind: 'other' },
+      { host: 'www.example.org', answers: 1, direct: 0, similar: 1, neither: 1, ids: [8], kind: 'other' },
+      { host: 'www.rival.org', answers: 1, direct: 0, similar: 1, neither: 1, ids: [8], kind: 'similar' }
+    ]
+  });
 });
