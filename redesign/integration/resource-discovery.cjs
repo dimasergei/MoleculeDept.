@@ -55,7 +55,7 @@ function sitemap(records, alternatives, origin, xml) {
   return '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + entries.join('\n') + '\n</urlset>\n';
 }
 
-function publicResourceIndex(records, origin, {supplierRubric=false}={}) {
+function publicResourceIndex(records, origin, {supplierRubric=false, hasDownload=()=>false}={}) {
   const publicPages = records.filter(row => row.indexable && row.canonical === row.url);
   const groups = [
     ['Research documentation', ['/research-documentation', '/research-glossary', '/research-tools', ...publicPages.map(row => row.url).filter(route => /^\/research-tools\/[a-z0-9-]+$/.test(route)).sort()]],
@@ -80,6 +80,23 @@ function publicResourceIndex(records, origin, {supplierRubric=false}={}) {
       if (!row) throw Error('Public-resource index requires a published canonical: ' + route);
       const name = (row.heading || row.title).replace(/[\r\n]+/g, ' ').replace(/[\[\]\\]/g, '\\$&');
       lines.push('- [' + name + '](' + origin + route + '): ' + row.description.replace(/\s+/g, ' ').trim());
+    }
+    lines.push('');
+  }
+  // Only link concrete files in the release. Never build public links from private storage.
+  const evidence = [
+    ['supplier-lot-index-2026-12-16.csv', 'Lot codes in 87 supplier reports (CSV)', '34 reports have a repeated code. That is 34 of 87 overall or 34 of 74 with a recorded code. Matching text alone cannot establish that two reports describe the same batch.'],
+    ['record-handoff-worksheet.csv', 'Research record handoff template (editable CSV)', '18 prompts for source versions, missing values, calculations, evidence status and review.'],
+    ['record-handoff-worksheet.html', 'Printable research record handoff worksheet', 'A blank form for checking a reported finding and recording unresolved differences.'],
+    ['supplier-lot-index-2026-12-16.ris', 'Report dataset citation (RIS)', 'Citation for the December 16, 2026 snapshot.'],
+    ['supplier-lot-index-2026-12-16.bib', 'Report dataset citation (BibTeX)', 'Citation for the same fixed snapshot.']
+  ];
+  const available = evidence.filter(([file]) => hasDownload(file));
+  if (available.length) {
+    lines.push('## Research data and worksheets', '',
+      'Pure Labs is a commercial research supplier. AI assisted with selected educational materials and documentation.', '');
+    for (const [file, label, summary] of available) {
+      lines.push('- [' + label + '](' + origin + '/downloads/research/' + file + '): ' + summary);
     }
     lines.push('');
   }

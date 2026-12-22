@@ -206,6 +206,12 @@ function rewriteLinks(document) {
   }
 }
 
+// These 148 GUIDs first appeared between production feeds e23b64b4 (12 items)
+// and cb0da0c5 (160). Use the latter's production READY timestamp for RSS
+// only, not as an editorial date. Keep the snapshot independent of later guides.
+const originalRelease = 'Thu, 10 Dec 2026 06:00:47 GMT';
+const originalAdditions = new Set(require('./guide-feed-2026-12-10.json').map(slug => origin + prefix + slug));
+
 // A design-only rebuild can start with a complete pre-consolidation feed.
 // Keep original GUIDs stable for subscribers and regenerate chapter links even
 // for entries already present. Native items carry their own publication dates.
@@ -257,6 +263,9 @@ function researchFeed(source, records) {
       }
       item.querySelector('link').textContent = href;
       item.querySelector('guid').setAttribute('isPermaLink', String(id === href));
+      if (originalAdditions.has(id) && !item.querySelector('pubDate')) {
+        item.append(element(doc, 'pubDate', originalRelease));
+      }
     }
     return {xml:'<?xml version="1.0" encoding="UTF-8"?>' + dom.serialize(), count:entries.size};
   } finally { dom.window.close(); }

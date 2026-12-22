@@ -488,6 +488,10 @@ function* verifyPages({root = path.resolve(__dirname, '..'), checkGit = false} =
     for (const [url, item] of itemMap) {
       const identity = item.querySelector('guid');
       const guid = identity?.textContent;
+      const dates = item.querySelectorAll('pubDate');
+      if (dates.length !== 1 || !Number.isFinite(Date.parse(dates[0].textContent))) {
+        add('rss-date', asRoute(url), 'Each RSS item needs one valid publication date.');
+      }
       const [page, anchor] = (url || '').split('#');
       if (!expectedSitemap.includes(page) || expectedLinks.get(url) !== guid || consolidation.destination(guid) !== url ||
           (anchor && !pages.get(asRoute(page))?.ids.has(anchor))) {

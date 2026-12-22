@@ -62,3 +62,19 @@ test('includes the released U.S. hub and verified public PDF, never private or a
  assert.doesNotMatch(out,/shipped from Waterloo|private-test|alias-test|customer-config|\?lot=/);
  assert.doesNotMatch(publicResourceIndex(pages,origin),/supplier-verification-rubric\.pdf/);
 });
+
+
+test('machine-readable downloads use only released public resources and preserve both denominators', () => {
+  const names = ['supplier-lot-index-2026-12-16.csv', 'record-handoff-worksheet.csv', 'record-handoff-worksheet.html',
+    'supplier-lot-index-2026-12-16.ris', 'supplier-lot-index-2026-12-16.bib'];
+  const render = files => publicResourceIndex(pages, origin, {hasDownload: file => files.includes(file)});
+  const index = render([...names, 'private-order.csv']);
+  const urls = [...index.matchAll(/\]\((https:[^)]+)\)/g)].map(m => m[1]).filter(url => url.includes('/downloads/'));
+  assert.deepEqual(urls, names.map(file => origin + '/downloads/research/' + file));
+  assert.match(index, /34 of 87 overall or 34 of 74/);
+  assert.match(index, /commercial research supplier/);
+  assert.doesNotMatch(render([]), /Research data and worksheets|private-order/);
+  const one = render(['record-handoff-worksheet.csv']);
+  assert.match(one, /18 prompts/);
+  assert.doesNotMatch(one, /87 supplier|supplier-lot-index|handoff-worksheet.html/);
+});

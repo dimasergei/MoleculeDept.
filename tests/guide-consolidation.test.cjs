@@ -91,10 +91,12 @@ test('fresh and pre-migration feeds preserve publisher metadata and stable GUIDs
     const list = [...dom.window.document.querySelectorAll('channel > item')];
     assert.equal(list.length, 160);
     assert.equal(result.count, list.length);
-    assert.equal(list.filter(item => item.querySelector('pubDate')).length, initial.length);
+    const existing = new Set(initial.map(route => origin + route));
     const links = new Set();
     for (const item of list) {
       const guid = item.querySelector('guid');
+      const expectedDate = existing.has(guid.textContent) ? 'Wed, 09 Dec 2026 12:00:00 GMT' : 'Thu, 10 Dec 2026 06:00:47 GMT';
+      assert.deepEqual([...item.querySelectorAll('pubDate')].map(node => node.textContent), [expectedDate]);
       const href = item.querySelector('link').textContent;
       assert.equal(href, destination(guid.textContent));
       assert.equal(guid.getAttribute('isPermaLink'), String(href === guid.textContent));
@@ -105,6 +107,23 @@ test('fresh and pre-migration feeds preserve publisher metadata and stable GUIDs
     assert.equal(researchFeed(result.xml, records).xml, result.xml);
   }
   assert.throws(() => researchFeed(items([routes[0],routes[0]]), records), /duplicate research GUID/);
+});
+
+test('design-only rebuild repairs missing RSS dates by original GUID without backdating later guides', t => {
+  const {researchFeed} = require('../redesign/integration/guide-consolidation.cjs');
+  const origin = 'https://getpurelabs.com';
+  const routes = [prefix + 'single-materials-and-blends', Object.keys(redirects)[0], prefix + 'future-release'];
+  const records = routes.map(url => ({url, heading:'Guide', description:'Archive', lastModified:'2026-12-20'}));
+  const items = routes.map(route => '<item><title>Guide</title><link>' + origin + destination(route) +
+    '</link><guid>' + origin + route + '</guid><description>Archive</description></item>');
+  const result = researchFeed('<rss version="2.0"><channel>' + items.join('') + '</channel></rss>', records);
+  const dom = new JSDOM(result.xml, {contentType:'application/xml'});
+  t.after(() => dom.window.close());
+  const list = [...dom.window.document.querySelectorAll('channel > item')];
+  assert.deepEqual(list.map(item => item.querySelector('guid').textContent), routes.map(route => origin + route));
+  assert.deepEqual(list.map(item => item.querySelector('pubDate')?.textContent),
+    ['Thu, 10 Dec 2026 06:00:47 GMT', 'Thu, 10 Dec 2026 06:00:47 GMT', undefined]);
+  assert.equal(researchFeed(result.xml, records).xml, result.xml);
 });
 
 test('chapters retain the lede, a single edition note and actual source links without inventing review dates', t => {
@@ -161,7 +180,7 @@ test('six featured guides retain source links, publication dates, report matches
     }).find(n=>n['@type']==='Article');
     assert.equal(article.datePublished,g.published);
     assert.deepEqual(article.citation,documentationSchema(g,site)[0].citation);
-    assert.equal(article.dateModified,'2026-12-10');
+    assert.equal(article.dateModified, g.productIds ? '2026-12-10' : g.modified);
     assert.deepEqual([...doc.querySelectorAll('.guide-meta time')].map(t=>t.dateTime), [g.published, article.dateModified]);
     if (g.productIds) {
       assert.equal(doc.querySelectorAll('.labs-compare').length, 1);
