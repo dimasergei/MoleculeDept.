@@ -238,6 +238,11 @@ test('independent Google write consent flows can complete in the same browser wi
   const scTool=await connections.approvalFor(sc.id,'submit_sitemap',f.deps);
   assert.ok(scTool);
   const count=tokenCalls.length;
-  await assert.rejects(connections.invoke(sc.id,'submit_sitemap',{sitemap_url:'https://getpurelabs.com/sitemap.xml'},f.deps),{code:'PLUGIN_APPROVAL_REQUIRED'});
+  // Native reporting grants are independent of the model's general plugin roster.
+  // This surface must refuse a write outright, even with an owner approval object.
+  const args = {sitemap_url:'https://getpurelabs.com/sitemap.xml'};
+  for (const deps of [f.deps, {...f.deps,approved:true,connection_approval:scTool}]) {
+    await assert.rejects(connections.invoke(sc.id,'submit_sitemap',args,deps),{code:'TOOL_NOT_ALLOWED'});
+  }
   assert.equal(tokenCalls.length,count);
 });

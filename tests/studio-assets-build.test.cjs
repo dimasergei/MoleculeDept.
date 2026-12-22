@@ -23,7 +23,9 @@ test('published Studio bundles execute the real authenticated chat in source ord
   console.on('jsdomError', error => errors.push(error.message));
   const dom = new JSDOM(html, { url: 'https://getpurelabs.com/admin-studio.html', runScripts: 'outside-only', virtualConsole: console });
   const { window } = dom;
-  window.Headers = Headers; window.TextDecoder = TextDecoder; window.AbortController = AbortController;
+  window.Headers = Headers; window.TextDecoder = TextDecoder;
+  const BrowserAbort = window.AbortController;
+  window.AbortController = AbortController;
   window.fetch = api.fetch;
   window.matchMedia = () => ({ matches: true, addEventListener() {} });
   window.HTMLElement.prototype.getClientRects = function () { return this.closest('[hidden]') ? [] : [{}]; };
@@ -78,6 +80,44 @@ test('published Studio bundles execute the real authenticated chat in source ord
   await submit('/suite disconnect');
   assert.ok(port.closed);
   assert.equal(api.runs.length,0);
+  // Hosted performance runs independently of a Mac, local model or provider chat.
+  // Use the window's own abort signals for browser event listeners.
+  window.AbortController = BrowserAbort;
+  window.HTMLDialogElement.prototype.showModal = function(){this.open=true;};
+  window.HTMLDialogElement.prototype.close = function(){this.open=false;this.dispatchEvent(new window.Event('close'));};
+  let reads = 0;
+  window.fetch = async (url,opt={}) => {
+    if (new URL(url,window.location.href).searchParams.get('studio') !== 'suite_performance') return api.fetch(url,opt);
+    assert.equal(opt.method,'POST');
+    assert.deepEqual(JSON.parse(opt.body),{});
+    reads++;
+    const metrics = {clicks:2,impressions:10,ctr:0.2,position:4};
+    return Response.json({report:{
+      current:{start:'2026-11-20',end:'2026-12-17'},previous:{start:'2026-10-23',end:'2026-11-19'},
+      gsc:{status:'ok',site:'https://getpurelabs.com/',current:metrics,previous:null,
+        pages:[{page:'https://getpurelabs.com/research-tools',current:metrics,previous:null}],
+        queries:[{query:'data provenance',current:metrics,previous:null}]},
+      ga4:{status:'unavailable',reason:'Private analytics sample unavailable.'}
+    }});
+  };
+  await submit('/suite performance');
+  const panel = window.document.querySelector('#suitePerformance');
+  assert.ok(panel?.open);
+  const control = text => [...panel.querySelectorAll('button')].find(b=>b.textContent===text);
+  assert.equal(reads,0);
+  control('Refresh from Google').click(); await settle();
+  assert.equal(reads,1);
+  assert.match(panel.textContent,/research-tools/);
+  assert.match(panel.textContent,/Private analytics sample unavailable/);
+  control('Queries').click();
+  assert.match(panel.textContent,/data provenance/);
+  assert.equal(control('Export queries CSV').disabled,false);
+  control('Close').click();
+  assert.equal(window.document.querySelector('#suitePerformance'),null);
+  assert.equal(api.runs.length,0);
+  assert.equal(commands.filter(item=>item.type==='command').length,1);
+  window.fetch=api.fetch;
+  window.AbortController=AbortController;
   prompt.value = 'Return a synthetic build verification result.';
   prompt.dispatchEvent(new window.Event('input', { bubbles: true }));
   window.document.getElementById('st-composer').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
