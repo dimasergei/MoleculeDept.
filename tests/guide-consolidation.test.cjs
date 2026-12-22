@@ -126,6 +126,65 @@ test('design-only rebuild repairs missing RSS dates by original GUID without bac
   assert.equal(researchFeed(result.xml, records).xml, result.xml);
 });
 
+test('RSS adds the canonical glossary once and preserves its first inclusion date', t => {
+  const {researchFeed} = require('../redesign/integration/guide-consolidation.cjs');
+  const {glossary} = require('../lib/research-glossary.cjs');
+  const row = {url:glossary.route, canonical:glossary.route, indexable:true};
+  const source = '<rss version="2.0"><channel><lastBuildDate>Thu, 10 Dec 2026 06:00:47 GMT</lastBuildDate></channel></rss>';
+  assert.equal(researchFeed(source, [{...row,indexable:false},{...row,canonical:'/redirect'}]).count, 0);
+  const output = researchFeed(source, [row,row]);
+  const dom = new JSDOM(output.xml, {contentType:'application/xml'});
+  t.after(() => dom.window.close());
+  const item = dom.window.document.querySelector('item');
+  assert.equal(output.count, 1);
+  assert.equal(item.querySelector('title').textContent, glossary.title);
+  assert.equal(item.querySelector('description').textContent, glossary.description);
+  assert.equal(item.querySelector('guid').textContent, 'https://getpurelabs.com/research-glossary');
+  assert.equal(item.querySelector('link').textContent, item.querySelector('guid').textContent);
+  const first = item.querySelector('pubDate').textContent;
+  assert.equal(first, 'Tue, 22 Dec 2026 07:33:08 GMT');
+  assert.equal(researchFeed(output.xml, [row]).xml, output.xml);
+  const prior = output.xml.replace('<pubDate>' + first, '<pubDate>Mon, 21 Dec 2026 10:12:13 GMT');
+  assert.equal(researchFeed(prior, [row]).xml, prior);
+});
+
+test('final RSS includes only released, cited, canonical Journal pages and the standalone matching activity', t => {
+  const fs = require('node:fs'), path = require('node:path');
+  const {publish} = require('../scripts/research-feed-extras.cjs');
+  const {researchFeed, activityRoute} = require('../redesign/integration/guide-consolidation.cjs');
+  const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pure-rss-'));
+  t.after(() => fs.rmSync(out, {recursive:true, force:true}));
+  const origin = 'https://getpurelabs.com';
+  const write = (name, text) => {
+    const file = path.join(out, name);
+    fs.mkdirSync(path.dirname(file), {recursive:true});
+    fs.writeFileSync(file, text);
+  };
+  const initial = researchFeed('<rss version="2.0"><channel/></rss>', []).xml;
+  write('research-guides.xml', initial);
+  const read = () => fs.readFileSync(path.join(out, 'research-guides.xml'), 'utf8');
+  const pages = ['/guides/focus-stack','/guides/winter-edit','/guides/reading-coa','/guides/cold-chain','/fr/guides/focus-stack'];
+  write('sitemap.xml', '<urlset>' + pages.map(route => '<url><loc>'+origin+route+'</loc></url>').join('') + '</urlset>');
+  const page = route => '<link rel="canonical" href="'+origin+route+'"><meta name="description" content="Sample summary">' +
+    '<main><h1>Evidence &amp; records</h1><article><ol><li id="source-1"><a href="https://example.org/">Source</a></li></ol></article></main>';
+  for (const route of [...pages, '/guides/micro-dosing']) write(route+'.html', page(route));
+  write('/guides/winter-edit.html', page('/redirect'));
+  write(activityRoute, page(activityRoute) + '<main><fieldset></fieldset><table><tbody><tr><td>Pairs</td></tr></tbody></table></main>');
+  publish(out);
+  const first = read();
+  const dom = new JSDOM(first, {contentType:'application/xml'});
+  t.after(() => dom.window.close());
+  assert.deepEqual([...dom.window.document.querySelectorAll('guid')].map(node => node.textContent),
+    [origin+activityRoute, origin+'/guides/focus-stack']);
+  publish(out);
+  assert.equal(read(), first);
+  assert.equal(researchFeed(first, []).xml, initial);
+  fs.unlinkSync(path.join(out,activityRoute));
+  write('/guides/focus-stack.html', '<meta name="robots" content="noindex,follow">' + page('/guides/focus-stack'));
+  publish(out);
+  assert.equal(read(), initial);
+});
+
 test('chapters retain the lede, a single edition note and actual source links without inventing review dates', t => {
   const {enhanceReading} = require('../redesign/integration/comparisons.cjs');
   const dom = new JSDOM('<head><meta name="description"></head><main></main>');

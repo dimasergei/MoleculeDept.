@@ -212,10 +212,17 @@ function rewriteLinks(document) {
 const originalRelease = 'Thu, 10 Dec 2026 06:00:47 GMT';
 const originalAdditions = new Set(require('./guide-feed-2026-12-10.json').map(slug => origin + prefix + slug));
 
+// Original English stories only. The retired COA and cold-chain routes redirect
+// to guides already present, and the French translations are alternate URLs.
+const journalRoutes = ['cellular-longevity', 'recovery-protocol', 'focus-stack', 'gut-inflammation',
+  'metabolic-architecture', 'micro-dosing', 'winter-edit'].map(slug => '/guides/' + slug);
+const activityRoute = '/downloads/research/lot-code-pair-audit.html';
+const finalIds = new Set([...journalRoutes, activityRoute].map(route => origin + route));
+
 // A design-only rebuild can start with a complete pre-consolidation feed.
 // Keep original GUIDs stable for subscribers and regenerate chapter links even
 // for entries already present. Native items carry their own publication dates.
-function researchFeed(source, records) {
+function researchFeed(source, records, finalResources = []) {
   const {JSDOM} = require('jsdom');
   const dom = new JSDOM(source, {contentType:'application/xml'});
   try {
@@ -223,30 +230,40 @@ function researchFeed(source, records) {
     const channel = doc.querySelector('rss > channel');
     if (!channel) throw Error('Missing research RSS channel');
     const entries = new Map();
+    const published = new Set(finalResources.map(resource => origin + resource.route));
     for (const item of channel.querySelectorAll('item')) {
       const id = item.querySelector('guid')?.textContent.trim();
       if (!id || entries.has(id)) throw Error('Invalid or duplicate research GUID: ' + id);
+      // A design-only or partial rebuild cannot certify later storefront files.
+      if (finalIds.has(id) && !published.has(id)) { item.remove(); continue; }
       entries.set(id, item);
     }
-    // Publish only registered educational calculators. Use the first RSS
-    // release date for each item, retaining its identity on later rebuilds.
+    // Use first RSS inclusion, not editorial revision or subsequent build time.
     const {tools} = require('../../lib/research-tools.cjs');
+    const {glossary} = require('../../lib/research-glossary.cjs');
     const routes = new Set(records.map(row => row.url));
     const launch = '2026-12-17';
     const utc = date => new Date(date + 'T12:00:00Z').toUTCString();
-    for (const tool of tools) {
-      if (!routes.has(tool.route)) continue;
-      const id = origin + tool.route;
+    const resources = tools.filter(tool => routes.has(tool.route)).map(tool => [tool, utc(launch)]);
+    if (records.some(row => row.url === glossary.route && row.indexable && row.canonical === row.url)) {
+      resources.push([glossary, 'Tue, 22 Dec 2026 07:33:08 GMT']);
+    }
+    const lastBuild = channel.querySelector('lastBuildDate');
+    for (const resource of finalResources) resources.push([resource, resource.firstIncluded]);
+    const links = new Set([...entries.values()].map(item => item.querySelector('link')?.textContent));
+    for (const [resource, firstIncluded] of resources) {
+      const id = origin + resource.route;
       const current = entries.get(id);
+      if (!current && links.has(id)) throw Error('Conflicting research GUID for ' + id);
       const item = current || doc.createElement('item');
-      const date = current?.querySelector('pubDate')?.textContent || utc(launch);
-      item.replaceChildren(element(doc, 'title', tool.title), element(doc, 'link', id),
-        element(doc, 'guid', id, {isPermaLink:'true'}), element(doc, 'description', tool.description),
+      const date = current?.querySelector('pubDate')?.textContent || firstIncluded;
+      item.replaceChildren(element(doc, 'title', resource.title), element(doc, 'link', id),
+        element(doc, 'guid', id, {isPermaLink:'true'}), element(doc, 'description', resource.description),
         element(doc, 'pubDate', date));
       if (!current) channel.insertBefore(item, channel.querySelector('item'));
       entries.set(id, item);
+      if (lastBuild && Date.parse(lastBuild.textContent) < Date.parse(date)) lastBuild.textContent = date;
     }
-    const lastBuild = channel.querySelector('lastBuildDate');
     const latest = [launch, ...tools.map(tool => tool.modified)].sort().at(-1);
     if (lastBuild && Date.parse(lastBuild.textContent) < Date.parse(utc(latest))) lastBuild.textContent = utc(latest);
     for (const row of records) {
@@ -438,4 +455,4 @@ function renderHub(document, route, archive) {
   return true;
 }
 
-module.exports = {hubs, redirects, destination, rewriteLinks, renderHub, researchFeed};
+module.exports = {hubs, redirects, destination, rewriteLinks, renderHub, researchFeed, journalRoutes, activityRoute};

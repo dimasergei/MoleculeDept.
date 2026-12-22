@@ -234,4 +234,5 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./collection/publish.cjs').publish(destination,config,products))
  .then(()=>require('./publish-favicons.cjs').publish(destination))
  .then(()=>require('./pure-brand.cjs').publish(destination))
+ .then(()=>require('./research-feed-extras.cjs').publish(destination))
  .catch(error => { console.error(error); process.exitCode = 1; });

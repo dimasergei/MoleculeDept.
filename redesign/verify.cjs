@@ -236,7 +236,7 @@ function* verifyPages({root = path.resolve(__dirname, '..'), checkGit = false} =
   const productById = new Map(catalog.map(product => [product.id, product]));
   const {productIntro} = require(path.join(root, 'lib/product-static-content.cjs'));
   const {guides} = require(path.join(root, 'lib/research-guides.cjs'));
-  const {terms} = require(path.join(root, 'lib/research-glossary.cjs'));
+  const {terms, glossary} = require(path.join(root, 'lib/research-glossary.cjs'));
   const {researchFaqs} = require(path.join(root, 'lib/research-faq.cjs'));
   for (const row of rows) {
     const file = pageFile(out, row);
@@ -471,14 +471,14 @@ function* verifyPages({root = path.resolve(__dirname, '..'), checkGit = false} =
     }
     const expectedLinks = new Map(rows.filter(row => row.indexable && row.url.startsWith('/research-documentation/'))
       .map(row => [ORIGIN + row.url, ORIGIN + row.url]));
-    for (const tool of tools) {
-      const link = ORIGIN + tool.route;
+    for (const resource of [...tools, glossary]) {
+      const link = ORIGIN + resource.route;
       expectedLinks.set(link, link);
       const item = itemMap.get(link);
-      if (item?.querySelector('title')?.textContent !== tool.title ||
-          item?.querySelector('description')?.textContent !== tool.description ||
+      if (item?.querySelector('title')?.textContent !== resource.title ||
+          item?.querySelector('description')?.textContent !== resource.description ||
           !Number.isFinite(Date.parse(item?.querySelector('pubDate')?.textContent))) {
-        add('rss-calculator', tool.route, 'Missing or outdated calculator metadata in RSS.');
+        add(resource === glossary ? 'rss-glossary' : 'rss-calculator', resource.route, 'Missing or outdated resource metadata in RSS.');
       }
     }
     for (const [route, target] of Object.entries(consolidation.redirects)) expectedLinks.set(ORIGIN + target, ORIGIN + route);

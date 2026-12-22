@@ -1,0 +1,40 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const {JSDOM} = require('jsdom');
+const {site} = require('../config/site.ts');
+const {createIndex, file, page, publish} = require('../scripts/report-data.cjs');
+const {summarize, route} = require('../scripts/pair-audit.cjs');
+
+test('the matching exercise compares unordered pairs across exact nonblank codes',()=>{
+  const rows = [['1','p',''],['2','x',''],['3','x','A'],['4','y','A'],['5','y','A'],['6','x','a']];
+  assert.deepEqual(summarize(rows),{groups:[{code:'A',n:3,matches:3,same:1}],blank:2,blankPairs:1,matches:3,same:1});
+  assert.throws(()=>summarize([...rows,rows[0]]),/Invalid record/);
+  assert.equal(summarize([['1','p','A']]).matches,0);
+});
+test('published exercise uses the exact public file, embeds no scripts and survives repeat publication',t=>{
+  const out=fs.mkdtempSync(path.join(os.tmpdir(),'pair-exercise-'));
+  const dom=new JSDOM('<link rel="canonical" href="'+site.origin+page+'"><main><h2 id="repeated-lot-codes">Test</h2><p></p><div><table></table></div></main>');
+  t.after(()=>{dom.window.close();fs.rmSync(out,{recursive:true,force:true});});
+  const doc=dom.window.document;
+  publish(doc,out);
+  const read=()=>fs.readFileSync(path.join(out,route),'utf8');
+  const old=read();
+  publish(doc,out);
+  assert.equal(read(),old);
+  assert.equal(doc.querySelectorAll('a[href="'+route+'"]').length,1);
+  assert.equal(fs.readFileSync(path.join(out,file),'utf8'),createIndex());
+  const result=new JSDOM(read());
+  t.after(()=>result.window.close());
+  const view=result.window.document;
+  assert.equal(view.querySelector('link[rel=canonical]').href,site.origin+route);
+  assert.equal(view.querySelectorAll('script,iframe,form').length,0);
+  assert.equal(view.querySelector('main a[download]').href,site.origin+file);
+  assert.equal(view.querySelector('input:checked').id,'r1');
+  assert.deepEqual([...view.querySelectorAll('article strong')].map(n=>Number(n.textContent)),[306,228,3]);
+  assert.deepEqual([...view.querySelectorAll('tbody tr')].map(n=>Number(n.cells[2].textContent)),[120,105,3]);
+  assert.match(view.querySelector('pre').textContent,/combinations\(rows, 2\)/);
+});

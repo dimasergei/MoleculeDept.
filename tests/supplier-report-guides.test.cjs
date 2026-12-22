@@ -132,6 +132,8 @@ test('final search publication refreshes the worksheets and three later report d
   publishResearchDownloads(out);
   const complete = read();
   assert.equal(complete, render());
+  assert.equal(complete.split('/lot-code-pair-audit.html)').length, 2);
+  assert.match(complete, /225 of 228 pairs/);
   assert.equal(complete.match(/\/supplier-lot-index-2026-12-16\.(?:csv|ris|bib)\)/g).length, 3);
   assert.equal(complete.match(/\/record-handoff-worksheet\.(?:html|csv)\)/g).length, 2);
   publishResearchDownloads(out);
@@ -194,7 +196,7 @@ test('the redesigned guide cites the dated dataset once and exports matching ref
   t.after(() => branded.window.close());
   assert.equal(branded.window.document.getElementById('lot-index-citation').outerHTML, citation.outerHTML);
   assert.deepEqual(JSON.parse(branded.window.document.getElementById('lot-index-data').textContent).creator, dataset.creator);
-  assert.deepEqual(fs.readdirSync(path.join(out, 'downloads/research')).sort(), files.map(f => path.basename(f)).sort());
+  assert.deepEqual(fs.readdirSync(path.join(out, 'downloads/research')).sort(), [...files, 'lot-code-pair-audit.html'].map(f => path.basename(f)).sort());
   const other = guideDocument(t, 'batch-numbers-and-lot-labels');
   assert.equal(other.getElementById('lot-index-citation'), null);
   assert.throws(() => data.publish(other, out), /Missing public traceability analysis/);

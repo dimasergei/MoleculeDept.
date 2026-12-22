@@ -96,6 +96,7 @@ function refreshDownloads(index, origin, hasDownload) {
   // Only link concrete files in the release. Never build public links from private storage.
   const evidence = [
     ['supplier-lot-index-2026-12-16.csv', 'Lot codes in 87 supplier reports (CSV)', '34 reports have a repeated code. That is 34 of 87 overall or 34 of 74 with a recorded code. Matching text alone cannot establish that two reports describe the same batch.'],
+    ['lot-code-pair-audit.html', 'Can you join records on a lot number alone?', 'In this 87-report exercise, 225 of 228 pairs with equal nonblank codes have different product IDs. Compare three matching rules and reproduce the counts with Python.'],
     ['record-handoff-worksheet.csv', 'Research record handoff template (editable CSV)', '18 prompts for source versions, missing values, calculations, evidence status and review.'],
     ['record-handoff-worksheet.html', 'Printable research record handoff worksheet', 'A blank form for checking a reported finding and recording unresolved differences.'],
     ['supplier-lot-index-2026-12-16.ris', 'Report dataset citation (RIS)', 'Citation for the December 16, 2026 snapshot.'],

@@ -61,7 +61,7 @@ function linkArchive(doc, out) {
   archive.before(note);
 }
 
-function createIndex() {
+function publicRows() {
   const rows = reports.filter(r => r.scope === 'supplier_reference' && r.reviewed_at <= review);
   const counts = new Map();
   const lot = row => /^(?:NA\b|not provided\b|not stated\b)/i.test(row.lot) ? '' : row.lot;
@@ -80,6 +80,10 @@ function createIndex() {
     table.push([r.report_id,r.product_id,code,count || '',!code ? 'unavailable' : count > 1 ? 'repeated' : 'unique',
       site.origin + '/coas?q=' + encodeURIComponent(r.report_id), identifier]);
   }
+  return table;
+}
+
+function createIndex(table = publicRows()) {
   const quote = v => {
     if (/^\s*[=+@-]/.test(String(v))) throw Error('Unsafe cell in supplier index');
     return '"' + String(v).replaceAll('"','""') + '"';
@@ -133,7 +137,8 @@ function publish(doc, out) {
   const section = doc.querySelector('main #repeated-lot-codes');
   if (!section || doc.querySelector('link[rel="canonical"]')?.href !== site.origin + page)
     throw Error('Missing public traceability analysis');
-  const csv = createIndex();
+  const rows = publicRows();
+  const csv = createIndex(rows);
   const destination = path.join(out,file);
   fs.mkdirSync(path.dirname(destination), {recursive:true});
   fs.writeFileSync(destination,csv);
@@ -154,6 +159,12 @@ function publish(doc, out) {
   reproduce.href = mirror;
   reproduce.textContent = 'View the records and Python count check on Hugging Face';
   note.append(' ', reproduce, '.');
+  const {writeAudit, route} = require('./pair-audit.cjs');
+  writeAudit(out, rows, file, site.origin);
+  const activity = doc.createElement('a');
+  activity.href = route;
+  activity.textContent = 'Compare lot codes with and without product IDs';
+  note.append(' ', activity, ' in a matching exercise with the same records.');
   table.after(note);
   const data = {
     '@context':'https://schema.org', '@type':'Dataset', '@id':site.origin + page + '#lot-index',
