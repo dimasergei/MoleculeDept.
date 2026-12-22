@@ -68,7 +68,7 @@ test('the complete hub covers all saved guide records, new guides, tools and dow
   const saved = manifest.filter(record => (record.clean || record.route).startsWith('/research-documentation/'));
   assert.equal(saved.length, 159);
   const links = [...doc.querySelectorAll('[data-pr-entry-link]')].map(a => a.getAttribute('href'));
-  assert.equal(links.length, 169);
+  assert.equal(links.length, 160 + tools.length + worksheets.length + 2);
   assert.equal(new Set(links).size, links.length);
   for (const record of saved) {
     const href = record.clean === '/research-documentation/unit-converter' ? '/research-tools/unit-conversion' : record.clean || record.route;
@@ -80,7 +80,7 @@ test('the complete hub covers all saved guide records, new guides, tools and dow
   assert.equal(new Set(selected).size, 25);
   assert.deepEqual(selected, core.flatMap(group => group.items.map(([slug]) => '/research-documentation/' + slug)));
   for (const page of guides) assert.ok(selected.includes(page.route), 'every native guide remains featured');
-  assert.equal(doc.querySelectorAll('[data-pr-curated] [data-resource-card]').length, 9);
+  assert.equal(doc.querySelectorAll('[data-pr-curated] [data-resource-card]').length, tools.length + worksheets.length + 2);
   assert.equal(doc.querySelectorAll('#collection-index + p + ul a').length, 10);
   assert.equal(links.filter(link => link.startsWith('/research-library/')).length, 135);
   assert.equal(doc.querySelectorAll('[data-pr-kind="guide"]').length, 160);
@@ -118,7 +118,7 @@ test('hub search and category controls filter the full library, reset correctly 
   query.value = 'a resource that does not exist'; query.dispatchEvent(new w.Event('input', {bubbles: true}));
   assert.equal(doc.querySelector('[data-pr-empty]').hidden, false);
   form.reset(); await tick();
-  assert.equal(doc.querySelectorAll('[data-pr-entry]:not([hidden])').length, 169);
+  assert.equal(doc.querySelectorAll('[data-pr-entry]:not([hidden])').length, 160 + tools.length + worksheets.length + 2);
   assert.equal(doc.querySelector('[data-pr-curated]').hidden, false);
   assert.equal(doc.activeElement, query);
   assert.equal(query.value, '');

@@ -12,6 +12,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const {JSDOM, VirtualConsole} = require('jsdom');
 const {tools} = require('../lib/research-tools.cjs');
+const {worksheets} = require('../lib/research-glossary.cjs');
 const config = require('../config/checkout.json');
 const deliveryOptions = require('../config/delivery-options.json');
 const shippingZones = require('../config/shipping-zones.json');
@@ -267,7 +268,7 @@ test('assembled resource hub preserves its full no-JavaScript directory and ever
   const d = raw.window.document;
   const catalogRoutes = tools.map(tool => tool.route).sort();
   const links = [...d.querySelectorAll('[data-pr-entry-link]')].map(link => link.getAttribute('href'));
-  assert.equal(new Set(links).size, 169);
+  assert.equal(new Set(links).size, 160 + tools.length + worksheets.length + 2);
   assert.equal(links.length, new Set(links).size, 'the static directory has one entry per destination');
   for (const route of catalogRoutes) assert.ok(links.includes(route), 'calculator is accessible without JavaScript: ' + route);
   assert.equal(d.querySelector('[data-pr-controls]').hidden, true);

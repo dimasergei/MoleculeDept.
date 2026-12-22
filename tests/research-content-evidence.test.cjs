@@ -103,3 +103,24 @@ test('review worksheets are accessible blank records with evidence and unknown f
     dom.window.close();
   }
 });
+
+test('the handoff example can be reproduced and both worksheet formats are linked', t => {
+  const page = pages.get(collection.route + '/report-traceability');
+  const sheet = worksheets.find(w => w.id === 'record-handoff');
+  const dom = new JSDOM(page.body);
+  t.after(() => dom.window.close());
+  const doc = dom.window.document;
+  const counts = [...doc.querySelectorAll('#repeated-lot-codes + p + div tbody tr td:first-of-type')];
+  const numerator = counts.reduce((n, td) => n + Number(td.textContent), 0);
+  assert.equal(numerator, 34);
+  const percentages = [...doc.querySelectorAll('#reproduce-the-count + p + div tbody tr td:last-of-type')];
+  assert.deepEqual(percentages.map(td => td.textContent),
+    [87, 87 - 13].map(d => (100 * numerator / d).toFixed(1) + '%'));
+  assert.ok(doc.getElementById('research-record-handoff'));
+  for (const url of [sheet.html, sheet.csv]) assert.ok(doc.querySelector('a[href="' + url + '"]'));
+  const csv = fs.readFileSync(path.join(root, sheet.csv), 'utf8').trim().split(/\r?\n/);
+  assert.equal(csv.length, 19);
+  assert.ok(csv.every(row => row.split(',').length === 6));
+  assert.equal(page.modified, '2026-12-22');
+  assert.ok(collection.modified >= page.modified);
+});
