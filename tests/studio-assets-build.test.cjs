@@ -133,9 +133,16 @@ test('published Studio bundles execute the real authenticated chat in source ord
   assert.equal(window.document.getElementById('brandEvidence'),null);
   assert.equal(api.runs.length,0);
   let reads = 0, breakdownReads = 0;
+  const inspected = [];
   window.fetch = async (url,opt={}) => {
     if (new URL(url,window.location.href).searchParams.get('studio') !== 'suite_performance') return api.fetch(url,opt);
     assert.equal(opt.method,'POST');
+    if (JSON.parse(opt.body).inspection) {
+      const url=JSON.parse(opt.body).inspection;
+      assert.deepEqual(JSON.parse(opt.body),{inspection:url});
+      inspected.push(url);
+      return Response.json({inspection:{url,site:'sc-domain:getpurelabs.com',checked_at:'2026-12-21T00:00:00Z',verdict:'PASS',coverage_state:'Indexed',page_fetch_state:'SUCCESSFUL'}});
+    }
     if (JSON.parse(opt.body).segments===true) {
       assert.deepEqual(JSON.parse(opt.body),{segments:true});
       breakdownReads++;
@@ -166,6 +173,19 @@ test('published Studio bundles execute the real authenticated chat in source ord
   assert.ok(panel?.open);
   const control = text => [...panel.querySelectorAll('button')].find(b=>b.textContent===text);
   assert.equal(reads,0);
+  control('URL Inspection').click();
+  assert.equal(inspected.length,0);
+  const publicUrl=panel.querySelector('[aria-label="Public Pure URL"]');
+  publicUrl.value='https://getpurelabs.com/account?x=1';
+  control('Inspect URL').click();await settle();
+  assert.equal(inspected.length,0);
+  control('Check five core pages').click();await settle();await settle();
+  assert.equal(inspected.length,5);
+  assert.equal(new Set(inspected).size,5);
+  assert.equal(panel.querySelectorAll('#suiteInspection tbody tr').length,5);
+  assert.match(panel.querySelector('#suiteInspection').textContent,/Indexed/);
+  assert.equal(control('Export inspection JSON').hidden,false);
+  assert.equal(commands.some(item=>item.type==='google-history-v1'),false);
   control('Refresh from Google').click(); await settle();
   assert.equal(reads,1);
   assert.match(panel.textContent,/research-tools/);

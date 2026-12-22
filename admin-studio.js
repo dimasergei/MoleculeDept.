@@ -2849,7 +2849,7 @@
   // invoke a command. Keep raw prompts, files and model output out of the port.
   // Private, short-lived Google performance report. Opening this surface never
   // requests data. Its only data source is the signed-in Studio report action.
-  function showSuitePerformance() {
+  function showSuitePerformance(inspectOpen=false) {
     const epoch = state.epoch, owner = state.identity;
     const authorized = () => owner && allowed() && state.epoch === epoch && state.identity === owner && auth.username === owner;
     if (!authorized()) return notice('Sign in as the Studio administrator to view performance.', true);
@@ -2933,7 +2933,92 @@
     breakdownBar.append(breakdown,dismiss,progress);
     let revision=0;
     clearBreakdown();
-    content.append(message,breakdownBar,details,controls,body);
+    // Explicit owner reads only. Never push inspections into an AI prompt,
+    // aggregate Google history, local storage, or a subsequent login session.
+    const inspectBox=node('section','card'), inspectHead=node('div','line');
+    inspectBox.id='suiteInspection';
+    inspectBox.setAttribute('aria-label','Google URL Inspection');
+    const inspectToggle=button('URL Inspection','secondary',()=>toggleInspection(inspectBody.hidden));
+    const inspectBody=node('div'), inspectBar=node('div','line'), inspectList=node('div'), inspectStatus=node('p','small');
+    const inspectUrl=node('input','grow'), inspectRun=button('Inspect URL','primary',()=>inspect([inspectUrl.value.trim()]));
+    const inspectBatch=button('Check five core pages','secondary',()=>inspect(core));
+    const stopRead=button('Stop','secondary',()=>{pendingInspection?.abort();});
+    const root='https://getpurelabs.com/', core=['research-documentation/report-traceability','research-documentation','research-tools','research-glossary',''].map(p=>root+p);
+    const reviewed = new Map();
+    let pendingInspection=null;
+    inspectUrl.type='url';inspectUrl.autocomplete='off';inspectUrl.spellcheck=false;
+    inspectUrl.value=core[0];inspectUrl.setAttribute('aria-label','Public Pure URL');inspectUrl.maxLength=400;
+    inspectUrl.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();inspectRun.click();}});
+    inspectUrl.style.cssText='flex:1 1 330px;min-width:0';
+    inspectStatus.setAttribute('role','status');
+    const exportChecks=button('Export inspection JSON','secondary',()=>{
+      if (!live() || !reviewed.size) return;
+      const file=new Blob([JSON.stringify([...reviewed.values()],null,2)],{type:'application/json'});
+      const href=URL.createObjectURL(file),a=node('a');a.download='pure-url-inspection.json';
+      a.href=href;dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
+    });
+    function toggleInspection(on) {
+      inspectToggle.setAttribute('aria-expanded',String(on));inspectBody.hidden=!on;
+      if (on) inspectUrl.focus();
+    }
+    inspectToggle.setAttribute('aria-controls','inspectionControls');inspectBody.id='inspectionControls';
+    inspectHead.append(inspectToggle,node('span','small','See the version Google has on record. This does not submit changes.'));
+    inspectBar.style.marginTop='12px';
+    inspectBar.append(inspectUrl,inspectRun,inspectBatch,stopRead,exportChecks);
+    inspectBody.append(inspectBar,node('p','small','Core pages include the study, documentation, tools, glossary and homepage. Checks stay in this tab until you export them or close this report.'),inspectStatus,inspectList);
+    inspectBox.append(inspectHead,inspectBody);stopRead.hidden=exportChecks.hidden=true;
+    toggleInspection(inspectOpen);
+    lifetime.signal.addEventListener('abort',()=>{pendingInspection?.abort();reviewed.clear();inspectList.replaceChildren();inspectUrl.value='';},{once:true});
+    function showInspections(){
+      const scroll=node('div','scroll'),table=node('table'),head=table.createTHead().insertRow(),rows=table.createTBody();
+      table.setAttribute('aria-label','Google inspection results');
+      for (const name of ['Page','Verdict','Coverage','Last crawl','Access & canonical']) head.append(node('th','',name));
+      for (const r of reviewed.values()) {
+        const row=rows.insertRow(),label=row.insertCell();
+        label.append(node('strong','',r.url.slice(root.length-1)),node('div','small',r.checked_at));
+        const grade=row.insertCell();
+        grade.append(node('strong',r.verdict==='PASS'?'good':r.verdict==='FAIL'?'bad':'',r.verdict));
+        const coverage=row.insertCell();coverage.textContent=r.coverage_state||'Unmeasured';coverage.style.cssText='white-space:normal;min-width:150px';
+        row.insertCell().textContent=r.last_crawl_time||'Unreported';
+        const info=node('details'),link=row.insertCell();
+        info.append(node('summary','',r.page_fetch_state||'View details'));
+        for(const [name,value] of [['Property',r.site],['Robots',r.robots_txt_state],['Indexing',r.indexing_state],['Google canonical',r.google_canonical],['Declared canonical',r.user_canonical]]){
+          info.append(node('div','small',name+' · '+(value||'Unreported')));
+        }
+        link.style.cssText='text-align:left;max-width:310px;white-space:normal;overflow-wrap:anywhere';link.append(info);
+      }
+      scroll.append(table);inspectList.replaceChildren(...(reviewed.size?[scroll]:[]));exportChecks.hidden=!reviewed.size;
+    }
+    async function inspect(urls) {
+      if (!live() || pendingInspection) return;
+      if (urls.some(url=>!url.startsWith(root) || !/^(?:research-(?:documentation|tools|glossary)(?:\/[a-z0-9-]+)?|research-library\/study-design)?$/.test(url.slice(root.length)))) {
+        inspectStatus.textContent='Use the exact homepage or a public Pure research page without a query or fragment.';return;
+      }
+      const controller=pendingInspection=new AbortController();
+      inspectRun.disabled=inspectBatch.disabled=inspectUrl.disabled=true;stopRead.hidden=false;
+      let complete=0,requested='';
+      try {
+        for (const url of urls) {
+          if (!live() || controller.signal.aborted) break;
+          requested=url;reviewed.delete(url);showInspections();
+          inspectStatus.textContent='Checking '+(complete+1)+' of '+urls.length+' · '+url.slice(root.length-1);
+          const timeout=setTimeout(()=>controller.abort(),45000);
+          let data;
+          try {data=await api('suite_performance',{inspection:url},{signal:controller.signal});} finally {clearTimeout(timeout);}
+          if (!live() || controller.signal.aborted) break;
+          const result=data?.inspection;
+          if (result?.url!==url || !result.verdict || !result.checked_at || !result.site) throw Error('Unavailable');
+          reviewed.set(url,result);complete++;showInspections();
+        }
+        if(live()) inspectStatus.textContent=(controller.signal.aborted?'Stopped · ':'')+complete+' of '+urls.length+' checked.';
+      } catch(error) {
+        if (live()) inspectStatus.textContent=(controller.signal.aborted?'Stopped':error.status===429?'Google inspection limit reached':error.status===400?'Choose an approved research URL':error.status===403?'Owner authorization required':'Inspection unavailable')+
+          ' · '+complete+' of '+urls.length+' checked. No result for '+requested.slice(root.length-1)+'.';
+      } finally {
+        pendingInspection=null;stopRead.hidden=true;inspectRun.disabled=inspectBatch.disabled=inspectUrl.disabled=false;
+      }
+    }
+    content.append(message,inspectBox,breakdownBar,details,controls,body);
     let lastReport=null, timer=null;
     function stopSchedule() {
       clearTimeout(timer); timer=null; repeat.checked=false;
@@ -3637,6 +3722,8 @@
       ['verification','Link verification'],
       ['render_delta','JavaScript rendering'],
       ['local_answers','Local AI tests'],
+      ['market_answers','AI markets'],
+      ['provider_index','Provider indexes'],
       ['paired_google','Google history'],
       ['priorities','Page priorities'],
       ['pulse','Alerts & history'],
@@ -3688,7 +3775,7 @@
       ['run growth checks','grow'], ['run seo checks','grow']
     ]);
     for (const [key,label] of reports) aliases.set(label.toLowerCase(),key);
-    const help = 'Use /suite attribution to check AI sources, /suite performance for the private Google dashboard, or /suite connect then /suite reports to list Mac reports. Try /suite status, /suite backlinks or /suite ai. Use /suite disconnect to close.';
+    const help = 'Use /suite inspection for URL Inspection, /suite attribution to check AI sources, /suite performance for the private Google dashboard, or /suite connect then /suite reports to list Mac reports. Try /suite status, /suite backlinks or /suite ai. Use /suite disconnect to close.';
     let peer = null, port = null, pending = null;
     function close() {
       if (pending) {
@@ -3736,6 +3823,7 @@
       const action = aliases.get(phrase) || phrase;
       if (action === 'disconnect') { close(); show('Disconnected from PureStudio.'); return true; }
       if (action === 'attribution') { showBrandEvidence(); return true; }
+      if (action === 'inspection') { showSuitePerformance(true); return true; }
       if (action === 'performance') { showSuitePerformance(); return true; }
       if (action === 'reports') {
         const paired = port && peer && !peer.closed;
@@ -4068,6 +4156,7 @@
     await Promise.allSettled([loadStatus(), loadModels(), loadThreads()]);
     if (alive(epoch)) {
       openPendingWorkspaceRoute(); scheduleViewportFit(); suiteBridge.ready();
+      if (window.location.hash === '#suite-inspection') showSuitePerformance(true);
       if (window.location.hash === '#suite-performance') showSuitePerformance();
       if (window.location.hash === '#suite-attribution') showBrandEvidence();
     }
