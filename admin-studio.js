@@ -2957,6 +2957,18 @@
       const href=URL.createObjectURL(file),a=node('a');a.download='pure-url-inspection.json';
       a.href=href;dialog.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
     });
+    const saveChecks=button('Save inspections to paired Mac','secondary',async()=>{
+      if (!live() || !reviewed.size || pendingInspection || saveChecks.disabled) return;
+      saveChecks.disabled=inspectRun.disabled=inspectBatch.disabled=true;
+      inspectStatus.textContent='Saving inspection history on this Mac…';
+      try {
+        const receipt=await suiteBridge.saveGoogle({inspections:[...reviewed.values()]},true);
+        if (live()) inspectStatus.textContent=receipt.message;
+      } finally {
+        saveChecks.disabled=inspectRun.disabled=inspectBatch.disabled=false;
+      }
+    });
+    saveChecks.hidden=true;
     function toggleInspection(on) {
       inspectToggle.setAttribute('aria-expanded',String(on));inspectBody.hidden=!on;
       if (on) inspectUrl.focus();
@@ -2964,8 +2976,8 @@
     inspectToggle.setAttribute('aria-controls','inspectionControls');inspectBody.id='inspectionControls';
     inspectHead.append(inspectToggle,node('span','small','See the version Google has on record. This does not submit changes.'));
     inspectBar.style.marginTop='12px';
-    inspectBar.append(inspectUrl,inspectRun,inspectBatch,stopRead,exportChecks);
-    inspectBody.append(inspectBar,node('p','small','Core pages include the study, documentation, tools, glossary and homepage. Checks stay in this tab until you export them or close this report.'),inspectStatus,inspectList);
+    inspectBar.append(inspectUrl,inspectRun,inspectBatch,stopRead,exportChecks,saveChecks);
+    inspectBody.append(inspectBar,node('p','small','Core pages include the study, documentation, tools, glossary and homepage. Checks stay in this tab until you export them, save to a paired Mac or close this report. Normal daily performance refreshes omit inspections.'),inspectStatus,inspectList);
     inspectBox.append(inspectHead,inspectBody);stopRead.hidden=exportChecks.hidden=true;
     toggleInspection(inspectOpen);
     lifetime.signal.addEventListener('abort',()=>{pendingInspection?.abort();reviewed.clear();inspectList.replaceChildren();inspectUrl.value='';},{once:true});
@@ -2988,9 +3000,11 @@
         link.style.cssText='text-align:left;max-width:310px;white-space:normal;overflow-wrap:anywhere';link.append(info);
       }
       scroll.append(table);inspectList.replaceChildren(...(reviewed.size?[scroll]:[]));exportChecks.hidden=!reviewed.size;
+      saveChecks.hidden=!reviewed.size || !suiteBridge.canSave(true);
+      saveChecks.disabled=!!pendingInspection;
     }
     async function inspect(urls) {
-      if (!live() || pendingInspection) return;
+      if (!live() || pendingInspection || inspectRun.disabled) return;
       if (urls.some(url=>!url.startsWith(root) || !/^(?:research-(?:documentation|tools|glossary)(?:\/[a-z0-9-]+)?|research-library\/study-design)?$/.test(url.slice(root.length)))) {
         inspectStatus.textContent='Use the exact homepage or a public Pure research page without a query or fragment.';return;
       }
@@ -3015,7 +3029,7 @@
         if (live()) inspectStatus.textContent=(controller.signal.aborted?'Stopped':error.status===429?'Google inspection limit reached':error.status===400?'Choose an approved research URL':error.status===403?'Owner authorization required':'Inspection unavailable')+
           ' · '+complete+' of '+urls.length+' checked. No result for '+requested.slice(root.length-1)+'.';
       } finally {
-        pendingInspection=null;stopRead.hidden=true;inspectRun.disabled=inspectBatch.disabled=inspectUrl.disabled=false;
+        pendingInspection=null;stopRead.hidden=true;saveChecks.disabled=false;inspectRun.disabled=inspectBatch.disabled=inspectUrl.disabled=false;
       }
     }
     content.append(message,inspectBox,breakdownBar,details,controls,body);
@@ -3722,6 +3736,9 @@
       ['verification','Link verification'],
       ['render_delta','JavaScript rendering'],
       ['local_answers','Local AI tests'],
+      ['archive_index','Page archives'],
+      ['public_rank','Domain rankings'],
+      ['open_graph','Web graph'],
       ['market_answers','AI markets'],
       ['provider_index','Provider indexes'],
       ['paired_google','Google history'],
@@ -3765,7 +3782,7 @@
       ['delivery','Report schedule']
     ]);
     const supported = new Set([...legacy,...reports.keys()]);
-    let available = legacy, receivesGoogle = false;
+    let available = legacy, receivesGoogle = false, receivesInspection = false;
     const aliases = new Map([
       ['show my backlinks','links'], ['check backlinks','links'], ['backlinks','links'],
       ['find backlinks','discover'], ['find citation opportunities','discover'],
@@ -3782,7 +3799,7 @@
         win.clearTimeout(pending.timer);
         pending.finish?.(false,'Disconnected. Verify the saved history before retrying.');
       }
-      receivesGoogle = false;
+      receivesGoogle = receivesInspection = false;
       if (port) { port.postMessage({type:'closed'}); port.close(); }
       pending = null; peer = null; port = null; available = legacy;
     }
@@ -3798,6 +3815,7 @@
       const advertised = event.data.actions;
       receivesGoogle = Array.isArray(event.data.features) && event.data.features.includes('google-history-v1') &&
         Array.isArray(advertised) && advertised.includes('paired_google');
+      receivesInspection = receivesGoogle && event.data.features.includes('google-inspection-v1');
       available = Array.isArray(advertised) && advertised.length <= 100
         ? new Set(advertised.filter(value => supported.has(value))) : legacy;
       const channel = port = event.ports[0];
@@ -3856,18 +3874,18 @@
       port.postMessage({type:'command',id,action});
       return true;
     }
-    function canSave() {
-      return !!(receivesGoogle && port && peer && !peer.closed && canUse());
+    function canSave(inspection=false) {
+      return !!((inspection ? receivesInspection : receivesGoogle) && port && peer && !peer.closed && canUse());
     }
-    function saveGoogle(report) {
+    function saveGoogle(report,inspection=false) {
       return new Promise(resolve => {
         const finish=(ok,message)=>resolve({ok,message});
-        if (!canSave() || pending) return finish(false,'Reconnect both tabs and wait for any current command.');
+        if (!canSave(inspection) || pending) return finish(false,'Reconnect both tabs and wait for any current command.');
         const id=win.crypto.randomUUID();
         pending={id,finish,timer:win.setTimeout(()=>{
           if (pending?.id === id) close();
         },35000)};
-        try { port.postMessage({type:'google-history-v1',id,report}); }
+        try { port.postMessage({type:inspection?'google-inspection-v1':'google-history-v1',id,report}); }
         catch { close(); }
       });
     }

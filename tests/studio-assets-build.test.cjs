@@ -185,6 +185,7 @@ test('published Studio bundles execute the real authenticated chat in source ord
   assert.equal(panel.querySelectorAll('#suiteInspection tbody tr').length,5);
   assert.match(panel.querySelector('#suiteInspection').textContent,/Indexed/);
   assert.equal(control('Export inspection JSON').hidden,false);
+  assert.equal(control('Save inspections to paired Mac').hidden,true);
   assert.equal(commands.some(item=>item.type==='google-history-v1'),false);
   control('Refresh from Google').click(); await settle();
   assert.equal(reads,1);
@@ -200,7 +201,7 @@ test('published Studio bundles execute the real authenticated chat in source ord
   assert.equal(reads,1);
   await submit('/suite connect');
   port.closed=false;
-  offer('http://localhost:8000',local,{actions:['paired_google','references','status'],features:['google-history-v1']});
+  offer('http://localhost:8000',local,{actions:['paired_google','references','status'],features:['google-history-v1','google-inspection-v1']});
   await submit('/suite reports');
   assert.match(notices(),/Available on this Mac .2./);
   assert.match(notices(),/Google history/);
@@ -243,6 +244,19 @@ test('published Studio bundles execute the real authenticated chat in source ord
   port.onmessage({data:{type:'result',id:transfer.id,ok:true,message:'Google history saved.'}});
   await settle();
   assert.match(p.textContent,/Google history saved/);
+  assert.equal(commands.some(msg=>msg.type==='google-inspection-v1'),false);
+  press('URL Inspection');press('Inspect URL');await settle();
+  const inspectSave=[...p.querySelectorAll('button')].find(b=>b.textContent==='Save inspections to paired Mac');
+  assert.equal(inspectSave.hidden,false);
+  inspectSave.click();inspectSave.click();
+  const checks=commands.at(-1);
+  assert.equal(checks.type,'google-inspection-v1');
+  assert.deepEqual(Object.keys(checks.report),['inspections']);
+  assert.equal(checks.report.inspections.length,1);
+  assert.equal(commands.filter(msg=>msg.type==='google-inspection-v1').length,1);
+  port.onmessage({data:{type:'result',id:checks.id,ok:true,message:'Inspection saved.'}});
+  await settle();
+  assert.match(p.textContent,/Inspection saved/);
   press('Close');
   assert.equal(daily.checked,false);
   await submit('/suite disconnect');
