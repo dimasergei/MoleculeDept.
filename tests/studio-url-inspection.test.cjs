@@ -104,7 +104,7 @@ test('private paths, other domains, normalization tricks and mixed operations ar
      'https://www.getpurelabs.com/','https://getpurelabs.com.evil.test/','https://other@getpurelabs.com/',
      SITE+'admin-studio.html',SITE+'login',SITE+'checkout',SITE+'research-documentation/secret-guide',
      SITE+'research-tools/a/../b',SITE+'research-tools/abc123456',SITE+'research-glossary/%2f',
-     SITE+'research-tools/abc-product',SITE+'research-documentation/private',PAGE+'-account']) {
+     SITE+'research-tools/abc-product',SITE+'research-glossary/cookie-notes',SITE+'research-tools/oauth',SITE+'research-documentation/private',PAGE+'-account']) {
     const res=await run({body:{inspection}});
     assert.equal(res.code,400,String(inspection));
     assert.deepEqual([...res.calls,...res.reads,...res.writes],[]);
@@ -163,4 +163,13 @@ test('shared rolling minute limit retries CAS conflicts but fails closed before 
   assert.equal(res.writes.length,2);
   assert.equal(res.writes[1].value.times.length,60);
   assert.equal(res.writes[1].version,60);
+});
+
+test('unsupported coverage labels do not poison a batch saved to the Mac',async()=>{
+  const res=await run({status:{...status,coverageState:'New coverage label',googleCanonical:SITE+'research-tools/credentials'}});
+  assert.equal(res.code,200);
+  assert.equal(res.data.inspection.verdict,'PASS');
+  assert.equal(res.data.inspection.coverage_state,null);
+  assert.equal(res.data.inspection.google_canonical,null);
+  assert.equal(res.data.inspection.user_canonical,PAGE);
 });

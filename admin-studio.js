@@ -2848,7 +2848,7 @@
   // Local SEO command transport. Only an explicit composer submission can
   // invoke a command. Keep raw prompts, files and model output out of the port.
   // Private, short-lived Google performance report. Opening this surface never
-  // requests data. Its only data source is the signed-in Studio report action.
+  // requests data. The inspection list can optionally read the public sitemap.
   function showSuitePerformance(inspectOpen=false) {
     const epoch = state.epoch, owner = state.identity;
     const authorized = () => owner && allowed() && state.epoch === epoch && state.identity === owner && auth.username === owner;
@@ -2921,7 +2921,7 @@
     transfer.append(save,repeatLabel);
     receipt.setAttribute('role','status');
     controls.hidden=true;
-    controls.append(transfer,node('div','small','Saves both periods with filtered pages, queries and channels to private Google history. Keep both tabs and this report open for daily updates.'),receipt);
+    controls.append(transfer,node('div','small','Saves both periods with filtered pages, queries and channels to private Google history. Keep both tabs open and both sessions signed in. If the Mac session expires, sign back in and save again.'),receipt);
     const breakdown=button('Search breakdown','secondary',loadBreakdown);
     const details=node('section'), breakdownBar=node('div','line'), progress=node('div','small grow');
     const dismiss=button('Hide','secondary',clearBreakdown);
@@ -2946,6 +2946,107 @@
     const root='https://getpurelabs.com/', core=['research-documentation/report-traceability','research-documentation','research-tools','research-glossary',''].map(p=>root+p);
     const reviewed = new Map();
     let pendingInspection=null;
+    // Loading a same-origin sitemap only prepares a review list. The owner must
+    // start the checks separately. The server validates the grant on every URL.
+    const batchBox=node('details'), batchBar=node('div','line'), batchList=node('textarea');
+    batchBox.style.marginTop='12px';
+    batchList.rows=5;batchList.maxLength=201000;batchList.autocomplete='off';batchList.spellcheck=false;
+    batchList.setAttribute('aria-label','Research URLs');
+    batchList.placeholder='One full public research URL per line';
+    batchList.style.cssText='display:block;width:100%;resize:vertical;margin:10px 0;padding:10px;border:1px solid var(--st-line);border-radius:9px;color:inherit;font:inherit;background:var(--st-bg)';
+    const loadMap=button('Load research sitemap','secondary',prepareList);
+    const runList=button('Check list','primary',()=>{
+      const raw=batchList.value.trim();
+      if (!raw || raw.length>batchList.maxLength) {
+        inspectStatus.textContent='Enter up to 500 public URLs.';return;
+      }
+      inspect([...new Set(raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))],true);
+    });
+    const listHint=node('span','small grow');
+    function countList() {
+      const list=new Set(batchList.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean));
+      const ready=[...list].filter(url=>!reviewed.has(url)).length;
+      listHint.textContent=list.size+' unique · '+ready+' remaining';
+    }
+    batchList.oninput=countList;
+    countList();
+    batchBar.append(loadMap,runList,listHint);
+    batchBox.append(node('summary','','Inspect a list of research pages'),
+      node('p','small','Review up to 500 URLs before checking. Check list skips results already in this tab. Run it again to resume after a stop. A single inspection refreshes an existing result.'),
+      batchList,batchBar);
+    const inspectSummary=node('div','line'), totals=node('span','small grow');
+    const clearChecks=button('Clear results','secondary',()=>{
+      if (!live() || pendingInspection || saveChecks.disabled) return;
+      reviewed.clear(); filter.value='all'; showInspections();
+      inspectStatus.textContent='Cleared results from this tab. Saved history is unchanged.';
+    });
+    const filter=node('select');filter.setAttribute('aria-label','Inspection filter');
+    for(const [key,label] of [['all','All results'],['attention','Needs attention'],['mismatch','Canonical mismatch'],['unknown','Canonical not reported']]){
+      filter.add(new Option(label,key));
+    }
+    filter.onchange=showInspections;
+    inspectSummary.append(totals,filter,clearChecks);
+    inspectSummary.hidden=true;inspectSummary.style.margin='10px 0';
+    const blockedPath=/(?:^|[-/])(?:products?|catalog|shop|buy|sale|pricing|offers?|downloads?|internal|secret|keys?|protected|unlisted|members?|profiles?|billing|drafts?|private|preview|admin|tokens?|sessions?|password|accounts?|auth|customers?|orders?|checkout|email|reset|login|logout|bearer|cookie|oauth|credentials)(?:-|$)/;
+    function eligibleResearch(url) {
+      if(typeof url!=='string'||url.length>400||!url.startsWith(root))return false;
+      const path=url.slice(root.length);
+      return !path || path==='research-library/study-design' ||
+        (/^research-(?:documentation|tools|glossary)(?:\/[a-z][a-z0-9]{0,31}(?:-[a-z0-9]{1,32})*)?$/.test(path)
+          && !/\d{6}|[a-z0-9]{24}/.test(path) && !blockedPath.test(path));
+    }
+    function inspectionBusy(on,stoppable=true){
+      for(const el of [saveChecks,inspectRun,inspectBatch,inspectUrl,batchList,loadMap,runList,clearChecks])el.disabled=on;
+      stopRead.hidden=!on||!stoppable;
+    }
+    async function prepareList(){
+      if(!live()||pendingInspection||inspectRun.disabled)return;
+      const controller=pendingInspection=new AbortController();
+      inspectionBusy(true);
+      const timeout=setTimeout(()=>controller.abort(),15000);
+      inspectStatus.textContent='Reading public sitemap…';
+      try{
+        const res=await fetch('/sitemap.xml',{method:'GET',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
+          cache:'no-store',signal:controller.signal});
+        if(!res.ok||Number(res.headers.get('content-length'))>4000000||!res.body)throw Error();
+        const reader=res.body.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
+        let xml='',size=0;
+        while(true){
+          const {value,done}=await reader.read();
+          if(done)break;
+          size+=value.length;
+          if(size>4000000){await reader.cancel();throw Error();}
+          xml+=decoder.decode(value,{stream:true});
+        }
+        xml+=decoder.decode();
+        if(/<!DOCTYPE|<!ENTITY/i.test(xml)||!live()||controller.signal.aborted)throw Error();
+        const parsed=new DOMParser().parseFromString(xml,'application/xml');
+        if(parsed.documentElement.localName!=='urlset'||parsed.querySelector('parsererror'))throw Error();
+        const found=new Set();
+        for(const item of parsed.documentElement.children){
+          if(item.localName!=='url')continue;
+          const url=[...item.children].find(e=>e.localName==='loc')?.textContent.trim();
+          if(eligibleResearch(url))found.add(url);
+        }
+        if(!found.size)throw Error();
+        const list=new Set([...batchList.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean),...found]);
+        if(list.size>500){inspectStatus.textContent='More than 500 URLs. Keep a smaller list and check in batches.';return;}
+        batchList.value=[...list].join('\n');countList();batchBox.open=true;
+        inspectStatus.textContent=found.size+' eligible pages found. Review the list before checking.';
+      }catch{
+        if(live())inspectStatus.textContent=controller.signal.aborted?'Sitemap read stopped.':'Sitemap unavailable. Paste the research URLs to check.';
+      }finally{
+        clearTimeout(timeout);pendingInspection=null;inspectionBusy(false);
+      }
+    }
+    function waitInspection(signal) {
+      return new Promise(resolve=>{
+        const finish=()=>{clearTimeout(timer);signal.removeEventListener('abort',finish);resolve();};
+        const timer=setTimeout(finish,1400);
+        signal.addEventListener('abort',finish,{once:true});
+        if(signal.aborted)finish();
+      });
+    }
     inspectUrl.type='url';inspectUrl.autocomplete='off';inspectUrl.spellcheck=false;
     inspectUrl.value=core[0];inspectUrl.setAttribute('aria-label','Public Pure URL');inspectUrl.maxLength=400;
     inspectUrl.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();inspectRun.click();}});
@@ -2959,13 +3060,13 @@
     });
     const saveChecks=button('Save inspections to paired Mac','secondary',async()=>{
       if (!live() || !reviewed.size || pendingInspection || saveChecks.disabled) return;
-      saveChecks.disabled=inspectRun.disabled=inspectBatch.disabled=true;
+      inspectionBusy(true,false);
       inspectStatus.textContent='Saving inspection history on this Mac…';
       try {
         const receipt=await suiteBridge.saveGoogle({inspections:[...reviewed.values()]},true);
-        if (live()) inspectStatus.textContent=receipt.message;
+        if (live()) inspectStatus.textContent=receipt.message+(receipt.ok?'':' Check the Mac sign-in and pairing, then save again.');
       } finally {
-        saveChecks.disabled=inspectRun.disabled=inspectBatch.disabled=false;
+        inspectionBusy(false);
       }
     });
     saveChecks.hidden=true;
@@ -2977,15 +3078,23 @@
     inspectHead.append(inspectToggle,node('span','small','See the version Google has on record. This does not submit changes.'));
     inspectBar.style.marginTop='12px';
     inspectBar.append(inspectUrl,inspectRun,inspectBatch,stopRead,exportChecks,saveChecks);
-    inspectBody.append(inspectBar,node('p','small','Core pages include the study, documentation, tools, glossary and homepage. Checks stay in this tab until you export them, save to a paired Mac or close this report. Normal daily performance refreshes omit inspections.'),inspectStatus,inspectList);
+    inspectBody.append(inspectBar,batchBox,node('p','small','Core pages include the study, documentation, tools, glossary and homepage. Checks stay in this tab until you export them, save to a paired Mac or close this report. Normal daily performance refreshes omit inspections.'),inspectStatus,inspectSummary,inspectList);
     inspectBox.append(inspectHead,inspectBody);stopRead.hidden=exportChecks.hidden=true;
     toggleInspection(inspectOpen);
-    lifetime.signal.addEventListener('abort',()=>{pendingInspection?.abort();reviewed.clear();inspectList.replaceChildren();inspectUrl.value='';},{once:true});
+    lifetime.signal.addEventListener('abort',()=>{pendingInspection?.abort();reviewed.clear();inspectList.replaceChildren();inspectUrl.value=batchList.value=totals.textContent=listHint.textContent='';},{once:true});
     function showInspections(){
       const scroll=node('div','scroll'),table=node('table'),head=table.createTHead().insertRow(),rows=table.createTBody();
       table.setAttribute('aria-label','Google inspection results');
       for (const name of ['Page','Verdict','Coverage','Last crawl','Access & canonical']) head.append(node('th','',name));
+      let passed=0,attention=0,mismatch=0;
       for (const r of reviewed.values()) {
+        const unknown=!r.google_canonical||!r.user_canonical, different=!unknown&&r.google_canonical!==r.user_canonical;
+        const problem=r.verdict!=='PASS'||different||r.robots_txt_state==='DISALLOWED'||
+          r.indexing_state?.startsWith('BLOCKED_')||(r.page_fetch_state&&r.page_fetch_state!=='SUCCESSFUL');
+        if(r.verdict==='PASS')passed++;
+        if(problem)attention++;
+        if(different)mismatch++;
+        if(filter.value==='attention'&&!problem||filter.value==='mismatch'&&!different||filter.value==='unknown'&&!unknown)continue;
         const row=rows.insertRow(),label=row.insertCell();
         label.append(node('strong','',r.url.slice(root.length-1)),node('div','small',r.checked_at));
         const grade=row.insertCell();
@@ -2993,28 +3102,39 @@
         const coverage=row.insertCell();coverage.textContent=r.coverage_state||'Unmeasured';coverage.style.cssText='white-space:normal;min-width:150px';
         row.insertCell().textContent=r.last_crawl_time||'Unreported';
         const info=node('details'),link=row.insertCell();
-        info.append(node('summary','',r.page_fetch_state||'View details'));
+        info.append(node('summary',different?'bad':'',different?'Canonical mismatch':r.page_fetch_state||'View details'));
         for(const [name,value] of [['Property',r.site],['Robots',r.robots_txt_state],['Indexing',r.indexing_state],['Google canonical',r.google_canonical],['Declared canonical',r.user_canonical]]){
           info.append(node('div','small',name+' · '+(value||'Unreported')));
         }
         link.style.cssText='text-align:left;max-width:310px;white-space:normal;overflow-wrap:anywhere';link.append(info);
       }
-      scroll.append(table);inspectList.replaceChildren(...(reviewed.size?[scroll]:[]));exportChecks.hidden=!reviewed.size;
+      totals.textContent=reviewed.size+' checked · '+passed+' passed · '+attention+' need attention · '+mismatch+' canonical mismatches';
+      inspectSummary.hidden=!reviewed.size;
+      countList();scroll.append(table);
+      inspectList.replaceChildren(...(reviewed.size?[rows.rows.length?scroll:node('p','small','No matches for this filter.')]:[]));
+      exportChecks.hidden=!reviewed.size;
       saveChecks.hidden=!reviewed.size || !suiteBridge.canSave(true);
-      saveChecks.disabled=!!pendingInspection;
+      saveChecks.disabled=!!pendingInspection || inspectRun.disabled;
     }
-    async function inspect(urls) {
+    async function inspect(urls,skipReviewed=false) {
       if (!live() || pendingInspection || inspectRun.disabled) return;
-      if (urls.some(url=>!url.startsWith(root) || !/^(?:research-(?:documentation|tools|glossary)(?:\/[a-z0-9-]+)?|research-library\/study-design)?$/.test(url.slice(root.length)))) {
+      if (!urls.length || !urls.every(eligibleResearch)) {
         inspectStatus.textContent='Use the exact homepage or a public Pure research page without a query or fragment.';return;
       }
+      if(new Set([...reviewed.keys(),...urls]).size>500){
+        inspectStatus.textContent='Up to 500 unique pages per report. Export your results before clearing them.';return;
+      }
+      if(skipReviewed)urls=urls.filter(url=>!reviewed.has(url));
+      if(!urls.length){inspectStatus.textContent='All listed pages already have results in this tab.';return;}
       const controller=pendingInspection=new AbortController();
-      inspectRun.disabled=inspectBatch.disabled=inspectUrl.disabled=true;stopRead.hidden=false;
+      inspectionBusy(true);
       let complete=0,requested='';
       try {
         for (const url of urls) {
           if (!live() || controller.signal.aborted) break;
-          requested=url;reviewed.delete(url);showInspections();
+          if(complete>=10)await waitInspection(controller.signal);
+          if(!live()||controller.signal.aborted)break;
+          requested=url;
           inspectStatus.textContent='Checking '+(complete+1)+' of '+urls.length+' · '+url.slice(root.length-1);
           const timeout=setTimeout(()=>controller.abort(),45000);
           let data;
@@ -3022,14 +3142,14 @@
           if (!live() || controller.signal.aborted) break;
           const result=data?.inspection;
           if (result?.url!==url || !result.verdict || !result.checked_at || !result.site) throw Error('Unavailable');
-          reviewed.set(url,result);complete++;showInspections();
+          reviewed.set(url,result);complete++;if(complete<=10||complete%10===0)showInspections();
         }
         if(live()) inspectStatus.textContent=(controller.signal.aborted?'Stopped · ':'')+complete+' of '+urls.length+' checked.';
       } catch(error) {
         if (live()) inspectStatus.textContent=(controller.signal.aborted?'Stopped':error.status===429?'Google inspection limit reached':error.status===400?'Choose an approved research URL':error.status===403?'Owner authorization required':'Inspection unavailable')+
           ' · '+complete+' of '+urls.length+' checked. No result for '+requested.slice(root.length-1)+'.';
       } finally {
-        pendingInspection=null;stopRead.hidden=true;saveChecks.disabled=false;inspectRun.disabled=inspectBatch.disabled=inspectUrl.disabled=false;
+        pendingInspection=null;inspectionBusy(false);if(live())showInspections();
       }
     }
     content.append(message,inspectBox,breakdownBar,details,controls,body);
@@ -3062,7 +3182,7 @@
       receipt.textContent='Waiting for the paired Mac…';
       const result=await suiteBridge.saveGoogle(lastReport);
       if (!live()) return;
-      receipt.textContent=result.message;
+      receipt.textContent=result.message+(!result.ok?' Check the Mac sign-in and pairing before retrying. Daily refresh is off.':'');
       save.disabled=refresh.disabled=false;
       if (!result.ok) stopSchedule();
       else if (repeat.checked) schedule();

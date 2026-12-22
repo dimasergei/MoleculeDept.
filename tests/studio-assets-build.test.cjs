@@ -133,15 +133,35 @@ test('published Studio bundles execute the real authenticated chat in source ord
   assert.equal(window.document.getElementById('brandEvidence'),null);
   assert.equal(api.runs.length,0);
   let reads = 0, breakdownReads = 0;
-  const inspected = [];
+  const inspected = [], sitemapRequests = [];
+  const home='https://getpurelabs.com/', study=home+'research-documentation/report-traceability';
+  const excluded=home+'research-documentation/sample-identifiers', mismatch=home+'research-tools/unit-converter';
+  const normal=home+'research-documentation/measurement-uncertainty', pending=home+'research-library/study-design';
+  const rejected=[home+'research-documentation/account',home+'research-tools/private-notes',
+    home+'research-glossary/api-token','https://example.org/research-documentation',home+'products/item',
+    home+'admin-studio.html',study+'?session=redact',study+'#fragment',home+'research-tools/../account'];
+  let pendingSignal;
   window.fetch = async (url,opt={}) => {
+    if (new URL(url,window.location.href).pathname==='/sitemap.xml') {
+      sitemapRequests.push([url,opt.credentials,opt.redirect]);
+      const links=[study,excluded,...rejected,mismatch,study,excluded];
+      return new Response('<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+
+        links.map(link=>'<url><loc>'+link+'</loc></url>').join('')+'</urlset>',{headers:{'Content-Type':'application/xml'}});
+    }
     if (new URL(url,window.location.href).searchParams.get('studio') !== 'suite_performance') return api.fetch(url,opt);
     assert.equal(opt.method,'POST');
     if (JSON.parse(opt.body).inspection) {
       const url=JSON.parse(opt.body).inspection;
       assert.deepEqual(JSON.parse(opt.body),{inspection:url});
       inspected.push(url);
-      return Response.json({inspection:{url,site:'sc-domain:getpurelabs.com',checked_at:'2026-12-21T00:00:00Z',verdict:'PASS',coverage_state:'Indexed',page_fetch_state:'SUCCESSFUL'}});
+      if (url===pending) {
+        pendingSignal=opt.signal;
+        return new Promise((_,reject)=>opt.signal.addEventListener('abort',()=>reject(opt.signal.reason),{once:true}));
+      }
+      return Response.json({inspection:{url,site:'sc-domain:getpurelabs.com',checked_at:'2026-12-21T00:00:00.000Z',
+        verdict:url===excluded?'NEUTRAL':'PASS',coverage_state:url===excluded?'Crawled - currently not indexed':'Indexed',
+        page_fetch_state:'SUCCESSFUL',robots_txt_state:'ALLOWED',indexing_state:'INDEXING_ALLOWED',last_crawl_time:null,
+        google_canonical:url===mismatch?study:url,user_canonical:url}});
     }
     if (JSON.parse(opt.body).segments===true) {
       assert.deepEqual(JSON.parse(opt.body),{segments:true});
@@ -187,6 +207,56 @@ test('published Studio bundles execute the real authenticated chat in source ord
   assert.equal(control('Export inspection JSON').hidden,false);
   assert.equal(control('Save inspections to paired Mac').hidden,true);
   assert.equal(commands.some(item=>item.type==='google-history-v1'),false);
+  // Loading the public sitemap prepares a batch without a Google read.
+  const list=panel.querySelector('textarea[aria-label="Research URLs"]');
+  const filter=panel.querySelector('select[aria-label="Inspection filter"]');
+  const inspectionRows=()=>[...panel.querySelectorAll('#suiteInspection tbody tr')];
+  const checkList=async urls=>{
+    list.value=urls.join('\n');
+    list.dispatchEvent(new window.Event('input',{bubbles:true}));
+    control('Check list').click();await settle();await settle();
+  };
+  assert.deepEqual(sitemapRequests,[]);
+  control('Load research sitemap').click();await settle();
+  assert.deepEqual(sitemapRequests,[['/sitemap.xml','omit','error']]);
+  assert.deepEqual(list.value.trim().split(/\s+/).sort(),[study,excluded,mismatch].sort());
+  assert.equal(inspected.length,5);
+  // Even a valid first row cannot dispatch if a later row is private, off-site or over the limit.
+  for (const bad of rejected) {
+    await checkList([normal,bad]);
+    assert.equal(inspected.length,5);
+  }
+  await checkList(Array.from({length:501},(_,i)=>home+'research-tools/example-'+i));
+  assert.equal(inspected.length,5);
+  await checkList([study,excluded,mismatch,excluded]);
+  assert.deepEqual(inspected.slice(5).sort(),[excluded,mismatch].sort());
+  assert.equal(inspectionRows().length,7);
+  await checkList([excluded,mismatch]);
+  assert.equal(inspected.length,7);
+  const allValue=filter.value;
+  filter.value='attention';filter.dispatchEvent(new window.Event('change'));
+  assert.equal(inspectionRows().length,2);
+  for(const page of [excluded,mismatch]) assert.ok(inspectionRows().some(r=>r.textContent.includes(page.slice(home.length))));
+  filter.value=allValue;filter.dispatchEvent(new window.Event('change'));
+  // Abort in the middle. Preserve completed records and never dispatch the tail.
+  const tail=home+'research-documentation/research-literacy';
+  await checkList([normal,pending,tail]);
+  assert.deepEqual(inspected.slice(7),[normal,pending]);
+  assert.equal(pendingSignal.aborted,false);
+  control('Stop').click();await settle();
+  assert.equal(pendingSignal.aborted,true);
+  assert.equal(inspected.length,9);
+  assert.equal(inspectionRows().length,8);
+  assert.ok(inspectionRows().some(r=>r.textContent.includes(normal.slice(home.length))));
+  const beforeClear=list.value;
+  control('Clear results').click();await settle();
+  assert.equal(list.value,beforeClear);
+  assert.equal(inspectionRows().length,0);
+  assert.equal(control('Export inspection JSON').hidden,true);
+  await checkList([study,study]);
+  assert.deepEqual(inspected.slice(9),[study]);
+  assert.equal(inspectionRows().length,1);
+  assert.equal(commands.some(item=>item.type==='google-inspection-v1'),false);
   control('Refresh from Google').click(); await settle();
   assert.equal(reads,1);
   assert.match(panel.textContent,/research-tools/);
@@ -196,6 +266,9 @@ test('published Studio bundles execute the real authenticated chat in source ord
   assert.equal(control('Export queries CSV').disabled,false);
   control('Close').click();
   assert.equal(window.document.querySelector('#suitePerformance'),null);
+  assert.equal(list.value,'');
+  assert.equal(publicUrl.value,'');
+  assert.equal(inspectionRows().length,0);
   assert.equal(api.runs.length,0);
   assert.equal(commands.filter(item=>item.type==='command').length,1);
   assert.equal(reads,1);
