@@ -85,10 +85,24 @@ test('published Studio bundles execute the real authenticated chat in source ord
   window.AbortController = BrowserAbort;
   window.HTMLDialogElement.prototype.showModal = function(){this.open=true;};
   window.HTMLDialogElement.prototype.close = function(){this.open=false;this.dispatchEvent(new window.Event('close'));};
-  let reads = 0;
+  let reads = 0, breakdownReads = 0;
   window.fetch = async (url,opt={}) => {
     if (new URL(url,window.location.href).searchParams.get('studio') !== 'suite_performance') return api.fetch(url,opt);
     assert.equal(opt.method,'POST');
+    if (JSON.parse(opt.body).segments===true) {
+      assert.deepEqual(JSON.parse(opt.body),{segments:true});
+      breakdownReads++;
+      const metric={clicks:1,impressions:25,ctr:0.04,position:8};
+      const paired={current:metric,previous:null};
+      const query='data provenance',root='https://getpurelabs.com/';
+      return Response.json({segments:{site:root,
+        current:{start:'2026-11-20',end:'2026-12-17'},previous:{start:'2026-10-23',end:'2026-11-19'},
+        days:[{date:'2026-12-17',...metric}],devices:[{device:'MOBILE',...paired}],
+        countries:[{country:'CAN',...paired}],
+        overlaps:[{query,page:root+'research-tools',...metric},{query,page:root+'research-glossary',...metric},
+          {query:'pure',page:root+'faq',...metric},{query,page:root+'private',...metric}]
+      }});
+    }
     assert.deepEqual(JSON.parse(opt.body),{});
     reads++;
     const metrics = {clicks:2,impressions:10,ctr:0.2,position:4};
@@ -128,6 +142,26 @@ test('published Studio bundles execute the real authenticated chat in source ord
   const press = text=>[...p.querySelectorAll('button')].find(b=>b.textContent===text).click();
   press('Refresh from Google');await settle();
   assert.equal(reads,2);
+  assert.equal(breakdownReads,0);
+  press('Search breakdown');await settle();
+  assert.equal(breakdownReads,1);
+  const extra=p.querySelector('#suiteSearchBreakdown');
+  assert.equal(extra.querySelectorAll('table[aria-label="Page overlap"] tbody tr').length,2);
+  assert.match(extra.textContent,/MOBILE/);
+  assert.match(extra.textContent,/CAN/);
+  assert.doesNotMatch(extra.textContent,/com\/(?:faq|private)/);
+  const selector=extra.querySelector('select[aria-label="Daily metric"]');
+  selector.value='ctr';
+  selector.dispatchEvent(new window.Event('change'));
+  assert.match(extra.querySelector('.readouts').textContent,/4%/);
+  const slider=extra.querySelector('input[type="range"]');
+  slider.value='20';
+  slider.dispatchEvent(new window.Event('input'));
+  assert.doesNotMatch(extra.querySelector('.readouts').textContent,/4%/);
+  press('Hide');
+  assert.equal(extra.textContent,'');
+  press('Search breakdown');await settle();
+  assert.equal(breakdownReads,2);
   assert.equal(commands.some(item=>item.type==='google-history-v1'),false);
   const daily=p.querySelector('input[type="checkbox"]');
   assert.ok(!daily.checked);
@@ -136,6 +170,7 @@ test('published Studio bundles execute the real authenticated chat in source ord
   const transfer=commands.at(-1);
   assert.equal(transfer.type,'google-history-v1');
   assert.equal(transfer.report.gsc.current.clicks,2);
+  assert.doesNotMatch(JSON.stringify(transfer),/MOBILE|research-glossary|segments/);
   assert.deepEqual(Object.keys(transfer).sort(),['id','report','type']);
   assert.equal(commands.filter(item=>item.type==='google-history-v1').length,1);
   port.onmessage({data:{type:'result',id:transfer.id,ok:true,message:'Google history saved.'}});

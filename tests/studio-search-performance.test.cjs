@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {read}=require('../lib/studio-search-performance');
+const {read,readSegments}=require('../lib/studio-search-performance');
 const GA='https://analyticsdata.googleapis.com/mcp/v1', SC='https://searchconsole.googleapis.com/mcp';
 const SITE='https://getpurelabs.com/', DOMAIN='sc-domain:getpurelabs.com';
 const NOW={now:Date.parse('2026-12-21T07:00:00Z')}; // previous day in California
@@ -125,4 +125,114 @@ test('malformed GA headers are withheld and conflicting page labels are omitted'
   assert.equal(report.ga4.status,'unavailable');
   assert.deepEqual(report.gsc.pages,[]);
   assert.equal(report.gsc.status,'ok');
+});
+
+function segmentMock(calls=[],override=()=>null) {
+  return mock(calls,(tool,args)=>{
+    const key=args.dimensions?.join(',') || 'sites';
+    const current=args.end_date==='2026-12-16';
+    const custom=override(key,current);
+    if(custom)return custom;
+    if(key==='sites')return payload({sites});
+    const examples={
+      date:[result(['2026-12-16'],4),result(['2026-10-22'],0)],
+      country:[result(['can'],current?4:2),result([current?'usa':'gbr'],1),result(['zzz'],5)],
+      device:[result([current?'mobile':'DESKTOP'],1),result(['tablet'],0),result(['private'],9)],
+      'query,page':[
+        result(['pure labs',SITE+'research-tools'],2),
+        result(['pure labs',SITE+'research-glossary'],3),
+        result(['pure labs',SITE+'research-tools'],2),
+        result(['research records',SITE],1),result(['research records',SITE],2),
+        result(['private',SITE]),result(['someone@example.org',SITE]),result(['Canary',SITE]),
+        result(['pure labs',SITE+'account']),result(['pure labs',SITE+'research-tools?token=Canary']),
+        result(['pure labs','https://www.getpurelabs.com/']),result(['pure labs','https://third.example/'])
+      ]
+    };
+    return payload({rows:examples[key]});
+  });
+}
+
+test('segments bind every read to the free owner grant with independent Pacific periods and no invented days',async()=>{
+  const calls=[];
+  const report=await readSegments({...NOW,site:'Canary',dimensions:['other']},segmentMock(calls),rows);
+  assert.deepEqual(report.current,{start:'2026-11-19',end:'2026-12-16'});
+  assert.deepEqual(report.previous,{start:'2026-10-22',end:'2026-11-18'});
+  assert.equal(report.site,SITE);
+  assert.equal(calls.length,7);
+  assert.deepEqual(calls.map(c=>c.args.dimensions?.join(',')||'sites').sort(),
+    ['country','country','date','device','device','query,page','sites']);
+  for(const {guard,id,tool,args} of calls) {
+    assert.equal(id,'search');
+    assert.deepEqual(guard,{id,endpoint:SC,tool});
+    if(tool==='list_pure_sites'){assert.deepEqual(args,{});continue;}
+    assert.equal(tool,'query_search_analytics');
+    assert.equal(args.search_type,'web');
+    assert.equal(args.site_url,SITE);
+    const key=args.dimensions.join(',');
+    assert.equal(args.limit,key==='date'?56:key==='device'?3:100);
+    if(key==='date'){
+      assert.equal(args.start_date,report.previous.start);
+      assert.equal(args.end_date,report.current.end);
+    } else {
+      const period=args.start_date===report.previous.start?report.previous:report.current;
+      assert.equal(args.start_date,period.start);
+      assert.equal(args.end_date,period.end);
+      if(key==='query,page')assert.equal(period,report.current);
+    }
+  }
+  assert.deepEqual(report.days.map(r=>[r.date,r.clicks]),[['2026-10-22',0],['2026-12-16',4]]);
+  assert.deepEqual(report.devices.map(r=>r.device),['MOBILE','TABLET','DESKTOP']);
+  assert.equal(report.devices[0].previous,null);
+  assert.equal(report.devices[2].current,null);
+  assert.deepEqual(report.countries.map(r=>r.country),['CAN','USA','GBR']);
+  assert.equal(report.countries[0].previous.ctr,0.02);
+  assert.deepEqual(report.overlaps.map(r=>[r.query,r.page]),[
+    ['pure labs',SITE+'research-glossary'],['pure labs',SITE+'research-tools']]);
+  assert.doesNotMatch(JSON.stringify(report),/never-expose|Canary|private|token|zzz|account|@|third\.example/i);
+});
+
+test('segment reads distinguish successful empty rows from missing arrays and failed paired periods',async()=>{
+  const blank=await readSegments(NOW,segmentMock([],key=>key!=='sites'?payload({rows:[]}):null),rows);
+  for(const name of ['days','devices','countries','overlaps'])assert.deepEqual(blank[name],[]);
+  const partial=await readSegments(NOW,segmentMock([],(key,current)=>{
+    if(key==='device'&&!current)throw Error('never-expose');
+    if(key==='country'&&current)return payload({});
+    if(key==='query,page')return {denied:true};
+  }),rows);
+  assert.equal(partial.devices,null);
+  assert.equal(partial.countries,null);
+  assert.equal(partial.overlaps,null);
+  assert.equal(partial.days.length,2);
+  assert.doesNotMatch(JSON.stringify(partial),/never-expose/);
+});
+
+test('invalid days, impossible metrics and oversized samples never reach the private report',async()=>{
+  for(const bad of [[result(['2026-12-17'])],[result(['2026-10-21'])],[result(['2026-11-31'])],
+    [result(['2026-11-01']),result(['2026-11-01'],4)],[{...result(['2026-12-16']),clicks:500}],
+    [{...result(['2026-12-16']),position:null}], [result([])]]) {
+    const report=await readSegments(NOW,segmentMock([],key=>key==='date'?payload({rows:bad}):null),rows);
+    assert.equal(report.days,null);
+    assert.ok(report.countries.length);
+  }
+  const huge=await readSegments(NOW,segmentMock([],key=>key==='query,page'
+    ?payload({rows:Array(101).fill(result(['pure labs',SITE]))}):null),rows);
+  assert.equal(huge.overlaps,null);
+});
+
+test('no unverified site, ambiguous grant, paid connection or upstream failure discloses private data',async()=>{
+  const error={message:'Search Console segments are unavailable for this property.'};
+  for(const source of [[],[...rows,...rows],[saved('s',SC,{allowed_tools:['list_pure_sites']})],
+    [saved('s',SC,{cost_kind:'paid'})],[saved('s',SC,{pending_allow_writes:true})]]) {
+    const calls=[];
+    await assert.rejects(readSegments(NOW,segmentMock(calls),source),error);
+    assert.equal(calls.length,0);
+  }
+  for(const fail of [
+    key=>key==='sites'?payload({sites:[{site_url:SITE,permission:'siteUnverifiedUser'}]}):null,
+    key=>{if(key!=='sites')throw Error('never-expose');},
+    ()=>({side_effect:true,content:{structuredContent:{sites}}})
+  ])await assert.rejects(readSegments(NOW,segmentMock([],fail),rows),error);
+  const domain=await readSegments(NOW,segmentMock([],key=>key==='sites'?payload({sites:[sites[0]]}):null),rows);
+  assert.equal(domain.site,DOMAIN);
+  assert.ok(domain.overlaps.some(row=>row.page==='https://www.getpurelabs.com/'));
 });

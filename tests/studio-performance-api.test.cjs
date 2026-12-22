@@ -139,3 +139,44 @@ test('provider quota and private storage exceptions stay out of public error res
   assert.equal(failure.code,503);
   assert.equal(failure.calls.length,0);
 });
+
+test('segments require an exact owner request, never accept filters and never contact a paid account',async()=>{
+  for (const body of [{segments:false},{segments:1},{segments:'true'},{segments:true,limit:200},{segments:true,site_url:SITE}]) {
+    const res=await run({body,rows:[grant()]});
+    assert.equal(res.code,400);
+    assert.deepEqual(res.reads,[]);
+  }
+  const body={segments:true};
+  const denied=await run({body,deps:{actor:{...actor,role:'TEAM'}}});
+  assert.equal(denied.code,403);
+  assert.deepEqual(denied.reads,[]);
+  const paid=grant(); paid.value.cost_kind='paid';
+  const res=await run({body,rows:[paid]});
+  assert.equal(res.code,503);
+  assert.deepEqual(res.calls,[]);
+  assert.doesNotMatch(JSON.stringify(res.data),/access_token|https:/);
+});
+
+test('breakdown dates and dimensions pass through the real Search Console adapter only',async()=>{
+  const keys={date:'2026-12-11',device:'MOBILE',country:'can',query:'research records',page:SITE+'research-tools'};
+  const res=await run({body:{segments:true},rows:[grant(),grant('https://analyticsdata.googleapis.com/mcp/v1')],reply:(url,options)=>{
+    if(url.endsWith('/sites'))return {status:200,data:{siteEntry:[{siteUrl:SITE,permissionLevel:'siteOwner'}]}};
+    const payload=JSON.parse(options.body);
+    return {status:200,data:{rows:[{keys:payload.dimensions.map(k=>keys[k]),clicks:4,impressions:40,ctr:0.1,position:5}]}};
+  }});
+  assert.equal(res.code,200);
+  assert.deepEqual(Object.keys(res.data),['segments']);
+  assert.equal(res.calls.length,7);
+  const sub=res.calls.filter(c=>c.url.endsWith('/searchAnalytics/query'));
+  assert.equal(sub.length,6);
+  for(const {input} of sub) {
+    const args=JSON.parse(input.body);
+    assert.ok(args.rowLimit<=100);
+    assert.equal(args.type,'web');
+  }
+  const {days,devices,countries,overlaps}=res.data.segments;
+  assert.equal(days[0].date,'2026-12-11');
+  assert.equal(devices[0].previous.impressions,40);
+  assert.equal(countries[0].country,'CAN');
+  assert.equal(overlaps[0].page,keys.page);
+});

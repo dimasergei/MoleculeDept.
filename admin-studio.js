@@ -2888,6 +2888,20 @@
       '#suitePerformance th{position:sticky;top:0;background:var(--st-soft);z-index:1}',
       '#suitePerformance th button{padding:0;border:0;background:none;min-height:26px}',
       '#suitePerformance tbody tr:hover{background:var(--st-surface)}',
+      '#suiteSearchBreakdown{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}',
+      '#suiteSearchBreakdown:empty,#suitePerformance [hidden]{display:none}',
+      '#suiteSearchBreakdown .band{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}',
+      '#suiteSearchBreakdown .trend{display:flex;align-items:stretch;gap:2px;height:136px;margin:6px 0;border-bottom:1px solid var(--st-line);background:repeating-linear-gradient(to bottom,var(--st-line) 0 1px,transparent 1px 25%)}',
+      '#suiteSearchBreakdown .bin{flex:1 1 0;min-width:0;display:flex;justify-content:center;align-items:flex-end;gap:1px}',
+      '#suiteSearchBreakdown .bin.selected{background:color-mix(in srgb,var(--blue) 16%,transparent);outline:1px solid var(--blue)}',
+      '#suiteSearchBreakdown .bin i{flex:1 1 0;max-width:11px;min-width:0;border-radius:3px 3px 0 0}',
+      '#suiteSearchBreakdown .now{background:var(--blue)}#suiteSearchBreakdown .prior{background:light-dark(#ad580c,#ffba7c)}',
+      '#suiteSearchBreakdown .reading{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}',
+      '#suiteSearchBreakdown .reading i{display:inline-block;width:9px;height:9px;border-radius:2px}',
+      '#suiteSearchBreakdown input[type=range]{display:block;width:100%;padding:0;margin:0;accent-color:var(--blue);cursor:pointer;background:none;border:none}',
+      '#suiteSearchBreakdown .line{gap:6px 14px}#suiteSearchBreakdown .readouts{margin-top:10px}',
+      '#suiteSearchBreakdown .scroll{max-height:290px}#suiteSearchBreakdown td:first-child{min-width:125px}',
+      '@media(max-width:650px){#suiteSearchBreakdown .trend{height:110px;gap:1px}#suiteSearchBreakdown .readouts{display:grid}}',
       '@media(max-width:650px){#suitePerformance .group{grid-template-columns:repeat(2,minmax(0,1fr))}#suitePerformance :is(.content,.head){padding:12px}#suitePerformance .title{font-size:17px}#suitePerformance .head .grow{flex-basis:100%}#suitePerformance .card{padding:10px}#suitePerformance .scroll{max-height:50dvh}}'
     ].join('\n');
     const header = node('div','line head'), heading = node('div','grow');
@@ -2908,7 +2922,18 @@
     receipt.setAttribute('role','status');
     controls.hidden=true;
     controls.append(transfer,node('div','small','Saves both periods with filtered pages, queries and channels to private Google history. Keep both tabs and this report open for daily updates.'),receipt);
-    content.append(message,controls,body);
+    const breakdown=button('Search breakdown','secondary',loadBreakdown);
+    const details=node('section'), breakdownBar=node('div','line'), progress=node('div','small grow');
+    const dismiss=button('Hide','secondary',clearBreakdown);
+    breakdown.id='suiteSearchBreakdownButton';
+    details.id='suiteSearchBreakdown';
+    details.setAttribute('aria-label','Search breakdown');
+    breakdown.setAttribute('aria-controls',details.id);
+    progress.setAttribute('role','status');
+    breakdownBar.append(breakdown,dismiss,progress);
+    let revision=0;
+    clearBreakdown();
+    content.append(message,breakdownBar,details,controls,body);
     let lastReport=null, timer=null;
     function stopSchedule() {
       clearTimeout(timer); timer=null; repeat.checked=false;
@@ -2956,7 +2981,7 @@
     // The host aborts all registered controllers synchronously on session reset.
     controllers.add(lifetime);
     lifetime.signal.addEventListener('abort', () => {
-      stopSchedule(); lastReport=null;
+      stopSchedule(); lastReport=null; clearBreakdown();
       if (dialog.open) dialog.close();
       body.replaceChildren();
       dialog.remove();
@@ -2993,7 +3018,8 @@
     }
     async function load() {
       if (!live() || refresh.disabled) return;
-      refresh.disabled = true;
+      clearBreakdown();
+      breakdown.disabled=refresh.disabled=true;
       body.replaceChildren();
       lastReport=null;
       controls.hidden=true;
@@ -3014,10 +3040,185 @@
         stopSchedule();
         message.textContent = 'Could not read a complete report. Check your Google connections in Studio and refresh.';
       } finally {
-        if (live()) refresh.disabled = false;
+        if (live()) breakdown.disabled=refresh.disabled=false;
       }
     }
 
+    // Optional in-memory data. A standard refresh invalidates even a late
+    // breakdown response. These rows never enter lastReport or CSV exports.
+    function clearBreakdown() {
+      revision++;
+      details.replaceChildren();
+      details.setAttribute('aria-busy','false');
+      breakdown.setAttribute('aria-expanded','false');
+      dismiss.hidden=true;
+      breakdown.disabled=false;
+      progress.textContent='Optional daily trends, devices, countries and page overlap. Visible here only.';
+    }
+    async function loadBreakdown() {
+      if (!live() || breakdown.disabled) return;
+      clearBreakdown();
+      const version=revision;
+      const currentView=()=>live() && version===revision;
+      breakdown.disabled=true;
+      details.setAttribute('aria-busy','true');
+      progress.textContent='Reading Search Console breakdown…';
+      try {
+        const {segments}=await api('suite_performance',{segments:true},{signal:lifetime.signal});
+        if (!currentView()) return;
+        if (!segments || segments.status==='disconnected' || !segments.site) {
+          progress.textContent='Search Console disconnected or unavailable. Check the connection in Studio.';
+          return;
+        }
+        const {site,current,previous,days,devices,countries,overlaps}=segments;
+        const ranges=period(current)+'  ·  Prior '+period(previous);
+        if (!['sc-domain:getpurelabs.com','https://getpurelabs.com/'].includes(site) ||
+            Date.parse(current.end)-Date.parse(current.start)!==27*86400000 ||
+            Date.parse(previous.end)-Date.parse(previous.start)!==27*86400000 ||
+            Date.parse(current.start)-Date.parse(previous.end)!==86400000) throw new Error();
+        const section=node('div','band');
+        section.append(node('strong','',ranges));
+        dailyChart(section,days,current,previous);
+        section.append(node('div','small','Tables show current values, changes and prior values. CTR changes use percentage points (pp). Lower position is better. A dash means unavailable.'));
+        segmentTable(section,'Devices','device',devices);
+        segmentTable(section,'Countries','country',countries);
+        segmentTable(section,'Page overlap','query',overlaps);
+        details.append(section);
+        progress.textContent=site+'  ·  Search Console  ·  Excluded from CSV and Mac saves.';
+        breakdown.setAttribute('aria-expanded','true');
+        dismiss.hidden=false;
+      } catch {
+        if (currentView()) progress.textContent='Search breakdown unavailable. Check your Search Console connection in Studio and retry.';
+      } finally {
+        if (currentView()) {
+          details.setAttribute('aria-busy','false');
+          breakdown.disabled=false;
+        }
+      }
+    }
+    function values(row) {
+      if (!row || ![row.clicks,row.impressions].every(v=>Number.isSafeInteger(v) && v>=0) || row.clicks>row.impressions) return null;
+      const {clicks,impressions,position,ctr}=row;
+      return {clicks,impressions,position:impressions && observed(position) && position>=1 ? position : null,
+        ctr:impressions && observed(ctr) && ctr>=0 && ctr<=1 ? ctr : null};
+    }
+    function dailyChart(section,days,current,previous) {
+      const card=node('div','card'), head=node('div','line');
+      head.append(node('strong','grow','Daily trend'));
+      card.append(head);
+      section.append(card);
+      if (!Array.isArray(days) || !days.length) {
+        card.append(node('div','small',Array.isArray(days)?'No daily rows returned.':'Daily trend unavailable.'));
+        return;
+      }
+      const selector=node('select'), track=node('div','trend'), readouts=node('div','line readouts');
+      const slider=node('input'), scale=node('div','small'), guide=node('div','small');
+      selector.setAttribute('aria-label','Daily metric');
+      for (const [key,label] of Object.entries(searchMetrics)) selector.append(new Option(label,key));
+      head.append(selector);
+      slider.type='range';slider.min='1';slider.max='28';slider.step='1';
+      slider.setAttribute('aria-label','Compare day of period');
+      track.setAttribute('aria-hidden','true');
+      const dates=new Map(days.slice(0,56).map(row=>[row?.date,values(row)]));
+      const day=(p,i)=>new Date(Date.parse(p.start)+i*86400000).toISOString().slice(0,10);
+      const pairs=Array.from({length:28},(_,i)=>[day(current,i),day(previous,i)]);
+      slider.value=String(Math.max(1,pairs.findLastIndex(pair=>pair.some(date=>dates.get(date)))+1));
+      card.append(readouts,track,slider,scale,guide);
+      function inspect(i) {
+        const key=selector.value;
+        slider.value=String(i+1);
+        for (const [j,bin] of Array.from(track.children).entries()) bin.classList.toggle('selected',j===i);
+        readouts.replaceChildren();
+        for (const [j,date] of pairs[i].entries()) {
+          const line=node('span','reading');
+          line.append(node('i',j?'prior':'now'),document.createTextNode((j?'Prior ':'Current ')+date+'  '),
+            node('strong','',format(key,dates.get(date)?.[key])));
+          readouts.append(line);
+        }
+        slider.setAttribute('aria-valuetext',searchMetrics[key]+' · '+Array.from(readouts.children,r=>r.textContent).join(' · '));
+      }
+      function draw() {
+        const key=selector.value, all=pairs.flat().map(date=>dates.get(date)?.[key]).filter(observed);
+        const peak=Math.max(0,...all);
+        track.replaceChildren();
+        pairs.forEach((pair,i)=>{
+          const bin=node('div','bin');
+          pair.forEach((date,j)=>{
+            const v=dates.get(date)?.[key], mark=node('i',j?'prior':'now');
+            mark.style.height=observed(v) && peak ? 100*v/peak+'%' : '0';
+            if (v===0) mark.style.minHeight='2px';
+            bin.append(mark);
+          });
+          bin.onpointerenter=e=>{ if (e.pointerType==='mouse') inspect(i); };
+          bin.onclick=()=>inspect(i);
+          track.append(bin);
+        });
+        scale.textContent=(peak?'Scale 0 – '+format(key,peak):all.length?'All measured values are zero':'No measurements')+
+          '  ·  '+all.length+' of 56 dates measured'+(key==='position'?'  ·  Lower is better':'');
+        guide.textContent='Compare days 1–28 with the slider. Blank bars are unmeasured. A short baseline tick marks zero.';
+        inspect(+slider.value-1);
+      }
+      slider.oninput=()=>inspect(+slider.value-1);
+      selector.onchange=draw;
+      draw();
+    }
+    function segmentTable(section,label,key,rows) {
+      const box=node('div'), pairs=key==='query';
+      box.append(node('strong','',label));
+      section.append(box);
+      if (pairs) box.append(node('div','small','Current period only. Multiple pages can satisfy different needs. Review intent before changing pages. Only the top 100 pairs before privacy filtering are considered.'));
+      if (!Array.isArray(rows)) {
+        box.append(node('div','small',label+' unavailable.'));
+        return;
+      }
+      const items=[];
+      if (pairs) {
+        const groups=new Map();
+        for (const row of rows.slice(0,100)) {
+          const query=row?.query, page=row?.page, current=values(row);
+          if (!current || !safeKey(query,'queries') || !safeKey(page,'pages') ||
+              !/^[a-zA-Z][a-zA-Z0-9 -]{0,119}$/.test(query)) continue;
+          if (!groups.has(query)) groups.set(query,new Map());
+          groups.get(query).set(page,{name:query,page,current});
+        }
+        for (const group of groups.values()) if (group.size>1) items.push(...group.values());
+      } else {
+        for (const row of rows.slice(0,200)) {
+          const name=row?.[key], pattern=key==='device'?/^(desktop|mobile|tablet)$/i:/^[a-z]{3}$/i;
+          if (typeof name!=='string' || !pattern.test(name)) continue;
+          const current=values(row.current), previous=values(row.previous);
+          if (current || previous) items.push({name:name.toUpperCase(),current,previous});
+        }
+      }
+      if (!items.length) {
+        box.append(node('div','small',pairs?'No query with multiple public pages in this sample.':'No rows returned.'));
+        return;
+      }
+      const frame=node('div','scroll'), table=node('table'), head=node('thead'), headers=node('tr'), tbody=node('tbody');
+      table.setAttribute('aria-label',label);
+      frame.tabIndex=0;
+      for (const text of [pairs?'Query and public page':label,...Object.values(searchMetrics)]) {
+        const th=node('th','',text);
+        th.scope='col';headers.append(th);
+      }
+      head.append(headers);
+      for (const row of items) {
+        const tr=node('tr'), name=node('td','',row.name);
+        if (pairs) name.append(node('div','small',row.page));
+        tr.append(name);
+        for (const field of Object.keys(searchMetrics)) {
+          const cell=node('td','',format(field,row.current?.[field]));
+          if (!pairs) {
+            const detail=node('div','small');
+            detail.append(delta(row,field),document.createTextNode(' · '+format(field,row.previous?.[field])+' prior'));
+            cell.append(detail);
+          }
+          tr.append(cell);
+        }
+        tbody.append(tr);
+      }
+      table.append(head,tbody);frame.append(table);box.append(frame);
+    }
     // Match the local Search Console importer. Drop unsafe key cells, duplicate
     // dimensions and incomplete observations. Missing rows never become zeroes.
     function safeKey(value,kind) {
