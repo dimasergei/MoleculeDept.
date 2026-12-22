@@ -278,6 +278,11 @@ test('published Studio bundles execute the real authenticated chat in source ord
   await submit('/suite reports');
   assert.match(notices(),/Available on this Mac .2./);
   assert.match(notices(),/Google history/);
+  assert.doesNotMatch(notices(),/Source history/);
+  const beforeUnsupported = commands.length;
+  await submit('/suite Source history');
+  assert.match(notices(),/requires an updated local dashboard/);
+  assert.equal(commands.length,beforeUnsupported);
   await submit('/suite performance');
   const p=window.document.querySelector('#suitePerformance');
   const press = text=>[...p.querySelectorAll('button')].find(b=>b.textContent===text).click();
@@ -332,6 +337,35 @@ test('published Studio bundles execute the real authenticated chat in source ord
   assert.match(p.textContent,/Inspection saved/);
   press('Close');
   assert.equal(daily.checked,false);
+  await submit('/suite disconnect');
+  assert.equal(api.runs.length,0);
+  // Check both command keys and visible report titles on a compatible Mac.
+  const additions = {
+    lab: 'Performance lab', portfolio_watch: 'Source history',
+    model_panel: 'Model comparison', inbox: 'Report inbox'
+  };
+  await submit('/suite reports');
+  assert.match(notices(),/Report commands.*\(54\)/);
+  await submit('/suite connect');
+  port.closed=false;
+  offer('http://localhost:8000',local,{actions:[...Object.keys(additions),'unknown_report']});
+  await submit('/suite reports');
+  assert.match(notices(),/Available on this Mac \(4\)/);
+  const listing = notices();
+  for (const [key,title] of Object.entries(additions)) {
+    assert.ok(listing.includes('/suite '+key+' · '+title));
+    for (const phrase of [key,title]) {
+      const before = commands.length;
+      await submit('/suite '+phrase);
+      assert.equal(commands.length,before+1);
+      const request = commands.at(-1);
+      assert.equal(request.type,'command');
+      assert.equal(request.action,key);
+      assert.deepEqual(Object.keys(request).sort(),['action','id','type']);
+      port.onmessage({data:{type:'result',id:request.id,ok:true,message:title+' ready'}});
+      assert.ok(notices().includes(title+' ready'));
+    }
+  }
   await submit('/suite disconnect');
   assert.equal(api.runs.length,0);
   window.fetch=api.fetch;

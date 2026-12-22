@@ -3852,9 +3852,12 @@
     const reports = new Map([
       ['tasks','SEO tasks'],
       ['journal','Activity history'],
+      ['portfolio_watch','Source history'],
       ['references','Reference index'],
       ['verification','Link verification'],
+      ['lab','Performance lab'],
       ['render_delta','JavaScript rendering'],
+      ['model_panel','Model comparison'],
       ['local_answers','Local AI tests'],
       ['archive_index','Page archives'],
       ['public_rank','Domain rankings'],
@@ -3899,6 +3902,7 @@
       ['analytics','Google performance'],
       ['console','Search Console'],
       ['experiments','SEO experiments'],
+      ['inbox','Report inbox'],
       ['delivery','Report schedule']
     ]);
     const supported = new Set([...legacy,...reports.keys()]);
