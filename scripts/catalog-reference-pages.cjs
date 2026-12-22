@@ -72,7 +72,7 @@ function publishPages(out,config,rows,resolveSource){
   const coas=choices[0].report;
   for(const kind of ['measurement','price']){
    const route=routes[kind],usd=kind==='price';
-   const title=name+(usd?' Vial Size and USD Unit-Price Comparison':' Laboratory Label and Measurement Reference');
+   const title=name+(usd?' Vial Sizes and USD Unit Prices':' Vial Labels and Measurements');
    const desc=usd?'Compare the published U.S. prices and price per milligram for '+name+' laboratory catalog options.':
       'Read '+name+' catalog mass labels and keep declared mass, sample identity and analytical concentration distinct.';
    const breadcrumbs={'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[
@@ -91,6 +91,7 @@ function publishPages(out,config,rows,resolveSource){
    const note=usd?pricing:measurement;
    const check=usd?'The prices are merchandise amounts for the specified offers. Confirm current availability and your location-based fees at checkout. The cost comparison does not establish product identity or testing status.':'For laboratory calculations, use verified inputs from the relevant reference or instrument record. The separate calculator shows relationships between mass, volume and molarity using an inert worked example. This reference does not specify a preparation procedure.';
    const refs=[a(product,'Open the '+name+' catalog listing'),a(usd?routes.measurement:'/research-tools/molar-concentration',usd?'Read the laboratory measurement reference':'Open the laboratory molarity calculator'),a(coas,'Supplier sample reports and lot lookup')];
+   if(!usd)refs.push(a(routes.price,'Compare '+name+' U.S. unit prices'));
    const html='<!doctype html><html lang="en-US"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="'+esc(desc)+'"><title>'+esc(title)+' | PURE Labs</title><link rel="canonical" href="'+origin+route+'"><link rel="stylesheet" href="/assets/plain-store.css"><link rel="stylesheet" href="/assets/pure-light.css"><script defer src="/assets/plain-store.js"></script><script type="application/ld+json">'+JSON.stringify(breadcrumbs).replaceAll('<','\\u003c')+'</script></head><body>'+publicHeader+
     '<main class="plain-content pure-reading"><nav aria-label="Breadcrumb">'+a('/shop','Catalog')+' / '+a(product,name)+'</nav><h1>'+esc(title)+'</h1><p>For laboratory research only. Not for human or animal use.</p><section><h2>'+esc(headline)+'</h2><p>'+esc(answer)+'</p>'+body+'</section><section><h2>What should the record distinguish?</h2><p>'+esc(note)+'</p><p>'+esc(check)+'</p></section><section><h2>Catalog, calculator and reports</h2><ul>'+refs.map(x=>'<li>'+x+'</li>').join('')+'</ul></section></main>'+publicFooter+'</body></html>';
    const dest=route+'.html';
@@ -103,6 +104,16 @@ function publishPages(out,config,rows,resolveSource){
   }
  }
  fs.writeFileSync(xmlPath,map);
+ // Product references move into an inert template during the viewer build.
+ // Keep a native, crawlable directory on the canonical catalog page as well.
+ const shop=resolveSource(out,config,'/shop');
+ const catalog=fs.readFileSync(shop,'utf8');
+ const entries=[...listing.values()].sort((a,b)=>a.name.localeCompare(b.name,'en')).map(({name,routes})=>
+  '<p>'+a(routes.measurement,name+' vial labels')+' · '+a(routes.price,name+' U.S. unit prices')+'</p>');
+ const directory='<details id="pure-lab-references" class="pl-guide"><summary>Vial labels and U.S. unit prices</summary>'+entries.join('')+'</details>';
+ if(!catalog.includes('</main>'))throw Error('Missing catalog reference container on /shop');
+ const updated=catalog.replace(/<details id="pure-lab-references"[^>]*>[\s\S]*?<\/details>/g,'');
+ fs.writeFileSync(shop,updated.replace('</main>',()=>directory+'</main>'));
  for(const [product,{name,routes}] of listing){
   const file=resolveSource(out,config,product);
   const before=fs.readFileSync(file,'utf8');
