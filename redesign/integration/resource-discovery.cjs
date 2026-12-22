@@ -65,6 +65,13 @@ function publicResourceIndex(records, origin, {supplierRubric=false}={}) {
     ['About PURE', ['/about', '/corrections-policy', '/contact']]
   ];
   const pages = new Map(publicPages.map(row => [row.url, row]));
+  // Discover newly published guides through the same canonical manifest as the sitemap.
+  // Keep existing editorial order and avoid listing the same document twice.
+  const listed = new Set(groups.flatMap(([, routes]) => routes));
+  const topics = [...pages.keys()].filter(route =>
+    /^\/(?:research-documentation|research-library)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(route)
+    && !listed.has(route)).sort();
+  if (topics.length) groups.splice(2, 0, ['Research guides and reading collections', topics]);
   const lines = ['# PURE Labs', '', '> PURE Labs (getpurelabs.com) publishes laboratory research documentation, supplier reports and tools. Laboratory research only. Not for human or animal use.', '', 'Supplier reports describe the submitted sample. Use the public lookup and match the exact fulfilled lot to an original issuer’s document; a sample report does not verify a different lot. Scientific guides cite their sources. Laboratory calculators document their assumptions, units and limits.', ''];
   for (const [section, routes] of groups) {
     lines.push('## ' + section, '');
