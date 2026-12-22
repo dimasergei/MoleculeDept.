@@ -3405,6 +3405,139 @@
   }
 
 
+  // A vendor can group answers about namesakes. Count domains in the source
+  // list for each answer, independently of its sentiment and brand label.
+  function classifyBrandEvidence(raw, rivals = []) {
+    if (typeof raw !== 'string' || raw.length > 200000) throw Error('Use up to 200,000 characters.');
+    if (!raw.trim()) return [];
+    const groups = raw.trim().replace(/\r\n?/g, '\n').split(/\n(?:[ \t]*\n)+/);
+    if (groups.length > 500) throw Error('Use up to 500 answers per review.');
+    const publicName = h => h.length <= 253 && /^[a-z]{2,63}$/.test(h.split('.').at(-1)) &&
+      !/(^|\.)(?:localhost|local|lan|home|internal|invalid|example|test|arpa|onion)$/.test(h) &&
+      h.includes('.') && h.split('.').every(v=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/.test(v));
+    const pure = 'getpurelabs.com', blog = 'purelabsresearch.wordpress.com';
+    const within = (host,root) => host === root || host.endsWith('.'+root);
+    const rivalsSet = new Set(rivals.map(s=>s.trim().toLowerCase().replace(/^www\./,'')).filter(Boolean));
+    if (rivalsSet.size > 20 || [...rivalsSet].some(h=>!publicName(h) || within(h,pure) ||
+        within(h,blog) || within(blog,h))) throw Error('Use up to 20 other domain names without paths.');
+    return groups.map(group=>{
+      const direct = new Set(), owned = new Set(), other = new Set();
+      let invalid = 0, collision = false;
+      for (const line of group.split('\n')) {
+        const s = line.trim();
+        if (!s || s.length > 4096 || /https?:\/\//i.test(s.slice(8)) || !/^https?:\/\/[a-z0-9.-]+(?::\d+)?(?:[/?#]|$)/i.test(s) ||
+            /[\s\\<>"\x00-\x1f\x7f]/.test(s)) { invalid++; continue; }
+        let u;
+        try { u = new URL(s); } catch { invalid++; continue; }
+        const host = u.hostname;
+        if (!publicName(host) || u.port || u.username || u.password) { invalid++; continue; }
+        if (host === pure || host === 'www.'+pure || host === blog) {
+          const path = u.pathname;
+          if (path.length > 512 || /%(?:2f|5c|40|00|0a|0d|25)|@|[A-Za-z0-9_-]{80,}/i.test(path) ||
+              /\/(?:admin(?:-studio)?|dashboard|private|api|checkout|accounts?|auth|preview|orders?|reset|login|token)(?:[/.]|$)/i.test(path)) {
+            invalid++; continue;
+          }
+          (host===blog ? owned : direct).add(u.origin+path);
+        } else {
+          other.add(host);
+          if ([...rivalsSet].some(r=>within(host,r))) collision=true;
+        }
+      }
+      return {direct:[...direct],owned:[...owned],other:[...other],collision,invalid};
+    });
+  }
+
+  function showBrandEvidence() {
+    const epoch=state.epoch, owner=state.identity;
+    const live=()=>owner && state.identity===owner && auth.username===owner && allowed() && state.epoch===epoch;
+    if (!live()) return;
+    const prev=document.getElementById('brandEvidence');
+    if (prev?.open) return prev.focus();
+    const d=node('dialog'), css=node('style');
+    d.id='brandEvidence';d.setAttribute('aria-labelledby','beTitle');
+    css.textContent=[
+      '#brandEvidence{color-scheme:dark;--accent:light-dark(#165ac4,#93bfff);max-width:96vw;width:940px;max-height:92dvh;overflow:auto;margin:auto;background:var(--st-bg);color:var(--st-text);border:1px solid var(--st-line);border-radius:18px;padding:0;font:inherit;font-size:14px;line-height:1.5;box-shadow:0 20px 80px #0005}',
+      ':root[data-admin-theme="light"] #brandEvidence{color-scheme:light}',
+      '#brandEvidence::backdrop{background:#090e1db3} #brandEvidence *{box-sizing:border-box}',
+      '#brandEvidence .beLine{display:flex;flex-wrap:wrap;align-items:center;gap:10px}',
+      '#brandEvidence .beHead{border-bottom:1px solid var(--st-line);padding:16px 22px;justify-content:space-between}',
+      '#brandEvidence h2{font-size:20px;letter-spacing:-.4px;line-height:1.3;margin:0;color:inherit}',
+      '#brandEvidence .beBody{padding:18px 22px;display:grid;gap:15px;min-width:0;grid-template-columns:minmax(0,1fr)}',
+      '#brandEvidence :is(button,input,select,textarea){font:inherit;line-height:1.45;text-transform:none;letter-spacing:normal;color:inherit;background:var(--st-surface);border:1px solid var(--st-line);border-radius:9px;padding:8px 12px;max-width:100%;min-width:0}',
+      '#brandEvidence :is(input,textarea){display:block;width:100%;margin-top:5px} #brandEvidence textarea{min-height:120px;resize:vertical;font-size:13px}',
+      '#brandEvidence button{cursor:pointer} #brandEvidence button:disabled{opacity:.55;cursor:default}',
+      '#brandEvidence button.primary{background:#185ccb;color:white;border-color:transparent} #brandEvidence :focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+      '#brandEvidence .beNote{color:var(--st-muted);font-size:13px;overflow-wrap:anywhere} #brandEvidence [hidden]{display:none}',
+      '#brandEvidence .beStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px} #brandEvidence .beCard{padding:12px;border:1px solid var(--st-line);border-radius:11px;background:var(--st-surface)}',
+      '#brandEvidence .beNum{display:block;font-size:25px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--accent)}',
+      '#brandEvidence .beRows{max-height:32vh;overflow:auto;border:1px solid var(--st-line);border-radius:10px} #brandEvidence table{border-collapse:collapse;font:inherit;font-size:13px;color:inherit;width:100%;min-width:540px}',
+      '#brandEvidence :is(th,td){padding:9px 12px;overflow-wrap:anywhere;text-align:left;vertical-align:top;border-bottom:1px solid var(--st-line);white-space:pre-line} #brandEvidence th{position:sticky;top:0;background:var(--st-soft);z-index:1}',
+      '@media(max-width:620px){#brandEvidence .beStats{grid-template-columns:1fr 1fr} #brandEvidence :is(.beHead,.beBody){padding:14px}}'
+    ].join('\n');
+    const head=node('div','beLine beHead'), title=node('h2','','AI source review');
+    title.id='beTitle';head.append(title,button('Close','secondary',()=>d.close()));
+    const body=node('div','beBody'), label=node('label','','Answer sources'), input=node('textarea');
+    input.placeholder='https://example.org/guide\nhttps://example.org/data\n\nhttps://example.com/article';
+    input.spellcheck=false;input.autocomplete='off';label.append(input);
+    const names=node('label','','Similar brand domains (optional)'), peers=node('input');
+    peers.placeholder='Enter domains separated by commas';peers.autocomplete='off';peers.spellcheck=false;names.append(peers);
+    const bar=node('div','beLine'), status=node('div','beNote'), cards=node('div','beStats'), box=node('div','beRows');
+    status.setAttribute('role','status');
+    const filter=node('select');filter.setAttribute('aria-label','Filter answers');
+    for (const [k,t] of [['all','All answers'],['direct','Pure domain'],['owned','WordPress'],['collision','Similar brand'],['unmatched','Neither Pure site'],['invalid','Check input']])
+      filter.append(new Option(t,k));
+    let rows=[],shown=[];
+    const download=button('Export CSV','secondary',()=>{
+      if (!live() || !shown.length) return;
+      const lines=[['Answer','Pure URLs','WordPress URLs','Other hosts','Similar brand','Rejected lines'],
+        ...shown.map(r=>[r.id,r.direct.join(' | '),r.owned.join(' | '),r.other.join(' | '),r.collision?'Yes':'No',r.invalid])];
+      const text=lines.map(line=>line.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n');
+      const url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'})), link=node('a');
+      link.download='pure-answer-sources.csv';link.href=url;d.append(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
+    function clear() {
+      rows=[];shown=[];filter.value='all';cards.replaceChildren();box.replaceChildren();
+      box.hidden=cards.hidden=filter.hidden=download.hidden=true;status.textContent='';
+    }
+    function draw() {
+      const k=filter.value;
+      shown=rows.filter(r=>k==='all'||(k==='unmatched'?!r.direct.length&&!r.owned.length:
+        k==='collision'||k==='invalid'?r[k]:r[k].length));
+      const bad=rows.reduce((v,r)=>v+r.invalid,0);
+      status.textContent=shown.length+' of '+rows.length+' answers shown · '+bad+' rejected lines. Counts can overlap. Only source URLs are checked. Review the answer text for identity.';
+      download.disabled=box.hidden=!shown.length;
+      const table=node('table'), h=table.createTHead().insertRow(), b=table.createTBody();
+      for (const x of ['Answer','Pure URLs','WordPress URLs','Other hosts','Similar brand','Rejected']) h.append(node('th','',x));
+      for (const r of shown) {
+        const tr=b.insertRow();
+        for (const x of [r.id,r.direct.join('\n'),r.owned.join('\n'),r.other.join('\n'),r.collision?'Review':'—',r.invalid]) tr.insertCell().textContent=x||'—';
+      }
+      box.replaceChildren(table);
+    }
+    function review() {
+      clear();
+      if (!live()) return d.close();
+      try {
+        rows=classifyBrandEvidence(input.value,peers.value.split(/[,\s]+/)).map((r,i)=>({...r,id:i+1}));
+      } catch (err) { status.textContent=err.message;return; }
+      if (!rows.length) {status.textContent='Paste at least one answer’s source URLs.';return;}
+      cards.hidden=filter.hidden=download.hidden=false;
+      for (const [name,n] of [['Answers',rows.length],['Pure domain',rows.filter(r=>r.direct.length).length],
+           ['WordPress',rows.filter(r=>r.owned.length).length],['Similar brand',rows.filter(r=>r.collision).length]]) {
+        const tile=node('div','beCard');tile.append(node('span','beNote',name),node('strong','beNum',String(n)));cards.append(tile);
+      }
+      draw();
+    }
+    bar.append(button('Review sources','primary',review),filter,download);
+    body.append(node('div','beNote','Paste one public source URL per line. Leave a blank line between answers. Up to 500 answers. This review stays in this tab and clears when closed.'),
+      label,names,bar,cards,status,box,node('div','beNote','Matches getpurelabs.com and www.getpurelabs.com. Pure’s WordPress is separate. Queries and fragments are removed. No links are opened or counted toward editorial placements.'));
+    input.oninput=peers.oninput=clear;filter.onchange=draw;clear();
+    d.append(css,head,body);document.body.append(d);
+    d.addEventListener('close',()=>{input.value=peers.value='';clear();d.remove();},{once:true});
+    d.showModal();
+  }
+
   function createSuiteBridge(win, canUse, show) {
     const protocol = 'pure-suite.v1', origins = new Set(['http://localhost:8000','http://127.0.0.1:8000']);
     const legacy = new Set(['status','analyze','links','leads','graph','keywords','ai','console','briefs','audit','discover','grow']);
@@ -3466,7 +3599,7 @@
       ['run growth checks','grow'], ['run seo checks','grow']
     ]);
     for (const [key,label] of reports) aliases.set(label.toLowerCase(),key);
-    const help = 'Use /suite performance for the private Google dashboard, or /suite connect then /suite reports to list Mac reports. Try /suite status, /suite backlinks or /suite ai. Use /suite disconnect to close.';
+    const help = 'Use /suite attribution to check AI sources, /suite performance for the private Google dashboard, or /suite connect then /suite reports to list Mac reports. Try /suite status, /suite backlinks or /suite ai. Use /suite disconnect to close.';
     let peer = null, port = null, pending = null;
     function close() {
       if (pending) {
@@ -3513,6 +3646,7 @@
       const phrase = (match[1] || '').trim().toLowerCase().replace(/[.?!]+$/,'').replace(/\s+/g,' ');
       const action = aliases.get(phrase) || phrase;
       if (action === 'disconnect') { close(); show('Disconnected from PureStudio.'); return true; }
+      if (action === 'attribution') { showBrandEvidence(); return true; }
       if (action === 'performance') { showSuitePerformance(); return true; }
       if (action === 'reports') {
         const paired = port && peer && !peer.closed;
@@ -3567,7 +3701,8 @@
   function suiteControls() {
     if (!suiteCommand() || !allowed() || locked() || files?.busy() || files?.selected()?.length) return;
     $('send').disabled = false;
-    $('send').title = /^\/suite\s+performance[.?!]*$/i.test($('input').value.trim()) ?
+    $('send').title = /^\/suite\s+attribution[.?!]*$/i.test($('input').value.trim()) ? 'Review AI sources in Studio' :
+      /^\/suite\s+performance[.?!]*$/i.test($('input').value.trim()) ?
       'Open Google performance in Studio' : 'Run locally in PureStudio';
   }
   function submitComposer() {
@@ -3818,6 +3953,7 @@
   }
   function reset() {
     suiteBridge.close();
+    document.getElementById('brandEvidence')?.close();
     document.getElementById('suitePerformance')?.close();
     externalModels?.reset(); releaseLocal();
     window.PureStudioLocal?.stop?.();
@@ -3844,6 +3980,7 @@
     if (alive(epoch)) {
       openPendingWorkspaceRoute(); scheduleViewportFit(); suiteBridge.ready();
       if (window.location.hash === '#suite-performance') showSuitePerformance();
+      if (window.location.hash === '#suite-attribution') showBrandEvidence();
     }
   }
   const moduleContext = {
