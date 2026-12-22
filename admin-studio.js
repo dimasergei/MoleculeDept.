@@ -2898,8 +2898,51 @@
     header.append(heading, refresh, button('Close','secondary',dispose));
     const content = node('div','content'), message = node('div','small'), body = node('div');
     message.setAttribute('role','status');
-    message.textContent = 'Refresh to compare two periods from Search Console and Google Analytics 4. Results stay in this dialog unless you export them.';
-    content.append(message,body);
+    message.textContent = 'Refresh to compare two periods from Search Console and Google Analytics 4. Results stay in this dialog unless you export them or save to a paired Mac.';
+    const receipt=node('div','small'), repeat=node('input'), repeatLabel=node('label','line');
+    const save=button('Save to paired Mac','secondary',sendGoogle);
+    const transfer=node('div','line'), controls=node('div');
+    repeat.type='checkbox';
+    repeatLabel.append(repeat,document.createTextNode('Refresh and save every 24 hours while open'));
+    transfer.append(save,repeatLabel);
+    receipt.setAttribute('role','status');
+    controls.hidden=true;
+    controls.append(transfer,node('div','small','Saves both periods with filtered pages, queries and channels to private Google history. Keep both tabs and this report open for daily updates.'),receipt);
+    content.append(message,controls,body);
+    let lastReport=null, timer=null;
+    function stopSchedule() {
+      clearTimeout(timer); timer=null; repeat.checked=false;
+    }
+    function schedule() {
+      clearTimeout(timer);
+      if (!live() || !repeat.checked) return;
+      timer=setTimeout(async()=>{
+        if (!live() || !repeat.checked || !suiteBridge.canSave()) return stopSchedule();
+        if (refresh.disabled || save.disabled) return schedule();
+        await load();
+        if (live() && repeat.checked && lastReport) await sendGoogle();
+      },86400000);
+    }
+    repeat.onchange=()=>{
+      if (repeat.checked && suiteBridge.canSave()) {
+        schedule();
+        receipt.textContent='Daily refresh scheduled for this session. You can also save the current report now.';
+      } else {
+        stopSchedule();
+        receipt.textContent='Daily refresh off.';
+      }
+    };
+    async function sendGoogle() {
+      if (!live() || !lastReport || save.disabled || refresh.disabled) return;
+      save.disabled=refresh.disabled=true;
+      receipt.textContent='Waiting for the paired Mac…';
+      const result=await suiteBridge.saveGoogle(lastReport);
+      if (!live()) return;
+      receipt.textContent=result.message;
+      save.disabled=refresh.disabled=false;
+      if (!result.ok) stopSchedule();
+      else if (repeat.checked) schedule();
+    }
     dialog.append(css,header,content);
     const live = () => dialog.open && authorized() && !lifetime.signal.aborted;
     function dispose() {
@@ -2913,6 +2956,7 @@
     // The host aborts all registered controllers synchronously on session reset.
     controllers.add(lifetime);
     lifetime.signal.addEventListener('abort', () => {
+      stopSchedule(); lastReport=null;
       if (dialog.open) dialog.close();
       body.replaceChildren();
       dialog.remove();
@@ -2951,6 +2995,8 @@
       if (!live() || refresh.disabled) return;
       refresh.disabled = true;
       body.replaceChildren();
+      lastReport=null;
+      controls.hidden=true;
       message.textContent = 'Reading connected Google reports…';
       try {
         const {report} = await api('suite_performance',{}, {signal:lifetime.signal});
@@ -2959,9 +3005,13 @@
         if (report.previous.end >= report.current.start) throw new Error();
         message.textContent = current+'  ·  Compared with '+previous;
         renderReport(report,current,previous);
+        if (suiteBridge.canSave() && [report.gsc,report.ga4].some(v=>v?.status==='ok' && (v.current || v.previous))) {
+          lastReport=report; controls.hidden=false; receipt.textContent='';
+        } else stopSchedule();
       } catch {
         if (!live()) return;
         body.replaceChildren();
+        stopSchedule();
         message.textContent = 'Could not read a complete report. Check your Google connections in Studio and refresh.';
       } finally {
         if (live()) refresh.disabled = false;
@@ -3029,7 +3079,7 @@
       }
       cards('Search Console',gsc,searchMetrics,gsc?.site);
       cards('Google Analytics 4',ga4,analyticsMetrics,ga4?.property);
-      section.append(node('div','small','Google totals cover the property. The tables show up to 100 rows per period before privacy filters. Search Console details are limited to public resources and recognized search terms. Missing rows stay unmeasured.'));
+      section.append(node('div','small','This site requires visitor opt-in for GA4. Sessions only cover measured visits. Google totals cover the property. The tables show up to 100 rows per period before privacy filters. Search Console details are limited to public resources and recognized search terms. Missing rows stay unmeasured.'));
       body.replaceChildren(section);
       const tables = {};
       function add(kind,key,label,source,fields) {
@@ -3159,6 +3209,12 @@
     const legacy = new Set(['status','analyze','links','leads','graph','keywords','ai','console','briefs','audit','discover','grow']);
     const reports = new Map([
       ['tasks','SEO tasks'],
+      ['journal','Activity history'],
+      ['references','Reference index'],
+      ['verification','Link verification'],
+      ['render_delta','JavaScript rendering'],
+      ['local_answers','Local AI tests'],
+      ['paired_google','Google history'],
       ['priorities','Page priorities'],
       ['pulse','Alerts & history'],
       ['competitive','Keyword Gap & Ads'],
@@ -3199,7 +3255,7 @@
       ['delivery','Report schedule']
     ]);
     const supported = new Set([...legacy,...reports.keys()]);
-    let available = legacy;
+    let available = legacy, receivesGoogle = false;
     const aliases = new Map([
       ['show my backlinks','links'], ['check backlinks','links'], ['backlinks','links'],
       ['find backlinks','discover'], ['find citation opportunities','discover'],
@@ -3212,7 +3268,11 @@
     const help = 'Use /suite performance for the private Google dashboard, or /suite connect then /suite reports to list Mac reports. Try /suite status, /suite backlinks or /suite ai. Use /suite disconnect to close.';
     let peer = null, port = null, pending = null;
     function close() {
-      if (pending) win.clearTimeout(pending.timer);
+      if (pending) {
+        win.clearTimeout(pending.timer);
+        pending.finish?.(false,'Disconnected. Verify the saved history before retrying.');
+      }
+      receivesGoogle = false;
       if (port) { port.postMessage({type:'closed'}); port.close(); }
       pending = null; peer = null; port = null; available = legacy;
     }
@@ -3226,6 +3286,8 @@
       if (!peer || peer.closed || event.source !== peer || !origins.has(event.origin) || !canUse() ||
           event.data?.protocol !== protocol || event.data?.type !== 'offer' || port || event.ports?.length !== 1) return;
       const advertised = event.data.actions;
+      receivesGoogle = Array.isArray(event.data.features) && event.data.features.includes('google-history-v1') &&
+        Array.isArray(advertised) && advertised.includes('paired_google');
       available = Array.isArray(advertised) && advertised.length <= 100
         ? new Set(advertised.filter(value => supported.has(value))) : legacy;
       const channel = port = event.ports[0];
@@ -3235,7 +3297,9 @@
         if (data?.type === 'closed') { close(); show('PureStudio disconnected.'); return; }
         if (!pending || data?.type !== 'result' || data.id !== pending.id || typeof data.message !== 'string') return;
         win.clearTimeout(pending.timer);
+        const {finish}=pending;
         pending = null;
+        if (finish) return finish(data.ok === true, data.message.slice(0,180));
         show('PureStudio · ' + data.message.slice(0,2800),data.ok !== true);
       };
       channel.postMessage({type:'connected'});
@@ -3280,7 +3344,22 @@
       port.postMessage({type:'command',id,action});
       return true;
     }
-    return {run,ready,close};
+    function canSave() {
+      return !!(receivesGoogle && port && peer && !peer.closed && canUse());
+    }
+    function saveGoogle(report) {
+      return new Promise(resolve => {
+        const finish=(ok,message)=>resolve({ok,message});
+        if (!canSave() || pending) return finish(false,'Reconnect both tabs and wait for any current command.');
+        const id=win.crypto.randomUUID();
+        pending={id,finish,timer:win.setTimeout(()=>{
+          if (pending?.id === id) close();
+        },35000)};
+        try { port.postMessage({type:'google-history-v1',id,report}); }
+        catch { close(); }
+      });
+    }
+    return {run,ready,close,canSave,saveGoogle};
   }
   const suiteBridge = createSuiteBridge(window, () => allowed() && state.identity === auth.username, notice);
   const suiteCommand = () => /^\/suite(?:\s|$)/i.test($('input').value.trim());

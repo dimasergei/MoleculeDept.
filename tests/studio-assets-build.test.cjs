@@ -57,9 +57,9 @@ test('published Studio bundles execute the real authenticated chat in source ord
   await submit('/suite grow');
   assert.match(notices(),/Connect Admin Studio/);
   const port = {postMessage(data) { commands.push(data); }, close() { this.closed=true; }};
-  function offer(origin, source) {
+  function offer(origin, source,extra={}) {
     const event = new window.Event('message');
-    Object.assign(event, {origin, source, ports:[port], data:{type:'offer',protocol:'pure-suite.v1'}});
+    Object.assign(event, {origin, source, ports:[port], data:{type:'offer',protocol:'pure-suite.v1',...extra}});
     window.dispatchEvent(event);
   }
   offer('https://example.org',local);
@@ -116,6 +116,35 @@ test('published Studio bundles execute the real authenticated chat in source ord
   assert.equal(window.document.querySelector('#suitePerformance'),null);
   assert.equal(api.runs.length,0);
   assert.equal(commands.filter(item=>item.type==='command').length,1);
+  assert.equal(reads,1);
+  await submit('/suite connect');
+  port.closed=false;
+  offer('http://localhost:8000',local,{actions:['paired_google','references','status'],features:['google-history-v1']});
+  await submit('/suite reports');
+  assert.match(notices(),/Available on this Mac .2./);
+  assert.match(notices(),/Google history/);
+  await submit('/suite performance');
+  const p=window.document.querySelector('#suitePerformance');
+  const press = text=>[...p.querySelectorAll('button')].find(b=>b.textContent===text).click();
+  press('Refresh from Google');await settle();
+  assert.equal(reads,2);
+  assert.equal(commands.some(item=>item.type==='google-history-v1'),false);
+  const daily=p.querySelector('input[type="checkbox"]');
+  assert.ok(!daily.checked);
+  daily.click();assert.ok(daily.checked);
+  press('Save to paired Mac');press('Save to paired Mac');
+  const transfer=commands.at(-1);
+  assert.equal(transfer.type,'google-history-v1');
+  assert.equal(transfer.report.gsc.current.clicks,2);
+  assert.deepEqual(Object.keys(transfer).sort(),['id','report','type']);
+  assert.equal(commands.filter(item=>item.type==='google-history-v1').length,1);
+  port.onmessage({data:{type:'result',id:transfer.id,ok:true,message:'Google history saved.'}});
+  await settle();
+  assert.match(p.textContent,/Google history saved/);
+  press('Close');
+  assert.equal(daily.checked,false);
+  await submit('/suite disconnect');
+  assert.equal(api.runs.length,0);
   window.fetch=api.fetch;
   window.AbortController=AbortController;
   prompt.value = 'Return a synthetic build verification result.';
