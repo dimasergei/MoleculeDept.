@@ -86,6 +86,48 @@ function createIndex() {
   return table.map(r => r.map(quote).join(',')).join('\r\n') + '\r\n';
 }
 
+// Cite this fixed release, even when the surrounding guide or live archive changes.
+function publishCitation(note, out, data) {
+  const doc = note.ownerDocument;
+  const author = data.creator.name;
+  const year = data.datePublished.slice(0, 4);
+  const ris = [
+    'TY  - DATA', 'AU  - ' + author + ',', 'TI  - ' + data.name, 'PY  - ' + year,
+    'DA  - ' + data.datePublished.replaceAll('-', '/'), 'ET  - ' + data.version,
+    'UR  - ' + data.url, 'ER  - ', ''
+  ].join('\r\n');
+  const bib = `@misc{PureLabsLotIndex${data.version.replaceAll('-', '')},
+  author = {{${author}}},
+  title = {{${data.name}}},
+  year = {${year}},
+  date = {${data.datePublished}},
+  howpublished = {Data set},
+  note = {Version ${data.version}},
+  url = {${data.url}}
+}
+`;
+  doc.getElementById('lot-index-citation')?.remove();
+  const citation = doc.createElement('details');
+  citation.id = 'lot-index-citation';
+  const summary = doc.createElement('summary');
+  summary.textContent = 'Cite this dataset';
+  const text = doc.createElement('p');
+  text.style.cssText = 'overflow-wrap:anywhere; user-select:all';
+  text.textContent = `${author} (${year}). ${data.name} (Version ${data.version}) [Data set]. ${data.url}`;
+  citation.append(summary, text);
+  for (const [ext, label, content] of [['ris', 'RIS', ris], ['bib', 'BibTeX', bib]]) {
+    const asset = file.replace(/\.csv$/, '.' + ext);
+    fs.writeFileSync(path.join(out, asset), content);
+    const link = doc.createElement('a');
+    link.href = asset;
+    link.download = path.basename(asset);
+    link.textContent = 'Download ' + label;
+    if (ext === 'bib') citation.append(' · ');
+    citation.append(link);
+  }
+  note.after(citation);
+}
+
 function publish(doc, out) {
   const section = doc.querySelector('main #repeated-lot-codes');
   if (!section || doc.querySelector('link[rel="canonical"]')?.href !== site.origin + page)
@@ -112,12 +154,14 @@ function publish(doc, out) {
     '@context':'https://schema.org', '@type':'Dataset', '@id':site.origin + page + '#lot-index',
     name:title, url:identifier, datePublished:review, version:review, inLanguage:'en',
     description:'PURE reviewed 87 supplier reports. Of those, 34 shared a lot code with another record, 40 had unique codes and 13 had no usable code. Identical text does not establish a shared production batch or a match to an order.',
-    creator:{'@type':'Organization','@id':site.origin + '/#organization',name:'PURE Labs',url:site.origin+'/'},
+    // Use the final display name here too. The brand pass only normalizes HTML.
+    creator:{'@type':'Organization','@id':site.origin + '/#organization',name:'Pure Labs',url:site.origin+'/'},
     isBasedOn:site.origin + '/coas', isPartOf:site.origin+page,
     measurementTechnique:'Exact comparison of recorded lot text by distinct report ID',
     variableMeasured:['Lot text','Reports with the same text','Classification'],
     distribution:{'@type':'DataDownload',contentUrl:site.origin + file,encodingFormat:'text/csv',contentSize:Buffer.byteLength(csv) + ' bytes'}
   };
+  publishCitation(note, out, data);
   const script = doc.getElementById('lot-index-data') || doc.createElement('script');
   script.id='lot-index-data';
   script.type='application/ld+json';

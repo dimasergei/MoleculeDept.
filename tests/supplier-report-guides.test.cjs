@@ -22,8 +22,9 @@ function guideDocument(t, slug) {
   t.after(() => {native.window.close(); page.window.close();});
   const document = page.window.document;
   transformResources({document, route, nativeDocument: native.window.document, root: path.resolve(__dirname, '..')});
-  assert.equal(guide.modified, '2026-12-16');
-  assert.ok(document.querySelector('time[datetime="2026-12-16"]'));
+  const edited = slug === 'report-traceability' ? '2026-12-22' : '2026-12-16';
+  assert.equal(guide.modified, edited);
+  assert.ok(document.querySelector('time[datetime="' + edited + '"]'));
   return document;
 }
 
@@ -102,4 +103,56 @@ test('the download reproduces the visible findings and links to each supplier re
     assert.equal(fields[4],!fields[2]?'unavailable':snapshot.filter(x=>x.lot===fields[2]).length>1?'repeated':'unique');
   }
   assert.equal(dataset.distribution.contentSize,Buffer.byteLength(csv)+' bytes');
+});
+
+test('the redesigned guide cites the dated dataset once and exports matching references', t => {
+  const fs = require('node:fs');
+  const data = require('../scripts/report-data.cjs');
+  const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pure-cite-'));
+  t.after(() => fs.rmSync(out, {recursive:true, force:true}));
+  const doc = guideDocument(t, 'report-traceability');
+  doc.head.innerHTML = '<link rel="canonical" href="' + site.origin + data.page + '">';
+  data.publish(doc, out);
+  const dataset = JSON.parse(doc.getElementById('lot-index-data').textContent);
+  const url = site.origin + data.page + '#repeated-lot-codes';
+  assert.equal(dataset.url, url);
+  assert.equal(dataset.creator.name, 'Pure Labs');
+  assert.equal(dataset.creator['@id'], site.origin + '/#organization');
+  assert.equal(dataset.name, 'Lot codes in 87 supplier certificates of analysis');
+  assert.equal(dataset.datePublished, '2026-12-16');
+  assert.equal(dataset.version, dataset.datePublished);
+  const citation = doc.querySelector('main #lot-index-download + details#lot-index-citation');
+  assert.ok(citation && !citation.open);
+  assert.equal(citation.querySelector('summary').textContent, 'Cite this dataset');
+  assert.equal(citation.querySelector('p').textContent,
+    'Pure Labs (2026). ' + dataset.name + ' (Version 2026-12-16) [Data set]. ' + url);
+  assert.equal(citation.querySelectorAll('script,button,form,[onclick]').length, 0);
+  const links = [...citation.querySelectorAll('a[download]')];
+  const files = ['csv', 'ris', 'bib'].map(ext => data.file.replace(/csv$/, ext));
+  assert.deepEqual(links.map(a => a.getAttribute('href')), files.slice(1));
+  assert.deepEqual(links.map(a => a.textContent), ['Download RIS', 'Download BibTeX']);
+  const contents = () => files.map(file => fs.readFileSync(path.join(out, file), 'utf8'));
+  const before = contents();
+  const [, ris, bib] = before;
+  assert.deepEqual(ris.trimEnd().split('\r\n'), [
+    'TY  - DATA', 'AU  - Pure Labs,', 'TI  - ' + dataset.name, 'PY  - 2026',
+    'DA  - 2026/12/16', 'ET  - 2026-12-16', 'UR  - ' + url, 'ER  -'
+  ]);
+  assert.match(bib, /^@misc\{PureLabsLotIndex20261216,/);
+  for (const field of ['author = {{Pure Labs}}', 'title = {{' + dataset.name + '}}',
+    'year = {2026}', 'date = {2026-12-16}', 'howpublished = {Data set}', 'note = {Version 2026-12-16}', 'url = {' + url + '}'])
+    assert.ok(bib.includes(field), field);
+  assert.doesNotMatch(bib + ris, /doi|2026-12-22|\/downloads\/|#lot-index/i);
+  const original = doc.documentElement.outerHTML;
+  data.publish(doc, out);
+  assert.equal(doc.documentElement.outerHTML, original);
+  assert.deepEqual(contents(), before);
+  const branded = new JSDOM(require('../scripts/pure-brand.cjs').markup(original));
+  t.after(() => branded.window.close());
+  assert.equal(branded.window.document.getElementById('lot-index-citation').outerHTML, citation.outerHTML);
+  assert.deepEqual(JSON.parse(branded.window.document.getElementById('lot-index-data').textContent).creator, dataset.creator);
+  assert.deepEqual(fs.readdirSync(path.join(out, 'downloads/research')).sort(), files.map(f => path.basename(f)).sort());
+  const other = guideDocument(t, 'batch-numbers-and-lot-labels');
+  assert.equal(other.getElementById('lot-index-citation'), null);
+  assert.throws(() => data.publish(other, out), /Missing public traceability analysis/);
 });
