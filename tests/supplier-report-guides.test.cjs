@@ -116,6 +116,10 @@ test('the redesigned guide cites the dated dataset once and exports matching ref
   const dataset = JSON.parse(doc.getElementById('lot-index-data').textContent);
   const url = site.origin + data.page + '#repeated-lot-codes';
   assert.equal(dataset.url, url);
+  assert.equal(dataset.sameAs, 'https://huggingface.co/datasets/dimasrgh/supplier-coa-lot-code-audit');
+  const mirrors = [...doc.querySelectorAll('#lot-index-download a')].filter(a => a.href === dataset.sameAs);
+  assert.equal(mirrors.length, 1);
+  assert.match(mirrors[0].textContent, /Python count check/);
   assert.equal(dataset.creator.name, 'Pure Labs');
   assert.equal(dataset.creator['@id'], site.origin + '/#organization');
   assert.equal(dataset.name, 'Lot codes in 87 supplier certificates of analysis');
@@ -155,4 +159,20 @@ test('the redesigned guide cites the dated dataset once and exports matching ref
   const other = guideDocument(t, 'batch-numbers-and-lot-labels');
   assert.equal(other.getElementById('lot-index-citation'), null);
   assert.throws(() => data.publish(other, out), /Missing public traceability analysis/);
+});
+
+test('feed identifies the supplier and AI assistance while retaining unique source links', t => {
+  const fs = require('node:fs');
+  const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pure-feed-'));
+  t.after(() => fs.rmSync(out, {recursive:true,force:true}));
+  require('../scripts/research-guides-build.cjs').publishGuideFeed(out, site);
+  const xml = fs.readFileSync(path.join(out, 'research-guides.xml'), 'utf8');
+  const rss = new JSDOM(xml, {contentType:'application/xml'});
+  t.after(() => rss.window.close());
+  const doc = rss.window.document;
+  assert.match(doc.querySelector('channel > description').textContent, /Pure Labs, a commercial research supplier.*AI assisted/);
+  const urls = [...doc.querySelectorAll('item > link')].map(item => item.textContent);
+  assert.equal(urls.length, guides.length);
+  assert.equal(new Set(urls).size, urls.length);
+  assert.ok(urls.includes(site.origin+'/research-documentation/report-traceability'));
 });

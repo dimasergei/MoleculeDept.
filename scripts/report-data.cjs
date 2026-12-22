@@ -9,6 +9,7 @@ const review = '2026-12-16';
 const page = '/research-documentation/report-traceability';
 const file = '/downloads/research/supplier-lot-index-' + review + '.csv';
 const linksFile = '/downloads/research/supplier-report-links.json';
+const mirror = 'https://huggingface.co/datasets/dimasrgh/supplier-coa-lot-code-audit';
 const title = 'Lot codes in 87 supplier certificates of analysis';
 const identifier = site.origin + page + '#repeated-lot-codes';
 
@@ -149,10 +150,14 @@ function publish(doc, out) {
   links.href = linksFile;
   links.textContent = 'Current supplier report links (JSON)';
   note.append(' ', links, ' include direct links to the archive rows and their published sources. These supplier samples are not matched to PURE inventory or fulfilled orders.');
+  const reproduce = doc.createElement('a');
+  reproduce.href = mirror;
+  reproduce.textContent = 'View the records and Python count check on Hugging Face';
+  note.append(' ', reproduce, '.');
   table.after(note);
   const data = {
     '@context':'https://schema.org', '@type':'Dataset', '@id':site.origin + page + '#lot-index',
-    name:title, url:identifier, datePublished:review, version:review, inLanguage:'en',
+    name:title, url:identifier, sameAs:mirror, datePublished:review, version:review, inLanguage:'en',
     description:'PURE reviewed 87 supplier reports. Of those, 34 shared a lot code with another record, 40 had unique codes and 13 had no usable code. Identical text does not establish a shared production batch or a match to an order.',
     // Use the final display name here too. The brand pass only normalizes HTML.
     creator:{'@type':'Organization','@id':site.origin + '/#organization',name:'Pure Labs',url:site.origin+'/'},

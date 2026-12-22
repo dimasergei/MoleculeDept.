@@ -129,7 +129,7 @@ function publishGuideFeed(out, site) {
     const url = new URL(page.route, site.origin).href;
     return `<item><title>${escape(page.title)}</title><link>${escape(url)}</link><guid isPermaLink="true">${escape(url)}</guid><description>${escape(page.description)}</description><pubDate>${new Date(page.published + 'T12:00:00Z').toUTCString()}</pubDate></item>`;
   }).join('');
-  fs.writeFileSync(path.join(out,'research-guides.xml'), `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>PURE Research Guides</title><link>${escape(new URL(collection.route,site.origin).href)}</link><description>Scientific literacy, laboratory documentation and research evidence from PURE.</description><language>en-US</language><lastBuildDate>${new Date(latest + 'T12:00:00Z').toUTCString()}</lastBuildDate><atom:link href="${escape(feedURL)}" rel="self" type="application/rss+xml"/>${items}</channel></rss>\n`);
+  fs.writeFileSync(path.join(out,'research-guides.xml'), `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>PURE Research Guides</title><link>${escape(new URL(collection.route,site.origin).href)}</link><description>Free worksheets, measurement tools and research guides from Pure Labs, a commercial research supplier. AI assisted with selected educational materials and feed submissions.</description><language>en-US</language><lastBuildDate>${new Date(latest + 'T12:00:00Z').toUTCString()}</lastBuildDate><atom:link href="${escape(feedURL)}" rel="self" type="application/rss+xml"/>${items}</channel></rss>\n`);
 }
 
 function buildResearchGuides(out, site) {
