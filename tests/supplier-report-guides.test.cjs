@@ -105,6 +105,45 @@ test('the download reproduces the visible findings and links to each supplier re
   assert.equal(dataset.distribution.contentSize,Buffer.byteLength(csv)+' bytes');
 });
 
+test('final search publication refreshes the worksheets and three later report downloads exactly once', t => {
+  const fs = require('node:fs');
+  const data = require('../scripts/report-data.cjs');
+  const {publicResourceIndex} = require('../redesign/integration/resource-discovery.cjs');
+  const {publishResearchDownloads} = require('../scripts/publish-search.cjs');
+  const {pages} = require('../redesign/release-manifest.json');
+  const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'pure-downloads-'));
+  t.after(() => fs.rmSync(out, {recursive:true, force:true}));
+  const dir = path.join(out, 'downloads/research');
+  fs.mkdirSync(dir, {recursive:true});
+  for (const ext of ['html', 'csv']) {
+    const file = 'record-handoff-worksheet.' + ext;
+    fs.copyFileSync(path.join(__dirname, '../downloads/research', file), path.join(dir, file));
+  }
+  const render = () => publicResourceIndex(pages, site.origin, {
+    hasDownload: file => fs.existsSync(path.join(dir, file)), supplierRubric:true
+  }) + '\n## Public catalog data\n\nKeep these later edits.\n';
+  const index = path.join(out, 'llms.txt');
+  fs.writeFileSync(index, render());
+  const read = () => fs.readFileSync(index, 'utf8');
+  assert.doesNotMatch(read(), /supplier-lot-index/);
+  const doc = guideDocument(t, 'report-traceability');
+  doc.head.innerHTML = '<link rel="canonical" href="' + site.origin + data.page + '">';
+  data.publish(doc, out);
+  publishResearchDownloads(out);
+  const complete = read();
+  assert.equal(complete, render());
+  assert.equal(complete.match(/\/supplier-lot-index-2026-12-16\.(?:csv|ris|bib)\)/g).length, 3);
+  assert.equal(complete.match(/\/record-handoff-worksheet\.(?:html|csv)\)/g).length, 2);
+  publishResearchDownloads(out);
+  assert.equal(read(), complete);
+  const bib = path.join(out, data.file.replace(/csv$/, 'bib'));
+  fs.unlinkSync(bib);
+  fs.truncateSync(path.join(out, data.file.replace(/csv$/, 'ris')));
+  publishResearchDownloads(out);
+  assert.doesNotMatch(read(), /supplier-lot-index-2026-12-16\.(?:bib|ris)/);
+  assert.match(read(), /supplier-lot-index-2026-12-16\.csv/);
+});
+
 test('the redesigned guide cites the dated dataset once and exports matching references', t => {
   const fs = require('node:fs');
   const data = require('../scripts/report-data.cjs');

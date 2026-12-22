@@ -209,6 +209,14 @@ function splitPrivacyParagraphs(doc) {
   }
 }
 
+function publishResearchDownloads(out) {
+  const {refreshDownloads} = require('../redesign/integration/resource-discovery.cjs');
+  update(path.join(out, 'llms.txt'), body => refreshDownloads(body, origin, file => {
+    const asset = fs.lstatSync(path.join(out, 'downloads/research', file), {throwIfNoEntry:false});
+    return asset?.isFile() && asset.size > 0;
+  }));
+}
+
 function publish(out, products) {
   update(path.join(out, 'index.html'), html => homepageSchema(html, require('../config/site.ts').site));
   const urls = publishCatalog(out, products);
@@ -296,7 +304,8 @@ function publish(out, products) {
   edit('buying-in-canada', require('./canada-search.cjs').enhance);
   edit('research-library/cosmetic-labels', require('./copper-labels.cjs').enhance);
   edit(index.page.slice(1), doc => index.publish(doc, out));
+  publishResearchDownloads(out);
   related.build(out);
 }
 
-module.exports = { publish, publishCatalog, markNavigationLanguage, linkSupplies, splitPrivacyParagraphs, homepageSchema };
+module.exports = { publish, publishCatalog, publishResearchDownloads, markNavigationLanguage, linkSupplies, splitPrivacyParagraphs, homepageSchema };

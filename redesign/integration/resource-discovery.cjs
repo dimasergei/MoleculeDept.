@@ -83,6 +83,16 @@ function publicResourceIndex(records, origin, {supplierRubric=false, hasDownload
     }
     lines.push('');
   }
+  if (supplierRubric) lines.push('## Downloadable evidence checklist', '', '- [Supplier verification rubric (PDF)](' + origin + '/downloads/research/supplier-verification-rubric.pdf): Checklist for recording supplier, document and lot evidence before reaching a conclusion.', '');
+  lines.push('## Discovery', '', '- [XML sitemap](' + origin + '/sitemap.xml): All published indexable pages.', '- [Research guide RSS feed](' + origin + '/research-guides.xml): Research library updates.', '');
+  return refreshDownloads(lines.join('\n'), origin, hasDownload);
+}
+
+// The report export runs after the initial index. Replace only this section so
+// subsequent passes retain all other edits, including the public catalog.
+function refreshDownloads(index, origin, hasDownload) {
+  const heading = 'Research data and worksheets';
+  const lines = [];
   // Only link concrete files in the release. Never build public links from private storage.
   const evidence = [
     ['supplier-lot-index-2026-12-16.csv', 'Lot codes in 87 supplier reports (CSV)', '34 reports have a repeated code. That is 34 of 87 overall or 34 of 74 with a recorded code. Matching text alone cannot establish that two reports describe the same batch.'],
@@ -93,15 +103,17 @@ function publicResourceIndex(records, origin, {supplierRubric=false, hasDownload
   ];
   const available = evidence.filter(([file]) => hasDownload(file));
   if (available.length) {
-    lines.push('## Research data and worksheets', '',
+    lines.push(heading, '',
       'Pure Labs is a commercial research supplier. AI assisted with selected educational materials and documentation.', '');
     for (const [file, label, summary] of available) {
       lines.push('- [' + label + '](' + origin + '/downloads/research/' + file + '): ' + summary);
     }
     lines.push('');
   }
-  if (supplierRubric) lines.push('## Downloadable evidence checklist', '', '- [Supplier verification rubric (PDF)](' + origin + '/downloads/research/supplier-verification-rubric.pdf): Checklist for recording supplier, document and lot evidence before reaching a conclusion.', '');
-  lines.push('## Discovery', '', '- [XML sitemap](' + origin + '/sitemap.xml): All published indexable pages.', '- [Research guide RSS feed](' + origin + '/research-guides.xml): Research library updates.', '');
-  return lines.join('\n');
+  const sections = index.split('\n## ').filter(section => !section.startsWith(heading + '\n'));
+  const insertAt = sections.findIndex(section => /^(?:Downloadable evidence checklist|Discovery)\n/.test(section));
+  if (insertAt < 0) throw Error('Missing discovery section in public resource index');
+  if (lines.length) sections.splice(insertAt, 0, lines.join('\n'));
+  return sections.join('\n## ');
 }
-module.exports = {sitemap, publicResourceIndex, scienceLastModified};
+module.exports = {sitemap, publicResourceIndex, scienceLastModified, refreshDownloads};
