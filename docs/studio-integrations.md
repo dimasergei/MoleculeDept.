@@ -52,6 +52,16 @@ Official references:
 - [Stripe MCP](https://docs.stripe.com/mcp)
 - [Stripe API versioning](https://docs.stripe.com/api/versioning)
 
+## Semrush
+
+Open Plugins, Semrush, Connect and paste an API key from the Semrush profile. The
+connection is read-only and uses the official MCP server. It can hold up to 20 keys:
+**Use** switches, **Check** tests a key without switching, **Remove** deletes it. All
+keys are inside the connection's encrypted secret; the browser receives names and the
+last four characters only. Removing the key in use leaves none in use until the owner
+chooses one. Signing in with Semrush (OAuth) remains available. Semrush decides which
+plans may use its MCP server and how many API units each account has.
+
 ## Gmail
 
 Use the **Gmail** preset in Connections. It targets Google's official

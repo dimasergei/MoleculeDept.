@@ -4,7 +4,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const { fixture, voiceCapability, approveConversation } = require('./helpers/admin-studio-work-fixture.cjs');
 const { browserFixture } = require('./helpers/admin-studio-browser-fixture.cjs');
 const root = path.join(__dirname, '..');
-const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio-browser.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
+const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio-auto.js', 'admin-studio-browser.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let n = 0; n < 12; n++) await tick(); };
 const paint = async () => { await settle(); await new Promise(resolve => setTimeout(resolve, 85)); await settle(); };

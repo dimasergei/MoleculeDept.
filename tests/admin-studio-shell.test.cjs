@@ -3,7 +3,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const { JSDOM, VirtualConsole } = require('jsdom');
 const { fixture, id } = require('./helpers/admin-studio-work-fixture.cjs');
 const root = path.join(__dirname, '..');
-const sourceNames = ['admin-theme.js', 'admin-auth.js', 'admin-experience.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'];
+const sourceNames = ['admin-theme.js', 'admin-auth.js', 'admin-experience.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio-auto.js', 'admin-studio.js'];
 const sources = sourceNames.map(name => fs.readFileSync(path.join(root, name), 'utf8'));
 const html = fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8');
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(resolve => setImmediate(resolve)); };

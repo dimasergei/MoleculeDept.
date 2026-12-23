@@ -1477,3 +1477,25 @@ html:not([data-admin-theme="light"]) body.st-body #st-dialog.st-dialog.st-settin
   .st-body .st-plugin-state { max-width:96px; }
   .st-body .st-plugin-pane { padding-left:0; }
 }
+
+/* Auto approval switch in the composer, its dialog and the task plan. */
+body.st-body #st-app #st-composer #st-auto { display:inline-flex; align-items:center; justify-content:center; gap:5px; flex:none; min-width:44px; min-height:var(--target,36px); margin:0; padding:5px 9px; border:0; border-radius:18px; background:transparent; color:var(--st-muted); font:inherit; font-size:14px; font-weight:400!important; cursor:pointer; }
+body.st-body #st-app #st-composer #st-auto[hidden] { display:none; }
+body.st-body #st-app #st-composer #st-auto svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linejoin:round; }
+body.st-body #st-app #st-composer #st-auto[aria-pressed=true] { background:var(--st-text); color:var(--st-bg); font-weight:600!important; }
+body.st-body #st-app #st-composer #st-auto[aria-pressed=true] svg { fill:currentColor; }
+body.st-body #st-app #st-composer #st-auto:focus-visible { outline:2px solid var(--st-text); outline-offset:2px; }
+.st-auto-list { display:grid; gap:9px; margin:0 0 18px; padding-left:20px; line-height:1.5; }
+.st-plan { margin-top:6px; color:var(--st-muted); }
+.st-plan>summary { min-height:34px; display:inline-flex; align-items:center; cursor:pointer; font-size:14px; }
+.st-plan>summary:focus-visible { outline:2px solid var(--st-focus); outline-offset:2px; }
+.st-plan-list { display:grid; gap:6px; margin:8px 0 0; padding:0; list-style:none; font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
+.st-plan-list li { position:relative; padding-left:22px; color:var(--st-text); }
+.st-plan-list li::before { content:'○'; position:absolute; left:2px; color:var(--st-muted); }
+.st-plan-list li[data-state=done]::before { content:'✓'; }
+.st-plan-list li[data-state=in_progress]::before { content:'●'; color:var(--st-text); }
+.st-plan-list li[data-state=blocked]::before { content:'!'; }
+.st-plan-list li[data-state=done] { color:var(--st-muted); }
+.st-key-list .st-state-tag { margin-right:6px; }
+@media(max-width:620px) { body.st-body #st-app #st-composer.st-steering #st-auto span { display:none; } }
+@media(max-width:360px) { body.st-body #st-app #st-composer #st-auto span { display:none; } }

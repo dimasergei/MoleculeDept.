@@ -132,6 +132,7 @@
           ...(['compute_run','compute_run_paid','delegate_work'].includes(data.name)?{compute:true}:{}), connection_state: ['online', 'offline'].includes(data.connection_state) ? data.connection_state : null, name: cleanProgress(data.device_name).slice(0, 120), status: ['queued', 'claimed', 'running'].includes(data.status) ? data.status : null, app: apps.has(data.app) ? data.app : null } : null;
         if (data.reason === 'awaiting_tool' && cleanProgress(data.message)) progress({ key: 'waiting:' + (data.job_id || '') + ':' + (data.connection_state || ''), kind: 'progress', seq: value.seq, phase: 'waiting', step_id: waitingStep, message: cleanProgress(data.message), app: apps.has(data.app) ? data.app : null });
       }
+      else if (type === 'task_plan' && Array.isArray(data.steps)) current.plan = data.steps.slice(0, 60).filter(row => typeof row?.step === 'string').map(row => ({ step: row.step.slice(0, 240), state: ['pending', 'in_progress', 'done', 'blocked'].includes(row.state) ? row.state : 'pending' }));
       else if (type === 'tool_approval' && current.approval?.step_key === data.step_key) { current.approval = null; current.status = 'queued'; current.reason = ''; current.wait_reason = null; }
       else if (['run_completed', 'run_failed', 'run_cancelled'].includes(type)) {
         accept(data.run, true); if (typeof data.output_text === 'string') current.text = data.output_text; current.status = type === 'run_completed' ? 'completed' : type === 'run_failed' ? 'failed' : 'cancelled';

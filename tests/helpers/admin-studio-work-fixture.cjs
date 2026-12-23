@@ -87,6 +87,22 @@ function fixture() {
       if (action === key + '_delete') { api[plural] = api[plural].filter(value => value.id !== body.id); return json({ deleted: true }); }
     }
     if (action === 'connection_authorize') return json({ authorization_url: 'https://accounts.example.test/authorize' });
+    if (action === 'run_auto') {
+      api.auto ||= {};
+      if (!body) return json({ auto: api.auto[url.searchParams.get('thread_id')] || { on: false, limit_usd: null } });
+      api.auto[body.thread_id] = { on: body.on, limit_usd: body.on ? body.limit_usd : null };
+      return json({ thread_id: body.thread_id, auto: api.auto[body.thread_id] });
+    }
+    if (action === 'connection_keys') {
+      // The real key store on a fixture record: only its public view is returned.
+      const keys = require('../../lib/studio-connection-keys'); api.keySecrets ||= {};
+      let connection = api.connections.find(item => item.id === body.id);
+      if (!connection) { connection = { id: id(++api.counter), name: 'Semrush', endpoint: 'https://mcp.semrush.com/v2/mcp', auth_type: 'bearer', state: 'connected', cost_kind: 'free', allow_writes: false, version: 0 }; api.connections.push(connection); }
+      const secret = api.keySecrets[connection.id] || {};
+      if (body.operation === 'check') { const key = keys.read(secret).find(row => row.id === body.key_id), ok = !key.token.includes('expired'); return json({ connection, keys: keys.visible(secret), check: { key_id: key.id, ok, message: ok ? null : 'Semrush did not accept this key.' } }); }
+      if (body.operation !== 'list') { api.keySecrets[connection.id] = keys.apply(secret, body).secret; connection.version++; connection.state = api.keySecrets[connection.id].access_token ? 'connected' : 'needs_authorization'; }
+      return json({ connection, keys: keys.visible(api.keySecrets[connection.id] || {}) });
+    }
     if (action === 'connection_test') return json({ connection: api.connections.find(item => item.id === body.id) });
     if (action === 'files') return json({ files: api.files.filter(file => !url.searchParams.get('thread_id') || file.thread_id === url.searchParams.get('thread_id')) });
     if (action === 'upload_init') { const file = { ...body, id: id(++api.counter), version: 1, status: 'pending', kind: 'upload', extraction: { status: 'pending' } }; api.files.push(file); return json({ file, upload: { url: 'https://storage.example.test/upload?token=fixture' } }); }
@@ -105,6 +121,7 @@ function fixture() {
     if (action === 'run_continue') { const run = api.runs.find(item => item.id === body.run_id); if (!run.cancel_requested) run.output_text = 'The reviewed work is complete.'; const thread = api.finish(run, run.cancel_requested ? 'cancelled' : 'completed'); return json({ run: publicRun(run), thread, events: run.events.slice(-1) }); }
     if (action === 'run_start') {
       const thread = api.threads.find(item => item.id === body.thread_id); assert.equal(body.thread_version, thread.version); thread.project_id = body.project_id || thread.project_id || null;
+      if (body.auto) (api.auto ||= {})[thread.id] = { on: body.auto.on, limit_usd: body.auto.on ? body.auto.limit_usd : null };
       const paid = ['fixed_paid', 'auto_paid'].includes(body.routing.mode), selected = body.routing.model_id || api.models.find(model => model.cost_kind === (paid ? 'paid' : 'free'))?.id || 'test/free';
       const run = { id: id(++api.counter), request_id: body.request_id, thread_id: thread.id, status: 'running', mode: api.legacyRun ? 'chat' : body.mode, routing: clone(body.routing), selected_model: selected, last_seq: 0, events: [], output_text: '' }; api.runs.push(run); thread.active_run_id = run.id; thread.messages.push({ role: 'user', content: body.message.text, status: 'completed', request_id: body.request_id }); thread.version++;
       const encoder = new TextEncoder(), stream = new ReadableStream({ start(controller) { run.controller = controller; run.emit = value => controller.enqueue(encoder.encode('id: ' + value.seq + '\nevent: ' + value.type + '\ndata: ' + JSON.stringify(value) + '\n\n')); event(run, 'run_started', { run: publicRun(run), thread_id: thread.id }); event(run, 'route_selected', { model_id: selected, reason: 'Eligible for this task', cost_kind: paid ? 'paid' : 'free' }); if (run.mode === 'work' && !api.withoutTools) { event(run, 'tool_started', { step_id: id(90), name: 'read_file', activity: 'read_files', summary: 'Reading your uploaded file' }); event(run, 'tool_result', { step_id: id(90), name: 'read_file', activity: 'read_files', content: 'File content is available.' }); } if (api.mode === 'complete') { api.delta(run, api.answer || 'A useful **result**.'); api.finish(run); } options.signal?.addEventListener('abort', () => { run.emit = null; controller.error(new DOMException('Aborted', 'AbortError')); }); } });

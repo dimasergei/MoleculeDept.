@@ -595,13 +595,13 @@ test('the capability manifest and audit include only tools actually provided und
   toolDefinitions = [tool(), tool({ id: 'paid_fixture', name: 'paid_fixture', cost_kind: 'paid', max_cost_usd: 0.1 }),
     tool({ id: 'unbounded_fixture', name: 'unbounded_fixture', cost_kind: 'paid' }), tool({ id: 'invalid/tool', name: 'invalid/tool' })];
   generation = async payload => {
-    assert.deepEqual(capabilityManifest(payload).tool_names, ['fixture_read', 'paid_fixture']);
-    assert.deepEqual(payload.tools.map(row => row.function.name), ['fixture_read', 'paid_fixture']);
+    assert.deepEqual(capabilityManifest(payload).tool_names, ['fixture_read', 'task_notes', 'paid_fixture']);
+    assert.deepEqual(payload.tools.map(row => row.function.name), ['fixture_read', 'task_notes', 'paid_fixture']);
     return stream({ content: 'A conversational response requires no external action.', usage: { cost: 0.001 } });
   };
   const { run } = await start({ p_routing: provider.normalizeRouting({ mode: 'fixed_paid', model_id: 'fixture/paid', allow_paid: true, budget_usd: 1 }) });
   const result = await slice(run); assert.equal(result.run.status, 'completed'); assert.equal(result.run.tool_calls, 0);
-  assert.deepEqual((await steps(run.id))[0].request.tool_names, ['fixture_read', 'paid_fixture']);
+  assert.deepEqual((await steps(run.id))[0].request.tool_names, ['fixture_read', 'task_notes', 'paid_fixture']);
 });
 
 test('real streamed model/tool/model work persists private reasoning, actual results and replay without repeated effects', async () => {
@@ -2051,4 +2051,116 @@ test('Continue on a task whose worker died mid-step says so instead of waiting s
   await pg.exec('reset role'); await pg.query("update pure_admin.studio_runs set lease_expires_at=now()-interval '1 minute' where id=$1", [run.id]); await pg.exec('set role service_role');
   await resume(run); const answer = await resume(run);
   assert.equal((await store.get(run.id)).run.status, 'waiting'); assert.match(answer.chunks.join(''), /event: resume_unavailable/); assert.equal(posts.length, 0); assert.equal(toolCalls.length, 0);
+});
+
+// ---- Auto approval ---------------------------------------------------------
+const autopilot = require('../lib/studio-autopilot');
+const switchOn = (thread_id, limit_usd = null) => http('run_auto', { thread_id, on: true, limit_usd });
+const types = async (id, type) => (await store.events(id)).events.filter(row => row.type === type).map(row => row.payload);
+
+test('the auto approval switch is private, per conversation, off by default and saved', async () => {
+  const t = await thread(), other = await thread(), read = id => http('run_auto', undefined, { query: { thread_id: id } });
+  assert.deepEqual((await read(t.id)).body.auto, { on: false, limit_usd: null });
+  assert.equal((await http('run_auto', { thread_id: t.id, on: true }, { headers: { 'x-pure-admin-csrf': 'wrong' } })).statusCode, 403);
+  assert.equal((await http('run_auto', { thread_id: t.id, on: true }, { token: teamToken })).statusCode, 403);
+  assert.equal((await http('run_auto', { thread_id: t.id, on: 'yes' })).statusCode, 400);
+  assert.equal((await http('run_auto', { thread_id: t.id, on: true, limit_usd: 7 })).statusCode, 400);
+  assert.deepEqual((await switchOn(t.id, 25)).body.auto, { on: true, limit_usd: 25 });
+  assert.deepEqual((await read(t.id)).body.auto, { on: true, limit_usd: 25 }); assert.equal((await read(other.id)).body.auto.on, false);
+  await http('run_auto', { thread_id: t.id, on: false }); assert.equal((await read(t.id)).body.auto.on, false);
+});
+
+test('auto approval answers an ordinary confirmation at once and records that it did', async () => {
+  toolDefinitions = [tool({ read_only: false, requires_approval: true })];
+  generation = async () => posts.length === 1 ? stream({ calls: [callTool()] }) : stream({ content: 'Done.' });
+  const t = await thread(); await switchOn(t.id); const { run } = await start({ thread: t });
+  assert.equal((await slice(run)).run.status, 'completed'); assert.equal(toolCalls.length, 1); assert.equal(toolCalls[0].approved, true);
+  assert.deepEqual((await types(run.id, 'tool_approval')).map(row => [row.decision, row.automatic, row.name]), [['approve', true, 'fixture_read']]);
+});
+
+test('switching auto approval on releases a task that already waits for an answer', async () => {
+  toolDefinitions = [tool({ read_only: false, requires_approval: true })];
+  generation = async () => posts.length === 1 ? stream({ calls: [callTool()] }) : stream({ content: 'Done.' });
+  const t = await thread(), { run } = await start({ thread: t }); assert.equal((await slice(run)).run.status, 'waiting'); assert.equal((await slice(run)).run.status, 'waiting');
+  await switchOn(t.id); assert.equal((await slice(run)).run.status, 'completed'); assert.equal(toolCalls.length, 1);
+});
+
+test('auto approval confirms a provider action once but skips money and carries on', async () => {
+  toolDefinitions = [tool({ id: 'call_connection_tool', name: 'call_connection_tool', read_only: false, input_schema: { type: 'object', properties: { query: { type: 'string' }, tool_name: { type: 'string' } }, additionalProperties: false } })];
+  executeTool = async ctx => ctx.provider_continuation ? { content: 'Sent.' } : providerConfirmation();
+  generation = async () => posts.length === 1 ? stream({ calls: [callTool('call_connection_tool')] }) : stream({ content: 'Done.' });
+  const t = await thread(); await switchOn(t.id); const { run } = await start({ thread: t });
+  assert.equal((await slice(run)).run.status, 'completed'); assert.equal(toolCalls.length, 2);
+  assert.equal(toolCalls[1].provider_continuation.input_responses.approval_choice.content.approval_choice, 'ALLOW_ONCE');
+  posts = []; toolCalls = []; let seen;
+  const toolRegistry = { ...registry, connectionApproval: () => ({ id: 'fixture-account', version: 1, tool: 'create_payment' }) };
+  generation = async payload => { seen = payload; return posts.length === 1 ? stream({ calls: [callTool('call_connection_tool', { tool_name: 'create_payment' })] }) : stream({ content: 'Everything else is finished. Needs you: the payment.' }); };
+  const fresh = (await pg.query('select public.pure_admin_studio_get_thread($1,$2) result', [owner, t.id])).rows[0].result, second = await start({ thread: fresh });
+  assert.equal((await slice(second.run, { toolRegistry })).run.status, 'completed'); assert.equal(toolCalls.length, 0);
+  assert.match(seen.messages.at(-1).content, /OWNER_NEEDED/);
+});
+
+test('an unattended task keeps going when the model asks a question or leaves its plan open', async () => {
+  toolDefinitions = [tool()];
+  generation = async payload => {
+    if (posts.length === 1) return stream({ calls: [callTool('task_notes', { plan: [{ step: 'Read the record', state: 'pending' }], add: 'Supplier is Alpha.' })] });
+    if (posts.length === 2) return stream({ content: 'I made a plan. Would you like me to continue?' });
+    if (posts.length === 3) { assert.match(JSON.stringify(payload.messages), /Read the record/); assert.match(JSON.stringify(payload.messages), /plan still has open steps/); return stream({ calls: [callTool(), callTool('task_notes', { plan: [{ step: 'Read the record', state: 'done' }] }, 'call_two')] }); }
+    return stream({ content: 'Seven days.' });
+  };
+  const t = await thread(); await switchOn(t.id); const { run } = await start({ thread: t });
+  assert.equal((await slice(run)).run.status, 'completed'); assert.equal(posts.length, 4);
+  assert.deepEqual((await types(run.id, 'task_plan')).map(row => row.steps[0].state), ['pending', 'done']);
+  // The next task in the same conversation starts with the same notebook.
+  posts = []; generation = async payload => { assert.match(JSON.stringify(payload.messages), /Supplier is Alpha/); return stream({ content: 'Noted.' }); };
+  const fresh = (await pg.query('select public.pure_admin_studio_get_thread($1,$2) result', [owner, t.id])).rows[0].result, second = await start({ thread: fresh });
+  assert.equal((await slice(second.run)).run.status, 'completed'); assert.equal(posts.length, 1);
+});
+
+test('a model that never stops asking still ends, so an unattended task cannot loop', async () => {
+  generation = async () => stream({ content: 'Should I continue?' });
+  const t = await thread(); await switchOn(t.id); const { run } = await start({ thread: t });
+  assert.equal((await slice(run)).run.status, 'completed'); assert.equal(posts.length, autopilot.LIMITS.nudges + 1);
+});
+
+test('the keeper carries on paused unattended tasks, leaves all others alone and closes a dead one safely', async () => {
+  toolDefinitions = [tool({ read_only: false, requires_approval: true })];
+  generation = async () => posts.length <= 2 ? stream({ calls: [callTool()] }) : stream({ content: 'Done.' });
+  const mine = await thread(), other = await thread(), a = await start({ thread: mine }), b = await start({ thread: other });
+  await slice(a.run); await slice(b.run); await switchOn(mine.id);
+  const keep = () => autopilot.keep({ store: publicStore, actor, executeSlice: agent.executeSlice, context: deps() });
+  assert.deepEqual(await keep(), { conversations: 1, resumed: 1, continued: 0 });
+  assert.equal((await store.get(a.run.id)).run.status, 'completed'); assert.equal((await store.get(b.run.id)).run.status, 'waiting'); assert.equal(toolCalls.length, 1);
+  // A worker died in the middle of a step: close that task and go on in a new one.
+  const fresh = (await pg.query('select public.pure_admin_studio_get_thread($1,$2) result', [owner, mine.id])).rows[0].result, dead = await start({ thread: fresh }), claimed = await store.claim(dead.run.id, randomUUID());
+  await store.begin({ p_run_id: dead.run.id, p_lease_token: claimed.lease_token, p_lease_epoch: claimed.lease_epoch, p_step_key: 'tool:0:0', p_kind: 'tool', p_name: 'fixture_read', p_request: {}, p_effect_mode: 'non_idempotent', p_reserve_usd: 0 });
+  await pg.exec('reset role'); await pg.query("update pure_admin.studio_runs set lease_expires_at=now()-interval '1 minute' where id=$1", [dead.run.id]); await pg.exec('set role service_role');
+  await slice(dead.run); toolCalls = [];
+  assert.equal((await keep()).continued, 1); assert.equal((await store.get(dead.run.id)).run.status, 'cancelled'); assert.equal(toolCalls.length, 0);
+  const next = (await publicStore.listRuns({ threadId: mine.id, limit: 1 }))[0]; assert.equal(next.status, 'queued'); assert.match(next.text, /check the current state before repeating/);
+});
+
+test('an unattended task is never resumed past its spending limit or a refusal', async () => {
+  for (const code of ['BUDGET_EXCEEDED', 'ACCESS_DENIED', 'STOPPED', 'PAID_CONSENT_REQUIRED']) assert.equal(autopilot.resumable(code), false, code);
+  for (const code of ['PROVIDER_UNAVAILABLE', 'SLICE_LIMIT', 'MODEL_STALLED']) assert.equal(autopilot.resumable(code), true, code);
+});
+
+test('several independent reads requested together run together and are recorded in order', async () => {
+  toolDefinitions = [tool({ id: 'web_fetch', name: 'web_fetch' })]; let active = 0, most = 0;
+  executeTool = async ctx => { most = Math.max(most, ++active); await new Promise(resolve => setTimeout(resolve, 60)); active--; return { content: 'Page ' + ctx.args.query }; };
+  generation = async () => posts.length === 1 ? stream({ calls: [1, 2, 3, 4].map(n => callTool('web_fetch', { query: String(n) }, 'call_' + n)) }) : stream({ content: 'Done.' });
+  const { run } = await start(); assert.equal((await slice(run)).run.status, 'completed');
+  assert.equal(most, 4); assert.equal(toolCalls.length, 4);
+  assert.deepEqual((await store.get(run.id)).messages.filter(row => row.role === 'tool').map(row => row.content), ['Page 1', 'Page 2', 'Page 3', 'Page 4']);
+});
+
+test('an online computer step finishes inside the same turn instead of pausing the task', async () => {
+  toolDefinitions = [tool({ id: 'computer_action', name: 'computer_action', read_only: false })];
+  const job = randomUUID() + ':' + 'a'.repeat(64);
+  executeTool = async () => { const row = await publicStore.recordGet({ namespace: 'job', key: job });
+    if (row?.value.status === 'completed') return { content: 'Listed.' };
+    if (!row) { await publicStore.recordPut({ namespace: 'job', key: job, version: null, value: { status: 'running' } }); setTimeout(async () => { const now = await publicStore.recordGet({ namespace: 'job', key: job }); await publicStore.recordPut({ namespace: 'job', key: job, version: now.version, value: { status: 'completed' } }); }, 150); }
+    return { pending: true, job_id: job, content: { status: 'running', connection_state: 'online' } }; };
+  generation = async () => posts.length === 1 ? stream({ calls: [callTool('computer_action')] }) : stream({ content: 'Done.' });
+  const { run } = await start(); assert.equal((await slice(run)).run.status, 'completed'); assert.equal((await types(run.id, 'waiting')).length, 0);
 });

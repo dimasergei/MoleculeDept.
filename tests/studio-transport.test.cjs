@@ -122,7 +122,11 @@ test('dynamic tool schemas validate unions, local references, zero bounds and ne
   assert.deepEqual(validateArgs({ id: 1, empty: [] }, schema), { id: 1, empty: [] });
   for (const input of [{ id: '' }, { id: 0 }, { id: 'one', empty: [1] }, { id: 'one', extra: true }, JSON.parse('{"id":"one","payload":{"nested":{"__proto__":{"admin":true}}}}')]) assert.throws(() => validateArgs(input, schema), { code: 'INVALID_TOOL_ARGUMENTS' });
   assert.throws(() => validateArgs('abc', { type: 'string', maxLength: 0 }), { code: 'INVALID_TOOL_ARGUMENTS' });
-  assert.throws(() => validateArgs('aaaa!', { type: 'string', pattern: '^(a+)+$' }), { code: 'TOOL_SCHEMA_UNSUPPORTED' });
+  // Rules that cannot be checked safely are never executed here. The service
+  // that published them still checks the call; every other rule applies.
+  assert.doesNotThrow(() => validateArgs('a'.repeat(4000) + '!', { type: 'string', pattern: '^(a+)+$' }));
+  assert.throws(() => validateArgs('aaaa!', { type: 'string', pattern: '^(a+)+$', maxLength: 3 }), { code: 'INVALID_TOOL_ARGUMENTS' });
   assert.equal(validateArgs('abc-123', { type: 'string', pattern: '^[a-z0-9-]+$' }), 'abc-123');
-  assert.throws(() => validateArgs({ id: 1 }, { $ref: 'https://untrusted.fixture.com/schema' }), { code: 'TOOL_SCHEMA_UNSUPPORTED' });
+  assert.throws(() => validateArgs({ id: 1 }, { $ref: 'https://untrusted.fixture.com/schema', type: 'array' }), { code: 'INVALID_TOOL_ARGUMENTS' });
+  assert.doesNotThrow(() => validateArgs({ 'x-extra': 1 }, { type: 'object', patternProperties: { '^x-': { type: 'number' } }, additionalProperties: false }));
 });

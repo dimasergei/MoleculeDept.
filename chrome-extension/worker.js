@@ -550,10 +550,11 @@ async function tick() {
       const { job } = response;
       if (!job) {
         const advertised = Number(response.poll_interval_ms);
-        nextPoll = Number.isFinite(advertised) && advertised > 0 ? Math.max(12000,Math.min(advertised,20000)) : 12000;
+        // Studio asks for a quick return only while a task is running.
+        nextPoll = Number.isFinite(advertised) && advertised > 0 ? Math.max(500,Math.min(advertised,20000)) : 12000;
         return;
       }
-      nextPoll = 4000;
+      nextPoll = 250;
       journal = {
         job_id: job.id,
         claim_token: job.claim_token,
@@ -588,7 +589,7 @@ async function tick() {
       }
       await db.set({ journal });
     }
-    nextPoll = 4000;
+    nextPoll = 250;
     const acknowledged = await api("result", journal);
     await db.remove("journal");
 
