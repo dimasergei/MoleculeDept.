@@ -48,7 +48,7 @@ test('download package is deterministic, complete, and its manifest matches ever
   const {build}=require('../studio-build.cjs'),root=path.resolve(__dirname,'..');await build({root,out});
   const bytes=await fs.readFile(path.join(out,'downloads/pure-studio-companion.zip')),manifest=JSON.parse(await fs.readFile(path.join(out,'downloads/pure-studio-companion-manifest.json'),'utf8'));
   assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest.archive_sha256);
-  const zip=await require('jszip').loadAsync(bytes);assert.equal(Object.keys(zip.files).length,9);
+  const zip=await require('jszip').loadAsync(bytes);assert.equal(Object.keys(zip.files).length,10);assert.ok(zip.file('pure-studio-companion/suite-tools.cjs'));
   for(const [file,info]of Object.entries(manifest.files)){const content=await zip.file('pure-studio-companion/'+file).async('nodebuffer');assert.equal(content.length,info.bytes);assert.equal(createHash('sha256').update(content).digest('hex'),info.sha256);assert.deepEqual(content,await fs.readFile(path.join(root,file.startsWith('admin-studio-')?'':'companion',file)));}
   const iosBytes=await fs.readFile(path.join(out,'downloads/pure-ios.zip')),iosManifest=JSON.parse(await fs.readFile(path.join(out,'downloads/pure-ios-manifest.json'),'utf8'));
   assert.equal(createHash('sha256').update(iosBytes).digest('hex'),iosManifest.archive_sha256);
