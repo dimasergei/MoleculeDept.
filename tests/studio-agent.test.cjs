@@ -1890,3 +1890,42 @@ test('visible Chrome foreground authority survives owner run continuation but is
   assert.equal(agent.foregroundChromeRequest('run_cancel', run, owner), null);
   assert.equal(agent.foregroundChromeRequest('run_approve', run, owner), null);
 });
+
+
+test('paid standalone courtesy reaches the selected text-only Venice model without account tools or schema charges', async () => {
+  models = [model('fixture/paid-text-only', {prompt:'0.000001',completion:'0.000002'}, {supported_parameters:['max_tokens']})];
+  const account=await createConnection();
+  const noRead={...nativeTools,execute:async()=>assert.fail('Greeting requires no account action')};
+  generation = async payload => {
+    assert.equal(payload.model,'fixture/paid-text-only');
+    assert.equal(payload.tools,undefined);
+    assert.match(payload.messages[0].content,/standalone greeting or thanks/);
+    return stream({content:'Hello!'});
+  };
+  const routing=provider.normalizeRouting({mode:'fixed_paid',model_id:models[0].id,allow_paid:true,budget_usd:1});
+  const {run}=await start({p_text:'Hello!',p_connection_ids:[account.id],p_routing:routing});
+  const result=await slice(run,{toolRegistry:noRead});
+  assert.equal(result.run.status,'completed');assert.equal(posts.length,1);
+  assert.equal(result.run.tool_calls,0);assert.deepEqual((await steps(run.id))[0].request.tool_names,[]);
+});
+
+test('paid Work keeps real tools for tasks, using existing authorized connection IDs without redundant inventory', async () => {
+  models = [model('fixture/paid', {prompt:'0.000001',completion:'0.000002'})];
+  const account=await createConnection({name:'GitHub'});
+  const realCalls=[], selected={...nativeTools,execute:async ctx=>{
+    realCalls.push(ctx.tool_id);
+    assert.equal(ctx.tool_id,'find_connection_tools'); assert.equal(ctx.args.connection_id,account.id);
+    return {content:{tools:[{name:'list_repositories'}]}};
+  }};
+  generation = async payload => {
+    assert.ok(payload.tools.find(t=>t.function.name==='find_connection_tools'));
+    assert.ok(capabilityManifest(payload).enabled_connections.some(row=>row.id===account.id));
+    if(posts.length===1)return stream({calls:[callTool('find_connection_tools',{connection_id:account.id,query:'repositories'})]});
+    return stream({content:'The available repository listing tool is verified.'});
+  };
+  const routing=provider.normalizeRouting({mode:'fixed_paid',model_id:models[0].id,allow_paid:true,budget_usd:1});
+  const {run}=await start({p_text:'Find GitHub repository tools.',p_connection_ids:[account.id],p_routing:routing});
+  const result=await slice(run,{toolRegistry:selected});
+  assert.equal(result.run.status,'completed');assert.deepEqual(realCalls,['find_connection_tools']);
+  assert.ok(!(await steps(run.id)).some(step=>step.step_key==='bootstrap:connections'));
+});
