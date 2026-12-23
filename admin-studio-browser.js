@@ -22,7 +22,7 @@
       finally { clearTimeout(timeout); requests.delete(request); }
     }
     function paint() {
-      const relevant = running(session) || !terminal(lastRun) && (lastRun?.wait_reason === 'browser_handoff' || lastRun?.steps?.some(step => step.name === 'browser_action' && step.status === 'running'));
+      const relevant = running(session) || !terminal(lastRun) && (lastRun?.wait_reason === 'browser_handoff' || ['BROWSER_DISCONNECTED','BROWSER_CONNECT_FAILED','BROWSER_SESSION_GONE'].includes(lastRun?.wait_reason) || lastRun?.steps?.some(step => step.name === 'browser_action' && ['running','unknown','failed'].includes(step.status)));
       chip.hidden = !relevant; chip.dataset.state = session?.state || 'opening';
       chip.textContent = session?.state === 'human' || lastRun?.wait_reason === 'browser_handoff' ? 'Browser needs your input' : session?.state === 'uncertain' ? 'Check browser session' : 'Watch browser';
       if (!ui) return;
@@ -31,10 +31,11 @@
         : session?.state === 'creating' ? 'Starting browser…' : active ? 'Studio is in control' : 'Browser session ended';
       ui.takeover.hidden = human || !active; ui.resume.hidden = !human; ui.input.hidden = !human; ui.end.hidden = !active;
       ui.takeover.disabled = ui.resume.disabled = ui.refresh.disabled = ui.end.disabled = busy;
+      ui.refresh.textContent = active ? 'Refresh' : 'Test connection';
       ui.input.querySelectorAll('button,input,select').forEach(node => { node.disabled = busy || !human; });
       ui.image.classList.toggle('is-interactive', human && !busy); ui.image.setAttribute('aria-label', human ? 'Website screenshot. Tap to click the remote browser.' : 'Current website screenshot. Take control to interact.');
       ui.address.disabled = !human || busy; ui.go.hidden = !human; ui.go.disabled = busy;
-      if (!active && (session || observed)) { ui.image.hidden = true; ui.image.removeAttribute('src'); ui.text.value = ''; observed = null; message('Browser session ended.'); }
+      if (!active && (session || observed)) { ui.image.hidden = true; ui.image.removeAttribute('src'); ui.text.value = ''; if (observed) message('Browser session ended.'); observed = null; }
     }
     function acceptFrame(result) {
       if (!result || !ui) return;
@@ -54,7 +55,7 @@
       }); paint();
     }
     function schedule() {
-      clearTimeout(timer); timer = null; if (!viewer || document.hidden || destroyed || session && !running(session)) return;
+      clearTimeout(timer); timer = null; if (!viewer || document.hidden || destroyed || !running(session)) return;
       timer = setTimeout(async () => { if (!busy && !ui?.text.value && !ui?.field.value && document.activeElement !== ui?.address && document.activeElement !== ui?.field) await loadFrame(false); schedule(); }, 4000);
     }
     async function loadFrame(showError = true) {
@@ -70,6 +71,10 @@
       try { const result = await api(action, { thread_id: currentThread, ...body }); if (!result || !alive(ticket) || !viewer) return null; if (result.image) acceptFrame(result); else if (result.session) { session = result.session; paint(); } return result; }
       catch (error) { if (alive(ticket) && viewer) message(friendly(error), true); return null; }
       finally { if (alive(ticket)) { busy = false; paint(); schedule(); } }
+    }
+    async function testConnection() {
+      const result = await act('browser_probe', {}, 'Testing the Cloudflare browser without a model…');
+      if (result?.ok && result.closed) message('Cloud browser verified: ' + result.title + '. Test session closed; no Venice credits used.');
     }
     async function input(operation, args) {
       if (session?.state !== 'human') return;
@@ -107,7 +112,7 @@
       const close = button('×', 'st-browser-close', hide); close.setAttribute('aria-label', 'Close browser view'); heading.append(titleBlock, close);
       const location = el('form', 'st-browser-location'), address = el('input', 'st-browser-address'); address.type = 'url'; address.autocomplete = 'off'; address.spellcheck = false; address.setAttribute('aria-label', 'Website address'); address.placeholder = 'https://';
       const go = button('Go', 'st-browser-button', () => void input('navigate', { url: address.value.trim() })); location.append(address, go); location.onsubmit = event => { event.preventDefault(); if (session?.state === 'human') void input('navigate', { url: address.value.trim() }); };
-      const actions = el('div', 'st-browser-actions'), take = button('Take control', 'st-browser-button st-browser-primary', () => void takeover()), back = button('Return to Studio', 'st-browser-button st-browser-primary', () => void resume()), refreshButton = button('Refresh', 'st-browser-button', () => void loadFrame());
+      const actions = el('div', 'st-browser-actions'), take = button('Take control', 'st-browser-button st-browser-primary', () => void takeover()), back = button('Return to Studio', 'st-browser-button st-browser-primary', () => void resume()), refreshButton = button('Refresh', 'st-browser-button', () => void (running(session) ? loadFrame() : testConnection()));
       let zoomed = false;
       const zoom = button('Zoom in', 'st-browser-button', () => { zoomed = !zoomed; canvas.classList.toggle('is-zoomed', zoomed); zoom.textContent = zoomed ? 'Fit page' : 'Zoom in'; zoom.setAttribute('aria-pressed', String(zoomed)); }); zoom.setAttribute('aria-pressed', 'false'); actions.append(take, back, refreshButton, zoom);
       const status = el('p', 'st-browser-message', 'Loading the current page…'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
