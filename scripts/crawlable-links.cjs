@@ -28,6 +28,9 @@ function href(raw) {
   if (!/^\/(?!\/)/.test(local)) return value;
   const route = local.match(/^[^?#]*/)[0];
   if (calculators[route]) value = value.replace(route, calculators[route]);
+  // Every product links to the review form with its own query. Crawlers cannot
+  // open it, so give them one address instead of one per product.
+  if (route === '/account/purchases') return value.replace(/^([^?#]*)\?(?=product_review=)/, '$1#?');
   if (privateRoute.test(route) || /\.[a-z0-9]{2,5}$/i.test(route)) return value;
   // Only a real query, never a question mark already inside a fragment.
   return value.replace(/^([^?#]*)\?(?=.)/, '$1#?');

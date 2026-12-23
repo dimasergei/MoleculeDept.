@@ -15,6 +15,8 @@ test('published links use the canonical address and keep the selection in the fr
   assert.equal(href('/skin-research'), '/shop/skin-research');
   assert.equal(href('/guides/cold-chain'), '/research-documentation/storage-records-for-research-peptides');
   assert.equal(href('/tools/mass-concentration'), '/research-tools/mass-concentration');
+  assert.equal(href('/account/purchases?product_review=vip'), '/account/purchases#?product_review=vip');
+  assert.equal(href('/account/purchases?page=2'), '/account/purchases?page=2');
   for (const same of ['/product/vip', '/product/vip#?size=5mg', '#lineup', '/faq#why?', '/account/login?returnTo=%2F',
     '/checkout?step=2', '/downloads/a.pdf?v=2', '//cdn.example/a?b=1', 'https://example.com/a?b=1', 'mailto:a@example.com?subject=x']) {
     assert.equal(href(same), same);
@@ -58,4 +60,13 @@ test('publishing externalizes shared data and orders the restore script first', 
   assert.equal(fs.readFileSync(path.join(out, 'admin-orders.html'), 'utf8'), page);
   const analytics = fs.readFileSync(path.join(out, 'marketing-analytics.js'), 'utf8');
   assert(!analytics.includes('note') && analytics.trim().split('\n').length === 1);
+});
+
+test('the public worksheets can be read by search and AI crawlers', () => {
+  for (const name of ['coa-review', 'supplier-comparison', 'record-handoff']) {
+    const file = 'downloads/research/' + name + '-worksheet.html';
+    const doc = new JSDOM(fs.readFileSync(path.join(__dirname, '..', file), 'utf8')).window.document;
+    assert(!doc.querySelector('meta[name="robots"]'), file);
+    assert.equal(doc.querySelector('link[rel="canonical"]').href, 'https://getpurelabs.com/' + file);
+  }
 });
