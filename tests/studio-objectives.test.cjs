@@ -43,3 +43,35 @@ test('visible paired Chrome snapshots and structural inspections produce verifie
     assert.equal(proof.title,true,operation);
   }
 });
+
+test('explicit cloud requests with excluded paired Chrome preserve the cloud route',()=>{
+  for (const prompt of [
+    'Use the built-in cloud browser (Cloudflare), not paired Chrome, to open https://example.com/.',
+    'Use the cloud browser. Do not use paired Chrome.',
+    'Use Cloudflare rather than my paired Chrome.',
+    'Use cloud browser without opening local Chrome.',
+    'Use cloud browser instead of paired browser.'
+  ]) {
+    const request=objectives.intent(prompt);
+    assert.equal(request.browser,true,prompt);
+    assert.equal(request.paired,false,prompt);
+    assert.equal(request.visible,false,prompt);
+  }
+  for (const prompt of [
+    'Use my paired Chrome browser, not the cloud browser.',
+    'Use visible Chrome to open https://example.com/.',
+    'Use paired Chrome for this task; if cloud browser is mentioned, do not use it.',
+    'Use paired Chrome and do not use paired Chrome for the second task.'
+  ]) assert.equal(objectives.intent(prompt).paired,true,prompt);
+});
+test('cloud browser receipt satisfies a cloud objective that explicitly excludes paired Chrome',()=>{
+  const step={id:randomUUID(),idempotency_key:randomUUID()};
+  const text='Open https://example.com/ in the cloud browser, not paired Chrome.';
+  const receipt={browser_session_id:randomUUID(),operation:'browser_open',completed_at:new Date().toISOString()};
+  const proof=objectives.proof({scope:'cloud-test',run:{created_at:new Date().toISOString(),text},step,tool:'browser_action',
+    args:{operation:'browser_open',args:{url:'https://example.com/'}},
+    result:{receipt,content:{url:'https://example.com/',title:'Example Domain'}},app:'chromium'});
+  assert.equal(proof.outcome,'verified');
+  const board={scope:'cloud-test',items:[{id:1,text,state:'pending'}],receipts:{'tool:1:0':proof},stagnant:0};
+  assert.equal(objectives.update(board,{id:1,state:'verified',receipt:'tool:1:0',note:'Verified browser open.'}).state,'verified');
+});
