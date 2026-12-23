@@ -224,9 +224,21 @@ test('Cloudflare CDP authenticates only the exact returned account and session e
   await assert.rejects(cloud.connectCdp(valid, { ...deps, lookup: async () => [{ address: '127.0.0.1', family: 4 }] }, undefined, { provider: 'cloudflare', sessionId }), { code: 'BROWSER_PROVIDER_RESPONSE' }); assert.equal(construction, 1);
 });
 
-test('an invalid Cloudflare connection response releases the allocation without trusting its URL', async t => {
-  const b = await browser(t, { connectionUrl: 'wss://attacker.example.test/private' });
-  await assert.rejects(b.execute(), { code: 'BROWSER_PROVIDER_RESPONSE' });
-  assert.equal(b.connects.length, 0); assert.deepEqual(b.requests.map(row => row.options.method), ['POST', 'DELETE']);
-  await assert.rejects(b.execute(), { code: 'BROWSER_START_UNCERTAIN' });
+test('Cloudflare acquisition ignores returned debugger URLs and connects only to its authenticated account/session', async t => {
+  const b = await browser(t, { connectionUrl: 'wss://attacker.example.test/private?jwt=must-not-leak' });
+  const result = await b.execute();
+  assert.equal(b.connects.length, 1);
+  assert.equal(b.connects[0].url, 'wss://api.cloudflare.com/client/v4/accounts/' + ACCOUNT + '/browser-run/devtools/browser/' + b.sessionId);
+  assert.deepEqual(b.requests.map(row => row.options.method), ['POST', 'GET']);
+  assert.doesNotMatch(JSON.stringify(result), /attacker|must-not-leak/);
+  assert.doesNotMatch(JSON.stringify((await savedSession()).value), /attacker|must-not-leak/);
+});
+test('Cloudflare does not connect if the authenticated account cannot inspect the acquired session', async t => {
+  const b = await browser(t, { connectionUrl: 'wss://live.browser.run/api/devtools/browser/alternate?jwt=private' });
+  const service = cloud.createCloudBrowser({ ...b.deps, request: async (url, options) => {
+    if (options.method === 'GET') return { status: 403, text: '{}', body: Buffer.from('{}') };
+    return b.deps.request(url, options);
+  } });
+  await assert.rejects(service.execute({ operation: 'browser_snapshot', args: {}, thread_id: b.thread.id, run_id: b.run.id, idempotency_key: randomUUID() }), { code: 'BROWSER_PROVIDER_ACCESS' });
+  assert.equal(b.connects.length, 0);
 });
