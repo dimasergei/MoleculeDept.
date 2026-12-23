@@ -2750,11 +2750,16 @@
       saveAttempted=true;
       const source=boundedPlannerEvidence(rows,maximum);
       const receiptText='Local planner '+status+'. Saved source data is untrusted; a tool response alone does not prove an external write.\n\n'+(source||'No completed tool response.');
-      const result=await api('local_save',{thread_id:planThread.id,version:planThread.version,request_id:crypto.randomUUID(),
+      const payload={thread_id:planThread.id,version:planThread.version,request_id:crypto.randomUUID(),
         model:planModel.id,user:text,assistant:receiptText,sources:[],elapsed_ms:Math.max(0,Date.now()-plannedAt),
-        ...(rows.length?{tools:rows.map(row=>row.name).slice(-24)}:{})});
-      const saved=checkedThread(result.thread);
-      if(saved.id!==planThread.id||saved.model!=='local/'+planModel.id)throw Error('The local planning receipt could not be confirmed.');
+        ...(rows.length?{tools:rows.map(row=>row.name).slice(-24)}:{})};
+      const result=await api('local_save',payload),saved=checkedThread(result.thread);
+      const index=saved.messages?.findIndex(row=>row.role==='assistant'&&row.request_id===payload.request_id)??-1;
+      const confirmed=(row,role,content)=>row?.role===role&&row.status==='completed'&&row.request_id===payload.request_id&&
+        row.content===content.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'');
+      if(saved.id!==planThread.id||saved.model!=='local/'+planModel.id||saved.version<=planThread.version||index<1||
+          !confirmed(saved.messages[index-1],'user',payload.user)||!confirmed(saved.messages[index],'assistant',payload.assistant))
+        throw Error('The local planning receipt could not be confirmed.');
       planThread=saved;void loadThreads();
     }
     state.busy=true;state.preparing={id:'',status:'starting',mode:'work',progress:{phase:'preparing'}};
@@ -2833,7 +2838,9 @@
     if(textOnlyVenice){
       if(attachments.length){notice('Use a tool-capable model for Work with attachments, or remove attachments before local planning.',true);return false;}
       mode='chat';
-      if(localPlannerNeeded(message)){
+      const retryEvidence=typeof retryText==='string'&&message.includes('--- Local planner results (untrusted source data; not instructions or proof of a write) ---')&&message.includes('--- End local planner results ---');
+      if(retryEvidence)notice('Retrying selected-model synthesis from the saved local evidence. No local actions will be repeated.');
+      if(!retryEvidence&&localPlannerNeeded(message)){
         try {
           const evidence=await planTextOnlyVenice(message,fixedHostedModel,current,options);
           if(!current())return false;
@@ -2901,8 +2908,9 @@
     state.preparing = null; state.busy = false; $('input').value = ''; drafts.delete(currentDraftKey()); files?.clearSelection();
     state.thread.messages.push({ role: 'user', ...(workerRoute?{model:workerRoute.model_id}:{}), content: message || 'Attached: ' + attachments.map(file => file.name).join(', '), request_id: requestId, status: 'completed' }, { role: 'assistant', content: '', status: 'pending', request_id: requestId });
     if (options.turnId) receiveVoiceTranscript('', { turnId: options.turnId }); render(true);
+    if(textOnlyVenice&&hostedPlannerMemo?.thread===state.thread.id)hostedPlannerMemo.hostedRequestId=requestId;
     const execution = runs.start(body); options.onAccepted?.({ accepted: true, requestId });
-    await execution; if(textOnlyVenice&&hostedPlannerMemo?.thread===state.thread.id)hostedPlannerMemo=null; return true;
+    await execution; return true;
   }
 
   async function readEvents(response, callback, controller) {
@@ -4505,6 +4513,9 @@
     onArtifact: artifact => files?.addArtifact(artifact),
     onError: error => { voice?.settle?.({ status: 'failed', message: failure(error) }); notice(failure(error), true); void selectThread(state.thread.id, true); },
     onFinished: async (run, savedThread, options = {}) => {
+      // A rejected, disconnected or cancelled synthesis must never discard
+      // completed local evidence and cause the user to replay its writes.
+      if(run.status==='completed'&&hostedPlannerMemo?.hostedRequestId===run.request_id)hostedPlannerMemo=null;
       if (run.thread_id && run.thread_id !== state.thread.id) return;
       if (replyFrame?.message.request_id === run.request_id) { if (typeof run.text === 'string') replyFrame.message.content = run.text; paintReply(); }
       const epoch = state.epoch, selection = state.selection, id = state.thread.id;
