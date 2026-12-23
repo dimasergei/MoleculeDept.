@@ -265,6 +265,7 @@ test('a cloud browser persists across local steps with stable receipts, no hoste
 test('browser handoff protects private fields, honors owner form intent and never repeats an interrupted action', async () => {
   const calls = cloud(), service = browser.createCloudBrowser(ctx);
   const submit = (step,intent) => browserStep(step,'browser_key',{key:'Enter'},intent);
+  await work.execute(browserStep(9,'browser_start',{}),ctx);
   const first = await work.execute(submit(1,false),ctx);
   assert.equal(first.content.status,'handoff');
   assert.deepEqual(await work.execute(submit(1,false),ctx),first);

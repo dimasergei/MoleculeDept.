@@ -2434,9 +2434,11 @@
       animateDisclosure(disclosure, toggle);
       disclosure.append(toggle); activity.append(disclosure);
     } else heading.append(status);
+    let pausedActions = null;
     if (window.PureStudioModules.runPaused?.(run)) {
+      pausedActions = node('div', 'st-run-heading');
       const end = button('End task', 'st-text-button', () => stop()), resume = button(run.wait_reason === 'BUDGET_EXCEEDED' ? 'Continue in a new task' : 'Continue', 'st-text-button', () => void continueRun());
-      end.dataset.runAction = 'end'; end.style.marginInlineStart = 'auto'; resume.dataset.runAction = 'continue'; heading.append(end, resume);
+      end.dataset.runAction = 'end'; end.style.marginInlineStart = 'auto'; resume.dataset.runAction = 'continue'; pausedActions.append(end, resume);
     }
     if (heading.childElementCount) activity.append(heading);
     if (timed && terminal) {
@@ -2455,6 +2457,8 @@
       const workerReply=run.status==='failed'&&workerId(run.routing?.model_id)&&run.text===explanation;
       ((autoRetry || workerReply) && disclosure ? disclosure : activity).append(node('p', 'st-run-status', explanation));
     }
+    // Say why first, then offer the choice.
+    if (pausedActions) activity.append(pausedActions);
     positionBrowserActivity(cloudBrowser?.render(run), activity);
     if (run.approval?.kind === 'provider') {
       const confirmation = window.PureStudioModules?.confirmation;

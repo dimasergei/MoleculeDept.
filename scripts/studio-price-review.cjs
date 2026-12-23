@@ -11,7 +11,7 @@ const {workbench}=require('../tests/helpers/studio-workbench.cjs');
 const {modelRecord}=require('../lib/studio-openai');
 async function price(browser,width,engine,out){
   const host=await serve(),errors=[];
-  host.api.hostedQuote=true;host.api.reviewPrice=true;
+  host.api.hostedQuote=true;
   host.api.providers=[{id:'openai',connected:true,configured:true},{id:'venice',connected:true,configured:true}];
   const f=await workbench(host.api);
   for(const key of ['hosted_quote','threads','thread','thread_save',...require('../lib/studio-agent').ACTIONS,...require('../lib/studio-scheduler').ACTIONS])f.routes.add(key);
@@ -33,6 +33,7 @@ async function price(browser,width,engine,out){
   }};
   const context=await browser.newContext({viewport:{width,height:width<600?700:900},isMobile:width<600,hasTouch:width<600,
     ignoreHTTPSErrors:process.env.PURE_UI_HTTP2==='1',serviceWorkers:'block',colorScheme:width===320?'light':'dark'});
+  await context.addInitScript(()=>localStorage.setItem('pure-studio-price-review-v1','on'));
   const page=await context.newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror',e=>errors.push(e.message));
