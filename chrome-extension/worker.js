@@ -529,6 +529,8 @@ async function tick() {
   clearTimeout(tickTimer);
   busy = true;
   const e = epoch;
+  // Default to a bounded idle/error interval. Claimed jobs and durable receipts stay responsive.
+  let nextPoll = 12000;
   try {
     if (!(await read("token"))) return;
     if(!await connectionReady())return;
@@ -546,7 +548,12 @@ async function tick() {
       if(await read('bridgePollError') || now-Number(await read('bridgePollAt')||0)>=30000)
         await db.set({bridgePollAt:now,bridgePollError:false});
       const { job } = response;
-      if (!job) return;
+      if (!job) {
+        const advertised = Number(response.poll_interval_ms);
+        nextPoll = Number.isFinite(advertised) && advertised > 0 ? Math.max(12000,Math.min(advertised,20000)) : 12000;
+        return;
+      }
+      nextPoll = 4000;
       journal = {
         job_id: job.id,
         claim_token: job.claim_token,
@@ -581,6 +588,7 @@ async function tick() {
       }
       await db.set({ journal });
     }
+    nextPoll = 4000;
     const acknowledged = await api("result", journal);
     await db.remove("journal");
 
@@ -597,7 +605,7 @@ async function tick() {
     busy = false;
     await badge();
     clearTimeout(tickTimer);
-    if(await read("enabled"))tickTimer=setTimeout(()=>void tick(),4000);
+    if(await read("enabled"))tickTimer=setTimeout(()=>void tick(),nextPoll);
   }
 }
 chrome.runtime.onMessage.addListener((m, s, reply) => {

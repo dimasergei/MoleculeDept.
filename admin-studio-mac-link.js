@@ -4,7 +4,7 @@
   // The owner enters a fresh secret on the other device. Only opaque mailbox
   // addresses and AES-GCM packets ever pass through Studio. The Mac alone
   // resolves a digest to an installed Ollama name and talks to loopback.
-  const poll = 2400, packetLimit = 62000, plainLimit = 45000;
+  const poll = 2400, idleHostPoll = 10000, packetLimit = 62000, plainLimit = 45000;
   const digestPattern = /^[a-f0-9]{64}$/, idPattern = /^[a-f0-9]{32}$/;
   const encode = text => new TextEncoder().encode(text);
   const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
@@ -153,11 +153,11 @@
       hex(bytes.subarray(-32)) === hex(fingerprint));
     return { matched, work };
   }
-  function pause(signal) {
+  function pause(signal, interval = poll) {
     check(signal);
     return new Promise((resolve, reject) => {
       const abort = () => { clearTimeout(timer); reject(stopped()); };
-      const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, poll);
+      const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, interval);
       signal.addEventListener('abort', abort, { once: true });
     });
   }
@@ -371,7 +371,7 @@
           try { await handle(msg); }
           catch (err) { if (err?.code === 'INVALID_MAC_PACKET') throw err; if (!signal.aborted) link.status('Request interrupted. Ready for the next request.'); }
         }
-        else await pause(signal);
+        else await pause(signal, options.background ? idleHostPoll : poll);
       }
     }
     void listen().catch(lost);

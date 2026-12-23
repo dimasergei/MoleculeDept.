@@ -12,6 +12,7 @@ function storage() {
 // Run the actual worker and its injected function against synthetic Chrome APIs.
 async function fixture() {
   const local=storage(), session=storage(), reg={addListener(){}}, tabs=[], calls=[], results=[];
+  const scheduled=[];
   const state={focused:false,clicks:0}, group={windowId:2}, queue=[];
   let number=0;
   const visible={getClientRects:()=>[1],checkVisibility:()=>true};
@@ -41,9 +42,9 @@ async function fixture() {
       results.push(payload);
       if(state.cancelled) return {ok:false,status:409,json:async()=>({code:'DEVICE_FORBIDDEN'})};
     }
-    return {ok:true,json:async()=>path.endsWith('poll')&&!payload.busy_job_id?{job:queue.shift()}:{}};
+    return {ok:true,json:async()=>path.endsWith('poll')&&!payload.busy_job_id?{job:queue.shift(),poll_interval_ms:state.advertisedPoll}:{}};
   };
-  const context=vm.createContext({URL,chrome,fetch,AbortSignal,clearTimeout(){},setTimeout(fn,ms){if(ms===100)fn();}});
+  const context=vm.createContext({URL,chrome,fetch,AbortSignal,clearTimeout(){},setTimeout(fn,ms){scheduled.push(ms);if(ms===100)fn();}});
   vm.runInContext(source,context);
   await new Promise(r=>setImmediate(r));
   await local.set({enabled:true,token:'synthetic'});
@@ -56,7 +57,7 @@ async function fixture() {
   async function click() {
     return send({operation:'browser_click',args:{linkOnly:true,selector:results.at(-1).result.elements[0].ref}});
   }
-  return {send,click,link,tabs,calls,state,local,tick:()=>context.tick()};
+  return {send,click,link,tabs,calls,state,local,scheduled,tick:()=>context.tick()};
 }
 
 test('visible open and reuse activate only one owned tab, then an actual link click verifies the new page',async()=>{
@@ -139,4 +140,12 @@ test('popup connection telemetry requires a successful poll and clears after rec
   f.state.pollFails=false; await f.tick();
   assert.equal((await f.local.get('bridgePollError')).bridgePollError,false);
   assert.ok((await f.local.get('bridgePollAt')).bridgePollAt>0);
+});
+
+test('idle polls back off without delaying the post-job poll',async()=>{
+  const f=await fixture();
+  f.state.advertisedPoll=12000;await f.tick();assert.equal(f.scheduled.at(-1),12000);
+  f.state.advertisedPoll=4000;await f.tick();assert.equal(f.scheduled.at(-1),12000);
+  f.state.advertisedPoll=60000;await f.tick();assert.equal(f.scheduled.at(-1),20000);
+  assert.equal((await f.send(open)).status,'completed');assert.equal(f.scheduled.at(-1),4000);
 });

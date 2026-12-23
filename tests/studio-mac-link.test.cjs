@@ -25,14 +25,14 @@ async function until(test) {
 // Two browser realms with no storage, network or credential APIs. Only the
 // authenticated one-time relay is shared. All crypto uses real Web Crypto.
 function pair(t, { catalog = all.slice(0,2), installed, chat, transform, timeout, phoneCatalog = catalog, hang,
-  hostFormat, phoneFormat = hostFormat, workChat } = {}) {
+  hostFormat, phoneFormat = hostFormat, workChat, background = false } = {}) {
   const slots = new Map(), sends = [], calls = [], statuses = [], timers = new Map();
   const clock = { host:0, phone:0 };
   function context(role) {
     const global = { window:{crypto:webcrypto}, URL, AbortController, DOMException, TextEncoder, TextDecoder, atob, btoa,
       Date:{ now: () => Date.now() + clock[role] },
       setTimeout(fn, ms) {
-        const delay = ms === 2400 ? 6 : Math.abs(ms-timeout) < 1000 ? (timeout === 30000 ? 900 : 100) : ms;
+        const delay = ms === 2400 || ms === 10000 ? 6 : Math.abs(ms-timeout) < 1000 ? (timeout === 30000 ? 900 : 100) : ms;
         const timer = setTimeout(() => { timers.delete(timer); fn(); }, delay);
         timers.set(timer, ms);
         return timer;
@@ -73,7 +73,7 @@ function pair(t, { catalog = all.slice(0,2), installed, chat, transform, timeout
       return chat ? chat(m,opts) : 'Secret reply 🔐';
     }
   };
-  const host = desktop.link.host({...desktop.opts,service,models:catalog});
+  const host = desktop.link.host({...desktop.opts,service,models:catalog,background});
   const join = code => mobile.link.join({...mobile.opts,code,models:phoneCatalog});
   const phone = join(host.code.toUpperCase().match(/.{4}/g).join(' - '));
   t.after(async () => {
@@ -476,4 +476,12 @@ test('Local Work runs across a paired Mac, resizing evidence without repeating t
   let response;
   await rewritePacket(p.host.code, p.sends[5], message => { response = message[3][1]; });
   assert.deepEqual(response, {format:'work-plan-v1', error:'context-fit'});
+});
+
+test('background host uses slower idle requests but remains connected',async t=>{
+  const p=pair(t,{background:true});
+  await until(()=>[...p.timers.values()].includes(10000));
+  assert.ok((await p.phone.installed()).length);
+  assert.equal(await p.phone.chat(model,{text:'Idle link smoke'}),'Secret reply 🔐');
+  assert.equal(p.calls.length,1);
 });
