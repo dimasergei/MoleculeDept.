@@ -177,6 +177,29 @@ export default function Storefront({initialProductId=null}:Props){
      <p>Keep the original packaging and compare one line at a time. The order number identifies the purchase, the lot number identifies the batch and the report number identifies the document. Copy the full identifiers, including letters, punctuation and leading zeros. Small differences can distinguish two records with the same product name.</p>
      <p>Send <a href="/customer-care">customer care</a> the product name, selected size, order number and the exact field that differs. If you include a photograph, crop it to the label and leave out personal or payment information. Our <a href="/research-documentation/investigating-mismatched-peptide-records">record comparison guide</a> explains how to document an unresolved match.</p>
     </details>
+    <details>
+     <summary>When is shipping free?</summary>
+     <p>Economy and standard shipping in the U.S. and Canada, plus U.S. express, are free on eligible merchandise from US$100 or CA$150 after discounts. Points and store credit do not reduce the amount that counts. Checkout shows the services and rates for your address.</p>
+     <p>Canadian orders are prepared in Waterloo, Ontario, typically within 1–3 business days after payment is confirmed. Transit is estimated at 3–7 business days after dispatch. Weekends, holidays and carrier delays can affect timing.</p>
+    </details>
+    <details>
+     <summary>What does shipping cost below the free threshold?</summary>
+     <p>Domestic economy shipping is $7.95 in the United States and $14.95 in Canada. Standard is $11.95 or $24.95, express is $29.95 or $49.95, and next-day service is $59.95 or $64.95. These rates are in U.S. dollars. Next-day refers to the business day after dispatch and depends on the destination and carrier. Optional protection and applicable taxes are separate.</p>
+     <p>Orders to other countries use international rates, which checkout confirms for your address. Import duties, customs and local charges may apply. The <a href="/shipping-policy">shipping policy</a> lists the current rates.</p>
+    </details>
+    <details>
+     <summary>How do I track my order?</summary>
+     <p>After dispatch, check your shipment email for tracking details when the carrier supplies them. If you ordered while signed in, you can also find them under Track Order. If a shipment is damaged or missing, send customer support the order reference, the tracking details and photographs.</p>
+    </details>
+    <details>
+     <summary>Can I return an order?</summary>
+     <p>Request a refund within 7 calendar days of receipt for unused, unopened products in their original packaging. Sale items are among the exclusions. If something arrives damaged or incorrect, contact us within 48 hours of receiving it. The <a href="/refund-policy">refund policy</a> lists the steps and exclusions.</p>
+     <p>Send your order number and the reason for the request to customer support, with photos if we ask for them. We review requests within 3–5 business days. Approved refunds go to the original payment method or to store credit, and can take up to 10 business days to process. Return shipping is at your cost unless the product arrived damaged or we sent the wrong item.</p>
+    </details>
+    <details>
+     <summary>How do Pure Gift Cards work?</summary>
+     <p>Choose an amount from $25 to $1,000 USD, pick a design and add a message. The <a href="/gift-cards">gift card</a> is sent by email after payment is confirmed, or on the delivery date you select. The recipient signs in with that email and claims it as store credit for eligible checkouts in U.S. dollars. Any unused balance stays in the account.</p>
+    </details>
     </section>}
   </main>}
   {catalogMounted&&<StoreFooter/>}

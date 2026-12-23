@@ -98,7 +98,7 @@
  }[film.set];
  const [opening,elevation,readAngle,landing,wide]=camera;
  const studio=film.set==='refraction';
- const matrix=JSON.parse(main.querySelector('#family-options').textContent);
+ const matrix=JSON.parse(document.getElementById('family-options').textContent);
  let report='';
  actors.forEach((actor,i)=>{
   const canvas=document.createElement('canvas');

@@ -30,6 +30,15 @@ test('Gift shortcuts, pack links, price boundaries and motion fallback preserve 
   assert.equal(all('h1').length,1);
   const css=files('collection/gifts.css');
   assert.doesNotMatch(css,/\.gg-photo[^{]*\{[^}]*mix-blend-mode:\s*multiply/);
+  assert(q('#by-price').hidden&&!q('#gift-budget').children.length,'The price rail needs its controls');
+  w.matchMedia=()=>({matches:true});w.HTMLElement.prototype.scrollIntoView=()=>{};w.HTMLElement.prototype.scrollBy=()=>{};
+  w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
+  w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'))};
+  w.AltaLocale={effectiveCurrency:'USD',onChange:fn=>w.convert=fn};
+  w.eval(files('collection/gifts.js'));
+  assert(!q('#by-price').hidden);
+  const prices=all('#gift-budget article').map(el=>Number(el.querySelector('.gg-price').dataset.usd.slice(1)));
+  assert.deepEqual(prices,[...prices].sort((a,b)=>a-b));
   for(const [family,ids] of Object.entries(families)){
    for(const id of ids){
     const mask=['Peptides','GLP-1','BluCu','Stack'].includes(family)?'vial':family==='Accessories'?id:undefined;
@@ -39,11 +48,6 @@ test('Gift shortcuts, pack links, price boundaries and motion fallback preserve 
     if(mask)assert(css.includes('[data-cut="'+mask+'"]'),id);
    }
   }
-  w.matchMedia=()=>({matches:true});w.HTMLElement.prototype.scrollIntoView=()=>{};w.HTMLElement.prototype.scrollBy=()=>{};
-  w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
-  w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'))};
-  w.AltaLocale={effectiveCurrency:'USD',onChange:fn=>w.convert=fn};
-  w.eval(files('collection/gifts.js'));
   assert.equal(all('#gift-rail article:not([hidden])').length,Object.keys(families).length);
   for(const link of all('[data-choose]').slice(1)){
    link.click();

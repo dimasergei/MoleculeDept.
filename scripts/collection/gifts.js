@@ -3,7 +3,22 @@
  const root=document.querySelector('.gift-guide');
  if(!root)return;
  const q=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)];
- const data=JSON.parse(q('#gg-data').textContent);
+ const data=JSON.parse(document.getElementById('gg-data').textContent);
+ // Quick look needs this script, so its buttons start here.
+ const plus='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>';
+ for(const card of all('#gift-rail article')){
+  const more=document.createElement('button');
+  more.type='button';more.className='gg-more';more.innerHTML=plus;
+  more.setAttribute('aria-haspopup','dialog');
+  more.setAttribute('aria-label','Quick look at '+card.querySelector('h3').textContent);
+  card.append(more);
+ }
+ // The price rail repeats the same cards, cheapest first.
+ const lowest=card=>Number(data[card.dataset.product].options[0].usd.replace(/[^\d.]/g,''));
+ q('#gift-budget').append(...all('#gift-rail article').sort((a,b)=>lowest(a)-lowest(b)).map(card=>{
+  const copy=card.cloneNode(true);copy.hidden=false;return copy;
+ }));
+ q('#by-price').hidden=false;
  const motion=matchMedia('(prefers-reduced-motion: reduce)');
  const behavior=()=>motion.matches?'instant':'smooth';
  const nav=q('.gg-families'),shelf=q('#gift-rail'),budget=q('#gift-budget');
@@ -144,7 +159,7 @@
    frame=requestAnimationFrame(play);
   }
  }
- for(const b of all('.gg-more')){b.hidden=false;b.onclick=()=>open(b.closest('article'))}
+ for(const b of all('.gg-more'))b.onclick=()=>open(b.closest('article'));
  slider.oninput=()=>{cancelAnimationFrame(frame);pose(+slider.value)};
  canvasBox.onpointerdown=e=>{
   if(!model||!e.isPrimary||e.button!==0)return;
