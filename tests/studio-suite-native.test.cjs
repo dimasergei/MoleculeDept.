@@ -60,3 +60,12 @@ assert.match(read('admin-studio-local-work.js'),/suite_catalog/);
 assert.match(read('admin-studio-workspace.js'),/allow_suite/);
 assert.match(read('studio-build.cjs'),/suite-tools\.cjs/);
 });
+
+test('local Suite credential reaches only fixed loopback destination and is not returned',async()=>{
+const ctx=fixture();const token='x'.repeat(43);
+const result=await suite.execute('suite_read',{name:'report',report:'quality'},{...ctx,authorization:'PureStudioNative '+token});
+assert.equal(ctx.calls[0][0],'http://127.0.0.1:8000/api/intelligence/command');
+assert.equal(ctx.calls[0][1].headers.Authorization,'PureStudioNative '+token);
+assert.doesNotMatch(JSON.stringify(result),new RegExp(token));
+await assert.rejects(()=>suite.execute('suite_read',{name:'report',report:'quality'},{...ctx,authorization:'Bearer wrong'}));
+});

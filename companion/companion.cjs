@@ -8,6 +8,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const STATE = path.join(os.homedir(), '.pure-studio');
 const CONFIG = path.join(STATE, 'device.json');
 const suite = require('./suite-tools.cjs');
+const SUITE_AUTH=path.join(STATE,'suite-auth.json');
 const SUITE_VPN=path.join(STATE,'suite-vpn.json'), SUITE_AUDITS=path.join(STATE,'suite-audits');
 const LOCK=path.join(STATE,'companion.pid'),SERVICE='com.getpurelabs.studio.companion';
 const servicePlist=()=>path.join(os.homedir(),'Library','LaunchAgents',SERVICE+'.plist');
@@ -129,12 +130,25 @@ async function targetFor(page,selector) {
   if(!handle||issued.url!==page.url()||!await handle.evaluate(el=>el.isConnected).catch(()=>false))throw Error('This control is not in the current browser snapshot. Read a fresh snapshot first.');
   return handle;
 }
+async function suiteAuthorization(){
+ let stat;
+ try{stat=await fs.lstat(SUITE_AUTH);}catch(error){if(error.code==='ENOENT')return undefined;throw Error('Local Suite credential unavailable.');}
+ if(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1||stat.uid!==process.getuid()||(stat.mode&0o077))throw Error('Local Suite credential permissions are unsafe.');
+ const file=await fs.open(SUITE_AUTH,require('node:fs').constants.O_RDONLY|require('node:fs').constants.O_NOFOLLOW);
+ try{
+  const st=await file.stat();
+  if(!st.isFile()||st.nlink!==1||st.uid!==process.getuid()||(st.mode&0o077)||st.size>512)throw Error('Local Suite credential permissions are unsafe.');
+  const record=JSON.parse(await file.readFile('utf8'));
+  if(record.scheme!=='PureStudioNative'||!(/^[A-Za-z0-9_-]{43}$/.test(record.token||'')))throw Error('Local Suite credential invalid. Reauthorize through Suite owner CLI.');
+  return 'PureStudioNative '+record.token;
+ }finally{await file.close();}
+}
 async function execute(config, operation, args, signal) {
   if (signal?.aborted) throw Error('Task cancelled.');
   if (suite.OPERATIONS.includes(operation)) {
     if (!config.capabilities.includes('suite')) throw Error('PureStudio Suite capability is not enabled for this Companion.');
     return {result:await suite.execute(operation,args,{
-      signal, networkConsent:async()=>{
+      signal, authorization:await suiteAuthorization(), networkConsent:async()=>{
         const grant=await fs.readFile(SUITE_VPN,'utf8').then(JSON.parse).catch(()=>null);
         return grant?.device===config.device_id && Number.isSafeInteger(grant.until) && grant.until>Date.now() && grant.until<Date.now()+15*60*1000+1000;
       },
