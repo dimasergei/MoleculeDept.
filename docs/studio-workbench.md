@@ -139,7 +139,11 @@ The companion browser uses its own profile and requires the owner to sign in.
 Free-only routing requires verified zero catalogue prices. Credit-funded
 automatic routing uses `auto_paid` and `allow_paid: true`; it does not submit
 a fixed model ID. Fixed credit-funded routing additionally names the selected
-model. Paid model routing requires an explicit credit-funded routing choice, but Studio imposes no per-run dollar budget. Older per-run budgets are ignored for continued work. Provider-reported credit exhaustion and provider rate limits remain authoritative. Venice catalogue prices are
+model. Paid model routing requires an explicit credit-funded routing choice, but Studio imposes no per-run dollar budget. Older per-run budgets are ignored for continued work. Provider-reported credit exhaustion and provider rate limits remain authoritative.
+Sending with a chosen paid model needs no dialog. **Review price and limit before
+sending** in the conversation summary turns on an optional per-message review
+with a fixed price and limit; the choice stays in that browser. Scheduled paid
+tasks always need their own reviewed limit. Venice catalogue prices are
 normalized to USD per token on the server and displayed per million tokens in
 the picker. Credits are a payment balance; they do not override published prices.
 Budget reservations use the higher published USD or DIEM rate, including

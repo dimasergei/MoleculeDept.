@@ -109,7 +109,7 @@ test('malformed or incomplete native metadata fails instead of silently changing
     { reasoning_details: [{ index: 0, data: 'no required type' }] },
     { reasoning_details: [{ type: 'reasoning.encrypted', index: -1 }] },
     { reasoning_details: [{ type: 'reasoning.encrypted', index: 1.5 }] },
-    { reasoning_details: [{ type: 'reasoning.encrypted', signature: 'undocumented' }] }
+    { reasoning_details: [{ type: 'reasoning.encrypted', unexpected: 'undocumented' }] }
   ]) {
     await assert.rejects(provider.consumeTurn(stream([delta({ ...metadata, tool_calls: [call()] }, 'tool_calls')])), { code: 'INVALID_CONTINUATION' });
     const message = native(metadata), before = structuredClone(message);

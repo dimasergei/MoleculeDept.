@@ -6,6 +6,15 @@
   const apps = new Set(['github', 'vercel', 'supabase', 'gmail', 'stripe', 'tavily', 'chrome', 'chromium', 'venice', 'openai',
     'google-drive','google-calendar','figma','framer','shopify']);
   const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+  // Pauses that continue without the owner, or need a specific answer first.
+  const unattended = new Set(['awaiting_tool', 'execution_window', 'SLICE_LIMIT', 'trying_another_free_model']);
+  const answered = new Set(['browser_handoff', 'chrome_input', 'approval_required']);
+  // A paused task that only needs the owner to say "go on".
+  modules.runPaused = run => Boolean(run?.id && run.status === 'waiting' && !run.approval && !run.cancelling && !run.cancel_requested &&
+    !unattended.has(run.wait_reason) && !answered.has(run.wait_reason) && !(run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at));
+  // Work the server put back in its queue can start at once while its owner is
+  // here. Provider outages keep the queue's own delay.
+  const continuable = new Set([undefined, null, '', 'execution_window', 'SLICE_LIMIT', 'REQUEST_TIMEOUT', 'STORAGE_UNAVAILABLE']);
   modules.runs = ctx => {
     let current = null, generation = 0, controller = null, timer = null, pending = false, hydrating = false, observing = null, pollFailures = 0, notificationKey = '', finishedId = null, pendingInputResume = null;
     const snapshot = () => current;
@@ -20,7 +29,7 @@
       // Saved-run polling may return the same snapshot many times. Event sequence
       // numbers cover progress/tool changes; these scalar fields cover snapshots
       // and local controls without serializing the reply or receipt history.
-      const key = JSON.stringify([pending, current && [current.id, current.thread_id, current.mode, current.status, current.seq, current.advertised_seq, current.activity_revision, current.connection_state, current.cancelling, current.cancel_requested, current.approving, current.steering, current.finished_at, current.selected_model, current.wait_reason, current.reason, current.worker_activity, current.retry_at, current.error]]);
+      const key = JSON.stringify([pending, current && [current.id, current.thread_id, current.mode, current.status, current.seq, current.advertised_seq, current.activity_revision, current.connection_state, current.cancelling, current.cancel_requested, current.approving, current.steering, current.unavailable, current.finished_at, current.selected_model, current.wait_reason, current.reason, current.worker_activity, current.retry_at, current.error]]);
       if (key === notificationKey) return;
       notificationKey = key; ctx.onChange?.(current, pending);
     }
@@ -64,6 +73,7 @@
       return message + ' Retry after ' + local + '.';
     }
     function event(value, ticket) {
+      if (live(ticket) && value?.type === 'resume_unavailable' && value.run_id === current?.id) { current.unavailable = true; return; }
       if (!live(ticket) || !value || !uuid.test(value.run_id || '') || !Number.isSafeInteger(value.seq) || value.seq < 1) return;
       if (current?.id && value.run_id !== current.id) throw new Error('The work update did not match this run.');
       if (!current) current = { id: value.run_id, status: 'running', seq: 0, text: '', steps: [], artifacts: [] };
@@ -77,7 +87,7 @@
         // Phase heartbeats describe runtime health, not assistant commentary.
         // Suppress old stage prose too, when replaying an earlier saved run.
         const message = data.phase === 'waiting' ? cleanProgress(data.message) : '';
-        const update = { key: [data.phase, data.step_id || '', message].join(':'), kind: 'progress', seq: value.seq, phase: data.phase, message, elapsed_ms: Number.isFinite(data.elapsed_ms) && data.elapsed_ms >= 0 ? data.elapsed_ms : null, step_id: typeof data.step_id === 'string' ? data.step_id : null, app: apps.has(data.app) ? data.app : null };
+        const update = { key: [data.phase, data.step_id || '', message].join(':'), kind: 'progress', seq: value.seq, phase: data.phase, message, retry: Number.isSafeInteger(data.retry) && data.retry > 0 ? data.retry : 0, elapsed_ms: Number.isFinite(data.elapsed_ms) && data.elapsed_ms >= 0 ? data.elapsed_ms : null, step_id: typeof data.step_id === 'string' ? data.step_id : null, app: apps.has(data.app) ? data.app : null };
         current.progress = update; if (message) progress(update);
       }
       else if (type === 'assistant_commentary' && typeof data.key === 'string' && /^model:\d{1,10}$/.test(data.key) && typeof data.text === 'string') {
@@ -191,17 +201,17 @@
         // The broker wakes the run on a durable receipt. An attached owner
         // can consume it immediately between background scheduler invocations.
         // The server lease fences concurrent tabs, workers and replay.
-        if (!pollFailures && current.status==='queued' && current.device_wait?.compute && !current.approval &&
+        if (!pollFailures && current.status==='queued' && (current.device_wait?.compute || continuable.has(current.wait_reason)) && !current.approval && document.visibilityState !== 'hidden' &&
             !current.cancel_requested && !current.cancelling && current.seq>=(current.advertised_seq||0) &&
             current.resumed_receipt!==current.seq) {
           current.resumed_receipt=current.seq;
           timer=setTimeout(()=>{
             timer=null;
-            if(live(ticket)&&!pending&&current?.status==='queued'&&current.device_wait?.compute&&
+            if(live(ticket)&&!pending&&current?.status==='queued'&&
                 !current.cancelling&&!current.cancel_requested&&!current.approval)
               void execute('run_continue',{run_id:current.id,request_id:crypto.randomUUID(),after_seq:current.seq});
             else if(live(ticket)&&!pending&&current&&!terminal(current.status))void updates(ticket);
-          },30);
+          },current.wait_reason==='STORAGE_UNAVAILABLE'?3000:30);
           return;
         }
         const delay = pollFailures ? Math.min(15000, 1800 * 2 ** Math.min(pollFailures, 4)) : document.visibilityState === 'hidden' ? 10000 : current.status === 'waiting' && !['awaiting_tool','execution_window','SLICE_LIMIT'].includes(current.wait_reason) ? 5000 : 1800;
@@ -219,7 +229,11 @@
         else { const result = await response.json(); if (live(ticket)) { for (const item of result.events || []) event(item, ticket); acceptSnapshot(result.run); finished(result.thread || null); } }
       } catch (error) {
         if (!live(ticket)) return;
-        if (current?.id) { if (!terminal(current.status)) { current.connection_state = 'reconnecting'; notify(); } }
+        if (current?.id) {
+          if (!terminal(current.status)) { current.connection_state = 'reconnecting'; notify(); }
+          // The server answered and refused. Say why instead of "Reconnecting".
+          if (error?.status >= 400 && error.status < 500 && ![408, 425, 429].includes(error.status)) ctx.onRefused?.(error);
+        }
         else { current = null; ctx.onError?.(error); }
       } finally {
         if (live(ticket)) {
@@ -229,6 +243,7 @@
           else if (current?.id && !terminal(current.status)) void updates(ticket);
         }
       }
+      return live(ticket) && Boolean(current?.unavailable);
     }
     async function load(id) {
       detach(); if (!uuid.test(id || '') || !ctx.allowed()) return;
@@ -304,8 +319,9 @@
     function resume() {
       if (!current?.id || current.cancel_requested || terminal(current.status)) return;
       if (pending && current.status === 'waiting' && current.wait_reason === 'chrome_input') { pendingInputResume=current.id; return; }
+      current.unavailable = false;
       return execute('run_continue', { run_id: current.id, request_id: crypto.randomUUID(), after_seq: current.seq || 0 });
     }
-    return { snapshot, active, detach, reset: detach, load, refresh, cancel, approve, steered, start: body => execute('run_start', body), resume };
+    return { snapshot, active, busy: () => pending, detach, reset: detach, load, refresh, cancel, approve, steered, start: body => execute('run_start', body), resume };
   };
 })();

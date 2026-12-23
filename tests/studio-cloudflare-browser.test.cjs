@@ -157,9 +157,10 @@ test('an uncertain Cloudflare upload is never replayed', async t => {
   const b = await browser(t, { upload: true, uploadResponseLost: true });
   const file = await createStudioFiles({ db: f.db, store: f.store, ownerHash: f.owner }).createArtifact({ name: 'private-report.csv', mime: 'text/csv', content: 'private,42' });
   const first = await b.execute(), key = randomUUID(), args = { ref: first.content.controls.find(row => row.type === 'file').ref, file_id: file.file.id };
-  await assert.rejects(b.execute('browser_upload', args, { idempotency_key: key, approved: true }), error => { assert.equal(error.code, 'BROWSER_OPERATION_UNCERTAIN'); assert.notEqual(error.effect_not_started, true); return true; });
+  const result = await b.execute('browser_upload', args, { idempotency_key: key, approved: true });
+  assert.equal(result.content.action_status, 'unconfirmed'); assert.match(result.content.notice, /may already have happened/); assert.ok(result.content.controls.some(row => row.type === 'file'));
   assert.deepEqual(b.events, ['input', 'change']); const count = b.commands.length;
-  await assert.rejects(b.execute('browser_upload', args, { idempotency_key: key, approved: true }), { code: 'BROWSER_RESULT_UNCERTAIN' });
+  assert.deepEqual(await b.execute('browser_upload', args, { idempotency_key: key, approved: true }), result);
   assert.equal(b.commands.length, count); assert.equal(f.state.signed.length, 1); assert.deepEqual(b.events, ['input', 'change']);
 });
 
@@ -175,6 +176,17 @@ for (const [startFailure, code] of [['daily', 'BROWSER_DAILY_LIMIT'], ['capacity
   const b = await browser(t, { startFailure, settings: { BROWSERBASE_API_KEY: 'synthetic-paid-provider-key', BROWSERBASE_PROJECT_ID: randomUUID() } });
   await assert.rejects(b.execute(), error => { assert.equal(error.code, code); assert.equal(error.status, 429); assert.match(error.message, /will not switch to a paid browser/); return true; });
   assert.equal(b.requests.length, 1); assert.equal(b.connects.length, 0);
+});
+
+test('a short wait that Cloudflare states is honoured once and a longer one is reported', async () => {
+  const adapter = require('../lib/studio-cloudflare-browser'), sessionId = randomUUID(), env = { CLOUDFLARE_ACCOUNT_ID: 'c'.repeat(32), CLOUDFLARE_BROWSER_API_TOKEN: 'synthetic-private-token' };
+  const attempt = async (replies, signal) => { let calls = 0; const started = Date.now(); const outcome = await adapter.createSession({ env, request: async () => replies[Math.min(calls++, replies.length - 1)] }, { timeoutSeconds: 600, signal }).then(value => ({ value }), error => ({ error })); return { ...outcome, calls, elapsed: Date.now() - started }; };
+  const busy = seconds => ({ status: 429, text: 'Too many requests', headers: seconds === undefined ? {} : { 'retry-after': String(seconds) } }), ready = { status: 200, text: JSON.stringify({ sessionId }) };
+  const waited = await attempt([busy(1), ready]); assert.equal(waited.value.id, sessionId); assert.equal(waited.calls, 2); assert.ok(waited.elapsed >= 950);
+  const still = await attempt([busy(1), busy(1)]); assert.equal(still.error.code, 'BROWSER_CAPACITY'); assert.equal(still.calls, 2);
+  for (const reply of [busy(120), busy(), busy('Wed, 23 Dec 2026 10:00:00 GMT')]) { const result = await attempt([reply, ready]); assert.equal(result.error.code, 'BROWSER_CAPACITY'); assert.equal(result.error.effect_not_started, true); assert.equal(result.calls, 1); }
+  const daily = await attempt([{ status: 429, text: 'Browser time limit exceeded for today', headers: { 'retry-after': '1' } }, ready]); assert.equal(daily.error.code, 'BROWSER_DAILY_LIMIT'); assert.equal(daily.calls, 1); assert.match(daily.error.message, /resets at [78]:00 PM Toronto time/);
+  const controller = new AbortController(); setTimeout(() => controller.abort(), 30); const stopped = await attempt([busy(20), ready], controller.signal); assert.equal(stopped.error.code, 'BROWSER_STOPPED'); assert.equal(stopped.error.effect_not_started, true); assert.equal(stopped.calls, 1); assert.ok(stopped.elapsed < 2000);
 });
 
 for (const startFailure of ['lost', 'server']) test('an uncertain Cloudflare ' + startFailure + ' acquisition cannot be erased or allocate a second browser', async t => {

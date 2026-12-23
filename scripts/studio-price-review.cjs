@@ -33,6 +33,7 @@ async function price(browser,width,engine,out){
   }};
   const context=await browser.newContext({viewport:{width,height:width<600?700:900},isMobile:width<600,hasTouch:width<600,
     ignoreHTTPSErrors:process.env.PURE_UI_HTTP2==='1',serviceWorkers:'block',colorScheme:width===320?'light':'dark'});
+  await context.addInitScript(()=>localStorage.setItem('pure-studio-price-review-v1','on'));
   const page=await context.newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror',e=>errors.push(e.message));

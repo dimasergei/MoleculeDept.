@@ -1,6 +1,6 @@
 # Studio cloud browser and conversation controls
 
-Updated December 1, 2026. This is the implementation and acceptance contract for
+Updated December 23, 2026. This is the implementation and acceptance contract for
 the 1.0.6 (7) candidate. Source implementation, production configuration, native
 distribution, and a successful live browser session are separate release facts.
 
@@ -53,8 +53,16 @@ Each browser belongs to the authenticated configured Studio ADMIN owner, one
 conversation, and its current Work run. There is one active cloud session per
 owner. Session state, provider/account binding, connection URL, and action receipts
 use the existing encrypted owner-scoped private record store. A short atomic
-lease serializes model operations, manual input, and control changes. Another
+lease serializes model operations, manual input, and control changes. A task step
+or manual input waits up to 20 seconds for its turn; a background viewer refresh
+gives up at once, so watching never fails the task being watched. Another
 conversation cannot take over or close an active session.
+
+Once a task has completed, failed or been cancelled, its browser no longer blocks
+new work, even before scheduled cleanup has run. The next task in the same
+conversation continues on the open page. A task in another conversation releases
+that browser and starts its own. A browser of a queued, running or waiting task is
+never replaced.
 
 The client receives controlled screenshots and limited page-control metadata;
 it never receives a provider API credential, CDP URL, or interactive provider bearer
@@ -82,19 +90,36 @@ close. It does not expose arbitrary JavaScript or shell execution. Fresh opaque
 references bind control actions to a page observation; navigation and return
 from manual control invalidate old references.
 
+Opening a page and `browser_snapshot` return the complete observation: visible
+text and up to 80 controls with their label, role and state. State covers what
+decides the next step, such as checked, filled, required, expanded, the selected
+option and the website's own validation message. Entered values are never included.
+After a click, fill, key, choice or scroll that leaves the same controls in place,
+references stay valid and the result repeats only what changed:
+`controls_unchanged`, `updated_controls` and `text_unchanged`. `new_tabs` lists a
+page that the step opened in another tab; `browser_select` moves to it.
+
+Reading waits for the page's document, scripts and data requests and for its
+content to stop moving, up to 2.6 seconds, or 9 seconds while a page is loading.
+Elements that never stop changing, such as clocks, do not extend that wait.
+
+An unanswered website dialog would freeze the page. Notices are closed. A question
+(`confirm` or `prompt`) is always cancelled, never accepted for the owner, and both
+are reported as `website_dialogs`.
+
 | Operation | Arguments |
 | --- | --- |
 | `browser_start` | Optional `url` |
 | `browser_open` | `url`, optional `new_tab` |
 | `browser_snapshot`, `browser_accessibility` | Optional `offset`, `text_offset`; follow returned pagination |
-| `browser_click` | `ref` or exact returned `selector` |
-| `browser_fill` | `ref` or `selector`, `text` |
+| `browser_click` | `ref` |
+| `browser_fill` | `ref`, `text` |
 | `browser_key` | `key`, such as Enter, Tab, Escape, Backspace or an arrow key |
-| `browser_choose` | `ref` or `selector`, exact option `value` |
+| `browser_choose` | `ref`, exact option `value` |
 | `browser_scroll` | `direction` and `pixels` (1–2,000) |
 | `browser_tabs` | Optional `offset` |
 | `browser_select` | Current tab `index` |
-| `browser_upload` | `ref` or `selector`, private Studio `file_id` |
+| `browser_upload` | `ref`, private Studio `file_id` |
 | `browser_downloads` | Optional `offset` |
 | `browser_download` | A currently listed `download_id` |
 | `browser_back`, `browser_screenshot`, `browser_handoff`, `browser_close` | Empty arguments |
@@ -139,7 +164,26 @@ serverless connection is disconnected.
 
 A durable tool receipt is started before an external action. A confirmed result
 is recorded once; a repeated request with the same key returns its receipt.
-Uncertain effects are not automatically replayed. Owner approval and takeover
+
+A connection that fails before anything was sent to the website is replaced once,
+on the same session. A session that the provider confirms has ended is replaced
+only when the step opens a page; any other step reports that its page is gone.
+Clicking, typing and similar steps never start a blank browser.
+
+Uncertain effects are not automatically replayed. When the connection is lost
+after an input or navigation was sent, Studio reconnects once and only reads the
+page. The result then carries `action_status`: `completed` when the browser had
+confirmed the action, `unconfirmed` when it had not, with a notice to check the
+page before repeating anything. If the page cannot be read either, the step reports
+an unknown outcome and that request stays refused. A website that cannot be opened,
+or that does not answer within 25 seconds, is an ordinary failure: nothing changed
+and the task can choose another address.
+
+Websites routinely cancel requests and remove frames while Studio is connected.
+Answering such an event too late does not affect the connection, and a request
+whose address check did not finish stays paused rather than being let through.
+
+Owner approval and takeover
 are pre-effect waiting states, not failed actions. A manual handoff finishes its
 paused receipt with the fresh post-handoff observation, so returning control
 does not retype credentials or repeat the previous click.
@@ -184,9 +228,11 @@ report configuration presence, not successful provider authentication.
 Keep the Cloudflare account on **Workers Free** for recurring free usage. Its
 [published allowance][cf-pricing] is ten browser minutes per UTC day, shared by
 the account, with up to three concurrent browsers. Cloudflare documents a hard
-429 response after the daily limit until the next UTC day. Studio reports quota
-or capacity failures honestly and does not upgrade a plan or use Browserbase as
-a fallback. A configured token does not prove the account's billing plan; verify
+429 response after the daily limit until the next UTC day. When a 429 response
+states a wait of up to 21 seconds, such as the free plan's one new browser every 20
+seconds, Studio waits that long and tries once more; the response confirms that no
+browser was started. Studio reports quota or capacity failures honestly, with the
+reset time, and does not upgrade a plan or use Browserbase as a fallback. A configured token does not prove the account's billing plan; verify
 Workers Free during setup. The adapter cannot turn a paid Cloudflare account
 into a free account.
 

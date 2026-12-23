@@ -40,7 +40,7 @@ function response() {
   };
 }
 
-test('an offline device wait yields the next worker tick to a newer queued run', async () => {
+test('an offline device wait yields the same worker tick to a newer queued run', async () => {
   const offline = await start();
   const initialClaim = await f.store.claimRun({ runId: offline.id, workerId: randomUUID() });
   const pendingStep = await f.store.beginStep({
@@ -76,14 +76,11 @@ test('an offline device wait yields the next worker tick to a newer queued run',
     const res = response();
     await scheduler.worker({ method: 'POST', headers: { authorization: 'Bearer ' + env.STUDIO_WORKER_SECRET } }, res, { db: f.db, env, executeSlice });
     assert.equal(res.statusCode, 200);
-    assert.equal(res.body.processed, 1);
+    return res.body.processed;
   }
 
-  await tick();
-  assert.deepEqual(attempts, [offline.id]);
-  assert.deepEqual((await f.store.listRuns({ runnable: true, limit: 1 })).map(run => run.id), [queued.id]);
+  assert.equal(await tick(), 2, 'A quick device poll leaves time for the next run');
   assert.equal((await f.store.getRun({ runId: offline.id })).run.status, 'waiting');
-  await tick();
   assert.deepEqual(attempts, [offline.id, queued.id]);
   assert.equal((await f.store.getRun({ runId: queued.id })).run.status, 'completed');
   assert.deepEqual((await f.store.listRuns({ runnable: true })).map(run => run.id), [offline.id]);

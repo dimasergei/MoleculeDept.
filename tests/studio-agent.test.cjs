@@ -74,7 +74,8 @@ async function fetchImpl(input, options = {}) {
   if (url.pathname === '/api/v1/models') return new Response(JSON.stringify({ data: models.map(venice.model) }), { headers: { 'content-type': 'application/json' } });
   assert.equal(url.pathname, '/api/v1/chat/completions'); const payload = JSON.parse(options.body); posts.push(payload); return generation(payload, options);
 }
-const deps = () => ({ env, db, fetchImpl, toolRegistry: registry, cancelPollMs: 50 });
+const logged = [];
+const deps = () => ({ env, db, fetchImpl, toolRegistry: registry, cancelPollMs: 50, retryDelayMs: 1, logFailure: line => logged.push(line) });
 
 test.before(async () => {
   pg = new PGlite(); await pg.exec('create role anon; create role authenticated; create role service_role bypassrls; alter default privileges in schema public grant execute on functions to anon,authenticated;');
@@ -710,13 +711,16 @@ test('start idempotency and a detached browser never duplicate or cancel a task'
   assert.equal(posts.length, 1); assert.equal(toolCalls.length, 0);
 });
 
-test('partial tool arguments never execute, and a later free continuation uses a new durable model step', async () => {
-  generation = async () => new Response('data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'incomplete', type: 'function', function: { name: 'fixture_read', arguments: '{"query":' } }] } }] }) + '\n\n', { headers: { 'content-type': 'text/event-stream' } });
-  const { run } = await start(), paused = await slice(run);
-  assert.equal(paused.run.status, 'waiting'); assert.equal(paused.error.code, 'STREAM_INTERRUPTED'); assert.equal(toolCalls.length, 0);
-  generation = async () => stream({ content: 'The retry completed safely.' }); assert.equal((await slice(run)).run.status, 'completed');
+test('partial tool arguments never execute, and an interrupted reply is asked again as a new durable model step', async () => {
+  const broken = async () => new Response('data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'incomplete', type: 'function', function: { name: 'fixture_read', arguments: '{"query":' } }] } }] }) + '\n\n', { headers: { 'content-type': 'text/event-stream' } });
+  generation = async () => posts.length === 1 ? broken() : stream({ content: 'The retry completed safely.' });
+  const { run } = await start(); assert.equal((await slice(run)).run.status, 'completed');
   assert.deepEqual((await steps(run.id)).map(row => [row.step_key, row.status]), [['model:0', 'failed'], ['model:1', 'completed']]);
   assert.equal(toolCalls.length, 0); assert.equal(posts.length, 2);
+  posts = []; generation = broken;
+  const second = await start(), paused = await slice(second.run);
+  assert.equal(paused.run.status, 'waiting'); assert.equal(paused.error.code, 'STREAM_INTERRUPTED'); assert.equal(posts.length, 3, 'Retries are bounded'); assert.equal(toolCalls.length, 0);
+  assert.ok((await steps(second.run.id)).every(row => row.status === 'failed'));
 });
 
 test('pending companion work polls the same durable effect instead of queuing it again', async () => {
@@ -847,8 +851,9 @@ test('an uncertain mutation pauses permanently instead of dispatching the effect
   toolDefinitions = [tool({ read_only: false })]; generation = async () => stream({ calls: [callTool()] });
   executeTool = async () => { throw new Error('Raw upstream token must stay private: ' + env.VENICE_API_KEY); };
   const { run } = await start(), outcome = await slice(run);
-  assert.equal(outcome.run.status, 'waiting'); assert.equal((await steps(run.id)).find(row => row.kind === 'tool').status, 'unknown');
-  assert.equal((await slice(run)).claimed, false); assert.equal(toolCalls.length, 1); assert.equal(posts.length, 1);
+  assert.equal(outcome.run.status, 'waiting');
+  const effect = (await steps(run.id)).find(row => row.kind === 'tool'); assert.equal(effect.status, 'failed'); assert.equal(effect.result.outcome_unknown, true);
+  assert.equal((await slice(run)).claimed, false, 'No background worker may resume it'); assert.equal(toolCalls.length, 1); assert.equal(posts.length, 1);
   publicSafe(agent.sanitizedEvents((await store.events(run.id)).events));
 });
 
@@ -950,7 +955,7 @@ test('a paid rate error after generation evidence keeps reconciliation and canno
   ].map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join(''), { headers: { 'content-type': 'text/event-stream' } });
   const { run } = await start({ p_routing: provider.normalizeRouting({ mode: 'fixed_paid', model_id: 'fixture/paid', allow_paid: true, budget_usd: 0.05 }) });
   const paused = await slice(run); assert.equal(paused.run.status, 'waiting'); assert.equal(paused.error.code, 'PROVIDER_RATE_LIMITED');
-  assert.equal((await steps(run.id))[0].status, 'unknown'); assert.ok(Number(paused.run.reserved_usd) > 0);
+  assert.equal((await steps(run.id))[0].status, 'failed'); assert.ok(Number(paused.run.spent_usd) > 0, 'An unreported charge is counted in full'); assert.equal(Number(paused.run.reserved_usd), 0);
   assert.equal((await slice(run)).claimed, false); assert.equal(posts.length, 1);
 });
 
@@ -1053,8 +1058,8 @@ test('a classified stream failure keeps partial text and never automatically ret
     const result = await slice(run);
     assert.equal(result.error.code, 'PROVIDER_PARAMETER_MISMATCH'); assert.equal(posts.length - before, 1);
     assert.equal((await store.get(run.id)).messages.at(-1).content, 'Saved partial progress.');
-    assert.equal((await steps(run.id))[0].status, paid ? 'unknown' : 'failed');
-    assert.equal(Number(result.run.reserved_usd) > 0, paid);
+    assert.equal((await steps(run.id))[0].status, 'failed');
+    assert.equal(Number(result.run.spent_usd) > 0, paid); assert.equal(Number(result.run.reserved_usd), 0);
     assert.equal((await slice(run)).claimed, false); assert.equal(posts.length - before, 1);
   }
   assert.equal(toolCalls.length, 0);
@@ -1100,11 +1105,16 @@ test('automatic Venice credit routing selects an eligible model and preserves th
   assert.equal(selected.payload.cost_kind, 'paid'); assert.match(selected.payload.reason, /automatically.*Venice/);
 });
 
-for (const paidMode of ['fixed_paid', 'auto_paid']) test(paidMode + ' network failure holds its reservation and cannot be repeated automatically', async () => {
+for (const paidMode of ['fixed_paid', 'auto_paid']) test(paidMode + ' network failure is charged in full, retried twice at most and then left to the owner', async () => {
   models = [model('fixture/paid', { prompt: '0.000001', completion: '0.000002' })]; generation = async () => { throw new Error('socket closed after upstream accepted'); };
   const { run } = await start({ p_routing: provider.normalizeRouting({ mode: paidMode, ...(paidMode === 'fixed_paid' ? { model_id: 'fixture/paid' } : {}), allow_paid: true, budget_usd: 1 }) });
-  const outcome = await slice(run); assert.equal(outcome.run.status, 'waiting'); assert.ok(Number(outcome.run.reserved_usd) > 0);
-  assert.equal((await steps(run.id))[0].status, 'unknown'); assert.equal((await slice(run)).claimed, false); assert.equal(posts.length, 1);
+  const outcome = await slice(run); assert.equal(outcome.run.status, 'waiting'); assert.equal(outcome.error.code, 'PROVIDER_UNAVAILABLE'); assert.equal(posts.length, 3);
+  const ledger = await steps(run.id); assert.ok(ledger.every(row => row.status === 'failed'));
+  assert.equal(Number(outcome.run.spent_usd).toFixed(6), ledger.reduce((sum, row) => sum + Number(row.reserved_usd), 0).toFixed(6)); assert.equal(Number(outcome.run.reserved_usd), 0);
+  assert.equal((await slice(run)).claimed, false); assert.equal(posts.length, 3);
+  generation = async () => stream({ content: 'Recovered.', usage: { cost: 0.001 } });
+  const resumed = await http('run_continue', { run_id: run.id, request_id: randomUUID() }); assert.equal(resumed.statusCode, 200);
+  assert.equal((await store.get(run.id)).run.status, 'completed'); assert.equal(posts.length, 4);
 });
 
 test('the cumulative paid budget blocks the next model round after a useful first tool step', async () => {
@@ -1764,8 +1774,7 @@ test('Free Auto stops after four distinct unavailable hosts, with no paid or bac
 });
 test('Free Auto never replays a partially streamed reply on a second host', async t => {
   const { result, hosts, ledger } = await runFreeAuto(t, () => stream({ content: 'Partial reply', done: false }));
-  assert.deepEqual(hosts, ['api.groq.com']);
-  assert.equal(ledger.length, 1);
+  assert.deepEqual([...new Set(hosts)], ['api.groq.com']); assert.equal(hosts.length, 3);
   assert.equal(ledger[0].result.partial_text, 'Partial reply');
   assert.notEqual(result.run.status, 'completed');
 });
@@ -1928,4 +1937,118 @@ test('paid Work keeps real tools for tasks, using existing authorized connection
   const result=await slice(run,{toolRegistry:selected});
   assert.equal(result.run.status,'completed');assert.deepEqual(realCalls,['find_connection_tools']);
   assert.ok(!(await steps(run.id)).some(step=>step.step_key==='bootstrap:connections'));
+});
+
+// ---- Recovery ----------------------------------------------------------
+const paidRouting = (extra = {}) => provider.normalizeRouting({ mode: 'fixed_paid', model_id: 'fixture/paid', allow_paid: true, ...extra });
+const usePaid = () => { models = [model('fixture/paid', { prompt: '0.000001', completion: '0.000002' })]; };
+const resume = run => http('run_continue', { run_id: run.id, request_id: randomUUID() });
+function cut(content, finish) {
+  const frames = [{ id: 'cut-generation', choices: [{ delta: { content } }] }, ...(finish ? [{ choices: [{ delta: {}, finish_reason: finish }] }] : [])];
+  return new Response(frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join('') + (finish ? 'data: [DONE]\n\n' : ''), { headers: { 'content-type': 'text/event-stream' } });
+}
+
+test('a length-limited paid answer continues where it stopped and is saved as one message', async () => {
+  usePaid(); const first = 'Supplier comparison. '.repeat(30) + 'The fastest lane ends in';
+  generation = async payload => {
+    if (posts.length === 1) return cut(first, 'length');
+    assert.equal(payload.messages.at(-2).content, first); assert.match(payload.messages.at(-1).content, /Continue exactly where it stopped/);
+    return stream({ content: ' The fastest lane ends in Toronto after three days.', usage: { cost: 0.001 } });
+  };
+  const { run } = await start({ p_routing: paidRouting() }), result = await slice(run);
+  assert.equal(result.run.status, 'completed'); assert.equal(posts.length, 2);
+  const saved = await store.get(run.id), answers = saved.messages.filter(row => row.role === 'assistant');
+  assert.equal(answers.length, 1); assert.equal(answers[0].content, first + ' Toronto after three days.');
+  const live = (await store.events(run.id)).events, last = live.findLastIndex(row => row.type === 'route_selected');
+  assert.equal(live.slice(last).filter(row => row.type === 'text_delta').map(row => row.payload.text).join(''), first + ' Toronto after three days.');
+});
+
+test('an unusable tool name or argument is explained to the model and never ends the task', async () => {
+  generation = async payload => {
+    if (posts.length === 1) return stream({ calls: [callTool('fixture_missing', {}, 'c1'), callTool('fixture_read', { query: 'x', extra: true }, 'c2'), callTool('fixture_read', { query: 'valid' }, 'c3')] });
+    const replies = payload.messages.filter(row => row.role === 'tool').map(row => row.content);
+    assert.match(replies[0], /TOOL_UNAVAILABLE.*fixture_read/); assert.match(replies[1], /\\"extra\\" is not supported.*query/); assert.match(replies[2], /seven days/);
+    return stream({ content: 'Seven days.' });
+  };
+  const { run } = await start(); assert.equal((await slice(run)).run.status, 'completed'); assert.equal(toolCalls.length, 1);
+});
+
+test('endless unusable requests and identical repeats pause with a clear reason', async () => {
+  generation = async () => stream({ calls: [callTool('fixture_missing', {}, 'c' + posts.length)] });
+  const a = await start(), rejected = await slice(a.run); assert.equal(rejected.run.status, 'waiting'); assert.equal(posts.length, 8);
+  assert.equal((await store.events(a.run.id)).events.at(-1).payload.reason, 'MODEL_STALLED');
+  posts = []; generation = async () => stream({ calls: [callTool('fixture_read', { query: 'same' }, 'r' + posts.length)] });
+  const b = await start(), repeated = await slice(b.run); assert.equal(repeated.run.status, 'waiting'); assert.equal(posts.length, 10);
+  assert.match(posts[4].messages.filter(row => row.role === 'tool').at(-1).content, /same result 4 times/);
+});
+
+test('Continue after an uncertain action tells the model to check and never repeats the action itself', async () => {
+  toolDefinitions = [tool({ read_only: false })]; let lost = true;
+  executeTool = async () => { if (lost) { lost = false; throw new Error('socket closed'); } return { content: 'Not repeated by Studio.' }; };
+  generation = async payload => {
+    if (posts.length === 1) return stream({ calls: [callTool('fixture_read', { query: 'a' }, 'c1'), callTool('fixture_read', { query: 'b' }, 'c2')] });
+    const replies = payload.messages.filter(row => row.role === 'tool').map(row => JSON.parse(row.content));
+    assert.deepEqual(replies.map(row => row.status), ['outcome_unknown', 'not_started']);
+    return stream({ content: 'I checked: the change is there.' });
+  };
+  const { run } = await start(); assert.equal((await slice(run)).run.status, 'waiting'); assert.equal((await slice(run)).claimed, false);
+  await resume(run); assert.equal((await store.get(run.id)).run.status, 'completed'); assert.equal(toolCalls.length, 1); assert.equal(posts.length, 2);
+  assert.ok(logged.some(line => JSON.parse(line).outcome === 'outcome_unknown')); assert.ok(logged.every(line => !line.includes('socket closed')));
+});
+
+test('a finished answer is delivered with unproven checklist items named instead of being discarded', async () => {
+  const answer = 'I compared both suppliers and Alpha is faster at seven days; the public listing could not be published from here.';
+  generation = async () => posts.length === 1 ? stream({ calls: [callTool()] }) : stream({ content: answer });
+  const { run } = await start({ p_text: 'Verify the lead times.\nBuild the comparison.\nPublish the listing.' }), result = await slice(run);
+  assert.equal(result.run.status, 'completed'); assert.equal(posts.length, 3, 'One reminder, then the answer stands');
+  const text = result.messages.at(-1).content; assert.ok(text.startsWith(answer)); assert.match(text, /Not verified by Studio[\s\S]*Publish the listing/);
+});
+
+test('a short provider rate limit is waited out in place', async () => {
+  usePaid();
+  generation = async () => posts.length === 1 ? new Response(JSON.stringify({ error: 'Rate limit exceeded' }), { status: 429, headers: { 'Retry-After': '1' } }) : stream({ content: 'Done after the wait.', usage: { cost: 0.001 } });
+  const { run } = await start({ p_routing: paidRouting() }), result = await slice(run);
+  assert.equal(result.run.status, 'completed'); assert.equal(posts.length, 2); assert.equal(Number(result.run.spent_usd), 0.001);
+});
+
+test('a reply cut by the execution window is finished by the next worker without losing text', async () => {
+  usePaid(); const first = 'A long useful answer that keeps going. '.repeat(15).trim();
+  generation = async () => posts.length === 1 ? new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ choices: [{ delta: { content: first } }] }) + '\n\n')); } }), { headers: { 'content-type': 'text/event-stream' } })
+    : stream({ content: ' And it ends here.', usage: { cost: 0.001 } });
+  const { run } = await start({ p_routing: paidRouting() }), queued = await slice(run, { sliceTimeoutMs: 1500, minimumStepWindowMs: 10 });
+  assert.equal(queued.run.status, 'queued'); assert.equal((await store.get(run.id)).checkpoint.partial_text, first);
+  const done = await slice(run); assert.equal(done.run.status, 'completed'); assert.equal(done.messages.at(-1).content, first + ' And it ends here.');
+  assert.equal(done.messages.filter(row => row.role === 'assistant').length, 1);
+});
+
+test('a failed status check keeps waiting for the same device job', async () => {
+  toolDefinitions = [tool({ read_only: false })]; const job = randomUUID(); let checks = 0;
+  generation = async () => posts.length === 1 ? stream({ calls: [callTool()] }) : stream({ content: 'Finished.' });
+  executeTool = async ctx => { if (!ctx.job_id) return { pending: true, job_id: job }; if (++checks === 1) throw new provider.StudioError(503, 'STORAGE_UNAVAILABLE', 'Synthetic outage.', true); return { content: 'Device job completed.' }; };
+  const { run } = await start(); await slice(run); assert.equal((await slice(run)).run.status, 'waiting');
+  assert.equal((await steps(run.id)).find(row => row.kind === 'tool').status, 'started');
+  assert.equal((await slice(run)).run.status, 'completed'); assert.equal(posts.length, 2); assert.equal(toolCalls.length, 3);
+});
+
+test('an older conversation is shortened only in the model copy and the current request always stays', async () => {
+  const t = await thread(); generation = async () => posts.length === 1 ? stream({ calls: [callTool()] }) : stream({ content: 'First done.' });
+  executeTool = async () => ({ content: 'R'.repeat(30000) });
+  for (let index = 0; index < 3; index++) {
+    posts = []; const current = (await pg.query('select public.pure_admin_studio_get_thread($1,$2) result', [owner, t.id])).rows[0].result;
+    const { run } = await start({ thread: current, p_text: 'Task ' + index }); assert.equal((await slice(run)).run.status, 'completed');
+    if (index === 2) {
+      const sizes = posts[0].messages.filter(row => row.role === 'tool').map(row => row.content.length); assert.equal(sizes.length, 2); assert.ok(sizes[0] < 2000); assert.ok(sizes[1] > 29000);
+      assert.equal((await store.get(run.id)).messages.filter(row => row.role === 'tool')[0].content.length, 30000);
+      assert.deepEqual(posts[1].messages.slice(0, posts[0].messages.length), posts[0].messages, 'The start of the prompt stays identical so the provider can reuse its cache');
+      assert.match(posts[0].prompt_cache_key, /^[a-f0-9]{64}$/);
+    }
+  }
+});
+
+test('Continue on a task whose worker died mid-step says so instead of waiting silently', async () => {
+  const { run } = await start(), claimed = await store.claim(run.id, randomUUID());
+  await store.begin({ p_run_id: run.id, p_lease_token: claimed.lease_token, p_lease_epoch: claimed.lease_epoch, p_step_key: 'tool:0:0', p_kind: 'tool', p_name: 'fixture_read', p_request: {}, p_effect_mode: 'non_idempotent', p_reserve_usd: 0 });
+  await pg.exec('reset role'); await pg.query("update pure_admin.studio_runs set lease_expires_at=now()-interval '1 minute' where id=$1", [run.id]); await pg.exec('set role service_role');
+  await resume(run); const answer = await resume(run);
+  assert.equal((await store.get(run.id)).run.status, 'waiting'); assert.match(answer.chunks.join(''), /event: resume_unavailable/); assert.equal(posts.length, 0); assert.equal(toolCalls.length, 0);
 });

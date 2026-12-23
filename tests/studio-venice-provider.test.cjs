@@ -153,7 +153,7 @@ test('all provider requests use the fixed Venice origin, and generation disables
       const body = JSON.parse(init.body);
       assert.deepEqual(body.venice_parameters, { include_venice_system_prompt: false, enable_web_search: 'off', enable_web_scraping: false, enable_web_citations: false, enable_x_search: false, enable_e2ee: false });
       assert.equal(body.stream, true); assert.deepEqual(body.stream_options, { include_usage: true }); assert.equal(body.max_completion_tokens, route.max_tokens);
-      assert.deepEqual(body.tools, [tool]); assert.equal(body.tool_choice, 'auto'); assert.equal(body.parallel_tool_calls, false);
+      assert.deepEqual(body.tools, [tool]); assert.equal(body.tool_choice, 'auto'); assert.equal(body.parallel_tool_calls, true);
       for (const field of ['provider', 'plugins', 'models', 'route', 'transforms', 'reasoning', 'max_tokens']) assert.equal(Object.hasOwn(body, field), false, field);
       assert.equal(Object.hasOwn(init.headers, 'HTTP-Referer'), false); assert.equal(Object.hasOwn(init.headers, 'X-Title'), false);
       return stream(answer({ usage: { prompt_tokens: 4, completion_tokens: 4 }, cost: { usd: 0, diem: 0 } }));

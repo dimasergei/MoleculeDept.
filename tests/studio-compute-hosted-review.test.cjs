@@ -181,6 +181,8 @@ test('scheduled Work keeps its ceiling across a tool checkpoint and blocks an ac
     assert.ok(!JSON.stringify(messages).includes(routing.scope_lock));
     calls++;
     if(messages.some(m=>m.role==='tool'))return {assistant:{role:'assistant',content:'42'},usage:{cost:0.00002}};
+    // Leave too little of the first slice for another step.
+    await new Promise(resolve=>setTimeout(resolve,4200));
     return {assistant:{role:'assistant',content:'',tool_calls:[{id:'call_calc',type:'function',function:{
       name:'calculate',arguments:JSON.stringify({operation:'product',values:[6,7]})}}]},usage:{cost:0.00012}};
   };
@@ -197,7 +199,7 @@ test('scheduled Work keeps its ceiling across a tool checkpoint and blocks an ac
     assert.deepEqual(run.routing,routing);
     assert.equal(run.budget_usd,1.000001);
     const before=calls;
-    const pending=await slice(run.id,{sliceTimeoutMs:12000,minimumStepWindowMs:0});
+    const pending=await slice(run.id,{sliceTimeoutMs:12000,minimumStepWindowMs:8000});
     assert.equal(pending.run.status,'queued',JSON.stringify(pending.error));
     assert.equal((await f.store.getRun({runId:run.id})).checkpoint.selected_model,model.id);
     assert.equal(calls,before+1);

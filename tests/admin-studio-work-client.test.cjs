@@ -15,6 +15,7 @@ const venice = require('./helpers/studio-venice-fixture.cjs');
 async function harness(t, api = fixture(), speech = false) {
   const errors = [], virtualConsole = new VirtualConsole(); virtualConsole.on('jsdomError', error => { if (!/navigation/.test(error.message)) errors.push(error.message); });
   const dom = new JSDOM(html, { url: 'https://getpurelabs.com/admin-studio.html' + (api.initialHash || ''), runScripts: 'outside-only', virtualConsole }), { window } = dom;
+  if (api.reviewPrice) window.localStorage.setItem('pure-studio-price-review-v1', 'on');
   window.Headers = Headers; window.TextDecoder = TextDecoder; window.AbortController = AbortController; window.Blob = Blob; window.fetch = api.fetch; window.matchMedia = () => ({ matches: true, addEventListener() {} });
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; }; window.HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new window.Event('close')); };
   window.HTMLElement.prototype.getClientRects = function () { return this.closest('[hidden]') ? [] : [{}]; };
@@ -1484,7 +1485,57 @@ test('empty Enter never starts voice or inference and dictation remains reachabl
   await h.settings(); h.click('Voice and dictation'); assert.equal(h.$('dialog-title').textContent, 'Dictation'); h.click('Start listening'); const capture = h.api.recognitions[0]; capture.onresult({ resultIndex: 0, results: [{ 0: { transcript: 'My editable draft.' }, isFinal: true }] }); h.click('Use transcript'); assert.equal(h.$('input').value, 'My editable draft.'); assert.equal(h.$('composer').dataset.primaryAction, 'send'); assert.equal(h.$('voice-conversation').hidden, true); assert.equal(calls(h.api, 'run_start').length, 0);
 });
 
-test('ordinary composer steering restarts read-only progress polling after an objective pause', async t => {
+function pause(run, payload) {
+  const value = { run_id: run.id, seq: ++run.last_seq, type: 'waiting', payload };
+  run.status = 'waiting'; run.events.push(value); run.emit(value); run.controller.close(); run.controller = null; run.emit = null;
+}
+const painted = async () => { await settle(); await new Promise(resolve => setTimeout(resolve, 90)); await settle(); };
+const action = (h, label) => [...h.$('run').querySelectorAll('button')].find(item => item.textContent === label);
+async function until(check) { for (let i = 0; i < 80 && !check(); i++) { await new Promise(resolve => setTimeout(resolve, 25)); await settle(); } assert.ok(check()); }
+
+test('typing on a paused task gives the instruction and continues the same task', async t => {
+  const api = fixture(); api.mode = 'hold'; const base = api.fetch;
+  api.fetch = async (input, options = {}) => {
+    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return base(input, options);
+    const body = JSON.parse(options.body); api.calls.push({ action: 'run_steer', body }); return new Response(JSON.stringify({ received: true, applied: false }), { headers: { 'Content-Type': 'application/json' } });
+  };
+  const h = await harness(t, api); await h.send('Submit the listing.');
+  pause(api.runs[0], { reason: 'TOOL_INTERRUPTED', retryable: false, message: 'The browser connection ended.' }); await painted();
+  assert.match(h.$('run').textContent, /The browser connection ended/); assert.ok(action(h, 'Continue')); assert.ok(action(h, 'End task'));
+  assert.equal(h.$('stop').hidden, true, 'A paused task is not still responding');
+  await h.send('continue'); await until(() => calls(api, 'run_continue').length === 1);
+  assert.equal(calls(api, 'run_steer')[0].body.text, 'continue'); assert.equal(calls(api, 'run_start').length, 1); assert.equal(calls(api, 'run_cancel').length, 0);
+});
+
+test('a task the server can no longer lease carries on in a new task, and keeps the draft', async t => {
+  const api = fixture(); api.mode = 'hold'; const base = api.fetch;
+  api.fetch = async (input, options = {}) => {
+    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_continue') return base(input, options);
+    const body = JSON.parse(options.body); api.calls.push({ action: 'run_continue', body });
+    return new Response('event: resume_unavailable\ndata: ' + JSON.stringify({ run_id: body.run_id, type: 'resume_unavailable' }) + '\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+  };
+  const h = await harness(t, api); await h.send('Submit the listing.');
+  pause(api.runs[0], { reason: 'RECONCILIATION_REQUIRED', message: 'The last step was not recorded.' }); await painted();
+  h.$('input').value = 'My next idea'; action(h, 'Continue').click(); await until(() => calls(api, 'run_start').length === 2);
+  assert.equal(calls(api, 'run_continue').length, 1); assert.equal(calls(api, 'run_cancel').length, 1);
+  assert.match(calls(api, 'run_start')[1].body.message.text, /may or may not have finished, so check/); assert.equal(h.$('input').value, 'My next idea');
+});
+
+test('queued work continues at once while its owner is present, once per saved position', async t => {
+  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await h.send('A long task.');
+  pause(api.runs[0], { reason: 'SLICE_LIMIT', retryable: true, message: 'Continuing.' }); api.runs[0].status = 'queued';
+  await until(() => calls(api, 'run_continue').length === 1); assert.equal(calls(api, 'run_start').length, 1);
+  await h.send('Another task.'); pause(api.runs[1], { reason: 'PROVIDER_UNAVAILABLE', retryable: true, message: 'The provider is unavailable.' }); api.runs[1].status = 'queued';
+  await painted(); assert.equal(calls(api, 'run_continue').length, 1, 'A provider outage keeps the queue delay');
+});
+
+test('a stopped task shows one note', async t => {
+  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await h.send('Stop me.');
+  const run = api.runs[0]; api.threads[0].messages.at(-1).status = 'stopped'; h.$('stop').click(); await painted();
+  assert.equal(run.status, 'cancelled'); assert.equal(h.$('messages').querySelectorAll('.st-message-note').length, 1);
+});
+
+test('ordinary composer steering wakes an objective pause and continues it immediately', async t => {
   const api = fixture(), fetch = api.fetch; api.mode = 'hold';
   api.fetch = async (input, options = {}) => {
     const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio');
@@ -1500,9 +1551,9 @@ test('ordinary composer steering restarts read-only progress polling after an ob
   const before = api.calls.filter(call => call.action?.startsWith('run_events')).length;
   await h.send('Use the retained evidence.');
   assert.equal(calls(api, 'run_steer').length, 1); assert.equal(calls(api, 'run_steer')[0].body.run_id, run.id);
-  assert.equal(calls(api, 'run_start').length, 1); assert.equal(calls(api, 'run_continue').length, 0);
+  assert.equal(calls(api, 'run_start').length, 1);
   assert.ok(api.calls.filter(call => call.action?.startsWith('run_events')).length > before);
-  assert.equal(h.$('input').value, ''); assert.equal(h.$('stop').hidden, false);
+  assert.equal(h.$('input').value, ''); await until(() => calls(api, 'run_continue').length === 1);
 });
 
 test('typed steering is a normal user bubble and an uncertain receipt retries the same instruction once', async t => {
@@ -2361,7 +2412,7 @@ test('hosted vision review keeps the exact image in the composer until Send and 
 });
 
 function reviewedPrices(){
-  const api=fixture();
+  const api=fixture();api.reviewPrice=true;
   api.price={estimate_usd:0.025,remaining_usd:0.9,price_lock:'a'.repeat(64)};
   api.hostedQuote=async body=>({
     model_id:body.model_id,mode:body.mode,provider:body.model_id.startsWith('openai/')?'openai':'venice',
@@ -2369,13 +2420,28 @@ function reviewedPrices(){
   });
   return api;
 }
-test('paid defaults need an owner decision before starting, an edit keeps the message and a one-use cap does not persist',async t=>{
+test('a chosen paid model sends at once and the price review is an owner option kept in this browser',async t=>{
+  const api=reviewedPrices();api.reviewPrice=false;const h=await harness(t,api);
+  await h.send('Send this now.');
+  assert.equal(h.$('dialog').open,false);assert.equal(calls(api,'hosted_quote').length,0);
+  assert.deepEqual(calls(api,'run_start')[0].body.routing,workRouting);
+  if(h.$('summary').hidden)h.$('summary-open').click();
+  const option=text=>[...h.$('summary-content').querySelectorAll('button')].find(item=>item.textContent===text);
+  option('Review price and limit before sending').click();
+  assert.equal(h.window.localStorage.getItem('pure-studio-price-review-v1'),'on');
+  await h.send('Review this one.');
+  assert.equal(calls(api,'hosted_quote').length,1);assert.equal(calls(api,'run_start').length,1);
+  h.$('dialog-close').click();await settle();
+  option('Stop reviewing the price before sending').click();
+  await h.send('Send this too.');assert.equal(calls(api,'run_start').length,2);
+});
+test('an optional price review needs an owner decision before starting, an edit keeps the message and a one-use cap does not persist',async t=>{
   const api=reviewedPrices(),h=await harness(t,api);
   const text='Private draft in Chat!';
   await h.send(text);
-  assert.equal(h.$('dialog-title').textContent,'Review OpenAI credits');
+  assert.equal(h.$('dialog-title').textContent,'Review Venice credits');
   const request=calls(api,'hosted_quote')[0].body;
-  assert.deepEqual(request,{mode:'work',model_id:chatRouting.model_id,draft_bytes:Buffer.byteLength(JSON.stringify(text)),attachments:[]});
+  assert.deepEqual(request,{mode:'work',model_id:workRouting.model_id,draft_bytes:Buffer.byteLength(JSON.stringify(text)),attachments:[]});
   assert.equal(calls(api,'thread_save').length,0);
   assert.equal(calls(api,'run_start').length,0);
   assert.ok(!JSON.stringify(request).includes(text));
@@ -2390,7 +2456,7 @@ test('paid defaults need an owner decision before starting, an edit keeps the me
   for(const value of ['',0,0.024999,0.91,0.1234567]){change(value);assert.equal(button.disabled,true);}
   change(0.11);assert.equal(button.disabled,false);
   h.click('Send up to $0.11');await settle();
-  assert.deepEqual(calls(api,'run_start')[0].body.routing,{...chatRouting,budget_usd:0.11,price_lock:api.price.price_lock});
+  assert.deepEqual(calls(api,'run_start')[0].body.routing,{...workRouting,budget_usd:0.11,price_lock:api.price.price_lock});
   await h.send('A new draft.');
   assert.equal(h.$('dialog').open,true);
   assert.equal(calls(api,'run_start').length,1);
