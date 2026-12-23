@@ -11,7 +11,7 @@ const {workbench}=require('../tests/helpers/studio-workbench.cjs');
 const {modelRecord}=require('../lib/studio-openai');
 async function price(browser,width,engine,out){
   const host=await serve(),errors=[];
-  host.api.hostedQuote=true;
+  host.api.hostedQuote=true;host.api.reviewPrice=true;
   host.api.providers=[{id:'openai',connected:true,configured:true},{id:'venice',connected:true,configured:true}];
   const f=await workbench(host.api);
   for(const key of ['hosted_quote','threads','thread','thread_save',...require('../lib/studio-agent').ACTIONS,...require('../lib/studio-scheduler').ACTIONS])f.routes.add(key);

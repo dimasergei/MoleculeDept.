@@ -12,6 +12,17 @@ Context preparation, model selection, and model/tool execution publish progress.
 
 Provider-scoped requests fetch only the selected provider's model catalogue. A catalogue can be reused for 60 seconds within the current execution slice. Each recorded model result includes setup, catalogue, first-token, and total model timing where available.
 
+### Interrupted replies and actions
+
+- A reply that breaks off is asked for again at most twice in the same step, from the same model. Each attempt is a separate saved step. A paid attempt whose cost was not reported is counted at its full reservation, and a retry is only made when that reservation is at most $0.50. Studio never changes provider or moves from free to paid to recover.
+- An answer that reached its length limit, or was cut off after a useful amount of text, continues from its last words and is saved as one message.
+- Short provider rate limits (up to 20 seconds) are waited out in place.
+- A tool name or argument that cannot be used is returned to the model with the reason. Nothing is sent. Repeated unusable or identical requests pause the task as `MODEL_STALLED`.
+- An action whose outcome is unknown is never repeated by Studio. The task pauses, no background worker may resume it, and Continue tells the model to inspect the current state first.
+- Work returned to the queue at the end of an execution window continues at once while its owner has the conversation open. Otherwise the minute scheduler continues it.
+- An instruction typed on a paused task is saved and continues that task. If a worker died during a step, that task cannot be leased again; Continue closes it and carries on in a new task in the same conversation.
+- Older tool results in long conversations are shortened in the copy sent to the model. Saved messages are not changed. The start of each request stays identical so the provider can reuse its cached prompt.
+
 ## Database conflict responses
 
 Production cancellation testing exposed a separate cause of long stalls: deterministic stale-version and revoked-lease checks raised SQLSTATE `40001`. The deployed PostgREST 14 service treats that code as a transaction serialization failure and can retry the same rejected request indefinitely. The run could already be cancelled while a rejected checkpoint kept a server request occupied and consumed database connections.

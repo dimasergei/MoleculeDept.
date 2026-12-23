@@ -2044,3 +2044,11 @@ test('an older conversation is shortened only in the model copy and the current 
     }
   }
 });
+
+test('Continue on a task whose worker died mid-step says so instead of waiting silently', async () => {
+  const { run } = await start(), claimed = await store.claim(run.id, randomUUID());
+  await store.begin({ p_run_id: run.id, p_lease_token: claimed.lease_token, p_lease_epoch: claimed.lease_epoch, p_step_key: 'tool:0:0', p_kind: 'tool', p_name: 'fixture_read', p_request: {}, p_effect_mode: 'non_idempotent', p_reserve_usd: 0 });
+  await pg.exec('reset role'); await pg.query("update pure_admin.studio_runs set lease_expires_at=now()-interval '1 minute' where id=$1", [run.id]); await pg.exec('set role service_role');
+  await resume(run); const answer = await resume(run);
+  assert.equal((await store.get(run.id)).run.status, 'waiting'); assert.match(answer.chunks.join(''), /event: resume_unavailable/); assert.equal(posts.length, 0); assert.equal(toolCalls.length, 0);
+});

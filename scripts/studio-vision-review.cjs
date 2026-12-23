@@ -13,7 +13,7 @@ async function vision(browser,width,engine,out){
   const model={...host.api.models.find(m=>m.id==='test/paid'),provider:'Venice AI',
     architecture:{input_modalities:['text','image'],output_modalities:['text']}};
   host.api.models=[model];
-  host.api.hostedQuote=true;
+  host.api.hostedQuote=true;host.api.reviewPrice=true;
   const f=await workbench(host.api,{config:{worker:'local',profiles:[{id:'reader',task:'text-generation',
     engine:'ollama',location:'local',max_usd:0,version:'v1',seconds:40,
     metadata:{context_length:2048,max_output:128}}],bindings:{reader:{}}},

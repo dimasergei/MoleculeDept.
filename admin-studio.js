@@ -188,6 +188,12 @@
   }
   const supportsThinkHarder = () => supportedReasoningLevels().some(value => value !== 'none');
   let priceGrant=null;
+  // Choosing a paid model is the owner's consent to use it. Reviewing the price
+  // and a limit before every message is an option, kept in this browser.
+  const reviewKey='pure-studio-price-review-v1';
+  let reviewPrice=false;
+  try{reviewPrice=localStorage.getItem(reviewKey)==='on';}catch{}
+  function setPriceReview(on){reviewPrice=on;priceGrant=null;try{if(on)localStorage.setItem(reviewKey,'on');else localStorage.removeItem(reviewKey);}catch{}renderSummary();}
   const priceKey=()=>JSON.stringify([state.epoch,state.selection,state.modeRevision,state.mode,state.routing.model_id,
     thinkHarder?reasoningEffort:null]);
   const activePrice=()=>priceGrant?.key===priceKey()?priceGrant:null;
@@ -314,16 +320,17 @@
   function renderSummary() {
     if (!summaryVisible) return;
     const run = runs?.snapshot(), project = workspace?.project(), selected = files?.selected() || [];
-    const data = { title: state.thread.title, mode: state.mode, model: routingDescription(), focus: focuses[state.thread.focus], project: project?.name || 'No project selected', context: state.thread.context || '', messages: state.thread.messages.length, connections: workspace?.enabledConnections?.().length || 0, files: selected.map(file => file.name), run: run ? { status: run.status, model_calls: run.model_calls, tools: run.steps?.length || run.tool_calls || 0, reason: run.reason || run.error || '' } : null, paid: paidRouting(), budget: activePrice()?.budget_usd || 0 };
+    const data = { title: state.thread.title, mode: state.mode, model: routingDescription(), focus: focuses[state.thread.focus], project: project?.name || 'No project selected', context: state.thread.context || '', messages: state.thread.messages.length, connections: workspace?.enabledConnections?.().length || 0, files: selected.map(file => file.name), run: run ? { status: run.status, model_calls: run.model_calls, tools: run.steps?.length || run.tool_calls || 0, reason: run.reason || run.error || '' } : null, paid: paidRouting(), budget: activePrice()?.budget_usd || 0, review: reviewPrice, reviewable: Boolean(state.status?.capabilities?.hosted_review) };
     const fingerprint = JSON.stringify(data); if (fingerprint === summaryFingerprint) return; summaryFingerprint = fingerprint;
     const target = $('summary-content'); target.replaceChildren();
     const details = node('dl', 'st-summary-list');
-    details.append(summaryRow('Project', data.project), summaryRow('Mode', freeSelected() ? (freeToolsAvailable(state.routing.model_id) ? 'Work · connected' : 'Work · text only') : 'Work · connected tools'), summaryRow('Model', data.model), summaryRow('Cost policy', data.paid ? creditLabel() + (data.budget?' · $'+data.budget+' per run':state.status?.capabilities?.hosted_review?' · Review before sending':' · provider billing') : 'Free models only'), summaryRow('Focus', data.focus), summaryRow('Messages', String(data.messages)), summaryRow('Enabled connections', String(data.connections)));
+    details.append(summaryRow('Project', data.project), summaryRow('Mode', freeSelected() ? (freeToolsAvailable(state.routing.model_id) ? 'Work · connected' : 'Work · text only') : 'Work · connected tools'), summaryRow('Model', data.model), summaryRow('Cost policy', data.paid ? creditLabel() + (data.budget?' · $'+data.budget+' per run':data.review&&data.reviewable?' · Review before sending':' · provider billing') : 'Free models only'), summaryRow('Focus', data.focus), summaryRow('Messages', String(data.messages)), summaryRow('Enabled connections', String(data.connections)));
     target.append(details);
     if(data.budget)target.append(button('Review price on next send','st-text-button',()=>{
       priceGrant=null;
       renderSummary();
     }));
+    if(data.paid&&data.reviewable)target.append(button(data.review?'Stop reviewing the price before sending':'Review price and limit before sending','st-text-button',()=>setPriceReview(!reviewPrice)));
     if (data.run) { const status = node('section', 'st-summary-section'); status.append(node('h3', null, 'Current task'), node('p', null, data.run.status || 'Ready')); if (data.run.reason) status.append(node('p', 'st-muted', data.run.reason)); status.append(node('p', 'st-muted', data.run.tools + ' tool steps' + (Number.isFinite(data.run.model_calls) ? ' · ' + data.run.model_calls + ' model calls' : ''))); target.append(status); }
     const instructions = node('section', 'st-summary-section'); instructions.append(node('h3', null, 'Conversation instructions'), node('p', null, data.context ? data.context.slice(0, 800) + (data.context.length > 800 ? '…' : '') : 'Add background and preferences to guide this conversation.'));
     const edit = button('Customize conversation', 'st-text-button', () => { closeMobilePanels(); contextDialog(); }); edit.disabled = locked(); instructions.append(edit); target.append(instructions);
@@ -620,9 +627,10 @@
     }
     voice?.activityChanged?.();
     const busy = locked(), model = state.thread.model, modern = enhanced(), running = modern && (runs?.active() || state.thread.active_run_id);
-    const responding = Boolean(state.streaming || running || state.preparing), hasDraft = Boolean($('input').value.trim() || files?.selected().length || files?.busy()), canOpenVoice = !workerSelected() && !freeSelected() && Boolean(voice?.openConversation), voiceOpen = voiceState.conversation === true;
+    const paused = Boolean(modern && !state.preparing && !state.streaming && steerable() && window.PureStudioModules.runPaused?.(runs?.snapshot()));
+    const responding = Boolean(state.streaming || running && !paused || state.preparing), hasDraft = Boolean($('input').value.trim() || files?.selected().length || files?.busy()), canOpenVoice = !paused && !workerSelected() && !freeSelected() && Boolean(voice?.openConversation), voiceOpen = voiceState.conversation === true;
     $('send').disabled = busy || !composerReady() || Boolean(routingProblem()) || (modern && workspace?.canRun() === false) || (!modern && (!model || isFreeCatalogId(model) || !state.models.some(item => item.id === model))) || (!$('input').value.trim() && !files?.selected().length) || files?.busy();
-    const steering=(responding && steerable() || unresolvedSteering($('input').value.trim())) && $('input').value.trim();
+    const steering=((responding || paused) && steerable() || unresolvedSteering($('input').value.trim())) && $('input').value.trim();
     if(steering) $('send').disabled=Boolean(state.busy || state.loading || sendingSteering());
     $('composer').classList.toggle('st-steering',Boolean(steering && !voiceOpen));
     $('send').hidden = voiceOpen || (responding && !steering) || (!hasDraft && canOpenVoice); $('stop').hidden = voiceOpen || !responding;
@@ -1008,8 +1016,9 @@
       const workerFailure=workerId(message.model)&&message.status==='failed'&&
         (message.role==='user'||message.content?.trim())&&!message.error_message;
       if (!workerFailure&&['failed', 'error', 'stopped', 'interrupted'].includes(message.status)) {
-        article.append(node('p', 'st-message-note', message.status === 'stopped' ? 'Response stopped. Any partial response has been kept.' : message.error_message || 'The response was interrupted. You can try again.'));
-
+        // One note per reply. The run marks the question and its answer alike.
+        const answered = message.role === 'user' && !message.error_message && messages.slice(index + 1).some(row => row.role === 'assistant' && row.request_id === message.request_id && row.status !== 'completed' && row.status !== 'pending');
+        if (!answered) article.append(node('p', 'st-message-note', message.status === 'stopped' ? message.role === 'assistant' && message.content ? 'Response stopped. Any partial response has been kept.' : 'You stopped this before it finished.' : message.error_message || 'The response was interrupted. You can try again.'));
       }
       replyActions(article,message,index); $('messages').append(article);
       const origin=state.thread.branch_info; if(origin && origin.count===index+1){ const divider=node('div','st-branch-origin','Continued from '); divider.append(button(origin.title,'',()=>void selectThread(origin.id))); $('messages').append(divider); }
@@ -2374,6 +2383,7 @@
       // Only show public activity derived from an actual step, never raw
       // model heartbeats or the name of the last tool after it finishes.
       if (liveStep) label = currentLine?.label || presenter?.summary(liveStep, activityStepState(liveStep, run))?.replace(/\.$/, '') || 'Working';
+      else if (run.progress?.retry) label = 'Retrying after an interruption';
       else if (run.response_started) label = 'Writing';
       else if (run.status === 'waiting' || run.progress?.phase === 'resuming') label = 'Resuming';
       else if (run.progress?.phase === 'preparing' && !route) label = 'Preparing';
@@ -2424,7 +2434,10 @@
       animateDisclosure(disclosure, toggle);
       disclosure.append(toggle); activity.append(disclosure);
     } else heading.append(status);
-    if (run.status === 'waiting' && run.retryable !== false && !run.approval && !(run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at) && !['awaiting_tool','execution_window','SLICE_LIMIT','browser_handoff','chrome_input'].includes(run.wait_reason)) { const resume = button('Continue', 'st-text-button', () => void runs.resume()); resume.dataset.runAction = 'continue'; resume.style.marginInlineStart='auto'; resume.disabled = Boolean(run.cancelling || run.cancel_requested); heading.append(resume); }
+    if (window.PureStudioModules.runPaused?.(run)) {
+      const end = button('End task', 'st-text-button', () => stop()), resume = button(run.wait_reason === 'BUDGET_EXCEEDED' ? 'Continue in a new task' : 'Continue', 'st-text-button', () => void continueRun());
+      end.dataset.runAction = 'end'; end.style.marginInlineStart = 'auto'; resume.dataset.runAction = 'continue'; heading.append(end, resume);
+    }
     if (heading.childElementCount) activity.append(heading);
     if (timed && terminal) {
       const format = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
@@ -2871,7 +2884,7 @@
       }
     }
     let workContext = null, pricedRoute=null;
-    if(!workerRoute&&paidRouting()&&state.status?.capabilities?.hosted_review){
+    if(!workerRoute&&reviewPrice&&paidRouting()&&state.status?.capabilities?.hosted_review){
       const review=window.PureStudioModules?.hostedReview;
       if(!review||state.status.capabilities.hosted_review.state!=='ready'||state.routing.mode!=='fixed_paid'){
         notice('Review the current model price before sending. Refresh Studio and try again.',true);
@@ -2933,6 +2946,37 @@
     if(textOnlyVenice&&hostedPlannerMemo?.thread===state.thread.id)hostedPlannerMemo.hostedRequestId=requestId;
     const execution = runs.start(body); options.onAccepted?.({ accepted: true, requestId });
     await execution; return true;
+  }
+
+  // Continue the paused task itself whenever the server can. A task that spent
+  // its own limit, or whose last step was never recorded, cannot run again; its
+  // conversation carries on in a new task that is told to check first.
+  async function continueRun(instruction = '') {
+    const run = runs?.snapshot(), epoch = state.epoch, selection = state.selection, threadId = state.thread.id;
+    const here = () => alive(epoch, selection) && state.thread.id === threadId && runs?.snapshot()?.id === run?.id;
+    if (!run?.id || run.status !== 'waiting' || state.busy || state.loading) return false;
+    const spent = run.wait_reason === 'BUDGET_EXCEEDED', settled = Date.now() + 5000;
+    // The pause can be shown a moment before its connection has closed.
+    while (here() && runs.busy() && Date.now() < settled) await new Promise(resolve => setTimeout(resolve, 25));
+    if (!here()) return false;
+    if (!spent && !await runs.resume()) return true;
+    if (!here()) return false;
+    const text = instruction && !/^(?:please )?(?:continue|go on|keep going|resume|retry|try again)[.! ]*$/i.test(instruction) ? instruction
+      : spent ? 'Continue the previous task from where it stopped.'
+      : 'Continue the previous task. Its last step was interrupted and may or may not have finished, so check the current state before repeating anything.';
+    state.busy = true; controls();
+    try {
+      await runs.cancel();
+      const deadline = Date.now() + 8000;
+      while (here() && (!['completed', 'failed', 'cancelled'].includes(runs.snapshot()?.status) || reconcilingRun()) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+      if (!here()) return false;
+      await reconcile(threadId, epoch, selection);
+    } catch (error) { if (here()) notice('The paused task could not be continued. ' + failure(error), true); return false; }
+    finally { if (alive(epoch, selection)) { state.busy = false; controls(); } }
+    if (!here()) return false;
+    if (state.thread.active_run_id) { notice('The paused task is still closing. Try Continue again in a moment.', true); return false; }
+    const draft = $('input').value;
+    return sendRun(text, { onAccepted: () => { if (draft) { $('input').value = draft; controls(); } } });
   }
 
   async function readEvents(response, callback, controller) {
@@ -4242,7 +4286,11 @@
         if (alive(draft.epoch) && drafts.get(draft.threadId)?.trim() === text) drafts.delete(draft.threadId);
         if (!steeringThread(draft)) return false;
         if ($('input').value.trim() === text) { $('input').value = ''; drafts.delete(currentDraftKey()); }
-        if (currentSteering(draft)) runs.steered(draft.run, result);
+        if (currentSteering(draft)) {
+          runs.steered(draft.run, result);
+          // An instruction typed while the task is paused is also the go-ahead.
+          if (window.PureStudioModules.runPaused?.(runs.snapshot())) void continueRun(text);
+        }
         return true;
       } catch (error) {
         updateSteering(draft, 'error', 'This instruction has not been confirmed. Your draft is still here; retry to check the same instruction. ' + failure(error));
@@ -4533,6 +4581,7 @@
       else if (!replyPaint) replyPaint = typeof window.requestAnimationFrame === 'function' ? { frame: true, id: window.requestAnimationFrame(paintReply) } : { frame: false, id: setTimeout(paintReply, 16) };
     },
     onArtifact: artifact => files?.addArtifact(artifact),
+    onRefused: error => notice(failure(error), true),
     onError: error => { voice?.settle?.({ status: 'failed', message: failure(error) }); notice(failure(error), true); void selectThread(state.thread.id, true); },
     onFinished: async (run, savedThread, options = {}) => {
       // A rejected, disconnected or cancelled synthesis must never discard

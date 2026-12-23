@@ -79,7 +79,7 @@
     async function input(operation, args) {
       if (session?.state !== 'human') return;
       const result = await act('browser_input', { operation, args, request_id: crypto.randomUUID() }, 'Sending your input…');
-      if (result) message('You are in control. Return to Studio when you are ready.');
+      if (result) message(typeof result.notice === 'string' && result.notice ? result.notice.slice(0, 300) : 'You are in control. Return to Studio when you are ready.');
     }
     async function takeover() { const result = await act('browser_takeover', {}, 'Pausing Studio and opening manual control…'); if (result) message('Tap a field in the page, then type below. Private input stays out of chat.'); }
     async function resume() {
