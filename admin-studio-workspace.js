@@ -725,6 +725,13 @@
               if (item.state === 'offline') pane.append(node('p', null, item.platform === 'Chrome MV3'
                 ? 'Open Chrome and check the Studio extension.'
                 : 'Wake this computer and check that Companion is running.'));
+              if(/^darwin /.test(item.platform||'')){
+                const granted=item.capabilities?.includes('suite');
+                pane.append(node('p',null, granted?(item.suite_ready?'PureStudio Suite connected':'Suite approved · update Companion, run node companion.cjs suite-enable, restart'):'PureStudio Suite not enabled'));
+                pane.append(button(granted?'Revoke Suite access':'Allow Suite access','st-text-button',()=>confirm(
+                  granted?'Revoke Suite access for this Mac?':'Allow this existing Mac to access PureStudio reports and consent-gated audits without changing its pairing?',
+                  ()=>perform('device_suite_grant',{id:item.id,granted:!granted},granted?'Suite access revoked.':'Suite approved. Update Companion and run suite-enable.'),granted?'Revoke':'Allow')));
+              }
               pane.append(button('Unpair', 'st-text-button', () => confirm('Unpair “' + item.name + '”?',
                 () => perform('device_delete', { id: item.id, version: item.version }, 'Device unpaired.'), 'Unpair')));
             }
@@ -756,6 +763,7 @@
         name.required = true; name.maxLength = 100;
         const shell = toggle(form, 'Allow shell commands as your signed-in user', false);
         const browser = toggle(form, 'Allow a separate browser profile', false);
+        const suite = toggle(form, 'Allow PureStudio Suite reports and audit operations', false);
         const pair = button('Create pairing code', 'st-button st-primary'), companionCode = node('div');
         pair.type = 'submit'; form.append(pair);
         companion.append(links, form, companionCode);
@@ -764,7 +772,7 @@
           event.preventDefault();
           if (!form.reportValidity()) return;
           const result = await perform('device_pair_start', {
-            name: name.value.trim(), allow_files: true, allow_shell: shell.checked, allow_browser: browser.checked
+            name: name.value.trim(), allow_files: true, allow_shell: shell.checked, allow_browser: browser.checked, allow_suite: suite.checked
           });
           if (!result || !alive()) return;
           showCode(companionCode, result, 'Set your work folder in the command, then run it on your computer.');

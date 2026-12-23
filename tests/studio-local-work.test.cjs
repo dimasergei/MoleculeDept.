@@ -508,3 +508,23 @@ test('direct Ollama receives only the action enum needed for this task',async()=
  f.window.PureStudioOllama=service;
  assert.equal(await f.run('Calculate 1 plus 2.',{service}),'local result');
 });
+
+test('local Work discovers ready Suite Mac and reads native report in focused lane',async()=>{
+ const f=fixture([action('computer_action',{device_id:plugin,operation:'suite_catalog',args:{}}),action('computer_action',{device_id:plugin,operation:'suite_read',args:{name:'report',report:'quality'}}),action('finish')]);
+ const calls=[];
+ const api=async(_operation,body)=>{
+  calls.push(body.tool==='computer_action'?body.args.operation:body.tool);
+  if(body.tool==='list_computers')return {content:[{id:plugin,state:'online',platform:'darwin fixture',transport:'companion',capabilities:['files','suite'],suite_ready:true}]};
+  const receipt={tool:'computer_action',task_id:task,thread_id:thread,step:body.step,device_id:plugin,operation:body.args.operation,completed_at:new Date().toISOString()};
+  if(body.args.operation==='suite_catalog')return {content:{report_keys:['quality']},receipt};
+  return {content:{name:'report',data:{message:'Synthetic audit evidence 17 pages checked'},truncated:false},receipt};
+ };
+ assert.equal(await f.run('Read the saved PureStudio Suite quality report',{api}),'Work answer');
+ assert.deepEqual(calls,['list_computers','suite_catalog','suite_read']);
+ assert.match(f.final[0].system,/Synthetic audit evidence 17 pages checked/);
+});
+test('local Suite read request cannot escalate to audit start',async()=>{
+ const f=fixture([action('computer_action',{device_id:plugin,operation:'suite_audit_start',args:{}})]);
+ let effects=0;const api=async(_operation,body)=>{if(body.tool==='list_computers')return{content:[{id:plugin,state:'online',platform:'darwin fixture',capabilities:['suite'],suite_ready:true}]};effects++;return{content:{}};};
+ const answer=await f.run('Read the saved PureStudio Suite quality report',{api});assert.match(answer,/did not match|nothing was started/i);assert.equal(effects,0);
+});

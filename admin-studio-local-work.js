@@ -145,9 +145,17 @@
     });
     if (links.length === 1) return links[0];
   }
-  const observations = new Set(['browser_snapshot','browser_accessibility','browser_screenshot','browser_tabs','browser_downloads','list_files','read_file']);
+  const observations = new Set(['browser_snapshot','browser_accessibility','browser_screenshot','browser_tabs','browser_downloads','list_files','read_file','suite_catalog','suite_read']);
+  const suiteOperations=new Set(['suite_catalog','suite_read','suite_audit_start','suite_audit_cancel','suite_discover']);
+  const suitePrompt=text=>/\b(?:purestudio|pure studio suite|suite reports?|suite audit|saved audit|site audit|audit evidence)\b/i.test(text);
+  function suiteEffectRequested(operation,text) {
+    if(['suite_catalog','suite_read'].includes(operation))return true;
+    if(operation==='suite_audit_start')return !/\b(?:don't|do not|without|never)\s+(?:run|start|perform|launch|crawl|audit)/i.test(text)&&(/\b(?:run|start|perform|launch|scan)\b.{0,60}\b(?:audit|crawl)\b/i.test(text)||/^\s*(?:please\s+)?(?:audit|crawl)\s+(?:our|the|this|pure|getpurelabs\.com)\b/i.test(text));
+    if(operation==='suite_audit_cancel')return /\b(?:cancel|stop)\b/i.test(text)&&/\b(?:audit|crawl)\b/i.test(text);
+    return operation==='suite_discover'&&/\b(?:backlinks?|links?|citations?|discover)\b/i.test(text)&&/\b(?:run|check|discover|verify|refresh)\b/i.test(text);
+  }
   const navigation = new Set(['browser_start','browser_open','browser_select','browser_scroll','browser_back','browser_close']);
-  const operations = new Set([...observations, ...navigation, 'browser_click','browser_fill','browser_key','browser_choose',
+  const operations = new Set([...observations, ...navigation,...suiteOperations, 'browser_click','browser_fill','browser_key','browser_choose',
     'browser_upload','browser_download','browser_handoff','run_command','write_file']);
   const isChrome = device => device?.transport === 'chrome_extension' && device.platform === 'Chrome MV3' && uuid.test(device.id);
   const isMac = device => /^darwin /i.test(device?.platform) && uuid.test(device.id);
@@ -200,7 +208,7 @@
     find_connection_tools:'find_connection_tools(connection_id,query?,offset?)',
     call_connection_tool:'call_connection_tool(connection_id,tool_name,arguments:object); discover first and respect write access',
     list_computers:'list_computers() discovers paired devices',
-    computer_action:'computer_action(device_id,operation,args): copy the online device ID. Mac list_files/read_file {path}, run_command {command} only if explicitly requested. Chrome browser_open {url}, browser_snapshot {}, browser_tabs {}, browser_click {selector}, browser_fill {selector,text}, browser_key {key}, browser_scroll {direction,pixels}, browser_select {index}, browser_close {}',
+    computer_action:'computer_action(device_id,operation,args): copy the online device ID. Mac suite_catalog {}, suite_read {name,report?,id?,url?,issue?,q?,offset?}, suite_audit_start {max_urls?,max_depth?,render_js?}, suite_audit_cancel {id}, suite_discover {}; device must have suite capability, audit start needs current local VPN approval. list_files/read_file {path}; run_command only if explicitly requested. Chrome browser_open {url}, browser_snapshot {}, browser_tabs {}, browser_click {selector}, browser_fill {selector,text}, browser_key {key}, browser_scroll {direction,pixels}, browser_select {index}, browser_close {}',
     browser_action:'browser_action(operation,args): cloud browser_start {}, browser_open {url}, browser_snapshot {}, browser_click {ref}, browser_fill {ref,text}, browser_close {}; use fresh refs',
     create_artifact:'create_artifact(name,format=txt/markdown/json/csv/html/pdf/docx/xlsx/pptx,content or data)',
     remember:'remember(title,content,scope=project/workspace)',
@@ -212,8 +220,9 @@
   });
   function focusedLane(text,{plugins,online,web,reference,urls,external,files}) {
     // Keep compound Work on the full planner rather than guess one category.
-    const complex = files.length || external.size || /\b(?:then|also|after that|and then)\b/i.test(text);
+    const complex = files.length || external.size || /\b(?:then|also|after that|and then)\b/i.test(text) || (suitePrompt(text)&&/\b(?:github|repository|repo|commit|deploy|source code|fix (?:the |our )?(?:site|website|code))\b/i.test(text));
     if(complex)return null;
+    if(online && suitePrompt(text)) return new Set(['list_computers','computer_action']);
     if (online && !urls && /\bpaired mac(?:book)?\b/i.test(text) &&
         /\b(?:run|execute|list|count|read|check)\b/i.test(text) &&
         !/\b(?:chrome|browser|plugin|search|website|download|upload|send|write|update)\b/i.test(text))
@@ -288,6 +297,7 @@
     if (online) add(match(/stripe|balance|refund|charge|payment|invoice/i),
       'stripe_account(), stripe_balance(), stripe_list(resource=payment_intents/charges/customers/invoices/refunds/subscriptions/products/prices,limit?,starting_after?), stripe_retrieve(resource,id). ');
     if (saved && online) {
+      add(/\b(?:purestudio|pure studio suite|suite reports?|suite audit|saved audit|site audit|audit evidence)\b/i.test(text)?6:1,'PureStudio Suite: list_computers then computer_action on an online Mac with suite capability. suite_catalog {}, suite_read {name,report?,id?,url?,issue?,q?,offset?}; use returned names/keys and audit IDs. suite_audit_start {max_urls?,max_depth?,render_js?} only when the owner requested an audit and approved VPN locally; suite_audit_cancel {id} only for requested cancel; suite_discover {} only for a requested due public link check. Use GitHub tools for scoped repository edits. ');
       add(previous === 'browser_action' ? 4 : match(/browser|website|click|open|page|navigate/i),
         'CLOUD browser_action(operation,args) only: browser_start {}, browser_open {url}, browser_snapshot or browser_accessibility {offset?,text_offset?}, browser_click {ref}, browser_fill {ref,text}, browser_key {key}, browser_choose {ref,value}, browser_scroll {direction,pixels}, browser_tabs {offset?}, browser_select {index}, browser_upload {ref,file_id}, browser_downloads {offset?}, browser_download {download_id}, browser_back/browser_screenshot/browser_handoff/browser_close {}. Use fresh refs. ');
       add(['computer_action','list_computers'].includes(previous) ? 5 : /browser|website|open|navigate|click|sign in|dashboard|tab|computer|device|mac|terminal|command|chrome|folder/i.test(text) ? 3 : 1,
@@ -542,6 +552,10 @@
           (isSession && !observation && !navigation.has(args.operation)))) {
         throw Error('This task requested read-only access. No change was submitted.');
       }
+      if(tool==='computer_action'&&suiteOperations.has(args.operation)){
+        const device=devicesById.get(args.device_id);
+        if(!isMac(device)||device.state!=='online'||!device.capabilities?.includes('suite')||device.suite_ready!==true||!suiteEffectRequested(args.operation,instruction))throw Error('Use a ready Suite-enabled Mac and request the specific audit or link action. Nothing was started.');
+      }
       if (!online && (isSession || tool.startsWith('stripe_'))) throw Error('This task requested offline access.');
       let content;
       if (tool === 'web_search') {
@@ -617,7 +631,14 @@
         const pluginWrite = tool === 'call_connection_tool' && !discovered.get(JSON.stringify([args.connection_id,args.tool_name]))?.read_only;
         // Report only bounded metadata, never command output or filenames.
         // A process exit code does not verify any requested external effect.
-        let report = '';
+        let report = '', suiteReadVerified=false;
+        if(tool==='computer_action'&&suiteOperations.has(args.operation)){
+          if(!verifiedDeviceReceipt(response.receipt,args.device_id,args.operation,body.step,started))throw Error('PureStudio Suite returned no verified device receipt.');
+          suiteReadVerified=['suite_catalog','suite_read'].includes(args.operation);
+          if(args.operation==='suite_audit_start'&&content.accepted===true&&Number.isSafeInteger(content.id))report='Suite audit #'+content.id+' requested; read its status before claiming completion.';
+          if(args.operation==='suite_audit_cancel')report='Suite audit cancel returned; review the saved status.';
+          if(args.operation==='suite_discover')report='Suite due-link check request returned; review activity for completion.';
+        }
         if (tool === 'computer_action' && verifiedDeviceReceipt(response.receipt,args.device_id,args.operation,body.step,started)) {
           if (args.operation === 'run_command' && Number.isSafeInteger(content.exit_code) && !content.stopped && !content.signal)
             report = 'Command exited with code ' + content.exit_code + '.';
@@ -629,7 +650,7 @@
         if (report) {
           activity.push(report);
           verifiedReports++;
-        } else if (isSession || pluginWrite || ['schedule_task','cancel_scheduled_task','create_artifact','update_request','inventory_command','remember'].includes(tool)) {
+        } else if (!suiteReadVerified && (isSession || pluginWrite || ['schedule_task','cancel_scheduled_task','create_artifact','update_request','inventory_command','remember'].includes(tool))) {
           activity.push(labels[tool] + (isSession ? ' · ' + String(args.operation).replaceAll('_',' ') : '') +
             (tool === 'create_artifact' && response.artifact_ids?.some(id=>uuid.test(id)) ? ' · file saved.' : ' · response received. Final effect unverified.'));
         }
@@ -730,10 +751,12 @@
     }
     const query = !files.length && systemQuery(text);
     const pairedMac = allowed?.has('computer_action');
+    const suiteFocused = pairedMac && suitePrompt(instruction);
     if (query || pairedMac) {
       if (!online || !saved) return 'Use a saved, online chat to reach the paired Mac.';
       await execute('list_computers',{});
-      const macs = [...devicesById.values()].filter(d=>isMac(d) && d.state==='online');
+      const macs = [...devicesById.values()].filter(d=>isMac(d) && d.state==='online' && (!suiteFocused || (d.capabilities?.includes('suite')&&d.suite_ready===true)));
+      if(suiteFocused&&!macs.length)return 'No ready PureStudio Suite Mac found. Allow Suite access on the existing paired Mac, update Companion and run suite-enable.';
       if (macs.length!==1) return macs.length ? 'Select one Mac first. Multiple Macs are online.' : 'No paired Mac is online.';
       if (query) {
         const mac=macs[0];
@@ -947,7 +970,8 @@
           !/\b(?:never|without|don't|do not|avoid)\b/i.test(instruction) &&
           /\b(?:run|execute)\b/i.test(instruction) && instruction.includes(command) &&
           Object.keys(action.args.args).every(k=>k==='command') && mac?.capabilities?.includes('shell');
-        if (!isMac(mac) || mac.state!=='online' || !['list_files','read_file','run_command'].includes(op) ||
+        const validSuite=suiteFocused&&suiteOperations.has(op)&&mac?.suite_ready===true&&mac.capabilities?.includes('suite')&&suiteEffectRequested(op,instruction);
+        if (!isMac(mac) || mac.state!=='online' || (suiteFocused?!validSuite:!['list_files','read_file','run_command'].includes(op)) ||
             (op==='run_command' && !validCommand)) {
           return 'The Mac or operation did not match your request. No new action was submitted.';
         }
