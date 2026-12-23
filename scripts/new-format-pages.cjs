@@ -362,7 +362,8 @@ function render(page,pages,assets) {
   const target = '/#'+encodeURIComponent('option-format-'+key+'-'+encodeURIComponent(row.name));
   const subject = copy.unit==='vial' ? 'Vial prices' : copy.unit==='stack' ? 'Stack price' : 'Pack prices';
   const fullTitle = row.name+(copy.size?' '+copy.size:'')+' | '+subject+' | Pure';
-  const title = fullTitle.length>60 ? row.name+' | Pure' : fullTitle;
+  const title = key==='creams' ? 'GHK-Cu Face Cream'+(slug.endsWith('snap-8')?' With Snap-8':'')+' (Veil) | Pure'
+    : fullTitle.length>60 ? row.name+' | Pure' : fullTitle;
   const formula=key==='creams'?'GHK-Cu face cream with hyaluronic acid'+(slug.endsWith('snap-8')?' and Snap-8.':'.'):'';
   const description = formula?formula+' '+copy.summary:copy.description;
   const {src,html} = artwork(row,key,copy.unit);

@@ -120,9 +120,9 @@ test('compound reference sections add factual depth without commerce or medical 
 
 test('product titles distinguish peptides, nonpeptide compounds and laboratory supplies',()=>{
   const title=id=>productTitle(catalog.find(product=>product.id===id));
-  assert.equal(title('bpc-157'),'BPC-157 Research Peptide, 5 mg & 10 mg | PURE');
-  assert.equal(title('ghk-cu'),'GHK-Cu Research Peptide, 50 mg & 100 mg | PURE');
-  assert.equal(title('tirzepatide'),'Tirzepatide Research Peptide | PURE');
+  assert.equal(title('bpc-157'),'BPC-157 Peptide for Research, 5 mg & 10 mg | PURE');
+  assert.equal(title('ghk-cu'),'GHK-Cu Peptide for Research, 50 mg & 100 mg | PURE');
+  assert.equal(title('tirzepatide'),'Tirzepatide Peptide for Research | PURE');
   for(const id of ['nad','5-amino-1mq','b-12','bac-3','bac-10'])assert.doesNotMatch(title(id),/peptide/i);
   assert.match(title('bac-3'),/3 mL Laboratory Supply/);assert.match(title('bac-10'),/10 mL Laboratory Supply/);
 });

@@ -21,6 +21,18 @@ const profiles = {
  Accessories:['Explore the essentials.','Storage, organization and laboratory supplies.','vial-organizer insulated-travel-pouch silicone-vial-caps portable-peptide-fridge bac-3 bac-10','Supplies'],
  Pen:['Explore the pens.','Explore the premixed pen collection.','retatrutide-pen tirzepatide-pen glow-pen mots-c-pen','Pens']
 };
+const searchTitles={
+ Shop:'Shop Research Peptides & Lab Supplies',
+ Peptides:'Research Peptide Vials by Compound & Size',
+ 'GLP-1':'Retatrutide, Tirzepatide & Semaglutide Peptides',
+ BluCu:'GHK-Cu Peptide, GLOW & KLOW Blends',
+ Stack:'Research Peptide Blends & Stacks',
+ Mist:'Peptide Nasal Sprays for Research',
+ Caps:'Peptide Capsules for Research',
+ Veil:'GHK-Cu Creams With & Without Snap-8',
+ Accessories:'Peptide Vial Storage & Lab Supplies',
+ Pen:'Premixed Peptide Pens for Research'
+};
 const families={Vials:'Peptides','Nasal sprays':'Mist',Capsules:'Caps',Creams:'Veil',Pens:'Pen',Supplies:'Accessories'};
 const arrow=dir=>'<svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20"><path d="'+(dir<0?'M15 5L8 12L15 19':'M9 5L16 12L9 19')+'" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 function packageOptions(products) {
@@ -239,7 +251,8 @@ function generate(out,home,products,assets,giftAssets){
  const files=new Map();
  for(const [name,url] of routes){
   const target=origin+url;
-  doc.title=name+' | Pure';
+  assert(searchTitles[name],'Missing search title '+name);
+  doc.title=searchTitles[name]+' | PURE Labs';
   const description=profiles[name][1]+' For laboratory research only. Not for human or animal use.';
   doc.querySelector('link[rel=canonical]').href=target;
   for(const meta of doc.head.querySelectorAll('meta[name=description],meta[property="og:description"],meta[name="twitter:description"]'))meta.content=description;

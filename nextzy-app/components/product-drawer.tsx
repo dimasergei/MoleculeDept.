@@ -441,7 +441,7 @@ function Viewer({product,initialSize,isSolution,onOpenChange,onProductChange}:Om
    </div>
   </section>
   <section ref={story} tabIndex={-1} className={styles.story} aria-labelledby="story-heading">
-   <h2 id="story-heading">Get to know {product.name}.</h2>
+   <h2 id="story-heading">{supply?`Get to know ${product.name}.`:`What is ${product.name}?`}</h2>
    <div className={styles.feature}>
     <div className={styles.focus}>
      <div className={styles.topicNav} role="group" aria-label="Product highlights">
