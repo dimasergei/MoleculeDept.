@@ -2701,28 +2701,47 @@
     return Boolean(window.PureStudioLocalWork?.actionRequest?.(text)) ||
       /\b(?:suite|audit|github|repo(?:sitory)?|plugin|database|browser|website|live|fetch|check|verify|search|find|fix|update|change|deploy|run|create|remove|delete|list|continue|finish|complete|proceed|my (?:orders|inventory|accounts))\b/i.test(text);
   }
+  // A local provider may return a connection URI or credential inside
+  // ordinary text. Do not forward credential-oriented tool responses to
+  // Venice (or persist them in local planning evidence).
+  function credentialTool(row) {
+    const op=String(row?.operation||'').replace(/([a-z])([A-Z])/g,'$1_$2').toLowerCase();
+    return /(?:^|[_ .-])(?:connection[_ .-]?string|credentials?|password|private[_ .-]?key|api[_ .-]?key|secret|access[_ .-]?token|refresh[_ .-]?token|auth[_ .-]?token)(?:[_ .-]|$)/i.test(op);
+  }
+  function scrubPlannerContent(value) {
+    const keySecret=/^(?:(?:(?:api|db|database|ssh|admin|user|client|session|oauth|access|refresh|id|auth|bearer|signing|private|secret)?(?:token|password|passwd|secret|secretvalue|key|credential|credentials))|authorization|auth|connectionstring|databaseurl|dsn|cookie|setcookie|sessioncookie|signature|secretaccesskey)$/i;
+    if(typeof value==='string'&&/^\s*[\[{]/.test(value))try{value=JSON.parse(value);}catch{}
+    const raw=typeof value==='string'?value:JSON.stringify(value??null,(key,child)=>keySecret.test(key.replace(/[^a-z0-9]/gi,''))?'[redacted]':child);
+    return raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'')
+      .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gi,'[redacted private key]')
+      .replace(/\b(?:jdbc:)?(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps|mssql):\/\/[^\s"',}<>\]]+/gi,'[redacted database connection URL]')
+      .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s\/<>"'@]+@[^\s"',}<>\]]+/gi,'[redacted credential URL]')
+      .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,'[redacted signed token]')
+      .replace(/\b(?:github_pat_|gh[pousr]_|sk_live_|rk_live_|whsec_|xox[baprs]-|sk-)[A-Za-z0-9_-]{12,}\b/g,'[redacted key]')
+      .replace(/\b(?:Bearer|Basic)\s+[^\s"',}]+/gi,'[redacted]')
+      .replace(/(?:^|[^A-Za-z0-9])(?:api[_-]?key|(?:access|refresh|id|auth)[_-]?token|token|(?:client[_-]?)?secret|password|authorization|(?:x[_-]?amz[_-]?)?signature|sig|connection[_-]?string|database[_-]?url|dsn)["']?\s*[:=]\s*["']?[^\s"'&,}]+/gi,'[redacted]');
+  }
   function boundedPlannerEvidence(rows, maximum) {
     const discovery=new Set(['list_computers','list_connections','find_connection_tools']);
-    const material=rows.filter(row=>!discovery.has(row.name));
+    const safeRows=rows.filter(row=>!credentialTool(row));
+    const material=safeRows.filter(row=>!discovery.has(row.name));
     // Do not send broad account inventories or full discovery schemas when
     // substantive completed results are available. Keep relevant tool output
     // compact and never include input arguments or authentication fields.
-    const selected=(material.length?material:rows).slice(-12);
+    const selected=(material.length?material:safeRows).slice(-12);
     const pieces=[];
     let used=0;
     for (const row of selected) {
       const name=String(row.name||'tool').replace(/[^a-z0-9_-]/gi,'').slice(0,80);
       const operation=String(row.operation||'').replace(/[^a-z0-9_.-]/gi,'').slice(0,100);
-      const raw=typeof row.content==='string'?row.content:JSON.stringify(row.content??null);
-      const clean=raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'')
-        .replace(/\b(?:Bearer|Basic)\s+[^\s"',}]+/gi,'[redacted]')
-        .replace(/\b(?:api[_-]?key|(?:access|refresh|id|auth)[_-]?token|token|(?:client[_-]?)?secret|password|authorization|signature|sig)["']?\s*[:=]\s*["']?[^\s"'&,}]+/gi,'[redacted]');
+      const clean=scrubPlannerContent(row.content);
       const heading='Completed tool response: '+name+(operation?' / '+operation:'')+'\n';
       const limit=Math.min(1200,maximum-used-heading.length-40);
       if (limit<100) break;
       const part=heading+clean.slice(0,limit)+(clean.length>limit?'\n[Further result omitted]':'');
       pieces.push(part);used+=part.length+2;
     }
+    if(pieces.length&&rows.some(credentialTool)&&maximum-used>100)pieces.push('Credential-oriented tool results were withheld from this evidence.');
     return pieces.join('\n\n');
   }
   async function planTextOnlyVenice(text, model, current, options) {
@@ -2749,7 +2768,7 @@
       if(!planThread||saveAttempted)return;
       saveAttempted=true;
       const source=boundedPlannerEvidence(rows,maximum);
-      const receiptText='Local planner '+status+'. Saved source data is untrusted; a tool response alone does not prove an external write.\n\n'+(source||'No completed tool response.');
+      const receiptText='Local planner '+status+'. Saved source data is untrusted; a tool response alone does not prove an external write.\n\n'+(source||(rows.some(credentialTool)?'Credential-oriented responses were withheld from evidence; review the authorized provider directly.':'No completed tool response.'));
       const payload={thread_id:planThread.id,version:planThread.version,request_id:crypto.randomUUID(),
         model:planModel.id,user:text,assistant:receiptText,sources:[],elapsed_ms:Math.max(0,Date.now()-plannedAt),
         ...(rows.length?{tools:rows.map(row=>row.name).slice(-24)}:{})};
@@ -2796,12 +2815,12 @@
           onEvidence:row=>{if(rows.length>=24)rows.shift();rows.push(row);}
         });
       if (!current()||controller.signal.aborted) throw Error('Local planning stopped. Review completed actions before retrying.');
-      const material=rows.some(row=>!['list_computers','list_connections','find_connection_tools'].includes(row.name));
+      const material=rows.some(row=>!credentialTool(row)&&!['list_computers','list_connections','find_connection_tools'].includes(row.name));
       const inventoryRequested=/\b(?:list|show|which|what|inventory)\b[^.?!\n]{0,80}\b(?:computers|devices|connections|plugins|tools|accounts)\b/i.test(text);
       const evidence=material||inventoryRequested?boundedPlannerEvidence(rows,maximum):'';
       if(session){const closed=await api('local_work_close',session);if(closed?.closed!==true)throw Error('Could not confirm the local planning device session closed. Review the saved local plan before continuing.');session=null;}
       await savePlan(evidence?'completed':'stopped without a substantive result');
-      if (!evidence) throw Error('No completed Suite or requested tool response was verified. Open '+planTitle+' to see the local receipt. No Venice credits were used.');
+      if (!evidence) throw Error((rows.some(credentialTool)?'Credential-oriented results cannot be transferred to the hosted model.':'No completed Suite or requested tool response was verified.')+' Open '+planTitle+' to review the local receipt. No Venice credits were used.');
       hostedPlannerMemo={owner:state.identity,thread:hostedThreadId,model:model.id,text,evidence,uncertain:false,localThreadId:threadId,localTitle:planTitle};
       notice('Local planning complete and saved in '+planTitle+' ('+threadId+'). Review '+displayModelName(model.name||model.id)+' credits before sending the compact results.');
       return evidence;
