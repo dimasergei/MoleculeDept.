@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const root = path.join(__dirname, '..'), clone = value => JSON.parse(JSON.stringify(value));
-const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-library.js', 'admin-studio-capabilities.js', 'admin-studio-research.js', 'admin-studio-workflows.js', 'admin-studio-specialists.js', 'admin-studio-price.js', 'admin-studio-routes.js', 'admin-studio-registry.js', 'admin-studio-infrastructure.js', 'admin-studio-data.js', 'admin-studio-mesh.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-knowledge.js', 'admin-studio-openapi.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
+const sources = ['admin-auth.js', 'admin-experience.js', 'admin-studio-apps.js', 'admin-studio-voice.js', 'admin-studio-runs.js', 'admin-studio-library.js', 'admin-studio-capabilities.js', 'admin-studio-research.js', 'admin-studio-workflows.js', 'admin-studio-specialists.js', 'admin-studio-price.js', 'admin-studio-routes.js', 'admin-studio-registry.js', 'admin-studio-infrastructure.js', 'admin-studio-data.js', 'admin-studio-mesh.js', 'admin-studio-files.js', 'admin-studio-plugins.js', 'admin-studio-knowledge.js', 'admin-studio-openapi.js', 'admin-studio-workspace.js', 'admin-studio-activity.js', 'admin-studio-confirmation.js', 'admin-studio-auto.js', 'admin-studio.js'].map(name => fs.readFileSync(path.join(root, name), 'utf8'));
 const html = fs.readFileSync(path.join(root, 'admin-studio.html'), 'utf8'), tick = () => new Promise(resolve => setImmediate(resolve));
 const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
 const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
@@ -2673,4 +2673,34 @@ test('structured browser choice pauses and resumes the same run without opening 
   run.controller.close(); run.emit=null; run.controller=null; await settle();
   assert.equal(calls(api,'run_continue').length,1);
   assert.equal(calls(api,'run_continue')[0].body.run_id,run.id);
+});
+
+test('auto approval is off for a new conversation, asks once, applies to the first task and can be switched off at once', async t => {
+  const h = await harness(t), auto = h.$('auto'); assert.equal(auto.hidden, false); assert.equal(auto.getAttribute('aria-pressed'), 'false');
+  auto.click(); assert.equal(h.$('dialog-title').textContent, 'Auto approval'); assert.equal(auto.getAttribute('aria-pressed'), 'false', 'opening the dialog changes nothing');
+  const limit = h.$('dialog-content').querySelector('select'); limit.value = '25'; limit.dispatchEvent(new h.window.Event('change')); h.click('Turn on'); await settle();
+  assert.equal(auto.getAttribute('aria-pressed'), 'true'); assert.equal(calls(h.api, 'run_auto').length, 0, 'a draft has nothing to save yet');
+  h.api.mode = 'hold'; await h.send('Do the whole project'); const body = calls(h.api, 'run_start')[0].body;
+  assert.deepEqual(body.auto, { on: true, limit_usd: 25 }); assert.equal(body.routing.budget_usd, 25); assert.equal(auto.getAttribute('aria-pressed'), 'true');
+  auto.click(); await settle(); assert.equal(auto.getAttribute('aria-pressed'), 'false'); assert.deepEqual(calls(h.api, 'run_auto').filter(call => call.body).map(call => call.body.on), [false]);
+});
+
+test('without a limit an unattended task sends no budget and skips the price review; without the switch nothing changes', async t => {
+  const api = fixture(); api.reviewPrice = true; const h = await harness(t, api); h.api.mode = 'hold';
+  h.$('auto').click(); h.click('Turn on'); await settle(); await h.send('Long job'); const body = calls(api, 'run_start')[0].body;
+  assert.deepEqual(body.auto, { on: true, limit_usd: null }); assert.equal(body.routing.budget_usd, undefined); assert.equal(body.routing.price_lock, undefined);
+  const other = await harness(t); other.api.mode = 'hold'; await other.send('Plain'); assert.equal(Object.hasOwn(calls(other.api, 'run_start')[0].body, 'auto'), false);
+});
+
+test('Semrush keys are managed in one place and never shown again', async t => {
+  const h = await harness(t); h.$('rail-connections').click(); await settle(); const row = h.$('dialog-content').querySelector('[data-plugin="semrush"]');
+  [...row.querySelectorAll('button')].find(item => item.textContent === 'Connect').click(); await settle();
+  const form = h.$('dialog-content').querySelector('form'), add = async (token, label, activate) => { form.elements.token.value = token; form.elements.label.value = label; const use = form.querySelector('input[type=checkbox]'); use.checked = activate; submit(h, form); await settle(); };
+  await add('semrush-fixture-key-1111', 'Trial 1', true); assert.equal(form.elements.token.value, ''); await add('semrush-fixture-key-2222', 'Trial 2', false);
+  const list = h.$('dialog-content').querySelector('.st-key-list'), press = name => list.querySelector('button[aria-label="' + name + '"]').click();
+  assert.equal(list.children.length, 2); assert.match(list.children[0].textContent, /Trial 1.*1111.*In use/); assert.doesNotMatch(h.$('dialog-content').innerHTML, /semrush-fixture-key/);
+  press('Use Trial 2'); await settle(); assert.match(list.children[1].textContent, /In use/);
+  press('Remove Trial 1'); await settle(); assert.equal(list.children.length, 2, 'the first press only asks');
+  [...list.querySelectorAll('button')].find(item => item.textContent === 'Remove key').click(); await settle(); assert.equal(list.children.length, 1);
+  assert.deepEqual(calls(h.api, 'connection_keys').map(call => call.body.operation), ['add', 'add', 'activate', 'remove']);
 });

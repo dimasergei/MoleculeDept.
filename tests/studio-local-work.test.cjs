@@ -141,7 +141,8 @@ test('the fixed plan schema exposes all free owner tools and uses actual device 
   const expected=['finish','web_search',...require('../lib/studio-local-work').TOOL_NAMES].sort();
   assert.deepEqual(Array.from(f.work.format.properties.action.enum).sort(), expected);
   await f.run('Use a paired computer or browser to review a website');
-  for(const op of [...Object.keys(require('../lib/studio-devices').OPERATIONS),...require('../lib/studio-cloud-browser').OPERATIONS]) {
+  for(const op of [...Object.keys(require('../lib/studio-devices').OPERATIONS).filter(name=>!name.startsWith('command_')), // hosted Work only
+    ...require('../lib/studio-cloud-browser').OPERATIONS]) {
     assert.ok(f.plans[0].includes(op), op);
   }
 });

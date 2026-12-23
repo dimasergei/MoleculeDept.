@@ -134,6 +134,35 @@ starting directory and do not sandbox shell commands. Native desktop UI drivers
 are not included. Installed local command tools can operate supported apps.
 The companion browser uses its own profile and requires the owner to sign in.
 
+### Unattended and long tasks
+
+- **Auto approval** (`lib/studio-autopilot.js`, `admin-studio-auto.js`) is saved per
+  conversation as the private record `auto:<conversation>` through `run_auto`. The
+  agent asks `decide()` at each confirmation. It approves ordinary steps and records
+  `tool_approval` with `automatic: true`. It refuses money movement, personal
+  statements and single charges over $5 with `OWNER_NEEDED`; the task then goes on
+  with other work. A sign-in waits three minutes for the owner before it is skipped.
+- **Keeper.** The minute worker resumes paused tasks in conversations with auto
+  approval on, with a longer wait after each failure. Spending limits, access
+  refusals and owner stops are never resumed. If a worker died in the middle of a
+  step, the keeper closes that task and starts a continuation that must check the
+  current state first and may only spend what is left of the limit.
+- **Notebook.** `task_notes` saves a plan and notes in `notes:<conversation>`. They
+  are sent with every model request and carry over to the next task. The plan is
+  shown under the live activity.
+- **Long context.** The oldest finished steps are replaced by a short digest in the
+  model copy only. The saved transcript stays complete.
+- **`past_conversations`** lists, searches and reads earlier conversations.
+- **Background commands.** `command_start`, `command_check` and `command_stop` run a
+  terminal command past the 90-second step limit. They are translated to ordinary
+  `run_command` jobs, so the installed companion needs no update. Output is kept in
+  `~/.pure-studio/commands` on that computer.
+- **Speed.** A device poll is held for up to 12 seconds and returns at once when
+  work arrives. An online computer step is awaited inside the same turn. Up to six
+  independent read-only requests from one model reply run together.
+- **Limits.** The computer must be on, awake and online. Chrome needs extension
+  0.3.8 for the shorter wait between browser steps.
+
 ## Cost policy
 
 Free-only routing requires verified zero catalogue prices. Credit-funded

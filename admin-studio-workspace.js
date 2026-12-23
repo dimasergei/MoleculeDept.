@@ -395,7 +395,70 @@
             return { allowed_tools:ids, ...(ask ? { confirm_writes:ask.checked } : {}) };
           };
         }
+        // Semrush API keys: save several, pick the one in use, remove old ones.
+        const semrushEndpoint = value => /^https:\/\/mcp\.semrush\.com\/v2\/mcp\/?$/.test(value || '');
+        function semrushKeys(item = null) {
+          let connection = item?.id ? item : connections.find(row => row.auth_type === 'bearer' && semrushEndpoint(row.endpoint)) || null, keys = [], checks = new Map();
+          const heading = node('h3', 'st-service-identity'); heading.append(connectionIcon('semrush'), node('span', null, 'Semrush API keys'));
+          const status = node('p', 'st-form-help'), list = node('div', 'st-resource-list st-key-list'), form = node('form', 'st-form');
+          list.setAttribute('aria-label', 'Saved Semrush keys');
+          const token = field(form, 'New API key', 'token', ''); token.type = 'password'; token.maxLength = 4096; token.required = true; token.autocomplete = 'new-password'; token.placeholder = 'Paste the key from your Semrush profile';
+          const name = field(form, 'Name (optional)', 'label', ''); name.maxLength = 60; name.placeholder = 'For example: Main account';
+          const activate = toggle(form, 'Use this key now', true);
+          const save = button('Add key', 'st-button st-primary'); save.type = 'submit';
+          const actions = node('div', 'st-dialog-actions'); actions.append(button('Back', 'st-button', () => open(tab, trigger)), save); form.append(actions);
+          const help = node('p', 'st-form-help', 'Create a key in Semrush under Profile, API Keys. Semrush shows it once. Keys are encrypted here and never shown again. Each account uses its own API units.');
+          const links = node('div', 'st-device-actions'); links.append(external('Semrush setup guide', 'https://developer.semrush.com/api/v4/semrush-mcp/server-setup/'));
+          if (!connection) links.append(button('Sign in with Semrush instead', 'st-text-button', () => edit({ ...(item || {}), full_form: true, auth_type: 'oauth' })));
+          body.replaceChildren(heading, status, list, node('h4', null, 'Add a key'), form, help, links); resetScroll();
+          function apply(result) {
+            connection = result.connection; keys = result.keys || [];
+            const known = connections.findIndex(row => row.id === connection.id);
+            if (known < 0) connections.push(connection); else connections[known] = connection;
+            draw();
+          }
+          async function change(operation, values, success) {
+            const result = await perform('connection_keys', { operation, id: connection?.id || null, ...(connection && operation !== 'check' ? { version: connection.version } : {}), ...values }, success);
+            if (result?.connection && alive()) {
+              if (values.key_id) checks.delete(values.key_id);
+              if (result.check) checks.set(result.check.key_id, result.check);
+              apply(result);
+              if (result.connection.state === 'error' || result.check?.ok === false) say(result.check?.message || result.connection.error || 'Semrush did not accept this key.', true);
+            }
+            return result;
+          }
+          function draw() {
+            const used = keys.find(row => row.active);
+            status.textContent = !keys.length ? 'No key saved yet.' : !used ? 'No key in use. Choose one below.' : connection.state === 'connected' ? 'Connected with ' + used.label + '.' : (connection.error || 'The key in use needs attention.');
+            list.replaceChildren(...keys.map(key => {
+              const row = resource(key.label, key.hint + (key.added_at ? ' · added ' + new Date(key.added_at).toLocaleDateString() : '')), check = checks.get(key.id);
+              row.row.dataset.keyId = key.id;
+              if (key.active) row.copy.append(node('span', 'st-state-tag', 'In use'));
+              if (check) row.copy.append(node('span', 'st-state-tag', check.ok ? 'Accepted' : 'Not accepted'));
+              if (!key.active) row.actions.append(button('Use', 'st-button', () => change('activate', { key_id: key.id }, 'Now using ' + key.label + '.')));
+              row.actions.append(button('Check', 'st-text-button', () => change('check', { key_id: key.id }, 'Key checked.')),
+                button('Remove', 'st-text-button', () => {
+                  // Ask in place. The first press never deletes anything.
+                  const sure = button('Remove key', 'st-button st-danger', () => change('remove', { key_id: key.id }, 'Key removed.')), keep = button('Keep', 'st-button', draw);
+                  row.actions.replaceChildren(keep, sure); keep.focus();
+                }));
+              for (const control of row.actions.querySelectorAll('button')) control.setAttribute('aria-label', control.textContent + ' ' + key.label);
+              return row.row;
+            }));
+          }
+          form.onsubmit = async event => {
+            event.preventDefault(); if (!form.reportValidity()) return;
+            const first = !connection, result = await change('add', { token: token.value, label: name.value, activate: activate.checked }, 'Key saved.');
+            if (!result?.connection) return;
+            token.value = ''; name.value = '';
+            // A newly connected account is ready for the next task at once.
+            if (first && result.connection.state === 'connected' && !enabled.has(result.connection.id)) { enabled.add(result.connection.id); preferences({ enabled_connection_ids: [...enabled] }); }
+          };
+          if (connection) void request('connection_keys', { operation: 'list', id: connection.id }).then(result => { if (result && alive() && list.isConnected) apply(result); }).catch(error => { if (alive()) say(error.message, true); });
+          else { draw(); token.focus(); }
+        }
         function edit(item = null) {
+          if (semrushEndpoint(item?.endpoint) && !item.full_form && (!item.id || item.auth_type === 'bearer')) return semrushKeys(item);
           const plugin = modules.plugins.catalog.find(plugin => plugin.native_provider && plugin.native_provider === (item?.provider_id || item?.native_provider));
           if (plugin && plugin.auth_type !== 'oauth') return editNative(item,plugin);
           const form = node('form', 'st-form'), heading = node('h3', 'st-service-identity'), title = node('span', null, item?.id ? 'Edit connection' : 'Connect an MCP server'); body.replaceChildren(heading, form);
@@ -633,7 +696,7 @@
             }));
           }
           if (item.auth_type === 'oauth') row.actions.append(button(item.authorization_pending ? 'Finish authorization' : item.state === 'needs_authorization' ? 'Authorize' : 'Reconnect','st-button',() => authorizeConnection(item,row)));
-          if (item.auth_type === 'bearer') row.actions.append(button('Reconnect','st-text-button',() => edit(item)));
+          if (item.auth_type === 'bearer') row.actions.append(button(semrushReporting ? 'API keys' : 'Reconnect',semrushReporting ? 'st-button' : 'st-text-button',() => edit(item)));
           row.actions.append(
             button('Test','st-text-button',async () => {
               const entry = row.row.closest('details');
@@ -643,7 +706,7 @@
                 entry?.querySelector('summary')?.focus({preventScroll:true});
               }
             }),
-            button('Edit','st-text-button',() => edit(item)),
+            button('Edit','st-text-button',() => edit(semrushReporting ? {...item,full_form:true} : item)),
             button('Disconnect','st-text-button',() => confirm(`Disconnect “${item.name}”?`,() => perform('connection_delete',{ id:item.id, version:item.version },'Disconnected.'),'Disconnect'))
           );
           row.actions.querySelector('button:last-of-type')?.setAttribute('aria-label',`Disconnect ${item.name}`);

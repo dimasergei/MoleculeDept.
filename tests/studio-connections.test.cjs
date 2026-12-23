@@ -621,3 +621,18 @@ test('Supermetrics registers the exact callback when both client methods are ava
   assert.equal(rewrite.destination,'/api/customer-config?studio=oauth_callback');
   assert.equal(authURL.searchParams.get('redirect_uri'),registered.redirect_uris[0]);
 });
+test('Semrush keys are added, checked, switched and removed on one encrypted read-only connection', async () => {
+  const call = body => http('connection_keys', body), good = 'synthetic-key-good-0001', bad = 'synthetic-key-spent-0002';
+  const list = state.mcp.listTools; state.mcp.listTools = async value => { if (value.access_token === bad) throw network.problem('CONNECTION_AUTH_REQUIRED', 'Connect this service.', 409); return list(value); };
+  let { body } = await call({ operation: 'add', id: null, token: good, label: 'Main' }); const id = body.connection.id;
+  assert.equal(body.connection.state, 'connected'); assert.equal(body.connection.allow_writes, false); assert.equal(body.connection.cost_kind, 'free'); assert.equal(state.modelCalls.at(-1).access_token, good);
+  assert.equal((await call({ operation: 'add', id: null, token: bad })).statusCode, 409, 'a second connection is never made');
+  body = (await call({ operation: 'add', id, version: body.connection.version, token: bad, label: 'Trial', activate: false })).body; const trial = body.keys.find(row => row.label === 'Trial');
+  assert.equal(body.connection.state, 'connected');
+  const checked = (await call({ operation: 'check', id, key_id: trial.id })).body; assert.equal(checked.check.ok, false); assert.equal(checked.connection.state, 'connected', 'checking does not change the key in use');
+  assert.equal((await call({ operation: 'activate', id, version: 0, key_id: trial.id })).statusCode, 409);
+  const active = body.keys.find(row => row.active); body = (await call({ operation: 'remove', id, version: body.connection.version, key_id: active.id })).body;
+  assert.notEqual(body.connection.state, 'connected'); assert.equal(body.keys.length, 1); assert.equal(body.keys[0].active, false);
+  const saved = await store.recordGet({ namespace: 'connection', key: id }); assert.doesNotMatch(JSON.stringify([saved, body]), /synthetic-key/);
+  const framer = await connections.save(config({ auth_type: 'bearer', bearer_token: 'synthetic-access-token' }), ctx()); assert.equal((await call({ operation: 'list', id: framer.id })).statusCode >= 400, true);
+});

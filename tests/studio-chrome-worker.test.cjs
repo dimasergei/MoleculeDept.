@@ -142,10 +142,11 @@ test('popup connection telemetry requires a successful poll and clears after rec
   assert.ok((await f.local.get('bridgePollAt')).bridgePollAt>0);
 });
 
-test('idle polls back off without delaying the post-job poll',async()=>{
+test('idle polls back off, an active task polls quickly and the post-job poll is immediate',async()=>{
   const f=await fixture();
   f.state.advertisedPoll=12000;await f.tick();assert.equal(f.scheduled.at(-1),12000);
-  f.state.advertisedPoll=4000;await f.tick();assert.equal(f.scheduled.at(-1),12000);
+  f.state.advertisedPoll=500;await f.tick();assert.equal(f.scheduled.at(-1),500);
+  f.state.advertisedPoll=0;await f.tick();assert.equal(f.scheduled.at(-1),12000);
   f.state.advertisedPoll=60000;await f.tick();assert.equal(f.scheduled.at(-1),20000);
-  assert.equal((await f.send(open)).status,'completed');assert.equal(f.scheduled.at(-1),4000);
+  assert.equal((await f.send(open)).status,'completed');assert.equal(f.scheduled.at(-1),250);
 });

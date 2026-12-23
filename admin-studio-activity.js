@@ -318,6 +318,8 @@
   // deliberately neutral about the final effect of a remote action.
   const operations = {
     run_command:['Running a terminal command','Terminal command','run_commands'],
+    command_start:['Starting a background command','Background command','run_commands'],
+    command_check:['Checking a background command','Command progress','run_commands'], command_stop:['Stopping a background command','Command stop','run_commands'],
     list_files:['Listing files','Listed files','read_files'], read_file:['Reading a file','File read','read_files'],
     write_file:['Writing a file','File write','edit_file'],
     browser_open:['Opening a tab','Tab navigation'], browser_start:['Starting a browser','Browser session'],

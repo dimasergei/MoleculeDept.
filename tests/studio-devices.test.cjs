@@ -8,7 +8,7 @@ const {createStudioStore}=require('../lib/studio-store');
 const env={SITE_URL:'https://getpurelabs.com',ADMIN_AUTH_EMAIL:'device-fixture@example.test',ADMIN_AUTH_SIGNING_SECRET:'synthetic-device-fixture-signing-secret'.repeat(3)};
 let f,deps;
 test.before(async()=>{f=await fixture({actorOwnerHash:ownerHash(env)});});
-test.beforeEach(async()=>{await f.reset();deps={db:f.db,env,actor:f.actor};});
+test.beforeEach(async()=>{await f.reset();deps={db:f.db,env,actor:f.actor,pollHoldMs:0};});
 test.after(async()=>{await f?.pg.close();});
 async function paired(capabilities=['files','browser']){const started=await devices.pairStart({name:'Fixture computer',allow_files:capabilities.includes('files'),allow_shell:capabilities.includes('shell'),allow_browser:capabilities.includes('browser')},deps);const exchange=await devices.exchange({pairing_code:started.pairing_code,roots:['/synthetic/work'],capabilities,platform:'fixture'},deps);const req={headers:{authorization:'Bearer '+exchange.device_token}},device=await devices.authenticate(req,{db:f.db,env});return{started,exchange,req,device};}
 async function running(){const thread=await f.thread(),created=await f.store.startRun({threadId:thread.id,expectedThreadVersion:thread.version,requestId:randomUUID(),mode:'work',text:'Synthetic local work.',routing:{mode:'auto_free'}});return{thread,run:created.run};}
@@ -200,4 +200,11 @@ test('invalid Suite reads return recoverable pre-dispatch errors without creatin
  const queued=await devices.queue(command(p,r,{operation:'suite_read',args:{name:'report',report:'quality'}}),deps);
  assert.equal(queued.pending,true);
  assert.equal((await f.store.recordList({namespace:'job'})).length,1);
+});
+test('a waiting computer receives new work at once and background commands are ordinary shell jobs',async()=>{
+const p=await paired(['shell']),r=await running();
+const waiting=devices.poll(p.device,{...deps,pollHoldMs:4000}),started=Date.now();await new Promise(resolve=>setTimeout(resolve,150));
+const args=command(p,r,{operation:'command_start',args:{command:'npm run build'}}),queued=await devices.queue(args,deps),got=await waiting;
+assert.equal(got.job?.id,queued.job_id);assert.equal(got.job.operation,'run_command');assert.match(got.job.args.command,/\.pure-studio\/commands/);assert.ok(Date.now()-started<3000);
+const files=await paired(['files']);await assert.rejects(devices.queue(command(files,r,{operation:'command_start',args:{command:'ls'}}),deps),{code:'DEVICE_FORBIDDEN'});
 });

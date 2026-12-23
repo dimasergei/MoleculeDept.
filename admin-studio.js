@@ -27,7 +27,7 @@
   const state = { mode: 'work', modeRevision: 0, runRevision: 0, preparing: null, routing: defaultRouting(), projectId: null, epoch: 0, selection: 0, identity: '', thread: blank(), threads: [], models: [], status: null, modelError: '', busy: false, loading: false, streaming: null, search: '', modal: 0, limits: { title: 120, context: 12000, message: 16000, assistant: 64000 } };
   const controllers = new Set(), drafts = new Map(), steeringReceipts = new Map();
   let dialogTrigger = null, modelsUpdated = '', modelsConfigured = null, modelsLoading = false, modelsRevision = 0, historyLoaded = false, modelDialogRefresh = null, dialogCleanup = null;
-  let voice = null, runs = null, files = null, workspace = null, cloudBrowser = null;
+  let voice = null, runs = null, files = null, workspace = null, cloudBrowser = null, autopilot = null;
   let localSession = null, localSelection = null, localPanel = null, localBusy = false, localRevision = 0;
   let voiceState = { conversation: false, listening: false, speaking: false };
   let voiceLiveTranscript = null, voiceSendQueue = Promise.resolve(), runReconciliation = null;
@@ -659,6 +659,7 @@
     $('add-open').title = textOnly ? 'Free models accept text only' : 'Add attachments';
     for (const id of ['camera-open', 'photos-open', 'attach-open']) { $(id).hidden = !modern; $(id).disabled = busy || textOnly; }
     renderModelControls();
+    autopilot?.sync();
     $('workspace-links').hidden = !modern;
     for (const item of $('add-menu').querySelectorAll('[data-st-files],[data-st-workspace]')) item.hidden = !modern;
     $('save-status').textContent = state.loading ? 'Loading…' : state.busy ? 'Saving…' : state.streaming ? 'Writing…' : state.thread.active_request ? 'Reply running' : state.thread.id ? 'Saved' : 'Draft';
@@ -2368,6 +2369,7 @@
     const sameRun = target.dataset.runId === run.id;
     const expandedActivity = sameRun && Boolean(target.querySelector('.st-activity-disclosure[open]'));
     const expandedSteps = new Set(sameRun ? [...target.querySelectorAll('details[data-step-id][open]')].map(item => item.dataset.stepId) : []);
+    const expandedPlan = sameRun && Boolean(target.querySelector('.st-plan[open]'));
     const focused = sameRun && target.contains(document.activeElement) ? document.activeElement.dataset.runAction : null;
     const previousScroll = target.querySelector('.st-activity-steps')?.scrollTop || 0;
     target.hidden = false; target.dataset.runId = run.id || ''; target.replaceChildren();
@@ -2624,7 +2626,9 @@
         }
         action.dataset.runAction = decision; actions.append(action);
       }
-      review.append(actions); activity.append(review);
+      review.append(actions);
+      if (autopilot && !autopilot.on() && !autopilot.hidden()) review.append(button('Approve everything in this conversation', 'st-text-button', event => autopilot.open(event.currentTarget)));
+      activity.append(review);
     } else window.PureStudioModules?.confirmation?.clear();
     if (history.length) {
       const steps = node('div', 'st-activity-steps'); steps.setAttribute('aria-label', 'Tool activity');
@@ -2669,6 +2673,12 @@
         animateDisclosure(row, summary);
       }
       disclosure.append(steps);
+    }
+    if (run.plan?.length) {
+      const plan = node('details', 'st-plan'), toggle = node('summary', null, 'Plan · ' + run.plan.filter(row => row.state === 'done').length + ' of ' + run.plan.length + ' done'), list = node('ol', 'st-plan-list');
+      plan.open = expandedPlan; toggle.dataset.runAction = 'plan';
+      for (const row of run.plan) { const item = node('li', null, row.step); item.dataset.state = row.state; item.append(node('span', 'st-sr', ' (' + row.state.replace('_', ' ') + ')')); list.append(item); }
+      plan.append(toggle, list); activity.append(plan);
     }
     target.append(activity); positionBrowserActivity();
     if (sameRun && previousScroll) { const steps = target.querySelector('.st-activity-steps'); if (steps) steps.scrollTop = previousScroll; }
@@ -2888,7 +2898,9 @@
       }
     }
     let workContext = null, pricedRoute=null;
-    if(!workerRoute&&reviewPrice&&paidRouting()&&state.status?.capabilities?.hosted_review){
+    const automatic_approval=!workerRoute&&!isolated&&mode==='work'&&autopilot?.on()===true;
+    // An unattended task uses the limit chosen for it, not a review of each send.
+    if(!workerRoute&&!automatic_approval&&reviewPrice&&paidRouting()&&state.status?.capabilities?.hosted_review){
       const review=window.PureStudioModules?.hostedReview;
       if(!review||state.status.capabilities.hosted_review.state!=='ready'||state.routing.mode!=='fixed_paid'){
         notice('Review the current model price before sending. Refresh Studio and try again.',true);
@@ -2943,6 +2955,10 @@
     if (options.signal?.aborted || options.dispatchSignal?.aborted) { state.preparing = null; state.busy = false; controls(); renderRun(); return false; }
     const requestId = crypto.randomUUID(), body = { request_id: requestId, thread_id: state.thread.id, thread_version: state.thread.version, mode, message: { text: message, attachment_ids: attachments.map(file => file.id) }, routing: workerRoute||pricedRoute||requestRouting(), enabled_connection_ids: workContext?.enabled_connection_ids || [] };
     if (isolated) body.routing.free_context = context;
+    if (automatic_approval) {
+      body.auto = autopilot.value();
+      if (autopilot.limit() && paidRouting()) body.routing = { ...body.routing, budget_usd: autopilot.limit() };
+    }
     const project = isolated ? null : mode === 'work' && !workerRoute ? workContext.project : workspace?.project(); if (project) { body.project_id = project.id; body.project_version = project.version; }
     state.preparing = null; state.busy = false; $('input').value = ''; drafts.delete(currentDraftKey()); files?.clearSelection();
     state.thread.messages.push({ role: 'user', ...(workerRoute?{model:workerRoute.model_id}:{}), content: message || 'Attached: ' + attachments.map(file => file.name).join(', '), request_id: requestId, status: 'completed' }, { role: 'assistant', content: '', status: 'pending', request_id: requestId });
@@ -4501,7 +4517,7 @@
     }
   }
   function reset() {
-    suiteBridge.close();
+    suiteBridge.close(); autopilot?.reset();
     document.getElementById('brandEvidence')?.close();
     document.getElementById('suitePerformance')?.close();
     externalModels?.reset(); releaseLocal();
@@ -4568,6 +4584,15 @@
   if (window.PureStudioModules?.files) files = window.PureStudioModules.files({ ...moduleContext, attachments: $('attachments'), artifacts: $('artifacts') });
   if (window.PureStudioModules?.workspace) workspace = window.PureStudioModules.workspace({ ...moduleContext, settingsBody, projectSelect, onProjects: renderHistory, openFiles: trigger => files?.open(trigger) });
   if (window.PureStudioModules?.browser) cloudBrowser = window.PureStudioModules.browser({ ...moduleContext, run: () => runs?.snapshot(), resumeRun: () => runs?.resume() });
+  if (window.PureStudioModules?.auto && $('auto')) autopilot = window.PureStudioModules.auto({ api, node, button, notice, openDialog, closeDialog, control: $('auto'),
+    available: () => allowed() && enhanced() && !state.loading && !freeSelected() && !workerSelected() && !voiceState.conversation,
+    threadId: () => state.thread.id || null,
+    // Saving a draft gives it an id without changing the selection.
+    selection: () => state.epoch + ':' + state.selection,
+    changed: () => { controls(); },
+    // A task that waits for an answer goes on as soon as it may answer itself.
+    resume: async () => { const run = runs?.snapshot(); if (run?.id && run.status === 'waiting' && (!run.thread_id || run.thread_id === state.thread.id) && !['awaiting_tool', 'BUDGET_EXCEEDED'].includes(run.wait_reason) && !runs.busy()) await runs.resume(); }
+  });
   let runPaint = null; const spokenRuns = new Set();
   if (window.PureStudioModules?.runs) runs = window.PureStudioModules.runs({ ...moduleContext,
     onChange: run => { if (!voiceReplacedRuns.has(run?.id) && (['failed', 'cancelled'].includes(run?.status) || run?.status === 'waiting' && !['awaiting_tool', 'execution_window', 'SLICE_LIMIT', 'browser_handoff', 'approval_required'].includes(run.wait_reason) && !(run.wait_reason === 'PROVIDER_RATE_LIMITED' && run.retry_at))) voice?.settle?.({ status: run.status, message: run.reason || run.error || '' }); if (run?.id && run.thread_id === state.thread.id) { const activeId = ['completed', 'failed', 'cancelled'].includes(run.status) ? null : run.id; if (state.thread.active_run_id !== activeId) { state.thread.active_run_id = activeId; upsert(state.thread); renderHistory(); } } controls(); if (!runPaint) runPaint = setTimeout(() => { runPaint = null; if (allowed()) renderRun(); }, 70); },

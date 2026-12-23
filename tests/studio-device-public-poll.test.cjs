@@ -45,6 +45,7 @@ function fixture({active=true}={}){
       if(id==='./studio-network')return {problem:(code,message,status)=>Object.assign(Error(message),{code,status,studioSafe:true})};
       if(id==='./studio-store')return {storeError:Error,createStudioStore:()=>store};
       if(id==='./studio-crypto')return {digest,sameDigest:(a,b)=>a===b};
+      if(id==='./studio-background-commands')return {OPERATIONS:{}};
       if(id==='./studio-cloud-browser')return {};
       if(id==='./studio-local-effects')return effects;
       if(id==='./studio-local-session')return session;

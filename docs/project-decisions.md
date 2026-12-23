@@ -58,6 +58,8 @@ role, session and versions through the server.
 | Venice replaces OpenRouter | Venice is primary; old OpenRouter history is retained without treating its key/IDs as current access. Optional direct OpenAI is separately configured. |
 | Free selection unless the owner chooses paid use | Default Auto Free needs verified zero pricing. Credits/prepaid balances are paid funding; explicit credit routing permits it. No silent paid fallback. |
 | Remove mandatory per-run spending ceiling | No Studio UI budget dialog/cap is restored. Provider limits, optional caller-supplied historical/API budgets and specific tool constraints remain separate. |
+| Unattended work (December 2026) | “Auto” in the composer turns on auto approval for one conversation. It is off for new conversations. Studio answers its own confirmations, continues after pauses with the page closed, and lists skipped steps under “Needs you”. Money movement, sign-ins, codes, CAPTCHAs, voice/training-rights statements and single charges over $5 stay with the owner. The owner may set an optional spending limit per task. |
+| Several Semrush keys (December 2026) | One Semrush plugin holds several encrypted keys with one in use. The owner adds, checks, switches and removes them. Studio never switches accounts by itself. |
 | Broad connected operational work | Use actual enabled account tools and paired computer grants. More models alone do not provide missing integrations or sessions. |
 
 The requested capability target includes voice, files, account integrations,
