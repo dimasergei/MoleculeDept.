@@ -145,7 +145,7 @@
     });
     if (links.length === 1) return links[0];
   }
-  const observations = new Set(['browser_snapshot','browser_accessibility','browser_screenshot','browser_tabs','browser_downloads','list_files','read_file']);
+  const observations = new Set(['browser_snapshot','browser_accessibility','browser_screenshot','browser_tabs','browser_downloads','list_files','read_file','suite_catalog','suite_read']);
   const navigation = new Set(['browser_start','browser_open','browser_select','browser_scroll','browser_back','browser_close']);
   const operations = new Set([...observations, ...navigation, 'browser_click','browser_fill','browser_key','browser_choose',
     'browser_upload','browser_download','browser_handoff','run_command','write_file']);
@@ -200,7 +200,7 @@
     find_connection_tools:'find_connection_tools(connection_id,query?,offset?)',
     call_connection_tool:'call_connection_tool(connection_id,tool_name,arguments:object); discover first and respect write access',
     list_computers:'list_computers() discovers paired devices',
-    computer_action:'computer_action(device_id,operation,args): copy the online device ID. Mac list_files/read_file {path}, run_command {command} only if explicitly requested. Chrome browser_open {url}, browser_snapshot {}, browser_tabs {}, browser_click {selector}, browser_fill {selector,text}, browser_key {key}, browser_scroll {direction,pixels}, browser_select {index}, browser_close {}',
+    computer_action:'computer_action(device_id,operation,args): copy the online device ID. Mac suite_catalog {}, suite_read {name,report?,id?,url?,issue?,q?,offset?}, suite_audit_start {max_urls?,max_depth?,render_js?}, suite_audit_cancel {id}; device must have suite capability, audit start needs current local VPN approval. list_files/read_file {path}; run_command only if explicitly requested. Chrome browser_open {url}, browser_snapshot {}, browser_tabs {}, browser_click {selector}, browser_fill {selector,text}, browser_key {key}, browser_scroll {direction,pixels}, browser_select {index}, browser_close {}',
     browser_action:'browser_action(operation,args): cloud browser_start {}, browser_open {url}, browser_snapshot {}, browser_click {ref}, browser_fill {ref,text}, browser_close {}; use fresh refs',
     create_artifact:'create_artifact(name,format=txt/markdown/json/csv/html/pdf/docx/xlsx/pptx,content or data)',
     remember:'remember(title,content,scope=project/workspace)',
@@ -214,6 +214,7 @@
     // Keep compound Work on the full planner rather than guess one category.
     const complex = files.length || external.size || /\b(?:then|also|after that|and then)\b/i.test(text);
     if(complex)return null;
+    if(online && /\b(?:purestudio|pure studio suite|suite reports?|suite audit|saved audit|site audit)\b/i.test(text)) return new Set(['list_computers','computer_action']);
     if (online && !urls && /\bpaired mac(?:book)?\b/i.test(text) &&
         /\b(?:run|execute|list|count|read|check)\b/i.test(text) &&
         !/\b(?:chrome|browser|plugin|search|website|download|upload|send|write|update)\b/i.test(text))
@@ -288,6 +289,7 @@
     if (online) add(match(/stripe|balance|refund|charge|payment|invoice/i),
       'stripe_account(), stripe_balance(), stripe_list(resource=payment_intents/charges/customers/invoices/refunds/subscriptions/products/prices,limit?,starting_after?), stripe_retrieve(resource,id). ');
     if (saved && online) {
+      add(/\b(?:purestudio|pure studio suite|suite reports?|suite audit|saved audit|site audit|audit evidence)\b/i.test(text)?6:1,'PureStudio Suite: list_computers then computer_action on an online Mac with suite capability. suite_catalog {}, suite_read {name,report?,id?,url?,issue?,q?,offset?}; use returned names/keys and audit IDs. suite_audit_start {max_urls?,max_depth?,render_js?} only when the owner requested an audit and approved VPN locally; suite_audit_cancel {id} only for requested cancel. Use GitHub tools for scoped repository edits. ');
       add(previous === 'browser_action' ? 4 : match(/browser|website|click|open|page|navigate/i),
         'CLOUD browser_action(operation,args) only: browser_start {}, browser_open {url}, browser_snapshot or browser_accessibility {offset?,text_offset?}, browser_click {ref}, browser_fill {ref,text}, browser_key {key}, browser_choose {ref,value}, browser_scroll {direction,pixels}, browser_tabs {offset?}, browser_select {index}, browser_upload {ref,file_id}, browser_downloads {offset?}, browser_download {download_id}, browser_back/browser_screenshot/browser_handoff/browser_close {}. Use fresh refs. ');
       add(['computer_action','list_computers'].includes(previous) ? 5 : /browser|website|open|navigate|click|sign in|dashboard|tab|computer|device|mac|terminal|command|chrome|folder/i.test(text) ? 3 : 1,

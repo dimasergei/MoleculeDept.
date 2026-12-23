@@ -7,6 +7,8 @@ const { createHash, randomUUID } = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const STATE = path.join(os.homedir(), '.pure-studio');
 const CONFIG = path.join(STATE, 'device.json');
+const suite = require('./suite-tools.cjs');
+const SUITE_VPN=path.join(STATE,'suite-vpn.json'), SUITE_AUDITS=path.join(STATE,'suite-audits');
 const LOCK=path.join(STATE,'companion.pid'),SERVICE='com.getpurelabs.studio.companion';
 const servicePlist=()=>path.join(os.homedir(),'Library','LaunchAgents',SERVICE+'.plist');
 const xml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -129,6 +131,17 @@ async function targetFor(page,selector) {
 }
 async function execute(config, operation, args, signal) {
   if (signal?.aborted) throw Error('Task cancelled.');
+  if (suite.OPERATIONS.includes(operation)) {
+    if (!config.capabilities.includes('suite')) throw Error('PureStudio Suite capability is not enabled for this Companion.');
+    return {result:await suite.execute(operation,args,{
+      signal, networkConsent:async()=>{
+        const grant=await fs.readFile(SUITE_VPN,'utf8').then(JSON.parse).catch(()=>null);
+        return grant?.device===config.device_id && Number.isSafeInteger(grant.until) && grant.until>Date.now() && grant.until<Date.now()+15*60*1000+1000;
+      },
+      trackAudit:async id=>writePrivate(path.join(SUITE_AUDITS,String(id)+'.json'),{device:config.device_id,id,at:new Date().toISOString()}),
+      ownsAudit:async id=>{const row=await fs.readFile(path.join(SUITE_AUDITS,String(id)+'.json'),'utf8').then(JSON.parse).catch(()=>null);return row?.device===config.device_id&&row.id===id;}
+    })};
+  }
   if (operation === 'run_command') return { result: await shell(config, args, signal) };
   if (operation.startsWith('browser_')) {
     let page = await browser(config);
@@ -183,7 +196,7 @@ async function pair(opts) {
   if (!opts.site || !opts.code || !opts.root) throw Error('Provide --site, --code, and --root.');
   const roots = await Promise.all(String(opts.root).split(path.delimiter).map(p => fs.realpath(path.resolve(p))));
   for (const root of roots) if (!(await fs.stat(root)).isDirectory()) throw Error('Each work folder must be a directory.');
-  const config = { site: siteUrl(opts.site), roots, capabilities: ['files', ...(opts.shell ? ['shell'] : []), ...(opts.browser ? ['browser'] : [])] };
+  const config = { site: siteUrl(opts.site), roots, capabilities: ['files', ...(opts.shell ? ['shell'] : []), ...(opts.browser ? ['browser'] : []), ...(opts.suite ? ['suite'] : [])] };
   const result = await api(config, 'device_exchange', { pairing_code: opts.code, roots, capabilities: config.capabilities, platform: process.platform + ' ' + os.release() });
   await writePrivate(CONFIG, { ...config, capabilities: result.device.capabilities, device_token: result.device_token, device_id: result.device.id, name: result.device.name });
   process.stdout.write('Paired ' + result.device.name + '. Start it with: node companion.cjs start\n');
@@ -303,13 +316,24 @@ async function main() {
   const opts = options(process.argv.slice(2)), command = opts._[0];
   if (command === 'enable-phone' || command === 'disable-phone') return setupPhone(command === 'enable-phone');
   if (command === 'setup-desktop') return setupDesktop(opts._.slice(1));
+  if (command === 'suite-vpn') {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('Confirm VPN directly in your Mac Terminal, not through a model.');
+    const config=JSON.parse(await fs.readFile(CONFIG,'utf8'));
+    if(!config.capabilities.includes('suite'))throw Error('Pair with Suite capability first.');
+    const rl=require('node:readline/promises').createInterface({input:process.stdin,output:process.stdout});
+    let answer;try{answer=await rl.question('Confirm Proton VPN is connected and approve requested public PURE audits for 15 minutes. Type CONFIRM: ');}finally{rl.close();}
+    if(answer!=='CONFIRM')throw Error('No VPN approval was saved.');
+    await writePrivate(SUITE_VPN,{device:config.device_id,until:Date.now()+15*60*1000});
+    console.log('PureStudio public audit permission expires in 15 minutes.');return;
+  }
+  if (command === 'suite-vpn-revoke') {await fs.rm(SUITE_VPN,{force:true});console.log('PureStudio public audit approval revoked.');return;}
   if (command === 'pair') return pair(opts);
   if (command === 'start') return start();
   if (command === 'install-service') return installService();
   if (command === 'uninstall-service') return uninstallService();
   if (command === 'status') { const c = JSON.parse(await fs.readFile(CONFIG, 'utf8')); process.stdout.write(JSON.stringify({ site: c.site, name: c.name, roots: c.roots, capabilities: c.capabilities }, null, 2) + '\n'); return; }
   if (command === 'forget') { await fs.rm(CONFIG, { force: true }); process.stdout.write('Local pairing removed. Also disconnect this computer in Studio.\n'); return; }
-  process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://getpurelabs.com --code CODE --root /your/work/folder [--shell] [--browser]\nDesktop: node companion.cjs setup-desktop (all Mac apps)\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\n');
+  process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://getpurelabs.com --code CODE --root /your/work/folder [--shell] [--browser] [--suite]\nSuite audit consent: node companion.cjs suite-vpn\nDesktop: node companion.cjs setup-desktop (all Mac apps)\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\n');
 }
 if (require.main === module) main().catch(error => { process.stderr.write(String(error.message || error) + '\n'); process.exitCode = 1; });
 module.exports = { phoneRuntime, desktopSelection, options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };

@@ -756,6 +756,7 @@
         name.required = true; name.maxLength = 100;
         const shell = toggle(form, 'Allow shell commands as your signed-in user', false);
         const browser = toggle(form, 'Allow a separate browser profile', false);
+        const suite = toggle(form, 'Allow PureStudio Suite reports and audit operations', false);
         const pair = button('Create pairing code', 'st-button st-primary'), companionCode = node('div');
         pair.type = 'submit'; form.append(pair);
         companion.append(links, form, companionCode);
@@ -764,7 +765,7 @@
           event.preventDefault();
           if (!form.reportValidity()) return;
           const result = await perform('device_pair_start', {
-            name: name.value.trim(), allow_files: true, allow_shell: shell.checked, allow_browser: browser.checked
+            name: name.value.trim(), allow_files: true, allow_shell: shell.checked, allow_browser: browser.checked, allow_suite: suite.checked
           });
           if (!result || !alive()) return;
           showCode(companionCode, result, 'Set your work folder in the command, then run it on your computer.');
