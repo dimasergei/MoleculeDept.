@@ -68,7 +68,7 @@ test('hosted text-only bridge saves its own local thread and reuses completed ev
     PureStudioLocalWork:{run:async(m,request,opts)=>{attempts++;assert.equal(opts.threadId,localId);assert.equal(opts.plannerOnly,true);assert.equal(m.id,'local-fixture:latest');
       opts.onActivity({name:'computer_action'});opts.onEvidence({name:'computer_action',operation:'suite_read',content:{finding:'missing title'}});}}};
   const api=async(action,body)=>{calls.push([action,body]);if(action==='thread_save')return {thread:{id:localId,model:body.model,version:1}};
-    if(action==='local_save'){assert.equal(body.thread_id,localId);assert.match(body.assistant,/missing title/);return {thread:{id:localId,model:'local/local-fixture:latest',version:2}};}
+    if(action==='local_save'){assert.equal(body.thread_id,localId);assert.match(body.assistant,/missing title/);return {thread:{id:localId,model:'local/local-fixture:latest',version:2,messages:[{role:'user',content:body.user,request_id:body.request_id,status:'completed'},{role:'assistant',content:body.assistant,request_id:body.request_id,status:'completed'}]}};}
     assert.fail('Unexpected API '+action);};
   const {planTextOnlyVenice}=make({state,window,api,crypto,checkedThread:x=>x,notice:m=>notices.push(m),controls:()=>{},renderRun:()=>{},loadThreads:()=>{},
     workspace:{enabledConnections:()=>[]},persist:()=>assert.fail('Existing hosted thread does not need creation'),displayModelName:x=>x});
@@ -77,4 +77,11 @@ test('hosted text-only bridge saves its own local thread and reuses completed ev
   assert.match(evidence,/missing title/);assert.equal(state.thread.id,hostedId);assert.equal(state.routing.model_id,model.id);
   assert.equal(calls.length,2);assert.equal(await planTextOnlyVenice(text,model,()=>true,{}),evidence);assert.equal(attempts,1);
   assert.equal(calls.length,2);assert.match(notices.at(-1),/No tool actions will be repeated/);
+});
+
+test('rejected hosted synthesis does not clear local receipts or replay tool actions',()=>{
+  assert.match(source,/retryEvidence=typeof retryText==='string'/);
+  assert.match(source,/if\(!retryEvidence&&localPlannerNeeded\(message\)\)/);
+  assert.match(source,/if\(run.status==='completed'&&hostedPlannerMemo\?\.hostedRequestId===run.request_id\)hostedPlannerMemo=null/);
+  assert.doesNotMatch(source,/await execution;\s*if\(textOnlyVenice/);
 });
