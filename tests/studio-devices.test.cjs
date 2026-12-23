@@ -182,3 +182,22 @@ test('Suite hosted approval is a server envelope, not a model argument',async()=
  const claimed=(await devices.poll(p.device,deps,{suite_protocol:2})).job;
  assert.equal(claimed.id,queued.job_id);assert.equal(claimed.suite_approval.fingerprint,'a'.repeat(64));assert.deepEqual(claimed.args,body);
 });
+
+test('invalid Suite reads return recoverable pre-dispatch errors without creating jobs',async()=>{
+ const start=await devices.pairStart({name:'Suite read recovery Mac',allow_files:true,allow_suite:true},deps);
+ const x=await devices.exchange({platform:'darwin 25.0',pairing_code:start.pairing_code,capabilities:['files','suite'],roots:['/synthetic/work']},deps);
+ const p={device:await devices.authenticate({headers:{authorization:'Bearer '+x.device_token}},deps)};
+ await devices.poll(p.device,deps,{suite_protocol:2});
+ const r=await running(),isRecoverable=e=>e.code==='INVALID_DEVICE_TOOL'&&e.effect_not_started===true&&/No job was submitted/.test(e.message);
+ for(const bad of [
+  {operation:'suite_read',args:{name:'quality'}},
+  {operation:'suite_search',args:{query:'audit',limit:10}},
+  {operation:'suite_catalog',args:{query:'audit'}},
+  {operation:'suite_invoke',args:{name:'get_api_audit',confirm:true}}
+ ])await assert.rejects(devices.queue(command(p,r,bad),deps),isRecoverable);
+ assert.equal((await f.store.recordList({namespace:'job'})).length,0);
+ await assert.rejects(devices.queue(command(p,r,{operation:'suite_audit_start',args:{max_urls:999}}),deps),e=>e.code==='INVALID_DEVICE_TOOL'&&e.effect_not_started!==true);
+ const queued=await devices.queue(command(p,r,{operation:'suite_read',args:{name:'report',report:'quality'}}),deps);
+ assert.equal(queued.pending,true);
+ assert.equal((await f.store.recordList({namespace:'job'})).length,1);
+});
