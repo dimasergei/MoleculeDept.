@@ -10,7 +10,7 @@
   const focuses = { general: 'General', suppliers: 'Suppliers', logistics: 'Logistics', fulfillment: 'Fulfillment', strategy: 'Strategy' };
   // Keep the existing start model. Work enables tools, never a provider switch.
   const defaultModel = { id: 'deepseek-v4-1-flash-uncensored', name: 'DeepSeek V4.1 Flash Uncensored' };
-  const defaultRouting = () => ({ mode: 'fixed_paid', model_id: defaultModel.id, provider_scope: 'venice', allow_paid: true });
+  const defaultRouting = () => ({ mode: 'fixed_paid', model_id: defaultModel.id, allow_paid: true });
   const isFreeCatalogId = id => typeof id === 'string' && id.startsWith('free/');
   const workerId = id => typeof id === 'string' && id.startsWith('studio-compute/');
   const workerScope = id => id==='studio-compute/local'?'local':id==='studio-compute/auto'?'workers':null;
@@ -21,7 +21,7 @@
   const autoName = scope => scope === 'standard' ? 'Auto · Standard' : scope === 'modified' ? 'Auto · Modified' : 'Auto';
   const modelCategory = id => isLocalModelId(id) ? 'local' : isFreeCatalogId(id) ? 'free' : id?.startsWith('openai/') ? 'openai' : 'venice';
   // Free and worker choices belong to the conversation and must never become paid requests.
-  const threadRouting = id => workerId(id) ? workerRouting(id) : isLocalModelId(id) ? { mode: 'fixed_free', model_id: id, allow_paid: false, budget_usd: 0 } : { mode: 'fixed_paid', model_id: state.models.some(model => model.id === id && modelCategory(id) === 'venice') ? id : defaultModel.id, provider_scope: 'venice', allow_paid: true };
+  const threadRouting = id => workerId(id) ? workerRouting(id) : isLocalModelId(id) || isFreeCatalogId(id) ? { mode: 'fixed_free', model_id: id, allow_paid: false, budget_usd: 0 } : { mode: 'fixed_paid', model_id: typeof id === 'string' && id.trim() ? id : defaultModel.id, allow_paid: true };
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const blank = () => ({ id: null, version: null, title: 'New conversation', focus: 'general', model: '', context: '', messages: [], active_request: null });
   const state = { mode: 'work', modeRevision: 0, runRevision: 0, preparing: null, routing: defaultRouting(), projectId: null, epoch: 0, selection: 0, identity: '', thread: blank(), threads: [], models: [], status: null, modelError: '', busy: false, loading: false, streaming: null, search: '', modal: 0, limits: { title: 120, context: 12000, message: 16000, assistant: 64000 } };
@@ -191,7 +191,14 @@
   const priceKey=()=>JSON.stringify([state.epoch,state.selection,state.modeRevision,state.mode,state.routing.model_id,
     thinkHarder?reasoningEffort:null]);
   const activePrice=()=>priceGrant?.key===priceKey()?priceGrant:null;
-  const requestRouting = () => ({ ...state.routing, ...(thinkHarder && supportedReasoningLevels().includes(reasoningEffort) ? { reasoning_effort: reasoningEffort } : {}) });
+  const requestRouting = () => {
+    const routing = { ...state.routing, ...(thinkHarder && supportedReasoningLevels().includes(reasoningEffort) ? { reasoning_effort: reasoningEffort } : {}) };
+    // Older selections included Venice scope even for fixed models. Scope is
+    // valid only for automatic paid routing; fixed routes identify the provider
+    // by model ID. Preserve all price, consent and budget fields.
+    if (routing.mode === 'fixed_paid') delete routing.provider_scope;
+    return routing;
+  };
   function selectionHaptic() { try { window.PureNative?.haptic?.('selection'); } catch {} }
   function renderModelControls() {
     const options = supportedReasoningLevels(), available = supportsThinkHarder(), busy = locked();
@@ -1687,7 +1694,7 @@
   }
   function selectPaidModel(model) {
     if (locked() || isFreeCatalogId(model.id) || !modelRunnable(model)) return;
-    void chooseRouting({ mode: 'fixed_paid', model_id: model.id, provider_scope: 'venice', allow_paid: true });
+    void chooseRouting({ mode: 'fixed_paid', model_id: model.id, allow_paid: true });
   }
   // Only the server's reviewed set may participate. Scope is saved with the
   // thread, independently of the search text or the last model that answered.
