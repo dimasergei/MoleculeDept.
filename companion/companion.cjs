@@ -212,7 +212,7 @@ async function runJob(config, job) {
   const controller = new AbortController(); activeAbort=controller; let busy = false;
   const heartbeat = setInterval(async () => {
     if (busy) return; busy = true;
-    try { const status = await api(config, 'device_poll', { busy_job_id: job.id }, 20000); if (status.cancel_job_id === job.id) controller.abort(); }
+    try { const status = await api(config, 'device_poll', { busy_job_id: job.id, ...(config.capabilities.includes('suite')?{suite_protocol:1}:{}) }, 20000); if (status.cancel_job_id === job.id) controller.abort(); }
     catch (error) { if ([401, 403].includes(error.status)) controller.abort(); }
     finally { busy = false; }
   }, 10000);
@@ -289,7 +289,7 @@ async function startWorker() {
     if (record.finished) { try { await api(config, 'device_result', record.payload); await fs.unlink(file); } catch {} }
   }
   while (!stopped) {
-    try { const response = await api(config, 'device_poll', {}, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
+    try { const response = await api(config, 'device_poll', config.capabilities.includes('suite')?{suite_protocol:1}:{}, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
     catch (error) { if ([401, 403].includes(error.status)) {process.stderr.write('This computer was disconnected. Pair it again from Studio.\n');await browserContext?.close().catch(()=>{});return;} process.stderr.write('Connection interrupted; reconnecting.\n'); await delay(8000); }
   }
   } finally { phone?.close(); }
@@ -316,6 +316,15 @@ async function main() {
   const opts = options(process.argv.slice(2)), command = opts._[0];
   if (command === 'enable-phone' || command === 'disable-phone') return setupPhone(command === 'enable-phone');
   if (command === 'setup-desktop') return setupDesktop(opts._.slice(1));
+  if (command === 'suite-enable') {
+    const config=JSON.parse(await fs.readFile(CONFIG,'utf8'));
+    config.site=siteUrl(config.site);
+    const status=await api(config,'device_suite_status',{});
+    if(!status.granted)throw Error('Allow Suite access on this existing Mac in Admin Studio first.');
+    config.capabilities=[...new Set([...config.capabilities,'suite'])];
+    await writePrivate(CONFIG,config);
+    console.log('Suite capability enabled. Existing pairing and device token preserved. Restart the Companion.');return;
+  }
   if (command === 'suite-vpn') {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('Confirm VPN directly in your Mac Terminal, not through a model.');
     const config=JSON.parse(await fs.readFile(CONFIG,'utf8'));

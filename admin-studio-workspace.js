@@ -725,6 +725,13 @@
               if (item.state === 'offline') pane.append(node('p', null, item.platform === 'Chrome MV3'
                 ? 'Open Chrome and check the Studio extension.'
                 : 'Wake this computer and check that Companion is running.'));
+              if(/^darwin /.test(item.platform||'')){
+                const granted=item.capabilities?.includes('suite');
+                pane.append(node('p',null, granted?(item.suite_ready?'PureStudio Suite connected':'Suite approved · update Companion, run node companion.cjs suite-enable, restart'):'PureStudio Suite not enabled'));
+                pane.append(button(granted?'Revoke Suite access':'Allow Suite access','st-text-button',()=>confirm(
+                  granted?'Revoke Suite access for this Mac?':'Allow this existing Mac to access PureStudio reports and consent-gated audits without changing its pairing?',
+                  ()=>perform('device_suite_grant',{id:item.id,granted:!granted},granted?'Suite access revoked.':'Suite approved. Update Companion and run suite-enable.'),granted?'Revoke':'Allow')));
+              }
               pane.append(button('Unpair', 'st-text-button', () => confirm('Unpair “' + item.name + '”?',
                 () => perform('device_delete', { id: item.id, version: item.version }, 'Device unpaired.'), 'Unpair')));
             }

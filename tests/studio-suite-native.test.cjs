@@ -33,6 +33,23 @@ const out=await companion.execute({capabilities:['files','suite']},'suite_read',
 assert.equal(out.result.data.message,'report');assert.equal(ctx.calls.length,1);
 }finally{global.fetch=original;}
 });
+test('existing Mac owner grants suite without rotating pairing token or changing other capabilities',async()=>{
+const devices=require('../lib/studio-devices');
+const id='12345678-1234-4123-a123-123456789012';
+const row={key:id,version:1,value:{platform:'darwin 25.0.0',name:'Mac',capabilities:['files','shell'],roots:['/work'],token_hash:'same-pairing',expires_at:new Date(Date.now()+60000).toISOString()}};
+let stored=row;
+const store={recordGet:async()=>stored,recordPut:async x=>(stored={...stored,version:stored.version+1,value:x.value})};
+let status,response;
+const res={setHeader(){},status(x){status=x;return this;},json(x){response=x;return this;}};
+const params=new URLSearchParams({studio:'device_suite_grant'});
+const req={method:'POST',headers:{'content-type':'application/json'},body:{id,granted:true}};
+const actor={method:'session',role:'ADMIN',actor_role:'ADMIN',impersonating:false,owner_hash:'a'.repeat(64)};
+await devices.handle(req,res,params,{store,actor});
+assert.equal(status,200);assert.equal(response.device.id,id);assert.equal(stored.value.token_hash,'same-pairing');assert.deepEqual(stored.value.capabilities,['files','shell','suite']);assert.equal(response.device.suite_ready,false);
+await devices.handle({...req,body:{id,granted:false}},res,params,{store,actor});
+assert.equal(stored.value.token_hash,'same-pairing');assert.deepEqual(stored.value.capabilities,['files','shell']);
+await devices.handle(req,res,params,{store,actor:{...actor,impersonating:true}});assert.equal(status,403);
+});
 test('all model routing uses a single owner-scoped computer action',()=>{
 const fs=require('node:fs');const read=p=>fs.readFileSync(require('node:path').join(__dirname,'..',p),'utf8');
 assert.match(read('lib/studio-devices.js'),/suite\.OPERATIONS/);
