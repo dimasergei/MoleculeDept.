@@ -102,12 +102,24 @@ const write = (tag, list) => '<' + tag + list.map(([k, v]) => ' ' + k + '="' +
   v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '"').join('') + '/>';
 
 // Defaults and repeats that the browser already assumes.
-function tidy(doc) {
+function tidy(doc, code) {
   for (const node of doc.querySelectorAll('[aria-hidden="true"] [aria-hidden="true"]')) node.removeAttribute('aria-hidden');
   for (const svg of doc.querySelectorAll('svg[xmlns]')) svg.removeAttribute('xmlns');
   for (const node of doc.querySelectorAll('svg [class=""]')) node.removeAttribute('class');
-  for (const node of doc.querySelectorAll('svg [transform]')) {
-    if (/^translate\(0 0\) rotate\(0\) scale\(1\)$/.test(node.getAttribute('transform'))) node.removeAttribute('transform');
+  for (const image of doc.querySelectorAll('img[loading="lazy"][decoding="async"]')) image.removeAttribute('decoding');
+  // The title beside it holds the same printed name.
+  if (!/data-print\b|dataset\.print\b/.test(code)) for (const node of doc.querySelectorAll('svg [data-print]')) {
+    if (node.querySelector(':scope > title')?.textContent === node.dataset.print) node.removeAttribute('data-print');
+  }
+  const round = value => value.replace(/-?\d+\.\d{4,}(?:e-?\d+)?/g, n => String(Number(Number(n).toFixed(3))));
+  for (const node of doc.querySelectorAll('svg ellipse, svg [transform]')) {
+    for (const name of ['cx', 'cy', 'rx', 'ry', 'transform']) {
+      let value = node.getAttribute(name);
+      if (value === null) continue;
+      value = round(value);
+      if (name === 'transform') value = value.replace(/ ?rotate\(0\)/g, '').replace(/ ?scale\(1\)/g, '').trim();
+      if (value) node.setAttribute(name, value); else node.removeAttribute(name);
+    }
   }
 }
 
@@ -151,7 +163,7 @@ function compact(files, {code, read, save}) {
     outlines(doc, d => picture(write('path', [['d', d]])));
     icons(doc);
     definitions(doc, code);
-    tidy(doc);
+    tidy(doc, code);
     for (const [name, shapes] of Object.entries(sprites)) if (shapes.size) {
       const url = save(name + '.svg', '<svg xmlns="' + ns + '"><defs>' + [...shapes].map(([markup, id]) =>
         markup.replace(/^<(g|path)/, '<$1 id="a' + id.slice(4) + '"')).join('') + '</defs></svg>');
