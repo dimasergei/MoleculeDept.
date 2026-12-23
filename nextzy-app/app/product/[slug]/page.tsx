@@ -6,8 +6,20 @@ import {isStandardSupply} from "@/lib/supply-detail";
 import {getProduct,products} from "@/lib/products";
 import {productImage} from "@/lib/product-markup";
 
+const {productSearchName,productSearchTitle,supplyTitles}:{
+ supplyTitles:Record<string,[string,string]|undefined>;
+ productSearchName:(product:{id:string;name:string})=>string;
+ productSearchTitle:(product:{id:string;name:string;variants:{size:string}[]},brand:string)=>string;
+}=require("../../../../lib/product-search-name.cjs");
+
 export function generateStaticParams(){
  return products.map(product=>({slug:product.id}));
+}
+
+// Keep the identity and sizes; drop the closing sentence when it would be cut off in results.
+function compoundDescription(name:string,summary:string,sizes:string){
+ const base=`${name}: ${summary} Listed sizes: ${sizes}.`,full=base+" Compare prices and supplier lab reports.";
+ return full.length<=165?full:base;
 }
 
 export async function generateMetadata({params}:{params:Promise<{slug:string}>}):Promise<Metadata>{
@@ -16,11 +28,12 @@ export async function generateMetadata({params}:{params:Promise<{slug:string}>})
  if(!product)return {title:"Product not found | PURE",robots:{index:false,follow:false}};
  const solution=product.id==="bac-3"||product.id==="bac-10";
  const vialCase=product.id==="vial-organizer";
- const title=vialCase?"10-Slot Storage Case for Pure 3 mL Vials | Pure Labs":product.group==="Supplies"?`${product.name}${solution?" "+product.variants[0].size:""} | PURE Labs`:`${product.name} Research Compound | PURE Labs`;
+ const supplyCopy=supplyTitles[product.id];
+ const title=supplyCopy?supplyCopy[0]+" | PURE Labs":vialCase?"10-Slot Storage Case for Pure 3 mL Vials | Pure Labs":product.group==="Supplies"?`${product.name} | PURE Labs`:productSearchTitle(product,"PURE Labs");
  const canonical=`/product/${product.id}`;
  const hasCanadianPage=product.group==="Products"||solution;
  const sizes=product.variants.map(v=>v.sizeLabel??v.size).join(", ");
- const description=vialCase?product.description:product.description+" · "+sizes;
+ const description=supplyCopy?supplyCopy[1]:vialCase?product.description:product.group==="Supplies"?product.description+" · "+sizes:compoundDescription(productSearchName(product),product.description,sizes);
  const image=new URL(productImage(product,product.variants[0].size),"https://getpurelabs.com").href;
  return {
   title,

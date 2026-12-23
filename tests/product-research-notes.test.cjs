@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const {productSearchName, searchNames} = require('../lib/product-search-name.cjs');
 const {JSDOM} = require('jsdom');
 const catalog = require('../lib/catalog.json');
 const {compoundNotes, productSources, catalogOnlyIds} = require('../lib/product-research-notes.cjs');
@@ -99,7 +100,7 @@ test('titles remain unique, concise and faithful to actual listed units', () => 
   assert.equal(new Set(titles).size, catalog.length);
   for (const [index, product] of catalog.entries()) {
     const title = titles[index];
-    assert.ok(title.startsWith(product.name));
+    assert.ok(title.startsWith(product.category === 'supplies' ? product.name : productSearchName(product)), title);
     assert.ok(title.endsWith(' | PURE'));
     assert.ok(title.length <= 65, title);
     for (const amount of title.match(/\d+(?: mg(?:\/\d+ mg)?| mL)/g) || []) {
@@ -107,6 +108,14 @@ test('titles remain unique, concise and faithful to actual listed units', () => 
     }
   }
   assert.match(productTitle(byId.get('bpc-157')), /5 mg & 10 mg/);
+  // Search names spell out the components and abbreviations in the catalog label.
+  assert.match(productTitle(byId.get('cjc-ipamorelin')), /^CJC-1295 & Ipamorelin Peptide Blend/);
+  assert.match(productTitle(byId.get('tesa-ipa')), /^Tesamorelin & Ipamorelin Peptide Blend/);
+  assert.match(productTitle(byId.get('bpc-tb-500')), /BPC-157 & TB-500/);
+  for (const id of ['nad', '5-amino-1mq', 'b-12']) assert.doesNotMatch(productTitle(byId.get(id)), /peptide/i);
+  for (const product of catalog.filter(item => item.category !== 'supplies' && !searchNames[item.id])) {
+    assert.ok(productTitle(product).startsWith(product.name + ' Peptide for Research'));
+  }
   assert.match(productTitle(byId.get('ghk-cu')), /50 mg & 100 mg/);
   assert.doesNotMatch(productTitle(byId.get('tirzepatide')), /10 mg/);
   assert.notEqual(productTitle(byId.get('bac-3')), productTitle(byId.get('bac-10')));

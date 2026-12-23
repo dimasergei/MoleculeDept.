@@ -2,6 +2,8 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const {JSDOM}=require('jsdom');
+const catalog=new Map(require('../lib/catalog.json').map(product=>[product.id,product]));
+const {productSearchName,supplyTitles}=require('../lib/product-search-name.cjs');
 const origin='https://getpurelabs.com';
 const productRoute=/^\/(?:ca\/)?product\/([a-z0-9-]+)$/;
 function fileFor(out,config,route){
@@ -99,6 +101,12 @@ function publicReport(doc,id){
  });
  return node?node.getAttribute('href'):'/coas';
 }
+// Name the product in each row so a reader can use the row without opening its link.
+function rowName(row){
+ const id=new URL(row.url).pathname.match(productRoute)?.[1],product=catalog.get(id);
+ const name=supplyTitles[id]?.[0]||(product&&product.category!=='supplies'?productSearchName(product):row.name);
+ return cleanMarkdown(name).replace(/[\[\]]/g,'');
+}
 function publishLlms(out,rows){
  const llms=path.join(out,'llms.txt'),label='- [Public U.S. catalog data](https://getpurelabs.com/llms-full.txt): catalog labels, published USD prices, and supplier report references.\n';
  let summary=fs.readFileSync(llms,'utf8');
@@ -110,8 +118,8 @@ function publishLlms(out,rows){
  '- [Testing & COA Reports](https://getpurelabs.com/coas)',
  '- [U.S. shipping and tracking](https://getpurelabs.com/delivery)',
  '- [Customer support](https://getpurelabs.com/customer-care) (support@getpurelabs.com)','',
- '| Catalog listing | Published label or variant | USD price | Supplier sample report or lot lookup |','| --- | --- | ---: | --- |',
- ...rows.map(row=>'| [Catalog listing]('+row.url+') | '+cleanMarkdown(row.size)+' | '+row.price+' | [Documentation]('+origin+row.report+') |')];
+ '| Product | Published label or variant | USD price | Supplier sample report or lot lookup |','| --- | --- | ---: | --- |',
+ ...rows.map(row=>'| ['+rowName(row)+']('+row.url+') | '+cleanMarkdown(row.size)+' | '+row.price+' | [Documentation]('+origin+row.report+') |')];
  fs.writeFileSync(path.join(out,'llms-full.txt'),lines.join('\n')+'\n');
 }
 function table(doc,parent,head,rows,caption){
