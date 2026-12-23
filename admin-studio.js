@@ -2566,6 +2566,9 @@
         approveLabel='Delete scheduled task';
         review.append(node('strong',null,'Delete “'+run.approval.review.name+'”?'),
           node('p','st-muted','This removes future runs. Any current run continues.'));
+      } else if (run.approval.kind === 'suite_native' && run.approval.review) {
+        approveLabel='Approve Suite action';
+        review.append(node('strong',null,run.approval.review.description || 'Review this Suite action'),node('p','st-muted','This authorizes one exact named operation on your paired Mac. Existing VPN and service permissions still apply. No approval is reused.'),node('pre','st-setup-code',JSON.stringify(run.approval.args.args,null,2)));
       } else if (run.approval.kind === 'openapi' && run.approval.review) {
         const op = run.approval.review;
         approveLabel='Allow one GET';

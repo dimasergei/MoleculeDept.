@@ -145,10 +145,12 @@
     });
     if (links.length === 1) return links[0];
   }
-  const observations = new Set(['browser_snapshot','browser_accessibility','browser_screenshot','browser_tabs','browser_downloads','list_files','read_file','suite_catalog','suite_read']);
-  const suiteOperations=new Set(['suite_catalog','suite_read','suite_audit_start','suite_audit_cancel','suite_discover']);
+  const observations = new Set(['browser_snapshot','browser_accessibility','browser_screenshot','browser_tabs','browser_downloads','list_files','read_file','suite_catalog','suite_read','suite_search']);
+  const suiteOperations=new Set(['suite_catalog','suite_read','suite_audit_start','suite_audit_cancel','suite_discover','suite_search','suite_invoke']);
   const suitePrompt=text=>/\b(?:purestudio|pure studio suite|suite reports?|suite audit|saved audit|site audit|audit evidence)\b/i.test(text);
-  function suiteEffectRequested(operation,text) {
+  function suiteEffectRequested(operation,text,effect,approved=false) {
+    if(operation==='suite_search')return true;
+    if(operation==='suite_invoke')return effect==='read'||approved||Boolean(effect&&/\b(?:start|run|create|add|update|edit|save|set|configure|pause|stop|cancel|delete|remove|publish|submit|send|import|refresh|generate|schedule|verify|check|capture|download|render|compose|process|launch|resume|harvest|compare|invoke|enable|disable)\b/i.test(text)&&!/\b(?:read.only|do not change|don't change|no changes|only read)\b/i.test(text));
     if(['suite_catalog','suite_read'].includes(operation))return true;
     if(operation==='suite_audit_start')return !/\b(?:don't|do not|without|never)\s+(?:run|start|perform|launch|crawl|audit)/i.test(text)&&(/\b(?:run|start|perform|launch|scan)\b.{0,60}\b(?:audit|crawl)\b/i.test(text)||/^\s*(?:please\s+)?(?:audit|crawl)\s+(?:our|the|this|pure|getpurelabs\.com)\b/i.test(text));
     if(operation==='suite_audit_cancel')return /\b(?:cancel|stop)\b/i.test(text)&&/\b(?:audit|crawl)\b/i.test(text);
@@ -208,7 +210,7 @@
     find_connection_tools:'find_connection_tools(connection_id,query?,offset?)',
     call_connection_tool:'call_connection_tool(connection_id,tool_name,arguments:object); discover first and respect write access',
     list_computers:'list_computers() discovers paired devices',
-    computer_action:'computer_action(device_id,operation,args): copy the online device ID. Mac suite_catalog {}, suite_read {name,report?,id?,url?,issue?,q?,offset?}, suite_audit_start {max_urls?,max_depth?,render_js?}, suite_audit_cancel {id}, suite_discover {}; device must have suite capability, audit start needs current local VPN approval. list_files/read_file {path}; run_command only if explicitly requested. Chrome browser_open {url}, browser_snapshot {}, browser_tabs {}, browser_click {selector}, browser_fill {selector,text}, browser_key {key}, browser_scroll {direction,pixels}, browser_select {index}, browser_close {}',
+    computer_action:'computer_action(device_id,operation,args): copy the online device ID. Mac suite_search {query?,workspace?,offset?,limit?}, suite_invoke {name,params?,query?,body?,approval_id?} after discovery; use suite_control_ready device, never supply confirm/VPN/credential fields. Approval-required returns exact owner-reviewed local plan. suite_catalog {}, suite_read {name,report?,id?,url?,issue?,q?,offset?}, suite_audit_start {max_urls?,max_depth?,render_js?}, suite_audit_cancel {id}, suite_discover {}; device must have suite capability, audit start needs current local VPN approval. list_files/read_file {path}; run_command only if explicitly requested. Chrome browser_open {url}, browser_snapshot {}, browser_tabs {}, browser_click {selector}, browser_fill {selector,text}, browser_key {key}, browser_scroll {direction,pixels}, browser_select {index}, browser_close {}',
     browser_action:'browser_action(operation,args): cloud browser_start {}, browser_open {url}, browser_snapshot {}, browser_click {ref}, browser_fill {ref,text}, browser_close {}; use fresh refs',
     create_artifact:'create_artifact(name,format=txt/markdown/json/csv/html/pdf/docx/xlsx/pptx,content or data)',
     remember:'remember(title,content,scope=project/workspace)',
@@ -297,7 +299,7 @@
     if (online) add(match(/stripe|balance|refund|charge|payment|invoice/i),
       'stripe_account(), stripe_balance(), stripe_list(resource=payment_intents/charges/customers/invoices/refunds/subscriptions/products/prices,limit?,starting_after?), stripe_retrieve(resource,id). ');
     if (saved && online) {
-      add(/\b(?:purestudio|pure studio suite|suite reports?|suite audit|saved audit|site audit|audit evidence)\b/i.test(text)?6:1,'PureStudio Suite: list_computers then computer_action on an online Mac with suite capability. suite_catalog {}, suite_read {name,report?,id?,url?,issue?,q?,offset?}; use returned names/keys and audit IDs. suite_audit_start {max_urls?,max_depth?,render_js?} only when the owner requested an audit and approved VPN locally; suite_audit_cancel {id} only for requested cancel; suite_discover {} only for a requested due public link check. Use GitHub tools for scoped repository edits. ');
+      add(/\b(?:purestudio|pure studio suite|suite reports?|suite audit|saved audit|site audit|audit evidence)\b/i.test(text)?6:1,'PureStudio Suite: list_computers then computer_action on an online Mac with suite capability. suite_search {query?,workspace?,offset?,limit?}; suite_invoke {name,params?,query?,body?,approval_id?} after exact discovery on suite_control_ready Mac. Do not supply confirmation or VPN fields, or claim an approval-required effect ran. suite_catalog {}, suite_read {name,report?,id?,url?,issue?,q?,offset?}; use returned names/keys and audit IDs. suite_audit_start {max_urls?,max_depth?,render_js?} only when the owner requested an audit and approved VPN locally; suite_audit_cancel {id} only for requested cancel; suite_discover {} only for a requested due public link check. Use GitHub tools for scoped repository edits. ');
       add(previous === 'browser_action' ? 4 : match(/browser|website|click|open|page|navigate/i),
         'CLOUD browser_action(operation,args) only: browser_start {}, browser_open {url}, browser_snapshot or browser_accessibility {offset?,text_offset?}, browser_click {ref}, browser_fill {ref,text}, browser_key {key}, browser_choose {ref,value}, browser_scroll {direction,pixels}, browser_tabs {offset?}, browser_select {index}, browser_upload {ref,file_id}, browser_downloads {offset?}, browser_download {download_id}, browser_back/browser_screenshot/browser_handoff/browser_close {}. Use fresh refs. ');
       add(['computer_action','list_computers'].includes(previous) ? 5 : /browser|website|open|navigate|click|sign in|dashboard|tab|computer|device|mac|terminal|command|chrome|folder/i.test(text) ? 3 : 1,
@@ -476,7 +478,7 @@
     const readOnly = /\b(?:read[ -]only|no (?:writes|changes|edits)|(?:do not|don['’]t|never) (?:modify|change|edit|save|write|make changes))\b/i.test(instruction);
     const allowed = focusedLane(instruction,{web,reference,urls:urls.size,plugins:allowPlugins,online,external,files});
     const noSending = /\b(?:do not|don['’]t|never|without)\b.{0,30}\b(?:send|post|publish|submit|reply|forward)\w*\b/i.test(instruction);
-    const seen = new Set(), unavailable = new Set(), accounts = new Map(), discovered = new Map(), devicesById = new Map();
+    const seen = new Set(), unavailable = new Set(), accounts = new Map(), discovered = new Map(), devicesById = new Map(), suiteDiscovered = new Map();
     const results = [], tools = [], sources = [];
     let sessionStarted = false, revision = 0;
     let completedActions = 0, verifiedReports = 0, lastResult, retryHint = '', providerRead;
@@ -544,7 +546,8 @@
       // Some local models copy snapshot offsets into it; normalize those harmless
       // extras rather than turning a successful page load into a failed task.
       if (tool === 'computer_action' && args.operation === 'browser_accessibility') args.args = {};
-      const observation = isSession && observations.has(args.operation);
+      const suiteDescriptor=args.operation==='suite_invoke'?suiteDiscovered.get(args.args?.name):null;
+      const observation = isSession && (observations.has(args.operation)||suiteDescriptor?.effect==='read');
       const signature = JSON.stringify([tool,canonical(args), observation ? revision : 0]);
       if (seen.has(signature)) return false;
       seen.add(signature);
@@ -557,7 +560,7 @@
       }
       if(tool==='computer_action'&&suiteOperations.has(args.operation)){
         const device=devicesById.get(args.device_id);
-        if(!isMac(device)||device.state!=='online'||!device.capabilities?.includes('suite')||device.suite_ready!==true||!suiteEffectRequested(args.operation,instruction))throw Error('Use a ready Suite-enabled Mac and request the specific audit or link action. Nothing was started.');
+        if(!isMac(device)||device.state!=='online'||!device.capabilities?.includes('suite')||device.suite_ready!==true||(['suite_search','suite_invoke'].includes(args.operation)&&device.suite_control_ready!==true)||!suiteEffectRequested(args.operation,instruction,suiteDescriptor?.effect,Boolean(args.args?.approval_id)))throw Error('Use a ready Suite-enabled Mac and request the specific audit or link action. Nothing was started.');
       }
       if (!online && (isSession || tool.startsWith('stripe_'))) throw Error('This task requested offline access.');
       let content;
@@ -637,7 +640,10 @@
         let report = '', suiteReadVerified=false;
         if(tool==='computer_action'&&suiteOperations.has(args.operation)){
           if(!verifiedDeviceReceipt(response.receipt,args.device_id,args.operation,body.step,started))throw Error('PureStudio Suite returned no verified device receipt.');
-          suiteReadVerified=['suite_catalog','suite_read'].includes(args.operation);
+          suiteReadVerified=['suite_catalog','suite_read','suite_search'].includes(args.operation)||suiteDescriptor?.effect==='read';
+          if(args.operation==='suite_search'&&Array.isArray(content.tools))for(const row of content.tools)if(typeof row.name==='string'&&['read','local','network','approval'].includes(row.effect))suiteDiscovered.set(row.name,{effect:row.effect});
+          if(args.operation==='suite_invoke'&&content.status==='approval_required'&&/^[a-f0-9-]{36}$/.test(content.approval_id||''))report='Suite owner approval required for '+content.operation+'. In Mac Terminal, run node companion.cjs suite-approve '+content.approval_id+'. Nothing has run.';
+          else if(args.operation==='suite_invoke'&&!suiteReadVerified)report='Suite operation '+String(content.operation||args.args?.name).slice(0,90)+' returned '+String(content.status||'a response').slice(0,40)+(Number.isSafeInteger(content.data?.id)?' · ID '+content.data.id:'')+'. Inspect actual result or saved job status; do not assume completion.';
           if(args.operation==='suite_audit_start'&&content.accepted===true&&Number.isSafeInteger(content.id))report='Suite audit #'+content.id+' requested; read its status before claiming completion.';
           if(args.operation==='suite_audit_cancel')report='Suite audit cancel returned; review the saved status.';
           if(args.operation==='suite_discover')report='Suite due-link check request returned; review activity for completion.';
@@ -977,7 +983,7 @@
           !/\b(?:never|without|don't|do not|avoid)\b/i.test(instruction) &&
           /\b(?:run|execute)\b/i.test(instruction) && instruction.includes(command) &&
           Object.keys(action.args.args).every(k=>k==='command') && mac?.capabilities?.includes('shell');
-        const validSuite=suiteFocused&&suiteOperations.has(op)&&mac?.suite_ready===true&&mac.capabilities?.includes('suite')&&suiteEffectRequested(op,instruction);
+        const validSuite=suiteFocused&&suiteOperations.has(op)&&mac?.suite_ready===true&&mac.capabilities?.includes('suite')&&suiteEffectRequested(op,instruction,suiteDiscovered.get(action.args.args?.name)?.effect,Boolean(action.args.args?.approval_id));
         if (!isMac(mac) || mac.state!=='online' || (suiteFocused?!validSuite:!['list_files','read_file','run_command'].includes(op)) ||
             (op==='run_command' && !validCommand)) {
           return 'The Mac or operation did not match your request. No new action was submitted.';

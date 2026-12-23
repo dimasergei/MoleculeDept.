@@ -8,6 +8,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const STATE = path.join(os.homedir(), '.pure-studio');
 const CONFIG = path.join(STATE, 'device.json');
 const suite = require('./suite-tools.cjs');
+const SUITE_APPROVALS=path.join(STATE,'suite-approvals');
 const SUITE_AUTH=path.join(STATE,'suite-auth.json');
 const SUITE_VPN=path.join(STATE,'suite-vpn.json'), SUITE_AUDITS=path.join(STATE,'suite-audits');
 const LOCK=path.join(STATE,'companion.pid'),SERVICE='com.getpurelabs.studio.companion';
@@ -143,15 +144,17 @@ async function suiteAuthorization(){
   return 'PureStudioNative '+record.token;
  }finally{await file.close();}
 }
-async function execute(config, operation, args, signal) {
+async function execute(config, operation, args, signal, hostedApproval) {
   if (signal?.aborted) throw Error('Task cancelled.');
   if (suite.OPERATIONS.includes(operation)) {
     if (!config.capabilities.includes('suite')) throw Error('PureStudio Suite capability is not enabled for this Companion.');
     return {result:await suite.execute(operation,args,{
-      signal, authorization:await suiteAuthorization(), networkConsent:async()=>{
+      signal, authorization:await suiteAuthorization(), hostedApproval, networkConsent:async()=>{
         const grant=await fs.readFile(SUITE_VPN,'utf8').then(JSON.parse).catch(()=>null);
         return grant?.device===config.device_id && Number.isSafeInteger(grant.until) && grant.until>Date.now() && grant.until<Date.now()+15*60*1000+1000;
       },
+      prepareApproval:async plan=>prepareSuiteApproval(config,plan),
+      consumeApproval:async (id,plan)=>consumeSuiteApproval(config,id,plan),
       trackAudit:async id=>writePrivate(path.join(SUITE_AUDITS,String(id)+'.json'),{device:config.device_id,id,at:new Date().toISOString()}),
       ownsAudit:async id=>{const row=await fs.readFile(path.join(SUITE_AUDITS,String(id)+'.json'),'utf8').then(JSON.parse).catch(()=>null);return row?.device===config.device_id&&row.id===id;}
     })};
@@ -206,6 +209,31 @@ async function execute(config, operation, args, signal) {
   }
   throw Error('Unsupported computer operation.');
 }
+async function prepareSuiteApproval(config,plan){
+ const id=randomUUID(),expires_at=new Date(Date.now()+10*60*1000).toISOString();
+ await writePrivate(path.join(SUITE_APPROVALS,id+'.json'),{device:config.device_id,id,expires_at,fingerprint:plan.fingerprint,operation:plan.entry.name,description:plan.entry.desc,payload:plan.canonical});
+ return {id,expires_at};
+}
+async function consumeSuiteApproval(config,id,plan){
+ if(!/^[a-f0-9-]{36}$/.test(id))return false;
+ const file=path.join(SUITE_APPROVALS,id+'.json');
+ const row=await fs.readFile(file,'utf8').then(JSON.parse).catch(()=>null);
+ if(!row||row.device!==config.device_id||row.fingerprint!==plan.fingerprint||row.operation!==plan.entry.name||!row.approved_at||Date.parse(row.expires_at)<=Date.now())return false;
+ try{await fs.rename(file,file+'.used');}catch{return false;}
+ await writePrivate(file+'.used',{device:row.device,id,fingerprint:row.fingerprint,consumed_at:new Date().toISOString()});
+ return true;
+}
+async function confirmSuiteApproval(config,id){
+ if(!process.stdin.isTTY||!process.stdout.isTTY||!(/^[a-f0-9-]{36}$/.test(id||'')))throw Error('Run suite-approve APPROVAL_ID directly in your Mac Terminal.');
+ const file=path.join(SUITE_APPROVALS,id+'.json'),row=await fs.readFile(file,'utf8').then(JSON.parse).catch(()=>null);
+ if(!row||row.device!==config.device_id||Date.parse(row.expires_at)<=Date.now()||row.approved_at)throw Error('The local Suite request is missing, expired or already approved.');
+ console.log('Review the exact request. No action has run. '+row.description+'\n'+JSON.stringify(row.payload,null,2));
+ const rl=require('node:readline/promises').createInterface({input:process.stdin,output:process.stdout});
+ let response;try{response=await rl.question('Type APPROVE '+id+' to authorize this one exact operation: ');}finally{rl.close();}
+ if(response!=='APPROVE '+id)throw Error('No action approved.');
+ await writePrivate(file,{...row,approved_at:new Date().toISOString()});
+ console.log('One exact Suite action approved. Return to Admin Studio to continue the saved task.');
+}
 async function pair(opts) {
   if (!opts.site || !opts.code || !opts.root) throw Error('Provide --site, --code, and --root.');
   const roots = await Promise.all(String(opts.root).split(path.delimiter).map(p => fs.realpath(path.resolve(p))));
@@ -226,13 +254,13 @@ async function runJob(config, job) {
   const controller = new AbortController(); activeAbort=controller; let busy = false;
   const heartbeat = setInterval(async () => {
     if (busy) return; busy = true;
-    try { const status = await api(config, 'device_poll', { busy_job_id: job.id, ...(config.capabilities.includes('suite')?{suite_protocol:1}:{}) }, 20000); if (status.cancel_job_id === job.id) controller.abort(); }
+    try { const status = await api(config, 'device_poll', { busy_job_id: job.id, ...(config.capabilities.includes('suite')?{suite_protocol:2}:{}) }, 20000); if (status.cancel_job_id === job.id) controller.abort(); }
     catch (error) { if ([401, 403].includes(error.status)) controller.abort(); }
     finally { busy = false; }
   }, 10000);
   const timer = setTimeout(() => controller.abort(), 95000);
   let payload;
-  try { const result = await execute(config, job.operation, job.args || {}, controller.signal); payload = { job_id: job.id, claim_token: job.claim_token, status: 'completed', ...result }; }
+  try { const result = await execute(config, job.operation, job.args || {}, controller.signal,job.suite_approval); payload = { job_id: job.id, claim_token: job.claim_token, status: 'completed', ...result }; }
   catch (error) { payload = { job_id: job.id, claim_token: job.claim_token, status: 'failed', result: { error: String(error.message || 'Command failed.').slice(0, 2000), cancelled: controller.signal.aborted } }; }
   finally { clearInterval(heartbeat); clearTimeout(timer); activeAbort=undefined; }
   await writePrivate(filename, { started: true, finished: true, payload });
@@ -303,7 +331,7 @@ async function startWorker() {
     if (record.finished) { try { await api(config, 'device_result', record.payload); await fs.unlink(file); } catch {} }
   }
   while (!stopped) {
-    try { const response = await api(config, 'device_poll', config.capabilities.includes('suite')?{suite_protocol:1}:{}, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
+    try { const response = await api(config, 'device_poll', config.capabilities.includes('suite')?{suite_protocol:2}:{}, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
     catch (error) { if ([401, 403].includes(error.status)) {process.stderr.write('This computer was disconnected. Pair it again from Studio.\n');await browserContext?.close().catch(()=>{});return;} process.stderr.write('Connection interrupted; reconnecting.\n'); await delay(8000); }
   }
   } finally { phone?.close(); }
@@ -330,6 +358,7 @@ async function main() {
   const opts = options(process.argv.slice(2)), command = opts._[0];
   if (command === 'enable-phone' || command === 'disable-phone') return setupPhone(command === 'enable-phone');
   if (command === 'setup-desktop') return setupDesktop(opts._.slice(1));
+  if (command === 'suite-approve') {const config=JSON.parse(await fs.readFile(CONFIG,'utf8'));return confirmSuiteApproval(config,opts._[1]);}
   if (command === 'suite-enable') {
     const config=JSON.parse(await fs.readFile(CONFIG,'utf8'));
     config.site=siteUrl(config.site);

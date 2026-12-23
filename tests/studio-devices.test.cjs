@@ -151,3 +151,34 @@ test('native Suite hosted jobs claim only when ADMIN grant and current Companion
  const claim=(await devices.poll(p.device,deps,{suite_protocol:1})).job;
  assert.equal(claim.id,queued.job_id);assert.equal(claim.operation,'suite_read');assert.deepEqual(claim.args,{report:'quality',name:'report'});
 });
+
+test('broad Suite jobs require v2 while v1 reads remain authorized',async()=>{
+ const start=await devices.pairStart({name:'Suite V2 Mac',allow_files:true,allow_suite:true},deps);
+ const x=await devices.exchange({platform:'darwin 25.0',pairing_code:start.pairing_code,capabilities:['files','suite'],roots:['/synthetic/work']},deps);
+ const p={device:await devices.authenticate({headers:{authorization:'Bearer '+x.device_token}},deps)};
+ await devices.poll(p.device,deps,{suite_protocol:1});
+ const r=await running(), broad=command(p,r,{operation:'suite_search',args:{query:'audit'}});
+ await assert.rejects(devices.queue(broad,deps),{code:'DEVICE_FORBIDDEN'});
+ const legacy=await devices.queue(command(p,r,{operation:'suite_read',args:{name:'report',report:'status'}}),deps);
+ assert.equal(legacy.pending,true);
+ const claim=(await devices.poll(p.device,deps,{suite_protocol:1})).job;assert.equal(claim.operation,'suite_read');
+ await devices.poll(p.device,deps,{suite_protocol:2});
+ const queued=await devices.queue(broad,deps);assert.equal(queued.pending,true);
+ const device=await f.store.recordGet({namespace:'device',key:p.device.key});
+ await f.store.recordPut({namespace:'device',key:device.key,version:device.version,value:{...device.value,suite_protocol:1}});
+ const job=await f.store.recordGet({namespace:'job',key:queued.job_id});
+ await assert.rejects(f.store.claimDeviceJob({deviceId:p.device.key,key:job.key,version:job.version,claimHash:'a'.repeat(64)}),{code:'ACCESS_DENIED'});
+});
+
+test('Suite hosted approval is a server envelope, not a model argument',async()=>{
+ const start=await devices.pairStart({name:'Suite approval Mac',allow_files:true,allow_suite:true},deps);
+ const x=await devices.exchange({platform:'darwin 25.0',pairing_code:start.pairing_code,capabilities:['files','suite'],roots:['/synthetic/work']},deps);
+ const p={device:await devices.authenticate({headers:{authorization:'Bearer '+x.device_token}},deps)};
+ await devices.poll(p.device,deps,{suite_protocol:2});
+ const r=await running(),body={name:'post_api_adS_watch'.toLowerCase(),body:{brand:'fixture'}};
+ const args=command(p,r,{operation:'suite_invoke',args:body});
+ await assert.rejects(devices.queue({...args,args:{...body,suite_approval:{fingerprint:'a'.repeat(64)}}},deps),{code:'INVALID_DEVICE_TOOL'});
+ const queued=await devices.queue(args,{...deps,suiteApproval:{fingerprint:'a'.repeat(64)}});
+ const claimed=(await devices.poll(p.device,deps,{suite_protocol:2})).job;
+ assert.equal(claimed.id,queued.job_id);assert.equal(claimed.suite_approval.fingerprint,'a'.repeat(64));assert.deepEqual(claimed.args,body);
+});
