@@ -6,7 +6,7 @@ for(const photo of $$('.hand-shot > img')){
  if(photo.complete)show();
  else photo.addEventListener('load',()=>photo.decode?photo.decode().then(show,show):show(),{once:true});
 }
-const {catalog,blends,menus}=JSON.parse($('#series-data').textContent);
+const {catalog,blends,menus}=JSON.parse(document.getElementById('series-data').textContent);
 // The embedded catalog can carry full chemical descriptions. The display
 // titles here mirror the two jars without changing the underlying SKU.
 for(const row of catalog){

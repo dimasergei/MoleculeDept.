@@ -72,7 +72,7 @@ function generate(home,assets=''){
   for(const a of doc.querySelectorAll('a[href="#catalog"]'))a.href='/#catalog';
   for(const el of doc.querySelectorAll('link[rel="preload"][as="image"],link[hreflang],script[type="application/ld+json"],meta[name="twitter:image"],meta[property="og:image"]'))el.remove();
   const url='https://getpurelabs.com/gift-cards',desc='Choose a Pure Gift Card design and amount from $25 to $1,000 USD. Add a message, schedule email delivery or claim a gift you received.';
-  doc.title='Pure Gift Card';
+  doc.title='Pure Gift Card | Send by Email from $25';
   doc.querySelector('link[rel="canonical"]').href=url;
   for(const [k,v] of Object.entries({description:desc,'og:description':desc,'twitter:description':desc,'og:title':doc.title,'twitter:title':doc.title,'og:url':url,'og:image':'https://getpurelabs.com/images/studio/gift-ocean.jpg','twitter:image':'https://getpurelabs.com/images/studio/gift-ocean.jpg'})){
    const attr=k.startsWith('og:')?'property':'name';
