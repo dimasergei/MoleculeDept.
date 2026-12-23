@@ -133,3 +133,21 @@ test('completed envelopes without page proof, with another URL, or with a snapsh
     assert.equal(replay.receipt,undefined);
   }
 });
+
+test('native Suite hosted jobs claim only when ADMIN grant and current Companion protocol are both present',async()=>{
+ const start=await devices.pairStart({name:'Suite Mac fixture',allow_files:true,allow_suite:true},deps);
+ const x=await devices.exchange({platform:'darwin 25.0',pairing_code:start.pairing_code,capabilities:['files','suite'],roots:['/synthetic/work']},deps);
+ const p={device:await devices.authenticate({headers:{authorization:'Bearer '+x.device_token}},deps)};
+ const r=await running(), args=command(p,r,{operation:'suite_read',args:{name:'report',report:'quality'}});
+ await assert.rejects(devices.queue(args,deps),{code:'DEVICE_FORBIDDEN'});
+ await devices.poll(p.device,deps,{suite_protocol:1});
+ const queued=await devices.queue(args,deps);
+ // The database must independently reject claim if a protocol or capability is revoked.
+ const row=await f.store.recordGet({namespace:'device',key:p.device.key});
+ await f.store.recordPut({namespace:'device',key:row.key,version:row.version,value:{...row.value,suite_protocol:null}});
+ const job=await f.store.recordGet({namespace:'job',key:queued.job_id});
+ await assert.rejects(f.store.claimDeviceJob({deviceId:p.device.key,key:job.key,version:job.version,claimHash:'a'.repeat(64)}),{code:'ACCESS_DENIED'});
+ await devices.poll(p.device,deps,{suite_protocol:1}); // advertise current support; no old-worker claim
+ const claim=(await devices.poll(p.device,deps,{suite_protocol:1})).job;
+ assert.equal(claim.id,queued.job_id);assert.equal(claim.operation,'suite_read');assert.deepEqual(claim.args,{report:'quality',name:'report'});
+});

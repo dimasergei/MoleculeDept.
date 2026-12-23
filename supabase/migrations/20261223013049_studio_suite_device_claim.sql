@@ -1,0 +1,19 @@
+-- Add the explicitly owner-granted Suite capability to the existing hosted device claim.
+-- Keep security invoker, current service-role-only ACL, row locks, run cancellation fences and operation allowlist.
+create or replace function public.pure_admin_studio_device_claim_job(p_actor_owner_hash text,p_device_id uuid,p_job_key text,p_expected_version int,p_claim_hash text) returns jsonb language plpgsql security invoker set search_path=pg_catalog,pg_temp as $$
+declare d pure_admin.studio_records;j pure_admin.studio_records;r pure_admin.studio_runs;capability text;begin
+ perform pure_admin.studio_assert_admin(p_actor_owner_hash);
+ if p_claim_hash is null or p_claim_hash!~'^[a-f0-9]{64}$' or not starts_with(p_job_key,p_device_id::text||':') then raise exception using errcode='22023',message='Invalid device claim';end if;
+ select * into d from pure_admin.studio_records where owner_hash=p_actor_owner_hash and namespace='device' and key=p_device_id::text for share;
+ if not found or coalesce((d.value->>'expires_at')::timestamptz,'-infinity')<=now() then raise exception using errcode='42501',message='Device unavailable';end if;
+ select * into j from pure_admin.studio_records where owner_hash=p_actor_owner_hash and namespace='job' and key=p_job_key for update;
+ if not found or j.version is distinct from p_expected_version or j.value->>'status'<>'queued' then return null;end if;
+ capability:=case when j.value->>'operation' in ('list_files','read_file','write_file') then 'files' when j.value->>'operation'='run_command' then 'shell' when starts_with(j.value->>'operation','browser_') then 'browser' when j.value->>'operation' in ('suite_catalog','suite_read','suite_audit_start','suite_audit_cancel','suite_discover') then 'suite' else null end;
+ if j.value->>'device_id' is distinct from p_device_id::text or capability is null or not coalesce(d.value->'capabilities' ? capability,false) or (capability='suite' and (d.value->'suite_protocol' is distinct from '1'::jsonb or not starts_with(coalesce(d.value->>'platform',''),'darwin '))) or (j.value->>'operation' in ('browser_upload','browser_download') and not coalesce(d.value->'capabilities' ? 'files',false)) then raise exception using errcode='42501',message='Device capability unavailable';end if;
+ select * into r from pure_admin.studio_runs where id=(j.value->>'run_id')::uuid and owner_hash=p_actor_owner_hash for share;
+ if not found or r.cancel_requested or r.status in ('completed','failed','cancelled') or r.thread_id::text is distinct from j.value->>'thread_id' then
+  update pure_admin.studio_records set value=value||jsonb_build_object('status','cancelled','finished_at',now()),version=version+1,updated_at=now() where owner_hash=p_actor_owner_hash and namespace='job' and key=p_job_key;return null;
+ end if;
+ update pure_admin.studio_records set value=value||jsonb_build_object('status','running','claim_hash',p_claim_hash,'started_at',now()),version=version+1,updated_at=now() where owner_hash=p_actor_owner_hash and namespace='job' and key=p_job_key returning * into j;
+ return to_jsonb(j)-'owner_hash';
+end;$$;
