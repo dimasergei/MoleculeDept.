@@ -80,7 +80,7 @@
   link.href=location.pathname+'#lineup';
   find('.family-row').after(link);
  }
- const catalog=JSON.parse(find('#family-options').textContent);
+ const catalog=JSON.parse(document.getElementById('family-options').textContent);
  const name=id=>items.get(id).querySelector('h3').textContent;
  const selected=(id,size)=>catalog[id].options.find(v=>v.size===size)||catalog[id].options[0];
  const target=(id,offer)=>'/product/'+id+(offer?'?size='+encodeURIComponent(offer.size):'')+'#configure';
@@ -285,6 +285,7 @@
   reflect();syncBounds();
  }
  for(const btn of all('.family-compare,[data-pair]'))btn.onclick=()=>compare(btn);
+ for(const btn of all('[data-pair]'))btn.title=btn.textContent;
  find('.family-dismiss').onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{reflect();trigger?.focus({preventScroll:true})});
  dialog.addEventListener('click',e=>{

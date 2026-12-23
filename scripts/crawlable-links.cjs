@@ -9,6 +9,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const esbuild = require('esbuild');
 const {moveHref} = require('./public-route-consolidation.cjs');
+const compactPages = require('./compact-pages.cjs');
 
 const origin = 'https://getpurelabs.com';
 // These two addresses still work, but name the calculators as canonical.
@@ -18,9 +19,8 @@ const calculators = {
 };
 const privateRoute = /^\/(?:account|my-account|admin|api|cart|checkout|invoice|pay|track-order|monthly-|bulk-checkout|bulk-orders\/checkout|subscribe-and-save\/checkout)/;
 const skipped = /^(?:admin|account|monthly-orders|checkout|pay\.html|guest-|invoice|studio-|merchant-landing|storefront-v2)/;
-// Shared lookup data repeated in every document. Family options and lot
-// reports that belong to one page stay inline.
-const shared = ['series-data','pure-lot-index'];
+// Lookup data for the scripts. Most of it repeats in many documents.
+const shared = ['series-data','pure-lot-index','family-options','gg-data'];
 
 function href(raw) {
   let value = moveHref(raw);
@@ -44,12 +44,13 @@ function links(html) {
 }
 
 function publish(out) {
-  const asset = (name, code) => {
-    const file = '/assets/crawl/' + createHash('sha256').update(code).digest('hex').slice(0, 12) + '-' + name + '.js';
+  const save = (name, content) => {
+    const file = '/assets/crawl/' + createHash('sha256').update(content).digest('hex').slice(0, 12) + '-' + name;
     fs.mkdirSync(path.join(out, 'assets/crawl'), {recursive:true});
-    fs.writeFileSync(path.join(out, file), code);
-    return '<script defer src="' + file + '"></script>';
+    fs.writeFileSync(path.join(out, file), content);
+    return file;
   };
+  const asset = (name, code) => '<script defer src="' + save(name + '.js', code) + '"></script>';
   fs.rmSync(path.join(out, 'assets/crawl'), {recursive:true, force:true});
   const source = fs.readFileSync(path.join(__dirname, 'crawlable-links.js'), 'utf8');
   const restore = asset('links', esbuild.transformSync(source, {minify:true, target:'es2020'}).code);
@@ -88,6 +89,28 @@ function publish(out) {
   if (path.resolve(out) === path.resolve(__dirname, '../public-build')) {
     document(path.join(__dirname, '../lib/public-catalog-shell.html'), false);
   }
+
+  // Move drawing data out of the picture-led pages.
+  const code = [];
+  (function visit(dir) {
+    if (!fs.existsSync(path.join(out, dir))) return;
+    for (const entry of fs.readdirSync(path.join(out, dir), {withFileTypes:true})) {
+      const name = path.join(dir, entry.name);
+      if (entry.isDirectory()) visit(name);
+      else if (/\.(?:js|css)$/.test(name)) code.push(fs.readFileSync(path.join(out, name), 'utf8'));
+    }
+  })('assets');
+  const files = ['', 'journal', 'series', 'product'].flatMap(dir => fs.existsSync(path.join(out, dir)) ?
+    fs.readdirSync(path.join(out, dir)).map(name => path.posix.join(dir, name)) : [])
+    .filter(name => compactPages.pages.test(name)).map(file => ({file, html:fs.readFileSync(path.join(out, file), 'utf8')}));
+  const compacted = compactPages.compact(files, {code:code.join('\n'), save, read:url => fs.readFileSync(path.join(out, url), 'utf8')});
+  for (const {file, html} of compacted) {
+    // Semrush reports a page when readable text is a tenth of it or less.
+    const share = compactPages.ratio(html);
+    if (share <= .1) console.warn('Low text ratio ' + file + ' ' + (share * 100).toFixed(1) + '%');
+    fs.writeFileSync(path.join(out, file), html);
+  }
+  console.log('Compacted ' + compacted.length + ' picture-led documents.');
 
   const analytics = path.join(out, 'marketing-analytics.js');
   // Identifier names stay readable for the public-path allowlist checks.

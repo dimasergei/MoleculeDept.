@@ -296,7 +296,7 @@
   const image=family.querySelector('.px-art img');
   const group={mist:'spray',caps:'bottle',jar:'jar'}[family.dataset.plate];
   const products=[];
-  const page=family.closest('.family-main'),options=page?.querySelector('#family-options');
+  const page=family.closest('.family-main'),options=page&&document.getElementById('family-options');
   if(group&&window.PureOrbit&&options){
    const matrix=JSON.parse(options.textContent);
    for(const card of Array.from(page.querySelectorAll('article[data-item]')).slice(0,3)){

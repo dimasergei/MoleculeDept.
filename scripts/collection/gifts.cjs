@@ -1,5 +1,6 @@
 'use strict';
 const assert=require('node:assert/strict');
+const {help,records,catalog,ordering,giftCards}=require('./help.cjs');
 const origin='https://getpurelabs.com';
 const esc=value=>String(value).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const json=data=>JSON.stringify(data).replace(/</g,'\\u003c');
@@ -52,15 +53,13 @@ function generate(doc,set,routes,assets){
   return '<span class="gg-photo"'+(cut?' data-cut="'+esc(cut)+'"':'')+' aria-hidden="true">'+p.pic+'</span>';
  }
  const nav=[...pages].map(([family,url])=>'<a href="'+url+'" data-choose="'+family+'" aria-controls="gift-picks">'+picture(products.get(families[family][0]))+'<span>'+family+'</span></a>').join('');
- function tile(p,feature){
+ function tile(p){
   const choice=offers[p.id].options[0],first=families[p.family][0]===p.id;
   const price='<span class="gg-price" data-usd="'+esc(choice.usd)+'" data-cad="'+esc(choice.cad)+'">'+esc(choice.usd)+'</span>';
-  return '<article data-product="'+p.id+'" data-line="'+p.family+'"'+(first?' data-pick=""':'')+(feature&&!first?' hidden':'')+'>'+
+  return '<article data-product="'+p.id+'" data-line="'+p.family+'"'+(first?' data-pick=""':'')+(first?'':' hidden')+'>'+
    '<a href="'+p.url+'">'+picture(p)+'<div class="gg-copy"><p>'+p.family+'</p><h3>'+esc(short(p))+'</h3>'+
-   '<div>'+(p.choices.length>1?'<span>From</span> ':'')+price+'</div></div></a>'+
-   '<button hidden type="button" aria-haspopup="dialog" class="gg-more" aria-label="Quick look at '+esc(short(p))+'">'+icon('M5 12h14M12 5v14')+'</button></article>';
+   '<div>'+(p.choices.length>1?'<span>From</span> ':'')+price+'</div></div></a></article>';
  }
- const byPrice=[...products.values()].sort((a,b)=>numeric(offers[a.id].options[0].usd)-numeric(offers[b.id].options[0].usd));
  const main=doc.querySelector('#main');
  main.className='gift-guide';
  main.removeAttribute('data-family');
@@ -79,16 +78,16 @@ function generate(doc,set,routes,assets){
   <div class="gg-row gg-wrap"><h2 id="gg-head" aria-live="polite"><strong>Holiday picks.</strong> <span>One from every family.</span></h2>
   <a class="gg-visit" href="/series/shop">Shop all <span aria-hidden="true">›</span></a></div>
   <div id="gift-rail" class="gg-track gg-featured" tabindex="0" role="region" aria-labelledby="gg-head">
-   ${[...products.values()].map(p=>tile(p,true)).join('')}
+   ${[...products.values()].map(tile).join('')}
   </div>${controls('gift-rail')}
  </section>
- <section class="gg-budget" id="by-price" aria-labelledby="gg-prices">
+ <section hidden class="gg-budget" id="by-price" aria-labelledby="gg-prices">
   <div class="gg-wrap gg-row"><h2 id="gg-prices"><strong>Shop by price.</strong> <span>Find your range.</span></h2>
    <div role="group" class="gg-bands" aria-label="Starting price" hidden>
     <button type="button" aria-pressed="true">Under $50</button><button type="button" aria-pressed="false">$50 – $100</button><button type="button" aria-pressed="false">Over $100</button>
    </div>
   </div>
-  <div id="gift-budget" class="gg-track gg-small" tabindex="0" role="region" aria-labelledby="gg-prices">${byPrice.map(p=>tile(p,false)).join('')}</div>
+  <div id="gift-budget" class="gg-track gg-small" tabindex="0" role="region" aria-labelledby="gg-prices"></div>
   <span class="sr" role="status" id="gg-count"></span>${controls('gift-budget')}
  </section>
  <section class="gg-wrap gg-card" id="gift-card">
@@ -98,6 +97,7 @@ function generate(doc,set,routes,assets){
  <nav class="gg-wrap gg-links" aria-label="Shopping help"><h2>Quick links</h2>
   <a href="/shipping-policy">Shipping</a><a href="/coas">Lab reports</a><a href="/customer-care">Contact support</a><a href="/series/shop">Shop all products</a>
  </nav>
+ ${help('Before you send a gift.',[...giftCards,catalog[0],...ordering,...records])}
  <dialog id="gg-dialog" aria-labelledby="gg-title">
   <button type="button" class="gg-close" aria-label="Close quick look" autofocus>${icon('M6 6l12 12M6 18L18 6')}</button>
   <div class="gg-detail"><div class="gg-object"><div class="gg-canvas"></div><input aria-label="Rotate product" type="range" min="-180" max="180" step="1" value="0"></div>

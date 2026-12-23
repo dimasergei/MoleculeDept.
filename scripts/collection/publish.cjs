@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 const {JSDOM} = require('jsdom');
 const navigation = require('../../nextzy-app/lib/public-navigation.json');
+const {help,records,catalog,ordering} = require('./help.cjs');
 const routes = navigation.filter(([,url])=>url.startsWith('/series/'));
 const html = s=>String(s).replace(/[&"<>]/g,c=>({'&':'&amp;','"':'&quot;','<':'&lt;','>':'&gt;'}[c]));
 const origin = 'https://getpurelabs.com';
@@ -129,8 +130,8 @@ function collectionMarkup(name,set) {
   const formula=p.id==='ghk-cu-face-cream-snap-8'?'With Snap-8':p.id==='ghk-cu-face-cream'?'Original':'';
   const status=p.choices.some(x=>x.report)?'Supplier reports by size':p.type==='Supplies'?'Product support':'No report listed';
   return `<article data-item="${p.id}" data-group="${html(p.type)}">
-  <a class="family-art" aria-label="View ${html(p.name)}" href="${p.url}">${p.pic}</a>
-  <button type="button" data-pair="${p.id}" aria-label="Compare ${html(p.name)}" title="Compare ${html(p.name)}"><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/></svg></button>
+  <a class="family-art" href="${p.url}"><span class="sr">View ${html(p.name)}</span>${p.pic}</a>
+  <button type="button" data-pair="${p.id}"><span class="sr">Compare ${html(p.name)}</span><svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/></svg></button>
   <h3><a href="${p.url}">${html(p.name)}</a></h3>
   <p class="family-spec">${formula?formula+' · ':''}${html(p.label||p.type)}</p>
   ${p.prices}
@@ -228,10 +229,7 @@ function collectionMarkup(name,set) {
  <a class="pill" href="${first.url}#configure">Choose options</a></div></div></section>
  <script id="family-options" type="application/json">${JSON.stringify(choices).replace(/</g,'\\u003c')}</script>
  ${chapter}
- <section class="family-help"><div class="family-wrap"><h2>Product information.</h2>
- <details name="answers"><summary>What does the label show?</summary><p>Check the printed identity and quantity against the selected format. Package images are illustrative. <a href="/#catalog">Browse the catalog</a></p></details>
- <details name="answers"><summary>How can I check a report?</summary><p>Match the product, quantity and lot number to the record. Supplier reports apply to the sample tested. They do not verify an individual order. <a href="/coas">Find a report</a></p></details>
- <details name="answers"><summary>Where can I get help?</summary><p>For a missing record, a label discrepancy or a question about an order, <a href="/customer-care">contact Pure</a>.</p></details></div></section>
+ ${help('Product information.',[...records,...(directory?catalog:[]),...ordering])}
  ${journal}
  <section class="family-wrap family-related"><h2>More from Pure.</h2><div>${more}</div></section>
  <dialog class="family-modal" aria-labelledby="compare-title"><button aria-label="Close comparison" class="family-dismiss">×</button><h2 id="compare-title">Compare ${name}.</h2><div class="family-switch" role="group" aria-label="Visible products"><button type="button" aria-label="Show first two products">${arrow(-1)}</button><button type="button" aria-label="Show last two products">${arrow(1)}</button></div>
