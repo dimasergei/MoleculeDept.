@@ -135,7 +135,7 @@ function collectionMarkup(name,set) {
   <p class="family-spec">${formula?formula+' · ':''}${html(p.label||p.type)}</p>
   ${p.prices}
   <small class="family-record">${status}</small>
-  <div class="family-links"><a href="${p.url}" class="pill">Learn more</a><a href="${p.url}#configure">Choose ${arrow(1)}</a></div></article>`;
+  <div class="family-links"><a href="${p.url}" class="pill">Learn more<span class="sr">: ${html(p.name)}</span></a><a href="${p.url}#configure">Choose ${arrow(1)}</a></div></article>`;
  }).join('');
  const tabs=list.slice(0,4).map((p,i)=>'<button data-feature="'+p.id+'" type="button" aria-pressed="'+(!i)+'">'+html(shorthand(p))+'</button>').join('');
  const portraitIDs={

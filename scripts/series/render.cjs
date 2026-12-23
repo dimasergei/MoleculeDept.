@@ -63,7 +63,8 @@ tiles.forEach(([key,heading,sub,a,b],i)=>{
  const accentStart=key==='copper'?3:key==='nasal'?0:null;
  const wordmark=accentStart===null?title:'<span class="compound">'+title.slice(0,accentStart)+'<span class="accent">'+title.slice(accentStart)+'</span></span>';
  const titleArt=(key==='blend'||key==='pen'?pureMark:'')+wordmark;
- const buttons=cta(...a,'pill')+(b?cta(...b,'pill alt'):'');
+ // Name the destination without changing the visible or translated label.
+ const buttons=cta(...a,'pill').replace('>Learn more<','>Learn more<span class="sr">: '+title+'</span><')+(b?cta(...b,'pill alt'):'');
  const notice=i?'':'<p class="research-note">For laboratory research only. Not for human or animal use.</p>';
  const section=['hero','duo','copper'].includes(key)?'#features':'#tiles';
  $(section).insertAdjacentHTML('beforeend','<section'+anchor+' class="panel '+key+'" aria-labelledby="'+key+'Title">'+cover+(key==='hero'?ribbon:'')+'<div class="copy"><'+tag+' id="'+key+'Title">'+titleArt+'</'+tag+'><p class="sub">'+sub+'</p><div class="actions">'+buttons+'</div>'+notice+'</div><div class="visual">'+artwork[key]+'</div></section>')

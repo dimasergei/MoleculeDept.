@@ -126,7 +126,7 @@ function generate(home,assets=''){
   for(const el of doc.querySelectorAll('link[rel="preload"][as="image"],link[hreflang],script[type="application/ld+json"]'))el.remove();
   const target=origin+'/journal';
   const description='Read research stories, field notes and news from Pure. Explore lab calculators, documentation guides and the complete article archive.';
-  doc.title='Pure Journal';
+  doc.title='Pure Journal | Peptide Research Guides & Lab Notes';
   doc.querySelector('link[rel="canonical"]').href=target;
   for(const [key,content] of Object.entries({'description':description,'og:description':description,'twitter:description':description,'og:title':doc.title,'twitter:title':doc.title,'og:url':target,'og:image':origin+image(features[0][0]),'twitter:image':origin+image(features[0][0])})){
    const attr=key.startsWith('og:')?'property':'name';
