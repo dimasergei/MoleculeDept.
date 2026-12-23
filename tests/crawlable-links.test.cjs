@@ -67,6 +67,9 @@ test('the public worksheets can be read by search and AI crawlers', () => {
     const file = 'downloads/research/' + name + '-worksheet.html';
     const doc = new JSDOM(fs.readFileSync(path.join(__dirname, '..', file), 'utf8')).window.document;
     assert(!doc.querySelector('meta[name="robots"]'), file);
+    // Publishing replaces the page header and footer, so both must sit in main.
+    assert.equal(doc.querySelectorAll('main h1').length, 1);
+    assert(doc.querySelector('main footer'));
     assert.equal(doc.querySelector('link[rel="canonical"]').href, 'https://getpurelabs.com/' + file);
   }
 });
