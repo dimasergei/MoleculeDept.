@@ -23,13 +23,18 @@ async function database(t) {
     catch (e) { throw new Error(file+' at '+e.position+' '+e.message+' '+(e.detail||'')); }
   }
   await pg.query("insert into pure_admin.accounts(owner_hash,username,role,email) values ($1,'studio_compute','ADMIN',null),($2,'studio_second','ADMIN',null),($3,'studio_team','TEAM','team@example.test')",[owner,other,team]);
+  const readOnly=new Set((await pg.query("select proname from pg_proc where pronamespace='public'::regnamespace and provolatile<>'v'")).rows.map(row=>row.proname));
   await pg.exec('set role service_role');
   async function sql(name,args) {
     const entries=Object.entries(args);
     if (![name,...Object.keys(args)].every(k=>/^[a-z0-9_]+$/.test(k))) throw Error('Unexpected RPC');
     const text=entries.map(([k],i)=>k+' => $'+(i+1)).join(',');
     const values=entries.map(([k,v])=>['p_attachment_ids','p_connection_ids'].includes(k)?'{'+v.join(',')+'}':v!==null&&typeof v==='object'?JSON.stringify(v):v);
-    const result = await pg.query('select * from public.'+name+'('+text+')',values);
+    const query='select * from public.'+name+'('+text+')';
+    // PostgREST runs STABLE and IMMUTABLE functions in a read-only transaction.
+    const result = readOnly.has(name)
+      ? await pg.transaction(async tx=>{await tx.exec('set transaction read only');return tx.query(query,values);})
+      : await pg.query(query,values);
     return name.startsWith('pure_admin_studio_')?result.rows[0]?.[name]:result.rows;
   }
   const db={async rpc(name,args){try{return {data:await sql(name,args)};}catch(error){return {error};}}};
