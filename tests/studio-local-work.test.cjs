@@ -528,3 +528,23 @@ test('local Suite read request cannot escalate to audit start',async()=>{
  let effects=0;const api=async(_operation,body)=>{if(body.tool==='list_computers')return{content:[{id:plugin,state:'online',platform:'darwin fixture',capabilities:['suite'],suite_ready:true}]};effects++;return{content:{}};};
  const answer=await f.run('Read the saved PureStudio Suite quality report',{api});assert.match(answer,/did not match|nothing was started/i);assert.equal(effects,0);
 });
+
+test('Local Work searches and invokes discovered broad Suite API read with actual receipt',async()=>{
+ const f=fixture([action('computer_action',{device_id:plugin,operation:'suite_search',args:{query:'web index'}}),action('computer_action',{device_id:plugin,operation:'suite_invoke',args:{name:'post_api_intelligence_web_index',body:{domain:'getpurelabs.com'}}}),action('finish')]);
+ const calls=[];const api=async(_operation,body)=>{
+ calls.push(body.tool==='computer_action'?body.args.operation:body.tool);
+ if(body.tool==='list_computers')return{content:[{id:plugin,state:'online',platform:'darwin fixture',capabilities:['suite'],suite_ready:true,suite_control_ready:true}]};
+ const receipt={tool:'computer_action',task_id:task,thread_id:thread,step:body.step,device_id:plugin,operation:body.args.operation,completed_at:new Date().toISOString()};
+ if(body.args.operation==='suite_search')return{content:{tools:[{name:'post_api_intelligence_web_index',effect:'read'}]},receipt};
+ return{content:{operation:'post_api_intelligence_web_index',status:'response_received',data:{evidence:'saved links 13'}},receipt};
+ };
+ assert.equal(await f.run('Read saved PureStudio Suite web index evidence, do not change anything',{api}),'Work answer');
+ assert.deepEqual(calls,['list_computers','suite_search','suite_invoke']);
+ assert.match(f.final[0].system,/saved links 13/);
+});
+test('Local Work refuses undiscovered broad Suite operation',async()=>{
+ const f=fixture([action('computer_action',{device_id:plugin,operation:'suite_invoke',args:{name:'post_api_seo_drafts_key_publish_platform'}})]);
+ let effects=0;const api=async(_op,body)=>{if(body.tool==='list_computers')return{content:[{id:plugin,state:'online',platform:'darwin fixture',capabilities:['suite'],suite_ready:true,suite_control_ready:true}]};effects++;return{content:{}};};
+ const answer=await f.run('Read saved PureStudio Suite evidence',{api});
+ assert.match(answer,/did not match|nothing was started/i); assert.equal(effects,0);
+});
