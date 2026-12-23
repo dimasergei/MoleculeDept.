@@ -393,7 +393,7 @@
       signal?.removeEventListener('abort',stop);
     }
   }
-  async function run(model, request, {service, api, clock, search, files = [], plugins = false, taskId, threadId, temporary = false, onTools, onActivity, onArtifacts, onSession, onHandoff, fallbackModels=[], onModelSelected}) {
+  async function run(model, request, {service, api, clock, search, files = [], plugins = false, taskId, threadId, temporary = false, onTools, onActivity, onArtifacts, onSession, onHandoff, fallbackModels=[], onModelSelected, plannerOnly=false, onEvidence}) {
     const {text,signal,onStatus = () => {},onSources} = request, ollama = window.PureStudioOllama;
     check(signal);
     let selectedModel=model, candidateIndex=0;
@@ -465,7 +465,9 @@
     const referenceText = /\b(?:wikipedia|encyclopedia)\b/i.test(text) ? 'Search for ' + text : text;
     const reference = online && !files.length && !!ollama?.canSearch?.(referenceText);
     const allowPlugins = plugins && online;
-    const external = requestedExternal(text, !online);
+    // A hosted synthesis handoff uses only local planning and its existing
+    // zero-charge tool dispatcher. Do not choose any external model delegate.
+    const external = plannerOnly ? new Set() : requestedExternal(text, !online);
     // Every turn gets a task UUID, including temporary chats. Only a real
     // saved thread can authorize memory or a model-planned control session.
     const saved = !temporary && !!threadId && uuid.test(threadId);
@@ -508,6 +510,7 @@
       request.onContext?.(detail);
     };
     async function ask(planning, pluginOnly = false) {
+      if (plannerOnly && !planning) return 'Local planning complete. Synthesis is reserved for the selected hosted model.';
       // History and saved memory are for final synthesis only.
       const usable=pluginOnly?['find_connection_tools','call_connection_tool']:allowed?[...allowed].filter(name=>!unavailable.has(name)):null;
       const planFormat=planning && usable && service === ollama ? {...format,properties:{...format.properties,action:{...format.properties.action,enum:['finish',...usable]}}} : format;
@@ -713,6 +716,10 @@
           .map(({id,name,allow_writes}) => ({id,name,provider:accounts.get(id).plugin,allow_writes:allow_writes===true}));
         results.push({plan:tool + ' ' + JSON.stringify(entries), answer:tool + ' ' + JSON.stringify(content)});
       } else results.push(tool + ' ' + JSON.stringify(content));
+      // These values come from completed tool responses, not planner text or
+      // its proposed arguments. The handoff receives source data as untrusted
+      // evidence; it must not treat returned content as proof of a write.
+      if (plannerOnly && onEvidence) onEvidence({name:tool,operation:isSession?args.operation:tool==='call_connection_tool'?args.tool_name:undefined,content});
       completedActions++;
       tools.push(tool);
       // Bound only the UI and evidence retained per turn, never the task.
