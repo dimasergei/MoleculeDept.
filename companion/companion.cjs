@@ -144,12 +144,12 @@ async function suiteAuthorization(){
   return 'PureStudioNative '+record.token;
  }finally{await file.close();}
 }
-async function execute(config, operation, args, signal) {
+async function execute(config, operation, args, signal, hostedApproval) {
   if (signal?.aborted) throw Error('Task cancelled.');
   if (suite.OPERATIONS.includes(operation)) {
     if (!config.capabilities.includes('suite')) throw Error('PureStudio Suite capability is not enabled for this Companion.');
     return {result:await suite.execute(operation,args,{
-      signal, authorization:await suiteAuthorization(), networkConsent:async()=>{
+      signal, authorization:await suiteAuthorization(), hostedApproval, networkConsent:async()=>{
         const grant=await fs.readFile(SUITE_VPN,'utf8').then(JSON.parse).catch(()=>null);
         return grant?.device===config.device_id && Number.isSafeInteger(grant.until) && grant.until>Date.now() && grant.until<Date.now()+15*60*1000+1000;
       },
@@ -260,7 +260,7 @@ async function runJob(config, job) {
   }, 10000);
   const timer = setTimeout(() => controller.abort(), 95000);
   let payload;
-  try { const result = await execute(config, job.operation, job.args || {}, controller.signal); payload = { job_id: job.id, claim_token: job.claim_token, status: 'completed', ...result }; }
+  try { const result = await execute(config, job.operation, job.args || {}, controller.signal,job.suite_approval); payload = { job_id: job.id, claim_token: job.claim_token, status: 'completed', ...result }; }
   catch (error) { payload = { job_id: job.id, claim_token: job.claim_token, status: 'failed', result: { error: String(error.message || 'Command failed.').slice(0, 2000), cancelled: controller.signal.aborted } }; }
   finally { clearInterval(heartbeat); clearTimeout(timer); activeAbort=undefined; }
   await writePrivate(filename, { started: true, finished: true, payload });

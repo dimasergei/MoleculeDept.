@@ -59,3 +59,21 @@ test('broad native invocation without JSON body sends correct same-origin mutati
  }});
  assert.equal(calls[1].opts.method,'DELETE');assert.equal(calls[1].opts.headers.Origin,'http://127.0.0.1:8000');assert.equal(calls[1].opts.body,undefined);assert.equal(out.data.status,'deleted');
 });
+
+test('hosted approval envelope can execute only exact fingerprint and cannot be supplied as model argument',async()=>{
+ const args={name:'post_api_seo_drafts_key_publish_platform',params:{key:4,platform:'wordpress'},body:{title:'Owner-reviewed title'}};
+ const plan=c.resolve(fixture,args);let calls=0,prepared=0;
+ const tools={networkConsent:async()=>true,request:async()=>{calls++;return{status:'accepted'};},prepareApproval:async()=>{prepared++;return{id:'11111111-1111-4111-a111-111111111111',expires_at:'fixture'};},cap};
+ const wrong=await c.invoke(fixture,args,{...tools,hostedApproval:{fingerprint:'a'.repeat(64)}});assert.equal(wrong.status,'approval_required');assert.equal(calls,0);
+ assert.throws(()=>c.input({...args,hostedApproval:{fingerprint:plan.fingerprint}}));assert.throws(()=>c.input({...args,approved:true}));
+ const ok=await c.invoke(fixture,args,{...tools,hostedApproval:{fingerprint:plan.fingerprint}});assert.equal(ok.data.status,'accepted');assert.equal(calls,1);assert.equal(prepared,1);
+});
+test('hosted action review verifies exact Suite operation against durable approval',async()=>{
+ const actionReview=require('../lib/studio-action-review');
+ const args={device_id:'11111111-1111-4111-a111-111111111111',operation:'suite_invoke',args:{name:'post_api_seo_drafts_key_publish_platform',params:{key:4,platform:'wordpress'},body:{title:'Owner-reviewed title'}}};
+ const plan=await actionReview.plan('computer_action',args,{});assert.equal(plan.kind,'suite_native');
+ await assert.rejects(actionReview.verifySuite({tool_id:'computer_action',args,action_plan:plan,step_id:'fixture',approved:false}));
+ const receipt=await actionReview.verifySuite({tool_id:'computer_action',args,action_plan:plan,step_id:'fixture',approved:true});
+ assert.equal(receipt.fingerprint,c.resolve(fixture,args.args).fingerprint);
+ await assert.rejects(actionReview.verifySuite({tool_id:'computer_action',args:{...args,args:{...args.args,body:{title:'Changed'}}},action_plan:plan,step_id:'fixture',approved:true}));
+});

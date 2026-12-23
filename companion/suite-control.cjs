@@ -117,10 +117,11 @@ function resolve(root,args,{approve=false,vpn=false}={}){
  if(json)validate(output,json,root,0,entry.raw||null,auto);else if(Object.keys(body).length)throw Error('This Suite operation takes no JSON body.');
  return {entry,route:pathname+(queryValues.size?'?'+queryValues.toString():''),body:json?output:undefined,canonical:{name:entry.name,params:pathParams,query,body},fingerprint:digest({name:entry.name,params:pathParams,query,body})};
 }
-async function invoke(root,args,{request,cap,networkConsent,prepareApproval,consumeApproval}={}){
+async function invoke(root,args,{request,cap,networkConsent,prepareApproval,consumeApproval,hostedApproval}={}){
  const planned=resolve(root,args,{approve:false,vpn:false});let {entry}=planned;
  let approved=false;
  if(entry.risk==='approval'){
+  if(hostedApproval?.fingerprint===planned.fingerprint&&!args.approval_id){approved=true;}else{
   if(!args.approval_id){
    if(!prepareApproval)throw Error('Local Suite approval is unavailable.');
    const approval=await prepareApproval(planned);
@@ -129,6 +130,7 @@ async function invoke(root,args,{request,cap,networkConsent,prepareApproval,cons
   if(entry.vpn&&(!networkConsent||!await networkConsent()))throw Error('Confirm the connected VPN locally before this Suite network action.');
   if(!consumeApproval||!await consumeApproval(args.approval_id,planned))throw Error('No exact current owner approval for this Suite action.');
   approved=true;
+  }
  }
  if(entry.vpn&&(!networkConsent||!await networkConsent()))throw Error('Confirm the connected VPN locally before this Suite network action.');
  const resolved=resolve(root,args,{approve:approved,vpn:entry.vpn===true});

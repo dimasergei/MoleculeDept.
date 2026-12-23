@@ -82,14 +82,14 @@ async function request(route,{method='GET',body,signal,fetchImpl=fetch,headerVPN
   try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>MAX_RESPONSE)throw Error('PureStudio response too large; narrow the saved evidence first.');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
-async function execute(operation,args,{signal,fetchImpl,networkConsent,trackAudit,ownsAudit,prepareApproval,consumeApproval,authorization}={}){
+async function execute(operation,args,{signal,fetchImpl,networkConsent,trackAudit,ownsAudit,prepareApproval,consumeApproval,authorization,hostedApproval}={}){
   validate(operation,args);
   const get=route=>request(route,{signal,fetchImpl,authorization});
   const post=(route,body)=>request(route,{method:'POST',body,signal,fetchImpl,authorization});
   if(operation==='suite_search'||operation==='suite_invoke'){
     const root=await get('/openapi.json');
     if(operation==='suite_search')return control.search(root,args);
-    return control.invoke(root,args,{request:(route,options)=>request(route,{...options,signal,fetchImpl,authorization}),cap,networkConsent,prepareApproval,consumeApproval});
+    return control.invoke(root,args,{request:(route,options)=>request(route,{...options,signal,fetchImpl,authorization}),cap,networkConsent,prepareApproval,consumeApproval,hostedApproval});
   }
   if(operation==='suite_catalog'){
     await get('/openapi.json'); // Verify the local engine actually responds.
