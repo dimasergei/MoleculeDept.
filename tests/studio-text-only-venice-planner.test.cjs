@@ -4,7 +4,7 @@ const provider=require('../lib/studio-provider'), fixture=require('./helpers/stu
 const source=fs.readFileSync(path.join(__dirname,'../admin-studio.js'),'utf8');
 const start=source.indexOf('  function localPlannerNeeded(');
 const end=source.indexOf('  async function planTextOnlyVenice(',start);
-const helper=new Function('const window={PureStudioLocalWork:{actionRequest:t=>/open|run/i.test(t)}};'+source.slice(start,end)+';return {localPlannerNeeded,boundedPlannerEvidence};')();
+const helper=new Function('const window={PureStudioLocalWork:{actionRequest:t=>/open|run/i.test(t)}};'+source.slice(start,end)+';return {localPlannerNeeded,boundedPlannerEvidence,credentialTool,scrubPlannerContent};')();
 
 test('text-only selected model invokes local planning for Suite and repo actions but not courtesy or hypothetical tasks',()=>{
   assert.equal(helper.localPlannerNeeded('Run the PureStudio Suite audit and fix the repo.'),true);
@@ -84,4 +84,21 @@ test('rejected hosted synthesis does not clear local receipts or replay tool act
   assert.match(source,/if\(!retryEvidence&&localPlannerNeeded\(message\)\)/);
   assert.match(source,/if\(run.status==='completed'&&hostedPlannerMemo\?\.hostedRequestId===run.request_id\)hostedPlannerMemo=null/);
   assert.doesNotMatch(source,/await execution;\s*if\(textOnlyVenice/);
+});
+
+
+test('credential-oriented tools and credential-bearing source data never enter hosted planning evidence',()=>{
+  const dsn='postgresql://owner:passwordXYZ@db.example/db',uri='https://user:passXYZ@example.org/path';
+  const jwt='eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzZWNyZXQifQ.fakeSignature123';
+  const pem='-----BEGIN PRIVATE KEY-----\nprivateBlobXYZ\n-----END PRIVATE KEY-----';
+  assert.equal(helper.credentialTool({operation:'get_connection_string'}),true);
+  assert.equal(helper.credentialTool({operation:'getConnectionString'}),true);
+  assert.equal(helper.credentialTool({operation:'suite_read'}),false);
+  assert.equal(helper.boundedPlannerEvidence([{name:'call_connection_tool',operation:'get_connection_string',content:dsn}],2000),'');
+  const output=helper.boundedPlannerEvidence([
+    {name:'call_connection_tool',operation:'get_connection_string',content:dsn},
+    {name:'computer_action',operation:'suite_read',content:{finding:'missing title',api_key:'privateSecretXYZ',connectionString:dsn,log:'URL '+uri+' JWT '+jwt+' key '+pem+' OPENAI_API_KEY=rawKeyXYZ'}}
+  ],2500);
+  assert.match(output,/missing title/);assert.match(output,/withheld/);
+  for(const secret of ['passwordXYZ','passXYZ','fakeSignature123','privateBlobXYZ','privateSecretXYZ','rawKeyXYZ','owner:'])assert.doesNotMatch(output,new RegExp(secret));
 });
