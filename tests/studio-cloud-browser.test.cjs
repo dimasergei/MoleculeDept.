@@ -129,13 +129,54 @@ test('dangerous action waits for the owner and remains retryable under the same 
   await f.service.execute({ ...action, approved: true });
   assert.equal(f.commands.filter(item => item.method === 'Input.dispatchMouseEvent' && item.params.type === 'mousePressed').length, 1); f.dom.window.close();
 });
-test('uncertain clicks and failures after a successful click cannot automatically replay', async () => {
-  for (const failure of ['breakMutation', 'breakSnapshot']) {
+test('uncertain clicks and failures after a successful click are observed, reported and never replayed', async () => {
+  for (const [failure, status, notice] of [['breakMutation', 'unconfirmed', /may already have happened/], ['breakSnapshot', 'completed', /could not be read afterwards/]]) {
     const f = fixture(), initial = await f.execute(), next = initial.content.controls.find(item => item.label === 'Next page');
     const action = { operation: 'browser_click', args: { ref: next.ref }, run_id: RUN, thread_id: THREAD, idempotency_key: randomUUID() }; f[failure]();
-    await assert.rejects(f.service.execute(action), error => { assert.notEqual(error.effect_not_started, true); return true; });
-    const count = f.commands.length; await assert.rejects(f.service.execute(action), { code: 'BROWSER_RESULT_UNCERTAIN' }); assert.equal(f.commands.length, count); f.dom.window.close();
+    const result = await f.service.execute(action); assert.equal(result.content.action_status, status); assert.match(result.content.notice, notice);
+    // Only the first case could still read the page, so only it describes one.
+    assert.equal(Boolean(result.content.controls), failure === 'breakMutation');
+    const presses = () => f.commands.filter(item => item.method === 'Input.dispatchMouseEvent' && item.params.type === 'mousePressed').length; assert.equal(presses(), 1);
+    const count = f.commands.length; assert.deepEqual(await f.service.execute(action), result); assert.equal(f.commands.length, count); assert.equal(presses(), 1); f.dom.window.close();
   }
+});
+test('an unknown outcome that cannot be observed is refused on every later attempt', async () => {
+  const f = fixture(), initial = await f.execute(), next = initial.content.controls.find(item => item.label === 'Next page');
+  const action = { operation: 'browser_click', args: { ref: next.ref }, run_id: RUN, thread_id: THREAD, idempotency_key: randomUUID() }; f.breakMutation(); f.breakSnapshot();
+  await assert.rejects(f.service.execute(action), error => { assert.equal(error.outcome_unknown, true); assert.equal(error.recoverable, true); assert.notEqual(error.effect_not_started, true); return true; });
+  const count = f.commands.length; await assert.rejects(f.service.execute(action), { code: 'BROWSER_RESULT_UNCERTAIN' }); assert.equal(f.commands.length, count); f.dom.window.close();
+});
+test('a step that leaves the page in place returns only what changed and keeps its references', async () => {
+  const f = fixture(), initial = await f.execute(), query = initial.content.controls.find(item => item.label === 'Search');
+  const filled = await f.execute('browser_fill', { ref: query.ref, text: 'directory listings' });
+  assert.equal(filled.content.controls_unchanged, true); assert.equal(filled.content.text_unchanged, true); assert.equal(filled.content.controls, undefined); assert.equal(filled.content.text, undefined);
+  assert.deepEqual(filled.content.updated_controls, [{ ...query, filled: true }]); assert.doesNotMatch(JSON.stringify(filled), /directory listings/);
+  assert.equal(filled.content.snapshot_id, initial.content.snapshot_id);
+  const next = initial.content.controls.find(item => item.label === 'Next page'), clicked = await f.execute('browser_click', { ref: next.ref });
+  assert.equal(clicked.content.controls_unchanged, true); assert.equal(clicked.content.updated_controls, undefined);
+  // The viewer keeps the complete page, not the shortened result.
+  assert.equal((await f.service.frame({ thread_id: THREAD })).controls.length, initial.content.controls.length);
+  f.dom.window.document.querySelector('main').insertAdjacentHTML('beforeend', '<button type="button">Appeared</button>');
+  const changed = await f.execute('browser_click', { ref: next.ref }); assert.ok(changed.content.controls.some(item => item.label === 'Appeared')); assert.notEqual(changed.content.snapshot_id, initial.content.snapshot_id);
+  await assert.rejects(f.execute('browser_click', { ref: next.ref }), { code: 'BROWSER_STALE_REFERENCE', effect_not_started: true });
+  // An explicit observation is always complete.
+  assert.ok((await f.execute()).content.controls.length > initial.content.controls.length); f.dom.window.close();
+});
+test('controls report their real name and state without repeating entered values', async () => {
+  const f = fixture({ html: '<main><label>Company <input name="company" required></label><label>Type <select><option>Directory</option><option>Shop</option></select></label><label><input type="checkbox" checked> Newsletter</label><input type="button" value="Delete draft"><div role="button">Choose category</div><textarea aria-label="Notes">private notes</textarea><a href="/about"><img alt="About us" src="x.png"></a></main>' });
+  const { controls } = (await f.execute()).content, by = label => controls.find(item => item.label === label);
+  assert.deepEqual(controls.map(item => item.label), ['Company', 'Type', 'Newsletter', 'Delete draft', 'Choose category', 'Notes', 'About us']);
+  assert.equal(by('Company').required, true); assert.equal(by('Company').filled, undefined); assert.equal(by('Type').value, 'Directory'); assert.equal(by('Newsletter').checked, true); assert.equal(by('Notes').filled, true); assert.equal(by('About us').role, 'link');
+  assert.doesNotMatch(JSON.stringify(controls), /private notes|selector/);
+  // A button that is only drawn from its value still needs the owner's approval.
+  await assert.rejects(f.execute('browser_click', { ref: by('Delete draft').ref }), { code: 'BROWSER_CONFIRMATION_REQUIRED' }); f.dom.window.close();
+});
+test('website dialogs are answered without accepting a question for the owner', async () => {
+  const f = fixture(), initial = await f.execute(), next = initial.content.controls.find(item => item.label === 'Next page');
+  f.window.document.querySelector('#next').addEventListener('focus', () => { for (const [type, message] of [['alert', 'Saved'], ['confirm', 'Remove everything?'], ['prompt', 'Your code']]) f.clients.at(-1).emit('Page.javascriptDialogOpening', { type, message }); });
+  const result = await f.execute('browser_click', { ref: next.ref });
+  assert.deepEqual(result.content.website_dialogs, [{ type: 'alert', message: 'Saved', answer: 'closed' }, { type: 'confirm', message: 'Remove everything?', answer: 'cancelled' }, { type: 'prompt', message: 'Your code', answer: 'cancelled' }]);
+  assert.deepEqual(f.commands.filter(item => item.method === 'Page.handleJavaScriptDialog').map(item => item.params.accept), [true, false, false]); f.dom.window.close();
 });
 test('manual takeover is exclusive and old page references become unusable after resume', async () => {
   const f = fixture(), initial = await f.execute(), next = initial.content.controls.find(item => item.label === 'Next page');

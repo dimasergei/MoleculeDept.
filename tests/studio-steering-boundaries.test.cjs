@@ -230,7 +230,7 @@ test('queued steering cannot replay or erase an ambiguous submitted effect', asy
   assert.equal((await slice(run)).run.status, 'waiting'); await steer(run, 'Continue the original task without repeating the submitted action.');
   const before = await steps(run.id), result = await slice(run), saved = await store.get(run.id);
   assert.equal(result.claimed, false); assert.equal(toolCalls.length, 1); assert.equal(posts.length, 1);
-  assert.equal(before.find(value => value.kind === 'tool').status, 'unknown'); assert.deepEqual(await steps(run.id), before);
+  assert.equal(before.find(value => value.kind === 'tool').result.outcome_unknown, true); assert.deepEqual(await steps(run.id), before);
   assert.equal((await queued(run))[0].applied, false); assert.equal(saved.checkpoint.reconciliation_required, true);
   assert.equal(saved.messages.filter(value => value.role === 'tool').length, 0, 'An unresolved action cannot acquire a fabricated skipped/completed result.');
 });
