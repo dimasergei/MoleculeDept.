@@ -3,6 +3,9 @@
 import {supplyPrice} from "./supply-prices";
 import {formatSelection} from "./format-options";
 import {getProduct} from "@/lib/products";
+import scope from "../../config/storefront-scope.json" with {type:"json"};
+
+const sold=new Set(Object.values(scope.products).flat());
 
 export type CartLine={
  key:string;
@@ -38,6 +41,11 @@ function normalizeLine(value:unknown):CartLine|null{
  const rawQty=typeof raw.qty==="number"?raw.qty:Number(raw.qty);
  if(!id||!savedSize||!Number.isFinite(rawQty))return null;
  const qty=Math.max(1,Math.min(MAX_QTY,Math.trunc(rawQty)));
+ // Keep a retired item from an older bag visible so the buyer can remove it, never price it.
+ if(!sold.has(id)){
+  const name=typeof raw.name==="string"&&raw.name.trim()?raw.name.trim():id;
+  return {key:id+":"+savedSize,id,name,size:savedSize,price:null,qty};
+ }
  if(id.startsWith("format-")){
   const option=formatSelection(id,savedSize);
   const pack=supplyPrice(id,savedSize);

@@ -1,0 +1,10 @@
+{
+  "version": "us-lab-2026-12-v1",
+  "countries": ["US"],
+  "lab_account_required": true,
+  "products": {
+    "Peptides": ["bpc-157","tb-500","kpv","ll-37","ghk-cu","ahk-cu","semax","selank","pinealon","epithalon","mots-c","nad","glutathione","semaglutide","tirzepatide","retatrutide"],
+    "Laboratory solutions": ["bac-3","bac-10","bacteriostatic-water"]
+  },
+  "names": {"bac-3": "Bac Water", "bac-10": "Bac Water"}
+}

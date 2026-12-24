@@ -87,7 +87,7 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
     setEditing(false);
    }}>
     <div className="pure-apply">
-     <input className="pure-input" aria-label="PURE CODE" placeholder="PURE CODE" autoComplete="off"
+     <input className="pure-input" aria-label="Discount code" placeholder="Discount code" autoComplete="off"
       autoFocus maxLength={64} value={code} disabled={busy} onChange={e=>setCode(e.target.value.toUpperCase())}/>
      <button type="submit" className="pure-button" disabled={!hasItems||!code.trim()||busy}>Apply</button>
     </div>
@@ -95,7 +95,7 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
    </form>:coupon?<div className="pure-note">
     <span>{coupon} {totals?"applied":"…"}</span>{" "}
     <button type="button" disabled={busy} className="underline" onClick={()=>{setCode("");changeCode("");}}>Remove</button>
-   </div>:<button type="button" className="pure-link" disabled={busy} onClick={()=>setEditing(true)}>PURE CODE</button>}
+   </div>:<button type="button" className="pure-link" disabled={busy} onClick={()=>setEditing(true)}>Discount code</button>}
    {error&&<p className="pure-note" role="alert">{error} {!coupon&&<button type="button" className="underline" onClick={retry}>Retry</button>}</p>}
   </div>
   </>}

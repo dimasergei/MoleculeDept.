@@ -35,13 +35,12 @@ export type GuestCheckoutPayload={
  billing_address?:GuestCheckoutPayload["address"];
  delivery:{shipping:string;extras:string[]};checkout_version:string;fx_quote?:string;
 };
-export type CreditCheckoutPayload=Omit<GuestCheckoutPayload,"guest"|"credit_cents">&{guest:false;credit_cents:number};
+export type CreditCheckoutPayload=Omit<GuestCheckoutPayload,"guest"|"credit_cents">&{guest:false;use_credit:boolean;credit_cents:number};
 type CheckoutPayload=GuestCheckoutPayload|CreditCheckoutPayload;
 type AuthClient={auth:{getSession:()=>Promise<{data:{session:{access_token:string}|null}}>}}; 
 let account:Promise<AuthClient>|undefined;
 
-// Use the same persisted, refreshed session as the gift claim page. The SDK
-// stays off the ordinary guest checkout path, including express wallets.
+// Use the same persisted, refreshed session as the account pages.
 async function accountClient(){
  const site=window as Window&{supabase?:{createClient:(url:string,key:string,options:object)=>AuthClient}};
  if(!site.supabase)await new Promise<void>((resolve,reject)=>{
@@ -58,10 +57,10 @@ async function accountClient(){
   auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}
  });
 }
-async function creditHeaders(){
+export async function creditHeaders(){
  account??=accountClient().catch(error=>{account=undefined;throw error;});
  const token=(await (await account).auth.getSession()).data.session?.access_token;
- if(!token)throw Object.assign(Error("Sign in to apply your gift card balance."),{status:401});
+ if(!token)throw Object.assign(Error("Sign in to your lab account."),{status:401});
  return {Authorization:"Bearer "+token};
 }
 async function creditRequest<T>(body:object,signal?:AbortSignal):Promise<T>{
@@ -69,6 +68,19 @@ async function creditRequest<T>(body:object,signal?:AbortSignal):Promise<T>{
   method:"POST",credentials:"same-origin",cache:"no-store",signal,
   headers:{"Content-Type":"application/json",...await creditHeaders()},body:JSON.stringify(body)
  }));
+}
+export type LabStatus="signed_out"|"none"|"pending"|"approved"|"declined";
+export type LabAccount={status:LabStatus;email?:string};
+export async function loadLabAccount():Promise<LabAccount>{
+ let headers;
+ try{headers=await creditHeaders();}
+ catch(reason){if((reason as {status?:number}).status===401)return {status:"signed_out"};throw reason;}
+ const response=await fetch("/api/customer-config?lab_account=status",{credentials:"same-origin",cache:"no-store",headers});
+ return response.status===401?{status:"signed_out"}:json<LabAccount>(response);
+}
+export async function applyForLabAccount(application:object):Promise<LabAccount>{
+ return json<LabAccount>(await fetch("/api/customer-config?lab_account=apply",{method:"POST",credentials:"same-origin",cache:"no-store",
+  headers:{"Content-Type":"application/json",...await creditHeaders()},body:JSON.stringify(application)}));
 }
 export function quoteCreditOrder(payload:CreditCheckoutPayload){
  return creditRequest<CheckoutQuote>({...payload,action:"quote"});
@@ -181,17 +193,12 @@ export function totalsMatch(a:CheckoutQuote,b:CheckoutTotals){
 // The preview has no contact or address fields. The signed quote is verified again before placing an order.
 export async function checkoutTotals(items:GuestCheckoutPayload["items"],method:CheckoutMethod,country:string,
  version:string,coupon:string,signal:AbortSignal,spendCredit=false):Promise<CheckoutTotals>{
- const result=spendCredit?await creditRequest<CheckoutTotals>({action:"credit-estimate",items,method_id:method.id,country,
-  checkout_version:version,coupon},signal):await json<CheckoutTotals>(await fetch("/api/customer-config?checkout=guest&storefront=1",{
-  method:"POST",credentials:"same-origin",cache:"no-store",signal,
-  headers:{"Content-Type":"application/json"},
-  body:JSON.stringify({action:"wallet-estimate",items,method_id:method.id,country,
-   delivery:{shipping:"economy",extras:[]},checkout_version:version,coupon})
- }));
+ const result=await creditRequest<CheckoutTotals>({action:"credit-estimate",items,method_id:method.id,country,
+  checkout_version:version,coupon,use_credit:spendCredit},signal);
  const {subtotal_cents,shipping_cents,discount_cents,tax_cents,total_cents}=result;
  const credit=result.credit_redeemed_cents??0;
- if(spendCredit?(!result.account_email?.includes("@")||result.currency!=="USD"||!Number.isSafeInteger(credit)||credit<1||
-   !Number.isSafeInteger(result.credit_balance_cents)||credit>(result.credit_balance_cents??0)):credit!==0)
+ if(!result.account_email?.includes("@")||result.currency!=="USD"||!Number.isSafeInteger(credit)||(spendCredit?credit<1:credit!==0)||
+   !Number.isSafeInteger(result.credit_balance_cents)||credit>(result.credit_balance_cents??0))
   throw Error("Your gift card balance could not be confirmed. Please retry.");
  if(result.method_id!==method.id||result.currency!==method.currency||!result.delivery?.shipping||
   ![subtotal_cents,shipping_cents,discount_cents,tax_cents,total_cents].every(n=>Number.isSafeInteger(n)&&n>=0)||

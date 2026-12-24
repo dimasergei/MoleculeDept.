@@ -2,8 +2,15 @@
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const url=new URL(req.url||'/api/customer-config','https://account.internal');
+ if(url.searchParams.has('lab_account'))return require('../lib/lab-accounts').handle(req,res,url.searchParams);
+ // Every route below that can open a sale passes the current catalog, US and lab-account rules first.
+ if(!await require('../lib/storefront-scope').allow(req,res,url.searchParams))return;
  if(url.searchParams.has('report_file'))return require('../lib/public-report.cjs').handle(req,res,url.searchParams);
- if(['shop','coas'].includes(url.searchParams.get('catalog_view')))return require('../lib/public-catalog-view.cjs').handle(req,res,url.searchParams);
+ if(['shop','coas'].includes(url.searchParams.get('catalog_view'))){
+  // Earlier search addresses. The static pages replaced both views.
+  res.setHeader('Location',url.searchParams.get('catalog_view')==='coas'?'/lab-reports':'/peptides');
+  return res.status(301).end();
+ }
  if(url.searchParams.has('commerce_form'))return require('../lib/commerce-form').handle(req,res,url.searchParams.get('commerce_form'));
  if(url.searchParams.has('age_gate'))return require('../lib/age-consent').handle(req,res,url.searchParams);
  if(url.searchParams.has('gift_order'))return require('../lib/gift-orders').handle(req,res,url.searchParams.get('gift_order'));
