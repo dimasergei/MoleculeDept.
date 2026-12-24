@@ -228,6 +228,7 @@ async function publish(out) {
     fs.writeFileSync(file, refreshShell(fs.readFileSync(file, 'utf8'), name, {head: common}, out));
   }
   renameKept(out);
+  require('./admin.cjs').admin(out);
   const built = pages.build({products, reports: files, assets});
   for (const [name, [title, description, index = true]] of Object.entries(policies))
     built.push({path: '/' + name, index, html: pages.document({path: '/' + name, title, description, index, assets, body: `<div class="lab-prose">${policy(source[name], name)}${name === 'privacy-choices' ? choice : ''}</div>`})});

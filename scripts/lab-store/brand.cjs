@@ -93,4 +93,4 @@ async function brandImages(out) {
     line(first, {size: 228, left: 64, baseline: 232}).svg}${line(rest.join(' '), {size: 228, left: 64, baseline: 432}).svg}${
     text('Research peptides, filed by sequence.', {size: 38, left: 74, baseline: 562, fill: colors.ink}).svg}</svg>`)).png().toBuffer());
 }
-module.exports = {brand, colors, rebrand, rename, text, formula, brandImages};
+module.exports = {brand, colors, rebrand, rename, run, text, formula, brandImages};
