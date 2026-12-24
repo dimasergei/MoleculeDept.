@@ -9,7 +9,7 @@ const {store, origin, esc, list, id, crumbs, tidy} = require('./html.cjs');
 const {changed} = require('./dates.cjs');
 const {guides, referencePages, figures} = require('./reference.cjs');
 const {productPage} = require('./product.cjs');
-const {money, shipping, percent, isNamed, code, from, vial, card, lookup, guideList, reportTable, volumeText, savingsText} = require('./parts.cjs');
+const {money, shipping, percent, isNamed, code, from, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText} = require('./parts.cjs');
 
 const ld = graph => `<script type="application/ld+json">${JSON.stringify({'@context': 'https://schema.org', '@graph': graph}).replace(/</g, '\\u003c')}</script>`;
 const organization = {'@type': 'Organization', '@id': origin + '/#organization', name: store, url: origin + '/', email: support,
@@ -65,8 +65,15 @@ ${guideList([{path: '/reference', heading: 'Every material in one table', card: 
 }
 function peptides({products}) {
   return `<section class="lab-intro"><h1>Research peptide vials</h1><p>${products.length} materials, sold by the vial. Save ${volumeText} vials of one peptide, or ${percent(monthly.bps)} when you order monthly. You need an approved <a href="/lab-accounts">lab account</a> to order.</p></section>
-${[...new Set(products.map(product => product.shelf))].map(shelf => `<section class="lab-section">${shelf === 'Peptides' ? '<h2 class="lab-sr">Peptide vials</h2>' : `<h2>${shelf}</h2>`}<ul class="${shelf === 'Peptides' ? 'lab-grid' : 'lab-wide'}">${products.filter(product => product.shelf === shelf).map((product, index) => card(product, index < 4 && shelf === 'Peptides', shelf !== 'Peptides')).join('')}</ul></section>`).join('')}`;
+${[...new Set(products.map(product => product.shelf))].map(shelf => `<section class="lab-section">${shelf === 'Peptides' ? '<h2 class="lab-sr">Peptide vials</h2>' : `<h2>${shelf}</h2>`}<ul class="${shelf === 'Peptides' ? 'lab-grid' : 'lab-wide'}">${products.filter(product => product.shelf === shelf).map((product, index) => card(product, index < 4 && shelf === 'Peptides', shelf !== 'Peptides')).join('')}</ul></section>`).join('')}
+<section class="lab-section lab-soft"><h2>Questions about peptide vials</h2>${answerGrid(vialQuestions)}</section>`;
 }
+const vialQuestions = [
+  ['What is in a peptide vial?', 'Freeze-dried peptide: a powder, a thin film or a light cake. A few milligrams is very little material, so a vial can look almost empty. See <a href="/reference/lyophilized-peptides">what lyophilized peptides are</a>.'],
+  ['How do I check what I am buying?', 'Every product page gives the CAS number, formula and mass from a named source, and any supplier lab reports we have. None are matched to our own lots yet, so ask us which lot is in stock. See <a href="/reference/peptide-coa">how to read a peptide COA</a>.'],
+  ['Which size should I order?', 'The amount your work uses soon after the vial is opened. Dry peptide keeps far longer than a solution, so several small vials can serve a long project better than one large one. See <a href="/reference/peptide-storage">how to store peptides</a>.'],
+  ['Who can order research peptides here?', `US laboratories and businesses with an approved <a href="/lab-accounts">lab account</a>, for laboratory research only. Shipping is ${shipping.price}, and free when your products come to ${shipping.freeFrom} or more after discounts.`]
+];
 function labReports({products, reports}) {
   const covered = products.filter(product => reports.some(report => report.product === product.id)), missing = products.filter(product => !covered.includes(product)), data = figures(reports);
   return `<section class="lab-intro"><h1>Peptide lab reports</h1><p>${reports.length} supplier COAs for the materials we sell, each with a link to the original. HPLC purity runs from ${data.low.toFixed(1)}% to ${data.high.toFixed(2)}%. The amount found runs from ${Math.round(data.least.share * 100)}% to ${Math.round(data.most.share * 100)}% of the label, so read both.</p></section>
@@ -77,8 +84,6 @@ ${reportTable(reports, true)}<p class="lab-more" hidden data-more><button class=
 <p class="lab-fine">No report on file yet for ${list(missing.map(product => esc(product.name)))}. You may quote these figures with a link to this page.</p></section>
 <section class="lab-section lab-split lab-soft"><div><h2>How to read a report</h2><p><a href="/reference/peptide-coa">Read the full guide</a></p></div><dl class="lab-facts lab-long"><div><dt>Lot</dt><dd>Match the lot on the report to the lot on your vial. If they differ, the report does not describe your vial.</dd></div><div><dt>Identity</dt><dd>Usually mass spectrometry. It checks that the measured mass fits the named material.</dd></div><div><dt>Purity</dt><dd>Usually HPLC area percent. It compares detected peaks. It does not measure sterility, endotoxin or the amount in the vial.</dd></div><div><dt>Amount found</dt><dd>The milligrams the laboratory measured in the vial it received. Two figures mean two vials.</dd></div><div><dt>Laboratory</dt><dd>Check the report number with the laboratory that issued it, using the contact details on its own website.</dd></div></dl></section>`;
 }
-// The table above as a file, for anyone who wants to work with the figures.
-const reportFile = '/downloads/peptide-lab-reports.csv';
 const reportRows = reports => [['Product', 'Labelled size', 'HPLC purity (%)', 'Amount found (mg)', 'Laboratory', 'Lot', 'Report', 'Report date', 'Original'],
   ...reports.map(report => [report.name, report.size, report.purity.join('; '), report.content.join('; '), report.lab, report.lot || '', report.report || '', report.date, report.url])]
   .map(row => row.map(value => /[",\n]/.test(value) ? `"${String(value).replaceAll('"', '""')}"` : value).join(',')).join('\r\n') + '\r\n';
@@ -130,8 +135,9 @@ function track() {
 }
 function shippingPolicy() {
   return `<h1>Shipping policy</h1><p>Updated December 24, 2026</p><p>${store} ships to United States addresses only. An approved lab account is required to order.</p>
-<h2>Rates</h2><p>Shipping is ${shipping.price} per order. It is free when your products come to ${shipping.freeFrom} or more after discounts. Checkout shows the exact charge before you pay.</p>
-<h2>Dispatch and tracking</h2><p>Orders are prepared after payment is confirmed. After dispatch, tracking details are emailed to you and appear in your account when the carrier supplies them. Delivery times are estimates, not guarantees.</p>
+<h2>Rates</h2><p>Shipping is ${shipping.price} per order. There is one service, so there is nothing to choose at checkout. It is free when your products come to ${shipping.freeFrom} or more after discounts. Checkout shows the exact charge before you pay. Monthly orders follow the same rule each time they ship.</p>
+<h2>Dispatch and tracking</h2><p>Orders are prepared after payment is confirmed. After dispatch, tracking details are emailed to you and appear in your account when the carrier supplies them. Delivery times are estimates, not guarantees.</p><p>To see where an order is, sign in to your <a href="/account">account</a> or <a href="/track-order">track it</a> with the order number and your checkout email.</p>
+<h2>When a parcel arrives</h2><p>Check the name and size on each label against your order, and write down the lot. Then store the vials dry, dark and at −20 °C, as our <a href="/reference/peptide-storage">storage guide</a> explains. Bac Water stays at room temperature.</p>
 <h2>Availability</h2><p>If we cannot fulfil an order, we will contact you to arrange a change or a refund. Ask us before ordering if you need temperature-controlled handling.</p>
 <h2>Damaged or missing shipments</h2><p>Email <a href="mailto:${support}">${support}</a> with the order number, tracking number and photographs, within 48 hours of delivery where possible. See the <a href="/refund-policy">refund policy</a>.</p><p>For laboratory research only. Not for human or animal use.</p>`;
 }
