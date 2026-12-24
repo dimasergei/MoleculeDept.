@@ -124,9 +124,9 @@ if(viewerSource.includes('slide-in-from-right')||viewerSource.includes('sm:max-w
 const checkoutSource=['cart-drawer','checkout-summary','checkout-address'].map(file=>
  fs.readFileSync(path.join(root,'nextzy-app','components',file+'.tsx'),'utf8')).join('\n');
 for(const marker of ['Lab account','Apply for a lab account',
- 'Contact information','Shipping address','Payment details','Credit / Debit Card','Billing address','Order summary',
+ 'Contact information','Shipping address','Payment details','Card or wallet','Billing address','Order summary',
  'Subscribe to updates and notifications','Pure Labs SMS marketing','Discount code','<dt>Subtotal','<dt>Shipping','<dt>Taxes',
- '<dt>Total','Submit order','pure-grid','totalsMatch(quote,totals)']){
+ '<dt>Total','Continue to payment','pure-grid','totalsMatch(quote,totals)']){
  if(!checkoutSource.includes(marker))throw new Error('Storefront checkout control missing: '+marker);
 }
 for(const forbidden of ['Express checkout','placeGuestOrder','crypto-network-options','Interac e-Transfer','Review total','PURE is the seller.', 'type="radio"',

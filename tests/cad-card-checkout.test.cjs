@@ -5,7 +5,7 @@ const {randomUUID}=require('node:crypto');
 const checkout=require('../lib/direct-checkout'),config=require('../config/checkout.json');
 const display=require('../display-pricing'),fx=require('../lib/storefront-fx');
 const user={id:randomUUID(),email:'cad-checkout@example.test',email_confirmed_at:'2026-01-01'};
-const env={SITE_URL:'https://www.moleculedept.com',CHECKOUT_RATE_LIMIT_SECRET:'catalog-api-fixture-secret-with-32-characters',PURE_GATEWAY_URL:'https://pay.example.test',PURE_GATEWAY_API_SECRET:'a'.repeat(40),PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'USD,CAD',PURE_GATEWAY_ENABLED:'true',POLYGON_USDC_ENABLED:'true',POLYGON_USDC_RECIPIENT:'0x'+'1'.repeat(40),POLYGON_USDC_RPC_URL:'https://rpc-a.fixture.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://rpc-b.fixture.test'};
+const env={SITE_URL:'https://www.moleculedept.com',CHECKOUT_RATE_LIMIT_SECRET:'catalog-api-fixture-secret-with-32-characters',...require('./helpers/fake-stripe.cjs').stripeEnv,STRIPE_CURRENCIES:'USD,CAD',POLYGON_USDC_ENABLED:'true',POLYGON_USDC_RECIPIENT:'0x'+'1'.repeat(40),POLYGON_USDC_RPC_URL:'https://rpc-a.fixture.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://rpc-b.fixture.test'};
 const card={id:randomUUID(),active:true,kind:'hosted_link',native_provider:'pure_gateway',version:1,currency:'USD',sale_scope:'goods',label:'Card',countries:['US','CA','GB']};
 const interac={id:randomUUID(),active:true,kind:'interac',provider_key:'interac',version:1,currency:'CAD',sale_scope:'both',label:'Interac',countries:['CA']};
 const crypto={...card,id:randomUUID(),native_provider:'polygon_usdc',label:'Crypto'};

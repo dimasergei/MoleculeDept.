@@ -143,19 +143,20 @@ export function AddressFields({value,onChange,countries,billing=false}:AddressPr
    {countryList.map(({code,name})=><option key={code} value={code}>{name}</option>)}
   </select>
  </label>;
+ const us=value.country==="US",regionName=us?"State":"State / Province",postalName=us?"ZIP code":"ZIP / Postal code";
  const regionProps={
-  className:"pure-input","aria-label":label("State / Province"),autoComplete:prefix+" address-level1",
+  className:"pure-input","aria-label":label(regionName),autoComplete:prefix+" address-level1",
   value:value.region,required:true,
   onChange:(event:React.ChangeEvent<HTMLInputElement|HTMLSelectElement>)=>onChange({...value,region:event.target.value})
  };
- const region=<label className="pure-field"><span>State / Province</span>
+ const region=<label className="pure-field"><span>{regionName}</span>
   {subdivisions?<select {...regionProps}>
    <option value="">{value.country==="CA"?"Select province":"Select state"}</option>
    {Object.entries(subdivisions).map(([code,name])=><option key={code} value={code}>{name}</option>)}
   </select>:<input {...regionProps} maxLength={80}/>}
  </label>;
- const postal=<label className="pure-field"><span>ZIP / Postal code</span>
-  <input className="pure-input" aria-label={label("ZIP / Postal code")} autoComplete={prefix+" postal-code"}
+ const postal=<label className="pure-field"><span>{postalName}</span>
+  <input className="pure-input" aria-label={label(postalName)} autoComplete={prefix+" postal-code"}
    value={value.postal} required maxLength={20} autoCapitalize="characters"
    onChange={event=>onChange({...value,postal:event.target.value.toUpperCase()})}/>
  </label>;

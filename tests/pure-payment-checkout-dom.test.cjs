@@ -480,12 +480,11 @@ test('bulk and balance describe the selected card provider and disclose the PURE
    const row=form.querySelector('[data-payment-kind=card]').closest('.dc-method').querySelector('[data-dc-method-description]');
    function checkCopy(node){
     if(nativeCard){
-     assert.match(node.textContent,/Get Pure Skin/);
-     assert.match(node.textContent,/PURE is the seller/);
+     assert.match(node.textContent,/PURE is the seller and Stripe processes your card/);
      assert.doesNotMatch(node.textContent,/card-to-crypto|conversion rate/i);
     }else{
      assert.match(node.textContent,/conversion rate/);
-     assert.doesNotMatch(node.textContent,/Get Pure Skin/);
+     assert.doesNotMatch(node.textContent,/Stripe/);
     }
    }
    checkCopy(row);
@@ -512,7 +511,7 @@ test('Canadian bulk card totals are charged in CAD and retain the verified rate 
   await form.onsubmit({preventDefault(){}});await tick();
   const placed=f.requests.find(r=>r.body.action==='place').body,pay=f.requests.find(r=>r.body.action==='pay').body;
   assert.equal(placed.fx_quote,f.fx.token);assert.equal(pay.confirm_currency,'CAD');assert.equal(pay.confirm_amount_cents,initial.total_cents);
-  assert.equal(pay.crypto_conversion_consent,false);assert.equal(pay.redirect_notice_ack,true);
+  assert.equal(pay.crypto_conversion_consent,false);assert.equal('redirect_notice_ack' in pay,false);
  }finally{f.dom.window.close();}
 });
 

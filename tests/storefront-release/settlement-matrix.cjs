@@ -18,9 +18,7 @@ const now = Date.UTC(2026, 11, 10);
 const key = () => randomBytes(32).toString('hex');
 
 const env = {
-  SITE_URL: 'https://store.example.test', CHECKOUT_RATE_LIMIT_SECRET: key(),
-  PURE_GATEWAY_URL: 'https://card.example.test', PURE_GATEWAY_ENABLED: 'true',
-  PURE_GATEWAY_API_SECRET: key(), PURE_GATEWAY_WEBHOOK_SECRET: key(), PURE_GATEWAY_CURRENCIES: 'USD,CAD'
+  ...require('../helpers/fake-stripe.cjs').stripeEnv, SITE_URL: 'https://store.example.test', CHECKOUT_RATE_LIMIT_SECRET: key(), STRIPE_CURRENCIES: 'USD,CAD'
 };
 const card = {
   id: randomUUID(), label: 'Card', kind: 'hosted_link', native_provider: 'pure_gateway',

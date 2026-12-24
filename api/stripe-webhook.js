@@ -17,29 +17,34 @@ module.exports = async (req, res) => {
     return res.status(405).end();
   }
 
+  const chunks = [];
+  let length = 0;
+
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    length += buffer.length;
+
+    if (length > 1048576) {
+      return res.status(413).end();
+    }
+
+    chunks.push(buffer);
+  }
+
+  const raw = Buffer.concat(chunks);
+
+  if (isCardEvent(raw)) return cardEvent(req, res, raw);
+
   let event;
   let stripe;
   let db;
 
+  // Checkout sessions belong to the earliest store. Only their history remains.
   try {
     ({ stripe, db } = clients());
 
-    const chunks = [];
-    let length = 0;
-
-    for await (const chunk of req) {
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      length += buffer.length;
-
-      if (length > 1048576) {
-        return res.status(413).end();
-      }
-
-      chunks.push(buffer);
-    }
-
     event = stripe.webhooks.constructEvent(
-      Buffer.concat(chunks),
+      raw,
       req.headers['stripe-signature'],
       process.env.STRIPE_WEBHOOK_SECRET
     );
@@ -134,6 +139,28 @@ module.exports = async (req, res) => {
     return res.status(500).send('Processing failed; retry.');
   }
 };
+
+// The type only chooses the handler. Each handler verifies the signature itself.
+function isCardEvent(raw) {
+  try {
+    return /^(?:payment_intent|charge|refund)\./.test(JSON.parse(raw).type);
+  } catch {
+    return false;
+  }
+}
+
+async function cardEvent(req, res, raw) {
+  try {
+    const { event } = require('../lib/pure-gateway-payments');
+    const { finish } = require('../lib/native-gateway');
+    const db = require('../lib/inventory-db').inventoryDb();
+    return res.status(200).json(await event(db, raw, req, process.env, fetch, { finish }));
+  } catch (error) {
+    // Stripe sends the event again after any answer outside the 200 range.
+    console.error('Stripe card event failed', sanitizeLogMessage(error.message));
+    return res.status(error.status || 500).json({ error: 'The event was not recorded.' });
+  }
+}
 
 async function sendOrderEmails(db, orderId, session) {
   const orderResponse = await db.from('store_orders').select('*').eq('id', orderId).single();

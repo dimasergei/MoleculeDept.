@@ -196,6 +196,33 @@ body.lab{margin:0;background:#fff;color:var(--lab-ink);font:400 17px/1.55 "Lab A
 .lab-question summary::after{content:"+";font-size:24px;line-height:1.2}
 .lab-question[open] summary::after{content:"\2212"}
 .lab-question+p{margin-top:24px!important}
+.lab>main .lab-pay{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr);align-items:stretch;min-height:calc(100svh - 106px);padding-right:0}
+.lab-pay>section{padding:56px clamp(24px,6vw,96px) 72px 0}
+.lab .lab-pay h1{font-size:clamp(40px,5vw,72px);letter-spacing:-.05em}
+.lab>main .lab-pay [data-pay-status]{margin:18px 0 28px;font-size:19px}
+.lab-pay form{max-width:620px}
+.lab-pay [data-pay-card]{min-height:210px}
+.lab-pay-wallets:not([data-ready]){height:0;overflow:hidden;visibility:hidden}
+.lab>main .lab-pay-wallets p{max-width:none;display:flex;align-items:center;gap:16px;margin:22px 0;color:var(--lab-muted);font-size:15px}
+.lab-pay-wallets p::before,.lab-pay-wallets p::after{content:"";flex:1;height:1px;background:#cfcdc8}
+.lab>main .lab-pay-error{min-height:1.5em;margin:14px 0;color:#b3261e;font-weight:600}
+.lab>main .lab-pay form .lab-button{width:100%;min-height:60px;font-size:19px}
+.lab>main .lab-fine{margin:18px 0 0;color:var(--lab-muted);font-size:15px}
+.lab-pay aside{padding:56px max(20px,calc((100vw - 1360px)/2)) 72px clamp(24px,4vw,64px);background:var(--lab-soft)}
+.lab>main .lab-pay aside h2{margin:0 0 4px;font-size:28px;letter-spacing:-.035em}
+.lab-pay aside>p{color:var(--lab-muted)}
+.lab-pay ul{margin:0;padding:0;border-top:2px solid var(--lab-ink);list-style:none}
+.lab-pay li{display:grid;grid-template-columns:72px 1fr auto;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid #cfcdc8}
+.lab-pay li div{display:grid;gap:2px;min-width:0}
+.lab-pay li strong{font-size:20px;font-weight:650;line-height:1.2;letter-spacing:-.03em;overflow-wrap:anywhere}
+.lab-pay li div span{color:var(--lab-muted);font-size:15px}
+.lab-pay li>span:last-child,.lab-pay dd{font-variant-numeric:tabular-nums}
+.lab-pay-photo{display:grid;place-items:center;height:90px;background:#fff}
+.lab>main .lab-pay-photo img{width:auto;height:84px}
+.lab-pay dl{margin:18px 0 0}
+.lab-pay dl div{display:flex;justify-content:space-between;gap:20px;padding:5px 0}
+.lab-pay dd{margin:0}
+.lab-pay dl div:last-child{margin-top:10px;padding-top:14px;border-top:2px solid var(--lab-ink);font-size:24px;font-weight:680;letter-spacing:-.03em}
 .lab-prose{padding-block:64px 88px;overflow-wrap:anywhere}
 .lab-prose>*{max-width:720px}
 .lab .lab-prose h1{max-width:none;margin-bottom:28px;font-size:clamp(40px,6vw,80px)}
@@ -240,6 +267,9 @@ body.lab{margin:0;background:#fff;color:var(--lab-ink);font:400 17px/1.55 "Lab A
  .lab-heading{flex-wrap:wrap}
  .lab-split,.lab-proof,.lab>main .lab-product{grid-template-columns:minmax(0,1fr)}
  .lab-intro{padding-block:36px 40px}
+ .lab>main .lab-pay{grid-template-columns:minmax(0,1fr);min-height:0;padding:0}
+ .lab-pay>section{padding:36px 20px 40px}
+ .lab-pay aside{padding:36px 20px 48px}
  .lab .lab-intro h1{font-size:clamp(50px,15vw,96px)}
  .lab>main .lab-intro p{margin-top:18px;font-size:18px}
  .lab-steps{grid-template-columns:1fr}
@@ -297,6 +327,7 @@ body:not(.lab) .lab-header~:is(main,div) :is(input:not([type=checkbox],[type=rad
 :is(.native-shell,.interac-shell,.confirm-page){padding-top:48px!important}
 .identity-mark{display:none!important}
 .pure-checkout .pure-wordmark{font:700 24px/1 "Lab Archivo",system-ui,sans-serif;letter-spacing:-.05em}
+.pure-checkout .pure-submit{padding-inline:clamp(16px,2.25vw,36px)}
 .pure-checkout :is(.pure-button,input:not([type=checkbox],[type=radio]),select,textarea){border-radius:0}
 .pure-checkout a.pure-button{display:grid;place-items:center;color:#fff;text-decoration:none}
 .pure-checkout .pure-button:hover{background:var(--lab-yellow);color:var(--lab-ink)}

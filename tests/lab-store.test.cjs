@@ -66,7 +66,7 @@ test('labels print a unique number and a sequence or formula that matches the ma
 
 test('the earlier name is replaced in shown text and left alone in code and other names', () => {
   assert.equal(rebrand('New to Pure? Contact Pure Labs. PURE'), `New to ${brand.name}? Contact ${brand.name} ${brand.name}`);
-  for (const kept of ['class="pure-search"', 'Get Pure Skin payment page', 'Pure WHITE', 'PURE_MODE', '/PURE/file', 'window.PureFunnel']) assert.equal(rebrand(kept), kept);
+  for (const kept of ['class="pure-search"', 'Pure WHITE', 'PURE_MODE', '/PURE/file', 'window.PureFunnel']) assert.equal(rebrand(kept), kept);
 });
 
 test('structured data never claims a rating or stock that the site cannot show', () => {
@@ -75,7 +75,7 @@ test('structured data never claims a rating or stock that the site cannot show',
 
 test('the committed route table is the one the build publishes', () => {
   const retired = [...new Set(legacy.rewrites.map(row => /^\/product\/([a-z0-9-]+)$/.exec(row.source)?.[1]).filter(id => id && !current.has(id)))];
-  const paths = [...pages.map(page => page.path), ...Object.keys(policies).map(name => '/' + name)];
+  const paths = [...pages.map(page => page.path), ...Object.keys(policies).map(name => '/' + name), '/pay'];
   const expected = routes.transform(legacy, {pages: paths, products: products.map(product => product.id), retired});
   assert.deepEqual(vercel, JSON.parse(JSON.stringify(expected)));
 });
@@ -91,6 +91,9 @@ test('payment, sign-in, plan and API behavior keeps its routes, schedules and he
     assert(!redirects.has(destination.replace(/[?#].*$/, '')), 'Redirect chain from ' + source);
     if (!/[:]/.test(source)) assert(!rewrites.has(source), source);
   }
+  assert(rewrites.has('/pay'));
+  const guard = vercel.headers.find(row => row.source === '/pay').headers.find(row => row.key === 'Content-Security-Policy');
+  assert.match(guard.value, /frame-ancestors 'none'/);
   for (const id of ['glow', 'cagrilintide']) assert.equal(redirects.get('/product/' + id), '/peptides', id);
   assert.equal(redirects.get('/product/bac-3'), '/product/bacteriostatic-water');
 });

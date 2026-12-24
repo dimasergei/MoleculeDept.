@@ -18,7 +18,7 @@ const guestPaymentsMigration='20261126024818_guest_interac_and_crypto.sql';
 const directUsdcNetworksMigration='20261126032739_direct_usdc_networks.sql';
 const christmasBogoMigration='20261127035820_christmas_bogo_checkout.sql';
 const blackFridayRetirementMigration='20261205180734_retire_black_friday_coupon.sql';
-const tag=gw.configuration({PURE_GATEWAY_URL:'https://pay.example.test'}).account_tag;
+const tag=gw.configuration(require('./helpers/fake-stripe.cjs').stripeEnv).account_tag;
 const catalog=[
  {id:'fixture-a',name:'Fixture A',category:'injectables',variants:[{size:'5mg',price:99.99}]},
  {id:'fixture-b',name:'Fixture B',category:'injectables',variants:[{size:'10mg',price:100.01}]}

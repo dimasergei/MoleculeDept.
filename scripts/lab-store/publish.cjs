@@ -18,13 +18,13 @@ const routes = require('./routes.cjs');
 const root = path.resolve(__dirname, '../..');
 const tsconfig = path.join(root, 'nextzy-app/tsconfig.json');
 
-const documents = /^(?:(?:admin|studio)-[a-z-]+|account|pay|checkout-result|monthly-orders|gift-cards)\.html$/;
-const reshell = ['account', 'pay', 'checkout-result', 'monthly-orders', 'gift-cards'];
+const documents = /^(?:(?:admin|studio)-[a-z-]+|account|checkout-result|monthly-orders|gift-cards)\.html$/;
+const reshell = ['account', 'checkout-result', 'monthly-orders', 'gift-cards'];
 const removed = ['__pure_design', '__pure_viewer', 'product', 'series', 'ca', 'fr', 'lab-catalog', 'guides', 'collections', 'research-documentation', 'research-tools',
   'customer-care', 'store-terms', 'store-privacy', 'privacy-choices', 'downloads/research', 'feeds', 'research-guides.xml', 'assets/home', 'assets/crawl',
   // Measurement from the earlier store. The public pages have their own.
   // Transfer and wallet payment. Stripe is the only way to pay.
-  'guest-interac-pay.js', 'polygon-usdc-pay.js',
+  'guest-interac-pay.js', 'polygon-usdc-pay.js', 'native-pay.js',
   'merchant-landing.html', 'pure-google-tag.js', 'marketing-analytics.js'];
 const policies = {
   'terms-and-conditions': ['Terms and Conditions', 'The terms that apply when you use this website or order research materials.'],
@@ -49,6 +49,7 @@ const edits = {
     ['When you type a US or Canadian street address at checkout', 'When you type a US street address at checkout'],
     ['<strong>Account Information:</strong> Login credentials, order history and account preferences.', '<strong>Account Information:</strong> Login credentials, order history, account preferences and your lab account application, including your organization, role, address and research description.'],
     ['Cookies and similar technologies to enhance your browsing experience, analyze website performance and provide targeted content.', 'Cookies and similar storage that keep you signed in, remember your bag and measure visits as described below.'],
+    ['Payment details (processed securely through trusted providers).', 'We receive the result of a card payment, never your full card number. Card details go straight to <a href="https://stripe.com/privacy" rel="noopener noreferrer" target="_blank">Stripe</a>, which processes the payment. On the payment page Stripe also reads device information and sets cookies to prevent fraud.'],
     ['Effective Date: January 2026', 'Updated December 24, 2026']
   ],
   'refund-policy': [['we are committed to providing high-quality research peptides, compounds and biochemical products. Please read', 'we supply peptides and solutions for laboratory research. Please read']],
@@ -126,14 +127,14 @@ async function client(out, products) {
     module(/^\.\/pure-mark$/, `export default ()=><span className="pure-wordmark">${brand.name}</span>;`, 'jsx');
     build.onResolve({filter: /^@\/lib\/use-locale$/}, () => ({path: path.join(__dirname, 'client/locale.js')}));
   }};
-  const built = await esbuild.build({absWorkingDir: root, entryPoints: ['scripts/lab-store/client/start.js', 'scripts/lab-store/client/measure.js'], outdir: path.join(out, 'assets/lab-store'),
+  const built = await esbuild.build({absWorkingDir: root, entryPoints: ['scripts/lab-store/client/start.js', 'scripts/lab-store/client/measure.js', 'scripts/lab-store/client/pay.js'], outdir: path.join(out, 'assets/lab-store'),
     entryNames: '[name].[hash]', chunkNames: '[name].[hash]', bundle: true, splitting: true, format: 'esm', tsconfig, jsx: 'automatic', platform: 'browser', target: 'es2020',
     metafile: true, minify: true, define: {'process.env.NODE_ENV': '"production"', SUPPORT: JSON.stringify(brand.support), GOOGLE_ADS_ID: JSON.stringify(measurement.googleAdsId), GOOGLE_ADS_LABEL: JSON.stringify(measurement.googleAdsApplicationLabel)}, alias: {'next/image': path.join(root, 'scripts/home/photo.jsx')}, plugins: [stub]});
   const outputs = built.metafile.outputs;
   const entry = name => Object.keys(outputs).find(file => outputs[file].entryPoint === `scripts/lab-store/client/${name}.js`);
   const first = outputs[entry('start')].imports.filter(item => item.kind === 'import-statement').reduce((sum, item) => sum + outputs[item.path].bytes, 0);
   assert(first < 4000, 'Keep React out of page startup');
-  return {start: '/assets/lab-store/' + path.basename(entry('start')), measure: '/assets/lab-store/' + path.basename(entry('measure'))};
+  return {start: '/assets/lab-store/' + path.basename(entry('start')), measure: '/assets/lab-store/' + path.basename(entry('measure')), pay: '/assets/lab-store/' + path.basename(entry('pay'))};
 }
 
 function write(out, route, html) {
@@ -209,7 +210,7 @@ async function publish(out) {
   fs.mkdirSync(path.join(out, 'assets/lab-store'), {recursive: true});
   await require('./images.cjs')(out, products);
   const style = esbuild.transformSync(fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8'), {loader: 'css', minify: true}).code;
-  const css = hashed(out, 'lab', 'css', style), {start, measure} = await client(out, products), bag = hashed(out, 'bag', 'css', drawer);
+  const css = hashed(out, 'lab', 'css', style), {start, measure, pay} = await client(out, products), bag = hashed(out, 'bag', 'css', drawer);
   // A stable address for the few pages an API renders itself.
   fs.writeFileSync(path.join(out, 'assets/lab-store/lab.css'), style);
   const icons = '<link rel="icon" type="image/png" sizes="192x192" href="/favicon-pure-circle-192.png"><link rel="icon" type="image/svg+xml" sizes="any" href="/favicon-pure-circle.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-pure-circle.png">';
@@ -230,6 +231,9 @@ async function publish(out) {
   const built = pages.build({products, reports: files, assets});
   for (const [name, [title, description, index = true]] of Object.entries(policies))
     built.push({path: '/' + name, index, html: pages.document({path: '/' + name, title, description, index, assets, body: `<div class="lab-prose">${policy(source[name], name)}${name === 'privacy-choices' ? choice : ''}</div>`})});
+  // No measurement on this page. Stripe's own script loads only when a payment opens.
+  built.push({path: '/pay', index: false, html: pages.document({path: '/pay', title: 'Payment', description: 'Pay for your order by card.', index: false, body: pages.payPage(),
+    assets: {head: icons + common + `<script type="module" src="${pay}"></script>`}})});
   for (const page of built) write(out, page.path, page.html);
 
   for (const name of ['admin-lab-accounts.html', 'admin-lab-accounts.js']) fs.copyFileSync(path.join(__dirname, name), path.join(out, name));

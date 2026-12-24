@@ -61,9 +61,9 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
       <div><span>{title}</span><span>{linePrice(line).replace(/\.00$/,"")}</span></div>
       <div><span>Size</span><span className={sizeLabel?"normal-case":undefined}>{sizeLabel??line.size}</span></div>
       <div><span>{line.price===null?<button className="underline" type="button" disabled={busy} onClick={()=>syncCartLine(lines,line.key,0)}>Remove</button>:"Qty"}</span><div className="pure-qty">
-       <button type="button" aria-label={`Increase ${title} quantity`} disabled={busy||line.qty>=100} onClick={()=>syncCartLine(lines,line.key,line.qty+1)}><Plus/></button>
-       <span>{line.qty}</span>
        <button type="button" aria-label={`Decrease ${title} quantity`} disabled={busy} onClick={()=>syncCartLine(lines,line.key,line.qty-1)}><Minus/></button>
+       <span>{line.qty}</span>
+       <button type="button" aria-label={`Increase ${title} quantity`} disabled={busy||line.qty>=100} onClick={()=>syncCartLine(lines,line.key,line.qty+1)}><Plus/></button>
       </div></div>
      </div>
     </li>;
@@ -73,7 +73,7 @@ export default function CheckoutSummary({lines,busy,totals,showShipping,coupon,c
   <dl className="pure-totals" aria-live="polite" aria-busy={hasItems&&!totals&&!error}>
    <div><dt>Subtotal</dt><dd>{subtotal}</dd></div>
    {totals&&totals.discount_cents>0&&<div><dt>Discount</dt><dd>−{money(totals.discount_cents)}</dd></div>}
-   {hasItems&&<div><dt>Shipping</dt><dd>{!showShipping?"Calculated at next step":totals?money(totals.shipping_cents):"—"}</dd></div>}
+   {hasItems&&<div><dt>Shipping</dt><dd>{!showShipping?"Enter address":totals?money(totals.shipping_cents):"—"}</dd></div>}
    <div><dt>Taxes</dt><dd>{!hasItems?money(0):totals?money(totals.tax_cents):"—"}</dd></div>
    {!!totals?.credit_redeemed_cents&&<div><dt>Gift card / store credit</dt><dd>−{money(totals.credit_redeemed_cents)}</dd></div>}
    <div><dt>Total{totals?.currency?" ("+totals.currency+")":""}</dt><dd>{showShipping&&!totals?"—":due}</dd></div>

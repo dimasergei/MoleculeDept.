@@ -197,9 +197,7 @@ test('historical holiday alias activation preserves the commission partner',asyn
  assert.equal(unknown.code,400);assert.equal(unknownDb.calls.length,0);
 });
 test('CARDTEST gives the approved account a one-item live Card quote with a US$1 merchandise floor',async()=>{
- const environment={...env,VERCEL_ENV:'production',PURE_GATEWAY_ENABLED:'true',
-  PURE_GATEWAY_URL:'https://pay.fixture.test',PURE_GATEWAY_API_SECRET:'a'.repeat(40),
-  PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'USD'};
+ const environment={...env,VERCEL_ENV:'production',...require('./helpers/fake-stripe.cjs').stripeEnv};
  const card={...method,native_provider:'pure_gateway'};
  const grant={expires_at:new Date(Date.now()+60000).toISOString(),redeemed_invoice_id:null};
  const cat=[{...catalog[0],variants:[{size:'5mg',price:30}]}];
@@ -491,8 +489,7 @@ test('verified signup after guest purchase retains the original partner and cann
 });
 
 function creditSetup(country='US',credit_cents=3000){
- const environment={...env,PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.fixture.test',
-  PURE_GATEWAY_API_SECRET:'a'.repeat(40),PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'USD,CAD'};
+ const environment={...env,...require('./helpers/fake-stripe.cjs').stripeEnv,STRIPE_CURRENCIES:'USD,CAD'};
  const card={...method,native_provider:'pure_gateway',currency:'CAD',countries:['CA','US']};
  const balance={credit_cents,points:0};
  const db=dbMock({paymentMethods:[card],environment,balance});

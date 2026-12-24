@@ -145,7 +145,7 @@ function shipping() {
 function checkoutTerms() {
   return `<h1>Checkout terms</h1><p>Updated December 24, 2026</p><p>These terms cover new orders. They sit alongside the <a href="/terms-and-conditions">terms and conditions</a> and the <a href="/research-use-policy">research use policy</a>.</p>
 <h2>Who can order</h2><p>Only approved US lab accounts can place an order. We may ask for more information, hold an order, or cancel and refund it if we cannot confirm it is for laboratory research.</p>
-<h2>Prices and payment</h2><p>Prices are in US dollars. Checkout shows the order total, including shipping and any tax, before you place the order. You pay by card on a secure Stripe page. Stripe is the only way to pay, and we never see your full card number. An order stays pending until payment is verified. The payment window is normally 24 hours. Do not pay an expired or cancelled order.</p>
+<h2>Prices and payment</h2><p>Prices are in US dollars. Checkout shows the order total, including shipping and any tax, before you place the order. You pay on this site by card, or with Apple Pay or Google Pay on devices that support them. Stripe processes every payment, and we never see your full card number. An order stays pending until payment is verified. The payment window is normally 24 hours. Do not pay an expired or cancelled order.</p>
 <h2>Shipping</h2><p>We ship to US addresses only. Rates and the free-shipping threshold are in the <a href="/shipping-policy">shipping policy</a>.</p>
 <h2>Cancellations and refunds</h2><p>You can cancel an unpaid order from your account. Refunds go back to the card you paid with. See the <a href="/refund-policy">refund policy</a>.</p>
 <h2>Existing plans, memberships and balances</h2><p>Memberships, monthly plans, gift orders and partner sign-ups are closed to new customers. Plans and memberships already paid for continue under the terms recorded with that purchase, and you can manage or cancel them from your account. Existing store credit stays in your account and can be used at checkout. See the <a href="/membership-terms">membership terms</a> and <a href="/partner-terms">partner terms</a>.</p>
@@ -184,4 +184,11 @@ function build({products, reports, assets}) {
   ];
   return pages.map(page => ({path: page.path, index: page.index !== false, html: document({...page, assets})}));
 }
-module.exports = {build, document, origin, support, navigation};
+// Filled in by client/pay.js for the signed-in buyer.
+const payPage = () => `<div class="lab-pay"><section><h1>Payment</h1><p data-pay-status role="status">Opening your order…</p><noscript><p>Turn on JavaScript to pay by card.</p></noscript>
+<form data-pay-form hidden><div class="lab-pay-wallets" data-pay-wallets><div data-pay-wallet-buttons></div><p>Or pay by card</p></div><div data-pay-card></div><p class="lab-pay-error" data-pay-error role="alert"></p><button class="lab-button" type="submit">Pay</button>
+<p class="lab-fine">Your card is charged once. Stripe processes the payment, and we never see or store your card number. See our <a href="/terms-and-conditions">terms</a> and <a href="/refund-policy">refund policy</a>.</p></form>
+<div class="lab-actions" data-pay-next></div></section>
+<aside data-pay-order hidden aria-label="Order summary"><h2>Order summary</h2><p></p><ul></ul><dl></dl></aside></div>`;
+
+module.exports = {build, document, payPage, origin, support, navigation};

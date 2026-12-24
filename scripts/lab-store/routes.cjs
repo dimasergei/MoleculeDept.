@@ -62,6 +62,8 @@ function transform(legacy, {pages, products, retired}) {
     {source: '/gift-cards', destination: nativePages['/gift-cards']}, ...legacy.rewrites.filter(functional)];
   config.headers = [...legacy.headers.filter(row => !/^\/__pure_|^\/product\/:productSlug\/view/.test(row.source)),
     {source: '/assets/lab-store/:file([a-zA-Z0-9_-]+\\.[a-f0-9A-Z]{8,16}\\.(?:css|js))', headers: [{key: 'Cache-Control', value: 'public, max-age=31536000, immutable'}]},
+    // Another website must never show the card form inside its own page.
+    {source: '/pay', headers: [{key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}, {key: 'Cache-Control', value: 'no-store'}, {key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin'}]},
     {source: '/:page(monthly-orders|gift-cards|membership-terms|partner-terms)', headers: [{key: 'X-Robots-Tag', value: 'noindex, follow'}]}];
   if (config.redirects.length + config.rewrites.length + config.headers.length > 1900) throw Error('Too many routes for one deployment');
   return config;

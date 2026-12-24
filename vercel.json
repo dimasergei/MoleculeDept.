@@ -253,6 +253,23 @@
       ]
     },
     {
+      "source": "/pay",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ]
+    },
+    {
       "source": "/:page(monthly-orders|gift-cards|membership-terms|partner-terms)",
       "headers": [
         {
@@ -418,6 +435,10 @@
     {
       "source": "/partner-terms",
       "destination": "/partner-terms.html"
+    },
+    {
+      "source": "/pay",
+      "destination": "/pay.html"
     },
     {
       "source": "/privacy-choices",
@@ -2598,7 +2619,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|monthly-orders|gift-cards)/",
+      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|pay|monthly-orders|gift-cards)/",
       "destination": "/:page",
       "statusCode": 301
     },
@@ -2608,7 +2629,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|monthly-orders|gift-cards).html",
+      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|pay|monthly-orders|gift-cards).html",
       "destination": "/:page",
       "statusCode": 301
     },

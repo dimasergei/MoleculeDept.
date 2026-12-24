@@ -10,8 +10,8 @@ const ink = require('./label-ink.json');
 const colors = {yellow: '#ffd21f', ink: '#111111', white: '#ffffff'};
 
 // Pages and scripts from the earlier build carry the earlier name. Membership
-// tier names and the "Get Pure Skin" payment page are not this store's name.
-const earlier = /(?<![-\w./#]|Get )(?:Pure|PURE)(?: Labs)?(?![-\w])(?! (?:WHITE|BLACK|Skin)\b)(\.(?!\w))?/g;
+// tier names are not this store's name.
+const earlier = /(?<![-\w./#])(?:Pure|PURE)(?: Labs)?(?![-\w])(?! (?:WHITE|BLACK)\b)(\.(?!\w))?/g;
 const movedTo = text => text.replace(/https:\/\/(?:www\.)?getpurelabs\.com(?![\w.-])/g, brand.origin).replaceAll('support@getpurelabs.com', brand.support);
 const rebrand = text => movedTo(text).replace(earlier, (match, stop) => stop && !brand.name.endsWith('.') ? brand.name + stop : brand.name);
 

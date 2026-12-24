@@ -145,8 +145,8 @@ export async function cardPaymentUrl(request:CheckoutPayload,quote:CheckoutQuote
  return (await startCardSession(request,quote,method)).url;
 }
 
-// Ordinary card payments stay on the existing payment page. A wallet can confirm
-// only the same invoice and intent, using Stripe Elements on the registered site.
+// Opens the payment page of this site for one saved order. A wallet can confirm
+// only the same invoice and intent.
 export async function startCardSession(request:CheckoutPayload,quote:CheckoutQuote,method:CheckoutMethod,express?:ExpressWallet):Promise<CardSession>{
  if(method.native_provider!=="pure_gateway"||!method.gateway_origin||quote.total_cents<50||
     !validQuote(quote,method,request.credit_cents)||(!request.guest&&express))
@@ -156,7 +156,7 @@ export async function startCardSession(request:CheckoutPayload,quote:CheckoutQuo
   body:JSON.stringify({
    action:"pay",invoice_id:request.id,attempt_id:crypto.randomUUID(),
    confirm_amount_cents:quote.total_cents,confirm_currency:quote.currency,consent:request.consent,
-   redirect_notice_ack:request.consent,billing:{country:request.billing_address?.country||request.address.country},...(express?{express_wallet:express}:{})
+   billing:{country:request.billing_address?.country||request.address.country},...(express?{express_wallet:express}:{})
   })
  });
  const payment=await json<{state?:string;redirect_url?:string;wallet?:CardSession["wallet"]}>(response);

@@ -5,7 +5,7 @@ const {accepted,choices}=require('../lib/pure-payment-policy'),checkout=require(
 const id=n=>'c1000000-0000-4000-8000-00000000000'+n;
 const password='offline-admin-fixture-not-a-real-secret-123';
 const env={SITE_URL:'https://www.moleculedept.com',ADMIN_ORDERS_PASSWORD:password,CHECKOUT_RATE_LIMIT_SECRET:'x'.repeat(40),
- PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.example.test',PURE_GATEWAY_API_SECRET:'a'.repeat(40),PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'USD',
+ ...require('./helpers/fake-stripe.cjs').stripeEnv,
  RAMPEX_ENABLED:'true',RAMPEX_MODE:'live',RAMPEX_API_KEY:'isolated-rampex-key',RAMPEX_WEBHOOK_SECRET:'isolated-rampex-webhook-secret',
  POLYGON_USDC_ENABLED:'true',POLYGON_USDC_RECIPIENT:'0x1111111111111111111111111111111111111111',POLYGON_USDC_RPC_URL:'https://polygon-rpc.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://second-polygon.test'};
 const base={active:true,kind:'hosted_link',currency:'USD',sale_scope:'goods',version:1,countries:['US'],label:'Payment',display_order:1};
@@ -19,7 +19,7 @@ const list=rows=>({from(table){
 const response=()=>({setHeader(){},status(n){this.code=n;return this;},json(v){this.body=v;return this;}});
 const admin=body=>({method:'POST',url:'/',headers:{origin:env.SITE_URL,'content-type':'application/json','x-admin-password':password},body});
 
-test('only the Stripe card page and Stripe invoices are accepted',()=>{
+test('only Stripe cards and Stripe invoices are accepted',()=>{
  assert.equal(accepted(stripe),true);assert.equal(accepted({provider_key:'stripe',native_provider:null}),true);
  for(const method of [...others,{provider_key:'paypal'},{provider_key:'btcpay'},{provider_key:'custom'},{native_provider:'nmi',provider_key:'stripe'},{},null])assert.equal(accepted(method),false);
 });

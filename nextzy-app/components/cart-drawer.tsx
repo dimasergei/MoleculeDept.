@@ -18,7 +18,7 @@ import {
 
 type Props={open?:boolean;onOpenChange?:(open:boolean)=>void;initiallyOpen?:boolean};
 const empty:Address={line1:"",line2:"",city:"",region:"",postal:"",country:"US"};
-const initial={firstName:"",lastName:"",phone:"",emailOpt:false,smsOpt:false,same:false,consent:false};
+const initial={firstName:"",lastName:"",phone:"",emailOpt:false,smsOpt:false,same:true,consent:false};
 const filled=(a:Address)=>Boolean(a.line1.trim()&&a.city.trim()&&a.region.trim()&&a.postal.trim()&&a.country);
 const pack=(a:Address)=>({line1:a.line1.trim(),line2:a.line2.trim(),city:a.city.trim(),region:a.region.trim(),postal_code:a.postal.trim(),country:a.country});
 const terms=<a href="/terms-and-conditions" target="_blank" rel="noopener">Terms</a>;
@@ -192,7 +192,6 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
    }
   }finally{end();}
  }
- const host=method?.gateway_origin&&new URL(method.gateway_origin).hostname;
  const payment=<section className="pure-payment" aria-labelledby="payment-heading">
   {hasItems&&!filled(address)&&<p className="pure-hint">Enter your shipping address to calculate shipping.</p>}
   <h2 id="payment-heading">Payment details</h2>
@@ -212,7 +211,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
   </div>}
   {covered?null:!hasItems||method?<div className="pure-card">
    <span><CreditCard aria-hidden/></span>
-   <div><strong>Credit / Debit Card</strong><small>Visa, Mastercard, Amex, Discover</small></div>
+   <div><strong>Card or wallet</strong><small>Visa, Mastercard, Amex and Discover. Apple Pay and Google Pay on supported devices.</small></div>
    <Check aria-hidden strokeWidth={3}/>
   </div>:<p>{data?"Card payment unavailable":"Loading…"}</p>}
  </section>;
@@ -299,7 +298,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
        {!covered&&<section className="pure-billing" aria-labelledby="billing-heading">
         <h2 id="billing-heading">Billing address</h2>
         {hasItems&&<>
-         <p><span aria-hidden>⚠️</span> Must match that on file with your card issuer to successfully proceed</p>
+         <p>Use the address your card issuer has on file.</p>
          <label className="pure-check pure-same"><input type="checkbox" checked={form.same} onChange={e=>edit({same:e.target.checked})}/>
           <span>Use shipping address as billing address</span>
          </label>
@@ -315,11 +314,11 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
       }}/>
      <section className="pure-submit">
       {hasItems&&<label className="pure-check"><input type="checkbox" required form="pure-order" disabled={busy} checked={form.consent} onChange={e=>edit({consent:e.target.checked})}/>
-       <span>{agreement} {!covered&&host&&<>Card payment opens on {host}.</>}</span>
+       <span>{agreement}</span>
       </label>}
       {error&&<p role="alert" className="pure-note">{error}</p>}
-      <button form="pure-order" type="submit" disabled={!complete||busy} className="pure-button">{busy?"Processing…":covered?"Place order with credit":"Submit order"}</button>
-      <div>{terms}</div>
+      <button form="pure-order" type="submit" disabled={!complete||busy} className="pure-button">{busy?"Processing…":covered?"Place order with credit":"Continue to payment"}</button>
+      {!hasItems&&<div>{terms}</div>}
      </section>
     </main>}
    </Dialog.Content>

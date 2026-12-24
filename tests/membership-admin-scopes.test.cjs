@@ -38,7 +38,7 @@ test('editing Interac preserves its approved sales and activation state; new rou
  }
 });
 
-test('gateway controls offer only the Stripe card page, for products in US dollars',async t=>{
+test('gateway controls offer only cards through Stripe, for products in US dollars',async t=>{
  const h=page('admin-gateways.html','admin-gateways.js',{configuration:[],methods:[],accounts:[],attempts:[],events:[]});
  t.after(()=>h.dom.window.close());
  const form=h.document.getElementById('ng-configure'),values=name=>Array.from(form.elements[name].options,option=>option.value);

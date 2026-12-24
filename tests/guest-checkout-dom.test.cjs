@@ -241,10 +241,9 @@ test('an ambiguous saved card request stays locked through stale and failed read
    })
   });
   assert.equal(f.form.hidden,false);
-  assert.match(f.status.textContent,/PURE is the seller.*Get Pure Skin/);
+  assert.match(f.status.textContent,/PURE is the seller and Stripe processes your card/);
   f.pay.click();f.pay.click();await settle();
   assert.equal(f.requests[1].body.crypto_conversion_consent,false);
-  assert.equal(f.requests[1].body.redirect_notice_ack,true);
   assert.equal(f.form.hidden,true);assert.match(f.status.textContent,/Do not pay again/);
   assert.equal(f.button(),null);assert.equal(timers.size,1);
   f.pay.click();f.refresh.click();await settle();

@@ -3,17 +3,16 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const {randomUUID,createHmac}=require('node:crypto');
+const {randomUUID}=require('node:crypto');
 const {PGlite}=require('@electric-sql/pglite');
 const gifts=require('../lib/gift-orders');
 const gateway=require('../lib/pure-gateway');
 const payments=require('../lib/pure-gateway-payments');
+const {stripeEnv,fakeStripe,signedEvent}=require('./helpers/fake-stripe.cjs');
 
 const env={
-  SITE_URL:'https://store.test',RESEND_API_KEY:'fixture',ORDER_CONFIRMATION_FROM:'store@store.test',
-  COMMERCE_NOTIFICATION_JOB_SECRET:'m'.repeat(40),CHECKOUT_RATE_LIMIT_SECRET:'l'.repeat(40),
-  PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_CURRENCIES:'CAD,USD',PURE_GATEWAY_URL:'https://pay.test',
-  PURE_GATEWAY_API_SECRET:'a'.repeat(40),PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40)
+  ...stripeEnv,STRIPE_CURRENCIES:'CAD,USD',SITE_URL:'https://store.test',RESEND_API_KEY:'fixture',ORDER_CONFIRMATION_FROM:'store@store.test',
+  COMMERCE_NOTIFICATION_JOB_SECRET:'m'.repeat(40),CHECKOUT_RATE_LIMIT_SECRET:'l'.repeat(40)
 };
 const makeUser=()=>({id:randomUUID(),email:randomUUID()+'@example.test',email_confirmed_at:'2026-01-01'});
 const date=days=>new Date(Date.now()+days*86400000).toISOString().slice(0,10);
@@ -54,7 +53,7 @@ async function fixture(t) {
   `);
   await sql.query('insert into public.commerce_gateway_accounts(method_id,account_tag) select id,$1 from public.commerce_payment_methods',[gateway.configuration(env).account_tag]);
   await sql.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261221040000_gift_card_gateway.sql'),'utf8'));
-  const buyer=makeUser(),other=makeUser(),calls=[],intents=new Map();
+  const buyer=makeUser(),other=makeUser(),intents=new Map(),stripe=fakeStripe({intents}),calls=stripe.requests;
   const state={buyer,other,user:buyer,sql,calls,intents,allow:true};
   const snapshot=async()=> (await sql.query('select to_jsonb(g) as gift from public.pure_gift_orders g')).rows.map(x=>x.gift);
   state.snapshot=snapshot;
@@ -84,32 +83,15 @@ async function fixture(t) {
       } catch (error) {return {error};}
     }
   };
-  const fetchImpl=async(url,options)=>{
-    assert.equal(options.headers.Authorization,'Bearer '+env.PURE_GATEWAY_API_SECRET);
-    const body=JSON.parse(options.body);
-    calls.push({url,body});
-    if (url==='https://pay.test/api/payments/create') {
-      const pi='pi_'+body.orderId.replaceAll('-','');
-      if (!intents.has(pi)) intents.set(pi,{
-        paymentIntentId:pi,status:'requires_payment_method',currency:'usd',metadata:{orderId:body.orderId},
-        amount:body.amountCents,amountReceived:0,amountRefunded:0,livemode:true,chargeId:null,paidAt:null
-      });
-      return Response.json({paymentIntentId:pi,payUrl:(state.badUrl?'https://other.test':'https://pay.test')+'/pay?pi='+pi});
-    }
-    assert.equal(url,'https://pay.test/api/payments/status');
-    return Response.json(intents.get(body.paymentIntentId));
-  };
   state.request=async(action,body,region='US',overrides={})=>{
     const headers={'x-vercel-ip-country':region,origin:env.SITE_URL,authorization:'Bearer '+'k'.repeat(28),'content-type':'application/json'};
     const req={headers,url:'/api/customer-config?gift_order='+action,body,method:body?'POST':'GET',...overrides};
     const res={setHeader(){},status(code){this.code=code;return this;},json(payload){return {code:this.code,...payload};}};
-    return gifts.handle(req,res,action,{db,env,fetchImpl,assertAdmin:async()=>{}});
+    return gifts.handle(req,res,action,{db,env,fetchImpl:stripe,assertAdmin:async()=>{}});
   };
-  state.event=(orderId,paymentIntentId,eventType='succeeded',valid=true)=>{
-    const raw=Buffer.from(JSON.stringify({orderId,paymentIntentId,eventType}));
-    const time=Math.floor(Date.now()/1000);
-    const mac=createHmac('sha256',valid?env.PURE_GATEWAY_WEBHOOK_SECRET:'invalid').update(time+'.').update(raw).digest('hex');
-    return payments.event(db,raw,{headers:{'x-pure-gateway-signature':'t='+time+',v1='+mac}},env,fetchImpl);
+  state.event=(paymentIntentId,type='payment_intent.succeeded',valid=true)=>{
+    const event=signedEvent(type,{paymentIntentId,...(valid?{}:{secret:'whsec_'+'c'.repeat(32)})});
+    return payments.event(db,event.raw,event.req,env,stripe);
   };
   return state;
 }
@@ -157,13 +139,14 @@ test('US/CA verified checkout, scoped replay, strict settlement and reversals',a
     assert.equal(created.order.design,'iris');
     assert.equal(created.order.card,true);
     assert.equal(created.order.payment,null);
-    assert.equal(calls[0].body.returnUrl,'https://store.test/gift-cards?order='+id);
-    assert.equal(calls[0].body.currency,'usd');
-    assert.equal(calls[0].body.amountCents,7500);
+    assert.equal(created.redirect_url,'https://store.test/pay?pi='+pi);
+    assert.equal(calls[0].params.currency,'usd');
+    assert.equal(calls[0].params.amount,'7500');
+    assert.equal(calls[0].params.description,'Molecule Dept. gift card');
     assert.equal((await request('checkout',input)).redirect_url,created.redirect_url);
     assert.equal((await request('checkout',{...input,design:'ruby'})).code,409);
     assert.equal((await request('checkout',{...input,amount_cents:8000})).code,409);
-    assert.equal(calls.filter(row=>row.url.endsWith('/create')).length,1);
+    assert.equal(calls.filter(row=>row.op==='create').length,1);
     assert.equal((await request('account')).purchases[0].payment,null);
     assert.equal((await request('admin',{id,action:'fund',confirmed:true})).code,409);
     assert.equal((await request('admin',{id,action:'refund_finish',confirmed:true})).code,409);
@@ -174,13 +157,12 @@ test('US/CA verified checkout, scoped replay, strict settlement and reversals',a
     const second=await request('checkout',input);
     assert.notEqual(second.order.id,id);
     assert.notEqual(second.redirect_url,created.redirect_url);
-    await assert.rejects(f.event(second.order.id,pi),/does not match/);
     f.user=f.buyer;
   });
   await t.test('bad signature, wrong order, forged success and incomplete payments never fund',async()=>{
     const initial=intents.get(pi);
-    await assert.rejects(f.event(id,pi,'succeeded',false),/signature/);
-    await assert.rejects(f.event(id,pi),/could not confirm/);
+    await assert.rejects(f.event(pi,'payment_intent.succeeded',false),/signature/);
+    await assert.rejects(f.event(pi),/could not confirm/);
     for (const wrong of [{livemode:false},{amountReceived:7499},{amount:7501},{currency:'cad'},
         {metadata:{orderId:randomUUID()}},{paymentIntentId:'pi_unrelated123'},{chargeId:null},{paidAt:null}]) {
       intents.set(pi,{...paid(initial),...wrong});
@@ -194,10 +176,10 @@ test('US/CA verified checkout, scoped replay, strict settlement and reversals',a
   });
   await t.test('signed provider notification and customer sync converge on one settlement',async()=>{
     intents.set(pi,paid(intents.get(pi)));
-    await assert.rejects(f.event(id,pi,'refunded'),/could not confirm/);
+    await assert.rejects(f.event(pi,'charge.refunded'),/could not confirm/);
     assert.equal((await f.snapshot()).find(row=>row.id===id).status,'pending');
-    assert.equal((await f.event(id,pi)).live_payment_applied,true);
-    assert.equal((await f.event(id,pi)).live_payment_applied,true);
+    assert.equal((await f.event(pi)).live_payment_applied,true);
+    assert.equal((await f.event(pi)).live_payment_applied,true);
     const synced=await request('sync',{id});
     assert.equal(synced.order.status,'funded');
     assert.equal(synced.redirect_url,null);
@@ -209,20 +191,18 @@ test('US/CA verified checkout, scoped replay, strict settlement and reversals',a
   await t.test('verified full refund closes gift and stale success cannot revive it',async()=>{
     const before=intents.get(pi);
     intents.set(pi,{...before,amountRefunded:7500,refund:{id:'re_1234567',amount:7500,status:'succeeded',createdAt:new Date().toISOString()}});
-    assert.equal((await f.event(id,pi,'refunded')).refunded,true);
+    assert.equal((await f.event(pi,'charge.refunded')).refunded,true);
     intents.set(pi,before);
-    assert.equal((await f.event(id,pi)).live_payment_applied,false);
+    assert.equal((await f.event(pi)).live_payment_applied,false);
     assert.equal((await request('sync',{id})).order.status,'refunded');
   });
-  await t.test('verified cancelled intent is never re-created and hostile redirects are rejected',async()=>{
+  await t.test('verified cancelled intent is never re-created',async()=>{
     const self={...form(),mode:'self',design:'graphite'};
     const res=await request('checkout',self);
     assert.equal(res.order.recipient_email,f.buyer.email);
     const ownPi=new URL(res.redirect_url).searchParams.get('pi');
     intents.get(ownPi).status='canceled';
-    assert.equal((await f.event(res.order.id,ownPi,'canceled')).canceled,true);
+    assert.equal((await f.event(ownPi,'payment_intent.canceled')).canceled,true);
     assert.equal((await request('checkout',self)).redirect_url,null);
-    f.badUrl=true;
-    assert.equal((await request('checkout',form())).code,503);
   });
 });
