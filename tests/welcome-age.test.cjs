@@ -9,7 +9,7 @@ const dialog = fs.readFileSync('site-build.cjs', 'utf8').match(/<dialog id="ap-a
 const storefront = fs.readFileSync('storefront-v2.js', 'utf8');
 
 async function fixture(t, {prior, cookie, country='US', pending=false} = {}) {
-  const dom = new JSDOM('<main id="ap-main"></main>' + dialog, { url: 'https://getpurelabs.com/shop', runScripts: 'outside-only' });
+  const dom = new JSDOM('<main id="ap-main"></main>' + dialog, { url: 'https://www.moleculedept.com/shop', runScripts: 'outside-only' });
   const w = dom.window;
   t.after(() => w.close());
   w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };

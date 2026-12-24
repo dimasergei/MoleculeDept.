@@ -17,35 +17,22 @@ function cartRuntime(){
  return box.exports;
 }
 
-test('all formats preserve exact identities and quantities without applying stored prices to unpriced items',()=>{
+test('retired formats cannot be added and a saved one carries no price',()=>{
  const app=cartRuntime();
- const seen=new Set();
  const schedule=require('../nextzy-app/lib/supply-pack-schedule.json');
- let singles=0,packs=0,priced=0;
- for(const group of app.formatNames){
-  for(const row of app.formats[group])for(const label of row.variants){
-   if(row.sizes?.[label]){singles++;continue;}
-   if(app.catalogPacks.some(p=>p.name===row.name&&p.label===label)){packs++;continue;}
-   const id=app.formatId(group,row.name);
-   app.writeCart([{id:'bac-3',size:'3 mL',qty:2}]);
-   app.addFormatLine(id,label);
-   app.addFormatLine(id,label);
-   const lines=app.readCart();
-   assert.equal(lines.length,2);
-   const [unit,saved]=lines;
-   assert.deepEqual([unit.qty,unit.price],[2,9.08]);
-   const pack=schedule.find(p=>p.id===id&&p.size===label);
-   if(pack)priced++;
-   const expected=pack?pack.usdCents/100:null;
-   assert.deepEqual([saved.name,saved.size,saved.qty,saved.price],[row.name,label,2,expected]);
-   assert.equal(app.cartSubtotal(lines),pack?(1816+2*pack.usdCents)/100:null);
-   assert.equal(app.normalizeCart([{...saved,price:1,cadCents:1}])[0].price,expected);
-   assert.equal(app.cartSubtotal(app.removeLine(lines,saved.key)),18.16);
-   assert(!seen.has(saved.key));
-   seen.add(saved.key);
-  }
+ let retired=0;
+ for(const group of app.formatNames)for(const row of app.formats[group])for(const label of row.variants){
+  if(row.sizes?.[label]||app.catalogPacks.some(p=>p.name===row.name&&p.label===label))continue;
+  const id=app.formatId(group,row.name);
+  assert.throws(()=>app.addFormatLine(id,label),/Unknown option/);
+  retired++;
  }
- assert.deepEqual([singles,packs,seen.size],[54,160,298]);
- assert.equal(priced,schedule.length);
+ assert.equal(retired,298);
  assert.throws(()=>app.addFormatLine('format-missing','invalid'));
+ app.writeCart([{id:'bac-3',size:'3 mL',qty:2},{id:schedule[0].id,size:schedule[0].size,qty:1,price:1,cadCents:1}]);
+ const [current,saved]=app.readCart();
+ assert.deepEqual([current.qty,current.price],[2,9.08]);
+ assert.equal(saved.price,null);
+ assert.equal(app.cartSubtotal([current,saved]),null);
+ assert.equal(app.cartSubtotal(app.removeLine([current,saved],saved.key)),18.16);
 });

@@ -9,7 +9,7 @@ const {spawnSync}=require('node:child_process');
 const root=path.resolve(__dirname,'..');
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 test('new storefront scripts parse without errors',()=>{for(const file of ['storefront-v2.js','workspace-v2.js','site-build.cjs'])assert.doesNotThrow(()=>new vm.Script(read(file)),file);});
-test('public routes restore PURE programs and preserve the shared storefront and account routes',()=>{const conf=JSON.parse(read('vercel.json'));for(const route of ['/shop','/volume-pricing','/coas','/contact','/about','/partner-program','/my-account','/product/:slug','/research-builder','/memberships','/research-checkout'])assert.ok(conf.rewrites.some(r=>r.source===route),route);assert.ok(!conf.rewrites.some(r=>r.source==='/offers'),'The old offers page remains retired.');assert.equal(conf.git.deploymentEnabled,false);});
+test('public routes restore PURE programs and preserve the shared storefront and account routes',()=>{const conf=JSON.parse(read('config/legacy-routes.json'));for(const route of ['/shop','/volume-pricing','/coas','/contact','/about','/partner-program','/my-account','/product/:slug','/research-builder','/memberships','/research-checkout'])assert.ok(conf.rewrites.some(r=>r.source===route),route);assert.ok(!conf.rewrites.some(r=>r.source==='/offers'),'The old offers page remains retired.');assert.equal(conf.git.deploymentEnabled,false);});
 test('production build creates the actual unified site and account integration without changing catalog prices',()=>{
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'altapure-overhaul-'));
  try{

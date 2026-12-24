@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const map=require('../config/format-public-slugs.json');
-const root=require('../vercel.json'),native=require('../redesign/native-vercel.json');
+const root=require('../config/legacy-routes.json'),native=require('../redesign/native-vercel.json');
 const blocked=['format-products-b12-cobalamin','format-products-cjc-1295-ipamorelin-no-dac'];
 
 test('each verified format URL has exactly one direct permanent destination before generic routes',()=>{

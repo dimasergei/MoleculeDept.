@@ -21,7 +21,7 @@ test('published Studio bundles execute the real authenticated chat in source ord
   const html = await fs.readFile(path.join(out, 'admin-studio.html'), 'utf8');
   const api = fixture(), errors = [], console = new VirtualConsole();
   console.on('jsdomError', error => errors.push(error.message));
-  const dom = new JSDOM(html, { url: 'https://getpurelabs.com/admin-studio.html', runScripts: 'outside-only', virtualConsole: console });
+  const dom = new JSDOM(html, { url: 'https://www.moleculedept.com/admin-studio.html', runScripts: 'outside-only', virtualConsole: console });
   const { window } = dom;
   window.Headers = Headers; window.TextDecoder = TextDecoder;
   const BrowserAbort = window.AbortController;
@@ -89,7 +89,7 @@ test('published Studio bundles execute the real authenticated chat in source ord
   const evidence=window.document.getElementById('brandEvidence');
   assert.equal(evidence.open,true);
   const sources=evidence.querySelector('textarea');
-  sources.value='https://otherbrand.com/doc\n\nhttps://getpurelabs.com/guide?auth=redact\n\nhttps://purelabsresearch.wordpress.com/info';
+  sources.value='https://otherbrand.com/doc\n\nhttps://www.moleculedept.com/guide?auth=redact\n\nhttps://purelabsresearch.wordpress.com/info';
   evidence.querySelector('input').value='otherbrand.com';
   evidence.querySelector('button.primary').click();
   assert.deepEqual([...evidence.querySelectorAll('.beNum')].map(n=>n.textContent),['3','1','1','1']);
@@ -103,15 +103,15 @@ test('published Studio bundles execute the real authenticated chat in source ord
   clickEvidence('Cited domains');
   assert.equal(evidence.querySelectorAll('tbody tr').length,3);
   assert.match(evidence.querySelector('[role=status]').textContent,/3 valid answers/);
-  clickEvidence('getpurelabs.com');
-  assert.match(evidence.querySelector('tbody').textContent,/^2https:\/\/getpurelabs\.com\/guide/);
+  clickEvidence('moleculedept.com');
+  assert.match(evidence.querySelector('tbody').textContent,/^2https:\/\/www\.moleculedept\.com\/guide/);
   assert.equal(evidence.querySelectorAll('tbody tr').length,1);
-  clickEvidence('← Back to domains · getpurelabs.com');
+  clickEvidence('← Back to domains · moleculedept.com');
   const byDomain=evidence.querySelector('[aria-label="Filter domains"]');
   byDomain.value='similar';byDomain.dispatchEvent(new window.Event('change'));
   assert.equal(evidence.querySelectorAll('tbody tr').length,1);
   assert.match(evidence.querySelector('tbody').textContent,/otherbrand\.com/);
-  sources.value=Array.from({length:53},(_,i)=>'https://source'+i+'.org/').join('\n\n')+'\n\nhttps://getpurelabs.com/\nbad';
+  sources.value=Array.from({length:53},(_,i)=>'https://source'+i+'.org/').join('\n\n')+'\n\nhttps://www.moleculedept.com/\nbad';
   sources.dispatchEvent(new window.Event('input'));clickEvidence('Review sources');
   assert.deepEqual([...evidence.querySelectorAll('.beNum')].map(n=>n.textContent),['53','0','0','0']);
   clickEvidence('Cited domains');
@@ -134,7 +134,7 @@ test('published Studio bundles execute the real authenticated chat in source ord
   assert.equal(api.runs.length,0);
   let reads = 0, breakdownReads = 0;
   const inspected = [], sitemapRequests = [];
-  const home='https://getpurelabs.com/', study=home+'research-documentation/report-traceability';
+  const home='https://www.moleculedept.com/', study=home+'lab-reports';
   const excluded=home+'research-documentation/sample-identifiers', mismatch=home+'research-tools/unit-converter';
   const normal=home+'research-documentation/measurement-uncertainty', pending=home+'research-library/study-design';
   const rejected=[home+'research-documentation/account',home+'research-tools/private-notes',
@@ -158,7 +158,7 @@ test('published Studio bundles execute the real authenticated chat in source ord
         pendingSignal=opt.signal;
         return new Promise((_,reject)=>opt.signal.addEventListener('abort',()=>reject(opt.signal.reason),{once:true}));
       }
-      return Response.json({inspection:{url,site:'sc-domain:getpurelabs.com',checked_at:'2026-12-21T00:00:00.000Z',
+      return Response.json({inspection:{url,site:'sc-domain:moleculedept.com',checked_at:'2026-12-21T00:00:00.000Z',
         verdict:url===excluded?'NEUTRAL':'PASS',coverage_state:url===excluded?'Crawled - currently not indexed':'Indexed',
         page_fetch_state:'SUCCESSFUL',robots_txt_state:'ALLOWED',indexing_state:'INDEXING_ALLOWED',last_crawl_time:null,
         google_canonical:url===mismatch?study:url,user_canonical:url}});
@@ -168,7 +168,7 @@ test('published Studio bundles execute the real authenticated chat in source ord
       breakdownReads++;
       const metric={clicks:1,impressions:25,ctr:0.04,position:8};
       const paired={current:metric,previous:null};
-      const query='data provenance',root='https://getpurelabs.com/';
+      const query='data provenance',root='https://www.moleculedept.com/';
       return Response.json({segments:{site:root,
         current:{start:'2026-11-20',end:'2026-12-17'},previous:{start:'2026-10-23',end:'2026-11-19'},
         days:[{date:'2026-12-17',...metric}],devices:[{device:'MOBILE',...paired}],
@@ -182,8 +182,8 @@ test('published Studio bundles execute the real authenticated chat in source ord
     const metrics = {clicks:2,impressions:10,ctr:0.2,position:4};
     return Response.json({report:{
       current:{start:'2026-11-20',end:'2026-12-17'},previous:{start:'2026-10-23',end:'2026-11-19'},
-      gsc:{status:'ok',site:'https://getpurelabs.com/',current:metrics,previous:null,
-        pages:[{page:'https://getpurelabs.com/research-tools',current:metrics,previous:null}],
+      gsc:{status:'ok',site:'https://www.moleculedept.com/',current:metrics,previous:null,
+        pages:[{page:'https://www.moleculedept.com/research-tools',current:metrics,previous:null}],
         queries:[{query:'data provenance',current:metrics,previous:null}]},
       ga4:{status:'unavailable',reason:'Private analytics sample unavailable.'}
     }});
@@ -196,7 +196,7 @@ test('published Studio bundles execute the real authenticated chat in source ord
   control('URL Inspection').click();
   assert.equal(inspected.length,0);
   const publicUrl=panel.querySelector('[aria-label="Public Pure URL"]');
-  publicUrl.value='https://getpurelabs.com/account?x=1';
+  publicUrl.value='https://www.moleculedept.com/account?x=1';
   control('Inspect URL').click();await settle();
   assert.equal(inspected.length,0);
   control('Check five core pages').click();await settle();await settle();

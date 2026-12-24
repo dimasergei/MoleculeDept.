@@ -7,7 +7,7 @@ const {createHash}=require('node:crypto');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const http=require('node:http');
-const production='https://getpurelabs.com';
+const production='https://www.moleculedept.com';
 const page='/admin-studio.html';
 const manifestName='studio-assets-manifest.json';
 function ensure(cond,code){

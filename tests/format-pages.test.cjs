@@ -41,7 +41,7 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
   const identities = new Map(Object.entries(publicSlugs).map(([legacy,clean])=>[clean+'.html',legacy+'.html']));
   for (const filename of slugs) {
     const slug = identities.get(filename)||filename;
-    const url = 'https://getpurelabs.com/product/'+filename.replace(/\.html$/,'');
+    const url = 'https://www.moleculedept.com/product/'+filename.replace(/\.html$/,'');
     const dom = new JSDOM(fs.readFileSync(path.join(dir,'product',filename),'utf8'),{url,runScripts:'outside-only'});
     try {
       const doc=dom.window.document;
@@ -129,7 +129,7 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
       assert.deepEqual(labels,[...labels].sort(new Intl.Collator('en',{numeric:true}).compare));
       const photo = doc.querySelector('.pack-art img[src][alt=""]');
       assert.ok(photo);
-      assert.match(photo.src,/^https:\/\/getpurelabs\.com\/(?:assets\/pure-vial|packshots\/(?:bottle|spray|pen|jar|box))\.webp$/);
+      assert.match(photo.src,/^https:\/\/moleculedept\.com\/(?:assets\/pure-vial|packshots\/(?:bottle|spray|pen|jar|box))\.webp$/);
       const prices = rows.map(row=>supplyPrice(id,row.cells[0].textContent));
       const example = main.querySelector('[data-pack-example]')?.textContent;
       if (example) {
@@ -242,7 +242,7 @@ test('all format detail pages agree with scheduled pack totals, schema and exact
 test('delay the first visible amount until the country settles without waiting for exchange rates',async t=>{
   const {dir,handler} = exportPages(t);
   const html = fs.readFileSync(path.join(dir,'product','format-products-b12-cobalamin.html'),'utf8');
-  const dom = new JSDOM(html,{url:'https://getpurelabs.com/product/format-products-b12-cobalamin',runScripts:'outside-only'});
+  const dom = new JSDOM(html,{url:'https://www.moleculedept.com/product/format-products-b12-cobalamin',runScripts:'outside-only'});
   t.after(()=>dom.window.close());
   const {window} = dom;
   const code = window.document.querySelector('[data-pack-currency]');
@@ -281,7 +281,7 @@ test('a bad or duplicate size parameter cannot change the catalog link',t=>{
   const file=fs.readdirSync(folder)[0];
   const html=fs.readFileSync(path.join(folder,file),'utf8');
   for(const query of ['?size=invalid','?size=a&size=b']){
-    const dom = new JSDOM(html,{url:'https://getpurelabs.com/product/test'+query,runScripts:'outside-only'});
+    const dom = new JSDOM(html,{url:'https://www.moleculedept.com/product/test'+query,runScripts:'outside-only'});
     try{
       const link=dom.window.document.querySelector('[data-pack-target]');
       const original=link.href;

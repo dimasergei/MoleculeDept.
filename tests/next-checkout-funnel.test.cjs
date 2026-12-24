@@ -56,14 +56,13 @@ test('shared placement sends only the existing cohort field; synthetic supply qu
  assert.deepEqual(request,{items:[{id:'vial-organizer',size:'fixture size',qty:1}]});
 });
 
-test('both real submit interfaces share placement; milestones only fire on nonempty drawer, form entry or accepted wallet',()=>{
- const drawer=read('nextzy-app/components/cart-drawer.tsx'),wallet=read('nextzy-app/components/express-wallets.tsx');
+test('the submit interface reports milestones only for a nonempty drawer and trusted form entry',()=>{
+ const drawer=read('nextzy-app/components/cart-drawer.tsx');
  const shell=read('nextzy-app/app/layout.tsx');
  assert.match(shell,/src="\/mobile-funnel\.js" strategy="beforeInteractive"/);
  assert.match(drawer,/if\(open&&hasItems&&!recovery\)markCheckoutFunnel\("cart"\)/);
  assert.match(drawer,/onInputCapture=\{e=>\{if\(e\.nativeEvent\.isTrusted&&open&&hasItems&&!recovery\)markCheckoutFunnel\("checkout"\)/);
- assert.match(wallet,/opened=true;\s*markCheckoutFunnel\("checkout"\);\s*event\.resolve/);
- for(const source of [drawer,wallet])assert.match(source,/placeGuestOrder\(request,quote\)/);
+ assert.doesNotMatch(drawer,/placeGuestOrder|express-wallets/);
  const tracker=read('mobile-funnel.js');
  assert.match(tracker,/globalPrivacyControl/);
  assert.match(tracker,/credentials: 'omit'/);
@@ -74,7 +73,7 @@ test('the existing tracker remains same-origin, stage-only, and honors Global Pr
  const window={},store=new Map(),posts=[],navigator={};
  const sessionStorage={getItem:key=>store.get(key),setItem:(key,val)=>store.set(key,val),removeItem:key=>store.delete(key)};
  runInNewContext(read('mobile-funnel.js'),{
-  Date:TestDate,location:{origin:'https://getpurelabs.com'},window,navigator,sessionStorage,
+  Date:TestDate,location:{origin:'https://www.moleculedept.com'},window,navigator,sessionStorage,
   fetch:async(url,options)=>{posts.push({url,...options});return {ok:true};}
  });
  const bridge=loadTypescript('nextzy-app/lib/checkout-funnel.ts',{Date:TestDate,window});

@@ -142,7 +142,8 @@ test('account with no monthly invoices states that no plans exist',async()=>{
     assert.match(env.root.textContent,/You have no subscription plans/);
     const menu=env.w.document.querySelector('.monthly-account-nav');
     assert.equal(menu.hidden,false);
-    assert.equal(menu.querySelector('[aria-current="page"]').textContent,'Subscription');
+    // This page is retired. Its menu leads to the current one.
+    assert.equal(menu.querySelector('a[href="/subscriptions"]').textContent,'Subscriptions');
     assert.equal(menu.querySelector('.account-nav-toggle').getAttribute('aria-expanded'),'false');
     assert.equal(env.root.querySelector('article'),null);
     assert.equal(env.root.querySelector('a.button[href="/subscribe-and-save"]').textContent,'Subscribe & Save');

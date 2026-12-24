@@ -57,6 +57,12 @@
     } catch { /* No execution from malformed output. */ }
     return null;
   }
+  // The store's short address redirects to www. Open the final address directly,
+  // because a tab is verified only when it lands on the address requested.
+  function direct(url) {
+    if (url.hostname === 'moleculedept.com') url.hostname = 'www.moleculedept.com';
+    return url;
+  }
   function urlsIn(text) {
     const urls = new Set();
     // Consume whole URLs in one pass. A second hostname scan used to turn
@@ -67,7 +73,7 @@
         const value = candidate.replace(/[.,;:!)]$/, '');
         if (/^http:\/\//i.test(value) || value.includes('\\')) continue;
         const url = new URL(/^https?:\/\//i.test(value) ? value : 'https://' + value);
-        if (!url.username && !url.password && !url.port) urls.add(url.href);
+        if (!url.username && !url.password && !url.port) urls.add(direct(url).href);
       } catch { /* Not a complete public URL or hostname. */ }
     }
     return urls;
@@ -100,7 +106,7 @@
     if (!/^(?:https:\/\/)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s<>"'\x60\\]*)?$/i.test(value)) return {url:''};
     try {
       const url = new URL(/^https:\/\//i.test(value) ? value : 'https://' + value);
-      return {url:url.href};
+      return {url:direct(url).href};
     } catch { return {url:''}; }
   }
   function visibleRequest(text) {
@@ -152,7 +158,7 @@
     if(operation==='suite_search')return true;
     if(operation==='suite_invoke')return effect==='read'||approved||Boolean(effect&&/\b(?:start|run|create|add|update|edit|save|set|configure|pause|stop|cancel|delete|remove|publish|submit|send|import|refresh|generate|schedule|verify|check|capture|download|render|compose|process|launch|resume|harvest|compare|invoke|enable|disable)\b/i.test(text)&&!/\b(?:read.only|do not change|don't change|no changes|only read)\b/i.test(text));
     if(['suite_catalog','suite_read'].includes(operation))return true;
-    if(operation==='suite_audit_start')return !/\b(?:don't|do not|without|never)\s+(?:run|start|perform|launch|crawl|audit)/i.test(text)&&(/\b(?:run|start|perform|launch|scan)\b.{0,60}\b(?:audit|crawl)\b/i.test(text)||/^\s*(?:please\s+)?(?:audit|crawl)\s+(?:our|the|this|pure|getpurelabs\.com)\b/i.test(text));
+    if(operation==='suite_audit_start')return !/\b(?:don't|do not|without|never)\s+(?:run|start|perform|launch|crawl|audit)/i.test(text)&&(/\b(?:run|start|perform|launch|scan)\b.{0,60}\b(?:audit|crawl)\b/i.test(text)||/^\s*(?:please\s+)?(?:audit|crawl)\s+(?:our|the|this|pure|molecule dept|moleculedept\.com|getpurelabs\.com)\b/i.test(text));
     if(operation==='suite_audit_cancel')return /\b(?:cancel|stop)\b/i.test(text)&&/\b(?:audit|crawl)\b/i.test(text);
     return operation==='suite_discover'&&/\b(?:backlinks?|links?|citations?|discover)\b/i.test(text)&&/\b(?:run|check|discover|verify|refresh)\b/i.test(text);
   }
@@ -815,7 +821,7 @@
         // from the verified destination, never feed it into another tool.
         const title = typeof p.title === 'string' ? p.title.replace(/\s+/gu,' ').trim() : '';
         pageTitle = /^[\p{L}\p{M}\p{N} .,:;!?@()&+%’'"|/–—-]{1,160}$/u.test(title) ? title : '';
-        const safe = url.hostname === 'getpurelabs.com' && /^\/research-tools(?:\/[a-z-]+)?$/.test(url.pathname);
+        const safe = url.hostname === 'www.moleculedept.com' && /^\/(?:peptides|lab-reports|lab-accounts|support|product\/[a-z0-9-]{1,60})$/.test(url.pathname);
         const heading = safe && typeof p.heading === 'string' && /^[\p{L}\p{N} .,:’'()&+%–/—-]{1,120}$/u.test(p.heading) ? p.heading : '';
         log.push('Paired Chrome · ' + (flag === 'visible' ? (p.reused ? 'Reused tab' : 'Opened tab') : 'Clicked link') +
           ' · ' + new Date(at).toISOString() + '\n' + (safe ? target : url.origin + '/…') + (heading ? '\nHeading “' + heading + '”' : ''));

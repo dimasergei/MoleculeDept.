@@ -87,9 +87,9 @@
   const gas=count>1?'the gas token for your selected network':network.gas+' for gas';
   return 'Pay USDC directly '+destination+' with a compatible browser wallet. You need '+gas+'; verify the exact authorization before signing. Save an extra 5% on merchandise after any applied coupon. Shipping, tax and fees are excluded.';
  }
- const cardPageNotice='PURE is the seller. The external Get Pure Skin payment page collects card payments for PURE orders. Check your order and total there before entering your card details.';
+ const cardPageNotice='PURE is the seller and Stripe processes your card. Check your order and total before you enter your card details.';
  function directPaymentRows(methods,bulk,cosmetics=false){
-  return ['card',...(visitorCurrency()==='USD'||methods.some(usdNetwork)?['crypto']:[]),...(methods.some(item=>paymentKind(item)==='interac')?['interac']:[])].filter(kind=>!cosmetics||methods.some(method=>paymentKind(method)===kind)).map(kind=>{
+  return ['card',...(methods.some(usdNetwork)?['crypto']:[]),...(methods.some(item=>paymentKind(item)==='interac')?['interac']:[])].filter(kind=>!cosmetics||methods.some(method=>paymentKind(method)===kind)).map(kind=>{
    const matching=methods.filter(item=>paymentKind(item)===kind),method=matching[0],isCrypto=kind==='crypto';
    const copy=kind==='interac'?interacNote:isCrypto?directCryptoDescription(method,matching.length,bulk):
     method?.native_provider==='pure_gateway'?cardPageNotice:
@@ -127,7 +127,7 @@
    method:'POST',cache:'no-store',credentials:'same-origin',headers:{...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'},
    body:JSON.stringify({action:'pay',invoice_id:invoice,attempt_id:crypto.randomUUID(),
     confirm_amount_cents:amount,confirm_currency:currency,consent:true,
-    crypto_conversion_consent:kind==='card'&&method.native_provider!=='pure_gateway',redirect_notice_ack:method.native_provider==='pure_gateway',billing})
+    crypto_conversion_consent:kind==='card'&&method.native_provider!=='pure_gateway',billing})
   });
   let payment;try{payment=await response.json();}catch{throw Error('Payment status could not be verified. Do not create a second order.');}
   if(!response.ok)throw Error(payment.error||'The provider could not confirm a payment link. Check your saved order before retrying.');

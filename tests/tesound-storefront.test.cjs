@@ -15,13 +15,13 @@ const products = ['retatrutide', 'tirzepatide', 'ghk-cu', 'bpc-tb-500', 'bac-10'
 
 function homepage(t) {
   const root = fs.readFileSync(path.join(output, 'index.html'), 'utf8');
-  const dom = new JSDOM(root, {url:'https://getpurelabs.com/'});
+  const dom = new JSDOM(root, {url:'https://www.moleculedept.com/'});
   t.after(() => dom.window.close());
   return dom.window.document;
 }
 
 test('both published root paths serve an indexable 14-section homepage', t => {
-  const rules = require('../vercel.json').rewrites;
+  const rules = require('../config/legacy-routes.json').rewrites;
   const destination = rules.find(rule => rule.source === '/').destination;
   const root = fs.readFileSync(path.join(output,'index.html'));
   assert.deepEqual(fs.readFileSync(path.join(output,destination)), root);
@@ -36,7 +36,7 @@ test('both published root paths serve an indexable 14-section homepage', t => {
   ]);
   assert.deepEqual([...hero.querySelectorAll('[data-hero-image]')].map(el => el.dataset.heroImage), products.slice(0, 3));
   assert.equal(hero.querySelector('[data-hero-image].on').dataset.heroImage, 'retatrutide');
-  assert.equal(doc.querySelector('[rel="canonical"]').href, 'https://getpurelabs.com/');
+  assert.equal(doc.querySelector('[rel="canonical"]').href, 'https://www.moleculedept.com/');
   assert.doesNotMatch(doc.querySelector('meta[name="robots"]')?.content || '', /noindex/i);
   assert.doesNotMatch(doc.body.textContent, /Original TESOUND|Maya C\.|Camille R\.|Wireless headphones|editorial preview/i);
 });
@@ -59,7 +59,7 @@ test('five featured products share the existing checkout and keep the published 
   for (const image of doc.querySelectorAll('img[src]')) {
     assert.ok(image.hasAttribute('alt'), image.getAttribute('src'));
     const resource = new URL(image.src);
-    if (resource.origin === 'https://getpurelabs.com') assert.ok(fs.existsSync(path.join(output,resource.pathname)), resource.pathname);
+    if (resource.origin === 'https://www.moleculedept.com') assert.ok(fs.existsSync(path.join(output,resource.pathname)), resource.pathname);
   }
 });
 

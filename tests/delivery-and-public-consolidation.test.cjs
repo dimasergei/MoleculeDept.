@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const config=require('../vercel.json');
+const config=require('../config/legacy-routes.json');
 const {configure,routes}=require('../scripts/public-route-consolidation.cjs');
 
 test('guarded delivery, exact lot lookup and duplicate redirects coexist without retargeting private paths',()=>{

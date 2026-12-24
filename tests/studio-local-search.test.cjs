@@ -5,7 +5,7 @@ const { createHmac } = require('node:crypto');
 const { handle } = require('../lib/admin-studio');
 const { ownerHash } = require('../lib/admin-auth');
 
-const env = { SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
+const env = { SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
   ADMIN_AUTH_SIGNING_SECRET: 'local-search-test-secret-'.repeat(3) };
 const token = 's'.repeat(43);
 const signing = createHmac('sha256', env.ADMIN_AUTH_SIGNING_SECRET).update('PURE admin authentication v1').digest();

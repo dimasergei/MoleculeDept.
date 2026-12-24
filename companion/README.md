@@ -11,20 +11,20 @@ this program must remain running for local tasks to continue.
 2. Extract the companion ZIP into a permanent folder and open a terminal there.
 3. For browser control, run `npm ci`, then `npm run browser:install`.
    For files and commands alone, no dependency installation is required.
-4. In https://getpurelabs.com/admin-studio.html open **Workspace → Computer**.
+4. In https://www.moleculedept.com/admin-studio.html open **Workspace → Computer**.
    Choose the permissions you want, then generate a pairing code.
 5. Run the pairing command shown in Studio. Replace the work-folder placeholder
    with a real folder on this computer. For example:
 
    ```sh
-   node companion.cjs pair --site https://getpurelabs.com --code YOUR_CODE --root "/path/to/work" --shell --browser
+   node companion.cjs pair --site https://www.moleculedept.com --code YOUR_CODE --root "/path/to/work" --shell --browser
    node companion.cjs start
    ```
 
    Windows example:
 
    ```powershell
-   node companion.cjs pair --site https://getpurelabs.com --code YOUR_CODE --root "C:\Users\YourName\Documents\Studio" --shell --browser
+   node companion.cjs pair --site https://www.moleculedept.com --code YOUR_CODE --root "C:\Users\YourName\Documents\Studio" --shell --browser
    node companion.cjs start
    ```
 

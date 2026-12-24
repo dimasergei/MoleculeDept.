@@ -94,7 +94,7 @@ test('US-visit Canadian delivery offers next-day service and keeps protection se
   f.root.querySelector('[data-nlx-next]').click();await wait();
   assert.match(f.root.textContent,/Choose how to pay/);
   assert.match(f.root.textContent,/provider displays its fees/);
-  assert.match(f.root.textContent,/SETUP PENDING/);
+  assert.doesNotMatch(f.root.textContent,/SETUP PENDING|crypto payment/i);
   assert.equal(f.root.querySelectorAll('.nlx-terms input[type=checkbox]').length,2);
   assert.equal(f.root.querySelectorAll('[data-nlx-wallet]').length,2);
   assert.ok([...f.root.querySelectorAll('[data-nlx-wallet]')].every(b=>!b.disabled),'Canadian hosted Card supports wallet-selection shortcuts');

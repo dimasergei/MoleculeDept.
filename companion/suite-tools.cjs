@@ -12,13 +12,13 @@ const integer = (v,min=0,max=1e9)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
 const validObject = x => x && typeof x==='object'&&!Array.isArray(x);
 const shape = (args,keys)=>validObject(args)&&Object.keys(args).every(k=>keys.includes(k));
 const publicSite = value => {
-  try {const url=new URL(value);return url.protocol==='https:'&&['getpurelabs.com','www.getpurelabs.com'].includes(url.hostname)&&!url.username&&!url.password&&!url.search&&!url.hash&&(!url.port||url.port==='443');} catch{return false;}
+  try {const url=new URL(value);return url.protocol==='https:'&&['moleculedept.com','www.moleculedept.com'].includes(url.hostname)&&!url.username&&!url.password&&!url.search&&!url.hash&&(!url.port||url.port==='443');} catch{return false;}
 };
 const definitions = [
  ['report','Read one saved Suite report summary; use the report key.',{report:'enum: see report_keys'}],
  ['audit_history','Read saved public PURE crawl history.',{}],
  ['audit_report','Read filtered saved audit evidence, with pagination.',{id:'integer',issue:'optional string',q:'optional string',offset:'optional nonnegative integer'}],
- ['audit_page','Inspect a saved public PURE page with concrete findings.',{id:'integer',url:'https://getpurelabs.com/...'}],
+ ['audit_page','Inspect a saved public PURE page with concrete findings.',{id:'integer',url:'https://www.moleculedept.com/...'}],
  ['audit_diff','Compare an audit with preceding matching crawl.',{id:'integer'}]
 ];
 const REPORT_READS=Object.freeze({
@@ -105,7 +105,7 @@ async function execute(operation,args,{signal,fetchImpl,networkConsent,trackAudi
   }
   if(operation==='suite_audit_start'){
     if(typeof networkConsent!=='function'||!await networkConsent())throw Error('Confirm the connected Proton VPN on the Mac using the local Companion command first.');
-    const result=await post('/api/audit',{url:'https://getpurelabs.com/',sitemap:'https://getpurelabs.com/sitemap.xml',max_urls:args.max_urls??100,max_depth:args.max_depth??3,render_js:args.render_js??false,vpn:true});
+    const result=await post('/api/audit',{url:'https://www.moleculedept.com/',sitemap:'https://www.moleculedept.com/sitemap.xml',max_urls:args.max_urls??100,max_depth:args.max_depth??3,render_js:args.render_js??false,vpn:true});
     if(!integer(result?.id,1))throw Error('Audit acceptance could not be confirmed. Inspect the dashboard before retrying.');
     await trackAudit?.(result.id);
     return {accepted:true,id:result.id,state:'queued_or_running',next:'Use suite_read audit_report or audit_history; acceptance is not completion.'};

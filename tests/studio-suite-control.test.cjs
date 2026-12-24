@@ -43,7 +43,7 @@ assert.deepEqual(result.data,{fields:[{name:'KEY',configured:true}]});
 });
 test('required VPN approval and public PURE audit scope enforced before start',async()=>{
 let calls=0;const req=async()=>{calls++;return{id:1};};
-const args={name:'post_api_audit',body:{url:'https://getpurelabs.com/',max_urls:20}};
+const args={name:'post_api_audit',body:{url:'https://www.moleculedept.com/',max_urls:20}};
 await assert.rejects(()=>c.invoke(fixture,args,{request:req,cap,networkConsent:async()=>false}));assert.equal(calls,0);
 await assert.rejects(()=>c.invoke(fixture,{...args,body:{url:'https://other.example/',max_urls:20}},{request:req,cap,networkConsent:async()=>true}));assert.equal(calls,0);
 const out=await c.invoke(fixture,args,{request:req,cap,networkConsent:async()=>true});assert.equal(out.data.id,1);assert.equal(calls,1);

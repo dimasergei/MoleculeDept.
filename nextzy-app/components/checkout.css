@@ -199,20 +199,25 @@ select.pure-input { cursor: pointer; }
 .pure-items { display: grid; gap: 1.2em; margin: 2.82em 0; }
 .pure-line { display: grid; grid-template-columns: 6em minmax(0,1fr); align-items: center; gap: 1em; }
 .pure-thumb { width: 2.85em; height: 2.85em; position: relative; justify-self: center; }
-.pure-line > div:last-child > div, .pure-totals > div {
+.pure-line > div:nth-child(2) > div, .pure-totals > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: .65em;
 }
-.pure-line > div:last-child > div:last-child { align-items: center; }
+.pure-line > div:nth-child(2) > div:last-child { align-items: center; }
 .pure-line span:last-child, .pure-totals dd { text-align: right; overflow-wrap: anywhere; }
-.pure-line > div:last-child > div:first-child { display:grid; grid-template-columns:minmax(0,1fr) auto; overflow-wrap:anywhere }
-.pure-line > div:last-child > div:first-child > span:last-child { white-space:nowrap }
+.pure-line > div:nth-child(2) > div:first-child { display:grid; grid-template-columns:minmax(0,1fr) auto; overflow-wrap:anywhere }
+.pure-line > div:nth-child(2) > div:first-child > span:last-child { white-space:nowrap }
 .pure-qty { display: inline-flex; align-items: center; margin-right: -.45em; }
 .pure-qty button { display: grid; place-items: center; height: 1.5em; width: 1.9em; }
 .pure-qty button svg { width: .9em; height: .9em; stroke-width: 2.4; }
 .pure-qty span { min-width: 1.9em; text-align: center; }
+.pure-line s { color: #6b6b6b; font-weight: 400; margin-right: .3em; }
+.pure-more { grid-column: 2; justify-self: start; min-height: 36px; padding: .3em .7em; background: #ffd21f; color: #000; font-size: max(13px, .8em); font-weight: 600; }
+.pure-more:hover { background: #000; color: white; }
+.pure-monthly { align-items: center; margin: 0 0 1.6em; padding: 1em; background: white; border: 1px solid #000; color: #000; font-size: max(14px, .85em); }
+.pure-monthly small { display: block; margin-top: .15em; color: #5a5a5a; font-size: max(13px, .9em); }
 .pure-totals { display: grid; gap: .25em; }
 .pure-totals > div:last-child { font-weight: 700; margin-top: .76em; }
 .pure-promo { margin-top: 1.25em; }
@@ -231,6 +236,7 @@ select.pure-input { cursor: pointer; }
 .pure-note { font-size: max(13px, .8em); margin-top: .8em; }
 .pure-submit { grid-column: 1; margin-top: 1.5em; }
 .pure-submit > button { margin-top: 1em; }
+.pure-submit > .pure-check + .pure-check { margin-top: .9em; }
 .pure-submit > div { font-size: .88em; text-align: center; margin-top: .5em; }
 .pure-approval {
   position: fixed;

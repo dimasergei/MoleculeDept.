@@ -10,7 +10,7 @@ const ANALYTICS='https://analyticsdata.googleapis.com/mcp/v1', SEARCH='https://s
 const AUTH='https://accounts.google.com/o/oauth2/v2/auth',TOKEN='https://oauth2.googleapis.com/token';
 const GA_SCOPE='https://www.googleapis.com/auth/analytics.readonly',SC_SCOPE='https://www.googleapis.com/auth/webmasters.readonly';
 const GA_EDIT='https://www.googleapis.com/auth/analytics.edit',SC_WRITE='https://www.googleapis.com/auth/webmasters';
-const env={SITE_URL:'https://getpurelabs.com',ADMIN_AUTH_SIGNING_SECRET:'test-admin-secret-for-oauth-reporting',ADMIN_AUTH_EMAIL:'owner@example.com',STUDIO_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url')};
+const env={SITE_URL:'https://www.moleculedept.com',ADMIN_AUTH_SIGNING_SECRET:'test-admin-secret-for-oauth-reporting',ADMIN_AUTH_EMAIL:'owner@example.com',STUDIO_ENCRYPTION_KEY:Buffer.alloc(32,1).toString('base64url')};
 const owner=ownerHash(env);
 const actor={method:'session',role:'ADMIN',actor_role:'ADMIN',owner_hash:owner};
 const gmailSecret={client_id:'123-fixture.apps.googleusercontent.com',client_secret:'fixture-app-secret',access_token:'gmail-access-only',refresh_token:'gmail-refresh-only',token_endpoint:TOKEN};
@@ -61,18 +61,18 @@ test('GA4 proof reads real report shape through a fixed PURE property',async()=>
 });
 test('Search Console proof requires PURE verified property, rejects foreign sites and URLs',async()=>{
   const config={endpoint:SEARCH,access_token:'test-token'}, requests=[];
-  const deps={json:async(url,opts)=>{requests.push(url);assert.equal(opts.headers.Authorization,'Bearer test-token');if(url.endsWith('/sites'))return {status:200,data:{siteEntry:[{siteUrl:'https://private.example/',permissionLevel:'siteOwner'},{siteUrl:'https://getpurelabs.com/',permissionLevel:'siteOwner'}]}};
-    assert.ok(url.startsWith('https://www.googleapis.com/webmasters/v3/sites/https%3A%2F%2Fgetpurelabs.com%2F/'));
+  const deps={json:async(url,opts)=>{requests.push(url);assert.equal(opts.headers.Authorization,'Bearer test-token');if(url.endsWith('/sites'))return {status:200,data:{siteEntry:[{siteUrl:'https://private.example/',permissionLevel:'siteOwner'},{siteUrl:'https://www.moleculedept.com/',permissionLevel:'siteOwner'}]}};
+    assert.ok(url.startsWith('https://www.googleapis.com/webmasters/v3/sites/https%3A%2F%2Fwww.moleculedept.com%2F/'));
     return {status:200,data:{rows:[{keys:['pure'],clicks:1,impressions:2,ctr:0.5,position:3}]}};}};
   assert.equal((await adapter.test(config,deps)).tools.length,4);
-  assert.deepEqual((await adapter.callTool(config,'list_pure_sites',{},deps)).structuredContent.sites,[{site_url:'https://getpurelabs.com/',permission:'siteOwner'}]);
+  assert.deepEqual((await adapter.callTool(config,'list_pure_sites',{},deps)).structuredContent.sites,[{site_url:'https://www.moleculedept.com/',permission:'siteOwner'}]);
   const args={start_date:'2026-12-01',end_date:'2026-12-17',dimensions:['query']};
   assert.equal((await adapter.callTool(config,'query_search_analytics',args,deps)).structuredContent.rows[0].clicks,1);
   await assert.rejects(adapter.callTool(config,'query_search_analytics',{...args,site_url:'https://private.example/'},deps));
-  await assert.rejects(adapter.callTool(config,'inspect_indexed_url',{url:'https://getpurelabs.com.evil.example/'},deps));
-  await assert.rejects(adapter.callTool(config,'inspect_indexed_url',{url:'https://getpurelabs.com/?secret=foo'},deps));
+  await assert.rejects(adapter.callTool(config,'inspect_indexed_url',{url:'https://www.moleculedept.com.evil.example/'},deps));
+  await assert.rejects(adapter.callTool(config,'inspect_indexed_url',{url:'https://www.moleculedept.com/?secret=foo'},deps));
   assert.equal(requests.length,4);
-  await assert.rejects(adapter.test(config,{json:async()=>({status:200,data:{siteEntry:[{siteUrl:'https://getpurelabs.com/',permissionLevel:'siteUnverifiedUser'}]}})}),{code:'CONNECTION_AUTH_REQUIRED'});
+  await assert.rejects(adapter.test(config,{json:async()=>({status:200,data:{siteEntry:[{siteUrl:'https://www.moleculedept.com/',permissionLevel:'siteUnverifiedUser'}]}})}),{code:'CONNECTION_AUTH_REQUIRED'});
 });
 test('new saved OAuth records need authorization and never start a provider probe before consent',async()=>{
   const f=fixture();
@@ -109,7 +109,7 @@ test('Google authorization and callback bind fixed endpoints and scopes and sepa
     f.deps.json=async(u,opts)=>{
       if(u===TOKEN){tokenCalls++;const form=new URLSearchParams(opts.body);assert.equal(form.get('resource'),null);assert.equal(form.get('client_secret'),gmailSecret.client_secret);assert.equal(form.get('grant_type'),'authorization_code');assert.equal(form.get('code_verifier').length,43);return{status:200,data:{access_token:'separate-google-token',refresh_token:'separate-google-refresh',scope,expires_in:3600}};}
       assert.equal(opts.headers.Authorization,'Bearer separate-google-token');
-      return endpoint===ANALYTICS?{status:200,data:fakeReport}:u.endsWith('/sites')?{status:200,data:{siteEntry:[{siteUrl:'sc-domain:getpurelabs.com',permissionLevel:'siteOwner'}]}}:{status:200,data:{rows:[]}};
+      return endpoint===ANALYTICS?{status:200,data:fakeReport}:u.endsWith('/sites')?{status:200,data:{siteEntry:[{siteUrl:'sc-domain:moleculedept.com',permissionLevel:'siteOwner'}]}}:{status:200,data:{rows:[]}};
     };
     const cookie=result.headers['set-cookie'].split(';')[0],params={state:url.searchParams.get('state'),code:'test-code'};
     assert.equal((await f.call('oauth_callback',params,'invalid')).code,403);assert.equal(tokenCalls,0);
@@ -131,11 +131,11 @@ test('scope mismatch or missing Google permission never becomes connected',async
   }
 });
 test('Search Console and GA4 reporting redact credential-bearing results',async()=>{
-  const page='https://getpurelabs.com/guide?secret=abc#private';
+  const page='https://www.moleculedept.com/guide?secret=abc#private';
   const sc=await adapter.callTool({endpoint:SEARCH,access_token:'secret-test-token'},'query_search_analytics',
     {start_date:'2026-12-01',end_date:'2026-12-17',dimensions:['page','query']},
     {json:async()=>({status:200,data:{rows:[{keys:[page,'secret-test-token'],clicks:1}]}})});
-  assert.deepEqual(sc.structuredContent.rows[0].keys,['https://getpurelabs.com/guide','[redacted]']);
+  assert.deepEqual(sc.structuredContent.rows[0].keys,['https://www.moleculedept.com/guide','[redacted]']);
   const ga=await adapter.callTool({endpoint:ANALYTICS,access_token:'secret-test-token'},'run_report',
     {start_date:'yesterday',end_date:'yesterday',dimensions:['pagePath'],metrics:['activeUsers']},
     {json:async()=>({status:200,data:{...fakeReport,dimensionHeaders:[{name:'pagePath'}],rows:[{dimensionValues:[{value:'/guide?secret=abc'}],metricValues:[{value:'1'}]}]}})});
@@ -174,11 +174,11 @@ test('write tools are property-scoped, authenticated, and individually confirmed
     if(opts.method==='PATCH')return{status:200,data:{name:'properties/567971585',displayName:'PURE Reporting'}};
     return{status:204,data:null};
   }};
-  const sitemap_url='https://getpurelabs.com/sitemap.xml';
+  const sitemap_url='https://www.moleculedept.com/sitemap.xml';
   await assert.rejects(adapter.callTool(sc,'submit_sitemap',{sitemap_url},{...deps,approved:false,connection_approval:undefined}),{code:'PLUGIN_APPROVAL_REQUIRED'});
   await assert.rejects(adapter.callTool({...sc,allow_writes:false},'submit_sitemap',{sitemap_url},deps));
   await assert.rejects(adapter.callTool({...sc,granted_scopes:[SC_SCOPE]},'submit_sitemap',{sitemap_url},deps));
-  for(const bad of ['https://other.example/sitemap.xml','https://getpurelabs.com.evil.example/sitemap.xml','https://getpurelabs.com/sitemap.xml?secret=x','https://getpurelabs.com/sitemap.xml#hidden','http://getpurelabs.com/sitemap.xml'])
+  for(const bad of ['https://other.example/sitemap.xml','https://www.moleculedept.com.evil.example/sitemap.xml','https://www.moleculedept.com/sitemap.xml?secret=x','https://www.moleculedept.com/sitemap.xml#hidden','http://moleculedept.com/sitemap.xml'])
     await assert.rejects(adapter.callTool(sc,'submit_sitemap',{sitemap_url:bad},deps));
   await assert.rejects(adapter.callTool(sc,'submit_sitemap',{site_url:'sc-domain:other.example',sitemap_url},deps));
   await assert.rejects(adapter.callTool(ga,'update_property',{property:'properties/other',display_name:'PURE Reporting'},deps));
@@ -187,7 +187,7 @@ test('write tools are property-scoped, authenticated, and individually confirmed
   await adapter.callTool(sc,'submit_sitemap',{sitemap_url},deps);
   await adapter.callTool(sc,'delete_sitemap',{sitemap_url},deps);
   await adapter.callTool(ga,'update_property',{display_name:'PURE Reporting'},deps);
-  const sitemapTarget='https://www.googleapis.com/webmasters/v3/sites/'+encodeURIComponent('https://getpurelabs.com/')+'/sitemaps/'+encodeURIComponent(sitemap_url);
+  const sitemapTarget='https://www.googleapis.com/webmasters/v3/sites/'+encodeURIComponent('https://www.moleculedept.com/')+'/sitemaps/'+encodeURIComponent(sitemap_url);
   assert.deepEqual(calls.slice(0,2),[
     {url:sitemapTarget,method:'PUT',body:undefined},
     {url:sitemapTarget,method:'DELETE',body:undefined}
@@ -220,7 +220,7 @@ test('independent Google write consent flows can complete in the same browser wi
     assert.ok(!['PUT','DELETE','PATCH'].includes(opts.method),'OAuth connection tests must not perform account mutations');
     if(u.startsWith('https://analyticsdata.googleapis.com/'))return {status:200,data:fakeReport};
     if(u.startsWith('https://analyticsadmin.googleapis.com/'))return {status:200,data:{name:'properties/567971585',displayName:'PURE',industryCategory:'OTHER'}};
-    return u.endsWith('/sites')?{status:200,data:{siteEntry:[{siteUrl:'https://getpurelabs.com/',permissionLevel:'siteOwner'}]}}:{status:200,data:{rows:[]}};
+    return u.endsWith('/sites')?{status:200,data:{siteEntry:[{siteUrl:'https://www.moleculedept.com/',permissionLevel:'siteOwner'}]}}:{status:200,data:{rows:[]}};
   };
   const gaParams={state:ag.searchParams.get('state'),code:'ga-code'};
   const scParams={state:sg.searchParams.get('state'),code:'sc-code'};
@@ -240,7 +240,7 @@ test('independent Google write consent flows can complete in the same browser wi
   const count=tokenCalls.length;
   // Native reporting grants are independent of the model's general plugin roster.
   // This surface must refuse a write outright, even with an owner approval object.
-  const args = {sitemap_url:'https://getpurelabs.com/sitemap.xml'};
+  const args = {sitemap_url:'https://www.moleculedept.com/sitemap.xml'};
   for (const deps of [f.deps, {...f.deps,approved:true,connection_approval:scTool}]) {
     await assert.rejects(connections.invoke(sc.id,'submit_sitemap',args,deps),{code:'TOOL_NOT_ALLOWED'});
   }

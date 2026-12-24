@@ -3,6 +3,9 @@
 import {supplyPrice} from "./supply-prices";
 import {formatSelection} from "./format-options";
 import {getProduct} from "@/lib/products";
+import scope from "../../config/storefront-scope.json" with {type:"json"};
+
+const sold=new Set(Object.values(scope.products).flat());
 
 export type CartLine={
  key:string;
@@ -15,6 +18,7 @@ export type CartLine={
 };
 
 const CART_KEY="pp-cart";
+const MONTHLY_KEY="pp-monthly";
 const MAX_LINES=60;
 const MAX_QTY=100;
 
@@ -38,6 +42,11 @@ function normalizeLine(value:unknown):CartLine|null{
  const rawQty=typeof raw.qty==="number"?raw.qty:Number(raw.qty);
  if(!id||!savedSize||!Number.isFinite(rawQty))return null;
  const qty=Math.max(1,Math.min(MAX_QTY,Math.trunc(rawQty)));
+ // Keep a retired item from an older bag visible so the buyer can remove it, never price it.
+ if(!sold.has(id)){
+  const name=typeof raw.name==="string"&&raw.name.trim()?raw.name.trim():id;
+  return {key:id+":"+savedSize,id,name,size:savedSize,price:null,qty};
+ }
  if(id.startsWith("format-")){
   const option=formatSelection(id,savedSize);
   const pack=supplyPrice(id,savedSize);
@@ -75,10 +84,21 @@ export function readCart():CartLine[]{
  catch{return [];}
 }
 
+// One delivery choice covers the whole bag.
+export function readMonthly():boolean{
+ try{return window.localStorage.getItem(MONTHLY_KEY)==="1";}catch{return false;}
+}
+export function writeMonthly(monthly:boolean){
+ try{if(monthly)window.localStorage.setItem(MONTHLY_KEY,"1");else window.localStorage.removeItem(MONTHLY_KEY);}catch{}
+}
+
 export function writeCart(lines:CartLine[]):CartLine[]{
  const normalized=normalizeCart(lines);
  if(typeof window!=="undefined"){
-  try{window.localStorage.setItem(CART_KEY,JSON.stringify(normalized));}catch{}
+  try{
+   window.localStorage.setItem(CART_KEY,JSON.stringify(normalized));
+   if(!normalized.length)window.localStorage.removeItem(MONTHLY_KEY);
+  }catch{}
   window.dispatchEvent(new CustomEvent("pure:cart-change",{detail:{count:cartCount(normalized),lines:normalized}}));
  }
  return normalized;

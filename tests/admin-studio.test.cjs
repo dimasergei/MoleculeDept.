@@ -6,7 +6,7 @@ const { createHmac } = require('node:crypto');
 const studio = require('../lib/admin-studio');
 const auth = require('../lib/admin-auth');
 const venice = require('./helpers/studio-venice-fixture.cjs');
-const env = { SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
+const env = { SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
   ADMIN_AUTH_SIGNING_SECRET: 'studio-test-signing-secret-'.repeat(3), ADMIN_ORDERS_PASSWORD: 'studio-test-legacy-password-'.repeat(3),
   VENICE_API_KEY: 'synthetic-venice-studio-secret' };
 const token = 's'.repeat(43), threadId = '11111111-1111-4111-8111-111111111111', requestId = '22222222-2222-4222-8222-222222222222';

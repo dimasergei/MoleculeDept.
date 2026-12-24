@@ -61,10 +61,10 @@ test('a selected pair receives one price discount, never a complimentary unit or
   assert.equal(bulk.pricing.second_unit_discount_cents, undefined);
 });
 
-test('shipping eligibility and retained first-order rewards use discounted merchandise independently', () => {
+test('shipping eligibility uses discounted merchandise and no order earns a complimentary solution', () => {
   const regular = quote({ qty: 4 });
   assert.equal(regular.shipping_cents, 0);
-  assert.equal(regular.pricing.campaign_bac, true);
+  assert.equal(regular.pricing.campaign_bac, undefined);
   const discounted = quote({ qty: 4, affiliateCode: 'FIXTURE20' });
   assert.equal(discounted.shipping_cents, 0);
   assert.equal(discounted.pricing.campaign_bac, undefined);

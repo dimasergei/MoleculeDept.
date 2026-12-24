@@ -341,7 +341,7 @@ for (const [label, steps] of [
       if (req.format) return steps.shift() || action('finish');
       return fake;
     }};
-    const result = await f.run('Open a visible tab in paired Chrome and inspect https://getpurelabs.com/research-tools. Report completed actions.', {service});
+    const result = await f.run('Open a visible tab in paired Chrome and inspect https://www.moleculedept.com/research-tools. Report completed actions.', {service});
     assert.ok(!f.calls.some(x => ['browser_action','computer_action'].includes(x)));
     assert.ok(!JSON.stringify(result).includes(fake), 'unverified model claim reached the response');
   });
@@ -356,7 +356,7 @@ test('a calculator cannot verify a browser objective', () => {
 });
 
 test('fully qualified HTTPS Chrome URLs are parsed once, not duplicated as bare hostnames',async()=>{
-  const url='https://getpurelabs.com/research-tools';
+  const url='https://www.moleculedept.com/lab-reports';
   const f=fixture();
   const answer=await f.run('Open a visible tab in my paired Chrome at '+url+'.',{api:async(_,body)=>{
     if(body.tool==='list_computers') return {content:[{id:plugin,state:'online',platform:'Chrome MV3',transport:'chrome_extension',allowed_operations:['browser_open']}]};
@@ -365,14 +365,14 @@ test('fully qualified HTTPS Chrome URLs are parsed once, not duplicated as bare 
     assert.equal(body.args.operation,'browser_open');
     assert.equal(body.args.args.url,url);
     return {receipt:{task_id:task,thread_id:thread,step:body.step,tool:body.tool,device_id:plugin,operation:'browser_open',completed_at:new Date().toISOString()},
-      content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:true,url,heading:'Research tools',elements:[]}};
+      content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:true,url,heading:'Lab reports',elements:[]}};
   }});
   assert.match(answer,/Opened tab/);
-  assert.match(answer,/Research tools/);
+  assert.match(answer,/Lab reports/);
   assert.equal(f.final.length,0);
 });
 test('multi-step Chrome prompts work in task-saved sessions before a conversation thread exists',async()=>{
-  const url='https://getpurelabs.com/research-tools';
+  const url='https://www.moleculedept.com/lab-reports';
   const f=fixture();
   const answer=await f.run('Use ONLY my paired native Chrome extension through the MacBook.\n\n1. Open a new visible Chrome tab at '+url+'.\n2. Read the page title.',{
     threadId:null,
@@ -382,15 +382,15 @@ test('multi-step Chrome prompts work in task-saved sessions before a conversatio
       assert.equal(body.visible,true);
       assert.equal(body.thread_id,null);
       return {receipt:{task_id:task,thread_id:null,step:body.step,tool:body.tool,device_id:plugin,operation:'browser_open',completed_at:new Date().toISOString()},
-        content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:true,url,heading:'Research tools',elements:[]}};
+        content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:true,url,heading:'Lab reports',elements:[]}};
     }
   });
   assert.match(answer,/Opened tab/);
-  assert.match(answer,/Research tools/);
+  assert.match(answer,/Lab reports/);
 });
 test('visible paired Chrome opens one exact URL and verifies one same-site click without model claims',async()=>{
-  const url='https://getpurelabs.com/research-tools', href=url+'/molar-concentration';
-  const prompt='Open a visible tab in my paired Chrome at getpurelabs.com/research-tools. Read the heading, then click the same-site link to the molar concentration calculator. I authorize that one navigation click. Report the final URL and visible heading. Do not submit any forms, change data, or create a background job.';
+  const url='https://www.moleculedept.com/peptides', href='https://www.moleculedept.com/product/bpc-157';
+  const prompt='Open a visible tab in my paired Chrome at moleculedept.com/peptides. Read the heading, then click the same-site link to the BPC-157 page. I authorize that one navigation click. Report the final URL and visible heading. Do not submit any forms, change data, or create a background job.';
   for(const fault of ['','offline','wrongTask','otherDestination','denied','missingReceipt','stale']) {
     const f=fixture(), calls=[];
     const answer=await f.run(prompt,{api:async (_,body)=>{
@@ -403,18 +403,18 @@ test('visible paired Chrome opens one exact URL and verifies one same-site click
       return {receipt:fault==='missingReceipt'?null:{task_id:fault==='wrongTask'?plugin:task,thread_id:thread,step:body.step,tool:body.tool,device_id:plugin,
         operation:body.args.operation,completed_at:new Date(fault==='stale'?0:Date.now()).toISOString()},
         content:{transport:'chrome_extension',active:true,focused:true,visible:true,verified:true,opened:!click,clicked:click,
-          url:click?(fault==='otherDestination'?url:href):url,heading:click?'Molar concentration':'Research tools',
-          elements:[{ref:'a1',label:'µg/mL or ng/mL to µM Calculator',href:fault==='denied'?'https://elsewhere.org/':href}]}};
+          url:click?(fault==='otherDestination'?url:href):url,heading:click?'BPC-157':'Peptides',
+          elements:[{ref:'a1',label:'BPC-157 5 mg to 20 mg',href:fault==='denied'?'https://elsewhere.org/':href}]}};
     }});
     assert.equal(f.final.length,0);
     assert.equal(answer.includes('Clicked link'),!fault);
     assert.equal(calls.length,fault==='offline'?1:!fault||fault==='otherDestination'?3:2);
-    if(!fault){assert.ok(answer.includes(href));assert.match(answer,/Research tools/);}
+    if(!fault){assert.ok(answer.includes(href));assert.match(answer,/Peptides/);}
   }
 });
 
 test('one local task opens verified visible Chrome, then reads a requested plugin without sending browser evidence',async()=>{
-  const url='https://getpurelabs.com/research-tools';
+  const url='https://www.moleculedept.com/research-tools';
   const input='Open a visible tab in my paired Chrome at '+url+'. Then use the Notes plugin to find a note.';
   for (const fault of ['', 'browser', 'write', 'disabled']) {
     const f=fixture([action('find_connection_tools',{connection_id:plugin,query:'find'}),action('call_connection_tool',{connection_id:plugin,tool_name:fault==='write'?'remove':'find',arguments:{query:'a note'}})]);
@@ -441,9 +441,9 @@ test('standalone tab requests open one verified paired Chrome tab without a mode
     ['open a tab','https://example.org/'],
     ['Open a new Chrome tab','https://example.org/'],
     ['Please open a tab in my paired Chrome.','https://example.org/'],
-    ['open a tab to getpurelabs.com','https://getpurelabs.com/'],
-    ['Open a tab at https://getpurelabs.com/research-tools.','https://getpurelabs.com/research-tools'],
-    ['Open a tab for getpurelabs.com/verify','https://getpurelabs.com/verify'],
+    ['open a tab to moleculedept.com','https://www.moleculedept.com/'],
+    ['Open a tab at https://www.moleculedept.com/research-tools.','https://www.moleculedept.com/research-tools'],
+    ['Open a tab for moleculedept.com/verify','https://www.moleculedept.com/verify'],
   ]){
     const f=fixture([action('finish')]);const calls=[];
     const answer=await f.run(text,{api:async(_,body)=>{
@@ -459,7 +459,7 @@ test('standalone tab requests open one verified paired Chrome tab without a mode
 });
 
 test('standalone tab requests do not navigate to malformed destinations',async()=>{
-  for(const input of ['open a tab to localhost','open a tab to http://getpurelabs.com','open a tab to https://getpurelabs.com/a?x=1','open a tab to https://getpurelabs.com@elsewhere.com','open a tab to https://getpurelabs.com\\elsewhere.com']){
+  for(const input of ['open a tab to localhost','open a tab to http://moleculedept.com','open a tab to https://www.moleculedept.com/a?x=1','open a tab to https://www.moleculedept.com@elsewhere.com','open a tab to https://www.moleculedept.com\\elsewhere.com']){
     const f=fixture([action('finish')]);const answer=await f.run(input);
     assert.match(answer,/No navigation verified/);assert.deepEqual(f.calls,[]);assert.equal(f.plans.length,0);
   }
@@ -531,7 +531,7 @@ test('local Suite read request cannot escalate to audit start',async()=>{
 });
 
 test('Local Work searches and invokes discovered broad Suite API read with actual receipt',async()=>{
- const f=fixture([action('computer_action',{device_id:plugin,operation:'suite_search',args:{query:'web index'}}),action('computer_action',{device_id:plugin,operation:'suite_invoke',args:{name:'post_api_intelligence_web_index',body:{domain:'getpurelabs.com'}}}),action('finish')]);
+ const f=fixture([action('computer_action',{device_id:plugin,operation:'suite_search',args:{query:'web index'}}),action('computer_action',{device_id:plugin,operation:'suite_invoke',args:{name:'post_api_intelligence_web_index',body:{domain:'moleculedept.com'}}}),action('finish')]);
  const calls=[];const api=async(_operation,body)=>{
  calls.push(body.tool==='computer_action'?body.args.operation:body.tool);
  if(body.tool==='list_computers')return{content:[{id:plugin,state:'online',platform:'darwin fixture',capabilities:['suite'],suite_ready:true,suite_control_ready:true}]};

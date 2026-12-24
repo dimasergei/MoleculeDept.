@@ -1,9 +1,10 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 const test=require('node:test'),assert=require('node:assert/strict');
 const gateway=require('../lib/native-gateway'),polygon=require('../lib/polygon-usdc'),guest=require('../lib/guest-checkout');
 const id='e1000000-0000-4000-8000-000000000001',method='e1000000-0000-4000-8000-000000000002',attempt='e1000000-0000-4000-8000-000000000003';
 const recipient='0x1111111111111111111111111111111111111111',payer='0x2222222222222222222222222222222222222222';
-const env={SITE_URL:'https://getpurelabs.com',POLYGON_USDC_RECIPIENT:recipient,POLYGON_USDC_RPC_URL:'https://polygon-rpc.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://polygon-second.test',POLYGON_USDC_ENABLED:'true',ADMIN_ORDERS_PASSWORD:'gateway-admin-fixture-with-at-least-32-characters'};
+const env={SITE_URL:'https://www.moleculedept.com',POLYGON_USDC_RECIPIENT:recipient,POLYGON_USDC_RPC_URL:'https://polygon-rpc.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://polygon-second.test',POLYGON_USDC_ENABLED:'true',ADMIN_ORDERS_PASSWORD:'gateway-admin-fixture-with-at-least-32-characters'};
 const invoice={id,method_id:method,customer_id:'customer-one',kind:'goods',status:'accepted',total_cents:11500,currency:'USD',expires_at:'2035-01-01T00:00:00Z',request_data:{address:{country:'CA'}}};
 const account={method_id:method,provider:'polygon_usdc',mode:'live',account_tag:polygon.configuration(env).account_tag,countries:['US','CA'],polygon_recipient:recipient};
 function response(){return{headers:{},setHeader(k,v){this.headers[k]=v;},status(code){this.code=code;return this;},json(body){this.body=body;return this;}};}

@@ -11,7 +11,7 @@ const { storeFor } = require('../lib/studio-agent');
 const { fixture } = require('./helpers/studio-storage-fixture.cjs');
 
 const env = {
-  SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
+  SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
   ADMIN_AUTH_SIGNING_SECRET: 'auto-fixture-signing-'.repeat(3), ADMIN_ORDERS_PASSWORD: 'legacy-fixture-'.repeat(3),
   STUDIO_FREE_GROQ_API_KEY: 'fixture-groq', STUDIO_FREE_MALIBU_API_KEY: 'fixture-malibu',
   STUDIO_FREE_INFERWAY_API_KEY: 'fixture-inferway', VENICE_API_KEY: 'fixture-venice', OPENAI_API_KEY: 'fixture-openai'

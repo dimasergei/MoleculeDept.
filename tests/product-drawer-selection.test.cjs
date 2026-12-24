@@ -21,7 +21,7 @@ function bundle(){
 }
 
 test('original viewer previews every size and pack without touching the bag, then saves the exact confirmed line',async t=>{
- const dom=new JSDOM('<main></main>',{url:'https://getpurelabs.com/product/bpc-157'});
+ const dom=new JSDOM('<main></main>',{url:'https://www.moleculedept.com/product/bpc-157'});
  const {window}=dom,{document,localStorage}=window;
  const bindings={window,document,HTMLElement:window.HTMLElement,Event:window.Event,CustomEvent:window.CustomEvent,IS_REACT_ACT_ENVIRONMENT:true};
  const prior=Object.getOwnPropertyDescriptors(globalThis);

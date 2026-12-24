@@ -121,15 +121,15 @@ for(const forbidden of ['Volume pricing','Supplier COA','COA archive','Test matr
 }
 if(viewerSource.includes('slide-in-from-right')||viewerSource.includes('sm:max-w-[620px]'))throw new Error('Legacy right-side product drawer survived.');
 
-const checkoutSource=['cart-drawer','checkout-summary','checkout-address','express-wallets'].map(file=>
+const checkoutSource=['cart-drawer','checkout-summary','checkout-address'].map(file=>
  fs.readFileSync(path.join(root,'nextzy-app','components',file+'.tsx'),'utf8')).join('\n');
-for(const marker of ['Express checkout','Or continue below','applePay:"always"','googlePay:"always"','paypal:"never"',
- 'Contact information','Shipping address','Payment details','Credit / Debit Card','Billing address','Order summary',
- 'Subscribe to updates and notifications','PURE SMS marketing','PURE CODE','<dt>Subtotal','<dt>Shipping','<dt>Taxes',
- '<dt>Total','Submit order','pure-grid','totalsMatch(quote,totals)']){
+for(const marker of ['Lab account','Apply for a lab account',
+ 'Contact information','Shipping address','Payment details','Card or wallet','Billing address','Order summary',
+ 'Subscribe to updates and notifications','Pure Labs SMS marketing','Discount code','<dt>Subtotal','<dt>Shipping','<dt>Taxes',
+ '<dt>Total','Continue to payment','pure-grid','totalsMatch(quote,totals)']){
  if(!checkoutSource.includes(marker))throw new Error('Storefront checkout control missing: '+marker);
 }
-for(const forbidden of ['crypto-network-options','Interac e-Transfer','Review total','PURE is the seller.', 'type="radio"',
+for(const forbidden of ['Express checkout','placeGuestOrder','crypto-network-options','Interac e-Transfer','Review total','PURE is the seller.', 'type="radio"',
  'chooseExpress(', 'aria-label="PayPal"','aria-label="Apple Pay"','aria-label="Google Pay"','Bag (','Review cart and checkout','href="/cart"','max-w-md flex-col border-l','href="/terms"','href="/privacy"']){
  if(checkoutSource.includes(forbidden))throw new Error('Legacy checkout control survived: '+forbidden);
 }
@@ -204,7 +204,7 @@ for(const route of textRoutes){
 if(!config.rewrites.some(entry=>entry.source==='/'&&entry.destination==='/index.html'))throw new Error('Homepage rewrite is not pointed at the new storefront.');
 if(!config.rewrites.some(entry=>entry.source==='/cart'&&entry.destination==='/index.html'))throw new Error('Legacy cart route is not folded into the bag checkout.');
 
-console.log(`Pure storefront integration verified: ${ids.length} product pages, shared catalog and document navigation, icon-only bag, provider-hosted wallets and unified checkout.`);
+console.log(`Pure storefront integration verified: ${ids.length} product pages, shared catalog and document navigation, icon-only bag, lab account gate and unified checkout.`);
 
 require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./page-guides.cjs').publish(destination))
@@ -236,4 +236,6 @@ require('./plain-pages.cjs').build({usProducts:new Set(rollout.keys())})
  .then(()=>require('./pure-brand.cjs').publish(destination))
  .then(()=>require('./research-feed-extras.cjs').publish(destination))
  .then(()=>require('./crawlable-links.cjs').publish(destination))
+ // The current US storefront replaces the public pages built above.
+ .then(()=>require('./lab-store/publish.cjs').publish(destination))
  .catch(error => { console.error(error); process.exitCode = 1; });

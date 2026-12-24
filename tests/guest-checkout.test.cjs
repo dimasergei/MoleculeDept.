@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 
 const test=require('node:test');
 const assert=require('node:assert/strict');
@@ -11,22 +12,21 @@ const {envelope}=require('../lib/invoice-notifications');
 const config=require('../config/checkout.json');
 const shippingFixture=require('./cad-shipping-fixture.cjs');
 
-const env={SITE_URL:'https://getpurelabs.com',VERCEL:'1',CHECKOUT_RATE_LIMIT_SECRET:'s'.repeat(40),
- PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.example.test',PURE_GATEWAY_API_SECRET:'a'.repeat(40),
- PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'USD'};
+const {stripeEnv,payUrl,fakeStripe}=require('./helpers/fake-stripe.cjs');
+const env={...stripeEnv,VERCEL:'1',CHECKOUT_RATE_LIMIT_SECRET:'s'.repeat(40)};
 const method={id:randomUUID(),active:true,kind:'hosted_link',native_provider:'pure_gateway',version:1,currency:'USD',sale_scope:'goods',label:'Card'};
 const interac={id:randomUUID(),active:true,kind:'interac',provider_key:'interac',version:1,currency:'CAD',sale_scope:'goods',label:'Interac'};
 const account={method_id:method.id,provider:method.native_provider,mode:'live',account_tag:configuration(env).account_tag,countries:['US','CA']};
 const customer={id:randomUUID(),email:'guest@example.test',email_confirmed_at:'2026-11-26'};
 const catalog=[{id:'fixture',name:'Fixture',variants:[{size:'5mg',price:100}]}];
-const paymentId='pi_guestFixture123456';
+const paymentId='pi_fixture123456';
 const orderNumber='P00001234';
 const checkoutBody={guest:true,id:randomUUID(),kind:'goods',checkout_version:config.version,method_id:method.id,consent:true,research_use:true,shipping_fx_quote:shippingFixture.fx.token,
  name:'Guest Customer',email:' Guest@example.test ',items:[{id:'fixture',size:'5mg',qty:1,price:1}],coupon:'',
  address:{line1:'123 Fixture Street',city:'Fixture City',region:'NY',postal_code:'10001',country:'US'}};
 
 function fixture(partner=null){
- const invoices=[],attempts=[],calls=[],requests=[],rates=[];
+ const invoices=[],attempts=[],calls=[],stripe=fakeStripe(),requests=stripe.requests,rates=[];
  const services=require('../config/delivery-options.json').map(option=>({...option}));
  const db={auth:{getUser:async token=>token==='account-token-fixture-01234'?{data:{user:customer}}:{error:true}},
   from(table){
@@ -52,7 +52,7 @@ function fixture(partner=null){
    if(name==='commerce_begin_gateway_attempt'){
     const invoice=invoices.find(row=>row.id===args.p_invoice&&row.customer_id===args.p_customer);
     assert.ok(invoice);
-    const attempt={id:args.p_id,invoice_id:invoice.id,account_tag:account.account_tag,mode:account.mode,
+    const attempt={id:args.p_id,invoice_id:invoice.id,method_id:invoice.method_id,account_tag:account.account_tag,mode:account.mode,
      amount_cents:invoice.total_cents,currency:invoice.currency,provider:'pure_gateway',operation:'sale',state:'started'};
     attempts.push(attempt);
     return {data:{...attempt,claimed:true}};
@@ -71,15 +71,8 @@ function fixture(partner=null){
    }
    throw Error('Unexpected RPC '+name);
   }};
- const deps={env,db,catalog,shippingFx:shippingFixture.resolver,rateLimit:async(_db,key)=>rates.push(key),fetchImpl:async(url,opts)=>{
-  requests.push({url,body:JSON.parse(opts.body)});
-  const invoice=invoices[0];
-  const value=url.endsWith('/create')?{paymentIntentId:paymentId,payUrl:env.PURE_GATEWAY_URL+'/pay?pi='+paymentId}:
-   {status:'succeeded',paymentIntentId:paymentId,amount:invoice.total_cents,currency:'usd',livemode:true,amountRefunded:0,
-    chargeId:'ch_guestFixture123456',paidAt:'2026-11-26T01:00:00.000Z',metadata:{orderId:invoice.id,orderNumber}};
-  return {ok:true,json:async()=>value};
- }};
- return {deps,calls,requests,rates,invoices,services};
+ const deps={env,db,catalog,shippingFx:shippingFixture.resolver,rateLimit:async(_db,key)=>rates.push(key),fetchImpl:stripe};
+ return {deps,stripe,calls,requests,rates,invoices,services};
 }
 
 async function call(handler,params,deps,body,headers={}){
@@ -92,14 +85,10 @@ async function call(handler,params,deps,body,headers={}){
 }
 
 test('wallet estimates match signed guest quotes without issuing a credential or starting an order',async()=>{
- const publishableKey='pk_live_walletFixture12345678';
+ const publishableKey=env.STRIPE_PUBLISHABLE_KEY;
  for(const [market,country] of [['CA','CA'],['US','US'],['CA','US'],['US','CA']]){
   const f=fixture(),headers={'x-vercel-ip-country':market};
-  f.deps.env={...env,PURE_GATEWAY_CURRENCIES:'USD,CAD'};
-  f.deps.fetchImpl=async(url,opts)=>{
-   f.requests.push({url,body:JSON.parse(opts.body)});
-   return {ok:true,json:async()=>({publishableKey,clientSecret:'must never be returned'})};
-  };
+  f.deps.env={...env,STRIPE_CURRENCIES:'USD,CAD'};
   const delivery={shipping:'next_day',extras:[]};
   const run=body=>call(checkout.handle,'checkout=guest',f.deps,body,headers);
   const estimate=await run({action:'wallet-estimate',items:checkoutBody.items,method_id:method.id,
@@ -108,7 +97,7 @@ test('wallet estimates match signed guest quotes without issuing a credential or
   assert.equal(estimate.headers['Cache-Control'],'no-store');
   assert.equal(estimate.headers['Set-Cookie'],undefined);
   assert.deepEqual(f.rates,['guest-checkout-ip:wallet-estimate:192.0.2.10']);
-  assert.deepEqual(f.requests,[{url:env.PURE_GATEWAY_URL+'/api/payments/express',body:{mode:'config'}}]);
+  assert.deepEqual(f.requests,[]);
   const quote=await run({...checkoutBody,action:'quote',delivery,address:{...checkoutBody.address,country}});
   assert.equal(quote.code,200);
   const {currency,total_cents,shipping_cents,subtotal_cents,method_id}=quote.data;
@@ -131,13 +120,10 @@ test('wallet estimates require current guest card eligibility, catalog, origin a
  }
  assert.equal((await run({},{origin:'https://another.example.test'})).code,403);
  assert.equal((await run({},{authorization:'Bearer test'})).code,400);
- f.deps.env={...env,PURE_GATEWAY_ENABLED:'false'};
+ f.deps.env={...env,STRIPE_PAYMENTS_ENABLED:'false'};
  assert.equal((await run()).code,409);
  assert.equal(f.requests.length,0);
  assert.equal(f.calls.length,0);
- f.deps.env=env;
- f.deps.fetchImpl=async()=>({ok:false,json:async()=>({})});
- assert.equal((await run()).code,503);
  assert.equal(f.invoices.length,0);
 });
 
@@ -147,17 +133,17 @@ test('storefront offers only guest cards and rejects other methods without chang
  const f=fixture();
  const response=await call(checkout.handle,'checkout=public&storefront=1',f.deps);
  assert.equal(response.code,200);
- assert.deepEqual(response.data.config.shipping_countries,['CA','US']);
+ assert.deepEqual(response.data.config.shipping_countries,['US']);
  assert.deepEqual(response.data.guest_methods,[method.id]);
  assert.deepEqual(response.data.methods.map(m=>m.id),[method.id]);
  assert.deepEqual(response.data.payment_options.map(o=>o.key),['card']);
  assert.equal(response.data.capabilities.card,true);
  assert.doesNotMatch(JSON.stringify(response.data),/crypto|interac|paypal/i);
- const body={...checkoutBody,action:'quote',address:{...checkoutBody.address,country:'CA'}};
+ const body={...checkoutBody,action:'quote',address:{...checkoutBody.address,country:'US'}};
  const run=change=>call(checkout.handle,storefrontGuest,f.deps,{...body,...change});
  assert.equal((await run({method_id:interac.id})).code,409);
  assert.equal((await run({guest:false})).code,400);
- assert.equal((await run({address:{...body.address,country:'FR'}})).code,400);
+ for(const country of ['CA','FR'])assert.equal((await run({address:{...body.address,country}})).code,400);
  assert.equal((await run({consent:false})).code,400);
  assert.equal((await run({research_use:false})).code,400);
  assert.equal((await call(checkout.handle,storefrontGuest,f.deps,{...storefrontPreview,method_id:interac.id,country:'CA'})).code,409);
@@ -166,12 +152,11 @@ test('storefront offers only guest cards and rejects other methods without chang
 });
 
 test('storefront preview and final orders share automatic destination rates and signed settlement currency',async()=>{
- const publishableKey='pk_live_guestWalletFixture12345';
- for(const [market,country,shipping] of [['US','US',795],['US','CA',1495],['CA','US',1093],['CA','CA',2056]]){
+ const publishableKey=env.STRIPE_PUBLISHABLE_KEY;
+ for(const [market,country,shipping] of [['US','US',795],['CA','US',1093]]){
   const f=fixture();
-  f.deps.env={...env,PURE_GATEWAY_CURRENCIES:'USD,CAD'};
+  f.deps.env={...env,STRIPE_CURRENCIES:'USD,CAD'};
   f.deps.catalog=[{...catalog[0],variants:[{size:'5mg',price:50}]}];
-  f.deps.fetchImpl=async()=>({ok:true,json:async()=>({publishableKey,clientSecret:'not-public'})});
   const run=(body,headers)=>call(checkout.handle,storefrontGuest,f.deps,body,{'x-vercel-ip-country':market,...headers});
   const delivery={shipping:'next_day',extras:[]};
   const preview=await run({...storefrontPreview,delivery,country});
@@ -206,11 +191,11 @@ test('storefront falls back to the lowest enabled service, rejects changed quote
  const f=fixture();
  f.services.reverse();
  f.services.find(s=>s.id==='economy').enabled=false;
- f.deps.fetchImpl=async()=>({ok:false,json:async()=>({})});
  const run=(body,headers)=>call(checkout.handle,storefrontGuest,f.deps,body,headers);
  const preview=await run(storefrontPreview);
  assert.equal(preview.code,200);
- assert.equal(preview.data.publishableKey,null);
+ assert.equal(preview.data.publishableKey,env.STRIPE_PUBLISHABLE_KEY);
+ assert.equal(f.requests.length,0,'an estimate never contacts Stripe');
  assert.deepEqual(preview.data.delivery,{shipping:'standard',extras:[]});
  assert.equal(preview.data.shipping_cents,0);
  const quote=await run({...checkoutBody,action:'quote'});
@@ -235,7 +220,6 @@ test('storefront previews have a short independent limit and cannot consume orde
   if(used.has(key))throw Object.assign(Error('Rate limited.'),{status:429});
   used.add(key);
  };
- f.deps.fetchImpl=async()=>({ok:true,json:async()=>({publishableKey:'pk_live_guestWalletFixture12345'})});
  const run=body=>call(checkout.handle,storefrontGuest,f.deps,body);
  assert.equal((await run(storefrontPreview)).code,200);
  assert.equal((await run({...storefrontPreview,country:'CA'})).code,429);
@@ -247,20 +231,19 @@ test('storefront previews have a short independent limit and cannot consume orde
 });
 
 test('storefront placement verifies the production catalog signature and expiry for USD and CAD',async()=>{
- for(const country of ['CA','US']){
-  const f=fixture();
+ for(const market of ['CA','US']){
+  const country='US',f=fixture();
   delete f.deps.shippingFx;
   f.deps.now=Date.parse('2026-12-10T00:00:00Z');
-  f.deps.env={...env,PURE_GATEWAY_CURRENCIES:'USD,CAD'};
-  f.deps.fetchImpl=async()=>({ok:true,json:async()=>({publishableKey:'pk_live_guestWalletFixture12345'})});
-  const run=(body,headers)=>call(checkout.handle,storefrontGuest,f.deps,body,{'x-vercel-ip-country':country,...headers});
+  f.deps.env={...env,STRIPE_CURRENCIES:'USD,CAD'};
+  const run=(body,headers)=>call(checkout.handle,storefrontGuest,f.deps,body,{'x-vercel-ip-country':market,...headers});
   const preview=await run({...storefrontPreview,country});
   const input={...checkoutBody,shipping_fx_quote:undefined,address:{...checkoutBody.address,country}};
   const quote=await run({...input,action:'quote'});
   assert.equal(quote.code,200);
   assert.equal(quote.data.total_cents,preview.data.total_cents);
   const headers={cookie:quote.headers['Set-Cookie'].split(';')[0]};
-  const token=country==='CA'?'fx_quote':'shipping_fx_quote';
+  const token=market==='CA'?'fx_quote':'shipping_fx_quote';
   assert.match(quote.data[token],/^cfx1\./);
   const place={...input,action:'place',quote:quote.data.quote,[token]:quote.data[token]};
   assert.equal((await run({...place,[token]:place[token]+'a'},headers)).code,409);
@@ -275,7 +258,6 @@ test('storefront placement verifies the production catalog signature and expiry 
 test('storefront PURE CODE respects guest restrictions, configured windows and the same discounts at preview, quote and placement',async t=>{
  const f=fixture();
  f.deps.now=Date.parse('2026-12-10T00:00:00Z');
- f.deps.fetchImpl=async()=>({ok:true,json:async()=>({publishableKey:'pk_live_guestWalletFixture12345'})});
  const run=(body,headers)=>call(checkout.handle,storefrontGuest,f.deps,body,headers);
  const sale=require('../lib/holiday-sale').config,initial=sale.enabled;
  t.after(()=>{sale.enabled=initial;});
@@ -375,16 +357,20 @@ test('guest quote, exact-order cookie and provider-verified payment work without
  assert.equal(info.code,200);
  assert.equal(info.data.invoice.guest,true);
  assert.equal(info.data.invoice.order_number,orderNumber);
- assert.equal(info.data.gateway.origin,env.PURE_GATEWAY_URL);
- const payment={action:'pay',invoice_id:invoice,attempt_id:randomUUID(),consent:true,redirect_notice_ack:true,
+ assert.equal(info.data.gateway.origin,env.SITE_URL);
+ const payment={action:'pay',invoice_id:invoice,attempt_id:randomUUID(),consent:true,
   confirm_amount_cents:quote.data.total_cents,confirm_currency:'USD'};
  assert.equal((await pay('native=customer',payment,{cookie,origin:'https://wrong.example.test'})).code,403);
  assert.equal((await pay('native=customer',{...payment,invoice_id:randomUUID()},{cookie})).code,401);
  assert.equal((await pay('native=customer',{...payment,confirm_amount_cents:1},{cookie})).code,409);
  assert.equal(f.requests.length,0);
  const start=await pay('native=customer',payment,{cookie});
- assert.equal(start.data.redirect_url,env.PURE_GATEWAY_URL+'/pay?pi='+paymentId);
- assert.deepEqual(f.requests[0].body,{orderId:invoice,orderNumber,amountCents:quote.data.total_cents,currency:'usd',returnUrl:env.SITE_URL+'/pay.html?invoice='+invoice});
+ assert.equal(start.data.redirect_url,payUrl(paymentId));
+ const sent=f.requests[0].params;
+ assert.deepEqual([sent['metadata[orderId]'],sent['metadata[orderNumber]'],sent.amount,sent.currency],[invoice,orderNumber,String(quote.data.total_cents),'usd']);
+ const form=await pay('native=customer',{action:'card_session',invoice_id:invoice},{cookie});
+ assert.equal(form.code,200);assert.equal(form.data.paymentIntentId,paymentId);assert.equal(form.data.publishableKey,env.STRIPE_PUBLISHABLE_KEY);
+ f.stripe.state.payment={...f.stripe.state.payment,status:'succeeded',amountReceived:quote.data.total_cents,chargeId:'ch_guestFixture123456',paidAt:'2026-11-26T01:00:00.000Z'};
  const returned=await pay('native=customer',{action:'confirm_card',invoice_id:invoice},{cookie});
  assert.equal(returned.code,200);
  assert.equal(returned.data.confirmed,true);

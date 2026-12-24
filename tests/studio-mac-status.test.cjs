@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const { spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
-const origin = 'https://getpurelabs.com';
+const origin = 'https://www.moleculedept.com';
 
 function browser(fetch, permission, page = origin) {
   const window = { location: { origin: page }, fetch };
@@ -62,7 +62,7 @@ const zsh = '/bin/zsh';
 const skip = !fs.existsSync(zsh) && 'Requires zsh, included with macOS';
 const setup = read('downloads/PURE-Studio-Setup.command');
 const helper = setup.split("<<'STUDIO_HEALTH'\n")[1].split('\nSTUDIO_HEALTH\n')[0];
-const request = 'GET /v1/status HTTP/1.1\r\nHost: 127.0.0.1:11436\r\nOrigin: https://getpurelabs.com\r\n\r\n';
+const request = 'GET /v1/status HTTP/1.1\r\nHost: 127.0.0.1:11436\r\nOrigin: https://www.moleculedept.com\r\n\r\n';
 function run(input, code, home, hash) {
   return spawnSync(zsh, ['-f', '-c', code, 'pure-studio-health-v1', hash || '0'], {
     input, encoding:'utf8', timeout:5000, env: {HOME:home || '/nonexistent'}
@@ -107,7 +107,7 @@ test('the on-demand zsh probe ties the local listener to the expected launch job
   const mocks = [
     'mock_stat() { print 600; }',
     'mock_launchctl() { if [[ "$1" == list ]]; then print "521 0 com.getpurelabs.studio.ollama"; fi; }',
-    'mock_ps() { print "serve OLLAMA_HOST=127.0.0.1:11435 OLLAMA_ORIGINS=https://getpurelabs.com OLLAMA_NO_CLOUD=1"; }',
+    'mock_ps() { print "serve OLLAMA_HOST=127.0.0.1:11435 OLLAMA_ORIGINS=https://www.moleculedept.com OLLAMA_NO_CLOUD=1"; }',
     'mock_lsof() { print "n127.0.0.1:11435"; }',
     'mock_curl() { print true; }',
     'mock_plutil() { /bin/cat; }',
@@ -124,7 +124,7 @@ test('the on-demand zsh probe ties the local listener to the expected launch job
   assert.equal(get('521 0', '- 0').status,'stopped');
   assert.equal(get('n127.0.0.1:11435','').status,'starting');
   for (const [a,b] of [['n127.0.0.1:11435','n*:11435'],['OLLAMA_NO_CLOUD=1','OLLAMA_NO_CLOUD=0'],
-    ['https://getpurelabs.com','*'],['print true','print false']]) {
+    ['https://www.moleculedept.com','*'],['print true','print false']]) {
     assert.equal(get(a,b).status, 'incorrect');
   }
   fs.writeFileSync(service + '.plist', 'modified');

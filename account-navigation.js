@@ -4,7 +4,7 @@
   ['Overview', '/account'],
   ['Orders', '/account/purchases'],
   ['Partner', '/account/partner'],
-  ['Subscription', '/monthly-orders'],
+  ['Subscriptions', '/subscriptions'],
   ['Profile', '/account/profile'],
   ['Membership', '/account/membership'],
  ];

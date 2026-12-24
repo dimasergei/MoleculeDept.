@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 const test=require('node:test'),assert=require('node:assert/strict');
 const {issueInvoice}=require('../lib/manual-commerce');
 const multi=require('../lib/multi-payment-commerce');
@@ -74,7 +75,7 @@ test('final CAD invoice still requires the complete shipping, fulfillment and ta
 });
 
 test('authenticated issue uses the existing version-bound provider command and persists only reviewed CAD amounts',async()=>{
- const env={SITE_URL:'https://getpurelabs.com',ADMIN_ORDERS_PASSWORD:'isolated-admin-fixture-'.repeat(3)},db=database();
+ const env={SITE_URL:'https://www.moleculedept.com',ADMIN_ORDERS_PASSWORD:'isolated-admin-fixture-'.repeat(3)},db=database();
  const res={code:200,setHeader(){},status(n){this.code=n;return this;},json(value){this.body=value;return this;}};
  await multi.handle({method:'POST',headers:{origin:env.SITE_URL,'content-type':'application/json','x-admin-password':env.ADMIN_ORDERS_PASSWORD},body:{...input,action:'issue',expected_total_cents:9054}},res,new URLSearchParams({commerce:'admin'}),{env,db});
  assert.equal(res.code,200);assert.equal(res.body.status,'issued');assert.equal(db.calls.length,1);

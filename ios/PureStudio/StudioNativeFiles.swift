@@ -32,7 +32,7 @@ import UniformTypeIdentifiers
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame,
               message.frameInfo.securityOrigin.protocol == "https",
-              message.frameInfo.securityOrigin.host == "getpurelabs.com",
+              message.frameInfo.securityOrigin.host == "www.moleculedept.com",
               [0, 443].contains(message.frameInfo.securityOrigin.port),
               let url = webView?.url, StudioWebSession.trusted(url), url.path == "/admin-studio.html",
               isActive(), UIApplication.shared.applicationState == .active,

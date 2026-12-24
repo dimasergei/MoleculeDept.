@@ -1,10 +1,11 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const checkout=require('../lib/direct-checkout'),config=require('../config/checkout.json'),gateway=require('../lib/gateway-config');
 const policy=require('../lib/pure-payment-policy');
 const shippingFixture=require('./cad-shipping-fixture.cjs');
-const env={SITE_URL:'https://getpurelabs.com',CHECKOUT_RATE_LIMIT_SECRET:'isolated-checkout-test-secret',
+const env={SITE_URL:'https://www.moleculedept.com',CHECKOUT_RATE_LIMIT_SECRET:'isolated-checkout-test-secret',
  RAMPEX_ENABLED:'true',RAMPEX_MODE:'live',RAMPEX_API_KEY:'isolated-rampex-key',RAMPEX_WEBHOOK_SECRET:'isolated-rampex-webhook-secret',
  POLYGON_USDC_ENABLED:'true',POLYGON_USDC_RECIPIENT:'0x1111111111111111111111111111111111111111',POLYGON_USDC_RPC_URL:'https://polygon-rpc.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://polygon-second.test'};
 const card={id:randomUUID(),kind:'hosted_link',native_provider:'rampex',rampex_provider:'hosted',active:true,label:'Card',currency:'USD',sale_scope:'goods',version:2,countries:['US','CA']};
@@ -35,7 +36,7 @@ test('detected US checkout offers ready hosted Card and configured Crypto withou
  assert.deepEqual((await checkout.methods(db,env,'GB')).map(m=>m.id),[]);
  const {response}=await request(null,'checkout=public',false,db,{POLYGON_USDC_ENABLED:'false'});
  assert.equal(response.statusCode,200);assert.deepEqual(response.body.methods.map(m=>m.label),['Card']);
- assert.deepEqual(response.body.payment_options.map(m=>[m.key,m.status]),[['card','available'],['crypto','setup_pending'],['interac','setup_pending']]);
+ assert.deepEqual(response.body.payment_options.map(m=>[m.key,m.status]),[['card','available']]);
  assert.equal(response.body.capabilities.apple_pay,false);assert.equal(response.body.capabilities.google_pay,false);
  for(const country of ['CA',null]){
   const {response:cad}=await request(null,'checkout=public',false,db,{},country);

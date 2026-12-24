@@ -58,7 +58,7 @@ function server() {
 }
 function browser(api, page, fragment = '', actualMarkup = false) {
   const html = actualMarkup ? fs.readFileSync(path.join(__dirname, '..', page), 'utf8') : '<!doctype html><html><body></body></html>';
-  const dom = new JSDOM(html, { url: 'https://getpurelabs.com/' + page + fragment, runScripts: 'outside-only', cookieJar: api.jar });
+  const dom = new JSDOM(html, { url: 'https://www.moleculedept.com/' + page + fragment, runScripts: 'outside-only', cookieJar: api.jar });
   dom.window.Headers = Headers;
   dom.window.fetch = (url, options) => api.fetch(dom.window, url, options);
   dom.window.eval(source);
@@ -580,8 +580,8 @@ test('all five dashboards load shared authentication before their clients withou
   const marketing = fs.readFileSync(path.join(__dirname, '../admin-marketing.js'), 'utf8');
   assert.match(orders, /else if \(ordersView\.hidden\) openAdminWorkspace/);
   assert.match(marketing, /else if\(!loggedIn\)login\(\)/);
-  assert.match(orders, /Contact: support@getpurelabs\.com/);
-  assert.match(marketing, /PURE\\nsupport@getpurelabs\.com/);
+  assert.match(orders, /Contact: support@moleculedept\.com/);
+  assert.match(marketing, /Molecule Dept\.\\nsupport@moleculedept\.com/);
 });
 
 test('username is required for login and reset, normalized, and never stored in browser storage', async () => {
@@ -639,9 +639,9 @@ test('TEAM sees only Orders and Inventory, account identity, and a reset action 
 });
 
 test('a TEAM session on Marketing redirects before any workspace unlock or data request', async () => {
-  const dom = new JSDOM('<html><body><a data-admin-workspace="marketing">Marketing</a></body></html>', { url: 'https://getpurelabs.com/admin-marketing.html' });
+  const dom = new JSDOM('<html><body><a data-admin-workspace="marketing">Marketing</a></body></html>', { url: 'https://www.moleculedept.com/admin-marketing.html' });
   const redirects = [], calls = [], events = [];
-  const location = { pathname: '/admin-marketing.html', search: '', hash: '', href: 'https://getpurelabs.com/admin-marketing.html', origin: 'https://getpurelabs.com', replace(value) { redirects.push(value); } };
+  const location = { pathname: '/admin-marketing.html', search: '', hash: '', href: 'https://www.moleculedept.com/admin-marketing.html', origin: 'https://www.moleculedept.com', replace(value) { redirects.push(value); } };
   const fetch = async (url, options) => {
     calls.push({ url, options });
     return { ok: true, status: 200, async json() { return { authenticated: true, csrf_token: 'csrf-team', username: 'fulfillmentfixture', role: 'TEAM', workspaces: ['home', 'orders', 'marketing', 'inventory', 'studio'] }; } };

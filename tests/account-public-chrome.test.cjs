@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
 const {header,publicHeader,productHeader,footer,isPrivateShell}=require('../lib/plain-shell.cjs');
 const {refreshAccountChrome}=require('../scripts/account-public-chrome.cjs');
-const vercel=require('../vercel.json');
+const vercel=require('../config/legacy-routes.json');
 
 test('account publishes the shared icon header but does not alter account behavior',()=>{
   const source=`<!doctype html><html><head><meta name="robots" content="noindex,nofollow"></head><body>${header}

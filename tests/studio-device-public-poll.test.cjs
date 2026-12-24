@@ -50,6 +50,8 @@ function fixture({active=true}={}){
       if(id==='./studio-local-effects')return effects;
       if(id==='./studio-local-session')return session;
       if(id==='./studio-devices')return devices;
+      if(id==='../config/brand.json')return require(id);
+      if(id==='./checkout-security')return require('../lib/checkout-security');
       throw Error('Unexpected module '+id);
     };
     vm.runInNewContext(fs.readFileSync(require.resolve('../lib/'+name+'.js'),'utf8'),

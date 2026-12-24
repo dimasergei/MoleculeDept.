@@ -7,10 +7,10 @@ const { findOrder, handle } = require('../lib/track-order');
 const address = 'checkout@example.com';
 const reference = 'P00001234';
 const env = {
-  SITE_URL: 'https://getpurelabs.com',
+  SITE_URL: 'https://www.moleculedept.com',
   CHECKOUT_RATE_LIMIT_SECRET: 'test-key-with-at-least-thirty-two-bytes',
   RESEND_API_KEY: 'fake-mail-provider-key',
-  ORDER_CONFIRMATION_FROM: 'PURE <support@getpurelabs.com>'
+  ORDER_CONFIRMATION_FROM: 'PURE <support@moleculedept.com>'
 };
 const stored = {
   customer_email: 'Checkout@Example.com', status: 'shipped',
@@ -138,7 +138,7 @@ test('rejects invalid requests and fails closed before lookup when configuration
 test('tracking page posts checkout details privately and displays the generic acknowledgement', async () => {
   const { readFileSync } = require('node:fs');
   const { JSDOM } = require('jsdom');
-  const dom = new JSDOM('<main id="ap-main"></main>', { url: 'https://getpurelabs.com/track-order', runScripts: 'outside-only' });
+  const dom = new JSDOM('<main id="ap-main"></main>', { url: 'https://www.moleculedept.com/track-order', runScripts: 'outside-only' });
   try {
     const { window: w } = dom;
     const { document: d } = w;

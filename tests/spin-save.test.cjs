@@ -8,7 +8,7 @@ const path = require('node:path');
 const { PGlite } = require('@electric-sql/pglite');
 const { handle } = require('../lib/spin-save');
 
-const env = { SITE_URL: 'https://getpurelabs.com', PURE_SPIN_CAMPAIGN: 'fixture-spin' };
+const env = { SITE_URL: 'https://www.moleculedept.com', PURE_SPIN_CAMPAIGN: 'fixture-spin' };
 const request = {
   method: 'POST',
   headers: { origin: env.SITE_URL, 'content-type': 'application/json', authorization: 'Bearer ' + 'x'.repeat(40) },

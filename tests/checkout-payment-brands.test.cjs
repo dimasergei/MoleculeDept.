@@ -7,7 +7,7 @@ test('hosted checkout restores wallet artwork without inventing native wallet or
  assert.match(js,/Cards|cards/);assert.match(js,/digital wallets depend on your country, device and provider eligibility/);
 });
 test('new checkout offers Card, configured native USDC and configured Interac without collecting raw card data',()=>{
- assert.match(js,/\['card',\.\.\.\(window\.DirectCheckout\.visitorCurrency\(\)==='USD'\|\|availableMethods\('crypto'\)\.length\?\['crypto'\]:\[\]\),\.\.\.\(paymentMethods\.some\(m=>paymentKind\(m\)==='interac'\)\?\['interac'\]:\[\]\)\]/);
+ assert.match(js,/\['card',\.\.\.\(availableMethods\('crypto'\)\.length\?\['crypto'\]:\[\]\),\.\.\.\(paymentMethods\.some\(m=>paymentKind\(m\)==='interac'\)\?\['interac'\]:\[\]\)\]/);
  assert.match(js,/window\.DirectCheckout\.methodForVisit\(m\)&&m\.active!==false/);
  assert.match(js,/availableMethods=kind=>[\s\S]*?paymentMethods\.filter\(m=>paymentKind\(m\)===kind&&Array\.isArray\(m\.countries\)&&m\.countries\.includes\(shippingCountry\(\)\)\)/);
  assert.match(js,/Interac e-Transfer/);assert.match(js,/Your final total is shown before you place the order/);

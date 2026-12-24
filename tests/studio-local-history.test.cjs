@@ -6,7 +6,7 @@ const { handle } = require('../lib/admin-studio');
 const { ownerHash } = require('../lib/admin-auth');
 const { sourceList, clock, LIMITS } = require('../lib/studio-local-history');
 
-const env = { SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'owner@example.test', ADMIN_AUTH_SIGNING_SECRET: 'local-history-test-secret-'.repeat(3) };
+const env = { SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'owner@example.test', ADMIN_AUTH_SIGNING_SECRET: 'local-history-test-secret-'.repeat(3) };
 const token = 's'.repeat(43);
 const signing = createHmac('sha256', env.ADMIN_AUTH_SIGNING_SECRET).update('PURE admin authentication v1').digest();
 const csrf = createHmac('sha256', signing).update('csrf\n' + token).digest('base64url');

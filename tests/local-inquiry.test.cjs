@@ -42,7 +42,7 @@ test('a rebuild removes stale local inquiry assets and never reinstates the form
 // The old client is no longer distributed. Keep its privacy and retry checks
 // isolated from the published shipping page for visitors with cached HTML.
 async function fixture(t, fetchImpl) {
-  const dom = new JSDOM(html, { url: 'https://getpurelabs.com/local', runScripts: 'outside-only' });
+  const dom = new JSDOM(html, { url: 'https://moleculedept.com/local', runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   const w = dom.window;
   const calls = [];

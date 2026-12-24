@@ -65,7 +65,7 @@ test('client posts an allowlisted anonymous stage once per tab and suppresses op
   const values = new Map(), posts = [];
   const navigator = {};
   const ctx = {
-    location: { origin: 'https://getpurelabs.com' }, navigator, window: {},
+    location: { origin: 'https://www.moleculedept.com' }, navigator, window: {},
     sessionStorage: { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) },
     fetch: async (...args) => { posts.push(args); return { ok: true }; }
   };
@@ -90,7 +90,7 @@ test('client skips automation and prerendered documents without writing a tab ma
     { document: { visibilityState: 'prerender' } }, { navigator: { doNotTrack: '1' } }]) {
     const writes = [], posts = [];
     const ctx = {
-      location: { origin: 'https://getpurelabs.com' }, navigator: {}, document: {}, window: {}, ...blocked,
+      location: { origin: 'https://www.moleculedept.com' }, navigator: {}, document: {}, window: {}, ...blocked,
       sessionStorage: { getItem: () => new Date().toISOString().slice(0, 10), setItem: (...args) => writes.push(args) },
       fetch: (...args) => { posts.push(args); return Promise.resolve({ ok: true }); }
     };
@@ -105,12 +105,12 @@ test('client skips automation and prerendered documents without writing a tab ma
 
 test('public event handler persists only the derived bucket and stage', async () => {
   const req = {
-    method: 'POST', headers: { origin: 'https://getpurelabs.com', 'content-type': 'application/json', 'user-agent': safari },
+    method: 'POST', headers: { origin: 'https://www.moleculedept.com', 'content-type': 'application/json', 'user-agent': safari },
     body: { stage: 'checkout' }, socket: { remoteAddress: '127.0.0.1' }
   };
   const calls = [];
   const deps = {
-    env: { SITE_URL: 'https://getpurelabs.com' },
+    env: { SITE_URL: 'https://www.moleculedept.com' },
     db: { rpc: async (name, payload) => { calls.push([name, payload]); return {}; } },
     rateLimit: async () => {}
   };
@@ -206,7 +206,7 @@ test('coverage migration preserves history, accepts only bounded groups and coun
 });
 
 test('admin renders browser-context events and orders without conversion ratios or missing-data zeroes', async t => {
-  const dom = new JSDOM(readFileSync('admin-marketing.html', 'utf8'), { url: 'https://getpurelabs.com/admin-marketing.html', runScripts: 'outside-only' });
+  const dom = new JSDOM(readFileSync('admin-marketing.html', 'utf8'), { url: 'https://www.moleculedept.com/admin-marketing.html', runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   const { window } = dom;
   let report = BROWSER_GROUPS.map(browser => ({ browser, carts: 2, checkouts: 1, paid: 3 }));

@@ -332,7 +332,7 @@ test('saved Canadian card orders require a matching accepted invoice and never r
    if(change.disconnect)route.openHostedPayment=async()=>{f.payments.push('attempt');throw new TypeError('private connection details');};
    await route.checkout(f.root,f.auth,f.user);await tick();
    f.root.querySelector('[data-nlx-next]').click();f.root.querySelector('[data-nlx-next]').click();await tick();
-   assert.match(f.root.querySelector('.nlx-payment-choice-body').textContent,/PURE is the seller.*Get Pure Skin/);
+   assert.match(f.root.querySelector('.nlx-payment-choice-body').textContent,/PURE is the seller and Stripe processes your card/);
    for(const name of ['ruo','responsibility']){const input=f.root.querySelector('[name='+name+']');input.checked=true;input.dispatchEvent(new f.w.Event('change',{bubbles:true}));}
    const submit=f.root.querySelector('[data-nlx-place]');submit.click();await tick();submit.click();await tick();
    assert.equal(f.orderRequests.filter(body=>body.action==='place').length,1);

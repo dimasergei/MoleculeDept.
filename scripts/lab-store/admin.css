@@ -1,0 +1,11 @@
+/* Store lettering and the yellow accent on the admin and Studio pages. */
+.pure-wordmark:not(:has(> svg)) {-webkit-mask-image: url('/assets/lab-store/wordmark.svg') !important; mask-image: url('/assets/lab-store/wordmark.svg') !important; -webkit-mask-position: left center !important; mask-position: left center !important}
+.st-login-brand .pure-wordmark, .admin-login-brand .pure-wordmark {width: 158px !important; height: 26px !important}
+html[data-admin-theme][data-admin-theme] body :is(.admin-brand, .admin-login-brand) img.ap-brand-symbol {filter: none !important; border-radius: 6px}
+html[data-admin-theme] body .ap-auth-layout .ap-auth-bottom-brand.pure-wordmark {width: 110px; height: 18px; background-color: #111 !important}
+/* The store name is longer than the earlier one. */
+html[data-admin-theme][data-admin-theme] body:is(body, .ap-workspace) :is(#home-app, #orders-view, #iv-app, #mk-app) :is(.admin-brand-name, .admin-brand-label) {font-size: 21px !important; white-space: nowrap}
+html[data-admin-theme][data-admin-theme] body:is(body, .ap-workspace) :is(#home-app, #orders-view, #iv-app, #mk-app) :is(.ap-top-wordmark, .ap-top-admin-label) {font-size: 20px !important; white-space: nowrap}
+html[data-admin-theme] body.st-body #st-app .st-sidebar-title {font-size: 21px !important}
+html[data-admin-theme="light"] body .ap-workspace-sidebar .ap-primary-nav .admin-nav-link:is(.is-active, [aria-current="page"]) {background: #ffd21f !important; color: #111 !important}
+html[data-admin-theme="light"] body .ap-workspace-sidebar .ap-primary-nav .admin-nav-link:is(.is-active, [aria-current="page"]) svg {color: #111 !important; stroke: currentColor}

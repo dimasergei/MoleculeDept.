@@ -1,3 +1,4 @@
+const storeBrand = require('../config/brand.json');
 const { requireAdmin } = require('../lib/admin-auth');
 const {
   randomUUID
@@ -579,7 +580,7 @@ async function sendStatusEmail(order, notificationType, eventKey) {
     const result = await sendEmail({
       to: order.customer_email,
       from: emailSender(process.env.ORDER_CONFIRMATION_FROM || ORDER_SENDER),
-      replyTo: 'support@getpurelabs.com',
+      replyTo: storeBrand.support,
       subject: email.subject, html: email.html, text: email.text
     });
     await markNotificationSent({ notificationId: queued.id, providerMessageId: result?.id || null });

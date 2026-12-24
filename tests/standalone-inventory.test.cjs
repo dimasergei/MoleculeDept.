@@ -7,7 +7,7 @@ const { handle, normalizeItem, normalizeBatch, normalizeCommand } = require('../
 
 const secret='standalone-inventory-fixture-at-least-32-characters';
 const sessionToken='i'.repeat(43);
-const env={ADMIN_ORDERS_PASSWORD:secret,ADMIN_AUTH_SIGNING_SECRET:secret,ADMIN_AUTH_EMAIL:'owner@example.test',SITE_URL:'https://getpurelabs.com'};
+const env={ADMIN_ORDERS_PASSWORD:secret,ADMIN_AUTH_SIGNING_SECRET:secret,ADMIN_AUTH_EMAIL:'owner@example.test',SITE_URL:'https://www.moleculedept.com'};
 const signingKey=createHmac('sha256',secret).update('PURE admin authentication v1').digest();
 const sessionHash=createHmac('sha256',signingKey).update('session-v2\n'+sessionToken).digest('hex');
 const ownerHash=createHmac('sha256',signingKey).update('owner\nowner@example.test').digest('hex');
@@ -43,7 +43,7 @@ function fakeDb({items=[],events=[],commandResult={item:{id:uuid(1)}},commandErr
 async function request({db=fakeDb(),method='GET',url='/api/customer-config?inventory=1',body,auth=true,headers={}}={}) {
   const res={statusCode:200,headers:{},body:null,setHeader(k,v){this.headers[k]=v;},status(n){this.statusCode=n;return this;},json(value){this.body=value;return this;}};
   await handle({method,url,body,headers:{...(auth?{cookie:'__Host-pure_admin='+sessionToken}:{}),
-    ...(!['GET','HEAD','OPTIONS'].includes(method)?{'content-type':'application/json',origin:'https://getpurelabs.com','x-pure-admin-csrf':csrf}:{}),...headers}},res,{db,env});
+    ...(!['GET','HEAD','OPTIONS'].includes(method)?{'content-type':'application/json',origin:'https://www.moleculedept.com','x-pure-admin-csrf':csrf}:{}),...headers}},res,{db,env});
   return res;
 }
 

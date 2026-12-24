@@ -29,7 +29,7 @@ test('site search uses final products, one catalog shortcut and no regional dupl
     fs.writeFileSync(path.join(out, 'product', id + '.html'),
       '<meta name="description" content="Product details"><h1>' + name + '</h1>');
   }
-  const entries = routes.map(route => '<url><loc>https://getpurelabs.com' + route + '</loc></url>');
+  const entries = routes.map(route => '<url><loc>https://www.moleculedept.com' + route + '</loc></url>');
   fs.writeFileSync(path.join(out, 'sitemap.xml'),
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries.join('') + '</urlset>');
   formats.publish(out, products);
@@ -43,7 +43,7 @@ test('site search uses final products, one catalog shortcut and no regional dupl
   const expected = fs.readdirSync(path.join(out, 'product')).map(file => '/product/' + path.parse(file).name);
   assert.deepEqual(rows.map(row => row.url).sort(), ['/', guide.url, ...expected].sort());
 
-  const dom = new JSDOM(html, {url:'https://getpurelabs.com/search', runScripts:'outside-only'});
+  const dom = new JSDOM(html, {url:'https://www.moleculedept.com/search', runScripts:'outside-only'});
   t.after(() => dom.window.close());
   const {window} = dom;
   const list = window.document.querySelector('ul');
@@ -76,7 +76,7 @@ test('site search uses final products, one catalog shortcut and no regional dupl
   assert.equal(list.innerHTML, initial);
   assert.equal(requests, 1);
 
-  const direct = new JSDOM(html, {url:'https://getpurelabs.com/search?q=vial+case', runScripts:'outside-only'});
+  const direct = new JSDOM(html, {url:'https://www.moleculedept.com/search?q=vial+case', runScripts:'outside-only'});
   t.after(() => direct.window.close());
   direct.window.fetch = window.fetch;
   direct.window.eval(navigation);

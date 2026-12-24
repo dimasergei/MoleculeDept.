@@ -45,12 +45,11 @@ function fixture({cryptoReady=false,otherMethods=[],interacReady=false,payment={
 function change(f,control,value){if(control.type==='checkbox'||control.type==='radio')control.checked=value;else control.value=value;control.dispatchEvent(new f.w.Event('change',{bubbles:true}));}
 function consent(f){for(const name of ['ruo','responsibility'])change(f,f.root.querySelector('[name='+name+']'),true);}
 
-test('regular checkout has two honest choices and one saved-order handoff; unknown result cannot duplicate payment',async()=>{
+test('regular checkout shows only the ready choice and one saved-order handoff; unknown result cannot duplicate payment',async()=>{
  const f=fixture();
  try{
   await f.open();await f.paymentStep();
-  assert.deepEqual([...f.root.querySelectorAll('[name=payment_choice]')].map(control=>control.value),['card','crypto']);
-  assert.equal(f.root.querySelector('[value=crypto]').disabled,true);
+  assert.deepEqual([...f.root.querySelectorAll('[name=payment_choice]')].map(control=>control.value),['card']);
   assert.doesNotMatch(f.root.textContent,/ByteNFT|bank transfer|No Fees!|Awaiting activation/);
   assert.equal(f.root.querySelectorAll('[data-nlx-wallet]').length,2);
   consent(f);const place=f.root.querySelector('[data-nlx-place]');assert.equal(place.disabled,false);
@@ -481,12 +480,11 @@ test('bulk and balance describe the selected card provider and disclose the PURE
    const row=form.querySelector('[data-payment-kind=card]').closest('.dc-method').querySelector('[data-dc-method-description]');
    function checkCopy(node){
     if(nativeCard){
-     assert.match(node.textContent,/Get Pure Skin/);
-     assert.match(node.textContent,/PURE is the seller/);
+     assert.match(node.textContent,/PURE is the seller and Stripe processes your card/);
      assert.doesNotMatch(node.textContent,/card-to-crypto|conversion rate/i);
     }else{
      assert.match(node.textContent,/conversion rate/);
-     assert.doesNotMatch(node.textContent,/Get Pure Skin/);
+     assert.doesNotMatch(node.textContent,/Stripe/);
     }
    }
    checkCopy(row);
@@ -513,7 +511,7 @@ test('Canadian bulk card totals are charged in CAD and retain the verified rate 
   await form.onsubmit({preventDefault(){}});await tick();
   const placed=f.requests.find(r=>r.body.action==='place').body,pay=f.requests.find(r=>r.body.action==='pay').body;
   assert.equal(placed.fx_quote,f.fx.token);assert.equal(pay.confirm_currency,'CAD');assert.equal(pay.confirm_amount_cents,initial.total_cents);
-  assert.equal(pay.crypto_conversion_consent,false);assert.equal(pay.redirect_notice_ack,true);
+  assert.equal(pay.crypto_conversion_consent,false);assert.equal('redirect_notice_ack' in pay,false);
  }finally{f.dom.window.close();}
 });
 

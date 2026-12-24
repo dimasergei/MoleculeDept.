@@ -2426,7 +2426,7 @@
         return;
       }
 
-      const nativeReportBridge = location.origin === 'https://getpurelabs.com' &&
+      const nativeReportBridge = location.origin === 'https://www.moleculedept.com' &&
         document.documentElement.dataset.pureNative === 'ios' &&
         typeof window.webkit?.messageHandlers?.pureApp?.postMessage === 'function'
         ? window.webkit.messageHandlers.pureApp : null;
@@ -2599,7 +2599,7 @@
             Report: ${escapeHtml(reportId)}<br>
             Generated: ${escapeHtml(formatDate(new Date().toISOString()))}<br>
             Orders included: ${orders.length}<br>
-            Contact: support@getpurelabs.com
+            Contact: support@moleculedept.com
           </p>
 
           <h2>Consolidated item quantities</h2>

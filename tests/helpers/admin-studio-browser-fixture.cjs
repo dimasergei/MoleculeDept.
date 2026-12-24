@@ -30,7 +30,7 @@ function browserFixture(api, frames = { challenge: emptyImage, verified: emptyIm
   };
   state.approval = () => api.wait(state.run, { kind: 'browser', name: 'browser_action', step_key: 'browser:fixture:confirmation', review: { label: 'Submit the supplier confirmation?', url: state.session.url }, args: { operation: 'click', ref: 'confirm-order' } });
   api.fetch = async (input, options = {}) => {
-    const url = new URL(input, 'https://getpurelabs.com'), action = url.searchParams.get('studio');
+    const url = new URL(input, 'https://www.moleculedept.com'), action = url.searchParams.get('studio');
     if (!action?.startsWith('browser_')) {
       const response = await fetch(input, options);
       if (action === 'run_start' && state.enabled && response.ok) state.start(api.runs.at(-1));

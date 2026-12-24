@@ -11,9 +11,9 @@ const example = { request_id: 'f1643e57-861b-4df2-8fad-70dfa8e9ba77', amount_cen
   recipient_email: 'recipient@example.test', confirm_email: 'recipient@example.test', note: 'Thank you', send_date: '2026-12-24' };
 async function post(body, verifiedUser = user, country) {
   let inquiry;
-  const req = { method: 'POST', headers: { 'x-vercel-ip-country':country, origin: 'https://getpurelabs.com', authorization: 'Bearer ' + 'A'.repeat(30), 'content-type': 'application/json' }, body };
+  const req = { method: 'POST', headers: { 'x-vercel-ip-country':country, origin: 'https://www.moleculedept.com', authorization: 'Bearer ' + 'A'.repeat(30), 'content-type': 'application/json' }, body };
   const res = { status(n) { this.code = n; return this; }, json(data) { this.body = data; }, setHeader() {} };
-  await handle(req, res, { env: { SITE_URL: 'https://getpurelabs.com', CHECKOUT_RATE_LIMIT_SECRET: 'test' },
+  await handle(req, res, { env: { SITE_URL: 'https://www.moleculedept.com', CHECKOUT_RATE_LIMIT_SECRET: 'test' },
     db: { auth: { getUser: async () => ({ data: { user: verifiedUser } }) } }, rateLimit: async () => {},
     storeRequest: async (_db, data) => { inquiry = data; return { email_status: 'queued' }; },
     deliverRequest: async () => ({ email_status: 'queued' }) });
@@ -47,7 +47,7 @@ test('invalid amounts, dates, recipient confirmation, missing consent, and unver
   assert.equal((await post(example, { ...user, email_confirmed_at: null })).res.code, 401);
 });
 test('gift card page validates addresses, handles self mode, and confirms only saved inquiries', async () => {
-  const dom = new JSDOM(fs.readFileSync(path.join(root, 'lib/templates/gift-cards.html'), 'utf8'), { runScripts: 'outside-only', url: 'https://getpurelabs.com/gift-cards' });
+  const dom = new JSDOM(fs.readFileSync(path.join(root, 'lib/templates/gift-cards.html'), 'utf8'), { runScripts: 'outside-only', url: 'https://www.moleculedept.com/gift-cards' });
   const w = dom.window;
   const form = w.document.querySelector('form');
   const input = form.elements;

@@ -85,7 +85,7 @@ test('all six formats render in the same grid with exact added options and no li
 });
 
 test('all 245 links preview the exact CAD pack without modifying the bag until explicit Add',async t=>{
- const dom=new JSDOM('<main></main>',{url:'https://getpurelabs.com/'});
+ const dom=new JSDOM('<main></main>',{url:'https://www.moleculedept.com/'});
  const {window}=dom;
  const {document,history,location}=window;
  // JSDOM lacks the native modal methods and top layer.

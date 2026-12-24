@@ -35,13 +35,12 @@ export type GuestCheckoutPayload={
  billing_address?:GuestCheckoutPayload["address"];
  delivery:{shipping:string;extras:string[]};checkout_version:string;fx_quote?:string;
 };
-export type CreditCheckoutPayload=Omit<GuestCheckoutPayload,"guest"|"credit_cents">&{guest:false;credit_cents:number};
+export type CreditCheckoutPayload=Omit<GuestCheckoutPayload,"guest"|"credit_cents">&{guest:false;use_credit:boolean;credit_cents:number;monthly?:boolean;monthly_consent?:boolean};
 type CheckoutPayload=GuestCheckoutPayload|CreditCheckoutPayload;
 type AuthClient={auth:{getSession:()=>Promise<{data:{session:{access_token:string}|null}}>}}; 
 let account:Promise<AuthClient>|undefined;
 
-// Use the same persisted, refreshed session as the gift claim page. The SDK
-// stays off the ordinary guest checkout path, including express wallets.
+// Use the same persisted, refreshed session as the account pages.
 async function accountClient(){
  const site=window as Window&{supabase?:{createClient:(url:string,key:string,options:object)=>AuthClient}};
  if(!site.supabase)await new Promise<void>((resolve,reject)=>{
@@ -58,10 +57,10 @@ async function accountClient(){
   auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}
  });
 }
-async function creditHeaders(){
+export async function creditHeaders(){
  account??=accountClient().catch(error=>{account=undefined;throw error;});
  const token=(await (await account).auth.getSession()).data.session?.access_token;
- if(!token)throw Object.assign(Error("Sign in to apply your gift card balance."),{status:401});
+ if(!token)throw Object.assign(Error("Sign in to your lab account."),{status:401});
  return {Authorization:"Bearer "+token};
 }
 async function creditRequest<T>(body:object,signal?:AbortSignal):Promise<T>{
@@ -69,6 +68,19 @@ async function creditRequest<T>(body:object,signal?:AbortSignal):Promise<T>{
   method:"POST",credentials:"same-origin",cache:"no-store",signal,
   headers:{"Content-Type":"application/json",...await creditHeaders()},body:JSON.stringify(body)
  }));
+}
+export type LabStatus="signed_out"|"none"|"pending"|"approved"|"declined";
+export type LabAccount={status:LabStatus;email?:string};
+export async function loadLabAccount():Promise<LabAccount>{
+ let headers;
+ try{headers=await creditHeaders();}
+ catch(reason){if((reason as {status?:number}).status===401)return {status:"signed_out"};throw reason;}
+ const response=await fetch("/api/customer-config?lab_account=status",{credentials:"same-origin",cache:"no-store",headers});
+ return response.status===401?{status:"signed_out"}:json<LabAccount>(response);
+}
+export async function applyForLabAccount(application:object):Promise<LabAccount>{
+ return json<LabAccount>(await fetch("/api/customer-config?lab_account=apply",{method:"POST",credentials:"same-origin",cache:"no-store",
+  headers:{"Content-Type":"application/json",...await creditHeaders()},body:JSON.stringify(application)}));
 }
 export function quoteCreditOrder(payload:CreditCheckoutPayload){
  return creditRequest<CheckoutQuote>({...payload,action:"quote"});
@@ -122,10 +134,8 @@ export function matchesOrder(order:Record<string,unknown>,id:string,quote:Checko
   method.native_provider==="pure_gateway" && !order.manual_transfer;
 }
 
-export function guestPaymentPath(invoice:string,method:CheckoutMethod){
- const encoded=encodeURIComponent(invoice);
- // Pre-existing transfer invoices retain their original status page.
- return method.payment_kind==="interac"?"/guest-interac-pay.html?invoice="+encoded:"/pay.html?invoice="+encoded+"&guest=1";
+export function guestPaymentPath(invoice:string){
+ return "/pay.html?invoice="+encodeURIComponent(invoice)+"&guest=1";
 }
 
 export type ExpressWallet = "apple_pay" | "google_pay";
@@ -135,8 +145,8 @@ export async function cardPaymentUrl(request:CheckoutPayload,quote:CheckoutQuote
  return (await startCardSession(request,quote,method)).url;
 }
 
-// Ordinary card payments stay on the existing payment page. A wallet can confirm
-// only the same invoice and intent, using Stripe Elements on the registered site.
+// Opens the payment page of this site for one saved order. A wallet can confirm
+// only the same invoice and intent.
 export async function startCardSession(request:CheckoutPayload,quote:CheckoutQuote,method:CheckoutMethod,express?:ExpressWallet):Promise<CardSession>{
  if(method.native_provider!=="pure_gateway"||!method.gateway_origin||quote.total_cents<50||
     !validQuote(quote,method,request.credit_cents)||(!request.guest&&express))
@@ -146,11 +156,11 @@ export async function startCardSession(request:CheckoutPayload,quote:CheckoutQuo
   body:JSON.stringify({
    action:"pay",invoice_id:request.id,attempt_id:crypto.randomUUID(),
    confirm_amount_cents:quote.total_cents,confirm_currency:quote.currency,consent:request.consent,
-   redirect_notice_ack:request.consent,billing:{country:request.billing_address?.country||request.address.country},...(express?{express_wallet:express}:{})
+   billing:{country:request.billing_address?.country||request.address.country},...(express?{express_wallet:express}:{})
   })
  });
  const payment=await json<{state?:string;redirect_url?:string;wallet?:CardSession["wallet"]}>(response);
- if(payment.state==="paid")return {url:request.guest?guestPaymentPath(request.id,method):"/account/purchases?id="+encodeURIComponent(request.id)};
+ if(payment.state==="paid")return {url:request.guest?guestPaymentPath(request.id):"/account/purchases?id="+encodeURIComponent(request.id)};
  if(payment.state!=="redirected"||!payment.redirect_url)throw new Error("Check the saved order before paying.");
  const url=new URL(payment.redirect_url);
  if(url.origin!==method.gateway_origin||url.protocol!=="https:"||url.username||url.password||url.hash||
@@ -180,18 +190,13 @@ export function totalsMatch(a:CheckoutQuote,b:CheckoutTotals){
 
 // The preview has no contact or address fields. The signed quote is verified again before placing an order.
 export async function checkoutTotals(items:GuestCheckoutPayload["items"],method:CheckoutMethod,country:string,
- version:string,coupon:string,signal:AbortSignal,spendCredit=false):Promise<CheckoutTotals>{
- const result=spendCredit?await creditRequest<CheckoutTotals>({action:"credit-estimate",items,method_id:method.id,country,
-  checkout_version:version,coupon},signal):await json<CheckoutTotals>(await fetch("/api/customer-config?checkout=guest&storefront=1",{
-  method:"POST",credentials:"same-origin",cache:"no-store",signal,
-  headers:{"Content-Type":"application/json"},
-  body:JSON.stringify({action:"wallet-estimate",items,method_id:method.id,country,
-   delivery:{shipping:"economy",extras:[]},checkout_version:version,coupon})
- }));
+ version:string,coupon:string,signal:AbortSignal,spendCredit=false,monthly=false):Promise<CheckoutTotals>{
+ const result=await creditRequest<CheckoutTotals>({action:"credit-estimate",items,method_id:method.id,country,
+  checkout_version:version,coupon,use_credit:spendCredit,monthly},signal);
  const {subtotal_cents,shipping_cents,discount_cents,tax_cents,total_cents}=result;
  const credit=result.credit_redeemed_cents??0;
- if(spendCredit?(!result.account_email?.includes("@")||result.currency!=="USD"||!Number.isSafeInteger(credit)||credit<1||
-   !Number.isSafeInteger(result.credit_balance_cents)||credit>(result.credit_balance_cents??0)):credit!==0)
+ if(!result.account_email?.includes("@")||result.currency!=="USD"||!Number.isSafeInteger(credit)||(spendCredit?credit<1:credit!==0)||
+   !Number.isSafeInteger(result.credit_balance_cents)||credit>(result.credit_balance_cents??0))
   throw Error("Your gift card balance could not be confirmed. Please retry.");
  if(result.method_id!==method.id||result.currency!==method.currency||!result.delivery?.shipping||
   ![subtotal_cents,shipping_cents,discount_cents,tax_cents,total_cents].every(n=>Number.isSafeInteger(n)&&n>=0)||

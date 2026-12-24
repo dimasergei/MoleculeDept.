@@ -33,10 +33,8 @@ const representations = new Map();
 // The actual cart handler signs its estimate with a disposable local-only key.
 // These URLs are never contacted and no payment/order handler is mounted.
 const env = {
-  SITE_URL:origin, CHECKOUT_RATE_LIMIT_SECRET:randomBytes(32).toString('hex'),
-  PURE_GATEWAY_ENABLED:'true', PURE_GATEWAY_URL:'https://gateway.fixture.test',
-  PURE_GATEWAY_API_SECRET:randomBytes(32).toString('hex'), PURE_GATEWAY_WEBHOOK_SECRET:randomBytes(32).toString('hex'),
-  PURE_GATEWAY_CURRENCIES:'USD,CAD'
+  ...require('../helpers/fake-stripe.cjs').stripeEnv, SITE_URL:origin, CHECKOUT_RATE_LIMIT_SECRET:randomBytes(32).toString('hex'),
+  STRIPE_CURRENCIES:'USD,CAD'
 };
 const card = {id:'00000000-0000-4000-8000-000000000001', kind:'hosted_link', currency:'USD',
   native_provider:'pure_gateway', sale_scope:'goods', label:'Fixture card', active:true, countries:['CA','US'], version:1, display_order:10};

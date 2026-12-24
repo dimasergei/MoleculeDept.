@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 const test=require('node:test'),assert=require('node:assert/strict');
 const checkout=require('../lib/direct-checkout'),config=require('../config/checkout.json');
 const shippingFixture=require('./cad-shipping-fixture.cjs');
@@ -9,7 +10,7 @@ const user={id:uid,email:'customer@example.test',email_confirmed_at:'2026-01-01'
 const method={id:mid,active:true,kind:'hosted_link',native_provider:'rampex',rampex_provider:'hosted',countries:['US','CA','GB'],version:1,currency:'USD',sale_scope:'goods',label:'Card'};
 const catalog=[{id:'fixture-product',name:'Fixture product',variants:[{size:'5mg',price:100}]}];
 const body={id,shipping_fx_quote:shippingFixture.fx.token,kind:'goods',method_id:mid,consent:true,checkout_version:config.version,items:[{id:'fixture-product',size:'5mg',qty:1,price:0.01}],name:'Customer',organization:'Lab',address:{line1:'123 Fixture Street',city:'Fixture City',region:'FL',postal_code:'34287',country:'US'},research_use:true};
-const env={POLYGON_USDC_ENABLED:'true',POLYGON_USDC_RECIPIENT:'0x1111111111111111111111111111111111111111',POLYGON_USDC_RPC_URL:'https://primary.fixture.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://secondary.fixture.test',RAMPEX_API_KEY:'isolated-rampex-fixture',RAMPEX_WEBHOOK_SECRET:'isolated-rampex-webhook-secret',RAMPEX_ENABLED:'true',RAMPEX_MODE:'live',SITE_URL:'https://getpurelabs.com',ADMIN_ORDERS_PASSWORD:'x'.repeat(40),CHECKOUT_RATE_LIMIT_SECRET:'fixture-secret-with-at-least-32-characters'};
+const env={POLYGON_USDC_ENABLED:'true',POLYGON_USDC_RECIPIENT:'0x1111111111111111111111111111111111111111',POLYGON_USDC_RPC_URL:'https://primary.fixture.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://secondary.fixture.test',RAMPEX_API_KEY:'isolated-rampex-fixture',RAMPEX_WEBHOOK_SECRET:'isolated-rampex-webhook-secret',RAMPEX_ENABLED:'true',RAMPEX_MODE:'live',SITE_URL:'https://www.moleculedept.com',ADMIN_ORDERS_PASSWORD:'x'.repeat(40),CHECKOUT_RATE_LIMIT_SECRET:'fixture-secret-with-at-least-32-characters'};
 function response(){return{code:200,setHeader(){},status(n){this.code=n;return this;},json(b){this.body=b;return this;}};}
 function dbMock({balance={points:1000,credit_cents:5000},membership=null,existing=null,partner=null,existingReferral=null,emailContext={has_paid_history:false,partner:null},paymentMethods=[method],environment=env,cardTestGrant=null}={}){
  const calls=[];return{calls,auth:{getUser:async()=>({data:{user}})},from(table){const value=table==='commerce_gateway_accounts'?paymentMethods.filter(m=>m.native_provider).map(m=>({method_id:m.id,provider:m.native_provider,rampex_provider:m.rampex_provider,mode:'live',account_tag:require('../lib/gateway-config').configuration(m.native_provider,environment).account_tag,countries:m.countries})):table==='commerce_delivery_options'?require('../config/delivery-options.json'):table==='commerce_partner_codes'?(partner?{partner_id:partner.customer_id}:null):table==='commerce_partners'?partner:table==='commerce_referrals'?existingReferral:table==='commerce_payment_methods'?paymentMethods:table==='commerce_memberships'?(membership?[membership]:[]):table==='commerce_balance_accounts'?balance:table==='commerce_invoices'?existing:table==='commerce_card_test_entitlements'?cardTestGrant:[];
@@ -61,9 +62,9 @@ test('deterministic checkout conflicts return one actionable response without re
 });
 
 test('checkout quotes require the canonical production origin and never place orders',async()=>{
- for(const configured of ['https://getpurelabs.com','https://altapurelabs.com'])for(const origin of ['https://getpurelabs.com','https://altapurelabs.com']){
+ for(const configured of ['https://www.moleculedept.com','https://altapurelabs.com'])for(const origin of ['https://www.moleculedept.com','https://altapurelabs.com']){
   const db=dbMock(),res=response();await checkout.handle(request({...body,action:'quote'},{origin}),res,new URLSearchParams(),{env:{...env,SITE_URL:configured},db,catalog,rateLimit:async()=>{},shippingFx:shippingFixture.resolver});
-  assert.equal(res.code,origin==='https://getpurelabs.com'?200:403);assert.equal(db.calls.length,0);
+  assert.equal(res.code,origin==='https://www.moleculedept.com'?200:403);assert.equal(db.calls.length,0);
  }
 });
 test('authoritative catalog ignores client prices and retired volume/referral discounts while applying verified BLACK benefits',async()=>{
@@ -196,9 +197,7 @@ test('historical holiday alias activation preserves the commission partner',asyn
  assert.equal(unknown.code,400);assert.equal(unknownDb.calls.length,0);
 });
 test('CARDTEST gives the approved account a one-item live Card quote with a US$1 merchandise floor',async()=>{
- const environment={...env,VERCEL_ENV:'production',PURE_GATEWAY_ENABLED:'true',
-  PURE_GATEWAY_URL:'https://pay.fixture.test',PURE_GATEWAY_API_SECRET:'a'.repeat(40),
-  PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'USD'};
+ const environment={...env,VERCEL_ENV:'production',...require('./helpers/fake-stripe.cjs').stripeEnv};
  const card={...method,native_provider:'pure_gateway'};
  const grant={expires_at:new Date(Date.now()+60000).toISOString(),redeemed_invoice_id:null};
  const cat=[{...catalog[0],variants:[{size:'5mg',price:30}]}];
@@ -331,7 +330,7 @@ test('guest bulk preview enforces per-compound thresholds, quantity limits and C
  }
 });
 
-test('bulk member earns the promised non-price benefits and retains one recon gift',async()=>{
+test('bulk member earns the promised non-price benefits without a complimentary solution',async()=>{
  const cat=[{...catalog[0],variants:[{size:'5mg',price:20}]}];
  const black={plan:'elite',invoice_id:id};
  for(const qty of [10,50]){
@@ -340,7 +339,7 @@ test('bulk member earns the promised non-price benefits and retains one recon gi
   const q=checkout.price(record,method,black,{points:0,credit_cents:0});
   assert.equal(q.pricing.quantity_discount_cents,qty===10?10000:60000);
   assert.equal(q.pricing.membership_discount_cents,0);assert.equal(q.pricing.coupon_discount_cents,0);
-  assert.equal(q.pricing.bundled_items.length,1);assert.equal(q.pricing.bundled_items[0].qty,1);
+  assert.equal(q.pricing.bundled_items,undefined);assert.equal(q.pricing.campaign_bac,undefined);
   assert.equal(q.pricing.delivery.extras.find(extra=>extra.id==='priority').amount_cents,0);
   assert.equal(q.shipping_cents,500);assert.equal(q.membership_invoice_id,black.invoice_id);
   assert.equal(q.earned_points,(q.subtotal_cents-q.discount_cents)/10);
@@ -489,9 +488,8 @@ test('verified signup after guest purchase retains the original partner and cann
  }
 });
 
-function creditSetup(country='CA',credit_cents=3000){
- const environment={...env,PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.fixture.test',
-  PURE_GATEWAY_API_SECRET:'a'.repeat(40),PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'USD,CAD'};
+function creditSetup(country='US',credit_cents=3000){
+ const environment={...env,...require('./helpers/fake-stripe.cjs').stripeEnv,STRIPE_CURRENCIES:'USD,CAD'};
  const card={...method,native_provider:'pure_gateway',currency:'CAD',countries:['CA','US']};
  const balance={credit_cents,points:0};
  const db=dbMock({paymentMethods:[card],environment,balance});
@@ -501,8 +499,11 @@ function creditSetup(country='CA',credit_cents=3000){
  return {opts,balance,preview,input};
 }
 
-test('gift credit uses verified USD balances in US and Canadian checkout, including partial, minimum card and full payment',async()=>{
- for(const country of ['US','CA'])for(const available of [3000,9999,15000]){
+test('gift credit uses verified USD balances in US checkout, including partial, minimum card and full payment',async()=>{
+ const canada=creditSetup('CA');
+ const {res:refused}=await call(canada.preview,canada.opts);
+ assert.equal(refused.code,409);assert.match(refused.body.error,/United States/);
+ for(const country of ['US'])for(const available of [3000,9999,15000]){
   const {opts,preview,input}=creditSetup(country,available);
   const {res:estimate}=await call(preview,opts);
   assert.equal(estimate.code,200,estimate.body.error);
@@ -539,7 +540,7 @@ test('gift credit checks account, regular goods, payment route, opt-in and avail
  for(const [body,override] of [
   [preview,{headers:{authorization:undefined}}],[preview,{headers:{'x-vercel-ip-country':'GB'}}],
   [preview,{db:dbMock()}],[{...preview,guest:true}],[{...preview,bulk_order:true}],
-  [choice,{params:'checkout=customer'}],[{...choice,email:'someone-else@example.test'}],
+  [{...choice,email:'someone-else@example.test'}],
   [{...choice,credit_cents:0}],[{...choice,credit_cents:1}],[{...choice,credit_cents:4000}],
   [{...choice,membership_addon:{plan:'elite',period:'monthly'}}],[{...choice,points:100}],
   [{...choice,guest:true},{params:'checkout=guest&storefront=1',headers:{authorization:undefined}}]
@@ -547,6 +548,10 @@ test('gift credit checks account, regular goods, payment route, opt-in and avail
   const {res}=await call(body,{...opts,...override});
   assert.ok([400,401,403,409].includes(res.code),String(res.code)+' '+res.body.error);
  }
+ const {res:ordinary}=await call(choice,{...opts,params:'checkout=customer'});
+ assert.equal(ordinary.code,200);assert.equal(ordinary.body.credit_redeemed_cents,3000);
+ const {res:fromCanada}=await call(preview,{...opts,headers:{'x-vercel-ip-country':'CA'}});
+ assert.equal(fromCanada.code,200);assert.equal(fromCanada.body.currency,'USD');
  balance.credit_cents=0;
  const {res:stale}=await call({...choice,action:'place',quote:quote.body.quote},opts);
  assert.equal(stale.code,409);

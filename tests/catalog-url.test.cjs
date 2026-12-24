@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {canonicalRoutes,linkCatalog}=require('../scripts/catalog-url.cjs');
-const config=require('../vercel.json');
+const config=require('../config/legacy-routes.json');
 const target='/research-documentation/reading-a-coa';
 
 test('The public catalog uses a dedicated document and one-hop aliases',()=>{

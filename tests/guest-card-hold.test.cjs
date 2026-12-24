@@ -4,9 +4,7 @@ const {randomUUID}=require('node:crypto');
 const native=require('../lib/native-gateway');
 const guest=require('../lib/guest-checkout');
 const {configuration}=require('../lib/pure-gateway');
-const env={SITE_URL:'https://getpurelabs.com',CHECKOUT_RATE_LIMIT_SECRET:'g'.repeat(40),
- PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.example.test',PURE_GATEWAY_API_SECRET:'a'.repeat(40),
- PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'CAD,USD'};
+const env={...require('./helpers/fake-stripe.cjs').stripeEnv,STRIPE_CURRENCIES:'CAD,USD',CHECKOUT_RATE_LIMIT_SECRET:'g'.repeat(40)};
 
 function fixture(currency='CAD'){
  const owner=randomUUID(),id=randomUUID(),method={id:randomUUID(),active:true,kind:'hosted_link',native_provider:'pure_gateway',currency:'USD',sale_scope:'goods'};
@@ -102,7 +100,7 @@ test('stale, paid, bound, mismatched and ambiguous attempts never advertise or r
   ['attempt',[{id:'bad'},{invoice_id:randomUUID()},{method_id:randomUUID()},{amount_cents:1},{currency:'USD'},
     {state:'paid'},{state:'started'},{state:'declined'},{error_code:'other'},{operation:'refund'},{provider:'rampex'},
     {mode:'sandbox'},{account_tag:'x'.repeat(64)},{provider_session_id:'pi_test'},{provider_transaction_id:'ch_test'},
-    {redirect_url:'https://pay.example.test'},{settlement_address:'address'},{rampex_link_id:'1'},{rampex_provider:'hosted'}]]
+    {redirect_url:'https://www.moleculedept.com/pay?pi=pi_x'},{settlement_address:'address'},{rampex_link_id:'1'},{rampex_provider:'hosted'}]]
  ]){
   for(const change of changes){
    const f=fixture();Object.assign(f[key],change);
@@ -111,7 +109,7 @@ test('stale, paid, bound, mismatched and ambiguous attempts never advertise or r
    assert.equal(f.calls.length,0);
   }
  }
- for(const change of [f=>f.attempts.pop(),f=>f.attempts.push({...f.attempt,id:randomUUID(),state:'declined'}),f=>f.deps.env.PURE_GATEWAY_ENABLED='false']){
+ for(const change of [f=>f.attempts.pop(),f=>f.attempts.push({...f.attempt,id:randomUUID(),state:'declined'}),f=>f.deps.env.STRIPE_PAYMENTS_ENABLED='false']){
   const f=fixture();change(f);
   assert.ok(!(await f.call()).data.invoice.can_request_card_hold);assert.equal((await f.call(f.post)).code,409);
   assert.equal(f.calls.length,0);

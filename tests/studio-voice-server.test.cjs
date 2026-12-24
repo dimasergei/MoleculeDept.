@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events'), { createHmac } = require('node:crypto');
 const studio = require('../lib/admin-studio'), voice = require('../lib/studio-voice'), auth = require('../lib/admin-auth');
-const env = { SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'owner@example.test', ADMIN_AUTH_SIGNING_SECRET: 'voice-test-signing-secret-'.repeat(3), ADMIN_ORDERS_PASSWORD: 'voice-test-legacy-password-'.repeat(3), OPENAI_API_KEY: 'synthetic-private-voice-credential', VENICE_API_KEY: 'synthetic-private-chat-credential' };
+const env = { SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'owner@example.test', ADMIN_AUTH_SIGNING_SECRET: 'voice-test-signing-secret-'.repeat(3), ADMIN_ORDERS_PASSWORD: 'voice-test-legacy-password-'.repeat(3), OPENAI_API_KEY: 'synthetic-private-voice-credential', VENICE_API_KEY: 'synthetic-private-chat-credential' };
 const token = 'v'.repeat(43), signing = createHmac('sha256', env.ADMIN_AUTH_SIGNING_SECRET).update('PURE admin authentication v1').digest();
 const sessionHash = createHmac('sha256', signing).update('session-v2\n' + token).digest('hex');
 const csrf = createHmac('sha256', signing).update('csrf\n' + token).digest('base64url');

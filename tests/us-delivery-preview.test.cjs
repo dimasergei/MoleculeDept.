@@ -29,7 +29,7 @@ test('publishes only hub, once, into final sitemap',()=>{
 
 test('both host configs and existing public policy agree with the hub',()=>{
  const root=path.join(__dirname,'..');
- for(const file of ['vercel.json','redesign/native-vercel.json']){
+ for(const file of ['config/legacy-routes.json','redesign/native-vercel.json']){
   const config=JSON.parse(fs.readFileSync(path.join(root,file),'utf8'));
   assert.deepEqual(config.rewrites.filter(x=>x.source==='/delivery'),[{source:'/delivery',destination:'/delivery.html'}]);
   assert.deepEqual(config.redirects.filter(x=>x.destination==='/delivery').map(x=>[x.source,x.statusCode]),[['/delivery/',301],['/delivery.html',301]]);

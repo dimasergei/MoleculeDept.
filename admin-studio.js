@@ -3149,7 +3149,7 @@
     const header = node('div','line head'), heading = node('div','grow');
     const title = node('h2','title','Google performance');
     title.id = 'suitePerformanceTitle';
-    heading.append(title, node('div','small','getpurelabs.com  ·  Private report'));
+    heading.append(title, node('div','small','moleculedept.com  ·  Private report'));
     const refresh = button('Refresh from Google','primary',load);
     header.append(heading, refresh, button('Close','secondary',dispose));
     const content = node('div','content'), message = node('div','small'), body = node('div');
@@ -3185,7 +3185,7 @@
     const inspectUrl=node('input','grow'), inspectRun=button('Inspect URL','primary',()=>inspect([inspectUrl.value.trim()]));
     const inspectBatch=button('Check five core pages','secondary',()=>inspect(core));
     const stopRead=button('Stop','secondary',()=>{pendingInspection?.abort();});
-    const root='https://getpurelabs.com/', core=['research-documentation/report-traceability','research-documentation','research-tools','research-glossary',''].map(p=>root+p);
+    const root='https://www.moleculedept.com/', core=['lab-reports','lab-accounts','peptides','support',''].map(p=>root+p);
     const reviewed = new Map();
     let pendingInspection=null;
     // Loading a same-origin sitemap only prepares a review list. The owner must
@@ -3234,6 +3234,7 @@
       if(typeof url!=='string'||url.length>400||!url.startsWith(root))return false;
       const path=url.slice(root.length);
       return !path || path==='research-library/study-design' ||
+        /^(?:peptides|lab-reports|lab-accounts|support|product\/[a-z0-9]{1,24}(?:-[a-z0-9]{1,24}){0,3})$/.test(path) ||
         (/^research-(?:documentation|tools|glossary)(?:\/[a-z][a-z0-9]{0,31}(?:-[a-z0-9]{1,32})*)?$/.test(path)
           && !/\d{6}|[a-z0-9]{24}/.test(path) && !blockedPath.test(path));
     }
@@ -3533,7 +3534,7 @@
         }
         const {site,current,previous,days,devices,countries,overlaps}=segments;
         const ranges=period(current)+'  ·  Prior '+period(previous);
-        if (!['sc-domain:getpurelabs.com','https://getpurelabs.com/'].includes(site) ||
+        if (!['sc-domain:moleculedept.com','https://www.moleculedept.com/'].includes(site) ||
             Date.parse(current.end)-Date.parse(current.start)!==27*86400000 ||
             Date.parse(previous.end)-Date.parse(previous.start)!==27*86400000 ||
             Date.parse(current.start)-Date.parse(previous.end)!==86400000) throw new Error();
@@ -3685,7 +3686,7 @@
     function safeKey(value,kind) {
       if (typeof value !== 'string' || !value || value.trim() !== value || /^[=+@-]|[\p{C}\p{Zl}\p{Zp}]|[^\S ]/u.test(value)) return false;
       if (kind === 'pages') {
-        return value.length <= 400 && /^https:\/\/(?:www\.)?getpurelabs\.com(?:\/[A-Za-z0-9_~-][A-Za-z0-9_~.-]{0,99})*\/?$/.test(value)
+        return value.length <= 400 && /^https:\/\/(?:www\.)?moleculedept\.com(?:\/[A-Za-z0-9_~-][A-Za-z0-9_~.-]{0,99})*\/?$/.test(value)
           && !/\/(?:admin|wp-admin|wp-login|accounts?|my-account|private|checkout|cart|log[-_]?(?:in|out)|sign[-_]?(?:in|out)|auth|oauth|reset|password|preview|drafts?|orders?|api|dashboard|sessions?|tokens?|invoices?|internal|secret|keys?|members?|profiles?|billing|unsubscribe|callback|verify-email|invite|[a-z0-9_]{26,}|[0-9a-f-]{32,})(?:[./_-]|$)/i.test(value);
       }
       return value.length<=300 && !/[@<>]|:\/\/|(?:api[_ -]?key|password|secret|token)\s*[:=]|\b(?:sk-|ghp_|github_pat_|bearer\s+)[a-z0-9_-]{10,}|\b[a-z0-9_-]{32,}\b|(?:\d[\s.()-]*){10,}|%[0-9a-f]{2}/i.test(value);
@@ -3855,7 +3856,7 @@
         if(file.size>2097152) {footer.textContent='Filter rows to keep the CSV under 2 MiB.';return;}
         const url=URL.createObjectURL(file), a=node('a');
         a.href=url;
-        a.download='getpurelabs-'+kind+'-'+current.replaceAll(' ','-')+(compare?'-vs-'+previous.replaceAll(' ','-'):'')+'.csv';
+        a.download='moleculedept-'+kind+'-'+current.replaceAll(' ','-')+(compare?'-vs-'+previous.replaceAll(' ','-'):'')+'.csv';
         dialog.append(a);a.click();a.remove();
         setTimeout(()=>URL.revokeObjectURL(url),1000);
       }
@@ -3876,7 +3877,7 @@
     const publicName = h => h.length <= 253 && /^[a-z]{2,63}$/.test(h.split('.').at(-1)) &&
       !/(^|\.)(?:localhost|local|lan|home|internal|invalid|example|test|arpa|onion)$/.test(h) &&
       h.includes('.') && h.split('.').every(v=>/^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/.test(v));
-    const pure = 'getpurelabs.com', blog = 'purelabsresearch.wordpress.com';
+    const pure = 'moleculedept.com', blog = 'purelabsresearch.wordpress.com';
     const within = (host,root) => host === root || host.endsWith('.'+root);
     const rivalsSet = new Set(rivals.map(s=>s.trim().toLowerCase().replace(/^www\./,'')).filter(Boolean));
     if (rivalsSet.size > 20 || [...rivalsSet].some(h=>!publicName(h) || within(h,pure) ||
@@ -3911,7 +3912,7 @@
   // One observation per answer and exact host. Never use a partially parsed
   // source list to establish an absence or inflate the denominator.
   function brandSourceStats(rows, rivals = []) {
-    const map = new Map(), pure = 'getpurelabs.com', blog = 'purelabsresearch.wordpress.com';
+    const map = new Map(), pure = 'moleculedept.com', blog = 'purelabsresearch.wordpress.com';
     const peers = [...new Set(rivals.map(v=>v.trim().toLowerCase().replace(/^www\./,'')).filter(Boolean))];
     const kind = h => h === pure ? 'direct' : h === blog ? 'owned' :
       peers.some(v=>h===v || h.endsWith('.'+v)) ? 'similar' : 'other';
@@ -4081,7 +4082,7 @@
     }
     bar.append(button('Review sources','primary',review),filter,domains,download);
     body.append(node('div','beNote','Paste one public source URL per line. Leave a blank line between answers. Up to 500 answers. This review stays in this tab and clears when closed.'),
-      label,names,bar,cards,group,status,box,nav,node('div','beNote','Matches getpurelabs.com and www.getpurelabs.com. Pure’s WordPress is separate. Queries and fragments are removed. No links are opened or counted toward editorial placements.'));
+      label,names,bar,cards,group,status,box,nav,node('div','beNote','Matches moleculedept.com and www.moleculedept.com. Pure’s WordPress is separate. Queries and fragments are removed. No links are opened or counted toward editorial placements.'));
     input.oninput=peers.oninput=clear;filter.onchange=domains.onchange=search.oninput=()=>{page=0;draw();};clear();
     d.append(css,head,body);document.body.append(d);
     d.addEventListener('close',()=>{input.value=peers.value='';clear();d.remove();},{once:true});

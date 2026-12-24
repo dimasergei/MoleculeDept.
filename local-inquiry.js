@@ -64,7 +64,7 @@
       const value = name => String(fields.namedItem(name)?.value || '').trim();
       if (!fields.namedItem('consent').checked) return;
       if (!window.crypto?.randomUUID) {
-        announce('This browser could not create a secure request. Please contact support@getpurelabs.com.', 'error');
+        announce('This browser could not create a secure request. Please contact support@moleculedept.com.', 'error');
         return;
       }
       if (!requestId) requestId = window.crypto.randomUUID();
@@ -89,14 +89,14 @@
           body: JSON.stringify(body), signal: controller.signal
         });
         let result;
-        try { result = await response.json(); } catch { throw new Error('We could not confirm your request. Retry with the same details, or contact support@getpurelabs.com.'); }
+        try { result = await response.json(); } catch { throw new Error('We could not confirm your request. Retry with the same details, or contact support@moleculedept.com.'); }
         if (!response.ok) {
-          if (response.status === 409) throw new Error('Your earlier request may already be saved. Contact support@getpurelabs.com with the reference below before submitting different details.');
+          if (response.status === 409) throw new Error('Your earlier request may already be saved. Contact support@moleculedept.com with the reference below before submitting different details.');
           if (response.status === 429) throw new Error('Please wait a moment before retrying. Your details are still here.');
-          throw new Error(typeof result.error === 'string' && result.error.length < 500 ? result.error : 'We could not confirm your request. Please retry or contact support@getpurelabs.com.');
+          throw new Error(typeof result.error === 'string' && result.error.length < 500 ? result.error : 'We could not confirm your request. Please retry or contact support@moleculedept.com.');
         }
         if (result.received !== true || result.saved !== true || result.reference !== reference) {
-          throw new Error('We could not confirm your request. Retry with the same details, or contact support@getpurelabs.com.');
+          throw new Error('We could not confirm your request. Retry with the same details, or contact support@moleculedept.com.');
         }
         announce('Request received. Reference: ' + result.reference + '. PURE will reply to confirm availability and arrangements. No order has been placed.', 'success');
         // Only the public service choice is exposed to optional analytics. No
@@ -107,7 +107,7 @@
         updatePostal();
       } catch (error) {
         const message = error?.name === 'AbortError' || error instanceof TypeError
-          ? 'We could not confirm your request. Retry with the same details, or contact support@getpurelabs.com.'
+          ? 'We could not confirm your request. Retry with the same details, or contact support@moleculedept.com.'
           : error.message || 'We could not confirm your request. Please try again.';
         announce(message + ' Reference: ' + reference + '.', 'error');
       } finally {

@@ -3,7 +3,7 @@ const test=require('node:test');const assert=require('node:assert/strict');
 const suite=require('../companion/suite-tools.cjs');
 function fixture(){const calls=[];const fetchImpl=async(url,opts)=>{
 calls.push([url,opts]);
-const history=[{id:7,url:'https://getpurelabs.com/',state:'Running'},{id:2,url:'https://other.example/'}];
+const history=[{id:7,url:'https://www.moleculedept.com/',state:'Running'},{id:2,url:'https://other.example/'}];
 const data=url.endsWith('/openapi.json')?{}:url.endsWith('/api/audit')?(opts.method==='POST'?{id:7}:history):url.includes('/stop')?{state:'Stopped'}:{message:'report',token:'secret'};
 return new Response(JSON.stringify(data),{headers:{'content-type':'application/json'}});
 };return {calls,fetchImpl};}

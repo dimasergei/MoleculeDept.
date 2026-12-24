@@ -2,17 +2,25 @@
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const url=new URL(req.url||'/api/customer-config','https://account.internal');
+ if(url.searchParams.has('display_locale'))return require('../lib/display-locale').handle(req,res,url.searchParams);
+ if(url.searchParams.has('lab_account'))return require('../lib/lab-accounts').handle(req,res,url.searchParams);
+ // Every route below that can open a sale passes the current catalog, US and lab-account rules first.
+ if(!await require('../lib/storefront-scope').allow(req,res,url.searchParams))return;
  if(url.searchParams.has('report_file'))return require('../lib/public-report.cjs').handle(req,res,url.searchParams);
- if(['shop','coas'].includes(url.searchParams.get('catalog_view')))return require('../lib/public-catalog-view.cjs').handle(req,res,url.searchParams);
+ if(['shop','coas'].includes(url.searchParams.get('catalog_view'))){
+  // Earlier search addresses. The static pages replaced both views.
+  res.setHeader('Location',url.searchParams.get('catalog_view')==='coas'?'/lab-reports':'/peptides');
+  return res.status(301).end();
+ }
  if(url.searchParams.has('commerce_form'))return require('../lib/commerce-form').handle(req,res,url.searchParams.get('commerce_form'));
  if(url.searchParams.has('age_gate'))return require('../lib/age-consent').handle(req,res,url.searchParams);
  if(url.searchParams.has('gift_order'))return require('../lib/gift-orders').handle(req,res,url.searchParams.get('gift_order'));
  if(url.searchParams.get('gift_card')==='request')return require('../lib/gift-card-inquiry').handle(req,res);
+ if(url.searchParams.has('monthly_orders'))return require('../lib/monthly-orders').handle(req,res);
  if(url.searchParams.has('repeat_orders'))return require('../lib/repeat-orders').handle(req,res);
  if(url.searchParams.has('spin_save'))return require('../lib/spin-save').handle(req,res);
  if(url.searchParams.get('track_order')==='request')return require('../lib/track-order').handle(req,res);
  if(url.searchParams.has('places'))return require('../lib/checkout-places').handle(req,res,url.searchParams.get('places'));
- if(url.searchParams.has('display_locale'))return require('../lib/display-locale').handle(req,res,url.searchParams);
  if(url.searchParams.has('admin_auth'))return require('../lib/admin-auth').handle(req,res);
  if(url.searchParams.has('studio_admin_mcp'))return require('../lib/studio-admin-mcp').handle(req,res,url.searchParams);
  // Some OAuth providers append ?code= to a redirect URI that already has a query.
@@ -61,7 +69,6 @@ module.exports=async(req,res)=>{
  if(url.searchParams.get('instagram')==='callback')return require('../lib/admin-marketing-platform').oauthCallback(req,res);
  if(url.searchParams.has('marketing'))return require('../lib/admin-marketing')(req,res);
  if(url.searchParams.has('mobile_funnel'))return require('../lib/mobile-funnel').handle(req,res,url.searchParams.get('mobile_funnel'));
- if(url.searchParams.has('guest_interac'))return require('../lib/guest-interac').handle(req,res,url.searchParams.get('guest_interac'));
  if(url.searchParams.has('checkout'))return require('../lib/direct-checkout').handle(req,res,url.searchParams);
  if(url.searchParams.has('commerce'))return require('../lib/manual-commerce-integrated').handle(req,res,url.searchParams);
  if(url.searchParams.has('admin_operations'))return require('../lib/admin-operations').handle(req,res,url.searchParams);

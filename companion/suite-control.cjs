@@ -142,7 +142,7 @@ async function invoke(root,args,{request,cap,networkConsent,prepareApproval,cons
 }
 async function checkAuditScope(resolved,request){
  const {entry,canonical,body}=resolved;
- const publicPure=url=>{try{const u=new URL(url);return u.protocol==='https:'&&['getpurelabs.com','www.getpurelabs.com'].includes(u.hostname)&&!u.username&&!u.password&&!u.search&&!u.hash&&(!u.port||u.port==='443')&&!/^\/(?:admin|account|checkout|cart|api|orders|customer)(?:[./_-]|$)/i.test(u.pathname);}catch{return false;}};
+ const publicPure=url=>{try{const u=new URL(url);return u.protocol==='https:'&&['moleculedept.com','www.moleculedept.com'].includes(u.hostname)&&!u.username&&!u.password&&!u.search&&!u.hash&&(!u.port||u.port==='443')&&!/^\/(?:admin|account|checkout|cart|api|orders|customer)(?:[./_-]|$)/i.test(u.pathname);}catch{return false;}};
  if(entry.method==='POST'&&entry.path==='/api/audit'){
   if(!publicPure(body?.url)||(body.sitemap&&!publicPure(body.sitemap))||Number(body.max_urls||100)>500||Number(body.max_depth||3)>6)throw Error('Use a bounded public PURE audit (up to 500 URLs, depth 6); other saved audit settings remain in the Suite UI.');
  }
@@ -172,7 +172,7 @@ function projectResult(entry,x){
  if(p==='ads')return {saved_ads:(x.ads||[]).map(v=>({id:v.id,key:v.key,platform:v.platform,brand:v.brand,title:v.title,saved:v.saved})),watches:(x.watches||[]).map(v=>({id:v.id,platform:v.platform,brand:v.brand}))};
  if(p==='seo')return {drafts:(x.drafts||[]).map(v=>({id:v.id,title:v.title})),keyword_count:(x.keywords||[]).length,publication_count:(x.publications||[]).length};
  if(p==='counts')return {counts:Object.fromEntries(Object.entries(x||{}).filter(([k,v])=>Array.isArray(v)).map(([k,v])=>[k,v.length])),status:x?.status,state:x?.state};
- if(p==='audit')return Array.isArray(x)?x.filter(v=>typeof v.url==='string'&&/^https:\/\/(?:www\.)?getpurelabs\.com(?:\/|$)/.test(v.url)).map(v=>({id:v.id,url:v.url,state:v.state,checked:v.checked,created:v.created})):x;
+ if(p==='audit')return Array.isArray(x)?x.filter(v=>typeof v.url==='string'&&/^https:\/\/(?:www\.)?moleculedept\.com(?:\/|$)/.test(v.url)).map(v=>({id:v.id,url:v.url,state:v.state,checked:v.checked,created:v.created})):x;
  if(p==='logs')return Array.isArray(x)?x.map(v=>({id:v.id,state:v.state,status:v.status,created:v.created,at:v.at,kind:v.kind})):({status:x.status,counts:Object.keys(x||{}).length});
  return {status:x?.status,state:x?.state,id:x?.id,key:x?.key,ok:typeof x?.ok==='boolean'?x.ok:undefined,latency_ms:Number.isFinite(x?.latency_ms)?x.latency_ms:undefined};
 }

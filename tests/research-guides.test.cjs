@@ -13,7 +13,7 @@ const {toolCollection, toolPages} = require('../lib/research-tools.cjs');
 const guidePages = [...documentationPages, glossary];
 const {buildResearchGuides, renderDocumentationPage} = require('../scripts/research-guides-build.cjs');
 const {buildHeadSEO} = require('../seo-build.cjs');
-const routing = require('../vercel.json');
+const routing = require('../config/legacy-routes.json');
 
 function fixture(t) {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pure-documentation-'));

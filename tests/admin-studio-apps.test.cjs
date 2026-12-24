@@ -6,7 +6,7 @@ const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const root = path.resolve(__dirname, '..');
 function setup() {
-  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://getpurelabs.com', runScripts: 'outside-only' });
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'https://www.moleculedept.com', runScripts: 'outside-only' });
   dom.window.eval(fs.readFileSync(path.join(root, 'admin-studio-apps.js'), 'utf8'));
   return { dom, apps: dom.window.PureStudioModules.apps };
 }

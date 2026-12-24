@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const pp=require('../lib/peptidepay'),g=require('../lib/native-gateway'),cfg=require('../lib/gateway-config');
 const env={PEPTIDEPAY_API_KEY:'sk_live_fixture_not_real',PEPTIDEPAY_WEBHOOK_SECRET:'whsec_fixture_not_real',PEPTIDEPAY_WALLET_ADDRESS:'0x'+'a'.repeat(40),PEPTIDEPAY_MODE:'live',PEPTIDEPAY_CURRENCIES:'USD',PEPTIDEPAY_VERIFIED:'true',PEPTIDEPAY_ENABLED:'true',SITE_URL:'https://altapurelabs.com'};
@@ -15,7 +16,7 @@ test('PeptidePay credentials alone never activate payments or substitute test ke
 });
 test('session creation is server-priced, idempotent and does not send customer identity',async()=>{
  let sent;const created=await pp.create(attempt,env,async(url,opts)=>{sent={url,opts,body:JSON.parse(opts.body)};return{ok:true,json:async()=>({...paid,status:'pending',url:'https://peptide-pay.com/session/'+paid.id,tracking_number:attempt.settlement_address})};});
- assert.equal(created.id,paid.id);assert.equal(sent.opts.headers['Idempotency-Key'],attempt.id);assert.equal(sent.body.amount_cents,4900);assert.equal(sent.body.currency,'USD');assert.equal(sent.body.metadata.order_id,attempt.id);assert.equal(sent.body.customer_email,undefined);assert.equal(sent.body.wallet,undefined);assert.equal(sent.body.webhook_url,'https://getpurelabs.com/api/checkout?native=peptidepay-webhook');assert.equal(sent.opts.redirect,'error');
+ assert.equal(created.id,paid.id);assert.equal(sent.opts.headers['Idempotency-Key'],attempt.id);assert.equal(sent.body.amount_cents,4900);assert.equal(sent.body.currency,'USD');assert.equal(sent.body.metadata.order_id,attempt.id);assert.equal(sent.body.customer_email,undefined);assert.equal(sent.body.wallet,undefined);assert.equal(sent.body.webhook_url,'https://www.moleculedept.com/api/checkout?native=peptidepay-webhook');assert.equal(sent.opts.redirect,'error');
 });
 test('session mismatch or an untrusted redirect never escapes the server',async()=>{
  const good={...paid,status:'pending',url:'https://peptide-pay.com/session/'+paid.id,tracking_number:attempt.settlement_address};

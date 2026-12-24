@@ -37,7 +37,7 @@ test('published controller does not intercept standard product anchors',()=>{
 test('clicking the two alternate scenes updates the hero link without intercepting it',()=>{
  const js=fs.readFileSync(path.join(__dirname,'..','scripts/home/start.js'),'utf8');
  const rows=items.map(([item,size],i)=>'<span class="pure-scene" data-item="'+item+'" data-size="'+size+'" data-label="'+item+'" data-active="'+(i===0)+'"></span>');
- const {window}=new JSDOM('<div class="pure-page"><div class="pure-header"><button aria-label="Open checkout"><svg></svg></button></div><div class="pure-dock"><button aria-label="Cart"></button></div><div class="pure-hero"><a class="pure-vial-link" href="'+url(items[0])+'"></a><span aria-live="polite"></span>'+rows.join('')+'<div class="pure-slides"><button></button><button></button><button></button></div></div><section id="catalog"><div class="pure-catalog-controls"><button></button></div><a href="/product/bpc-157">BPC</a></section></div>',{url:'https://getpurelabs.com/',runScripts:'outside-only'});
+ const {window}=new JSDOM('<div class="pure-page"><div class="pure-header"><button aria-label="Open checkout"><svg></svg></button></div><div class="pure-dock"><button aria-label="Cart"></button></div><div class="pure-hero"><a class="pure-vial-link" href="'+url(items[0])+'"></a><span aria-live="polite"></span>'+rows.join('')+'<div class="pure-slides"><button></button><button></button><button></button></div></div><section id="catalog"><div class="pure-catalog-controls"><button></button></div><a href="/product/bpc-157">BPC</a></section></div>',{url:'https://www.moleculedept.com/',runScripts:'outside-only'});
  try{
   window.AltaLocale={country:'CA',countryReady:Promise.resolve(),ready:new Promise(()=>{})};
   window.eval(js);

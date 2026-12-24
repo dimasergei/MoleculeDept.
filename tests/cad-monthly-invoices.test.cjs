@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const repeat=require('../lib/repeat-orders'),delivery=require('../lib/delivery-options');
@@ -45,8 +46,8 @@ test('monthly CAD units, discounts, shipping and protection are rounded once in 
 function response(){return {code:200,headers:{},setHeader(k,v){this.headers[k]=v;},status(c){this.code=c;return this;},json(value){this.body=value;return this;}};}
 const owner={id:randomUUID(),email:'owner@example.test',email_confirmed_at:'2026-01-01'};
 const auth={getUser:async()=>({data:{user:owner}})};
-const request=(body,geo)=>({method:'POST',url:'/api/customer-config?repeat_orders=1',headers:{origin:'https://getpurelabs.com','content-type':'application/json',authorization:'Bearer fixture_owner_verified_session',...(geo?{'x-vercel-ip-country':geo}:{})},body});
-const env={SITE_URL:'https://getpurelabs.com'};
+const request=(body,geo)=>({method:'POST',url:'/api/customer-config?repeat_orders=1',headers:{origin:'https://www.moleculedept.com','content-type':'application/json',authorization:'Bearer fixture_owner_verified_session',...(geo?{'x-vercel-ip-country':geo}:{})},body});
+const env={SITE_URL:'https://www.moleculedept.com'};
 const query=data=>{const chain={select:()=>chain,order:()=>chain,eq:()=>chain,maybeSingle:async()=>({data}),then:(resolve,reject)=>Promise.resolve({data}).then(resolve,reject)};return chain;};
 
 test('monthly preview trusts visitor geo, ignores submitted currency and preserves a saved USD plan',async()=>{

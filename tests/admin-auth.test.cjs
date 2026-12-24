@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const auth = require('../lib/admin-auth');
 const env = {
-  SITE_URL: 'https://getpurelabs.com', ADMIN_ORDERS_PASSWORD: 'legacy-admin-secret-'.repeat(3),
+  SITE_URL: 'https://www.moleculedept.com', ADMIN_ORDERS_PASSWORD: 'legacy-admin-secret-'.repeat(3),
   ADMIN_AUTH_SIGNING_SECRET: 'dedicated-admin-signing-secret-'.repeat(3),
   ADMIN_ORDER_EMAIL: 'owner@example.test', RESEND_API_KEY: 'test-only-resend-key',
   ORDER_CONFIRMATION_FROM: 'PURE <orders@example.test>'
@@ -212,7 +212,7 @@ test('new admin links use the PURE domain even when the legacy production alias 
   const ctx = setup(); ctx.deps.env = { ...env, SITE_URL: 'https://altapurelabs.com' };
   const result = await ctx.call({ action: 'request_setup', return_to: 'orders' });
   assert.equal(result.statusCode, 202);
-  assert.match(ctx.mail[0].message.text, /https:\/\/getpurelabs\.com\/admin-orders\.html#pure_admin_setup=/);
+  assert.match(ctx.mail[0].message.text, /https:\/\/www\.moleculedept\.com\/admin-orders\.html#pure_admin_setup=/);
   assert.doesNotMatch(ctx.mail[0].message.text, /https:\/\/altapurelabs\.com/);
 });
 
@@ -289,7 +289,7 @@ test('password setup recipient uses the server admin email override and never re
   const sent = await ctx.call({ action: 'request_setup', email: 'attacker@example.test', recipient: 'attacker@example.test' });
   assert.equal(sent.statusCode, 202);
   assert.deepEqual(ctx.mail[0].message.to, ['override@example.test']);
-  assert.equal(ctx.mail[0].message.subject, 'Set your Pure admin password');
+  assert.equal(ctx.mail[0].message.subject, 'Set your Molecule Dept. admin password');
   assert.match(ctx.mail[0].message.text, /30 minutes/);
   assert.doesNotMatch(JSON.stringify(sent.body), /override@example|attacker|v2\./);
   for (const action of ['exchange', 'request_link']) {
@@ -462,7 +462,7 @@ test('TEAM reset is bound to its account, registered mailbox and workspace; ADMI
   assert.equal(requested.statusCode, 202);
   const message = ctx.mail.at(-1).message;
   assert.deepEqual(message.to, ['team@example.test']);
-  assert.equal(message.subject, 'Set your Pure team password');
+  assert.equal(message.subject, 'Set your Molecule Dept. team password');
   assert.match(message.text, /Orders, Inventory/);
   assert.doesNotMatch(message.text, /Marketing/);
   const url = new URL(message.text.match(/https:\/\/[^\s]+/)[0]);

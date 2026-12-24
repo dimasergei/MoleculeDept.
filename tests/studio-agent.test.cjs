@@ -17,7 +17,7 @@ const { createStudioStore } = require('../lib/studio-store');
 // Real PostgreSQL leases, authentication, checkpoints, tool loop and SSE parser.
 // Only the external model and tool boundaries use synthetic fixtures.
 const env = {
-  SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'agent-owner@example.test',
+  SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'agent-owner@example.test',
   ADMIN_ORDERS_PASSWORD: 'synthetic-agent-owner-password-'.repeat(3),
   ADMIN_AUTH_SIGNING_SECRET: 'synthetic-agent-signing-secret-'.repeat(3),
   VENICE_API_KEY: 'synthetic-agent-venice-key'
@@ -1855,7 +1855,7 @@ test('Work saves distinct public discovery approvals and a reproducible offline 
 test('hosted browser attempts never stream, save or replay invented device success', async () => {
   const fake = 'Opened 14 Chrome tabs and published 145 links. The task is still running.';
   generation = async () => stream({content:fake, calls: posts.length === 1 ? [callTool()] : []});
-  const {run} = await start({p_text:'Open a visible tab in paired Chrome and inspect https://getpurelabs.com/research-tools.'});
+  const {run} = await start({p_text:'Open a visible tab in paired Chrome and inspect https://www.moleculedept.com/research-tools.'});
   const result = await slice(run);
   const saved = await store.get(run.id), events = (await store.events(run.id)).events;
   assert.equal(result.run.status,'completed');
@@ -1867,7 +1867,7 @@ test('hosted browser attempts never stream, save or replay invented device succe
 
 test('only scoped device receipts can verify a visible Chrome objective', () => {
   const b = require('../lib/studio-objectives');
-  const url = 'https://getpurelabs.com/research-tools';
+  const url = 'https://www.moleculedept.com/research-tools';
   const run = {text:'Open a visible tab in paired Chrome at '+url, created_at:new Date().toISOString()};
   const board = b.extract('Verify the visible Chrome tab.\nCheck the page title.\nCheck the current browser URL.');
   const step = {id:randomUUID(),idempotency_key:randomUUID()}, device_id=randomUUID();

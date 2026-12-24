@@ -1,4 +1,5 @@
 const { clients, checked } = require('../lib/backend');
+const brand = require('../config/brand.json');
 const { emailSender, ORDER_SENDER } = require('../lib/brand-display');
 const { emailLayout, orderSummary, researchNotice } = require('../lib/order-email-layout');
 const { orderTotalRows } = require('../lib/customer-order-email');
@@ -16,29 +17,34 @@ module.exports = async (req, res) => {
     return res.status(405).end();
   }
 
+  const chunks = [];
+  let length = 0;
+
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    length += buffer.length;
+
+    if (length > 1048576) {
+      return res.status(413).end();
+    }
+
+    chunks.push(buffer);
+  }
+
+  const raw = Buffer.concat(chunks);
+
+  if (isCardEvent(raw)) return cardEvent(req, res, raw);
+
   let event;
   let stripe;
   let db;
 
+  // Checkout sessions belong to the earliest store. Only their history remains.
   try {
     ({ stripe, db } = clients());
 
-    const chunks = [];
-    let length = 0;
-
-    for await (const chunk of req) {
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      length += buffer.length;
-
-      if (length > 1048576) {
-        return res.status(413).end();
-      }
-
-      chunks.push(buffer);
-    }
-
     event = stripe.webhooks.constructEvent(
-      Buffer.concat(chunks),
+      raw,
       req.headers['stripe-signature'],
       process.env.STRIPE_WEBHOOK_SECRET
     );
@@ -134,6 +140,28 @@ module.exports = async (req, res) => {
   }
 };
 
+// The type only chooses the handler. Each handler verifies the signature itself.
+function isCardEvent(raw) {
+  try {
+    return /^(?:payment_intent|charge|refund)\./.test(JSON.parse(raw).type);
+  } catch {
+    return false;
+  }
+}
+
+async function cardEvent(req, res, raw) {
+  try {
+    const { event } = require('../lib/pure-gateway-payments');
+    const { finish } = require('../lib/native-gateway');
+    const db = require('../lib/inventory-db').inventoryDb();
+    return res.status(200).json(await event(db, raw, req, process.env, fetch, { finish }));
+  } catch (error) {
+    // Stripe sends the event again after any answer outside the 200 range.
+    console.error('Stripe card event failed', sanitizeLogMessage(error.message));
+    return res.status(error.status || 500).json({ error: 'The event was not recorded.' });
+  }
+}
+
 async function sendOrderEmails(db, orderId, session) {
   const orderResponse = await db.from('store_orders').select('*').eq('id', orderId).single();
   if (orderResponse.error) throw orderResponse.error;
@@ -156,7 +184,7 @@ async function sendOrderEmails(db, orderId, session) {
   if (!queued.created) return;
   const emailData = buildEmailData(order, items, session);
   try {
-    const result = await sendEmail({ to: customerEmail, from: fromEmail, subject: `Your PURE order is confirmed — ${emailData.orderNumber}`, html: customerEmailHtml(emailData) });
+    const result = await sendEmail({ to: customerEmail, from: fromEmail, subject: `Your ${brand.name} order is confirmed — ${emailData.orderNumber}`, html: customerEmailHtml(emailData) });
     await markNotificationSent({ notificationId: queued.id, providerMessageId: result?.id || null });
   } catch (error) {
     try { await markNotificationFailed({ notificationId: queued.id, error: sanitizeLogMessage(error.message) }); }
@@ -235,7 +263,7 @@ function customerEmailHtml(data) {
           <strong>${escapeHtml(data.orderNumber)}</strong>.
         </p>
 
-        ${orderSummary({ orderNumber: data.orderNumber, paymentStatus: data.paymentStatus, orderStatus: data.fulfillmentStatus, customerEmail: data.customerEmail, orderUrl: 'https://getpurelabs.com/account/purchases' })}
+        ${orderSummary({ orderNumber: data.orderNumber, paymentStatus: data.paymentStatus, orderStatus: data.fulfillmentStatus, customerEmail: data.customerEmail, orderUrl: brand.origin+'/account/purchases' })}
 
         <h3 style="margin:0 0 12px;font-size:18px;">Order details</h3>
         <table style="width:100%;border-collapse:collapse;">

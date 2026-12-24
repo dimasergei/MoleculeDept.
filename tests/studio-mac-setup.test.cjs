@@ -26,13 +26,13 @@ test('Mac downloads keep the executable setup and removal actions separate', asy
     assert.equal(await zip.files[name].async('string'), read('downloads/'+name));
   }
   const setup = read('downloads/PURE-Studio-Setup.command');
-  for (const term of ['127.0.0.1:11435','https://getpurelabs.com','OLLAMA_NO_CLOUD -string 1','KeepAlive -bool true','/usr/bin/codesign','/usr/sbin/spctl',
+  for (const term of ['127.0.0.1:11435','https://www.moleculedept.com','OLLAMA_NO_CLOUD -string 1','KeepAlive -bool true','/usr/bin/codesign','/usr/sbin/spctl',
     'SockNodeName -string 127.0.0.1', 'SockServiceName -integer 11436', 'umask 077', '/bin/chmod 600', 'health_created', 'health_started']) assert.ok(setup.includes(term));
   assert.doesNotMatch(setup,/\bsudo\b|0\.0\.0\.0|\bxattr\b/);
 });
 
 test('owner deep link, one-time setup, verified download, private query routing and reconnect with no extra download',async t => {
-  const dom = new JSDOM(read('admin-studio.html'),{url:'https://getpurelabs.com/admin-studio.html#local',runScripts:'outside-only',pretendToBeVisual:true});
+  const dom = new JSDOM(read('admin-studio.html'),{url:'https://www.moleculedept.com/admin-studio.html#local',runScripts:'outside-only',pretendToBeVisual:true});
   const { window:w } = dom, d=w.document, api=fixture(), seen=[], searches=[];
   t.after(()=>{ w.dispatchEvent(new w.Event('pagehide')); w.close(); });
   Object.assign(w,{TextDecoder,TextEncoder,Headers,AbortController,matchMedia:()=>({matches:true,addEventListener(){}})});

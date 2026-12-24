@@ -14,7 +14,7 @@ health_label="$label.health"
 health_plist="$agents/$health_label.plist"
 health_created=0
 health_started=0
-origin=https://getpurelabs.com
+origin=https://www.moleculedept.com
 hostport=127.0.0.1:11435
 stage=''
 created=0
@@ -48,7 +48,7 @@ if [[ ! -e "$app" ]]; then
     action='Download Ollama from ollama.com, verify its signature and install it in your Applications folder.'
   fi
 fi
-/usr/bin/osascript -e 'on run argv' -e 'display dialog ((item 1 of argv) & return & return & "Start Ollama at login for this account. Allow https://getpurelabs.com to access the local Ollama API, including model management. A local status check shares startup state and free disk space with this site. Ollama cloud inference stays off. You can undo this with PURE-Studio-Remove.command.") with title "Set up PURE Studio" buttons {"Cancel","Set up"} default button "Set up" cancel button "Cancel"' -e 'end run' "$action" >/dev/null || exit 1
+/usr/bin/osascript -e 'on run argv' -e 'display dialog ((item 1 of argv) & return & return & "Start Ollama at login for this account. Allow https://www.moleculedept.com to access the local Ollama API, including model management. A local status check shares startup state and free disk space with this site. Ollama cloud inference stays off. You can undo this with PURE-Studio-Remove.command.") with title "Set up PURE Studio" buttons {"Cancel","Set up"} default button "Set up" cancel button "Cancel"' -e 'end run' "$action" >/dev/null || exit 1
 
 /bin/mkdir -p "$agents"
 [[ -O "$agents" && "$(/usr/bin/stat -f %Lp "$agents")" == [57][0145][0145] ]] || fail 'Your LaunchAgents folder must be owned by you and not writable by other users.'
@@ -124,7 +124,7 @@ for line in "${lines[@]:1}"; do
   key=${line%%:*}
   case "${(L)key}" in
     host) [[ "${line#*:}" == ' 127.0.0.1:11436'$'\r' ]] || exit 1; (( ++host_count )) ;;
-    origin) [[ "${line#*:}" == ' https://getpurelabs.com'$'\r' ]] || exit 1; (( ++origin_count )) ;;
+    origin) [[ "${line#*:}" == ' https://www.moleculedept.com'$'\r' ]] || exit 1; (( ++origin_count )) ;;
     access-control-request-method) [[ "${line#*:}" == ' GET'$'\r' ]] || exit 1 ;;
     content-length|transfer-encoding) exit 1 ;;
   esac
@@ -149,13 +149,13 @@ health() {
   /bin/ps -Eww -p "$process_id" -o command= | /usr/bin/awk '
     {for (i=1; i<=NF; i++) seen[$i]=1}
     END {exit !(seen["OLLAMA_HOST=127.0.0.1:11435"] &&
-                seen["OLLAMA_ORIGINS=https://getpurelabs.com"] &&
+                seen["OLLAMA_ORIGINS=https://www.moleculedept.com"] &&
                 seen["OLLAMA_NO_CLOUD=1"])}' || return 1
   listeners=$(/usr/sbin/lsof -nP -a -p "$process_id" -iTCP:11435 -sTCP:LISTEN -Fn | /usr/bin/awk '/^n/ {print}')
   if [[ -z "$listeners" ]]; then print starting; return; fi
   [[ "$listeners" == n127.0.0.1:11435 ]] || return 1
   disabled=$(/usr/bin/curl -q --silent --fail --noproxy '*' --max-time 2 --max-filesize 65536 \
-    -H 'Origin: https://getpurelabs.com' http://127.0.0.1:11435/api/status |
+    -H 'Origin: https://www.moleculedept.com' http://127.0.0.1:11435/api/status |
     /usr/bin/plutil -extract cloud.disabled raw -expect bool -) || return 1
   [[ "$disabled" == true ]] || return 1
   print ready
@@ -175,7 +175,7 @@ if [[ "$method" == GET ]]; then
   payload=$(printf '{"version":1,"status":"%s","freeBytes":%s}' "$state" "$available")
 fi
 printf '%s\r\n' 'HTTP/1.1 200 OK' 'Content-Type: application/json' 'Cache-Control: no-store' \
-  'X-Content-Type-Options: nosniff' 'Connection: close' 'Access-Control-Allow-Origin: https://getpurelabs.com' \
+  'X-Content-Type-Options: nosniff' 'Connection: close' 'Access-Control-Allow-Origin: https://www.moleculedept.com' \
   'Access-Control-Allow-Methods: GET' 'Access-Control-Allow-Private-Network: true' "Content-Length: ${#payload}" ''
 printf '%s' "$payload"
 STUDIO_HEALTH
@@ -236,7 +236,7 @@ ready() {
   result=$(/usr/bin/plutil -extract status raw -expect string "$stage/proof" 2>/dev/null) || return 1
   [[ "$result" == ready ]] || return 1
   /usr/bin/curl -q --silent --fail --noproxy '*' --max-time 2 --max-filesize 65536 -H "Origin: $origin" -D "$stage/headers" -o "$stage/status" "http://$hostport/api/status" || return 1
-  /usr/bin/tr -d '\r' < "$stage/headers" | /usr/bin/grep -Eiq '^access-control-allow-origin: https://getpurelabs\.com$' || return 1
+  /usr/bin/tr -d '\r' < "$stage/headers" | /usr/bin/grep -Eiq '^access-control-allow-origin: https://www\.moleculedept\.com$' || return 1
   [[ "$(/usr/bin/plutil -extract cloud.disabled raw -expect bool "$stage/status" 2>/dev/null)" == true ]]
 }
 for attempt in {1..25}; do

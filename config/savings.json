@@ -1,0 +1,5 @@
+{
+  "version": "savings-2026-12-v1",
+  "volume": [{"units": 3, "bps": 1000}, {"units": 5, "bps": 1500}, {"units": 10, "bps": 2000}],
+  "monthly": {"bps": 1500, "terms": "monthly-order-2026-12-v1", "reminder_days": 5, "minimum_notice_days": 3}
+}
