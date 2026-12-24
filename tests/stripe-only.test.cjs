@@ -63,7 +63,7 @@ test('the database change switches off every other route, records it and keeps t
  const rows=[[1,'hosted_link','custom','pure_gateway',true],[2,'hosted_link','stripe',null,true],[3,'hosted_link','custom','rampex',true],[4,'hosted_link','custom','base_usdc',true],
   [5,'interac','interac',null,true],[6,'bank_transfer','bank_transfer',null,true],[7,'hosted_link','paypal',null,false]];
  for(const [n,...row] of rows)await db.query('insert into commerce_payment_methods values($1,$2,$3,$4,$5,1,now())',[id(n),...row]);
- const sql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261224100000_stripe_only_payment_methods.sql'),'utf8');
+ const sql=fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261224082528_stripe_only_payment_methods.sql'),'utf8');
  await db.exec(sql);await db.exec(sql);
  const after=(await db.query('select id,active,version from commerce_payment_methods order by id')).rows;
  assert.deepEqual(after.map(row=>[row.active,row.version]),[[true,1],[true,1],[false,2],[false,2],[false,2],[false,2],[false,1]]);

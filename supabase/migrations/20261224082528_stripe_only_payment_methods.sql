@@ -1,5 +1,5 @@
--- Stripe is the only way to pay. Apply with the release that enforces the same
--- rule in lib/pure-payment-policy.js. The rows stay, because past invoices,
+-- Stripe is the only way to pay. Applied to production on 2026-12-24,
+-- ahead of the release that enforces the same rule in lib/pure-payment-policy.js. The rows stay, because past invoices,
 -- refunds and reports refer to them.
 with closed as (
   update public.commerce_payment_methods
