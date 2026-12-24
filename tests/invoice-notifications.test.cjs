@@ -5,12 +5,16 @@ const id='10000000-0000-4000-8000-000000000001',nid='20000000-0000-4000-8000-000
 const brand=require('../config/brand.json');
 const env={RESEND_API_KEY:'fixture-only',ORDER_CONFIRMATION_FROM:'AltaPure <orders@example.test>',ADMIN_ORDER_EMAIL:'team@example.test',ADMIN_ORDERS_PASSWORD:'x'.repeat(40),SITE_URL:'https://altapurelabs.com',COMMERCE_NOTIFICATION_JOB_SECRET:'w'.repeat(48)};
 const notification={id:nid,invoice_id:id,audience:'customer',event_action:'issued',snapshot:{id,customer_email:'owner@example.test',customer_name:'<script>bad</script>',status:'issued',kind:'goods',total_cents:12900,currency:'USD',expires_at:'2026-12-01T00:00:00Z',event_at:'2026-11-10T00:00:00Z',payment_instructions:'BANK-PRIVATE-SHOULD-NOT-APPEAR'}};
-test('email sender rebrands only the display name and preserves the configured mailbox',()=>{
- const {emailSender}=require('../lib/brand-display');
- for(const value of ['PURE <orders@altapurelabs.com>','AltaPure Labs <orders@altapurelabs.com>','ALTAPURELABS <orders@altapurelabs.com>','Alta Pure Labs <orders@altapurelabs.com>','PURE Labs <orders@altapurelabs.com>','PureLabs <orders@altapurelabs.com>','Pure Labs <orders@altapurelabs.com>'])assert.equal(emailSender(value),brand.sender+' <orders@altapurelabs.com>');
+test('mail always comes from the current store: earlier mailboxes move, other configured mailboxes stay',()=>{
+ const {emailSender,alertInbox}=require('../lib/brand-display'),current=brand.sender+' <'+brand.support+'>';
+ for(const value of ['PURE <orders@altapurelabs.com>','AltaPure Labs <orders@altapurelabs.com>','Pure Labs <orders@getpurelabs.com>','orders@getpurelabs.com','"PURE Labs" <Orders+status@altapurelabs.com>',current])assert.equal(emailSender(value),current);
  assert.equal(emailSender('"AltaPure" <orders@example.test>'),'"'+brand.sender+'" <orders@example.test>');
- assert.equal(emailSender('"PURE Labs" <Orders+status@altapurelabs.com>'),'"'+brand.sender+'" <Orders+status@altapurelabs.com>');
- for(const value of ['altapurelabs@protonmail.com','AltaPureLabs@example.test','purelabs@example.test','Operations <altapurelabs@protonmail.com>',brand.sender+' <orders@altapurelabs.com>'])assert.equal(emailSender(value),value);
+ for(const value of ['altapurelabs@protonmail.com','AltaPureLabs@example.test','purelabs@example.test','Operations <altapurelabs@protonmail.com>','Shop <orders@notgetpurelabs.com>'])assert.equal(emailSender(value),value);
+ // Alerts go to the address the owner signs in with. An explicit setting wins.
+ assert.equal(alertInbox({ADMIN_ORDER_EMAIL:'old@example.test'}),'old@example.test');
+ assert.equal(alertInbox({ADMIN_ORDER_EMAIL:'old@example.test',ADMIN_AUTH_EMAIL:'owner@example.test'}),'owner@example.test');
+ assert.equal(alertInbox({ADMIN_ORDER_EMAIL:'old@example.test',ADMIN_AUTH_EMAIL:'owner@example.test',STORE_ALERT_EMAIL:' alerts@example.test '}),'alerts@example.test');
+ assert.deepEqual(mail.envelope({...notification,audience:'admin'},{...env,ADMIN_AUTH_EMAIL:'owner@example.test'}).to,['owner@example.test']);
  const out=mail.envelope(notification,{...env,ORDER_CONFIRMATION_FROM:'PURE Labs <orders@example.test>'});assert.equal(out.from,brand.sender+' <orders@example.test>');assert(out.subject.startsWith(brand.name+' — '));assert.match(out.html,/<h1[^>]*><img src="[^"]+\/assets\/lab-store\/wordmark\.png" alt="Molecule Dept\."/);assert.doesNotMatch(out.html,/\b(?:Pure|PURE)\b/);
 });
 function response(){return{code:200,body:null,setHeader(){},status(n){this.code=n;return this;},json(b){this.body=b;return this;}};}

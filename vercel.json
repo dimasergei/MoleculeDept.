@@ -19,19 +19,19 @@
   ],
   "headers": [
     {
-      "source": "/merchant-landing.html",
+      "source": "/(.*)",
       "headers": [
         {
-          "key": "Content-Security-Policy",
-          "value": "frame-ancestors https://getpurelabs.com; base-uri 'none'; form-action 'none'"
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
         },
         {
           "key": "Referrer-Policy",
-          "value": "no-referrer"
+          "value": "strict-origin-when-cross-origin"
         },
         {
-          "key": "X-Robots-Tag",
-          "value": "noindex, nofollow"
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'self'"
         }
       ]
     },
@@ -94,161 +94,20 @@
       ]
     },
     {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "query",
-          "key": "q"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, follow"
-        }
-      ]
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "query",
-          "key": "query"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, follow"
-        }
-      ]
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "query",
-          "key": "search"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, follow"
-        }
-      ]
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "query",
-          "key": "sort"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, follow"
-        }
-      ]
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "query",
-          "key": "category"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, follow"
-        }
-      ]
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "query",
-          "key": "product"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, follow"
-        }
-      ]
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "query",
-          "key": "size"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, follow"
-        }
-      ]
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "query",
-          "key": "topic"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, follow"
-        }
-      ]
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "query",
-          "key": "tag"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, follow"
-        }
-      ]
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "query",
-          "key": "filter"
-        }
-      ],
-      "headers": [
-        {
-          "key": "X-Robots-Tag",
-          "value": "noindex, follow"
-        }
-      ]
-    },
-    {
-      "source": "/assets/lab-store/:file([a-zA-Z0-9_-]+\\.[a-f0-9A-Z]{8,16}\\.(?:css|js))",
+      "source": "/assets/lab-store/:file([a-zA-Z0-9_-]+\\.[a-f0-9A-Z]{8,16}\\.(?:css|js|woff2))",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/assets/lab-store/:folder(vials|share|square)/:file*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=2592000"
         }
       ]
     },
@@ -264,17 +123,60 @@
           "value": "no-store"
         },
         {
-          "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
+          "key": "X-Robots-Tag",
+          "value": "noindex"
         }
       ]
     },
     {
-      "source": "/:page(gift-cards|membership-terms|partner-terms)",
+      "source": "/account",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/account/:path*",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex"
+        }
+      ]
+    },
+    {
+      "source": "/:page(partner-terms)",
       "headers": [
         {
           "key": "X-Robots-Tag",
           "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/:page((?:admin|studio)-[a-z-]+\\.html)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
         }
       ]
     }
@@ -373,8 +275,48 @@
       "destination": "/product/bacteriostatic-water.html"
     },
     {
+      "source": "/reference",
+      "destination": "/reference.html"
+    },
+    {
+      "source": "/reference/peptide-coa",
+      "destination": "/reference/peptide-coa.html"
+    },
+    {
+      "source": "/reference/peptide-purity",
+      "destination": "/reference/peptide-purity.html"
+    },
+    {
+      "source": "/reference/peptide-storage",
+      "destination": "/reference/peptide-storage.html"
+    },
+    {
+      "source": "/reference/lyophilized-peptides",
+      "destination": "/reference/lyophilized-peptides.html"
+    },
+    {
+      "source": "/reference/bacteriostatic-water-vs-sterile-water",
+      "destination": "/reference/bacteriostatic-water-vs-sterile-water.html"
+    },
+    {
+      "source": "/reference/ahk-cu-vs-ghk-cu",
+      "destination": "/reference/ahk-cu-vs-ghk-cu.html"
+    },
+    {
+      "source": "/reference/tb-500-vs-thymosin-beta-4",
+      "destination": "/reference/tb-500-vs-thymosin-beta-4.html"
+    },
+    {
+      "source": "/reference/peptide-calculator",
+      "destination": "/reference/peptide-calculator.html"
+    },
+    {
       "source": "/lab-reports",
       "destination": "/lab-reports.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/about.html"
     },
     {
       "source": "/lab-accounts",
@@ -433,24 +375,36 @@
       "destination": "/privacy-choices.html"
     },
     {
-      "source": "/membership-terms",
-      "destination": "/membership-terms.html"
-    },
-    {
       "source": "/partner-terms",
       "destination": "/partner-terms.html"
     },
     {
+      "source": "/account",
+      "destination": "/account.html"
+    },
+    {
+      "source": "/account/login",
+      "destination": "/account/login.html"
+    },
+    {
+      "source": "/account/signup",
+      "destination": "/account/signup.html"
+    },
+    {
+      "source": "/account/password",
+      "destination": "/account/password.html"
+    },
+    {
+      "source": "/account/partner",
+      "destination": "/account/partner.html"
+    },
+    {
+      "source": "/account/purchases",
+      "destination": "/account/purchases.html"
+    },
+    {
       "source": "/pay",
       "destination": "/pay.html"
-    },
-    {
-      "source": "/privacy-choices",
-      "destination": "/privacy-choices.html"
-    },
-    {
-      "source": "/gift-cards",
-      "destination": "/gift-cards.html"
     },
     {
       "source": "/api/studio-admin-mcp",
@@ -493,19 +447,7 @@
       "destination": "/api/customer-config?instagram=callback"
     },
     {
-      "source": "/account",
-      "destination": "/account.html"
-    },
-    {
       "source": "/account/:path*",
-      "destination": "/account.html"
-    },
-    {
-      "source": "/my-account",
-      "destination": "/account.html"
-    },
-    {
-      "source": "/my-account/:path*",
       "destination": "/account.html"
     }
   ],
@@ -589,11 +531,6 @@
       "statusCode": 301
     },
     {
-      "source": "/about",
-      "destination": "/",
-      "statusCode": 301
-    },
-    {
       "source": "/delivery",
       "destination": "/shipping-policy",
       "statusCode": 301
@@ -630,7 +567,37 @@
     },
     {
       "source": "/memberships",
-      "destination": "/membership-terms",
+      "destination": "/commercial-terms",
+      "statusCode": 301
+    },
+    {
+      "source": "/membership-terms",
+      "destination": "/commercial-terms",
+      "statusCode": 301
+    },
+    {
+      "source": "/gift-cards",
+      "destination": "/account",
+      "statusCode": 301
+    },
+    {
+      "source": "/gift-cards.html",
+      "destination": "/account",
+      "statusCode": 301
+    },
+    {
+      "source": "/gift-card",
+      "destination": "/account",
+      "statusCode": 301
+    },
+    {
+      "source": "/checkout-result",
+      "destination": "/account",
+      "statusCode": 301
+    },
+    {
+      "source": "/checkout-result.html",
+      "destination": "/account",
       "statusCode": 301
     },
     {
@@ -660,6 +627,11 @@
     },
     {
       "source": "/rewards",
+      "destination": "/account",
+      "statusCode": 301
+    },
+    {
+      "source": "/rewards.html",
       "destination": "/account",
       "statusCode": 301
     },
@@ -699,327 +671,307 @@
       "statusCode": 301
     },
     {
-      "source": "/ca/product/bpc-157",
-      "destination": "/product/bpc-157",
+      "source": "/products",
+      "destination": "/peptides",
       "statusCode": 301
     },
     {
-      "source": "/product/bpc-157/view",
-      "destination": "/product/bpc-157",
+      "source": "/coa",
+      "destination": "/lab-reports",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/tb-500",
-      "destination": "/product/tb-500",
+      "source": "/partners",
+      "destination": "/partner-terms",
       "statusCode": 301
     },
     {
-      "source": "/product/tb-500/view",
-      "destination": "/product/tb-500",
+      "source": "/cart/",
+      "destination": "/checkout",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/kpv",
-      "destination": "/product/kpv",
+      "source": "/login",
+      "destination": "/account/login",
       "statusCode": 301
     },
     {
-      "source": "/product/kpv/view",
-      "destination": "/product/kpv",
+      "source": "/signup",
+      "destination": "/account/signup",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/ll-37",
-      "destination": "/product/ll-37",
+      "source": "/about-us",
+      "destination": "/about",
       "statusCode": 301
     },
     {
-      "source": "/product/ll-37/view",
-      "destination": "/product/ll-37",
+      "source": "/privacy",
+      "destination": "/privacy-policy",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/ghk-cu",
-      "destination": "/product/ghk-cu",
+      "source": "/terms",
+      "destination": "/terms-and-conditions",
       "statusCode": 301
     },
     {
-      "source": "/product/ghk-cu/view",
-      "destination": "/product/ghk-cu",
+      "source": "/shipping",
+      "destination": "/shipping-policy",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/ahk-cu",
-      "destination": "/product/ahk-cu",
+      "source": "/returns",
+      "destination": "/refund-policy",
       "statusCode": 301
     },
     {
-      "source": "/product/ahk-cu/view",
-      "destination": "/product/ahk-cu",
+      "source": "/refunds",
+      "destination": "/refund-policy",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/semax",
-      "destination": "/product/semax",
+      "source": "/index.html",
+      "destination": "/",
       "statusCode": 301
     },
     {
-      "source": "/product/semax/view",
-      "destination": "/product/semax",
+      "source": "/blog",
+      "destination": "/reference",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/selank",
-      "destination": "/product/selank",
+      "source": "/journal",
+      "destination": "/reference",
       "statusCode": 301
     },
     {
-      "source": "/product/selank/view",
-      "destination": "/product/selank",
+      "source": "/guides",
+      "destination": "/reference",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/pinealon",
-      "destination": "/product/pinealon",
+      "source": "/learn",
+      "destination": "/reference",
       "statusCode": 301
     },
     {
-      "source": "/product/pinealon/view",
-      "destination": "/product/pinealon",
+      "source": "/research-glossary",
+      "destination": "/reference",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/epithalon",
-      "destination": "/product/epithalon",
+      "source": "/research-documentation",
+      "destination": "/reference",
       "statusCode": 301
     },
     {
-      "source": "/product/epithalon/view",
-      "destination": "/product/epithalon",
+      "source": "/research-tools",
+      "destination": "/reference/peptide-calculator",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/mots-c",
-      "destination": "/product/mots-c",
+      "source": "/peptide-calculator",
+      "destination": "/reference/peptide-calculator",
       "statusCode": 301
     },
     {
-      "source": "/product/mots-c/view",
-      "destination": "/product/mots-c",
+      "source": "/unit-converter",
+      "destination": "/reference/peptide-calculator",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/nad",
-      "destination": "/product/nad",
+      "source": "/where-we-ship",
+      "destination": "/shipping-policy",
       "statusCode": 301
     },
     {
-      "source": "/product/nad/view",
-      "destination": "/product/nad",
+      "source": "/buying-in-canada",
+      "destination": "/shipping-policy",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/glutathione",
-      "destination": "/product/glutathione",
+      "source": "/locations",
+      "destination": "/shipping-policy",
       "statusCode": 301
     },
     {
-      "source": "/product/glutathione/view",
-      "destination": "/product/glutathione",
+      "source": "/how-to-buy-research-peptides-in-canada",
+      "destination": "/lab-accounts",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/semaglutide",
-      "destination": "/product/semaglutide",
+      "source": "/account/orders",
+      "destination": "/account",
       "statusCode": 301
     },
     {
-      "source": "/product/semaglutide/view",
-      "destination": "/product/semaglutide",
+      "source": "/my-account/orders",
+      "destination": "/account",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/tirzepatide",
-      "destination": "/product/tirzepatide",
+      "source": "/account/reset-password",
+      "destination": "/account/password",
       "statusCode": 301
     },
     {
-      "source": "/product/tirzepatide/view",
-      "destination": "/product/tirzepatide",
+      "source": "/my-account/reset-password",
+      "destination": "/account/password",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/retatrutide",
-      "destination": "/product/retatrutide",
+      "source": "/account/subscriptions",
+      "destination": "/subscriptions",
       "statusCode": 301
     },
     {
-      "source": "/product/retatrutide/view",
-      "destination": "/product/retatrutide",
+      "source": "/my-account/subscriptions",
+      "destination": "/subscriptions",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/bacteriostatic-water",
+      "source": "/account/stack",
+      "destination": "/subscriptions",
+      "statusCode": 301
+    },
+    {
+      "source": "/my-account/stack",
+      "destination": "/subscriptions",
+      "statusCode": 301
+    },
+    {
+      "source": "/account/memberships",
+      "destination": "/subscriptions",
+      "statusCode": 301
+    },
+    {
+      "source": "/my-account/memberships",
+      "destination": "/subscriptions",
+      "statusCode": 301
+    },
+    {
+      "source": "/account/wallet",
+      "destination": "/account",
+      "statusCode": 301
+    },
+    {
+      "source": "/my-account/wallet",
+      "destination": "/account",
+      "statusCode": 301
+    },
+    {
+      "source": "/account/rewards",
+      "destination": "/account",
+      "statusCode": 301
+    },
+    {
+      "source": "/my-account/rewards",
+      "destination": "/account",
+      "statusCode": 301
+    },
+    {
+      "source": "/product/:slug(bpc-157|tb-500|kpv|ll-37|ghk-cu|ahk-cu|semax|selank|pinealon|epithalon|mots-c|nad|glutathione|semaglutide|tirzepatide|retatrutide|bacteriostatic-water)/view",
+      "destination": "/product/:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/ca/product/:slug(bpc-157|tb-500|kpv|ll-37|ghk-cu|ahk-cu|semax|selank|pinealon|epithalon|mots-c|nad|glutathione|semaglutide|tirzepatide|retatrutide|bacteriostatic-water)",
+      "destination": "/product/:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/ca/product/:slug(bpc-157|tb-500|kpv|ll-37|ghk-cu|ahk-cu|semax|selank|pinealon|epithalon|mots-c|nad|glutathione|semaglutide|tirzepatide|retatrutide|bacteriostatic-water)/",
+      "destination": "/product/:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/ca/product/:slug(bpc-157|tb-500|kpv|ll-37|ghk-cu|ahk-cu|semax|selank|pinealon|epithalon|mots-c|nad|glutathione|semaglutide|tirzepatide|retatrutide|bacteriostatic-water).html",
+      "destination": "/product/:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/ca/product/:slug(bpc-157|tb-500|kpv|ll-37|ghk-cu|ahk-cu|semax|selank|pinealon|epithalon|mots-c|nad|glutathione|semaglutide|tirzepatide|retatrutide|bacteriostatic-water)/view",
+      "destination": "/product/:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/product/:slug(bac-3|bac-10)",
       "destination": "/product/bacteriostatic-water",
       "statusCode": 301
     },
     {
-      "source": "/product/bacteriostatic-water/view",
+      "source": "/product/:slug(bac-3|bac-10)/",
       "destination": "/product/bacteriostatic-water",
       "statusCode": 301
     },
     {
-      "source": "/product/bac-3",
+      "source": "/product/:slug(bac-3|bac-10).html",
       "destination": "/product/bacteriostatic-water",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/bac-3",
+      "source": "/product/:slug(bac-3|bac-10)/view",
       "destination": "/product/bacteriostatic-water",
       "statusCode": 301
     },
     {
-      "source": "/product/bac-10",
+      "source": "/ca/product/:slug(bac-3|bac-10)",
       "destination": "/product/bacteriostatic-water",
       "statusCode": 301
     },
     {
-      "source": "/ca/product/bac-10",
+      "source": "/ca/product/:slug(bac-3|bac-10)/",
       "destination": "/product/bacteriostatic-water",
       "statusCode": 301
     },
     {
-      "source": "/product/5-amino-1mq",
+      "source": "/ca/product/:slug(bac-3|bac-10).html",
+      "destination": "/product/bacteriostatic-water",
+      "statusCode": 301
+    },
+    {
+      "source": "/ca/product/:slug(bac-3|bac-10)/view",
+      "destination": "/product/bacteriostatic-water",
+      "statusCode": 301
+    },
+    {
+      "source": "/product/:slug(format-products-igf-1-lr3|format-products-hcg|format-products-cerebrolysin|format-products-slu-pp-332|format-products-thymalin|format-products-ghrp-6|format-products-hexarelin|format-products-hmg|format-products-semax-selank-pinealon|format-products-cjc-1295-ipamorelin-sermorelin|format-products-bpc-157-tb-500-kpv|format-products-l-carnitine|format-products-nad-mots-c-tesamorelin|format-products-cartalax|format-products-dsip-epitalon-selank|format-products-dihexa|format-products-igf1-des|format-products-pnc-27|format-nasal-sprays-semax-nasal-spray|format-nasal-sprays-selank-nasal-spray|format-nasal-sprays-bpc-157-tb-500-nasal-spray|format-nasal-sprays-glow-nasal-spray|format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray|format-nasal-sprays-aod-9604-nasal-spray|format-nasal-sprays-melanotan-2-nasal-spray|format-nasal-sprays-pt-141-nasal-spray|format-nasal-sprays-epitalon-nasal-spray|format-nasal-sprays-bpc-157-nasal-spray|format-nasal-sprays-kpv-nasal-spray|format-nasal-sprays-tb-500-nasal-spray|format-capsules-bpc-157-capsules|format-capsules-kpv-capsules|format-capsules-bpc-157-kpv-capsules|format-capsules-slu-pp-332-capsules|format-capsules-cardarine-capsules|format-capsules-dihexa-capsules|format-capsules-5-amino-1mq-capsules|format-capsules-atx-304-capsules|format-capsules-methylene-blue-capsules|format-capsules-sana-mvd1-capsules|format-capsules-slu-pp-915-capsules|format-pens-reta-glp-3-premixed-pen|format-pens-bpc-157-tb-500-premixed-pen|format-pens-glow-premixed-pen|format-pens-klow-premixed-pen|format-pens-mots-c-premixed-pen|format-pens-semax-premixed-pen|format-pens-tirzepatide-premixed-pen|format-creams-ghk-cu-face-cream-w-hyaluronic-acid|format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8|format-supplies-pen-tips-4mm-32g|5-amino-1mq|adamax|aod-9604|ara-290|b-12|bpc-tb-500|cagrilintide|cjc-1295-dac|cjc-1295-no-dac|cjc-ipamorelin|dsip|glow|ipamorelin|kisspeptin|klow|melanotan-1|melanotan-ii|oxytocin|pt-141|semax-selank|sermorelin|snap8|ss-31|tesa-ipa|tesamorelin|thymosin-alpha-1|vip|insulin-syringes|alcohol-prep-pads|vial-organizer|insulated-travel-pouch|sharps-container|silicone-vial-caps|portable-peptide-fridge)",
       "destination": "/peptides",
       "statusCode": 301
     },
     {
-      "source": "/product/adamax",
+      "source": "/product/:slug(format-products-igf-1-lr3|format-products-hcg|format-products-cerebrolysin|format-products-slu-pp-332|format-products-thymalin|format-products-ghrp-6|format-products-hexarelin|format-products-hmg|format-products-semax-selank-pinealon|format-products-cjc-1295-ipamorelin-sermorelin|format-products-bpc-157-tb-500-kpv|format-products-l-carnitine|format-products-nad-mots-c-tesamorelin|format-products-cartalax|format-products-dsip-epitalon-selank|format-products-dihexa|format-products-igf1-des|format-products-pnc-27|format-nasal-sprays-semax-nasal-spray|format-nasal-sprays-selank-nasal-spray|format-nasal-sprays-bpc-157-tb-500-nasal-spray|format-nasal-sprays-glow-nasal-spray|format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray|format-nasal-sprays-aod-9604-nasal-spray|format-nasal-sprays-melanotan-2-nasal-spray|format-nasal-sprays-pt-141-nasal-spray|format-nasal-sprays-epitalon-nasal-spray|format-nasal-sprays-bpc-157-nasal-spray|format-nasal-sprays-kpv-nasal-spray|format-nasal-sprays-tb-500-nasal-spray|format-capsules-bpc-157-capsules|format-capsules-kpv-capsules|format-capsules-bpc-157-kpv-capsules|format-capsules-slu-pp-332-capsules|format-capsules-cardarine-capsules|format-capsules-dihexa-capsules|format-capsules-5-amino-1mq-capsules|format-capsules-atx-304-capsules|format-capsules-methylene-blue-capsules|format-capsules-sana-mvd1-capsules|format-capsules-slu-pp-915-capsules|format-pens-reta-glp-3-premixed-pen|format-pens-bpc-157-tb-500-premixed-pen|format-pens-glow-premixed-pen|format-pens-klow-premixed-pen|format-pens-mots-c-premixed-pen|format-pens-semax-premixed-pen|format-pens-tirzepatide-premixed-pen|format-creams-ghk-cu-face-cream-w-hyaluronic-acid|format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8|format-supplies-pen-tips-4mm-32g|5-amino-1mq|adamax|aod-9604|ara-290|b-12|bpc-tb-500|cagrilintide|cjc-1295-dac|cjc-1295-no-dac|cjc-ipamorelin|dsip|glow|ipamorelin|kisspeptin|klow|melanotan-1|melanotan-ii|oxytocin|pt-141|semax-selank|sermorelin|snap8|ss-31|tesa-ipa|tesamorelin|thymosin-alpha-1|vip|insulin-syringes|alcohol-prep-pads|vial-organizer|insulated-travel-pouch|sharps-container|silicone-vial-caps|portable-peptide-fridge)/",
       "destination": "/peptides",
       "statusCode": 301
     },
     {
-      "source": "/product/aod-9604",
+      "source": "/product/:slug(format-products-igf-1-lr3|format-products-hcg|format-products-cerebrolysin|format-products-slu-pp-332|format-products-thymalin|format-products-ghrp-6|format-products-hexarelin|format-products-hmg|format-products-semax-selank-pinealon|format-products-cjc-1295-ipamorelin-sermorelin|format-products-bpc-157-tb-500-kpv|format-products-l-carnitine|format-products-nad-mots-c-tesamorelin|format-products-cartalax|format-products-dsip-epitalon-selank|format-products-dihexa|format-products-igf1-des|format-products-pnc-27|format-nasal-sprays-semax-nasal-spray|format-nasal-sprays-selank-nasal-spray|format-nasal-sprays-bpc-157-tb-500-nasal-spray|format-nasal-sprays-glow-nasal-spray|format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray|format-nasal-sprays-aod-9604-nasal-spray|format-nasal-sprays-melanotan-2-nasal-spray|format-nasal-sprays-pt-141-nasal-spray|format-nasal-sprays-epitalon-nasal-spray|format-nasal-sprays-bpc-157-nasal-spray|format-nasal-sprays-kpv-nasal-spray|format-nasal-sprays-tb-500-nasal-spray|format-capsules-bpc-157-capsules|format-capsules-kpv-capsules|format-capsules-bpc-157-kpv-capsules|format-capsules-slu-pp-332-capsules|format-capsules-cardarine-capsules|format-capsules-dihexa-capsules|format-capsules-5-amino-1mq-capsules|format-capsules-atx-304-capsules|format-capsules-methylene-blue-capsules|format-capsules-sana-mvd1-capsules|format-capsules-slu-pp-915-capsules|format-pens-reta-glp-3-premixed-pen|format-pens-bpc-157-tb-500-premixed-pen|format-pens-glow-premixed-pen|format-pens-klow-premixed-pen|format-pens-mots-c-premixed-pen|format-pens-semax-premixed-pen|format-pens-tirzepatide-premixed-pen|format-creams-ghk-cu-face-cream-w-hyaluronic-acid|format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8|format-supplies-pen-tips-4mm-32g|5-amino-1mq|adamax|aod-9604|ara-290|b-12|bpc-tb-500|cagrilintide|cjc-1295-dac|cjc-1295-no-dac|cjc-ipamorelin|dsip|glow|ipamorelin|kisspeptin|klow|melanotan-1|melanotan-ii|oxytocin|pt-141|semax-selank|sermorelin|snap8|ss-31|tesa-ipa|tesamorelin|thymosin-alpha-1|vip|insulin-syringes|alcohol-prep-pads|vial-organizer|insulated-travel-pouch|sharps-container|silicone-vial-caps|portable-peptide-fridge).html",
       "destination": "/peptides",
       "statusCode": 301
     },
     {
-      "source": "/product/ara-290",
+      "source": "/product/:slug(format-products-igf-1-lr3|format-products-hcg|format-products-cerebrolysin|format-products-slu-pp-332|format-products-thymalin|format-products-ghrp-6|format-products-hexarelin|format-products-hmg|format-products-semax-selank-pinealon|format-products-cjc-1295-ipamorelin-sermorelin|format-products-bpc-157-tb-500-kpv|format-products-l-carnitine|format-products-nad-mots-c-tesamorelin|format-products-cartalax|format-products-dsip-epitalon-selank|format-products-dihexa|format-products-igf1-des|format-products-pnc-27|format-nasal-sprays-semax-nasal-spray|format-nasal-sprays-selank-nasal-spray|format-nasal-sprays-bpc-157-tb-500-nasal-spray|format-nasal-sprays-glow-nasal-spray|format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray|format-nasal-sprays-aod-9604-nasal-spray|format-nasal-sprays-melanotan-2-nasal-spray|format-nasal-sprays-pt-141-nasal-spray|format-nasal-sprays-epitalon-nasal-spray|format-nasal-sprays-bpc-157-nasal-spray|format-nasal-sprays-kpv-nasal-spray|format-nasal-sprays-tb-500-nasal-spray|format-capsules-bpc-157-capsules|format-capsules-kpv-capsules|format-capsules-bpc-157-kpv-capsules|format-capsules-slu-pp-332-capsules|format-capsules-cardarine-capsules|format-capsules-dihexa-capsules|format-capsules-5-amino-1mq-capsules|format-capsules-atx-304-capsules|format-capsules-methylene-blue-capsules|format-capsules-sana-mvd1-capsules|format-capsules-slu-pp-915-capsules|format-pens-reta-glp-3-premixed-pen|format-pens-bpc-157-tb-500-premixed-pen|format-pens-glow-premixed-pen|format-pens-klow-premixed-pen|format-pens-mots-c-premixed-pen|format-pens-semax-premixed-pen|format-pens-tirzepatide-premixed-pen|format-creams-ghk-cu-face-cream-w-hyaluronic-acid|format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8|format-supplies-pen-tips-4mm-32g|5-amino-1mq|adamax|aod-9604|ara-290|b-12|bpc-tb-500|cagrilintide|cjc-1295-dac|cjc-1295-no-dac|cjc-ipamorelin|dsip|glow|ipamorelin|kisspeptin|klow|melanotan-1|melanotan-ii|oxytocin|pt-141|semax-selank|sermorelin|snap8|ss-31|tesa-ipa|tesamorelin|thymosin-alpha-1|vip|insulin-syringes|alcohol-prep-pads|vial-organizer|insulated-travel-pouch|sharps-container|silicone-vial-caps|portable-peptide-fridge)/view",
       "destination": "/peptides",
       "statusCode": 301
     },
     {
-      "source": "/product/b-12",
+      "source": "/ca/product/:slug(format-products-igf-1-lr3|format-products-hcg|format-products-cerebrolysin|format-products-slu-pp-332|format-products-thymalin|format-products-ghrp-6|format-products-hexarelin|format-products-hmg|format-products-semax-selank-pinealon|format-products-cjc-1295-ipamorelin-sermorelin|format-products-bpc-157-tb-500-kpv|format-products-l-carnitine|format-products-nad-mots-c-tesamorelin|format-products-cartalax|format-products-dsip-epitalon-selank|format-products-dihexa|format-products-igf1-des|format-products-pnc-27|format-nasal-sprays-semax-nasal-spray|format-nasal-sprays-selank-nasal-spray|format-nasal-sprays-bpc-157-tb-500-nasal-spray|format-nasal-sprays-glow-nasal-spray|format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray|format-nasal-sprays-aod-9604-nasal-spray|format-nasal-sprays-melanotan-2-nasal-spray|format-nasal-sprays-pt-141-nasal-spray|format-nasal-sprays-epitalon-nasal-spray|format-nasal-sprays-bpc-157-nasal-spray|format-nasal-sprays-kpv-nasal-spray|format-nasal-sprays-tb-500-nasal-spray|format-capsules-bpc-157-capsules|format-capsules-kpv-capsules|format-capsules-bpc-157-kpv-capsules|format-capsules-slu-pp-332-capsules|format-capsules-cardarine-capsules|format-capsules-dihexa-capsules|format-capsules-5-amino-1mq-capsules|format-capsules-atx-304-capsules|format-capsules-methylene-blue-capsules|format-capsules-sana-mvd1-capsules|format-capsules-slu-pp-915-capsules|format-pens-reta-glp-3-premixed-pen|format-pens-bpc-157-tb-500-premixed-pen|format-pens-glow-premixed-pen|format-pens-klow-premixed-pen|format-pens-mots-c-premixed-pen|format-pens-semax-premixed-pen|format-pens-tirzepatide-premixed-pen|format-creams-ghk-cu-face-cream-w-hyaluronic-acid|format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8|format-supplies-pen-tips-4mm-32g|5-amino-1mq|adamax|aod-9604|ara-290|b-12|bpc-tb-500|cagrilintide|cjc-1295-dac|cjc-1295-no-dac|cjc-ipamorelin|dsip|glow|ipamorelin|kisspeptin|klow|melanotan-1|melanotan-ii|oxytocin|pt-141|semax-selank|sermorelin|snap8|ss-31|tesa-ipa|tesamorelin|thymosin-alpha-1|vip|insulin-syringes|alcohol-prep-pads|vial-organizer|insulated-travel-pouch|sharps-container|silicone-vial-caps|portable-peptide-fridge)",
       "destination": "/peptides",
       "statusCode": 301
     },
     {
-      "source": "/product/bpc-tb-500",
+      "source": "/ca/product/:slug(format-products-igf-1-lr3|format-products-hcg|format-products-cerebrolysin|format-products-slu-pp-332|format-products-thymalin|format-products-ghrp-6|format-products-hexarelin|format-products-hmg|format-products-semax-selank-pinealon|format-products-cjc-1295-ipamorelin-sermorelin|format-products-bpc-157-tb-500-kpv|format-products-l-carnitine|format-products-nad-mots-c-tesamorelin|format-products-cartalax|format-products-dsip-epitalon-selank|format-products-dihexa|format-products-igf1-des|format-products-pnc-27|format-nasal-sprays-semax-nasal-spray|format-nasal-sprays-selank-nasal-spray|format-nasal-sprays-bpc-157-tb-500-nasal-spray|format-nasal-sprays-glow-nasal-spray|format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray|format-nasal-sprays-aod-9604-nasal-spray|format-nasal-sprays-melanotan-2-nasal-spray|format-nasal-sprays-pt-141-nasal-spray|format-nasal-sprays-epitalon-nasal-spray|format-nasal-sprays-bpc-157-nasal-spray|format-nasal-sprays-kpv-nasal-spray|format-nasal-sprays-tb-500-nasal-spray|format-capsules-bpc-157-capsules|format-capsules-kpv-capsules|format-capsules-bpc-157-kpv-capsules|format-capsules-slu-pp-332-capsules|format-capsules-cardarine-capsules|format-capsules-dihexa-capsules|format-capsules-5-amino-1mq-capsules|format-capsules-atx-304-capsules|format-capsules-methylene-blue-capsules|format-capsules-sana-mvd1-capsules|format-capsules-slu-pp-915-capsules|format-pens-reta-glp-3-premixed-pen|format-pens-bpc-157-tb-500-premixed-pen|format-pens-glow-premixed-pen|format-pens-klow-premixed-pen|format-pens-mots-c-premixed-pen|format-pens-semax-premixed-pen|format-pens-tirzepatide-premixed-pen|format-creams-ghk-cu-face-cream-w-hyaluronic-acid|format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8|format-supplies-pen-tips-4mm-32g|5-amino-1mq|adamax|aod-9604|ara-290|b-12|bpc-tb-500|cagrilintide|cjc-1295-dac|cjc-1295-no-dac|cjc-ipamorelin|dsip|glow|ipamorelin|kisspeptin|klow|melanotan-1|melanotan-ii|oxytocin|pt-141|semax-selank|sermorelin|snap8|ss-31|tesa-ipa|tesamorelin|thymosin-alpha-1|vip|insulin-syringes|alcohol-prep-pads|vial-organizer|insulated-travel-pouch|sharps-container|silicone-vial-caps|portable-peptide-fridge)/",
       "destination": "/peptides",
       "statusCode": 301
     },
     {
-      "source": "/product/cagrilintide",
+      "source": "/ca/product/:slug(format-products-igf-1-lr3|format-products-hcg|format-products-cerebrolysin|format-products-slu-pp-332|format-products-thymalin|format-products-ghrp-6|format-products-hexarelin|format-products-hmg|format-products-semax-selank-pinealon|format-products-cjc-1295-ipamorelin-sermorelin|format-products-bpc-157-tb-500-kpv|format-products-l-carnitine|format-products-nad-mots-c-tesamorelin|format-products-cartalax|format-products-dsip-epitalon-selank|format-products-dihexa|format-products-igf1-des|format-products-pnc-27|format-nasal-sprays-semax-nasal-spray|format-nasal-sprays-selank-nasal-spray|format-nasal-sprays-bpc-157-tb-500-nasal-spray|format-nasal-sprays-glow-nasal-spray|format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray|format-nasal-sprays-aod-9604-nasal-spray|format-nasal-sprays-melanotan-2-nasal-spray|format-nasal-sprays-pt-141-nasal-spray|format-nasal-sprays-epitalon-nasal-spray|format-nasal-sprays-bpc-157-nasal-spray|format-nasal-sprays-kpv-nasal-spray|format-nasal-sprays-tb-500-nasal-spray|format-capsules-bpc-157-capsules|format-capsules-kpv-capsules|format-capsules-bpc-157-kpv-capsules|format-capsules-slu-pp-332-capsules|format-capsules-cardarine-capsules|format-capsules-dihexa-capsules|format-capsules-5-amino-1mq-capsules|format-capsules-atx-304-capsules|format-capsules-methylene-blue-capsules|format-capsules-sana-mvd1-capsules|format-capsules-slu-pp-915-capsules|format-pens-reta-glp-3-premixed-pen|format-pens-bpc-157-tb-500-premixed-pen|format-pens-glow-premixed-pen|format-pens-klow-premixed-pen|format-pens-mots-c-premixed-pen|format-pens-semax-premixed-pen|format-pens-tirzepatide-premixed-pen|format-creams-ghk-cu-face-cream-w-hyaluronic-acid|format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8|format-supplies-pen-tips-4mm-32g|5-amino-1mq|adamax|aod-9604|ara-290|b-12|bpc-tb-500|cagrilintide|cjc-1295-dac|cjc-1295-no-dac|cjc-ipamorelin|dsip|glow|ipamorelin|kisspeptin|klow|melanotan-1|melanotan-ii|oxytocin|pt-141|semax-selank|sermorelin|snap8|ss-31|tesa-ipa|tesamorelin|thymosin-alpha-1|vip|insulin-syringes|alcohol-prep-pads|vial-organizer|insulated-travel-pouch|sharps-container|silicone-vial-caps|portable-peptide-fridge).html",
       "destination": "/peptides",
       "statusCode": 301
     },
     {
-      "source": "/product/cjc-1295-dac",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/cjc-1295-no-dac",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/cjc-ipamorelin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/dsip",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/glow",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/ipamorelin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/kisspeptin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/klow",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/melanotan-1",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/melanotan-ii",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/oxytocin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/pt-141",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/semax-selank",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/sermorelin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/snap8",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/ss-31",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/tesa-ipa",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/tesamorelin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/thymosin-alpha-1",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/vip",
+      "source": "/ca/product/:slug(format-products-igf-1-lr3|format-products-hcg|format-products-cerebrolysin|format-products-slu-pp-332|format-products-thymalin|format-products-ghrp-6|format-products-hexarelin|format-products-hmg|format-products-semax-selank-pinealon|format-products-cjc-1295-ipamorelin-sermorelin|format-products-bpc-157-tb-500-kpv|format-products-l-carnitine|format-products-nad-mots-c-tesamorelin|format-products-cartalax|format-products-dsip-epitalon-selank|format-products-dihexa|format-products-igf1-des|format-products-pnc-27|format-nasal-sprays-semax-nasal-spray|format-nasal-sprays-selank-nasal-spray|format-nasal-sprays-bpc-157-tb-500-nasal-spray|format-nasal-sprays-glow-nasal-spray|format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray|format-nasal-sprays-aod-9604-nasal-spray|format-nasal-sprays-melanotan-2-nasal-spray|format-nasal-sprays-pt-141-nasal-spray|format-nasal-sprays-epitalon-nasal-spray|format-nasal-sprays-bpc-157-nasal-spray|format-nasal-sprays-kpv-nasal-spray|format-nasal-sprays-tb-500-nasal-spray|format-capsules-bpc-157-capsules|format-capsules-kpv-capsules|format-capsules-bpc-157-kpv-capsules|format-capsules-slu-pp-332-capsules|format-capsules-cardarine-capsules|format-capsules-dihexa-capsules|format-capsules-5-amino-1mq-capsules|format-capsules-atx-304-capsules|format-capsules-methylene-blue-capsules|format-capsules-sana-mvd1-capsules|format-capsules-slu-pp-915-capsules|format-pens-reta-glp-3-premixed-pen|format-pens-bpc-157-tb-500-premixed-pen|format-pens-glow-premixed-pen|format-pens-klow-premixed-pen|format-pens-mots-c-premixed-pen|format-pens-semax-premixed-pen|format-pens-tirzepatide-premixed-pen|format-creams-ghk-cu-face-cream-w-hyaluronic-acid|format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8|format-supplies-pen-tips-4mm-32g|5-amino-1mq|adamax|aod-9604|ara-290|b-12|bpc-tb-500|cagrilintide|cjc-1295-dac|cjc-1295-no-dac|cjc-ipamorelin|dsip|glow|ipamorelin|kisspeptin|klow|melanotan-1|melanotan-ii|oxytocin|pt-141|semax-selank|sermorelin|snap8|ss-31|tesa-ipa|tesamorelin|thymosin-alpha-1|vip|insulin-syringes|alcohol-prep-pads|vial-organizer|insulated-travel-pouch|sharps-container|silicone-vial-caps|portable-peptide-fridge)/view",
       "destination": "/peptides",
       "statusCode": 301
     },
@@ -1099,793 +1051,8 @@
       "statusCode": 301
     },
     {
-      "source": "/product/format-products-igf-1-lr3/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-igf-1-lr3",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-igf-1-lr3.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-hcg/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-hcg",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-hcg.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-cerebrolysin/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-cerebrolysin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-cerebrolysin.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-slu-pp-332/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-slu-pp-332",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-slu-pp-332.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-thymalin/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-thymalin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-thymalin.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-ghrp-6/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-ghrp-6",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-ghrp-6.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-hexarelin/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-hexarelin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-hexarelin.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-hmg/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-hmg",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-hmg.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-semax-selank-pinealon/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-semax-selank-pinealon",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-semax-selank-pinealon.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-cjc-1295-ipamorelin-sermorelin/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-cjc-1295-ipamorelin-sermorelin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-cjc-1295-ipamorelin-sermorelin.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-bpc-157-tb-500-kpv/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-bpc-157-tb-500-kpv",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-bpc-157-tb-500-kpv.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-l-carnitine/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-l-carnitine",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-l-carnitine.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-nad-mots-c-tesamorelin/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-nad-mots-c-tesamorelin",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-nad-mots-c-tesamorelin.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-cartalax/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-cartalax",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-cartalax.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-dsip-epitalon-selank/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-dsip-epitalon-selank",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-dsip-epitalon-selank.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-dihexa/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-dihexa",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-dihexa.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-igf1-des/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-igf1-des",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-igf1-des.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-pnc-27/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-pnc-27",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-products-pnc-27.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-semax-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-semax-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-semax-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-selank-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-selank-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-selank-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-bpc-157-tb-500-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-bpc-157-tb-500-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-bpc-157-tb-500-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-glow-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-glow-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-glow-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-cjc-1295-ipamorelin-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-aod-9604-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-aod-9604-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-aod-9604-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-melanotan-2-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-melanotan-2-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-melanotan-2-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-pt-141-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-pt-141-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-pt-141-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-epitalon-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-epitalon-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-epitalon-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-bpc-157-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-bpc-157-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-bpc-157-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-kpv-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-kpv-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-kpv-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-tb-500-nasal-spray/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-tb-500-nasal-spray",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-nasal-sprays-tb-500-nasal-spray.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-bpc-157-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-bpc-157-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-bpc-157-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-kpv-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-kpv-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-kpv-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-bpc-157-kpv-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-bpc-157-kpv-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-bpc-157-kpv-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-slu-pp-332-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-slu-pp-332-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-slu-pp-332-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-cardarine-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-cardarine-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-cardarine-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-dihexa-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-dihexa-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-dihexa-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-5-amino-1mq-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-5-amino-1mq-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-5-amino-1mq-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-atx-304-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-atx-304-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-atx-304-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-methylene-blue-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-methylene-blue-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-methylene-blue-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-sana-mvd1-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-sana-mvd1-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-sana-mvd1-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-slu-pp-915-capsules/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-slu-pp-915-capsules",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-capsules-slu-pp-915-capsules.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-reta-glp-3-premixed-pen/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-reta-glp-3-premixed-pen",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-reta-glp-3-premixed-pen.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-bpc-157-tb-500-premixed-pen/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-bpc-157-tb-500-premixed-pen",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-bpc-157-tb-500-premixed-pen.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-glow-premixed-pen/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-glow-premixed-pen",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-glow-premixed-pen.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-klow-premixed-pen/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-klow-premixed-pen",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-klow-premixed-pen.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-mots-c-premixed-pen/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-mots-c-premixed-pen",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-mots-c-premixed-pen.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-semax-premixed-pen/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-semax-premixed-pen",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-semax-premixed-pen.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-tirzepatide-premixed-pen/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-tirzepatide-premixed-pen",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-pens-tirzepatide-premixed-pen.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-creams-ghk-cu-face-cream-w-hyaluronic-acid/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-creams-ghk-cu-face-cream-w-hyaluronic-acid",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-creams-ghk-cu-face-cream-w-hyaluronic-acid.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-creams-ghk-cu-face-cream-w-hyaluronic-acid-snap-8.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-supplies-pen-tips-4mm-32g/",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-supplies-pen-tips-4mm-32g",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/format-supplies-pen-tips-4mm-32g.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
       "source": "/local.html",
       "destination": "/support",
-      "statusCode": 301
-    },
-    {
-      "source": "/my-account/subscriptions",
-      "destination": "/account/membership",
-      "statusCode": 301
-    },
-    {
-      "source": "/my-account/stack",
-      "destination": "/account/membership",
-      "statusCode": 301
-    },
-    {
-      "source": "/account/stack",
-      "destination": "/account/membership",
-      "statusCode": 301
-    },
-    {
-      "source": "/account/subscriptions",
-      "destination": "/account/membership",
       "statusCode": 301
     },
     {
@@ -1895,7 +1062,7 @@
     },
     {
       "source": "/research-checkout.html",
-      "destination": "/membership-terms",
+      "destination": "/commercial-terms",
       "statusCode": 301
     },
     {
@@ -1914,33 +1081,13 @@
       "statusCode": 301
     },
     {
-      "source": "/account/memberships",
-      "destination": "/account/membership",
-      "statusCode": 301
-    },
-    {
-      "source": "/my-account/memberships",
-      "destination": "/account/membership",
-      "statusCode": 301
-    },
-    {
       "source": "/storefront-v2.html",
       "destination": "/",
       "statusCode": 301
     },
     {
-      "source": "/rewards.html",
-      "destination": "/my-account/points",
-      "statusCode": 301
-    },
-    {
-      "source": "/index.html",
-      "destination": "/",
-      "statusCode": 301
-    },
-    {
       "source": "/account.html",
-      "destination": "/my-account",
+      "destination": "/account",
       "statusCode": 301
     },
     {
@@ -1951,6 +1098,31 @@
     {
       "source": "/monthly-checkout.html",
       "destination": "/subscriptions",
+      "statusCode": 301
+    },
+    {
+      "source": "/research-documentation/",
+      "destination": "/reference",
+      "statusCode": 301
+    },
+    {
+      "source": "/research-tools/",
+      "destination": "/reference/peptide-calculator",
+      "statusCode": 301
+    },
+    {
+      "source": "/research-tools.html",
+      "destination": "/reference/peptide-calculator",
+      "statusCode": 301
+    },
+    {
+      "source": "/research-glossary/",
+      "destination": "/reference",
+      "statusCode": 301
+    },
+    {
+      "source": "/research-glossary.html",
+      "destination": "/reference",
       "statusCode": 301
     },
     {
@@ -2434,6 +1606,11 @@
       "statusCode": 301
     },
     {
+      "source": "/locations/canada",
+      "destination": "/shipping-policy",
+      "statusCode": 301
+    },
+    {
       "source": "/locations/ontario/waterloo",
       "destination": "/support",
       "statusCode": 301
@@ -2446,11 +1623,6 @@
     {
       "source": "/wholesale-bulk-orders",
       "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/gift-card",
-      "destination": "/gift-cards",
       "statusCode": 301
     },
     {
@@ -2544,32 +1716,32 @@
       "statusCode": 301
     },
     {
-      "source": "/shipping",
+      "source": "/locations/kitchener",
       "destination": "/shipping-policy",
       "statusCode": 301
     },
     {
-      "source": "/returns",
-      "destination": "/refund-policy",
+      "source": "/locations/cambridge",
+      "destination": "/shipping-policy",
       "statusCode": 301
     },
     {
-      "source": "/privacy",
-      "destination": "/privacy-policy",
+      "source": "/my-account",
+      "destination": "/account",
       "statusCode": 301
     },
     {
-      "source": "/terms",
-      "destination": "/terms-and-conditions",
-      "statusCode": 301
-    },
-    {
-      "source": "/product/:slug/view",
-      "destination": "/product/:slug",
+      "source": "/my-account/:path*",
+      "destination": "/account/:path*",
       "statusCode": 301
     },
     {
       "source": "/ca",
+      "destination": "/",
+      "statusCode": 301
+    },
+    {
+      "source": "/ca/",
       "destination": "/",
       "statusCode": 301
     },
@@ -2579,68 +1751,358 @@
       "statusCode": 301
     },
     {
-      "source": "/ca/:path*",
+      "source": "/fr/:path*",
+      "destination": "/",
+      "statusCode": 301
+    },
+    {
+      "source": "/fr/:path*/",
+      "destination": "/",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(coa|reading-coa|reading-a-coa|coa-vs-sds|batch-numbers|batch-numbers-and-lot-labels|traceability|report-traceability|evaluating-independent-laboratory-reports|lab-accreditation-and-scope|comparing-peptide-lots|investigating-mismatched-peptide-records|compare-chromatograms|reading-a-peptide-mass-spectrum|interpreting-lc-uv-and-lc-ms|what-confirms-a-peptide-sequence)",
+      "destination": "/reference/peptide-coa",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(purity|purity-identity-and-assay|reading-peptide-hplc-area-percent|reading-purity-and-potency-results|reading-peptide-chromatography-reports|measurement-uncertainty-and-detection-limits|internal-standards-and-peptide-quantitation)",
+      "destination": "/reference/peptide-purity",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(cold-chain|storage-records-for-research-peptides|comparing-peptide-stability-studies|evidence-of-peptide-degradation|interpreting-peptide-light-exposure-data|interpreting-ph-stability-data)",
+      "destination": "/reference/peptide-storage",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(dry-vial-or-solution-labelling|visible-solids-in-peptide-samples|reading-peptide-solubility-statements)",
+      "destination": "/reference/lyophilized-peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(bacteriostatic-water-and-research-diluents)",
+      "destination": "/reference/bacteriostatic-water-vs-sterile-water",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(tb-500-and-thymosin-naming)",
+      "destination": "/reference/tb-500-vs-thymosin-beta-4",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(unit-converter|mass-units-on-labels)",
+      "destination": "/reference/peptide-calculator",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(ghk-cu-copper-complex-identity)",
+      "destination": "/product/ghk-cu",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(kpv-form-and-sample-identity)",
+      "destination": "/product/kpv",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(semax-material-identification)",
+      "destination": "/product/semax",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-tuftsin-material-identity|selank-and-semax-research-records)",
+      "destination": "/product/selank",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(epithalon-research-literature-and-labels)",
+      "destination": "/product/epithalon",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(bpc-157-reading-the-original-research)",
+      "destination": "/product/bpc-157",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(semaglutide-identity-and-documentation)",
+      "destination": "/product/semaglutide",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(tirzepatide-material-and-study-identifiers)",
+      "destination": "/product/tirzepatide",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(retatrutide-research-code-and-receptor-profile)",
+      "destination": "/product/retatrutide",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(research-use|research-use-only-and-who-can-order)",
+      "destination": "/research-use-policy",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(coa|reading-coa|reading-a-coa|coa-vs-sds|batch-numbers|batch-numbers-and-lot-labels|traceability|report-traceability|evaluating-independent-laboratory-reports|lab-accreditation-and-scope|comparing-peptide-lots|investigating-mismatched-peptide-records|compare-chromatograms|reading-a-peptide-mass-spectrum|interpreting-lc-uv-and-lc-ms|what-confirms-a-peptide-sequence)/",
+      "destination": "/reference/peptide-coa",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(purity|purity-identity-and-assay|reading-peptide-hplc-area-percent|reading-purity-and-potency-results|reading-peptide-chromatography-reports|measurement-uncertainty-and-detection-limits|internal-standards-and-peptide-quantitation)/",
+      "destination": "/reference/peptide-purity",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(cold-chain|storage-records-for-research-peptides|comparing-peptide-stability-studies|evidence-of-peptide-degradation|interpreting-peptide-light-exposure-data|interpreting-ph-stability-data)/",
+      "destination": "/reference/peptide-storage",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(dry-vial-or-solution-labelling|visible-solids-in-peptide-samples|reading-peptide-solubility-statements)/",
+      "destination": "/reference/lyophilized-peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(bacteriostatic-water-and-research-diluents)/",
+      "destination": "/reference/bacteriostatic-water-vs-sterile-water",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(tb-500-and-thymosin-naming)/",
+      "destination": "/reference/tb-500-vs-thymosin-beta-4",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(unit-converter|mass-units-on-labels)/",
+      "destination": "/reference/peptide-calculator",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(ghk-cu-copper-complex-identity)/",
+      "destination": "/product/ghk-cu",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(kpv-form-and-sample-identity)/",
+      "destination": "/product/kpv",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(semax-material-identification)/",
+      "destination": "/product/semax",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-tuftsin-material-identity|selank-and-semax-research-records)/",
+      "destination": "/product/selank",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(epithalon-research-literature-and-labels)/",
+      "destination": "/product/epithalon",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(bpc-157-reading-the-original-research)/",
+      "destination": "/product/bpc-157",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(semaglutide-identity-and-documentation)/",
+      "destination": "/product/semaglutide",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(tirzepatide-material-and-study-identifiers)/",
+      "destination": "/product/tirzepatide",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(retatrutide-research-code-and-receptor-profile)/",
+      "destination": "/product/retatrutide",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(research-use|research-use-only-and-who-can-order)/",
+      "destination": "/research-use-policy",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(coa|reading-coa|reading-a-coa|coa-vs-sds|batch-numbers|batch-numbers-and-lot-labels|traceability|report-traceability|evaluating-independent-laboratory-reports|lab-accreditation-and-scope|comparing-peptide-lots|investigating-mismatched-peptide-records|compare-chromatograms|reading-a-peptide-mass-spectrum|interpreting-lc-uv-and-lc-ms|what-confirms-a-peptide-sequence).html",
+      "destination": "/reference/peptide-coa",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(purity|purity-identity-and-assay|reading-peptide-hplc-area-percent|reading-purity-and-potency-results|reading-peptide-chromatography-reports|measurement-uncertainty-and-detection-limits|internal-standards-and-peptide-quantitation).html",
+      "destination": "/reference/peptide-purity",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(cold-chain|storage-records-for-research-peptides|comparing-peptide-stability-studies|evidence-of-peptide-degradation|interpreting-peptide-light-exposure-data|interpreting-ph-stability-data).html",
+      "destination": "/reference/peptide-storage",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(dry-vial-or-solution-labelling|visible-solids-in-peptide-samples|reading-peptide-solubility-statements).html",
+      "destination": "/reference/lyophilized-peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(bacteriostatic-water-and-research-diluents).html",
+      "destination": "/reference/bacteriostatic-water-vs-sterile-water",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(tb-500-and-thymosin-naming).html",
+      "destination": "/reference/tb-500-vs-thymosin-beta-4",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(unit-converter|mass-units-on-labels).html",
+      "destination": "/reference/peptide-calculator",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(ghk-cu-copper-complex-identity).html",
+      "destination": "/product/ghk-cu",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(kpv-form-and-sample-identity).html",
+      "destination": "/product/kpv",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(semax-material-identification).html",
+      "destination": "/product/semax",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-tuftsin-material-identity|selank-and-semax-research-records).html",
+      "destination": "/product/selank",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(epithalon-research-literature-and-labels).html",
+      "destination": "/product/epithalon",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(bpc-157-reading-the-original-research).html",
+      "destination": "/product/bpc-157",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(semaglutide-identity-and-documentation).html",
+      "destination": "/product/semaglutide",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(tirzepatide-material-and-study-identifiers).html",
+      "destination": "/product/tirzepatide",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(retatrutide-research-code-and-receptor-profile).html",
+      "destination": "/product/retatrutide",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(research-use|research-use-only-and-who-can-order).html",
+      "destination": "/research-use-policy",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(ca|shop|series|collections|catalog|assortment|lab-catalog)/:path*",
       "destination": "/peptides",
       "statusCode": 301
     },
     {
-      "source": "/shop/:path*",
+      "source": "/:folder(ca|shop|series|collections|catalog|assortment|lab-catalog)/:path*/",
       "destination": "/peptides",
       "statusCode": 301
     },
     {
-      "source": "/series/:path*",
-      "destination": "/peptides",
+      "source": "/:folder(guides|research-documentation|research-library|research-glossary|learn|blog|journal)/:path*",
+      "destination": "/reference",
       "statusCode": 301
     },
     {
-      "source": "/collections/:path*",
-      "destination": "/peptides",
+      "source": "/:folder(guides|research-documentation|research-library|research-glossary|learn|blog|journal)/:path*/",
+      "destination": "/reference",
       "statusCode": 301
     },
     {
-      "source": "/catalog/:path*",
-      "destination": "/peptides",
+      "source": "/:folder(research-tools|tools)/:path*",
+      "destination": "/reference/peptide-calculator",
       "statusCode": 301
     },
     {
-      "source": "/assortment/:path*",
-      "destination": "/peptides",
+      "source": "/:folder(research-tools|tools)/:path*/",
+      "destination": "/reference/peptide-calculator",
       "statusCode": 301
     },
     {
-      "source": "/lab-catalog/:path*",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/delivery/:path*",
+      "source": "/:folder(delivery|locations)/:path*",
       "destination": "/shipping-policy",
       "statusCode": 301
     },
     {
-      "source": "/coas/:path*",
+      "source": "/:folder(delivery|locations)/:path*/",
+      "destination": "/shipping-policy",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(coas)/:path*",
       "destination": "/lab-reports",
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|pay|gift-cards)/",
+      "source": "/:folder(coas)/:path*/",
+      "destination": "/lab-reports",
+      "statusCode": 301
+    },
+    {
+      "source": "/:page(peptides|reference|lab-reports|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay)/",
       "destination": "/:page",
       "statusCode": 301
     },
     {
-      "source": "/product/:slug/",
-      "destination": "/product/:slug",
+      "source": "/account/:page(login|signup|password|partner|purchases)/",
+      "destination": "/account/:page",
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|pay|gift-cards).html",
+      "source": "/product/:page(bpc-157|tb-500|kpv|ll-37|ghk-cu|ahk-cu|semax|selank|pinealon|epithalon|mots-c|nad|glutathione|semaglutide|tirzepatide|retatrutide|bacteriostatic-water)/",
+      "destination": "/product/:page",
+      "statusCode": 301
+    },
+    {
+      "source": "/reference/:page(peptide-coa|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|peptide-calculator)/",
+      "destination": "/reference/:page",
+      "statusCode": 301
+    },
+    {
+      "source": "/:page(peptides|reference|lab-reports|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay).html",
       "destination": "/:page",
       "statusCode": 301
     },
     {
-      "source": "/product/:slug.html",
-      "destination": "/product/:slug",
+      "source": "/account/:page(login|signup|password|partner|purchases).html",
+      "destination": "/account/:page",
+      "statusCode": 301
+    },
+    {
+      "source": "/product/:page(bpc-157|tb-500|kpv|ll-37|ghk-cu|ahk-cu|semax|selank|pinealon|epithalon|mots-c|nad|glutathione|semaglutide|tirzepatide|retatrutide|bacteriostatic-water).html",
+      "destination": "/product/:page",
+      "statusCode": 301
+    },
+    {
+      "source": "/reference/:page(peptide-coa|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|peptide-calculator).html",
+      "destination": "/reference/:page",
       "statusCode": 301
     }
   ]

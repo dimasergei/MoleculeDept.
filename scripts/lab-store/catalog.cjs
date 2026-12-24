@@ -72,11 +72,14 @@ function catalog() {
     const {size, priceUSD} = mod.exports.getProduct(id).variants[0];
     return {id, size, sizeLabel: sizeLabel(size), priceUSD, image: photo('bacteriostatic-water', size)};
   }));
+  // Its own page and title spell out the name that labels and lists shorten.
+  water.heading = 'Bacteriostatic Water';
   return cached = products;
 }
 function reports() {
-  const names = new Map(catalog().map(product => [product.id, product.name]));
+  const names = new Map(catalog().map(product => [product.id, product.name])), results = require('../../data/supplier-coa-results.json').reports;
   return require('../../data/supplier-coas.json').reports.filter(row => names.has(row.product_id)).map(row => ({
+    purity: results[row.id]?.purity || [], content: results[row.id]?.content || [],
     product: row.product_id, name: names.get(row.product_id), size: sizeLabel(row.size), lab: row.lab_name, report: row.report_id, date: row.report_date,
     lot: /^(NA\b|Not )/i.test(row.lot) ? null : row.lot, supplier: row.supplier, url: row.document_url
   })).sort((a, b) => a.name.localeCompare(b.name) || b.date.localeCompare(a.date));

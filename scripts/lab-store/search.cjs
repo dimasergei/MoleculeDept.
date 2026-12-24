@@ -1,0 +1,76 @@
+'use strict';
+
+// The files search engines and AI assistants read: sitemap, crawl rules, a plain
+// text summary, and the key that lets us announce changed pages to Bing and others.
+const fs = require('node:fs');
+const path = require('node:path');
+const {name: store, origin, support, indexNowKey} = require('../../config/brand.json');
+const {savingsText} = require('./pages.cjs');
+const {fullName} = require('./parts.cjs');
+const {about} = require('./facts.cjs');
+const {guides} = require('./reference.cjs');
+const dates = require('./dates.cjs');
+
+const xml = value => value.replace(/[&<>]/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[char]));
+const sitemap = listed => `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+${listed.map(route => {
+    const id = /^\/product\/(.+)$/.exec(route)?.[1];
+    return `  <url><loc>${xml(origin + route)}</loc><lastmod>${dates.seen[route][1]}</lastmod>${id ? `<image:image><image:loc>${origin}/assets/lab-store/square/${id}.jpg</image:loc></image:image>` : ''}</url>`;
+  }).join('\n')}
+</urlset>
+`;
+
+// Pages for one customer say "noindex" themselves, and a crawler has to open them to read that.
+const robots = `User-agent: *
+Disallow: /api/
+
+Sitemap: ${origin}/sitemap.xml
+`;
+
+const found = report => [report.purity.length ? 'purity ' + report.purity.join('% and ') + '%' : '', report.content.length ? 'amount found ' + report.content.join(' mg and ') + ' mg' : ''].filter(Boolean).join(', ');
+function identity(item) {
+  const facts = about(item);
+  // For a solution the number and formula on file belong to what is dissolved in it.
+  if (facts.of) return `Also called ${facts.also.join(', ')}; ${facts.of} has CAS ${facts.cas} and formula ${facts.formula}`;
+  return [facts.also.length ? 'Also called ' + facts.also.join(', ') : '', `CAS ${facts.cas}`, facts.formula ? 'formula ' + facts.formula : '',
+    facts.mass ? `average mass ${facts.mass.toFixed(1)} g/mol` : '', facts.sequence ? 'sequence ' + facts.sequence : ''].filter(Boolean).join('; ');
+}
+function summary({products, reports}) {
+  const line = item => `- [${fullName(item)}](${origin}/product/${item.id}): ${item.description} ${identity(item)}. Sizes and prices: ${item.variants.map(variant => `${variant.sizeLabel} $${variant.priceUSD.toFixed(2)}`).join(', ')}.`;
+  return `# ${store}
+
+> ${store} (${new URL(origin).host}) sells research peptides and laboratory solutions in vials to approved laboratories and businesses in the United States. Laboratory research only. Not for human or animal use.
+
+Buyers need an approved lab account and must be 21 or older. Orders ship to US addresses only. Payment is by card, Apple Pay or Google Pay. ${savingsText} Published lab reports describe supplier samples and are not matched to a ${store} inventory lot. Contact: ${support}.
+
+## Products
+
+${products.map(line).join('\n')}
+
+## Reference
+
+- [Peptide reference](${origin}/reference): CAS number, formula, mass and sequence of every material in the catalog.
+${guides.map(guide => `- [${guide.title}](${origin}${guide.path}): ${guide.description}`).join('\n')}
+
+## Pages
+
+- [Lab reports](${origin}/lab-reports): ${reports.length} supplier reports with the laboratory, lot, purity and amount found.
+- [Lab accounts](${origin}/lab-accounts): who can buy and how to apply.
+- [Support](${origin}/support): contact form and common questions.
+- [Shipping policy](${origin}/shipping-policy): US shipping price, dispatch and tracking.
+- [Research use policy](${origin}/research-use-policy): what the materials may be used for.
+`;
+}
+
+function searchFiles(out, {products, reports, listed}) {
+  const short = summary({products, reports});
+  const files = {
+    'sitemap.xml': sitemap(listed), 'robots.txt': robots, 'llms.txt': short, [indexNowKey + '.txt']: indexNowKey,
+    'llms-full.txt': [short, '## Lab reports\n', reports.map(report => `- ${report.name} ${report.size}: ${report.lab}, report ${report.report}, lot ${report.lot || 'not printed'}, ${report.date}, ${found(report)}. ${report.url}`).join('\n') + '\n',
+      ...guides.map(guide => `## ${guide.title}\n\n${guide.text({products, reports})}\n`)].join('\n')
+  };
+  for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(out, name), content);
+  if (!process.env.VERCEL) dates.save();
+}
+module.exports = {searchFiles};

@@ -9,3 +9,11 @@ html[data-admin-theme][data-admin-theme] body:is(body, .ap-workspace) :is(#home-
 html[data-admin-theme] body.st-body #st-app .st-sidebar-title {font-size: 21px !important}
 html[data-admin-theme="light"] body .ap-workspace-sidebar .ap-primary-nav .admin-nav-link:is(.is-active, [aria-current="page"]) {background: #ffd21f !important; color: #111 !important}
 html[data-admin-theme="light"] body .ap-workspace-sidebar .ap-primary-nav .admin-nav-link:is(.is-active, [aria-current="page"]) svg {color: #111 !important; stroke: currentColor}
+/* On a phone the dashboard title, period and report menu share one line. */
+@media (max-width: 860px) {
+  html[data-admin-theme][data-admin-theme] body #home-app .home-title.home-title {flex-direction: row !important; flex-wrap: wrap; align-items: center !important; gap: 8px !important}
+  html[data-admin-theme][data-admin-theme] body #home-app .home-title.home-title > h1 {margin: 0 auto 0 0 !important}
+  html[data-admin-theme][data-admin-theme] body #home-app .home-title.home-title > * {width: auto !important}
+}
+/* The same shade for the word beside the store name on every page. */
+html[data-admin-theme][data-admin-theme] body:is(body, .ap-workspace) :is(#home-app, #orders-view, #iv-app, #mk-app) :is(.ap-top-admin-label, .admin-brand-label):not(#x):not(#x) {color: #5a5a5a !important}

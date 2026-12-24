@@ -49,9 +49,12 @@ test('staff cannot reopen another route or issue an invoice through one',async()
 });
 test('the storefront publishes no transfer or wallet payment page',()=>{
  const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
- const publish=read('scripts/lab-store/publish.cjs');
- assert.match(publish,/'guest-interac-pay\.js', 'polygon-usdc-pay\.js'/);
- assert.doesNotMatch(publish.match(/const documents = .*|const reshell = .*/g).join(),/interac/);
+ // The last publish step deletes every file that no published page or server file names.
+ const out=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'stripe-only-')),earlier=['guest-interac-pay.js','polygon-usdc-pay.js','workspace-v2.js'];
+ for(const [file,text] of [['pay.html','<script src="/pay.js"></script>'],['pay.js','start()'],...earlier.map(file=>[file,'start()'])])fs.writeFileSync(path.join(out,file),text);
+ require('../scripts/lab-store/sweep.cjs').sweep(out);
+ assert.deepEqual(fs.readdirSync(out).sort(),['pay.html','pay.js']);fs.rmSync(out,{recursive:true});
+ assert.doesNotMatch(read('scripts/lab-store/publish.cjs').match(/const documents = .*/)[0],/interac/);
  assert.doesNotMatch(read('api/customer-config.js'),/guest_interac/);
  assert.doesNotMatch(read('lib/invoice-notifications.js'),/guest-interac-pay/);
  assert.doesNotMatch(read('admin-gateways.html').match(/<select name="provider">.*?<\/select>/s)[0],/usdc|rampex|payerurl|peptidepay|nmi/i);

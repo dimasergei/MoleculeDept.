@@ -191,7 +191,7 @@ test('notification dispatch reads the saved membership entitlement before creati
   limit:async()=>({data:[n]}),maybeSingle:async()=>({data:table==='commerce_memberships'?record:n.detail})};return q;},
   rpc:async(name,args)=>{calls.push({name,args});return name==='commerce_claim_notification'?{data:{claimed:true,claim:mid,envelope:args.p_envelope}}:{data:true};}};
  const result=await notifications.dispatch(db,{env,delay:async()=>{},fetchImpl:async(url,options)=>{assert.equal(url,'https://api.resend.com/emails');
-  assert.match(JSON.parse(options.body).text,/Pure BLACK/);assert.match(JSON.parse(options.body).text,/CAD/);return{ok:true,json:async()=>({id:'offline-message-id'})};}});
+  assert.match(JSON.parse(options.body).text,/\bBLACK\b/);assert.doesNotMatch(JSON.parse(options.body).text,/\bPure\b/i);assert.match(JSON.parse(options.body).text,/CAD/);return{ok:true,json:async()=>({id:'offline-message-id'})};}});
  assert.equal(result.accepted,1);assert.ok(tables.includes('commerce_memberships'));assert.equal(calls[0].name,'commerce_claim_notification');
 });
 
