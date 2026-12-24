@@ -542,7 +542,7 @@ test('gift credit checks account, regular goods, payment route, opt-in and avail
  for(const [body,override] of [
   [preview,{headers:{authorization:undefined}}],[preview,{headers:{'x-vercel-ip-country':'GB'}}],
   [preview,{db:dbMock()}],[{...preview,guest:true}],[{...preview,bulk_order:true}],
-  [choice,{params:'checkout=customer'}],[{...choice,email:'someone-else@example.test'}],
+  [{...choice,email:'someone-else@example.test'}],
   [{...choice,credit_cents:0}],[{...choice,credit_cents:1}],[{...choice,credit_cents:4000}],
   [{...choice,membership_addon:{plan:'elite',period:'monthly'}}],[{...choice,points:100}],
   [{...choice,guest:true},{params:'checkout=guest&storefront=1',headers:{authorization:undefined}}]
@@ -550,6 +550,10 @@ test('gift credit checks account, regular goods, payment route, opt-in and avail
   const {res}=await call(body,{...opts,...override});
   assert.ok([400,401,403,409].includes(res.code),String(res.code)+' '+res.body.error);
  }
+ const {res:ordinary}=await call(choice,{...opts,params:'checkout=customer'});
+ assert.equal(ordinary.code,200);assert.equal(ordinary.body.credit_redeemed_cents,3000);
+ const {res:fromCanada}=await call(preview,{...opts,headers:{'x-vercel-ip-country':'CA'}});
+ assert.equal(fromCanada.code,200);assert.equal(fromCanada.body.currency,'USD');
  balance.credit_cents=0;
  const {res:stale}=await call({...choice,action:'place',quote:quote.body.quote},opts);
  assert.equal(stale.code,409);

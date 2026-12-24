@@ -432,6 +432,38 @@
       "destination": "/gift-cards.html"
     },
     {
+      "source": "/api/studio-admin-mcp",
+      "destination": "/api/customer-config?studio_admin_mcp=mcp"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/api/studio-admin-mcp",
+      "destination": "/api/customer-config?studio_admin_mcp=resource_metadata"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server/studio-admin-oauth",
+      "destination": "/api/customer-config?studio_admin_mcp=issuer_metadata"
+    },
+    {
+      "source": "/studio-admin-oauth/authorize",
+      "destination": "/api/customer-config?studio_admin_mcp=authorize"
+    },
+    {
+      "source": "/studio-admin-oauth/token",
+      "destination": "/api/customer-config?studio_admin_mcp=token"
+    },
+    {
+      "source": "/studio-admin-oauth/manage",
+      "destination": "/api/customer-config?studio_admin_mcp=manage"
+    },
+    {
+      "source": "/studio-admin-oauth/provider",
+      "destination": "/api/customer-config?studio_admin_mcp=provider"
+    },
+    {
+      "source": "/studio-oauth/supermetrics/callback",
+      "destination": "/api/customer-config?studio=oauth_callback"
+    },
+    {
       "source": "/studio-oauth-client.json",
       "destination": "/api/customer-config?studio=oauth_client_metadata"
     },
@@ -602,6 +634,26 @@
     },
     {
       "source": "/spin-and-save",
+      "destination": "/peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/programmes/partner-enrolment",
+      "destination": "/partner-terms",
+      "statusCode": 301
+    },
+    {
+      "source": "/programmes/partner-terms",
+      "destination": "/partner-terms",
+      "statusCode": 301
+    },
+    {
+      "source": "/programmes/wholesale-brief",
+      "destination": "/peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/programmes/volume-estimate",
       "destination": "/peptides",
       "statusCode": 301
     },
@@ -2538,6 +2590,26 @@
     {
       "source": "/coas/:path*",
       "destination": "/lab-reports",
+      "statusCode": 301
+    },
+    {
+      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|monthly-orders|gift-cards)/",
+      "destination": "/:page",
+      "statusCode": 301
+    },
+    {
+      "source": "/product/:slug/",
+      "destination": "/product/:slug",
+      "statusCode": 301
+    },
+    {
+      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|monthly-orders|gift-cards).html",
+      "destination": "/:page",
+      "statusCode": 301
+    },
+    {
+      "source": "/product/:slug.html",
+      "destination": "/product/:slug",
       "statusCode": 301
     }
   ]
