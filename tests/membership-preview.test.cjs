@@ -56,7 +56,7 @@ test('site generation maintains authenticated membership routing and retires the
   assert.match(account,/if\(p==='\/account\/stack'\|\|p==='\/account\/subscriptions'\)return location\.replace\('\/account\/membership'\)/);
   assert.match(account,/\['\/account\/points','\/account\/store-credit','\/account\/partner','\/account\/membership'\]\.includes\(p\)\)\{if\(!user\)return go\('\/account\/login\?returnTo='\+encodeURIComponent\(accountReturnDestination\(p\)\)\);return placeholder\(p\)/);
   assert.match(account,/window\.AltaWorkspace\.renderAccountPanel\(path,document\.getElementById\('ap-account-panel'\),auth,user\)/);
-  const routing=JSON.parse(read('vercel.json'));
+  const routing=JSON.parse(read('config/legacy-routes.json'));
   const redirect=source=>routing.redirects.find(entry=>entry.source===source)?.destination;
   assert.equal(redirect('/research-builder'),'/subscribe-and-save');
   assert.equal(redirect('/research-subscriptions'),'/subscribe-and-save');

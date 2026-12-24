@@ -162,7 +162,7 @@ test('PURE memberships execute verified fees and goods benefits atomically in di
      assert.equal(order.status,'paid');
      const rows=(await db.query('select variant_key,route,item from commerce_fulfillment_items where invoice_id=$1 order by variant_key',[p.id])).rows;
      assert.deepEqual(rows.map(({variant_key,route,item})=>[variant_key,route,item.qty]),
-      [['fixture-a|5mg','manual',6],['gift-bac-3|3 mL','manual',1]]);
+      [['fixture-a|5mg','manual',6]]);
      assert.equal(rows[0].item.bogo_free_qty,3);
      assert.equal(await count('commerce_supplier_jobs',p.id),0);
     }
@@ -188,7 +188,7 @@ test('PURE memberships execute verified fees and goods benefits atomically in di
     const thresholdCatalog=[{...cat[0],variants:[{size:'5mg',price:cents/100}]}];
     const thresholdOrder=await make({cat:thresholdCatalog,campaign});
     assert.equal(thresholdOrder.shipping_cents===0,cents>=25000);
-    assert.equal(Boolean(thresholdOrder.pricing.campaign_bac),cents>=29900);
+    assert.equal(thresholdOrder.pricing.campaign_bac,undefined);
     await place(thresholdOrder);
    }
    await place(p);await pay(p);
@@ -280,13 +280,15 @@ test('PURE memberships execute verified fees and goods benefits atomically in di
    await refund(first);
    assert.deepEqual(await ledger(first.id),[{rate_bps:4000,amount_cents:6400,status:'reversed'}]);
   });
-  await t.test('the discounted BAC threshold survives payment and seeds exactly one free item',async()=>{
+  await t.test('new orders never carry a free solution, while one promised on an earlier order is still sent once',async()=>{
    for(const route of ['card','interac']){
     for(const cents of [29899,29900,29901]){
      const cat=[{...catalog[0],variants:[{size:'5mg',price:cents/100}]}];
      const p=await make({cat,route});
+     assert.equal(p.pricing.campaign_bac,undefined);
      const eligible=cents>=29900;
-     assert.equal(Boolean(p.pricing.campaign_bac),eligible);
+     // An order placed before the gift was withdrawn keeps its signed promise.
+     if(eligible)p.pricing.campaign_bac=true;
      await place(p);await pay(p);
      await db.query('select commerce_internal.fulfillment_seed($1)',[p.id]);
      const gifts=(await db.query("select item from commerce_fulfillment_items where invoice_id=$1 and variant_key='gift-bac-3|3 mL'",[p.id])).rows;

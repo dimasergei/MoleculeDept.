@@ -21,7 +21,7 @@ function homepage(t) {
 }
 
 test('both published root paths serve an indexable 14-section homepage', t => {
-  const rules = require('../vercel.json').rewrites;
+  const rules = require('../config/legacy-routes.json').rewrites;
   const destination = rules.find(rule => rule.source === '/').destination;
   const root = fs.readFileSync(path.join(output,'index.html'));
   assert.deepEqual(fs.readFileSync(path.join(output,destination)), root);

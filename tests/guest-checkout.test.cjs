@@ -147,17 +147,17 @@ test('storefront offers only guest cards and rejects other methods without chang
  const f=fixture();
  const response=await call(checkout.handle,'checkout=public&storefront=1',f.deps);
  assert.equal(response.code,200);
- assert.deepEqual(response.data.config.shipping_countries,['CA','US']);
+ assert.deepEqual(response.data.config.shipping_countries,['US']);
  assert.deepEqual(response.data.guest_methods,[method.id]);
  assert.deepEqual(response.data.methods.map(m=>m.id),[method.id]);
  assert.deepEqual(response.data.payment_options.map(o=>o.key),['card']);
  assert.equal(response.data.capabilities.card,true);
  assert.doesNotMatch(JSON.stringify(response.data),/crypto|interac|paypal/i);
- const body={...checkoutBody,action:'quote',address:{...checkoutBody.address,country:'CA'}};
+ const body={...checkoutBody,action:'quote',address:{...checkoutBody.address,country:'US'}};
  const run=change=>call(checkout.handle,storefrontGuest,f.deps,{...body,...change});
  assert.equal((await run({method_id:interac.id})).code,409);
  assert.equal((await run({guest:false})).code,400);
- assert.equal((await run({address:{...body.address,country:'FR'}})).code,400);
+ for(const country of ['CA','FR'])assert.equal((await run({address:{...body.address,country}})).code,400);
  assert.equal((await run({consent:false})).code,400);
  assert.equal((await run({research_use:false})).code,400);
  assert.equal((await call(checkout.handle,storefrontGuest,f.deps,{...storefrontPreview,method_id:interac.id,country:'CA'})).code,409);
@@ -167,7 +167,7 @@ test('storefront offers only guest cards and rejects other methods without chang
 
 test('storefront preview and final orders share automatic destination rates and signed settlement currency',async()=>{
  const publishableKey='pk_live_guestWalletFixture12345';
- for(const [market,country,shipping] of [['US','US',795],['US','CA',1495],['CA','US',1093],['CA','CA',2056]]){
+ for(const [market,country,shipping] of [['US','US',795],['CA','US',1093]]){
   const f=fixture();
   f.deps.env={...env,PURE_GATEWAY_CURRENCIES:'USD,CAD'};
   f.deps.catalog=[{...catalog[0],variants:[{size:'5mg',price:50}]}];
@@ -247,20 +247,20 @@ test('storefront previews have a short independent limit and cannot consume orde
 });
 
 test('storefront placement verifies the production catalog signature and expiry for USD and CAD',async()=>{
- for(const country of ['CA','US']){
-  const f=fixture();
+ for(const market of ['CA','US']){
+  const country='US',f=fixture();
   delete f.deps.shippingFx;
   f.deps.now=Date.parse('2026-12-10T00:00:00Z');
   f.deps.env={...env,PURE_GATEWAY_CURRENCIES:'USD,CAD'};
   f.deps.fetchImpl=async()=>({ok:true,json:async()=>({publishableKey:'pk_live_guestWalletFixture12345'})});
-  const run=(body,headers)=>call(checkout.handle,storefrontGuest,f.deps,body,{'x-vercel-ip-country':country,...headers});
+  const run=(body,headers)=>call(checkout.handle,storefrontGuest,f.deps,body,{'x-vercel-ip-country':market,...headers});
   const preview=await run({...storefrontPreview,country});
   const input={...checkoutBody,shipping_fx_quote:undefined,address:{...checkoutBody.address,country}};
   const quote=await run({...input,action:'quote'});
   assert.equal(quote.code,200);
   assert.equal(quote.data.total_cents,preview.data.total_cents);
   const headers={cookie:quote.headers['Set-Cookie'].split(';')[0]};
-  const token=country==='CA'?'fx_quote':'shipping_fx_quote';
+  const token=market==='CA'?'fx_quote':'shipping_fx_quote';
   assert.match(quote.data[token],/^cfx1\./);
   const place={...input,action:'place',quote:quote.data.quote,[token]:quote.data[token]};
   assert.equal((await run({...place,[token]:place[token]+'a'},headers)).code,409);

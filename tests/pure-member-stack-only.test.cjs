@@ -56,7 +56,7 @@ test('Member Stack payment applies the selected tier at checkout without changin
  assert.throws(()=>checkout.price(record(),card,{plan:'member'},{points:0,credit_cents:0}),/active PURE/);
 });
 test('public standalone checkout and separate subscription links are removed',()=>{
- const vercel=JSON.parse(fs.readFileSync('vercel.json','utf8'));
+ const vercel=JSON.parse(fs.readFileSync('config/legacy-routes.json','utf8'));
  for(const pathname of ['/research-builder','/research-builder.html','/research-checkout','/research-checkout.html']){
   assert.equal(vercel.redirects.find(row=>row.source===pathname)?.destination,pathname.startsWith('/research-builder')?'/subscribe-and-save':'/memberships');
  }

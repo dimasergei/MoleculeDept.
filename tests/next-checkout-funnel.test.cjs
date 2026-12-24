@@ -56,14 +56,13 @@ test('shared placement sends only the existing cohort field; synthetic supply qu
  assert.deepEqual(request,{items:[{id:'vial-organizer',size:'fixture size',qty:1}]});
 });
 
-test('both real submit interfaces share placement; milestones only fire on nonempty drawer, form entry or accepted wallet',()=>{
- const drawer=read('nextzy-app/components/cart-drawer.tsx'),wallet=read('nextzy-app/components/express-wallets.tsx');
+test('the submit interface reports milestones only for a nonempty drawer and trusted form entry',()=>{
+ const drawer=read('nextzy-app/components/cart-drawer.tsx');
  const shell=read('nextzy-app/app/layout.tsx');
  assert.match(shell,/src="\/mobile-funnel\.js" strategy="beforeInteractive"/);
  assert.match(drawer,/if\(open&&hasItems&&!recovery\)markCheckoutFunnel\("cart"\)/);
  assert.match(drawer,/onInputCapture=\{e=>\{if\(e\.nativeEvent\.isTrusted&&open&&hasItems&&!recovery\)markCheckoutFunnel\("checkout"\)/);
- assert.match(wallet,/opened=true;\s*markCheckoutFunnel\("checkout"\);\s*event\.resolve/);
- for(const source of [drawer,wallet])assert.match(source,/placeGuestOrder\(request,quote\)/);
+ assert.doesNotMatch(drawer,/placeGuestOrder|express-wallets/);
  const tracker=read('mobile-funnel.js');
  assert.match(tracker,/globalPrivacyControl/);
  assert.match(tracker,/credentials: 'omit'/);

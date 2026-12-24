@@ -331,7 +331,7 @@ test('guest bulk preview enforces per-compound thresholds, quantity limits and C
  }
 });
 
-test('bulk member earns the promised non-price benefits and retains one recon gift',async()=>{
+test('bulk member earns the promised non-price benefits without a complimentary solution',async()=>{
  const cat=[{...catalog[0],variants:[{size:'5mg',price:20}]}];
  const black={plan:'elite',invoice_id:id};
  for(const qty of [10,50]){
@@ -340,7 +340,7 @@ test('bulk member earns the promised non-price benefits and retains one recon gi
   const q=checkout.price(record,method,black,{points:0,credit_cents:0});
   assert.equal(q.pricing.quantity_discount_cents,qty===10?10000:60000);
   assert.equal(q.pricing.membership_discount_cents,0);assert.equal(q.pricing.coupon_discount_cents,0);
-  assert.equal(q.pricing.bundled_items.length,1);assert.equal(q.pricing.bundled_items[0].qty,1);
+  assert.equal(q.pricing.bundled_items,undefined);assert.equal(q.pricing.campaign_bac,undefined);
   assert.equal(q.pricing.delivery.extras.find(extra=>extra.id==='priority').amount_cents,0);
   assert.equal(q.shipping_cents,500);assert.equal(q.membership_invoice_id,black.invoice_id);
   assert.equal(q.earned_points,(q.subtotal_cents-q.discount_cents)/10);
@@ -489,7 +489,7 @@ test('verified signup after guest purchase retains the original partner and cann
  }
 });
 
-function creditSetup(country='CA',credit_cents=3000){
+function creditSetup(country='US',credit_cents=3000){
  const environment={...env,PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.fixture.test',
   PURE_GATEWAY_API_SECRET:'a'.repeat(40),PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'USD,CAD'};
  const card={...method,native_provider:'pure_gateway',currency:'CAD',countries:['CA','US']};
@@ -501,8 +501,11 @@ function creditSetup(country='CA',credit_cents=3000){
  return {opts,balance,preview,input};
 }
 
-test('gift credit uses verified USD balances in US and Canadian checkout, including partial, minimum card and full payment',async()=>{
- for(const country of ['US','CA'])for(const available of [3000,9999,15000]){
+test('gift credit uses verified USD balances in US checkout, including partial, minimum card and full payment',async()=>{
+ const canada=creditSetup('CA');
+ const {res:refused}=await call(canada.preview,canada.opts);
+ assert.equal(refused.code,409);assert.match(refused.body.error,/United States/);
+ for(const country of ['US'])for(const available of [3000,9999,15000]){
   const {opts,preview,input}=creditSetup(country,available);
   const {res:estimate}=await call(preview,opts);
   assert.equal(estimate.code,200,estimate.body.error);

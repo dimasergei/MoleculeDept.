@@ -2,6 +2,7 @@
 module.exports=async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const url=new URL(req.url||'/api/customer-config','https://account.internal');
+ if(url.searchParams.has('display_locale'))return require('../lib/display-locale').handle(req,res,url.searchParams);
  if(url.searchParams.has('lab_account'))return require('../lib/lab-accounts').handle(req,res,url.searchParams);
  // Every route below that can open a sale passes the current catalog, US and lab-account rules first.
  if(!await require('../lib/storefront-scope').allow(req,res,url.searchParams))return;
@@ -19,7 +20,6 @@ module.exports=async(req,res)=>{
  if(url.searchParams.has('spin_save'))return require('../lib/spin-save').handle(req,res);
  if(url.searchParams.get('track_order')==='request')return require('../lib/track-order').handle(req,res);
  if(url.searchParams.has('places'))return require('../lib/checkout-places').handle(req,res,url.searchParams.get('places'));
- if(url.searchParams.has('display_locale'))return require('../lib/display-locale').handle(req,res,url.searchParams);
  if(url.searchParams.has('admin_auth'))return require('../lib/admin-auth').handle(req,res);
  if(url.searchParams.has('studio_admin_mcp'))return require('../lib/studio-admin-mcp').handle(req,res,url.searchParams);
  // Some OAuth providers append ?code= to a redirect URI that already has a query.
