@@ -5,6 +5,7 @@
 const {store, origin, esc, list, day, mass, formula, id, outside, table, crumbs, plain} = require('./html.cjs');
 const {about, care} = require('./facts.cjs');
 const {average, chain, monoisotopic, ions, residues} = require('./chemistry.cjs');
+const {reportFile} = require('./parts.cjs');
 
 const published = '2026-12-24', updated = '2026-12-24';
 const paragraph = part => /^<(?:ul|ol|div|table)\b/.test(part) ? part : `<p>${part}</p>`;
@@ -71,7 +72,7 @@ const guides = [
         ['What does the identity test show?', `A mass spectrometer weighs the molecules, and the laboratory compares the result with the calculated mass. For BPC-157, for example, a signal near m/z ${ions(monoisotopic('C62H98N16O22'))[1].mz.toFixed(2)} fits the ion that carries two charges. Two peptides with the same amino acids in a different order weigh the same, so a matching mass supports the identity but does not prove the sequence. Our <a href="/reference/peptide-calculator">mass calculator</a> gives the values to expect.`],
         [`What do ${data.count} real reports show?`, `We read every supplier report on our <a href="/lab-reports">lab reports page</a>. Purity ran from ${data.low.toFixed(1)}% to ${data.high.toFixed(2)}%, with a median of ${data.median.toFixed(1)}%.`,
           `The amount in the vial varied far more. Of the ${data.amounts.length} reports that state it, ${data.under} found less than the label and ${data.over} found more, and ${data.wide} were more than 10% away from the label. The extremes were ${amount(data.least.found)} in a ${data.least.size} ${esc(data.least.name)} vial and ${amount(data.most.found)} in a ${data.most.size} ${esc(data.most.name)} vial.`,
-          'So a high purity figure tells you little about the amount. If your calculation depends on the amount, use the measured one.'],
+          `So a high purity figure tells you little about the amount. If your calculation depends on the amount, use the measured one. You can <a href="${reportFile}" download>download every figure as a CSV</a>.`],
         ['How do you verify a COA?', numbered('Find the report number and the name of the laboratory.', 'Look the report up on the laboratory’s own website. Type the address yourself and do not follow the seller’s link.', 'Compare every field with the copy you were given, not only the purity.', 'Match the lot on the report to the lot on your vial.', 'If the lots differ, ask the seller what exists for your lot.')],
         ['What does a COA leave out?', 'Most peptide COAs cover identity, purity and sometimes the amount. Unless the report names a test for sterility, endotoxin, residual solvents or heavy metals, assume it was not done. A COA also cannot tell you how a vial was stored after the test.']
       ];

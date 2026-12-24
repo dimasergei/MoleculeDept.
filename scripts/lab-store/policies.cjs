@@ -25,7 +25,7 @@ const terms = page('Terms and conditions', updated,
     ['Orders and payment', list('We process an order once its payment is complete.', 'You pay on this site by card, or with Apple Pay or Google Pay where your device supports them.', 'Prices are in US dollars. The checkout total is the exact amount due.',
       'We may agree to change or cancel an order before it ships.')],
     ['Shipping', list('We ship to United States addresses only. State or local law may restrict some products.', 'Delivery times are estimates.', 'We are not responsible for delays or damage in transit beyond what the <a href="/refund-policy">refund policy</a> offers.')],
-    ['Product safety', list('The products are not approved for human or animal use.', 'You accept the risks of storing, handling and using them in research.', 'We are not liable for misuse, accidental ingestion or unapproved uses.')],
+    ['Product safety', list('The products are not approved for human or animal use.', 'Nothing on this website is medical advice, as the <a href="/medical-disclaimer">medical disclaimer</a> explains.', 'You accept the risks of storing, handling and using them in research.', 'We are not liable for misuse, accidental ingestion or unapproved uses.')],
     ['Our content', `The text, images, product descriptions, branding and designs on this website belong to ${store}. You may not reproduce, distribute or use them commercially without our permission.`],
     ['Your conduct', 'Do not use our products for anything illegal, do not distribute, sell or apply them for unapproved purposes, and follow the laws that apply to you. If you break these rules we may cancel orders, suspend your account or take legal action.'],
     ['Limits on liability', 'To the fullest extent the law allows, we are not liable for damages from misuse, unauthorized uses or website errors. Our liability for a product is limited to the price you paid for it.'],
@@ -80,7 +80,7 @@ const refunds = page('Refund policy', updated,
 
 const research = page('Research use policy', updated,
   `${store} supplies research compounds to laboratories and research professionals. This policy sets out who may buy, what the products may be used for and how we check orders. It is part of our <a href="/terms-and-conditions">terms and conditions</a>.`, [
-    ['Scope', 'Everything we sell is for in-vitro laboratory research only. The products are not drugs, supplements, foods or cosmetics, and they are not for human or animal use.'],
+    ['Scope', 'Everything we sell is for in-vitro laboratory research only. The products are not drugs, supplements, foods or cosmetics, and they are not for human or animal use. The <a href="/medical-disclaimer">medical disclaimer</a> covers what we publish about them.'],
     ['Who may buy', list('University and academic research laboratories', 'Government and non-profit research institutes', 'Biotechnology and pharmaceutical research and development companies', 'Contract research organizations and testing laboratories', 'Independent and private research laboratories'),
       'Buyers must be 21 or older and hold an approved <a href="/lab-accounts">lab account</a>. We do not sell to anyone who intends to use the products personally.'],
     ['Permitted use', 'In-vitro laboratory research, such as:', list('cell-based assays', 'biochemical and receptor-binding assays', 'analytical reference work, for example by HPLC or mass spectrometry', 'structural and stability studies')],
@@ -94,6 +94,7 @@ const research = page('Research use policy', updated,
 const medical = page('Medical disclaimer', updated,
   'The information on this website and the products we sell are for laboratory and academic research only. The products are not for human or animal use, diagnosis or treatment.', [
     ['No medical advice', 'Nothing on this website is medical advice, including product descriptions and reference pages. We are not a healthcare provider, and what we publish is for information and education only. Ask a licensed medical or scientific professional before you act on anything you read here.'],
+    ['What our pages cover', 'Product and <a href="/reference">reference pages</a> cover chemistry and laboratory work: names, masses, sequences, storage and test reports. They do not describe effects in people or animals, and leaving that out is deliberate.'],
     ['Use outside a laboratory', 'The products are for controlled laboratory and research settings. Any other use, including self-administration, is strictly prohibited and may break the law.'],
     ['Liability', 'We are not responsible for misuse of products, improper handling or any adverse effect of unauthorized use. By using this website and buying our products, you accept that we are not liable for direct, indirect or consequential damages that arise from your actions.'],
     ['Your responsibility', list('Follow the local, state and federal laws that cover research chemicals.', 'Use the products only in designated research or laboratory settings.', 'Follow the safety protocols that apply to the material.', 'Ask a qualified professional about research procedures, legal compliance and scientific interpretation.')]
@@ -104,15 +105,17 @@ const corrections = page('Corrections policy', updated,
     ['Where our facts come from', 'Identity facts, such as CAS numbers and formulas, come from the sources linked on the page. Calculated masses come from the sequence or formula shown beside them. Purity and amount figures come from the lab report they link to.'],
     ['How we check a correction', 'Before we change a figure we go back to the original source, not to a page that quotes it. If a figure cannot be verified, we say what is missing.'],
     ['How we publish it', 'We put the correction in place of the error rather than in a footnote, so the page always says what we currently know. We do not silently change a claim that readers may have relied on.'],
+    ['What we leave as it is', 'We do not change a figure a laboratory printed, even when it looks wrong. It stays in the table with its report number, so you can ask the laboratory about it. Many of our <a href="/lab-reports">lab reports</a> found an amount well away from the label, and we show those too.'],
     ['How to report an error', `Email ${mail} with:`, list('the address of the page', 'the figure or claim you believe is wrong', 'a link or citation for the correct one, if you have it', 'how to reach you if we have a question'), 'We would rather be told and fix it.']
   ]);
 
 const choices = page('Do Not Sell or Share My Personal Information', updated,
   `${store} does not sell personal information for money. We share it with service providers that run payments, hosting, communications, fraud prevention, shipping and support, within their service obligations and the law.`, [
-    ['Visit measurement', 'We count visits and applications on public pages, as the <a href="/privacy-policy">privacy policy</a> explains. This choice is saved in this browser.',
+    ['Visit measurement', `On public pages we count page views and four actions: adding to the bag, opening it, starting a lab account application and sending one. ${measurement.googleAdsId ? '' : 'We use no cookies for this. '}We never record what you type in a form. The <a href="/privacy-policy">privacy policy</a> has the details.`,
+      'Your choice is saved in this browser. Turning measurement off also deletes any ad source saved here.',
       '<label class="lab-check"><input type="checkbox" data-measure-choice checked><span>Allow visit measurement</span></label><p role="status" data-measure-status></p>'],
     ['Browser signals', 'If your browser sends Global Privacy Control or Do Not Track, we do not measure your visits. The processing needed to run the store, secure accounts and complete your orders stays on.'],
-    ['Make a request', `Email ${mail} with the subject “Privacy Request.” Say where you live and which right you want to use. Do not send passwords or payment details.`],
+    ['Make a request', `Email ${mail} with the subject “Privacy Request.” Say where you live and what you want us to do: show, correct or delete your information, or stop sharing it. Do not send passwords or payment details.`],
     ['How we verify it', 'We may ask for information that confirms who you are and helps us find the right records. We may limit or deny a request where the law allows or requires us to keep records, including for security, fraud prevention, accounting or legal obligations.']
   ]);
 

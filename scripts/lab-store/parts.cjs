@@ -36,6 +36,10 @@ const lookup = heading => `<form class="lab-lookup" action="/lab-reports" method
 <div><label class="lab-sr" for="lot">Lot or report number</label><input id="lot" name="lot" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="80" required placeholder="Lot or report number"><button class="lab-button">Find report</button></div></form>`;
 const guideList = rows => `<ul class="lab-guides">${rows.map(({path, heading, card: text}) => `<li><a href="${path}"><strong>${heading}</strong><span>${text}</span></a></li>`).join('')}</ul>`;
 
+const answerGrid = rows => `<div class="lab-answers">${rows.map(([question, answer]) => `<div><h3>${question}</h3><p>${answer}</p></div>`).join('')}</div>`;
+// The table of lab reports as a file, for anyone who wants to work with the figures.
+const reportFile = '/downloads/peptide-lab-reports.csv';
+
 // Figures stand exactly as the laboratory printed them. Two values mean two vials.
 const measured = (values, unit) => values.length ? values.map(value => value + unit).join(', ') : 'Not stated';
 function reportTable(reports, named) {
@@ -49,4 +53,4 @@ function reportTable(reports, named) {
 // Every place that names the savings uses these words.
 const volumeText = list(volume.map(tier => `${percent(tier.bps)} on ${tier.units} or more`));
 const savingsText = `Buyers save ${volumeText} units of one product, or ${percent(monthly.bps)} on a monthly order they can skip or cancel at any time.`;
-module.exports = {money, shipping, percent, isFormula, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, lookup, guideList, reportTable, volumeText, savingsText};
+module.exports = {money, shipping, percent, isFormula, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText};

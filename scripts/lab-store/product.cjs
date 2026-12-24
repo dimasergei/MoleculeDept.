@@ -8,7 +8,7 @@ const {config: {volume, monthly}, unitCents, volumeBps} = require('../../lib/sav
 const {chemistry, average, monoisotopic, ions} = require('./chemistry.cjs');
 const {about, care} = require('./facts.cjs');
 const {signal, figures} = require('./reference.cjs');
-const {money, shipping, percent, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, reportTable} = require('./parts.cjs');
+const {money, shipping, percent, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, answerGrid, reportTable} = require('./parts.cjs');
 
 const quantities = item => {
   const cents = Math.round(item.variants[0].priceUSD * 100);
@@ -77,7 +77,7 @@ ${quantities(item)}
 <ul class="lab-notes"><li>Approved US labs only. <a href="/lab-accounts">Apply for an account</a></li><li>${own.length ? `<a href="#reports">${own.length} supplier lab ${own.length === 1 ? 'report' : 'reports'}</a> on file` : 'No lab report on file yet'}</li><li><a href="/shipping-policy">US shipping</a> is ${shipping.price}, and free from ${shipping.freeFrom}</li><li>Need more than 100? <a href="mailto:${support}?subject=${encodeURIComponent('Quote for ' + item.name)}">Ask for a quote</a></li></ul>
 <p class="lab-warning">For laboratory research only. Not for human or animal use. Not a drug, supplement, food or cosmetic.</p></form></section>
 ${identityBand(item, chemistry(item))}${identity(item, facts)}${documents(item, own)}
-<section class="lab-section lab-soft"><h2>Questions about ${esc(inText(item))}</h2><div class="lab-answers">${answers(item, facts).map(([question, answer]) => `<div><h3>${question}</h3><p>${answer}</p></div>`).join('')}</div></section>
+<section class="lab-section lab-soft"><h2>Questions about ${esc(inText(item))}</h2>${answerGrid(answers(item, facts))}</section>
 <section class="lab-section"><div class="lab-heading"><h2>Next in the catalog</h2><a href="/peptides">All ${products.length} products</a></div><ul class="lab-grid">${more.map(other => card(other)).join('')}</ul></section>`;
 }
 
