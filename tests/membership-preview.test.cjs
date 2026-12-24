@@ -15,20 +15,20 @@ test('account navigation separates prepaid Membership from Subscription and mark
  const globals={window:{}};
  vm.runInNewContext(read('account-navigation.js'),globals);
  const {render,bind}=globals.window.PureAccountNavigation;
- for(const route of ['/account/membership','/monthly-orders']){
+ for(const route of ['/account/membership','/subscriptions']){
   const {window}=new JSDOM(render(route));
   try{
    const {document}=window;
    assert.equal(document.querySelectorAll('a[href="/account/membership"]').length,1);
-   const monthly=document.querySelectorAll('a[href="/monthly-orders"]');
+   const monthly=document.querySelectorAll('a[href="/subscriptions"]');
    assert.equal(monthly.length,1);
-   assert.equal(monthly[0].textContent,'Subscription');
+   assert.equal(monthly[0].textContent,'Subscriptions');
    assert.equal(document.querySelector('a[aria-current="page"]').getAttribute('href'),route);
    const toggle=document.querySelector('.account-nav-toggle');
    assert.equal(toggle.textContent,document.querySelector('a[aria-current="page"]').textContent);
    assert.equal(toggle.getAttribute('aria-expanded'),'false');
    const options=document.getElementById(toggle.getAttribute('aria-controls'));
-   assert.deepEqual([...options.querySelectorAll('a')].map(link=>link.textContent),['Overview','Orders','Partner','Subscription','Profile','Membership']);
+   assert.deepEqual([...options.querySelectorAll('a')].map(link=>link.textContent),['Overview','Orders','Partner','Subscriptions','Profile','Membership']);
    bind(document.body);
    toggle.click();
    assert.equal(toggle.getAttribute('aria-expanded'),'true');
