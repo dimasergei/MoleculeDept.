@@ -35,7 +35,7 @@ export type GuestCheckoutPayload={
  billing_address?:GuestCheckoutPayload["address"];
  delivery:{shipping:string;extras:string[]};checkout_version:string;fx_quote?:string;
 };
-export type CreditCheckoutPayload=Omit<GuestCheckoutPayload,"guest"|"credit_cents">&{guest:false;use_credit:boolean;credit_cents:number};
+export type CreditCheckoutPayload=Omit<GuestCheckoutPayload,"guest"|"credit_cents">&{guest:false;use_credit:boolean;credit_cents:number;monthly?:boolean;monthly_consent?:boolean};
 type CheckoutPayload=GuestCheckoutPayload|CreditCheckoutPayload;
 type AuthClient={auth:{getSession:()=>Promise<{data:{session:{access_token:string}|null}}>}}; 
 let account:Promise<AuthClient>|undefined;
@@ -190,9 +190,9 @@ export function totalsMatch(a:CheckoutQuote,b:CheckoutTotals){
 
 // The preview has no contact or address fields. The signed quote is verified again before placing an order.
 export async function checkoutTotals(items:GuestCheckoutPayload["items"],method:CheckoutMethod,country:string,
- version:string,coupon:string,signal:AbortSignal,spendCredit=false):Promise<CheckoutTotals>{
+ version:string,coupon:string,signal:AbortSignal,spendCredit=false,monthly=false):Promise<CheckoutTotals>{
  const result=await creditRequest<CheckoutTotals>({action:"credit-estimate",items,method_id:method.id,country,
-  checkout_version:version,coupon,use_credit:spendCredit},signal);
+  checkout_version:version,coupon,use_credit:spendCredit,monthly},signal);
  const {subtotal_cents,shipping_cents,discount_cents,tax_cents,total_cents}=result;
  const credit=result.credit_redeemed_cents??0;
  if(!result.account_email?.includes("@")||result.currency!=="USD"||!Number.isSafeInteger(credit)||(spendCredit?credit<1:credit!==0)||

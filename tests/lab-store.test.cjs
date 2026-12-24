@@ -85,13 +85,14 @@ test('payment, sign-in, plan and API behavior keeps its routes, schedules and he
   const rewrites = new Set(vercel.rewrites.map(row => row.source)), redirects = new Map(vercel.redirects.map(row => [row.source, row.destination]));
   for (const row of legacy.rewrites.filter(row => row.destination.startsWith('/api/') && !row.destination.includes('?catalog_view=') || /^\/(?:account|my-account)/.test(row.source)))
     assert(rewrites.has(row.source) || redirects.has(row.source), row.source);
-  for (const route of ['/account', '/account/:path*', '/monthly-orders', '/gift-cards', '/checkout', '/track-order']) assert(rewrites.has(route), route);
+  for (const route of ['/account', '/account/:path*', '/subscriptions', '/gift-cards', '/checkout', '/track-order']) assert(rewrites.has(route), route);
   for (const [source, destination] of redirects) {
     assert.notEqual(source, destination);
     assert(!redirects.has(destination.replace(/[?#].*$/, '')), 'Redirect chain from ' + source);
     if (!/[:]/.test(source)) assert(!rewrites.has(source), source);
   }
   assert(rewrites.has('/pay'));
+  for (const old of ['/monthly-orders', '/subscribe-and-save']) assert.equal(redirects.get(old), '/subscriptions');
   const guard = vercel.headers.find(row => row.source === '/pay').headers.find(row => row.key === 'Content-Security-Policy');
   assert.match(guard.value, /frame-ancestors 'none'/);
   for (const id of ['glow', 'cagrilintide']) assert.equal(redirects.get('/product/' + id), '/peptides', id);
@@ -181,4 +182,23 @@ test('an opt-out or a privacy signal stops measurement and forgets the source', 
   box.dispatchEvent(new window.Event('change'));
   assert.equal(window.localStorage.getItem('lab-measure'), 'no');
   assert.equal(window.localStorage.getItem('lab-source'), null);
+});
+
+test('every product page shows the volume and monthly prices that checkout charges', () => {
+  const savings = require('../lib/savings');
+  for (const product of products) {
+    const {document} = new JSDOM(pages.find(page => page.path === '/product/' + product.id).html).window;
+    const cents = Math.round(product.variants[0].priceUSD * 100), usd = value => '$' + (value / 100).toFixed(2);
+    const counts = [...document.querySelectorAll('input[name=qty]')];
+    assert.deepEqual(counts.map(input => Number(input.value)), [1, ...savings.config.volume.map(tier => tier.units)]);
+    for (const input of counts) assert.equal(input.parentElement.querySelector('[data-each]').textContent, usd(savings.unitCents(cents, savings.volumeBps(Number(input.value)))));
+    assert.equal(document.querySelector('input[name=qty]:checked').value, '1');
+    // Nobody is put on a repeating charge by default.
+    assert.equal(document.querySelector('input[name=delivery]:checked').value, 'once');
+    assert.match(document.querySelector('[data-monthly]').textContent, new RegExp('^\\' + usd(savings.unitCents(cents, savings.config.monthly.bps))));
+  }
+  const terms = pages.find(page => page.path === '/commercial-terms').html;
+  assert.match(terms, /id="monthly"/);
+  for (const promise of [/until you cancel/, /never costs more than the total you agreed to/, /5 days before each charge/, /no fee to cancel/]) assert.match(terms, promise);
+  assert.equal(pages.find(page => page.path === '/subscriptions').index, false);
 });

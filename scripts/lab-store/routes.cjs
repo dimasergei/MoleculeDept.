@@ -9,15 +9,15 @@ const root = path.resolve(__dirname, '../..');
 const legacyFile = path.join(root, 'config/legacy-routes.json');
 const configFile = path.join(root, 'vercel.json');
 
-const nativePages = {'/privacy-choices': '/privacy-choices.html', '/account': '/account.html', '/monthly-orders': '/monthly-orders.html', '/gift-cards': '/gift-cards.html'};
+const nativePages = {'/privacy-choices': '/privacy-choices.html', '/account': '/account.html', '/gift-cards': '/gift-cards.html'};
 const accountRoutes = new Set(['/account', '/account/:path*', '/my-account', '/my-account/:path*']);
 const moved = {
   '/shop': '/peptides', '/collection-directory': '/peptides', '/volume-pricing': '/peptides', '/search': '/peptides', '/gifts': '/peptides', '/start': '/peptides',
   '/coas': '/lab-reports', '/testing-process': '/lab-reports', '/contact': '/support', '/customer-care': '/support', '/faq': '/support', '/local': '/support',
   '/service-directory': '/support', '/payment-options': '/commercial-terms', '/guest-interac-pay.html': '/support', '/about': '/', '/delivery': '/shipping-policy', '/buying-in-the-united-states': '/shipping-policy',
   '/shipping-protection': '/shipping-policy', '/store-terms': '/terms-and-conditions', '/store-privacy': '/privacy-policy', '/data-privacy-request': '/privacy-choices',
-  '/cart': '/checkout', '/memberships': '/membership-terms', '/partner-program': '/partner-terms', '/bulk-orders/checkout': '/account', '/subscribe-and-save': '/monthly-orders',
-  '/subscribe-and-save/checkout': '/monthly-orders', '/rewards': '/account', '/spin-and-save': '/peptides', '/programmes/partner-enrolment': '/partner-terms', '/programmes/partner-terms': '/partner-terms', '/programmes/wholesale-brief': '/peptides', '/programmes/volume-estimate': '/peptides', '/research-builder': '/peptides', '/research-checkout': '/peptides'
+  '/cart': '/checkout', '/memberships': '/membership-terms', '/partner-program': '/partner-terms', '/bulk-orders/checkout': '/account', '/subscribe-and-save': '/subscriptions', '/monthly-orders': '/subscriptions',
+  '/subscribe-and-save/checkout': '/subscriptions', '/rewards': '/account', '/spin-and-save': '/peptides', '/programmes/partner-enrolment': '/partner-terms', '/programmes/partner-terms': '/partner-terms', '/programmes/wholesale-brief': '/peptides', '/programmes/volume-estimate': '/peptides', '/research-builder': '/peptides', '/research-checkout': '/peptides'
 };
 // Every address answered by an API stays, except the two retired catalog searches.
 const functional = row => accountRoutes.has(row.source) || row.destination.startsWith('/api/') && !row.destination.includes('?catalog_view=');
@@ -54,17 +54,17 @@ function transform(legacy, {pages, products, retired}) {
     ['/collections/:path*', '/peptides'], ['/catalog/:path*', '/peptides'], ['/assortment/:path*', '/peptides'], ['/lab-catalog/:path*', '/peptides'], ['/delivery/:path*', '/shipping-policy'], ['/coas/:path*', '/lab-reports']])
     add(source, destination);
   // Older links and typed addresses with a trailing slash or .html.
-  const names = [...pages.filter(route => /^\/[a-z-]+$/.test(route) && route !== '/404').map(route => route.slice(1)), 'monthly-orders', 'gift-cards'].join('|');
+  const names = [...pages.filter(route => /^\/[a-z-]+$/.test(route) && route !== '/404').map(route => route.slice(1)), 'gift-cards'].join('|');
   for (const ending of ['/', '.html']) {add(`/:page(${names})${ending}`, '/:page'); add('/product/:slug' + ending, '/product/:slug');}
   config.redirects = [...rows.values()];
   const own = pages.filter(route => route !== '/404').map(route => ({source: route, destination: route === '/' ? '/index.html' : route + '.html'}));
-  config.rewrites = [...own, {source: '/privacy-choices', destination: nativePages['/privacy-choices']}, {source: '/monthly-orders', destination: nativePages['/monthly-orders']},
+  config.rewrites = [...own, {source: '/privacy-choices', destination: nativePages['/privacy-choices']},
     {source: '/gift-cards', destination: nativePages['/gift-cards']}, ...legacy.rewrites.filter(functional)];
   config.headers = [...legacy.headers.filter(row => !/^\/__pure_|^\/product\/:productSlug\/view/.test(row.source)),
     {source: '/assets/lab-store/:file([a-zA-Z0-9_-]+\\.[a-f0-9A-Z]{8,16}\\.(?:css|js))', headers: [{key: 'Cache-Control', value: 'public, max-age=31536000, immutable'}]},
     // Another website must never show the card form inside its own page.
     {source: '/pay', headers: [{key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"}, {key: 'Cache-Control', value: 'no-store'}, {key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin'}]},
-    {source: '/:page(monthly-orders|gift-cards|membership-terms|partner-terms)', headers: [{key: 'X-Robots-Tag', value: 'noindex, follow'}]}];
+    {source: '/:page(gift-cards|membership-terms|partner-terms)', headers: [{key: 'X-Robots-Tag', value: 'noindex, follow'}]}];
   if (config.redirects.length + config.rewrites.length + config.headers.length > 1900) throw Error('Too many routes for one deployment');
   return config;
 }

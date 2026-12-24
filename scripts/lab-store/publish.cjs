@@ -18,8 +18,8 @@ const routes = require('./routes.cjs');
 const root = path.resolve(__dirname, '../..');
 const tsconfig = path.join(root, 'nextzy-app/tsconfig.json');
 
-const documents = /^(?:(?:admin|studio)-[a-z-]+|account|checkout-result|monthly-orders|gift-cards)\.html$/;
-const reshell = ['account', 'checkout-result', 'monthly-orders', 'gift-cards'];
+const documents = /^(?:(?:admin|studio)-[a-z-]+|account|checkout-result|gift-cards)\.html$/;
+const reshell = ['account', 'checkout-result', 'gift-cards'];
 const removed = ['__pure_design', '__pure_viewer', 'product', 'series', 'ca', 'fr', 'lab-catalog', 'guides', 'collections', 'research-documentation', 'research-tools',
   'customer-care', 'store-terms', 'store-privacy', 'privacy-choices', 'downloads/research', 'feeds', 'research-guides.xml', 'assets/home', 'assets/crawl',
   // Measurement from the earlier store. The public pages have their own.
@@ -49,7 +49,7 @@ const edits = {
     ['When you type a US or Canadian street address at checkout', 'When you type a US street address at checkout'],
     ['<strong>Account Information:</strong> Login credentials, order history and account preferences.', '<strong>Account Information:</strong> Login credentials, order history, account preferences and your lab account application, including your organization, role, address and research description.'],
     ['Cookies and similar technologies to enhance your browsing experience, analyze website performance and provide targeted content.', 'Cookies and similar storage that keep you signed in, remember your bag and measure visits as described below.'],
-    ['Payment details (processed securely through trusted providers).', 'We receive the result of a card payment, never your full card number. Card details go straight to <a href="https://stripe.com/privacy" rel="noopener noreferrer" target="_blank">Stripe</a>, which processes the payment. On the payment page Stripe also reads device information and sets cookies to prevent fraud.'],
+    ['Payment details (processed securely through trusted providers).', 'We receive the result of a card payment, never your full card number. Card details go straight to <a href="https://stripe.com/privacy" rel="noopener noreferrer" target="_blank">Stripe</a>, which processes the payment. If you choose monthly delivery, Stripe also keeps your payment method so we can charge the later orders you agreed to, until you cancel. On the payment page Stripe also reads device information and sets cookies to prevent fraud.'],
     ['Effective Date: January 2026', 'Updated December 24, 2026']
   ],
   'refund-policy': [['we are committed to providing high-quality research peptides, compounds and biochemical products. Please read', 'we supply peptides and solutions for laboratory research. Please read']],
@@ -246,7 +246,7 @@ async function publish(out) {
   const robots = path.join(out, 'robots.txt');
   fs.writeFileSync(robots, rebrand(fs.readFileSync(robots, 'utf8')));
   const facts = products.map(product => `- [${product.name}](${pages.origin}/product/${product.id}): ${product.description} Sizes and prices: ${product.variants.map(variant => `${variant.sizeLabel} $${variant.priceUSD.toFixed(2)}`).join(', ')}.`);
-  const summary = `# ${brand.name}\n\n> ${brand.name} (${new URL(brand.origin).host}) sells research peptides and laboratory solutions to approved laboratories and businesses in the United States. Laboratory research only. Not for human or animal use.\n\nBuyers need an approved lab account. Orders ship to US addresses only. Published lab reports describe supplier samples and are not matched to a ${brand.name} inventory lot.\n\n## Products\n\n${facts.join('\n')}\n\n## Pages\n\n- [Lab Reports](${pages.origin}/lab-reports): ${files.length} supplier reports, searchable by lot or report number.\n- [Lab Accounts](${pages.origin}/lab-accounts): who can buy and how to apply.\n- [Support](${pages.origin}/support): contact form and common questions.\n- [Shipping Policy](${pages.origin}/shipping-policy): US rates.\n- [Research Use Policy](${pages.origin}/research-use-policy)\n`;
+  const summary = `# ${brand.name}\n\n> ${brand.name} (${new URL(brand.origin).host}) sells research peptides and laboratory solutions to approved laboratories and businesses in the United States. Laboratory research only. Not for human or animal use.\n\nBuyers need an approved lab account. Orders ship to US addresses only. ${pages.savingsText} Published lab reports describe supplier samples and are not matched to a ${brand.name} inventory lot.\n\n## Products\n\n${facts.join('\n')}\n\n## Pages\n\n- [Lab Reports](${pages.origin}/lab-reports): ${files.length} supplier reports, searchable by lot or report number.\n- [Lab Accounts](${pages.origin}/lab-accounts): who can buy and how to apply.\n- [Support](${pages.origin}/support): contact form and common questions.\n- [Shipping Policy](${pages.origin}/shipping-policy): US rates.\n- [Research Use Policy](${pages.origin}/research-use-policy)\n`;
   fs.writeFileSync(path.join(out, 'llms.txt'), summary);
   fs.writeFileSync(path.join(out, 'llms-full.txt'), summary + '\n## Lab reports\n\n' + files.map(report => `- ${report.name} ${report.size}: ${report.lab}, report ${report.report}, lot ${report.lot || 'not printed'}, ${report.date}. ${report.url}`).join('\n') + '\n');
 

@@ -1,6 +1,7 @@
 // Server-rendered pages work first. This adds the bag, lot lookup, size choice
 // and lab account application, and loads React only when the bag opens.
 import {report, visitSource} from './visit.js';
+import {config as savings, rate, unitCents, volumeBps} from '../../../lib/savings.js';
 /* global SUPPORT */
 
 const one = selector => document.querySelector(selector);
@@ -49,16 +50,29 @@ if (buy) {
   const photo = one('[data-photo]'), button = one('[data-add]'), status = one('[data-status]');
   const name = one('h1').textContent;
   const chosen = () => buy.querySelector('input[name=size]:checked');
+  const picked = field => buy.querySelector(`input[name=${field}]:checked`).value;
+  const usd = cents => '$' + (cents / 100).toFixed(2);
   const update = () => {
-    const {image, price, label} = chosen().dataset;
+    const {image, label, cents} = chosen().dataset, units = Number(picked('qty')), repeat = picked('delivery') === 'monthly';
+    const total = (count, every) => unitCents(Number(cents), rate(count, every)) * count;
+    for (const input of all('[data-buy] input[name=qty]')) {
+      const count = Number(input.value), bps = rate(count, repeat), badge = input.parentElement.querySelector('[data-save]');
+      input.parentElement.querySelector('[data-each]').textContent = usd(total(count, repeat) / count);
+      badge.textContent = 'Save ' + bps / 100 + '%';
+      badge.hidden = !bps;
+    }
+    one('[data-once]').textContent = usd(total(units, false));
+    one('[data-monthly]').textContent = usd(total(units, true)) + (savings.monthly.bps > volumeBps(units) ? ', save ' + savings.monthly.bps / 100 + '%' : ', same low price');
+    one('[data-monthly-note]').hidden = !repeat;
     if (photo.getAttribute('src') !== image) photo.src = image;
     photo.alt = name + ' vial, ' + label;
-    button.textContent = 'Add to bag, ' + price;
+    button.textContent = 'Add to bag, ' + usd(total(units, repeat));
     status.textContent = '';
   };
   const wanted = new URLSearchParams(location.search).get('size')?.replace(/\s/g, '').toLowerCase();
   const match = wanted && all('[data-buy] input[name=size]').find(input => [input.value, input.dataset.label].some(value => value.replace(/\s/g, '').toLowerCase() === wanted));
   if (match) match.checked = true;
+  try {if (localStorage.getItem('pp-monthly') === '1') buy.elements.delivery.value = 'monthly';} catch { /* One-time stays chosen. */ }
   buy.addEventListener('change', update);
   window.addEventListener('pageshow', update);
   update();
@@ -67,7 +81,8 @@ if (buy) {
     const {id} = chosen().dataset, size = chosen().value;
     try {
       const cart = await import('../../../nextzy-app/lib/cart');
-      cart.writeCart([...cart.readCart(), {id, size, name, qty: 1}]);
+      cart.writeMonthly(picked('delivery') === 'monthly');
+      cart.writeCart([...cart.readCart(), {id, size, name, qty: Number(picked('qty'))}]);
       status.textContent = 'Added to your bag.';
       report('Added to bag', {product: name, size});
       openBag();
@@ -102,6 +117,8 @@ if (reports) {
   const lot = new URLSearchParams(location.search).get('lot');
   if (lot) {input.value = lot.slice(0, 80); find(input.value);}
 }
+
+if (one('[data-plans]')) import('./plans.js');
 
 const panel = one('[data-lab-account]');
 if (panel) {

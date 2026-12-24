@@ -9,7 +9,7 @@ import Bag from "./bag";
 import PureMark from "./pure-mark";
 import {useLocaleMoney} from "@/lib/use-locale";
 import {markCheckoutFunnel} from "@/lib/checkout-funnel";
-import {CartLine,cartCount,readCart,writeCart} from "@/lib/cart";
+import {CartLine,cartCount,readCart,readMonthly,writeCart,writeMonthly} from "@/lib/cart";
 import {
  CheckoutPublicData,CheckoutTotals,CreditCheckoutPayload,LabAccount,checkoutTotals,totalsMatch,
  quoteCreditOrder,placeCreditOrder,loadLabAccount,
@@ -18,7 +18,7 @@ import {
 
 type Props={open?:boolean;onOpenChange?:(open:boolean)=>void;initiallyOpen?:boolean};
 const empty:Address={line1:"",line2:"",city:"",region:"",postal:"",country:"US"};
-const initial={firstName:"",lastName:"",phone:"",emailOpt:false,smsOpt:false,same:true,consent:false};
+const initial={firstName:"",lastName:"",phone:"",emailOpt:false,smsOpt:false,same:true,consent:false,monthlyConsent:false};
 const filled=(a:Address)=>Boolean(a.line1.trim()&&a.city.trim()&&a.region.trim()&&a.postal.trim()&&a.country);
 const pack=(a:Address)=>({line1:a.line1.trim(),line2:a.line2.trim(),city:a.city.trim(),region:a.region.trim(),postal_code:a.postal.trim(),country:a.country});
 const terms=<a href="/terms-and-conditions" target="_blank" rel="noopener">Terms</a>;
@@ -36,6 +36,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
  const [labError,setLabError]=useState("");
  const [coupon,setCoupon]=useState("");
  const [spendCredit,setSpendCredit]=useState(false);
+ const [monthly,setMonthly]=useState(false);
  const [signIn,setSignIn]=useState(false);
  const [refresh,setRefresh]=useState(0);
  const [summary,setSummary]=useState<{key:string;totals:CheckoutTotals}|null>(null);
@@ -61,13 +62,16 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
  const reset=useCallback(()=>{setError("");requestId.current="";},[]);
  const retry=()=>{setPriceError("");setRefresh(n=>n+1);};
  useEffect(()=>{
-  if(location.pathname==="/checkout"&&new URLSearchParams(location.search).get("balance")==="1")setSpendCredit(true);
+  if(location.pathname==="/checkout"&&new URLSearchParams(location.search).get("balance")==="1"){writeMonthly(false);setMonthly(false);setSpendCredit(true);}
  },[]);
  useEffect(()=>{
   const onCart=(event?:Event)=>{
    if(event instanceof StorageEvent&&event.key&&event.key!=="pp-cart")return;
    const next=readCart();
    setLines(next);
+   const repeat=readMonthly();
+   setMonthly(repeat);
+   if(repeat)setSpendCredit(false);
    if(!next.length){
     setForm(initial);setCoupon("");setData(null);setSignIn(false);
     setAddress(empty);setBilling(empty);setPriceError("");setSummary(null);
@@ -119,7 +123,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
   m.countries?.includes(address.country)&&/^https:\/\/[a-zA-Z0-9.-]+$/.test(m.gateway_origin||""));
  const method=useMemo(()=>card&&{...card,currency:"USD"},[card]);
  const items=useMemo(()=>lines.map(({id,size,qty})=>({id,size,qty})),[lines]);
- const key=JSON.stringify([items,method?.id,address.country,coupon,refresh,spendCredit]);
+ const key=JSON.stringify([items,method?.id,address.country,coupon,refresh,spendCredit,monthly]);
  const totals=!unpriced&&summary?.key===key?summary.totals:null;
  const email=totals?.account_email??lab?.email??"";
  const covered=spendCredit&&totals?.total_cents===0;
@@ -130,7 +134,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
   setPriceError("");setSignIn(false);
   const controller=new AbortController();
   const timer=setTimeout(()=>{
-   checkoutTotals(items,method,address.country,data.config.version,coupon,controller.signal,spendCredit).then(result=>{
+   checkoutTotals(items,method,address.country,data.config.version,coupon,controller.signal,spendCredit,monthly).then(result=>{
     if(!controller.signal.aborted)setSummary({key,totals:result});
    }).catch(reason=>{
     if(!controller.signal.aborted){
@@ -140,12 +144,12 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
    });
   },225);
   return()=>{clearTimeout(timer);controller.abort();};
- },[address.country,coupon,data,method,items,open,key,recovery,unpriced,spendCredit]);
+ },[address.country,coupon,data,method,items,open,key,recovery,unpriced,spendCredit,monthly]);
 
  const count=cartCount(lines);
  const phoneOK=form.phone?(form.phone.startsWith("+1")?/^\+1\d{10}$/:/^\+[1-9]\d{6,14}$/).test(form.phone):!form.smsOpt;
  const complete=Boolean(!unpriced&&hasItems&&method&&totals&&email.includes("@")&&form.firstName.trim()&&form.lastName.trim()&&
-  filled(address)&&(covered||form.same||filled(billing))&&phoneOK&&form.consent);
+  filled(address)&&(covered||form.same||filled(billing))&&phoneOK&&form.consent&&(!monthly||form.monthlyConsent));
  function edit(patch:Partial<typeof initial>){setForm(current=>({...current,...patch}));reset();}
  const preferences={contact_phone:form.phone,email_opt_in:form.emailOpt,sms_opt_in:form.smsOpt};
  function begin(){
@@ -161,7 +165,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
   try{
    requestId.current ||= crypto.randomUUID();
    const request:CreditCheckoutPayload={
-    guest:false,use_credit:spendCredit,credit_cents:totals.credit_redeemed_cents??0,
+    guest:false,...(monthly?{monthly:true,monthly_consent:true}:{}),use_credit:spendCredit,credit_cents:totals.credit_redeemed_cents??0,
     kind:"goods",id:requestId.current,email,items,address:pack(address),
     name:[form.firstName.trim(),form.lastName.trim()].join(" "),organization:"",research_use:true,consent:true,
     method_id:method.id,points:0,coupon,delivery:totals.delivery,checkout_version:data.config.version,
@@ -195,7 +199,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
  const payment=<section className="pure-payment" aria-labelledby="payment-heading">
   {hasItems&&!filled(address)&&<p className="pure-hint">Enter your shipping address to calculate shipping.</p>}
   <h2 id="payment-heading">Payment details</h2>
-  {hasItems&&<div className="mb-5">
+  {hasItems&&!monthly&&<div className="mb-5">
    <label className="pure-check">
     <input type="checkbox" checked={spendCredit} onChange={e=>{
      setSpendCredit(e.target.checked);setSignIn(false);reset();edit({consent:false});
@@ -245,7 +249,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
       <p role="status">Remove unavailable items to continue to checkout.</p>
       <Dialog.Close className="pure-button mt-5">Continue shopping</Dialog.Close>
      </section>
-     <CheckoutSummary lines={lines} busy={busy} totals={null} showShipping={false} coupon="" changeCode={()=>{}} error="" retry={()=>{}}/>
+     <CheckoutSummary lines={lines} busy={busy} monthly={monthly} totals={null} showShipping={false} coupon="" changeCode={()=>{}} error="" retry={()=>{}}/>
     </main>:hasItems&&!approved?<main className="pure-grid" data-empty="false">
      <section id="pure-order" aria-live="polite">
       <h2>Lab account</h2>
@@ -259,7 +263,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
         <a className="pure-button mt-5" href="/lab-accounts#apply">Apply for a lab account</a>
         {lab.status==="signed_out"&&<p className="mt-4"><a className="pure-link" href="/account/login?returnTo=%2Fcheckout">Already approved? Sign in</a></p>}</>}
      </section>
-     <CheckoutSummary lines={lines} busy={busy} totals={null} showShipping={false} coupon="" changeCode={()=>{}} error="" retry={()=>{}}/>
+     <CheckoutSummary lines={lines} busy={busy} monthly={monthly} totals={null} showShipping={false} coupon="" changeCode={()=>{}} error="" retry={()=>{}}/>
     </main>:<main className="pure-grid" data-empty={!hasItems}>
      <form id="pure-order" onInputCapture={e=>{if(e.nativeEvent.isTrusted&&open&&hasItems&&!recovery)markCheckoutFunnel("checkout");}}
       onSubmit={e=>{e.preventDefault();void submit();}}>
@@ -308,13 +312,18 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
        {!hasItems&&payment}
       </fieldset>
      </form>
-     <CheckoutSummary lines={lines} busy={busy} totals={totals} showShipping={filled(address)||spendCredit}
+     <CheckoutSummary lines={lines} busy={busy} monthly={monthly} changeMonthly={next=>{
+       writeMonthly(next);setMonthly(next);if(next)setSpendCredit(false);edit({monthlyConsent:false});
+      }} totals={totals} showShipping={filled(address)||spendCredit}
       coupon={coupon} changeCode={code=>{setCoupon(code);reset();}} error={priceError} retry={()=>{
        if(!method)setData(null);retry();
       }}/>
      <section className="pure-submit">
       {hasItems&&<label className="pure-check"><input type="checkbox" required form="pure-order" disabled={busy} checked={form.consent} onChange={e=>edit({consent:e.target.checked})}/>
        <span>{agreement}</span>
+      </label>}
+      {hasItems&&monthly&&<label className="pure-check"><input type="checkbox" required form="pure-order" disabled={busy} checked={form.monthlyConsent} onChange={e=>edit({monthlyConsent:e.target.checked})}/>
+       <span>Send this order every month. I agree that Pure Labs charges {totals&&filled(address)?"$"+(totals.total_cents/100).toFixed(2):"the order total, including shipping,"} today, and up to the same amount every month until I cancel. I can skip or cancel anytime <a href="/subscriptions" target="_blank" rel="noopener">in my account</a>. <a href="/commercial-terms#monthly" target="_blank" rel="noopener">Monthly order terms</a></span>
       </label>}
       {error&&<p role="alert" className="pure-note">{error}</p>}
       <button form="pure-order" type="submit" disabled={!complete||busy} className="pure-button">{busy?"Processing…":covered?"Place order with credit":"Continue to payment"}</button>

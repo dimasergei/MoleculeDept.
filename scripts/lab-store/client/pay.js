@@ -128,7 +128,10 @@ function addWallets(order, business) {
   express.on('ready', event => offer(event.availablePaymentMethods?.applePay || event.availablePaymentMethods?.googlePay));
   express.on('availablepaymentmethodschange', event => offer(event.paymentMethods?.applePay?.available || event.paymentMethods?.googlePay?.available));
   express.on('loaderror', () => offer(false));
-  express.on('click', event => busy ? event.reject() : event.resolve());
+  // Apple shows these terms in its own sheet and keeps the approval for the later charges.
+  const recurring = order.monthly && {applePay: {recurringPaymentRequest: {paymentDescription: 'Monthly order', managementURL: location.origin + '/subscriptions',
+    regularBilling: {amount: order.amount_cents, label: 'Monthly order', recurringPaymentIntervalUnit: 'month', recurringPaymentIntervalCount: 1}}}};
+  express.on('click', event => busy ? event.reject() : event.resolve(recurring || undefined));
   express.on('confirm', event => pay(order, {}, () => event.paymentFailed({reason: 'fail'})));
   express.mount(one('[data-pay-wallet-buttons]'));
 }
@@ -160,6 +163,7 @@ async function open(data, message = '') {
     form.onsubmit = event => {event.preventDefault(); pay(order, cardDetails(customer, address));};
   }
   title.textContent = 'Payment';
+  if (order.monthly) one('[data-pay-terms]').textContent = 'You are charged ' + money(order.amount_cents, order.currency) + ' now, and up to the same amount every month until you cancel. We email you before every charge. Skip or cancel anytime in your account.';
   status.textContent = 'Complete your payment for ' + (order.order_number ? 'order ' + order.order_number : 'your order') + '.';
   next.replaceChildren();
   problem.textContent = message;

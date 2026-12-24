@@ -18,6 +18,7 @@ export type CartLine={
 };
 
 const CART_KEY="pp-cart";
+const MONTHLY_KEY="pp-monthly";
 const MAX_LINES=60;
 const MAX_QTY=100;
 
@@ -83,10 +84,21 @@ export function readCart():CartLine[]{
  catch{return [];}
 }
 
+// One delivery choice covers the whole bag.
+export function readMonthly():boolean{
+ try{return window.localStorage.getItem(MONTHLY_KEY)==="1";}catch{return false;}
+}
+export function writeMonthly(monthly:boolean){
+ try{if(monthly)window.localStorage.setItem(MONTHLY_KEY,"1");else window.localStorage.removeItem(MONTHLY_KEY);}catch{}
+}
+
 export function writeCart(lines:CartLine[]):CartLine[]{
  const normalized=normalizeCart(lines);
  if(typeof window!=="undefined"){
-  try{window.localStorage.setItem(CART_KEY,JSON.stringify(normalized));}catch{}
+  try{
+   window.localStorage.setItem(CART_KEY,JSON.stringify(normalized));
+   if(!normalized.length)window.localStorage.removeItem(MONTHLY_KEY);
+  }catch{}
   window.dispatchEvent(new CustomEvent("pure:cart-change",{detail:{count:cartCount(normalized),lines:normalized}}));
  }
  return normalized;

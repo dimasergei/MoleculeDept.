@@ -15,7 +15,7 @@ The store takes card payments itself. The customer places an order, then enters 
 | `STRIPE_WEBHOOK_SECRET` | `whsec_…`, from the endpoint in step 3 |
 | `STRIPE_PAYMENTS_ENABLED` | `true` |
 
-A restricted key needs write access to Payment Intents and Refunds, and read access to Charges and Accounts.
+A restricted key needs write access to Payment Intents, Refunds and Customers, and read access to Charges and Accounts.
 
 3. In Stripe, add a webhook endpoint at `https://www.moleculedept.com/api/stripe-webhook` with these events: `payment_intent.succeeded`, `payment_intent.canceled`, `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`.
 4. For Apple Pay and Google Pay, turn both on under Payment methods in Stripe, then add `www.moleculedept.com` under Payment method domains. Stripe handles Apple's merchant check, so no Apple account or file is needed. Until this is done, `/pay` shows only the card form.
@@ -36,6 +36,18 @@ Google Pay bars unapproved drugs and Apple Pay has its own usage rules. Ask Stri
 - Stripe shows each payment as this store's order number and "research peptides and laboratory solutions". The card statement carries `statement` from `config/brand.json`.
 - To test, use a preview deployment with test keys and `STRIPE_ALLOW_TEST_PAYMENTS=true`. Production ignores that setting and refuses test keys.
 - To stop new card payments, set `STRIPE_PAYMENTS_ENABLED` to `false` and deploy.
+
+## Volume prices and monthly orders
+
+`config/savings.json` holds every discount, and the pages, the bag and checkout all read it. Volume prices need no setup.
+
+Monthly orders need three things before the store accepts them:
+
+1. The database change `20261224100000_monthly_orders.sql`. It also points the background jobs at www.moleculedept.com. Apply it before you deploy the pages, or a customer who picks monthly delivery gets an error at checkout.
+2. Working email from the store's own domain. A renewal is charged only after its reminder email was sent.
+3. Stripe's written agreement to repeat charges for these products.
+
+A customer agrees to the monthly charge with a separate checkbox. Stripe keeps the payment method, and the store charges it once a month, never above the first total. A failed charge, a refund, a price rise, a missing product or a lab account that is no longer approved pauses the plan. Customers skip or cancel at `/subscriptions`.
 
 ## Payments made through the earlier site
 

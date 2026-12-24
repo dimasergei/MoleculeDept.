@@ -270,7 +270,7 @@
       ]
     },
     {
-      "source": "/:page(monthly-orders|gift-cards|membership-terms|partner-terms)",
+      "source": "/:page(gift-cards|membership-terms|partner-terms)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -397,6 +397,10 @@
       "destination": "/track-order.html"
     },
     {
+      "source": "/subscriptions",
+      "destination": "/subscriptions.html"
+    },
+    {
       "source": "/checkout",
       "destination": "/checkout.html"
     },
@@ -443,10 +447,6 @@
     {
       "source": "/privacy-choices",
       "destination": "/privacy-choices.html"
-    },
-    {
-      "source": "/monthly-orders",
-      "destination": "/monthly-orders.html"
     },
     {
       "source": "/gift-cards",
@@ -645,12 +645,17 @@
     },
     {
       "source": "/subscribe-and-save",
-      "destination": "/monthly-orders",
+      "destination": "/subscriptions",
+      "statusCode": 301
+    },
+    {
+      "source": "/monthly-orders",
+      "destination": "/subscriptions",
       "statusCode": 301
     },
     {
       "source": "/subscribe-and-save/checkout",
-      "destination": "/monthly-orders",
+      "destination": "/subscriptions",
       "statusCode": 301
     },
     {
@@ -1885,7 +1890,7 @@
     },
     {
       "source": "/research-subscriptions",
-      "destination": "/monthly-orders",
+      "destination": "/subscriptions",
       "statusCode": 301
     },
     {
@@ -1895,7 +1900,7 @@
     },
     {
       "source": "/research-builder.html",
-      "destination": "/monthly-orders",
+      "destination": "/subscriptions",
       "statusCode": 301
     },
     {
@@ -1945,7 +1950,7 @@
     },
     {
       "source": "/monthly-checkout.html",
-      "destination": "/monthly-orders",
+      "destination": "/subscriptions",
       "statusCode": 301
     },
     {
@@ -2619,7 +2624,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|pay|monthly-orders|gift-cards)/",
+      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|pay|gift-cards)/",
       "destination": "/:page",
       "statusCode": 301
     },
@@ -2629,7 +2634,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|pay|monthly-orders|gift-cards).html",
+      "source": "/:page(peptides|lab-reports|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|membership-terms|partner-terms|pay|gift-cards).html",
       "destination": "/:page",
       "statusCode": 301
     },

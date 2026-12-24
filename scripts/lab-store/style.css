@@ -129,7 +129,7 @@ body.lab{margin:0;background:#fff;color:var(--lab-ink);font:400 17px/1.55 "Lab A
 .lab-photo{position:relative;aspect-ratio:auto;min-height:min(820px,calc(100svh - 108px));background:var(--lab-yellow)}
 .lab>main .lab-photo img{position:sticky;top:96px;height:min(760px,calc(100svh - 150px));align-self:start;margin-top:24px}
 .lab-crumbs{position:absolute;top:22px;left:max(20px,calc((100vw - 1360px)/2));z-index:1;font-size:15px}
-.lab-product form{padding:56px max(20px,calc((100vw - 1360px)/2)) 56px clamp(32px,5vw,80px)}
+.lab-product form{padding:36px max(20px,calc((100vw - 1360px)/2)) 56px clamp(32px,5vw,80px)}
 .lab .lab-product h1{font-size:clamp(44px,5.6vw,84px)}
 .lab>main .lab-product .lab-number{width:max-content;margin-bottom:16px;padding:3px 9px;background:var(--lab-yellow);font-size:15px;font-weight:650}
 .lab>main .lab-product .lab-code{margin:18px 0 0;font-size:20px;font-weight:500;line-height:1.4;letter-spacing:.14em;overflow-wrap:anywhere}
@@ -145,6 +145,20 @@ body.lab{margin:0;background:#fff;color:var(--lab-ink);font:400 17px/1.55 "Lab A
 .lab>main fieldset label:has(:checked){border-color:var(--lab-ink);background:var(--lab-ink);color:#fff}
 .lab>main fieldset label:has(:focus-visible){outline:2px solid var(--lab-ink);outline-offset:3px}
 .lab>main fieldset input{position:absolute;opacity:0}
+.lab>main .lab-product fieldset{margin:20px 0 14px}
+.lab>main .lab-product fieldset label{align-content:start;padding:10px 14px}
+.lab>main .lab-counts{grid-template-columns:repeat(4,1fr)}
+.lab>main fieldset.lab-counts label{position:relative;padding:10px 12px}
+.lab-counts em{justify-self:start;margin-top:4px;padding:1px 6px;background:var(--lab-yellow);color:var(--lab-ink);font-size:14px;font-style:normal;font-weight:600;white-space:nowrap}
+.lab-counts em[hidden]{display:none}
+.lab>main .lab-delivery{grid-template-columns:1fr 1fr}
+.lab>main .lab-product .lab-hint{margin:0 0 16px;font-size:16px}
+.lab-plans{display:grid;gap:20px;margin:0;padding:0;list-style:none}
+.lab-plans>li{display:grid;grid-template-columns:1fr auto;gap:20px 40px;align-items:start;padding:28px 0;border-top:2px solid var(--lab-ink)}
+.lab .lab-plans h2{margin:0 0 10px;font-size:28px;letter-spacing:-.035em}
+.lab>main .lab-plans p{margin:0 0 6px}
+.lab-plans strong{font-variant-numeric:tabular-nums}
+.lab-plans div:last-child{display:flex;flex-wrap:wrap;gap:12px}
 .lab>main .lab-product .lab-button{width:100%;min-height:60px;font-size:19px}
 .lab>main .lab-product [data-status]{margin:8px 0;min-height:26px}
 .lab-notes{margin:0 0 20px;padding:0;list-style:none}
@@ -284,6 +298,8 @@ body.lab{margin:0;background:#fff;color:var(--lab-ink);font:400 17px/1.55 "Lab A
  .lab>main .lab-photo img{position:static;height:calc(100% - 56px);margin-top:48px}
  .lab-crumbs{top:16px}
  .lab-product form{padding:28px 20px 40px}
+ .lab>main .lab-counts{grid-template-columns:1fr 1fr}
+ .lab-plans>li{grid-template-columns:minmax(0,1fr)}
  .lab-residues{padding-block:48px}
  .lab-residues ol{grid-template-columns:repeat(auto-fit,minmax(60px,1fr))}
  .lab-residues .lab-many{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}

@@ -16,6 +16,7 @@ module.exports=async(req,res)=>{
  if(url.searchParams.has('age_gate'))return require('../lib/age-consent').handle(req,res,url.searchParams);
  if(url.searchParams.has('gift_order'))return require('../lib/gift-orders').handle(req,res,url.searchParams.get('gift_order'));
  if(url.searchParams.get('gift_card')==='request')return require('../lib/gift-card-inquiry').handle(req,res);
+ if(url.searchParams.has('monthly_orders'))return require('../lib/monthly-orders').handle(req,res);
  if(url.searchParams.has('repeat_orders'))return require('../lib/repeat-orders').handle(req,res);
  if(url.searchParams.has('spin_save'))return require('../lib/spin-save').handle(req,res);
  if(url.searchParams.get('track_order')==='request')return require('../lib/track-order').handle(req,res);
