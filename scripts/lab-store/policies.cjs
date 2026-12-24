@@ -1,0 +1,141 @@
+'use strict';
+
+// The policy pages, in one place and one voice. Partner terms are the exception:
+// partners accepted that exact wording and version, so it changes only with a new version.
+const {name: store, support} = require('../../config/brand.json');
+const measurement = require('../../config/measurement.json');
+const partner = require('../../config/conversion.json').partner;
+
+const updated = 'Updated December 24, 2026';
+const mail = `<a href="mailto:${support}">${support}</a>`;
+const list = (...rows) => `<ul>${rows.map(row => `<li>${row}</li>`).join('')}</ul>`;
+const steps = (...rows) => `<ol>${rows.map(row => `<li>${row}</li>`).join('')}</ol>`;
+const outside = (label, href) => `<a href="${href}" rel="noopener noreferrer" target="_blank">${label}</a>`;
+// The store name may end with a full stop, which also ends a sentence.
+const page = (title, date, intro, sections) => `<h1>${title}</h1><p>${date}</p><p>${intro}</p>${sections.map(([heading, ...body]) => `<h2>${heading}</h2>${body.map(part => part.startsWith('<') ? part : `<p>${part}</p>`).join('')}`).join('')}`
+  .replaceAll(store + '.', store.endsWith('.') ? store : store + '.');
+
+const terms = page('Terms and conditions', updated,
+  `These terms apply when you use this website or buy from ${store}. By doing either, you agree to them. If you do not agree, please do not use the website or place an order.`, [
+    ['What we sell', 'We sell peptides and laboratory solutions for laboratory research only. They are not for human or animal use, diagnosis or treatment. The <a href="/research-use-policy">research use policy</a> is part of these terms, and the <a href="/commercial-terms">checkout terms</a> cover prices, payment and monthly orders.'],
+    ['What you confirm when you order', list('You understand that the products are not for consumption or medical use.', 'You will use them only in laboratory research.', 'You take full responsibility for handling, storing and disposing of them safely.',
+      'You will not resell, supply or transfer them to anyone for human or animal use.', 'The research-use declaration you make at checkout is true.')],
+    ['Your account', list('You must be at least 21 and meet any higher age limit where you live.', 'You need an approved <a href="/lab-accounts">lab account</a> to order. The details you give us must be accurate and current.',
+      'Keep your login private. You are responsible for what happens in your account.', 'Tell us right away about misuse of your account or an order you did not place.')],
+    ['Orders and payment', list('We process an order once its payment is complete.', 'You pay on this site by card, or with Apple Pay or Google Pay where your device supports them.', 'Prices are in US dollars. The checkout total is the exact amount due.',
+      'We may agree to change or cancel an order before it ships.')],
+    ['Shipping', list('We ship to United States addresses only. State or local law may restrict some products.', 'Delivery times are estimates.', 'We are not responsible for delays or damage in transit beyond what the <a href="/refund-policy">refund policy</a> offers.')],
+    ['Product safety', list('The products are not approved for human or animal use.', 'You accept the risks of storing, handling and using them in research.', 'We are not liable for misuse, accidental ingestion or unapproved uses.')],
+    ['Our content', `The text, images, product descriptions, branding and designs on this website belong to ${store}. You may not reproduce, distribute or use them commercially without our permission.`],
+    ['Your conduct', 'Do not use our products for anything illegal, do not distribute, sell or apply them for unapproved purposes, and follow the laws that apply to you. If you break these rules we may cancel orders, suspend your account or take legal action.'],
+    ['Limits on liability', 'To the fullest extent the law allows, we are not liable for damages from misuse, unauthorized uses or website errors. Our liability for a product is limited to the price you paid for it.'],
+    ['Indemnity', `You agree to indemnify and hold harmless ${store}, its employees and affiliates from claims, damages and expenses that arise from improper use of products, a breach of these terms, or a breach of local or federal law related to product use.`],
+    ['Checks on buyers', list('We may ask you to confirm your identity or your affiliation with a research institution, company or laboratory, before or after we accept an order.',
+      'We may hold, delay, cancel or refund an order if we cannot reasonably confirm it is for research, or if we believe the products may be used against these terms or the research use policy.',
+      'We record the declaration you make at checkout with your order, including the date, the time and the version of the wording.')],
+    ['Privacy and address suggestions', `The <a href="/privacy-policy">privacy policy</a> explains how we collect, use and protect personal information. Google Maps supplies the address suggestions at checkout. Using them is subject to the ${outside('Google Maps/Google Earth Additional Terms of Service', 'https://maps.google.com/help/terms_maps/')} and the ${outside('Google Terms of Service', 'https://policies.google.com/terms')}.`],
+    ['Governing law', `These terms are governed by the laws of the jurisdiction in which ${store} operates, and disputes are resolved under those laws.`],
+    ['Changes', 'We may change these terms at any time. A change applies once it is on this page. If you keep using the website or our products after that, you accept the updated terms.'],
+    ['Questions', `Email ${mail}.`]
+  ]);
+
+// What the pages measure, described as they do it. The privacy test reads this text.
+const visits = [`On our public pages we use Vercel Web Analytics to count page views and four actions: adding to the bag, opening the bag, starting a lab account application and sending one. It uses no cookies. Vercel processes technical request information to produce totals by page, referrer, approximate location and device. For something added to the bag we record the product and size. We never send form contents, names, emails or order details, and we remove everything from the page address except campaign tags.`,
+  'If an ad or a tagged link brought you here, your browser stores the source, campaign, ad click identifier and first page for up to 30 days. If you apply for a lab account in that time, we save them with your application so we know which ads reach laboratories.',
+  measurement.googleAdsId ? `We advertise with Google Ads. Its tag tells Google that a visit from an ad led to a lab account application. It may set cookies for this. We turn off ad personalization and ask Google to restrict its use of the data. Read ${outside('Google’s Privacy Policy', 'https://policies.google.com/privacy')}.` : 'We do not load advertising tags from other companies.',
+  `None of this runs on account, payment or order pages, or when your browser sends Global Privacy Control or Do Not Track. You can also turn it off on the <a href="/privacy-choices">privacy choices</a> page. Read ${outside('Vercel’s analytics privacy information', 'https://vercel.com/docs/analytics/privacy-policy')}.`];
+
+const privacy = page('Privacy policy', updated,
+  'This policy explains what we collect when you use this website, why we collect it, who sees it and what you can ask us to do with it. By using the website you consent to the practices described here.', [
+    ['What we collect', list('<strong>Contact details:</strong> your name, email address, phone number, and billing and shipping addresses.',
+      '<strong>Account details:</strong> your login, order history, preferences and lab account application, including your organization, role, address and research description.',
+      `<strong>Payments:</strong> we receive the result of a card payment, never your full card number. Card details go straight to ${outside('Stripe', 'https://stripe.com/privacy')}, which processes the payment. If you choose monthly delivery, Stripe also keeps your payment method so we can charge the later orders you agreed to, until you cancel. On the payment page Stripe also reads device information and sets cookies to prevent fraud.`,
+      '<strong>Technical data:</strong> your IP address, browser type, device information, the pages you visit and how you use the website.',
+      '<strong>Cookies and similar storage:</strong> these keep you signed in, remember your bag and measure visits as described below.')],
+    ['How we use it', list('To process, ship and support your orders.', 'To send order updates, account notices and replies to your messages.', 'To keep the website working and improve it.', 'To send marketing email if you asked for it. You can opt out at any time.', 'To meet legal obligations and protect our rights.')],
+    ['Who sees it', 'We do not sell your personal information. We share it only:', list('with service providers that run payments, shipping, hosting, email and technical support for us', 'when the law, a court or a regulator requires it', 'to prevent fraud, enforce our terms or protect people and property'),
+      'Links to other websites lead to their own privacy practices, which we do not control.'],
+    ['Visit measurement', ...visits],
+    ['Checkout counts', 'We count how often the bag is opened and a checkout is started, by UTC day and broad browser type, such as iPhone Safari, Android Chrome, an in-app browser or a desktop browser. We work out the type from the request. The counter stores only the day, browser type, stage and total, without browser headers, IP addresses or personal details, and it does not identify unique people. A marker in your browser tab limits repeated counts that day. We also record the browser type and day on an order and count payments from verified order records. We skip this counting when your browser sends Global Privacy Control or Do Not Track, and we never send it to advertising platforms.'],
+    ['Address suggestions', `When you type a US street address at checkout, we send the typed address, the country and a temporary session identifier to Google Maps to suggest addresses. Choosing a suggestion retrieves its parts to fill in the form. You can also type the whole address yourself. Google describes its practices in its ${outside('Privacy Policy', 'https://policies.google.com/privacy')}.`],
+    ['Research-use checks', list('<strong>Your declaration.</strong> We record the research-use declaration you accept at checkout with the date, the time, the version of the wording and your IP address.',
+      '<strong>Proof of affiliation.</strong> If we ask for a document, such as an institutional ID card, a department letter or a business registration, you send it by email and our staff review it. We use it for nothing else and do not save it in the website database or your order record. We keep it only as long as the review and our legal obligations need.')],
+    ['Partner links', 'If you open a link from one of our partners, we set a first-party cookie for up to 30 days to credit an eligible order to the first partner who referred you. We use your checkout email to match earlier paid orders and keep that first partner credited, including for guest orders. This gives nobody access to an account or an earlier order, and partners never see customer email addresses. We also count new referral cookies by partner and UTC day. That counter stores only the partner, the date and the count, and we skip it when your browser sends Global Privacy Control or Do Not Track. Partners see totals for their sales and commissions from order records.'],
+    ['Partner payouts', 'If you have a partner account, we use your payout method, bank details or crypto receiving address and network to pay commissions. Bank account numbers are encrypted before storage and masked in your account. Authorized payment staff can read them to make a payout. We keep payout amounts, confirmed destinations, transfer references or blockchain transaction hashes, accepted terms and an audit history to reconcile payments and handle corrections or disputes. Crypto transactions are also visible on the public blockchain. Never send bank logins, card details, private keys or recovery phrases through a support form. Contact us to correct payout information or ask us to remove it. We may need to keep completed payment and audit records.'],
+    ['Security', 'We protect personal information with encryption, secure servers and restricted access. No system is completely secure, so sending data online always carries some risk.'],
+    ['Your rights', 'You can ask us to:', list('show, update or correct your personal information', 'delete your information from our records', 'stop marketing email', 'restrict how we process your data, or stop processing it'), `Email ${mail}. The <a href="/privacy-choices">privacy choices</a> page explains how a request works.`],
+    ['Changes', 'We may update this policy. Changes appear on this page with a new date.']
+  ]);
+
+const refunds = page('Refund policy', updated,
+  'This policy covers product orders. It does not limit any rights the law gives you. The <a href="/commercial-terms">checkout terms</a> cover payment and cancellations.', [
+    ['When you can return something', list('The product is unused, unopened and in its original packaging.', 'You ask within 7 calendar days of receiving it.', 'You give us your order number and proof of purchase.'), 'We cannot take back opened or partly used products, because research peptides are sensitive and perishable.'],
+    ['Damaged or incorrect orders', `Email ${mail} within 48 hours of delivery. We will arrange a replacement or a refund at no extra cost.`],
+    ['How to ask for a refund', steps(`Email ${mail} with your order number and the reason.`, 'Send photographs of the product and packaging if we ask for them.', 'We review the request and answer within 3 to 5 business days.', 'If we approve it, we refund the original payment method or add store credit, whichever you prefer. This can take up to 10 business days after approval.')],
+    ['Return shipping', 'You pay for return shipping, unless we sent the wrong item or it arrived damaged. Pack products securely, and protect temperature-sensitive items on the way.'],
+    ['What we cannot refund', list('Products bought with a promotional or partner code. Volume and monthly prices do not count as promotions.', 'Products that were opened or used.', 'Products past their expiration date, or mishandled after delivery.', 'Custom or bulk orders that were marked non-refundable when you ordered.')],
+    ['Orders we cancel', list('We may hold an order and ask for information or documents before it ships.', 'If we cancel it before it ships because we cannot confirm it is for research, you get a full refund to the original payment method.', 'An order that turns out after shipping to break the <a href="/research-use-policy">research use policy</a> cannot be returned or exchanged.')],
+    ['Other conditions', 'Using a product in or on people or animals voids any refund. Refunds are subject to verification and our discretion, within the law. We may change this policy at any time.']
+  ]);
+
+const research = page('Research use policy', updated,
+  `${store} supplies research compounds to laboratories and research professionals. This policy sets out who may buy, what the products may be used for and how we check orders. It is part of our <a href="/terms-and-conditions">terms and conditions</a>.`, [
+    ['Scope', 'Everything we sell is for in-vitro laboratory research only. The products are not drugs, supplements, foods or cosmetics, and they are not for human or animal use.'],
+    ['Who may buy', list('University and academic research laboratories', 'Government and non-profit research institutes', 'Biotechnology and pharmaceutical research and development companies', 'Contract research organizations and testing laboratories', 'Independent and private research laboratories'),
+      'Buyers must be 21 or older and hold an approved <a href="/lab-accounts">lab account</a>. We do not sell to anyone who intends to use the products personally.'],
+    ['Permitted use', 'In-vitro laboratory research, such as:', list('cell-based assays', 'biochemical and receptor-binding assays', 'analytical reference work, for example by HPLC or mass spectrometry', 'structural and stability studies')],
+    ['Prohibited use', 'Our products must never be:', list('used in or on humans or animals, whether by consumption, injection, inhalation, topical application or any other route', 'used for the diagnosis, treatment, cure, mitigation or prevention of any disease or condition', 'added to a food, beverage, supplement, drug, cosmetic or other consumer product', 'resold, supplied or transferred to anyone for any of these purposes')],
+    ['Your declaration', 'Before you can place an order, you confirm that it is for laboratory research only and not for human or animal use. We keep a record with your order: the date and time, the version of the wording and your IP address. By making the declaration you confirm that it is true.'],
+    ['Checks', 'We may ask you to confirm your identity or your affiliation with a research institution, company or laboratory at any time, before or after we accept an order.', list('We may ask for proof, such as an institutional ID card, a letter from your department or principal investigator, or a business registration. You may black out ID numbers.', 'You send it by email and our staff review it. We do not save it in the website database or in your order record.', 'We keep it only as long as the review and our legal obligations need.', 'We may hold your order during the review. If we cannot confirm that it is for research, we may cancel it and refund it in full.')],
+    ['Our right to refuse', 'We may refuse, cancel or limit any order, and suspend any account, where we believe products may be used in a way that breaks this policy, our terms or the law. We are never obliged to complete a sale.'],
+    ['Your responsibility', 'You are responsible for handling, storing and disposing of our products safely, for making sure only trained people use them in suitable laboratory settings, and for following the laws and regulations that apply to you.']
+  ]);
+
+const medical = page('Medical disclaimer', updated,
+  'The information on this website and the products we sell are for laboratory and academic research only. The products are not for human or animal use, diagnosis or treatment.', [
+    ['No medical advice', 'Nothing on this website is medical advice, including product descriptions and reference pages. We are not a healthcare provider, and what we publish is for information and education only. Ask a licensed medical or scientific professional before you act on anything you read here.'],
+    ['Use outside a laboratory', 'The products are for controlled laboratory and research settings. Any other use, including self-administration, is strictly prohibited and may break the law.'],
+    ['Liability', 'We are not responsible for misuse of products, improper handling or any adverse effect of unauthorized use. By using this website and buying our products, you accept that we are not liable for direct, indirect or consequential damages that arise from your actions.'],
+    ['Your responsibility', list('Follow the local, state and federal laws that cover research chemicals.', 'Use the products only in designated research or laboratory settings.', 'Follow the safety protocols that apply to the material.', 'Ask a qualified professional about research procedures, legal compliance and scientific interpretation.')]
+  ]);
+
+const corrections = page('Corrections policy', updated,
+  'This policy covers the facts we publish on this website. When we get a figure or a claim wrong, we correct it on the page, change the date shown there and say what changed.', [
+    ['Where our facts come from', 'Identity facts, such as CAS numbers and formulas, come from the sources linked on the page. Calculated masses come from the sequence or formula shown beside them. Purity and amount figures come from the lab report they link to.'],
+    ['How we check a correction', 'Before we change a figure we go back to the original source, not to a page that quotes it. If a figure cannot be verified, we say what is missing.'],
+    ['How we publish it', 'We put the correction in place of the error rather than in a footnote, so the page always says what we currently know. We do not silently change a claim that readers may have relied on.'],
+    ['How to report an error', `Email ${mail} with:`, list('the address of the page', 'the figure or claim you believe is wrong', 'a link or citation for the correct one, if you have it', 'how to reach you if we have a question'), 'We would rather be told and fix it.']
+  ]);
+
+const choices = page('Do Not Sell or Share My Personal Information', updated,
+  `${store} does not sell personal information for money. We share it with service providers that run payments, hosting, communications, fraud prevention, shipping and support, within their service obligations and the law.`, [
+    ['Visit measurement', 'We count visits and applications on public pages, as the <a href="/privacy-policy">privacy policy</a> explains. This choice is saved in this browser.',
+      '<label class="lab-check"><input type="checkbox" data-measure-choice checked><span>Allow visit measurement</span></label><p role="status" data-measure-status></p>'],
+    ['Browser signals', 'If your browser sends Global Privacy Control or Do Not Track, we do not measure your visits. The processing needed to run the store, secure accounts and complete your orders stays on.'],
+    ['Make a request', `Email ${mail} with the subject “Privacy Request.” Say where you live and which right you want to use. Do not send passwords or payment details.`],
+    ['How we verify it', 'We may ask for information that confirms who you are and helps us find the right records. We may limit or deny a request where the law allows or requires us to keep records, including for security, fraud prevention, accounting or legal obligations.']
+  ]);
+
+// Accepted by partners as version partner-2026-12-v2. Do not reword without a new version.
+if (partner.version !== 'partner-2026-12-v2') throw Error('Review the partner terms page for ' + partner.version);
+const partners = page('Partner program terms', `Version ${partner.version} · Effective December 2, 2026`, 'Sign-ups are closed. These terms apply to existing partner accounts. We no longer take crypto for orders, so the crypto savings mentioned below have ended.', [
+  ['Enrollment and referrals', `Verified customer accounts may join free by accepting these terms. Enrollment is immediate. Choose a referral code and create up to three codes in your dashboard. Codes must be unique and cannot impersonate ${store} or other parties. Existing links continue to attribute to your account. The first valid referral link is remembered for 30 days. A qualifying first paid order links the customer to the partner for subsequent qualifying orders. Self-referrals, cookie stuffing, misleading claims, spam and impersonation are prohibited. You must disclose your financial relationship when promoting ${store}.`],
+  ['Commission and discounts', 'Earn 40% of eligible net merchandise on the referred customer’s first qualifying order, and 10% on subsequent qualifying orders. The commission basis excludes shipping, tax, membership fees, points and store credit. New customers get 20% off a qualifying first merchandise order through a valid partner link or code. The discounted merchandise subtotal must be at least $100. After the customer signs in, checkout can compare a qualifying referral offer with other eligible merchandise offers. The customer can also enter a code at checkout. Checkout applies one merchandise offer. Eligible Crypto savings can apply after that offer. Refunded or voided orders and recorded chargebacks reverse the associated commission.'],
+  ['Payout schedule', 'Your Wallet confirms commission balances and the currency and amount of each payout. Commissions from delivered orders become eligible on the first day of the following month (UTC). Monthly payouts are processed manually for eligible balances of at least $100. Smaller balances carry forward. If a reversal occurs after payout, it creates an offset against later earnings. Tax reporting information may be required before payout. There is no guaranteed income.'],
+  ['Bank transfers', `Choose your payout method in the Wallet tab. US bank details may be saved securely before payment; joining does not require a bank form. Bank details are encrypted and displayed with only the last four account digits. Saving bank details does not move funds or verify account ownership. The owner verifies payout details and sends the payment outside ${store} before recording the transfer reference. Contact support for a bank outside the US.`],
+  ['Optional USDC payouts', `You may choose native USDC on Polygon PoS by providing a receiving address and expressly accepting these terms in your Wallet. The payout confirmation shows the exact USDC amount for your commission. ${store} pays the blockchain sending fee without deducting it from your commission. Fees charged by your receiving service, exchange or cash-out provider are separate. USDC is a digital asset; its market value and your ability to convert it to cash depend on your receiving service and market conditions.`,
+    `You must control or be authorized to receive payments at the address you provide and confirm that the receiving wallet or exchange supports native USDC on Polygon PoS. USDC.e and USDC on other networks are not supported payout options. Address validation does not verify ownership. Blockchain transfers cannot be reversed by ${store}. Check the full address and network before saving. Never share a private key or recovery phrase.`],
+  ['Payout review and confirmation', 'Each payout uses the amount and destination confirmed for that payout. Later Wallet changes apply to future payouts. Contact support before a transfer if a pending payout needs a correction. Bank payments are recorded after the owner confirms the completed external transfer. USDC payments are marked paid only after the successful transfer is finalized and its sender, native-USDC token, recipient and amount match the reviewed payout. A transaction hash alone is not confirmation of payment.'],
+  ['Responsible promotion', `Products are for controlled laboratory research only. Do not make human-use, dosing, treatment or unverified purity claims. Violations or fraudulent traffic may lead to suspension and review of affected commissions. Contact ${mail} for payout support or disputes.`, '<p><a href="/account/partner">Open your partner account</a></p>']
+]);
+
+module.exports = {policies: {
+  'terms-and-conditions': {title: 'Terms and Conditions', description: 'The terms that apply when you use this website or order research materials.', body: terms},
+  'privacy-policy': {title: 'Privacy Policy', description: 'What personal information we collect, how we use it and the choices you have.', body: privacy},
+  'refund-policy': {title: 'Refund Policy', description: 'When a refund or replacement is available and how to ask for one.', body: refunds},
+  'research-use-policy': {title: 'Research Use Policy', description: 'Who may buy, what the materials may be used for and how we check orders.', body: research},
+  'medical-disclaimer': {title: 'Medical Disclaimer', description: 'This website gives no medical advice. Materials are for laboratory research only.', body: medical},
+  'corrections-policy': {title: 'Corrections Policy', description: 'Where the facts on this website come from, how we correct an error and how to report one.', body: corrections},
+  'privacy-choices': {title: 'Privacy Choices', description: 'How to make a privacy request, including do not sell or share.', body: choices},
+  'partner-terms': {title: 'Partner Terms', description: 'Terms for existing partner accounts.', index: false, body: partners}
+}};

@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const {createHash} = require('node:crypto');
-const {brand, colors, rename, run} = require('./brand.cjs');
+const {icons} = require('../../lib/lab-shell.cjs');
+const {brand, colors, rename, run, icon} = require('./brand.cjs');
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 // The installed app and the Chrome extension still carry the earlier name on the
@@ -32,17 +33,12 @@ const wordmark = () => {
   const line = run(brand.name, 'bold', 100, -.045);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${line.width.toFixed(1)} 100"><path d="${line.draw(0, 76)}"/></svg>`;
 };
-const mark = () => {
-  const letter = run('M.', 'bold', 21, -.045);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 32 32" role="img" aria-label="${brand.name}"><rect width="32" height="32" rx="6" fill="${colors.yellow}"/><path fill="${colors.ink}" d="${letter.draw((32 - letter.width) / 2, 23.4)}"/></svg>`;
-};
-
 function admin(out) {
   const own = file => /^(?:admin-|studio-|interac-invoice-admin\.)/.test(file);
   const style = fs.readFileSync(path.join(__dirname, 'admin.css'), 'utf8');
   fs.writeFileSync(path.join(out, 'assets/lab-store/admin.css'), style);
   fs.writeFileSync(path.join(out, 'assets/lab-store/wordmark.svg'), wordmark());
-  fs.writeFileSync(path.join(out, 'assets/pure-studio-mark.svg'), mark());
+  fs.writeFileSync(path.join(out, 'assets/pure-studio-mark.svg'), icon());
   const moved = new Map();
   for (const file of fs.readdirSync(out).filter(file => own(file) && /\.(?:js|css)$/.test(file))) {
     const target = path.join(out, file), code = fs.readFileSync(target, 'utf8'), next = file.endsWith('.css') ? paint(code) : name(code);
@@ -58,7 +54,9 @@ function admin(out) {
   for (const file of fs.readdirSync(out).filter(file => own(file) && file.endsWith('.html'))) {
     let html = paint(name(fs.readFileSync(path.join(out, file), 'utf8')));
     for (const [before, {file: after}] of moved) html = html.replaceAll(before, after);
-    html = html.replace('</head>', `<link rel="stylesheet" href="/assets/lab-store/admin.css?v=${digest(style).slice(0, 12)}"></head>`);
+    // Where a page only shows the store's address, show the current one.
+    html = html.replaceAll('>getpurelabs.com<', `>${new URL(brand.origin).host}<`);
+    html = html.replace(/<link rel="(?:icon|apple-touch-icon)"[^>]*>/g, '').replace('</head>', icons + `<link rel="stylesheet" href="/assets/lab-store/admin.css?v=${digest(style).slice(0, 12)}"></head>`);
     fs.writeFileSync(path.join(out, file), html);
   }
   const list = path.join(out, 'studio-assets-manifest.json');

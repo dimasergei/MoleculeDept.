@@ -123,13 +123,11 @@ if(viewerSource.includes('slide-in-from-right')||viewerSource.includes('sm:max-w
 
 const checkoutSource=['cart-drawer','checkout-summary','checkout-address'].map(file=>
  fs.readFileSync(path.join(root,'nextzy-app','components',file+'.tsx'),'utf8')).join('\n');
-for(const marker of ['Lab account','Apply for a lab account',
- 'Contact information','Shipping address','Payment details','Card or wallet','Billing address','Order summary',
- 'Subscribe to updates and notifications','Pure Labs SMS marketing','Discount code','<dt>Subtotal','<dt>Shipping','<dt>Taxes',
- '<dt>Total','Continue to payment','pure-grid','totalsMatch(quote,totals)']){
+for(const marker of ['Apply for a lab account','Order summary','Delivery address','Billing address','Discount code',
+ '<dt>Subtotal','<dt>US shipping','<dt>Tax','<dt>Total','{agreement}','Continue to payment','pure-grid','totalsMatch(quote,totals)','email_opt_in:false,sms_opt_in:false']){
  if(!checkoutSource.includes(marker))throw new Error('Storefront checkout control missing: '+marker);
 }
-for(const forbidden of ['Express checkout','placeGuestOrder','crypto-network-options','Interac e-Transfer','Review total','PURE is the seller.', 'type="radio"',
+for(const forbidden of ['Subscribe to updates and notifications','SMS marketing','Express checkout','placeGuestOrder','crypto-network-options','Interac e-Transfer','Review total','PURE is the seller.', 'type="radio"',
  'chooseExpress(', 'aria-label="PayPal"','aria-label="Apple Pay"','aria-label="Google Pay"','Bag (','Review cart and checkout','href="/cart"','max-w-md flex-col border-l','href="/terms"','href="/privacy"']){
  if(checkoutSource.includes(forbidden))throw new Error('Legacy checkout control survived: '+forbidden);
 }

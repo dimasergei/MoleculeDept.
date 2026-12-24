@@ -7,6 +7,17 @@ import {config as savings, rate, unitCents, volumeBps} from '../../../lib/saving
 const one = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
 
+const query = new URLSearchParams(location.search);
+
+// Google sign-in lands here when it does not know the account page.
+if (location.pathname === '/' && ['code', 'error', 'error_code'].some(name => query.has(name))) location.replace('/account' + location.search + location.hash);
+
+// A partner's link credits a first order to that partner. The server keeps the
+// record in a cookie, and counts the visit unless the browser asks not to be tracked.
+const partner = /^[A-Z0-9][A-Z0-9_-]{2,23}$/i.exec(query.get('ref') || '')?.[0];
+if (partner) fetch('/api/customer-config?partner=visit', {method: 'POST', keepalive: true, credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({action: 'visit', code: partner, count_start: !(navigator.globalPrivacyControl || navigator.doNotTrack === '1' || navigator.webdriver || document.prerendering)})}).catch(() => {});
+
 const bagLink = one('[data-lab-bag]');
 function count() {
   let total = 0;
@@ -25,7 +36,7 @@ let sheet;
 const styles = () => sheet ??= new Promise((resolve, reject) => {
   const link = Object.assign(document.createElement('link'), {rel: 'stylesheet', href: one('meta[name=lab-bag-css]').content, onload: resolve});
   link.onerror = () => {sheet = undefined; link.remove(); reject(Error('Styles unavailable'));};
-  document.head.prepend(link);
+  document.head.append(link);
 });
 async function openBag(event) {
   if (event && (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
@@ -48,7 +59,7 @@ if (one('[data-lab-bag-open]')) openBag();
 const buy = one('[data-buy]');
 if (buy) {
   const photo = one('[data-photo]'), button = one('[data-add]'), status = one('[data-status]');
-  const name = one('h1').textContent;
+  const {name} = one('[data-product][data-name]').dataset;
   const chosen = () => buy.querySelector('input[name=size]:checked');
   const picked = field => buy.querySelector(`input[name=${field}]:checked`).value;
   const usd = cents => '$' + (cents / 100).toFixed(2);
@@ -69,7 +80,7 @@ if (buy) {
     button.textContent = 'Add to bag, ' + usd(total(units, repeat));
     status.textContent = '';
   };
-  const wanted = new URLSearchParams(location.search).get('size')?.replace(/\s/g, '').toLowerCase();
+  const wanted = query.get('size')?.replace(/\s/g, '').toLowerCase();
   const match = wanted && all('[data-buy] input[name=size]').find(input => [input.value, input.dataset.label].some(value => value.replace(/\s/g, '').toLowerCase() === wanted));
   if (match) match.checked = true;
   try {if (localStorage.getItem('pp-monthly') === '1') buy.elements.delivery.value = 'monthly';} catch { /* One-time stays chosen. */ }
@@ -97,25 +108,41 @@ if (preview) for (const kind of ['pointerover', 'focusin']) one('[data-index]').
   if (line && preview.getAttribute('src') !== line.dataset.image) preview.src = line.dataset.image;
 });
 
+// Lab reports: find a lot, or show one product. Without a script the product
+// names are plain links to the same reports on each product page.
 const reports = one('[data-reports]');
 if (reports) {
-  const input = one('#lot'), status = one('[data-lot-status]'), rows = all('[data-find]');
-  const find = value => {
-    const query = value.trim().toLowerCase();
+  const input = one('#lot'), status = one('[data-lot-status]'), rows = all('[data-find]'), chips = all('[data-only]'), more = one('[data-more]');
+  let whole = false;
+  const show = (lot, product = '') => {
+    const wanted = lot.trim().toLowerCase();
     let found = 0;
-    for (const row of rows) {row.hidden = Boolean(query) && !row.dataset.find.includes(query); found += !row.hidden;}
-    status.textContent = !query ? '' : found ? found + (found === 1 ? ' report' : ' reports') + ' found below.' :
-      'No published report matches “' + value.trim() + '”. Email ' + SUPPORT + ' with the lot number to ask what documentation exists.';
+    for (const row of rows) {row.hidden = wanted ? !row.dataset.find.includes(wanted) : Boolean(product) && row.dataset.product !== product; found += !row.hidden;}
+    for (const chip of chips) {if (!wanted && chip.dataset.only === product) chip.setAttribute('aria-current', 'true'); else chip.removeAttribute('aria-current');}
+    status.textContent = !wanted ? '' : found ? found + (found === 1 ? ' report' : ' reports') + ' found below.' :
+      'No published report matches “' + lot.trim() + '”. Email ' + SUPPORT + ' with the lot number to ask what documentation exists.';
     reports.hidden = !found;
+    more.hidden = whole || Boolean(wanted || product);
+    reports.toggleAttribute('data-short', !more.hidden);
   };
+  const address = (name, value) => history.replaceState(null, '', value ? '?' + name + '=' + encodeURIComponent(value) : location.pathname);
   input.closest('form').addEventListener('submit', event => {
     event.preventDefault();
-    history.replaceState(null, '', '?lot=' + encodeURIComponent(input.value.trim()));
-    find(input.value);
+    address('lot', input.value.trim());
+    show(input.value);
   });
-  input.addEventListener('input', () => {if (!input.value) find('');});
-  const lot = new URLSearchParams(location.search).get('lot');
-  if (lot) {input.value = lot.slice(0, 80); find(input.value);}
+  input.addEventListener('input', () => {if (!input.value) {address(); show('');}});
+  for (const chip of chips) chip.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    input.value = '';
+    address('product', chip.dataset.only);
+    show('', chip.dataset.only);
+  });
+  more.firstElementChild.addEventListener('click', () => {whole = true; show('');});
+  const product = query.get('product');
+  input.value = (query.get('lot') || '').slice(0, 80);
+  show(input.value, chips.some(chip => chip.dataset.only === product) ? product : '');
 }
 
 if (one('[data-plans]')) import('./plans.js');

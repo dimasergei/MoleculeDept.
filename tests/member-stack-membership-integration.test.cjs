@@ -36,7 +36,8 @@ test('public shells retain the native account entry and the dashboard retains Me
  assert.match(workspace,/if\(path==='\/account\/membership'\)return window\.ConversionUI\.mountMembership/);
  assert.doesNotMatch(workspace,/if\(path==='\/account\/stack'\)/);
  assert.match(read('public-build/direct-checkout-client.js'),/\/account\/membership#member-stack/);
- const redirects=JSON.parse(read('vercel.json')).redirects;
+ // The earlier pages were built for this table. lab-store.test.cjs covers the one that is published.
+ const redirects=JSON.parse(read('config/legacy-routes.json')).redirects;
  for(const url of ['/account/stack','/my-account/stack','/account/subscriptions','/my-account/subscriptions']){
   assert.equal(redirects.find(x=>x.source===url)?.destination,'/account/membership',url);
  }

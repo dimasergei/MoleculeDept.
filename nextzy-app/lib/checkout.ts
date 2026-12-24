@@ -1,4 +1,5 @@
 import {checkoutFunnelDay} from "./checkout-funnel";
+import {accountClient,type AuthClient} from "./account-client";
 
 export type CheckoutMethod={
  id:string;
@@ -37,31 +38,31 @@ export type GuestCheckoutPayload={
 };
 export type CreditCheckoutPayload=Omit<GuestCheckoutPayload,"guest"|"credit_cents">&{guest:false;use_credit:boolean;credit_cents:number;monthly?:boolean;monthly_consent?:boolean};
 type CheckoutPayload=GuestCheckoutPayload|CreditCheckoutPayload;
-type AuthClient={auth:{getSession:()=>Promise<{data:{session:{access_token:string}|null}}>}}; 
 let account:Promise<AuthClient>|undefined;
 
-// Use the same persisted, refreshed session as the account pages.
-async function accountClient(){
- const site=window as Window&{supabase?:{createClient:(url:string,key:string,options:object)=>AuthClient}};
- if(!site.supabase)await new Promise<void>((resolve,reject)=>{
-  const script=document.createElement("script");
-  script.src="/assets/vendor/supabase.js";
-  script.onload=()=>resolve();
-  script.onerror=()=>{script.remove();reject(Error("Could not load your account. Please retry."));};
-  document.head.append(script);
- });
- const config=await json<{supabaseUrl:string;anonKey:string}>(await fetch("/api/customer-config",{cache:"no-store"}));
- if(!site.supabase||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(config.supabaseUrl)||!config.anonKey)
-  throw Error("Your account is unavailable. Please retry.");
- return site.supabase.createClient(config.supabaseUrl,config.anonKey,{
-  auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}
- });
+// One login client per page. It shares its saved session with the account pages.
+export function loginClient(){
+ return account??=accountClient().catch(error=>{account=undefined;throw error;});
 }
 export async function creditHeaders(){
- account??=accountClient().catch(error=>{account=undefined;throw error;});
- const token=(await (await account).auth.getSession()).data.session?.access_token;
+ const token=(await (await loginClient()).auth.getSession()).data.session?.access_token;
  if(!token)throw Object.assign(Error("Sign in to your lab account."),{status:401});
  return {Authorization:"Bearer "+token};
+}
+export type SavedDetails={full_name?:string;first_name?:string;last_name?:string;phone?:string;
+ shipping?:{line1?:string;line2?:string;city?:string;region?:string;postal_code?:string;country?:string}};
+// The details the customer saved on the account page.
+export async function savedDetails():Promise<SavedDetails>{
+ const saved=(await (await loginClient()).auth.getSession()).data.session?.user?.user_metadata;
+ return {full_name:saved?.full_name,first_name:saved?.first_name,last_name:saved?.last_name,phone:saved?.alta_profile?.phone,shipping:saved?.alta_profile?.shipping};
+}
+// After a first order, the account starts the next one with the same details. Saved details are never replaced.
+export async function keepDetails({first_name,last_name,phone,shipping}:{first_name:string;last_name:string;phone:string;shipping:GuestCheckoutPayload["address"]}){
+ const {auth}=await loginClient();
+ const user=(await auth.getSession()).data.session?.user,profile=user?.user_metadata?.alta_profile;
+ if(!user||profile?.shipping?.line1)return;
+ const full_name=[first_name,last_name].join(" "),place={name:full_name,...shipping};
+ await auth.updateUser({data:{full_name,first_name,last_name,alta_profile:{...profile,phone,shipping:place,billing_same_as_shipping:true,billing:place}}});
 }
 async function creditRequest<T>(body:object,signal?:AbortSignal):Promise<T>{
  return json<T>(await fetch("/api/customer-config?checkout=customer&balance=usd",{

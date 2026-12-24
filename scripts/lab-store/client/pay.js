@@ -1,11 +1,9 @@
 // The payment page. Stripe serves the card fields, so card details never reach
 // this site. The page shows an order as paid only after the server has asked Stripe.
 import {loadStripe} from '@stripe/stripe-js/pure';
-import {creditHeaders} from '../../../nextzy-app/lib/checkout';
-import {products} from './products';
-/* global SUPPORT */
+import {action, money, one, showSummary, signedRequest} from './page.js';
+/* global SUPPORT, FONT */
 
-const one = selector => document.querySelector(selector);
 const title = one('h1'), status = one('[data-pay-status]'), next = one('[data-pay-next]'), form = one('[data-pay-form]');
 const card = one('[data-pay-card]'), problem = one('[data-pay-error]'), wallets = one('[data-pay-wallets]'), button = form.querySelector('button'), summary = one('[data-pay-order]');
 const query = new URLSearchParams(location.search);
@@ -14,55 +12,24 @@ let invoice = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.exec(query.get('i
 const returned = query.has('payment_intent');
 const wait = time => new Promise(resolve => setTimeout(resolve, time));
 
-const element = (name, text, className) => Object.assign(document.createElement(name), {textContent: text ?? '', className: className ?? ''});
-const money = (cents, currency) => new Intl.NumberFormat('en-US', {style: 'currency', currency}).format(cents / 100).replace('-', '−');
 const orderPage = () => '/account/purchases?id=' + encodeURIComponent(invoice);
 const reference = order => order.order_number ? 'Order ' + order.order_number : 'Your order';
 
-async function api(body, search = 'invoice=' + encodeURIComponent(invoice)) {
-  const response = await fetch('/api/checkout?native=customer&' + search, {
-    method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'same-origin',
-    headers: {...await creditHeaders(), ...(body ? {'Content-Type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || !result) throw Object.assign(Error(result?.error || 'The order could not be loaded. Please try again.'), {status: response.status});
-  return result;
-}
+const api = (body, search = 'invoice=' + encodeURIComponent(invoice)) => signedRequest('/api/checkout?native=customer&' + search, body, 'The order could not be loaded. Please try again.');
 
 function show(heading, text, ...links) {
   form.hidden = true;
   title.textContent = heading;
   status.textContent = text;
-  next.replaceChildren(...links.map(([label, href], index) => {
-    const link = element(typeof href === 'string' ? 'a' : 'button', label, index ? 'lab-button lab-plain' : 'lab-button');
-    if (typeof href === 'string') link.href = href;
-    else {link.type = 'button'; link.onclick = href;}
-    return link;
-  }));
+  next.replaceChildren(...links.map(([label, target], index) => action(label, target, index > 0)));
 }
 const contact = 'mailto:' + SUPPORT;
 const refresh = () => location.replace('/pay?invoice=' + encodeURIComponent(invoice));
 
-function showSummary({invoice: order, summary: saved}) {
-  if (!saved) return;
-  const list = summary.querySelector('ul'), totals = summary.querySelector('dl');
-  list.replaceChildren(...saved.lines.map(line => {
-    const item = element('li'), text = element('div'), variant = products.find(row => row.id === line.id)?.variants.find(row => row.size === line.size);
-    const photo = element('span', '', 'lab-pay-photo');
-    if (variant) photo.append(Object.assign(document.createElement('img'), {src: variant.image, alt: '', width: 72, height: 90}));
-    text.append(element('strong', line.name), element('span', (variant?.sizeLabel || line.size) + ', quantity ' + line.qty));
-    item.append(photo, text, element('span', line.total_cents ? money(line.total_cents, order.currency) : 'Free'));
-    return item;
-  }));
-  const rows = [['Subtotal', saved.subtotal_cents], ['Discount', -saved.discount_cents], ['Shipping', saved.shipping_cents], ['Tax', saved.tax_cents], ['Store credit', -saved.credit_cents]]
-    .filter(([label, cents]) => Number.isSafeInteger(cents) && (cents || ['Subtotal', 'Shipping', 'Tax'].includes(label)));
-  totals.replaceChildren(...[...rows, ['Total', order.amount_cents]].map(([label, cents]) => {
-    const row = element('div');
-    row.append(element('dt', label), element('dd', money(cents, order.currency)));
-    return row;
-  }));
-  summary.querySelector('p').textContent = reference(order);
-  summary.hidden = false;
+function showOrder({invoice: order, summary: saved}) {
+  if (saved) showSummary(summary, {name: reference(order), currency: order.currency, total: order.amount_cents,
+    lines: saved.lines.map(line => ({...line, cents: line.total_cents})),
+    amounts: [['Subtotal', saved.subtotal_cents], ['Discount', -saved.discount_cents], ['Shipping', saved.shipping_cents], ['Tax', saved.tax_cents], ['Store credit', -saved.credit_cents]]});
 }
 
 const finished = {
@@ -142,7 +109,7 @@ async function open(data, message = '') {
   if (!elements) {
     stripe = await loadStripe(session.publishableKey);
     if (!stripe) throw Error('The card form could not load. Your card was not charged. Reload this page to try again.');
-    elements = stripe.elements({clientSecret: session.clientSecret, appearance, fonts: location.protocol === 'https:' ? [{family: 'Lab Archivo', src: `url(${location.origin}/assets/pure-design/fonts/archivo.e07a7a1ac6cd7e26.woff2)`, weight: '100 900'}] : []});
+    elements = stripe.elements({clientSecret: session.clientSecret, appearance, fonts: location.protocol === 'https:' ? [{family: 'Lab Archivo', src: `url(${location.origin}${FONT})`, weight: '400 700'}] : []});
     const business = {name: document.title.split(' | ')[1]};
     const address = customer.billing_address || customer.address || {};
     const field = elements.create('payment', {
@@ -213,7 +180,7 @@ async function start() {
   if (returned) history.replaceState(null, '', '/pay?invoice=' + encodeURIComponent(invoice));
   let data = await api(null, invoice ? undefined : 'payment=' + payment);
   invoice = data.invoice.id;
-  showSummary(data);
+  showOrder(data);
   if (settled(data)) return;
   const {invoice: order, gateway} = data;
   if (order.cancellation_requested_at || order.cancellation_status) return show('Cancellation requested', 'Your order is on hold while we check it. Do not send payment.', ['View your order', orderPage()], ['Contact support', contact]);

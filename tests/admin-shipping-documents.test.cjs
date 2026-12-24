@@ -100,7 +100,7 @@ test('stored labels refresh by GET and serve PDFs without sending Shippo authori
     assert.deepEqual(request.headers, { Accept: 'application/pdf' }); return pdfResponse();
   } });
   assert.deepEqual(calls, ['https://api.goshippo.com/transactions/' + transactionId + '/', labelUrl]);
-  assert.deepEqual(result.bytes, pdf); assert.equal(result.filename, `PURE-label-${h.row.order_id.slice(0, 8)}-${h.row.id.slice(0, 8)}.pdf`);
+  assert.deepEqual(result.bytes, pdf); assert.equal(result.filename, `order-label-${h.row.order_id.slice(0, 8)}-${h.row.id.slice(0, 8)}.pdf`);
   assert.equal(h.records.length, 1);
 });
 
@@ -113,7 +113,7 @@ test('customs documents and historical test labels use their stored transaction 
     }
     return pdfResponse();
   } });
-  assert.equal(calls[1], customsUrl, 'browser-supplied URLs are ignored'); assert.match(result.filename, /^PURE-customs-/);
+  assert.equal(calls[1], customsUrl, 'browser-supplied URLs are ignored'); assert.match(result.filename, /^order-customs-/);
   assert.equal(h.row.test_mode, true);
 });
 

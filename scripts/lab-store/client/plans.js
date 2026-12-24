@@ -1,23 +1,9 @@
 // The customer's monthly orders: what comes next, and one button each to skip, cancel or resume.
-import {creditHeaders} from '../../../nextzy-app/lib/checkout';
-import {products} from './products';
+import {action, day, element, money, one, signedRequest, size} from './page.js';
 
-const one = selector => document.querySelector(selector);
 const status = one('[data-plans-status]'), list = one('.lab-plans'), next = one('[data-plans-next]');
-const money = cents => '$' + (cents / 100).toFixed(2);
-const day = value => new Date(value).toLocaleDateString('en-US', {timeZone: 'America/New_York', month: 'long', day: 'numeric', year: 'numeric'});
-const element = (name, text, className) => Object.assign(document.createElement(name), {textContent: text ?? '', className: className ?? ''});
-const link = (label, href, plain) => Object.assign(element('a', label, plain ? 'lab-button lab-plain' : 'lab-button'), {href});
-
-async function api(body) {
-  const response = await fetch('/api/customer-config?monthly_orders=1', {
-    method: body ? 'POST' : 'GET', cache: 'no-store', credentials: 'same-origin',
-    headers: {...await creditHeaders(), ...(body ? {'Content-Type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || !result) throw Object.assign(Error(result?.error || 'Your monthly orders could not be loaded. Please try again.'), {status: response.status});
-  return result.plans;
-}
+const charged = value => day(value, {timeZone: 'America/New_York'});
+const api = async body => (await signedRequest('/api/customer-config?monthly_orders=1', body, 'Your monthly orders could not be loaded. Please try again.')).plans;
 
 const paused = {
   payment_failed: 'The last payment did not go through, and you were not charged.',
@@ -30,21 +16,18 @@ const done = {skip: 'Month skipped.', cancel: 'Canceled. We will not charge you 
 
 function row(plan) {
   const item = element('li'), text = element('div'), actions = element('div');
-  text.append(element('h2', plan.status === 'active' ? 'Next charge ' + day(plan.next_at) : plan.status === 'paused' ? 'Paused' : 'Canceled'));
-  for (const line of plan.items) {
-    const variant = products.find(product => product.id === line.id)?.variants.find(row => row.size === line.size);
-    text.append(element('p', line.name + ', ' + (variant?.sizeLabel || line.size) + ', quantity ' + line.qty));
-  }
+  text.append(element('h2', plan.status === 'active' ? 'Next charge ' + charged(plan.next_at) : plan.status === 'paused' ? 'Paused' : 'Canceled'));
+  for (const line of plan.items) text.append(element('p', line.name + ', ' + size(line) + ', quantity ' + line.qty));
   if (plan.status !== 'canceled') text.append(element('p', 'Up to ' + money(plan.total_cents) + ' a month, including shipping.'));
   if (plan.status === 'paused') text.append(element('p', paused[plan.pause_reason] || paused.unavailable));
-  if (plan.pay_invoice) actions.append(link('Pay for this order', '/pay?invoice=' + encodeURIComponent(plan.pay_invoice)));
-  const button = (label, action, question) => {
+  if (plan.pay_invoice) actions.append(action('Pay for this order', '/pay?invoice=' + encodeURIComponent(plan.pay_invoice)));
+  const button = (label, change, question) => {
     const node = Object.assign(element('button', label, 'lab-button lab-plain'), {type: 'button'});
     // The second press confirms, so a slip never cancels a plan.
     let asked = !question;
     node.onclick = () => {
       if (!asked) {asked = true; node.textContent = question; return;}
-      act(plan, action);
+      act(plan, change);
     };
     actions.append(node);
   };
@@ -57,16 +40,16 @@ function row(plan) {
 function show(plans, message = '') {
   status.textContent = message || (plans.length ? '' : 'You have no monthly orders. Choose “Every month” on any product to start one and save.');
   list.replaceChildren(...plans.map(row));
-  next.replaceChildren(link('See all peptides', '/peptides', plans.length > 0), link('Your account', '/account', true));
+  next.replaceChildren(action('See all peptides', '/peptides', plans.length > 0), action('Your account', '/account', true));
 }
-async function act(plan, action) {
+async function act(plan, change) {
   for (const button of list.querySelectorAll('button')) button.disabled = true;
-  try {show(await api({id: plan.id, version: plan.version, action}), done[action]);}
+  try {show(await api({id: plan.id, version: plan.version, action: change}), done[change]);}
   catch (error) {show(await api().catch(() => []), error.message);}
   status.scrollIntoView({block: 'center'});
 }
 api().then(plans => show(plans)).catch(error => {
   const signIn = error.status === 401;
   status.textContent = signIn ? 'Sign in to see your monthly orders.' : error.message;
-  next.replaceChildren(signIn ? link('Sign in', '/account/login?returnTo=%2Fsubscriptions') : link('Try again', '/subscriptions'));
+  next.replaceChildren(signIn ? action('Sign in', '/account/login?returnTo=%2Fsubscriptions') : action('Try again', '/subscriptions'));
 });

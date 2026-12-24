@@ -1,6 +1,6 @@
 const { clients, checked } = require('../lib/backend');
 const brand = require('../config/brand.json');
-const { emailSender, ORDER_SENDER } = require('../lib/brand-display');
+const { emailSender, alertInbox, ORDER_SENDER } = require('../lib/brand-display');
 const { emailLayout, orderSummary, researchNotice } = require('../lib/order-email-layout');
 const { orderTotalRows } = require('../lib/customer-order-email');
 const {
@@ -171,7 +171,7 @@ async function sendOrderEmails(db, orderId, session) {
   if (itemsResponse.error) throw itemsResponse.error;
   const items = itemsResponse.data || [];
   const customerEmail = order.customer_email;
-  const adminEmail = process.env.ADMIN_ORDER_EMAIL;
+  const adminEmail = alertInbox(process.env);
   const fromEmail = emailSender(process.env.ORDER_CONFIRMATION_FROM || ORDER_SENDER);
   if (!customerEmail) throw new Error('Customer email is missing.');
   let queued;

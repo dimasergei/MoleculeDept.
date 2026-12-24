@@ -60,30 +60,46 @@ function formula(value, {size, left, baseline, fill, tracking = .2, max = Infini
   return svg;
 }
 
-const icon = size => {
-  const scale = size / 100, letter = run('M.', 'bold', 74 * scale, -.045);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" rx="${18 * scale}" fill="${colors.yellow}"/><path fill="${colors.ink}" d="${letter.draw((size - letter.width) / 2, 76 * scale)}"/></svg>`;
-};
-const png = (svg, size) => sharp(Buffer.from(svg)).resize(size).png({compressionLevel: 9}).toBuffer();
-// An ICO file may hold a PNG as is.
-function ico(image, size) {
-  const head = Buffer.alloc(22);
-  head.writeUInt16LE(1, 2); head.writeUInt16LE(1, 4);
-  head[6] = head[7] = size; head.writeUInt16LE(1, 10); head.writeUInt16LE(32, 12);
-  head.writeUInt32LE(image.length, 14); head.writeUInt32LE(22, 18);
-  return Buffer.concat([head, image]);
+// The store's initial, drawn on a 16-unit grid so its stems stay sharp in a browser tab.
+const letter = 'M2 12V4H4.7L6.5 9L8.3 4H11V12H9V7L7.3 12H5.7L4 7V12ZM12 10H14V12H12Z';
+const icon = ({corner = 3.5, scale = 1} = {}) => `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><rect width="16" height="16" rx="${corner}" fill="${colors.yellow}"/><path fill="${colors.ink}" d="${letter}"${scale === 1 ? '' : ` transform="translate(${8 - 8 * scale} ${8 - 8 * scale}) scale(${scale})"`}/></svg>`;
+const png = (svg, size) => sharp(Buffer.from(svg), {density: 72 * size / 16}).resize(size, size).png({compressionLevel: 9}).toBuffer();
+// An ICO file may hold PNG images as they are.
+async function ico(sizes) {
+  const images = await Promise.all(sizes.map(size => png(icon(), size))), head = Buffer.alloc(6 + 16 * sizes.length);
+  head.writeUInt16LE(1, 2); head.writeUInt16LE(sizes.length, 4);
+  let from = head.length;
+  sizes.forEach((size, index) => {
+    const at = 6 + 16 * index;
+    head[at] = head[at + 1] = size; head.writeUInt16LE(1, at + 4); head.writeUInt16LE(32, at + 6);
+    head.writeUInt32LE(images[index].length, at + 8); head.writeUInt32LE(from, at + 12);
+    from += images[index].length;
+  });
+  return Buffer.concat([head, ...images]);
+}
+// The name as one drawing with nothing around it, so it can fill any width exactly.
+function sign() {
+  const line = run(brand.name, 'bold', 100, -.06), path = line.draw(0, 0), points = [...path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(row => [Number(row[1]), Number(row[2])]);
+  const [x, y, right, bottom] = [Math.min, Math.min, Math.max, Math.max].map((pick, index) => pick(...points.map(point => point[index % 2])));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${(right - x).toFixed(2)} ${(bottom - y).toFixed(2)}"><path fill="${colors.yellow}" d="${path}"/></svg>`;
 }
 
 async function brandImages(out) {
-  const folder = path.join(out, 'assets/lab-store'), mark = icon(512);
+  const folder = path.join(out, 'assets/lab-store'), mark = icon(), full = icon({corner: 0});
   // Pages kept from the earlier build, and saved bookmarks, use these addresses.
   await Promise.all(fs.readdirSync(out).filter(name => /^(?:favicon|apple-touch-icon)[\w-]*\.(?:png|svg|ico)$/.test(name)).map(async name => {
     const file = path.join(out, name);
     if (name.endsWith('.svg')) return fs.writeFileSync(file, mark);
-    if (name.endsWith('.ico')) return fs.writeFileSync(file, ico(await png(mark, 48), 48));
-    fs.writeFileSync(file, await png(mark, (await sharp(file).metadata()).width));
+    if (name.endsWith('.ico')) return fs.writeFileSync(file, await ico([16, 32, 48]));
+    fs.writeFileSync(file, await png(name.startsWith('apple') ? full : mark, (await sharp(file).metadata()).width));
   }));
-  fs.writeFileSync(path.join(folder, 'icon-512.png'), await png(mark, 512));
+  // New addresses, because browsers keep an icon they already have for a long time.
+  // Apple and Android cut their own corners, so those two fill the square.
+  const files = {'favicon.ico': ico([16, 32, 48]), 'icon.svg': mark, 'icon-96.png': png(mark, 96), 'icon-192.png': png(mark, 192), 'icon-512.png': png(mark, 512),
+    'icon-apple.png': png(full, 180), 'icon-maskable.png': png(icon({corner: 0, scale: .8}), 512), 'assets/lab-store/icon-512.png': png(mark, 512), 'assets/lab-store/sign.svg': sign()};
+  await Promise.all(Object.entries(files).map(async ([name, content]) => fs.writeFileSync(path.join(out, name), await content)));
+  fs.writeFileSync(path.join(out, 'site.webmanifest'), JSON.stringify({name: brand.name, short_name: brand.name, start_url: '/', display: 'browser', background_color: colors.yellow, theme_color: colors.yellow,
+    icons: [{src: '/icon-192.png', sizes: '192x192', type: 'image/png'}, {src: '/icon-512.png', sizes: '512x512', type: 'image/png'}, {src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable'}]}, null, 2) + '\n');
   const line = (value, options) => text(value, {weight: 'bold', tracking: -.045, fill: colors.ink, ...options});
   // Mail clients need a bitmap at a stable address. Shown at 160 by 26.
   const word = line(brand.name, {size: 96, left: 0, baseline: 76});
@@ -93,4 +109,4 @@ async function brandImages(out) {
     line(first, {size: 228, left: 64, baseline: 232}).svg}${line(rest.join(' '), {size: 228, left: 64, baseline: 432}).svg}${
     text('Research peptides, filed by sequence.', {size: 38, left: 74, baseline: 562, fill: colors.ink}).svg}</svg>`)).png().toBuffer());
 }
-module.exports = {brand, colors, rebrand, rename, run, text, formula, brandImages};
+module.exports = {brand, colors, rebrand, rename, run, text, formula, icon, brandImages};

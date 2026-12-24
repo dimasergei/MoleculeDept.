@@ -99,9 +99,14 @@ module.exports = async function images(out, products) {
     const light = product.shelf !== 'Peptides', blank = light ? white : /-cu$/.test(product.id) ? tinted : black;
     const printed = await sharp(blank).composite([{input: labelArt(product, variant.sizeLabel, light)}]).png({compressionLevel: 1}).toBuffer();
     const vial = await sharp(printed).extract(cut).resize(size).png({compressionLevel: 1}).toBuffer();
-    await sharp(vial).webp({quality: 86, alphaQuality: 92}).toFile(path.join(out, variant.image));
+    const file = path.join(out, variant.image);
+    // Cards and lists show the vial much smaller, so they load a smaller copy.
+    await Promise.all([[600, 86], [400, 82, '-m'], [160, 82, '-s']].map(([width, quality, name = '']) =>
+      sharp(vial).resize({width}).webp({quality, alphaQuality: 90}).toFile(file.replace(/(?=\.webp$)/, name))));
     if (variant === product.variants[0]) await cards(out, product, vial);
   };
-  await Promise.all([brandImages(out), ...products.flatMap(product => product.variants.map(variant => print(product, variant)))]);
+  // The vial on the "page not found" page.
+  const lost = {id: '404', name: '404', number: 404, code: ['Not found'], shelf: 'Peptides', variants: []};
+  await Promise.all([brandImages(out), print(lost, {sizeLabel: '0 mg', image: '/assets/lab-store/vials/404-0mg.webp'}), ...products.flatMap(product => product.variants.map(variant => print(product, variant)))]);
 };
 module.exports.labelArt = labelArt;

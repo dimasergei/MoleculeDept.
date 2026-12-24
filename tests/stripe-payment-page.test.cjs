@@ -11,7 +11,7 @@ const stub={name:'fixtures',setup(build){
  build.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:args.path.startsWith('@stripe')?'export const loadStripe=key=>window.fixture.loadStripe(key);':
   args.path==='./products'?"export const products=[{id:'bpc-157',variants:[{size:'10mg',sizeLabel:'10 mg',image:'/bpc.webp'}]}];":'export const creditHeaders=()=>window.fixture.headers();'}));
 }};
-const script=esbuild.build({entryPoints:[path.join(__dirname,'../scripts/lab-store/client/pay.js')],bundle:true,write:false,format:'iife',define:{SUPPORT:'"support@moleculedept.com"'},plugins:[stub]}).then(out=>out.outputFiles[0].text);
+const script=esbuild.build({entryPoints:[path.join(__dirname,'../scripts/lab-store/client/pay.js')],bundle:true,write:false,format:'iife',define:{SUPPORT:'"support@moleculedept.com"',FONT:'"/font.woff2"'},plugins:[stub]}).then(out=>out.outputFiles[0].text);
 const until=async check=>{for(let i=0;i<100;i++){if(check())return;await new Promise(done=>setTimeout(done,10));}assert.fail('The page did not reach the expected state');};
 
 async function open(t,{address='?pi='+payment,invoice={},attempts=[{operation:'sale',state:'redirected'}],ready=true,signedIn=true,session={},result={paymentIntent:{status:'succeeded'}},methods,confirm}={}){

@@ -4,6 +4,7 @@ module.exports=async(req,res)=>{
  const url=new URL(req.url||'/api/customer-config','https://account.internal');
  if(url.searchParams.has('display_locale'))return require('../lib/display-locale').handle(req,res,url.searchParams);
  if(url.searchParams.has('lab_account'))return require('../lib/lab-accounts').handle(req,res,url.searchParams);
+ if(url.searchParams.has('account'))return require('../lib/account-links').handle(req,res,url.searchParams);
  // Every route below that can open a sale passes the current catalog, US and lab-account rules first.
  if(!await require('../lib/storefront-scope').allow(req,res,url.searchParams))return;
  if(url.searchParams.has('report_file'))return require('../lib/public-report.cjs').handle(req,res,url.searchParams);

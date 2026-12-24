@@ -8,9 +8,14 @@ const {JSDOM} = require('jsdom');
 const scope = require('../config/storefront-scope.json');
 const {catalog, reports} = require('../scripts/lab-store/catalog.cjs');
 const {build} = require('../scripts/lab-store/pages.cjs');
-const {policies, policy} = require('../scripts/lab-store/publish.cjs');
-const {chemistry} = require('../scripts/lab-store/chemistry.cjs');
+const {site} = require('../scripts/lab-store/publish.cjs');
+const {policies} = require('../scripts/lab-store/policies.cjs');
+const {chemistry, chain, average, monoisotopic, ions} = require('../scripts/lab-store/chemistry.cjs');
+const {about} = require('../scripts/lab-store/facts.cjs');
+const {tidy} = require('../scripts/lab-store/html.cjs');
+const dates = require('../scripts/lab-store/dates.cjs');
 const esbuild = require('esbuild');
+const {pathToRegexp, compile} = require('path-to-regexp');
 const routes = require('../scripts/lab-store/routes.cjs');
 const {rebrand} = require('../scripts/lab-store/brand.cjs');
 const brand = require('../config/brand.json');
@@ -19,7 +24,10 @@ const root = path.resolve(__dirname, '..');
 const vercel = JSON.parse(execFileSync('git', ['show', ':vercel.json'], {cwd: root, encoding: 'utf8', maxBuffer: 1 << 25}));
 
 const products = catalog(), files = reports();
-const pages = build({products, reports: files, assets: {head: ''}});
+const bare = {head: ''};
+// The catalog, guides and store pages, and then the whole site with policies, account and payment pages.
+const pages = build({products, reports: files, assets: bare});
+const all = site({products, reports: files, assets: bare, own: {account: bare, partner: bare, pay: bare}});
 const legacy = routes.readLegacy();
 const current = new Set(Object.values(scope.products).flat());
 
@@ -37,14 +45,16 @@ test('page text has no human-use guidance, retired product or old name', () => {
   // "Injectable" and "sterile" are matched too: neither may describe a research vial.
   const guidance = /\b(?:inject\w*|subcutaneous\w*|dos(?:e|es|ing|age)|reconstitut\w+|weight loss|appetite|fat loss|anti-?aging|collagen|heal(?:s|ing)?|tanning|syringes?|microdos\w*|per (?:spray|capsule)|therap\w+|treat(?:s|ment)?)\b/i;
   const retired = /\bPure\b|\bRecon\b|nasal|capsules?|\bpens?\b|serum|cream|Canad/i;
-  for (const page of pages) {
+  const catalogPages = new Set(pages.map(page => page.path));
+  for (const page of all) {
     const dom = new JSDOM(page.html), doc = dom.window.document;
     for (const node of doc.querySelectorAll('script,style')) node.remove();
     const text = doc.title + ' ' + doc.querySelector('meta[name="description"]').content + ' ' + doc.body.textContent.replace('We do not give advice on human use, dosing or preparation.', '');
-    assert.doesNotMatch(text, guidance, page.path);
+    // The policies have to name what they forbid.
+    if (catalogPages.has(page.path)) assert.doesNotMatch(text, guidance, page.path);
     assert.doesNotMatch(text, retired, page.path);
-    // Checkout terms still explain what happens to memberships already paid for.
-    if (page.path !== '/commercial-terms') assert.doesNotMatch(text, /membership/i, page.path);
+    // Two sets of terms still explain what happens to memberships already paid for.
+    if (!['/commercial-terms', '/partner-terms'].includes(page.path)) assert.doesNotMatch(text, /membership/i, page.path);
     assert.match(text, /Not for human or animal use/, page.path);
     assert.equal(doc.querySelectorAll('h1').length, 1, page.path);
     dom.window.close();
@@ -70,13 +80,11 @@ test('the earlier name is replaced in shown text and left alone in code and othe
 });
 
 test('structured data never claims a rating or stock that the site cannot show', () => {
-  for (const page of pages) assert.doesNotMatch(page.html, /aggregateRating|"Review"|InStock/, page.path);
+  for (const page of all) assert.doesNotMatch(page.html, /aggregateRating|"Review"|InStock/, page.path);
 });
 
 test('the committed route table is the one the build publishes', () => {
-  const retired = [...new Set(legacy.rewrites.map(row => /^\/product\/([a-z0-9-]+)$/.exec(row.source)?.[1]).filter(id => id && !current.has(id)))];
-  const paths = [...pages.map(page => page.path), ...Object.keys(policies).map(name => '/' + name), '/pay'];
-  const expected = routes.transform(legacy, {pages: paths, products: products.map(product => product.id), retired});
+  const expected = routes.transform(legacy, {pages: all.map(page => page.path), products: products.map(product => product.id)});
   assert.deepEqual(vercel, JSON.parse(JSON.stringify(expected)));
 });
 
@@ -85,7 +93,7 @@ test('payment, sign-in, plan and API behavior keeps its routes, schedules and he
   const rewrites = new Set(vercel.rewrites.map(row => row.source)), redirects = new Map(vercel.redirects.map(row => [row.source, row.destination]));
   for (const row of legacy.rewrites.filter(row => row.destination.startsWith('/api/') && !row.destination.includes('?catalog_view=') || /^\/(?:account|my-account)/.test(row.source)))
     assert(rewrites.has(row.source) || redirects.has(row.source), row.source);
-  for (const route of ['/account', '/account/:path*', '/subscriptions', '/gift-cards', '/checkout', '/track-order']) assert(rewrites.has(route), route);
+  for (const route of ['/account', '/account/:path*', '/subscriptions', '/checkout', '/track-order']) assert(rewrites.has(route), route);
   for (const [source, destination] of redirects) {
     assert.notEqual(source, destination);
     assert(!redirects.has(destination.replace(/[?#].*$/, '')), 'Redirect chain from ' + source);
@@ -95,8 +103,45 @@ test('payment, sign-in, plan and API behavior keeps its routes, schedules and he
   for (const old of ['/monthly-orders', '/subscribe-and-save']) assert.equal(redirects.get(old), '/subscriptions');
   const guard = vercel.headers.find(row => row.source === '/pay').headers.find(row => row.key === 'Content-Security-Policy');
   assert.match(guard.value, /frame-ancestors 'none'/);
-  for (const id of ['glow', 'cagrilintide']) assert.equal(redirects.get('/product/' + id), '/peptides', id);
-  assert.equal(redirects.get('/product/bac-3'), '/product/bacteriostatic-water');
+});
+
+// The host's own order: redirects first, then the page table.
+const rules = Object.fromEntries(['redirects', 'rewrites', 'headers'].map(kind => [kind, vercel[kind].map(row => {
+  const keys = [];
+  return {...row, keys, match: pathToRegexp(row.source, keys, {strict: true, sensitive: true})};
+})]));
+function land(route) {
+  const row = rules.redirects.find(row => !row.has && row.match.test(route));
+  if (!row) return route;
+  const found = row.match.exec(route), [target, ...rest] = row.destination.split(/(?=[?#])/);
+  return compile(target, {validate: false})(Object.fromEntries(row.keys.map((key, index) => [key.name, /[*+]/.test(key.modifier) ? found[index + 1]?.split('/') : found[index + 1]]))) + rest.join('');
+}
+const answers = route => rules.rewrites.some(row => row.match.test(route));
+
+test('every address of the earlier store reaches a page that exists in one step', () => {
+  const addresses = new Set([...legacy.redirects, ...legacy.rewrites].filter(row => !row.has && !/[:(*]/.test(row.source)).map(row => row.source));
+  assert(addresses.size > 900);
+  for (const address of addresses) {
+    const target = land(address).replace(/[?#].*$/, '');
+    assert.equal(land(target), target, 'Two steps from ' + address);
+    if (target !== address) assert(answers(target), `${address} leads to ${target}`);
+  }
+  for (const [address, target] of Object.entries({'/product/glow': '/peptides', '/product/cagrilintide': '/peptides', '/product/bac-3': '/product/bacteriostatic-water', '/ca/product/kpv': '/product/kpv', '/product/kpv/': '/product/kpv',
+    '/product/kpv.html': '/product/kpv', '/reference/peptide-coa/': '/reference/peptide-coa', '/gift-cards': '/account', '/account/stack': '/subscriptions', '/my-account/subscriptions': '/subscriptions', '/my-account/purchases': '/account/purchases', '/guides/bacteriostatic-water-and-research-diluents': '/reference/bacteriostatic-water-vs-sterile-water'}))
+    assert.equal(land(address), target, address);
+  // An address nobody ever used is an honest 404.
+  for (const address of ['/product/unheard-of', '/reference/unheard-of', '/unheard-of']) assert(land(address) === address && !answers(address), address);
+});
+
+test('no page can be framed or guessed at, and private pages are never stored or indexed', () => {
+  const headers = route => Object.assign({}, ...rules.headers.filter(row => !row.has && row.match.test(route)).map(row => Object.fromEntries(row.headers.map(({key, value}) => [key, value]))));
+  for (const page of all.filter(page => page.path !== '/404')) {
+    const sent = headers(page.path);
+    assert.equal(sent['X-Content-Type-Options'], 'nosniff', page.path);
+    assert.match(sent['Content-Security-Policy'], /frame-ancestors '(?:self|none)'/, page.path);
+    assert.equal(/noindex/.test(sent['X-Robots-Tag'] || '') && page.index, false, page.path);
+    if (/^\/(?:pay|account)/.test(page.path)) assert(sent['Cache-Control'] === 'no-store' && sent['X-Robots-Tag'] === 'noindex' && !page.index, page.path);
+  }
 });
 
 test('every build starts from the earlier route table and ends with the current storefront', () => {
@@ -106,11 +151,13 @@ test('every build starts from the earlier route table and ends with the current 
   assert.equal(steps.at(-1), './lab-store/publish.cjs');
 });
 
-test('the gift migration names the trigger that is installed', () => {
-  const dir = path.join(root, 'supabase/migrations'), name = '20261224090000_stop_first_order_solution_gift.sql';
-  const trigger = /drop trigger if exists (\w+) on (public\.\w+)/.exec(fs.readFileSync(path.join(dir, name), 'utf8'));
-  const earlier = fs.readdirSync(dir).filter(file => file < name).map(file => fs.readFileSync(path.join(dir, file), 'utf8')).join('\n');
-  assert.match(earlier, new RegExp(`create trigger ${trigger[1]}\\b[\\s\\S]{0,120}on ${trigger[2]}`));
+test('the gift and review migrations name the triggers that are installed', () => {
+  const dir = path.join(root, 'supabase/migrations');
+  for (const name of ['20261224090000_stop_first_order_solution_gift.sql', '20261224110000_stop_review_invitations.sql']) {
+    const trigger = /drop trigger if exists (\w+) on (public\.\w+)/.exec(fs.readFileSync(path.join(dir, name), 'utf8'));
+    const earlier = fs.readdirSync(dir).filter(file => file < name).map(file => fs.readFileSync(path.join(dir, file), 'utf8')).join('\n');
+    assert.match(earlier, new RegExp(`create trigger ${trigger[1]}\\b[\\s\\S]{0,120}on ${trigger[2]}`));
+  }
 });
 
 test('the residue and atom counts give the published average mass of each material', () => {
@@ -127,7 +174,7 @@ test('pages, contact details and search files use the current address only', () 
   const origin = new URL(brand.origin);
   assert.equal(origin.protocol, 'https:');
   assert(brand.support.endsWith('@' + origin.host.replace(/^www\./, '')));
-  for (const page of pages) {
+  for (const page of all) {
     const doc = new JSDOM(page.html).window.document;
     for (const address of brand.earlierOrigins) assert(!page.html.includes(address + '/') && !page.html.includes(address + '"'), page.path);
     if (page.index) assert.equal(doc.querySelector('link[rel="canonical"]').href, brand.origin + (page.path === '/' ? '/' : page.path));
@@ -137,7 +184,7 @@ test('pages, contact details and search files use the current address only', () 
 });
 
 test('the privacy policy describes the measurement that runs', () => {
-  const privacy = policy(fs.readFileSync(path.join(root, 'privacy-policy.html'), 'utf8'), 'privacy-policy');
+  const privacy = policies['privacy-policy'].body;
   assert.match(privacy, /Vercel Web Analytics/);
   assert.match(privacy, /up to 30 days/);
   assert.match(privacy, /Global Privacy Control/);
@@ -201,4 +248,116 @@ test('every product page shows the volume and monthly prices that checkout charg
   assert.match(terms, /id="monthly"/);
   for (const promise of [/until you cancel/, /never costs more than the total you agreed to/, /5 days before each charge/, /no fee to cancel/]) assert.match(terms, promise);
   assert.equal(pages.find(page => page.path === '/subscriptions').index, false);
+});
+
+test('identity data agrees with the sequence it prints', () => {
+  for (const [sequence, options, formula, mass] of [['GEPPPGKPADDAGLV', {}, 'C62H98N16O22', 1419.5], ['LKKTETQ', {start: 'acetyl'}, 'C38H68N10O14', 889], ['SDKP', {start: 'acetyl', end: 'amide'}, 'C20H34N6O8', 486.5]]) {
+    const found = chain(sequence, {acetyl: options.start === 'acetyl', amide: options.end === 'amide'});
+    assert.equal(found, formula);
+    assert(Math.abs(average(found) - mass) < .1, sequence);
+  }
+  assert(Math.abs(monoisotopic('C62H98N16O22') - 1418.704) < .001);
+  assert.equal(ions(1418.7042)[0].mz.toFixed(3), '1419.711');
+  for (const product of products) {
+    const facts = about(product);
+    assert(facts.sources.length > 0 && facts.sources.every(([label, address]) => label && address.startsWith('https://')), product.id);
+    // Count the residues between the hyphens, leaving out what hangs on a side chain.
+    if (facts.sequence && facts.residues) assert.equal(facts.sequence.replace(/\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '').replace(/^(?:Ac|H)-|-(?:NH2|OH)$|\bgamma-/g, '').split('-').length, facts.residues, product.id);
+  }
+});
+
+test('a line never breaks inside a name, a CAS number or between a number and its unit', () => {
+  assert.equal(tidy('<p>Add 5 mg of BPC-157 now</p>'), '<p>Add 5\u00a0mg of <span class="lab-keep">BPC-157</span> now</p>');
+  assert.equal(tidy('<option>GHK-Cu 50 mg vial</option><h2>TB-500</h2>'), '<option>GHK-Cu 50 mg vial</option><h2>TB-500</h2>');
+});
+
+async function calculator() {
+  const code = (await esbuild.build({entryPoints: [path.join(root, 'scripts/lab-store/client/calculator.js')], bundle: true, write: false, format: 'iife'})).outputFiles[0].text;
+  const {window} = new JSDOM(all.find(page => page.path === '/reference/peptide-calculator').html, {runScripts: 'outside-only'});
+  window.eval(code);
+  const {document} = window, form = document.querySelector('[data-calculator]');
+  return {form, async type(values) {
+    for (const [name, value] of Object.entries(values)) form.elements[name].value = value;
+    form.dispatchEvent(new window.Event('input'));
+    await new Promise(done => setTimeout(done, 260));
+    return Object.fromEntries([...document.querySelectorAll('[data-out]')].map(node => [node.dataset.out, node.textContent.replace(/\s+/g, ' ')]));
+  }};
+}
+test('the calculator repeats the example on its page and forgets end groups with their sequence', async () => {
+  const {form, type} = await calculator(), first = await type({});
+  assert.deepEqual([first.count, first.formula, first.average, first.exact], ['15', 'C62H98N16O22', '1,419.56 g/mol', '1,418.7042']);
+  const marked = await type({sequence: 'Ac-SDKP-NH2'});
+  assert.deepEqual([marked.formula, form.elements.start.value, form.elements.end.value], ['C20H34N6O8', 'acetyl', 'amide']);
+  const plain = await type({sequence: 'Gly-His-Lys', amount: '5', volume: '2', target: '1'});
+  assert.deepEqual([plain.formula, plain.strength, plain.needed, form.elements.start.value], ['C14H24N6O4', '2.5 mg/mL, 7.345 mM', '14.69 mL for 1 mM', '']);
+  assert.equal((await type({sequence: 'GEXP'})).formula, '\u2013');
+});
+
+test('the shipping price on the pages is the one checkout charges', () => {
+  const delivery = require('../lib/delivery-options'), {free_shipping_threshold_cents: threshold} = require('../config/checkout.json');
+  const usd = cents => '$' + (cents / 100).toFixed(2), {shipping_cents} = delivery.price({shipping: 'economy', extras: []}, false);
+  assert.equal(delivery.price({shipping: 'economy', extras: []}, true).shipping_cents, 0);
+  for (const route of ['/shipping-policy', '/support', '/product/kpv']) {
+    const {html} = all.find(page => page.path === route);
+    assert(html.includes(usd(shipping_cents)) && html.includes('$' + threshold / 100), route);
+  }
+});
+
+test('the search files list every public page once, let crawlers in and carry current dates', () => {
+  const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'lab-search-')), before = process.env.VERCEL, listed = all.filter(page => page.index).map(page => page.path);
+  // On the host the dates file is only read.
+  process.env.VERCEL = '1';
+  try {require('../scripts/lab-store/search.cjs').searchFiles(out, {products, reports: files, listed});}
+  finally {if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before;}
+  const read = name => fs.readFileSync(path.join(out, name), 'utf8');
+  assert.deepEqual([...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc><lastmod>\d{4}-\d\d-\d\d</g)].map(row => row[1]), listed.map(route => brand.origin + route));
+  assert.deepEqual(read('robots.txt').split('\n').filter(line => /^(?:User-agent|Disallow)/.test(line)), ['User-agent: *', 'Disallow: /api/']);
+  assert.equal(read(brand.indexNowKey + '.txt'), brand.indexNowKey);
+  for (const product of products) assert(read('llms.txt').includes(`${brand.origin}/product/${product.id})`), product.id);
+  assert.doesNotMatch(read('llms-full.txt'), /undefined|NaN|\[object|<\/?[a-z]/i);
+  // Publish the site once and commit page-dates.json when the words of a page change.
+  for (const [route, [hash]] of Object.entries(dates.seen)) assert.equal(dates.known[route]?.[0], hash, route);
+  fs.rmSync(out, {recursive: true});
+});
+
+test('titles and descriptions are unique and short enough to show in full', () => {
+  const listed = all.filter(page => page.index).map(page => {
+    const {document} = new JSDOM(page.html).window;
+    return {route: page.path, title: document.title, description: document.querySelector('meta[name=description]').content};
+  });
+  for (const field of ['title', 'description']) assert.equal(new Set(listed.map(page => page[field])).size, listed.length, field);
+  for (const {route, title, description} of listed) {
+    assert(title.length >= 20 && title.length <= 70, `${route}: ${title}`);
+    assert(description.length >= 60 && description.length <= 160, `${route}: ${description.length}`);
+  }
+});
+
+test('the bag asks for no marketing consent and starts from the saved address', async () => {
+  const bag = fs.readFileSync(path.join(root, 'nextzy-app/components/cart-drawer.tsx'), 'utf8');
+  assert.match(bag, /email_opt_in:false,sms_opt_in:false/);
+  const out = path.join(root, 'nextzy-app/.checkout-address.test.cjs');
+  await esbuild.build({entryPoints: [path.join(root, 'nextzy-app/components/checkout-address.tsx')], bundle: true, platform: 'node', format: 'cjs', jsx: 'automatic', packages: 'external', outfile: out, tsconfig: path.join(root, 'nextzy-app/tsconfig.json')});
+  try {
+    const {usPhone, fromSaved} = require(out);
+    assert.equal(usPhone('(617) 555-0100'), '+16175550100');
+    assert.equal(usPhone('+1 617 555 0100'), '+16175550100');
+    assert.equal(usPhone(''), '');
+    const saved = {line1: '1 Main St', line2: '', city: 'Boston', region: 'MA', postal_code: '02110', country: 'US'};
+    assert.deepEqual(fromSaved({name: 'Ada Hall', ...saved}), {line1: '1 Main St', line2: '', city: 'Boston', region: 'MA', postal: '02110', country: 'US'});
+    // The store ships within the United States, so an address elsewhere is not carried over.
+    assert.equal(fromSaved({...saved, region: 'ON', postal_code: 'K1A 0B1', country: 'CA'})?.line1 || '', '');
+  } finally {fs.rmSync(out, {force: true});}
+});
+
+test('changed pages are announced only when the key file is live', async () => {
+  const {announce} = require('../scripts/lab-store/announce.cjs'), sent = [];
+  const xml = '<url><loc>https://a.example/</loc><lastmod>2026-12-24</lastmod></url><url><loc>https://a.example/old</loc><lastmod>2026-01-01</lastmod></url>';
+  const send = key => async (address, options) => {
+    if (options) sent.push(JSON.parse(options.body));
+    return {ok: true, status: 200, text: async () => address.endsWith('.txt') ? key : address.endsWith('.xml') ? xml : ''};
+  };
+  assert.deepEqual(await announce({today: '2026-12-24', send: send(brand.indexNowKey)}), {sent: 1});
+  assert.deepEqual([sent[0].urlList, sent[0].host], [['https://a.example/'], new URL(brand.origin).host]);
+  assert.deepEqual(await announce({everything: true, send: send(brand.indexNowKey)}), {sent: 2});
+  await assert.rejects(announce({send: send('<html>')}), /not live yet/);
 });
