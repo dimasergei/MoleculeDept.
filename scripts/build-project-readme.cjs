@@ -7,8 +7,8 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const introduction = `# PURE — storefront, operations, and Studio
 
-PURE's source of truth for its storefront at [getpurelabs.com](https://getpurelabs.com/),
-private administration, and [owner Studio](https://getpurelabs.com/admin-studio.html).
+PURE's source of truth for its storefront at [moleculedept.com](https://www.moleculedept.com/),
+private administration, and [owner Studio](https://www.moleculedept.com/admin-studio.html).
 Repository: [dimasergei/PURE](https://github.com/dimasergei/PURE). Hosting: Vercel
 project **pure**. Persistence: Supabase. Handoff baseline: **November 29, 2026**.
 

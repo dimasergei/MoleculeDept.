@@ -3,7 +3,7 @@ const test = require('node:test'), assert = require('node:assert/strict'), fs = 
 const { JSDOM } = require('jsdom');
 const source = fs.readFileSync(path.join(__dirname, '../ios/PureStudio/StudioWebSession.swift'), 'utf8');
 const script = source.match(/let script = """\n([\s\S]*?)\n        """/)[1].split('\n').map(line => line.replace(/^        /, '')).join('\n');
-function harness(t, url = 'https://getpurelabs.com/admin-studio.html') {
+function harness(t, url = 'https://www.moleculedept.com/admin-studio.html') {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url, runScripts: 'outside-only' });
   t.after(() => dom.window.close()); const messages = [];
   dom.window.webkit = { messageHandlers: { pureApp: { postMessage(value) { messages.push(JSON.parse(JSON.stringify(value))); } } } };
@@ -11,7 +11,7 @@ function harness(t, url = 'https://getpurelabs.com/admin-studio.html') {
 }
 test('native speech and haptics are only advertised on the trusted Studio document', t => {
   assert.equal(harness(t, 'https://outside.example/admin-studio.html').bridge, undefined);
-  assert.equal(harness(t, 'https://getpurelabs.com/admin-orders.html').bridge, undefined);
+  assert.equal(harness(t, 'https://www.moleculedept.com/admin-orders.html').bridge, undefined);
   const h = harness(t); assert.equal(h.bridge.version, 2); assert.equal(Object.isFrozen(h.bridge), true); assert.equal(Object.isFrozen(h.bridge.speech), true);
 });
 test('native haptics forward only the supported feedback types', t => {

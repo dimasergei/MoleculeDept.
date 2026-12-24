@@ -1,10 +1,11 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 // Card route on the owner-operated Get Pure Skin payment page (Stripe). No network, no real provider, no database.
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const gw=require('../lib/pure-gateway'),flow=require('../lib/pure-gateway-payments'),g=require('../lib/native-gateway'),cfg=require('../lib/gateway-config');
 const policy=require('../lib/pure-payment-policy');
 const env={PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.example.test',PURE_GATEWAY_API_SECRET:'a'.repeat(40),PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),
- PURE_GATEWAY_CURRENCIES:'USD',SITE_URL:'https://getpurelabs.com',CHECKOUT_RATE_LIMIT_SECRET:'x'.repeat(40)};
+ PURE_GATEWAY_CURRENCIES:'USD',SITE_URL:'https://www.moleculedept.com',CHECKOUT_RATE_LIMIT_SECRET:'x'.repeat(40)};
 const config=gw.configuration(env);
 const attempt={id:'91000000-0000-4000-8000-000000000001',invoice_id:'91000000-0000-4000-8000-000000000002',provider:'pure_gateway',operation:'sale',mode:'live',
  method_id:'stripe-fixture',account_tag:config.account_tag,amount_cents:12995,currency:'USD',state:'redirected',provider_session_id:'pi_fixture123456',redirect_url:'https://pay.example.test/pay?pi=pi_fixture123456'};
@@ -62,7 +63,7 @@ test('opening a payment sends the server-priced amount and an exact return addre
  assert.equal(out.id,'pi_fixture123456');assert.equal(out.url,'https://pay.example.test/pay?pi=pi_fixture123456');
  assert.equal(sent.url,'https://pay.example.test/api/payments/create');
  assert.equal(sent.opts.headers.Authorization,'Bearer '+env.PURE_GATEWAY_API_SECRET);
- assert.deepEqual(sent.body,{orderId:attempt.invoice_id,orderNumber:'P00000123',amountCents:12995,currency:'usd',returnUrl:'https://getpurelabs.com/pay.html?invoice='+attempt.invoice_id});
+ assert.deepEqual(sent.body,{orderId:attempt.invoice_id,orderNumber:'P00000123',amountCents:12995,currency:'usd',returnUrl:'https://www.moleculedept.com/pay.html?invoice='+attempt.invoice_id});
  assert.equal(JSON.stringify(sent.body).includes('buyer@example.test'),false);
  await assert.rejects(gw.create({...attempt,amount_cents:10},{},env,reply({})),e=>e.status===400);
  await assert.rejects(gw.create({...attempt,currency:'CAD'},{},env,reply({})),e=>e.status===400);
@@ -443,7 +444,7 @@ test('reconciling an unbound attempt reads the original payment instead of reusi
 });
 test('the customer’s return only asks the server to re-check; the answer comes from the provider',async()=>{
  const db=dbMock({invoices:[invoice],accounts:[{...account,method_id:'m1'}],methods:[{id:'m1',active:true}]});
- const req=extra=>({method:'POST',headers:{authorization:'Bearer '+'t'.repeat(40),origin:'https://getpurelabs.com','content-type':'application/json'},body:Buffer.from(JSON.stringify({action:'confirm_card',invoice_id:invoice.id,...extra}))});
+ const req=extra=>({method:'POST',headers:{authorization:'Bearer '+'t'.repeat(40),origin:'https://www.moleculedept.com','content-type':'application/json'},body:Buffer.from(JSON.stringify({action:'confirm_card',invoice_id:invoice.id,...extra}))});
  const run=async(r,data,deps={})=>{const res={code:null,out:null,setHeader(){},status(c){this.code=c;return this;},json(o){this.out=o;return this;}};
   await g.handle(r,res,new URLSearchParams('native=customer&invoice='+invoice.id),{env,db,fetchImpl:reply(data),rateLimit:async()=>{},...deps});return res;};
  let res=await run(req(),paid);

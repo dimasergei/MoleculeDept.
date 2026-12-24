@@ -235,7 +235,7 @@ test('PURE memberships execute verified fees and goods benefits atomically in di
     assert.match(email.text,/regardless of rating/);
     assert.ok(email.text.includes('purchases?review='+order.id));
     assert.match(email.text,/order credit does not depend on a product review/);
-    assert.ok(email.text.endsWith('https://getpurelabs.com/account/purchases'));
+    assert.ok(email.text.endsWith('https://www.moleculedept.com/account/purchases'));
     await assert.rejects(rpc('commerce_submit_review',[customer,order.id,1]),/unavailable/);
     await db.query("update commerce_review_invitations set due_at=now()-interval '1 second' where invoice_id=$1",[order.id]);
     return order;

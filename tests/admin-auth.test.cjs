@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const auth = require('../lib/admin-auth');
 const env = {
-  SITE_URL: 'https://getpurelabs.com', ADMIN_ORDERS_PASSWORD: 'legacy-admin-secret-'.repeat(3),
+  SITE_URL: 'https://www.moleculedept.com', ADMIN_ORDERS_PASSWORD: 'legacy-admin-secret-'.repeat(3),
   ADMIN_AUTH_SIGNING_SECRET: 'dedicated-admin-signing-secret-'.repeat(3),
   ADMIN_ORDER_EMAIL: 'owner@example.test', RESEND_API_KEY: 'test-only-resend-key',
   ORDER_CONFIRMATION_FROM: 'PURE <orders@example.test>'
@@ -212,7 +212,7 @@ test('new admin links use the PURE domain even when the legacy production alias 
   const ctx = setup(); ctx.deps.env = { ...env, SITE_URL: 'https://altapurelabs.com' };
   const result = await ctx.call({ action: 'request_setup', return_to: 'orders' });
   assert.equal(result.statusCode, 202);
-  assert.match(ctx.mail[0].message.text, /https:\/\/getpurelabs\.com\/admin-orders\.html#pure_admin_setup=/);
+  assert.match(ctx.mail[0].message.text, /https:\/\/www\.moleculedept\.com\/admin-orders\.html#pure_admin_setup=/);
   assert.doesNotMatch(ctx.mail[0].message.text, /https:\/\/altapurelabs\.com/);
 });
 

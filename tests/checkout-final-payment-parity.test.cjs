@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const checkout=fs.readFileSync('checkout-reference.js','utf8');
 test('payment layout adds direct CAD Interac when configured without unconfigured wallet buttons or fee claims',()=>{
- assert.match(checkout,/\['card',\.\.\.\(window\.DirectCheckout\.visitorCurrency\(\)==='USD'\|\|availableMethods\('crypto'\)\.length\?\['crypto'\]:\[\]\),.*paymentKind\(m\)==='interac'.*\['interac'\]/);
+ assert.match(checkout,/\['card',\.\.\.\(availableMethods\('crypto'\)\.length\?\['crypto'\]:\[\]\),.*paymentKind\(m\)==='interac'.*\['interac'\]/);
  assert.match(checkout,/window\.DirectCheckout\.methodForVisit\(m\)&&m\.active!==false/);
  assert.match(checkout,/Interac e-Transfer/);
  assert.match(checkout,/PLACE ORDER/);

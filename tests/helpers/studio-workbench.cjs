@@ -15,13 +15,13 @@ async function workbench(api,worker){
   }
   const dependencies=worker?{provider:{catalog:assert.fail}}:{};
   api.fetch=async(input,options={})=>{
-    const action=new URL(input,'https://getpurelabs.com').searchParams.get('studio');
+    const action=new URL(input,'https://www.moleculedept.com').searchParams.get('studio');
     if(!routes.has(action))return original(input,options);
     const body=options.body?JSON.parse(options.body):undefined;
     api.calls.push({action,body});
     const method=options.method||'GET';
     if(method==='POST')assert.equal(new Headers(options.headers).get('x-pure-admin-csrf'),'fixture');
-    const res=await request(body,new URL(input,'https://getpurelabs.com').searchParams,method,false,dependencies);
+    const res=await request(body,new URL(input,'https://www.moleculedept.com').searchParams,method,false,dependencies);
     if(res.frames.length)return new Response(res.frames.join(''),{headers:{'content-type':'text/event-stream'}});
     if(res.code>=400&&worker)api.calls.at(-1).error=res.data?.code;
     return Response.json(res.data,{status:res.code});

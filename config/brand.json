@@ -1,6 +1,7 @@
 {
   "name": "Molecule Dept.",
   "sender": "Molecule Dept",
-  "origin": "https://getpurelabs.com",
-  "support": "support@getpurelabs.com"
+  "origin": "https://www.moleculedept.com",
+  "support": "support@moleculedept.com",
+  "earlierOrigins": ["https://getpurelabs.com", "https://www.getpurelabs.com", "https://altapurelabs.com", "https://moleculedept.com"]
 }

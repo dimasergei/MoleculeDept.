@@ -7,8 +7,8 @@ const {ownerHash}=require('../lib/admin-auth');
 const router=require('../lib/studio-connections');
 const vault=require('../lib/studio-crypto');
 const SC='https://searchconsole.googleapis.com/mcp';
-const SITE='https://getpurelabs.com/';
-const DOMAIN='sc-domain:getpurelabs.com';
+const SITE='https://www.moleculedept.com/';
+const DOMAIN='sc-domain:moleculedept.com';
 const PAGE=SITE+'research-documentation/report-traceability';
 const LIST='https://www.googleapis.com/webmasters/v3/sites';
 const INSPECT='https://searchconsole.googleapis.com/v1/urlInspection/index:inspect';
@@ -87,7 +87,7 @@ test('owner and content-type checks precede even the rate counter',async()=>{
 });
 test('exact homepage and research sections work, including a higher-privilege domain property',async()=>{
   for(const path of ['','research-documentation','research-glossary','research-tools','research-library/study-design',
-    'research-documentation/measurement-uncertainty-and-detection-limits','research-tools/unit-conversion']) {
+    'research-documentation/measurement-uncertainty-and-detection-limits','research-tools/unit-conversion','peptides','lab-reports','lab-accounts','support','product/bpc-157']) {
     const res=await run({body:{inspection:SITE+path},sites:[{siteUrl:SITE,permissionLevel:'siteRestrictedUser'},
         {siteUrl:DOMAIN,permissionLevel:'siteOwner'}],status:{verdict:'NEUTRAL',coverageState:'URL is unknown to Google'}});
     assert.equal(res.code,200);
@@ -101,10 +101,10 @@ test('exact homepage and research sections work, including a higher-privilege do
 });
 test('private paths, other domains, normalization tricks and mixed operations are refused before storage',async()=>{
   for(const inspection of [false,0,{},null,[PAGE],'',PAGE+'?',PAGE+'#',PAGE+'?test=token',PAGE+'/',PAGE+'\n',
-     'https://www.getpurelabs.com/','https://getpurelabs.com.evil.test/','https://other@getpurelabs.com/',
+     'https://moleculedept.com/','https://getpurelabs.com/','https://www.moleculedept.com.evil.test/','https://other@moleculedept.com/',
      SITE+'admin-studio.html',SITE+'login',SITE+'checkout',SITE+'research-documentation/secret-guide',
      SITE+'research-tools/a/../b',SITE+'research-tools/abc123456',SITE+'research-glossary/%2f',
-     SITE+'research-tools/abc-product',SITE+'research-glossary/cookie-notes',SITE+'research-tools/oauth',SITE+'research-documentation/private',PAGE+'-account']) {
+     SITE+'research-tools/abc-product',SITE+'research-glossary/cookie-notes',SITE+'research-tools/oauth',SITE+'research-documentation/private',SITE+'product',SITE+'product/bpc-157/edit',SITE+'product/BPC',SITE+'lab-accounts/status',PAGE+'-account']) {
     const res=await run({body:{inspection}});
     assert.equal(res.code,400,String(inspection));
     assert.deepEqual([...res.calls,...res.reads,...res.writes],[]);

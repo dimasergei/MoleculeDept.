@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 const test=require('node:test'),assert=require('node:assert/strict');
 const membership=require('../lib/membership-payment'),checkout=require('../lib/direct-checkout');
 const conversion=require('../lib/conversion-pricing'),gateway=require('../lib/native-gateway');
@@ -9,7 +10,7 @@ const manual=require('../lib/manual-commerce');
 const id='a1000000-0000-4000-8000-000000000001',mid='a1000000-0000-4000-8000-000000000002',aid='a1000000-0000-4000-8000-000000000003';
 const user={id:'a1000000-0000-4000-8000-000000000004',email:'fixture@example.test'};
 const recipient='0x1111111111111111111111111111111111111111',payer='0x2222222222222222222222222222222222222222';
-const env={SITE_URL:'https://getpurelabs.com',RAMPEX_API_KEY:'offline-fixture-only',RAMPEX_WEBHOOK_SECRET:'offline-fixture-webhook-only',RAMPEX_ENABLED:'true',
+const env={SITE_URL:'https://www.moleculedept.com',RAMPEX_API_KEY:'offline-fixture-only',RAMPEX_WEBHOOK_SECRET:'offline-fixture-webhook-only',RAMPEX_ENABLED:'true',
  POLYGON_USDC_RECIPIENT:recipient,POLYGON_USDC_RPC_URL:'https://polygon.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://independent-polygon.test',POLYGON_USDC_ENABLED:'true',
  ADMIN_ORDERS_PASSWORD:'offline-admin-fixture-not-a-real-secret-123',RESEND_API_KEY:'offline-mail-fixture',ORDER_CONFIRMATION_FROM:'PURE <orders@example.test>',ADMIN_ORDER_EMAIL:'admin@example.test'};
 const fx={fx_ppm:1375000,source:'Bank of Canada',series:'FXUSDCAD',rate_date:'2026-11-18',quoted_at:'2026-11-18T12:00:00Z',expires_at:'2026-11-18T12:30:00Z',token:'offline-rate-token'};
@@ -227,7 +228,7 @@ test('customer membership payment details require the current method scope and l
  }
  for(const provider of ['rampex','polygon_usdc','interac']){
   const currency=provider==='interac'?'CAD':'USD',i=invoice('vip','monthly',currency,provider),m=method(currency,provider),a=provider==='interac'?null:account(provider);
-  i.payment_snapshot={kind:m.kind,label:'Fixture receiving route',instructions:'Saved receiving instructions',payment_url:currency==='USD'?'https://getpurelabs.com/pay.html?invoice='+id:null};
+  i.payment_snapshot={kind:m.kind,label:'Fixture receiving route',instructions:'Saved receiving instructions',payment_url:currency==='USD'?'https://www.moleculedept.com/pay.html?invoice='+id:null};
   const good=await get(i,m,a);assert.equal(good.row.payable,true);assert.ok(good.row.payment_snapshot);
   assert.equal(JSON.stringify(good.body).includes(env.RAMPEX_API_KEY),false);assert.equal(JSON.stringify(good.body).includes(a?.account_tag||'NEVER-PRESENT'),false);
   for(const patch of [{sale_scope:'goods'},{active:false},{currency:currency==='USD'?'CAD':'USD'},

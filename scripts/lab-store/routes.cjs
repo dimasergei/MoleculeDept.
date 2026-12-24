@@ -14,7 +14,7 @@ const accountRoutes = new Set(['/account', '/account/:path*', '/my-account', '/m
 const moved = {
   '/shop': '/peptides', '/collection-directory': '/peptides', '/volume-pricing': '/peptides', '/search': '/peptides', '/gifts': '/peptides', '/start': '/peptides',
   '/coas': '/lab-reports', '/testing-process': '/lab-reports', '/contact': '/support', '/customer-care': '/support', '/faq': '/support', '/local': '/support',
-  '/service-directory': '/support', '/payment-options': '/commercial-terms', '/about': '/', '/delivery': '/shipping-policy', '/buying-in-the-united-states': '/shipping-policy',
+  '/service-directory': '/support', '/payment-options': '/commercial-terms', '/guest-interac-pay.html': '/support', '/about': '/', '/delivery': '/shipping-policy', '/buying-in-the-united-states': '/shipping-policy',
   '/shipping-protection': '/shipping-policy', '/store-terms': '/terms-and-conditions', '/store-privacy': '/privacy-policy', '/data-privacy-request': '/privacy-choices',
   '/cart': '/checkout', '/memberships': '/membership-terms', '/partner-program': '/partner-terms', '/bulk-orders/checkout': '/account', '/subscribe-and-save': '/monthly-orders',
   '/subscribe-and-save/checkout': '/monthly-orders', '/rewards': '/account', '/spin-and-save': '/peptides', '/programmes/partner-enrolment': '/partner-terms', '/programmes/partner-terms': '/partner-terms', '/programmes/wholesale-brief': '/peptides', '/programmes/volume-estimate': '/peptides', '/research-builder': '/peptides', '/research-checkout': '/peptides'

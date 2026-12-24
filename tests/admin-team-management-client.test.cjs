@@ -17,7 +17,7 @@ function apiFixture() {
   const json = (status, body) => ({ ok: status >= 200 && status < 300, status, async json() { return clone(body); } });
   const session = () => api.session ? { authenticated: true, csrf_token: 'csrf-fixture', expires_at: '2099-01-01T00:00:00Z', ...clone(api.session) } : { authenticated: false };
   api.fetch = async (input, options = {}) => {
-    const url = new URL(input, 'https://getpurelabs.com'), body = options.body ? JSON.parse(options.body) : null;
+    const url = new URL(input, 'https://www.moleculedept.com'), body = options.body ? JSON.parse(options.body) : null;
     api.calls.push({ url: url.pathname + url.search, method: options.method || 'GET', body, headers: new Headers(options.headers || {}) });
     if (url.searchParams.get('admin_auth') === 'team_accounts') {
       if (!api.session?.can_manage_team || (api.session.role !== 'ADMIN' && !api.session.impersonating)) return json(403, { error: 'ADMIN account required.' });
@@ -49,7 +49,7 @@ function apiFixture() {
 async function harness(t, { api = apiFixture(), page = 'admin-orders.html', mobile = true } = {}) {
   const menu = page === 'admin-mobile-menu.html', navigations = [], errors = [], virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => { if (/Not implemented: navigation/.test(error.message)) navigations.push(error.message); else errors.push(error.message); });
-  const dom = new JSDOM(fs.readFileSync(path.join(root, page), 'utf8'), { url: 'https://getpurelabs.com/' + page, runScripts: 'outside-only', virtualConsole });
+  const dom = new JSDOM(fs.readFileSync(path.join(root, page), 'utf8'), { url: 'https://www.moleculedept.com/' + page, runScripts: 'outside-only', virtualConsole });
   const { window } = dom, doc = window.document;
   window.Headers = Headers; window.fetch = api.fetch;
   window.matchMedia = () => ({ matches: mobile, addEventListener() {} });

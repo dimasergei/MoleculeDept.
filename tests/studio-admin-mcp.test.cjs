@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const m=require('../lib/studio-admin-mcp');
-const env={SITE_URL:'https://getpurelabs.com'};
+const env={SITE_URL:'https://www.moleculedept.com'};
 const e=m.endpoints(env),client='https://chatgpt.com/oauth/client.json',redirect='https://chatgpt.com/connector_platform_oauth_redirect';
 const verifier='a'.repeat(43),challenge=createHash('sha256').update(verifier).digest('base64url');
 const request={client_id:client,redirect_uri:redirect,resource:e.resource,response_type:'code',code_challenge:challenge,code_challenge_method:'S256',state:'test-state'};

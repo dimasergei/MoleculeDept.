@@ -588,7 +588,7 @@
     :'I confirm I am at least 21 and have reviewed the cosmetics in my order.';
    const second=!cosmetics?terms2:(research?'For the research materials only, I confirm that I am a qualified researcher. I accept responsibility for safe, lawful research use and agree to the Research Use Only Agreement. ':'')+
     'I agree to the Terms & Conditions and will follow the label directions for the cosmetics in my order.';
-   const paymentKinds=guest||cosmetics?[...new Set(paymentMethods.filter(method=>method.countries?.includes(shippingCountry())).map(paymentKind))]:['card',...(window.DirectCheckout.visitorCurrency()==='USD'||availableMethods('crypto').length?['crypto']:[]),...(paymentMethods.some(m=>paymentKind(m)==='interac')?['interac']:[])];
+   const paymentKinds=guest||cosmetics?[...new Set(paymentMethods.filter(method=>method.countries?.includes(shippingCountry())).map(paymentKind))]:['card',...(availableMethods('crypto').length?['crypto']:[]),...(paymentMethods.some(m=>paymentKind(m)==='interac')?['interac']:[])];
    const rows=paymentKinds.map(key=>{
     const eligible=availableMethods(key),available=eligible.length>0,method=eligible[0]||paymentMethods.find(m=>paymentKind(m)===key);
     const network=key==='crypto'?usdcNetwork(method?.native_provider):null;

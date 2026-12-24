@@ -1,8 +1,9 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const options=require('../lib/payment-provider-options'),base=require('../lib/manual-commerce'),multi=require('../lib/multi-payment-commerce');
 const id='10000000-0000-4000-8000-000000000001',userId='20000000-0000-4000-8000-000000000001';
-const env={RAMPEX_API_KEY:'isolated-provider-fixture-key',RAMPEX_WEBHOOK_SECRET:'isolated-provider-fixture-webhook-secret',RAMPEX_ENABLED:'true',RAMPEX_MODE:'live',SITE_URL:'https://getpurelabs.com',ADMIN_ORDERS_PASSWORD:'x'.repeat(40),CHECKOUT_RATE_LIMIT_SECRET:'y'.repeat(40)};
+const env={RAMPEX_API_KEY:'isolated-provider-fixture-key',RAMPEX_WEBHOOK_SECRET:'isolated-provider-fixture-webhook-secret',RAMPEX_ENABLED:'true',RAMPEX_MODE:'live',SITE_URL:'https://www.moleculedept.com',ADMIN_ORDERS_PASSWORD:'x'.repeat(40),CHECKOUT_RATE_LIMIT_SECRET:'y'.repeat(40)};
 const method=(key,extra={})=>({id,label:key,kind:['interac','bank_transfer'].includes(key)?key:'hosted_link',provider_key:key,display_order:10,sale_scope:'both',currency:key==='interac'?'CAD':'USD',active:true,payee:'Private recipient',instructions:'Private bank instructions',acceptance_reference:'Private review record',allowed_host:options.byKey(key).default_host||'pay.merchant.example.com',...extra});
 function res(){return{code:200,body:null,setHeader(){},status(n){this.code=n;return this;},json(b){this.body=b;return this;}};}
 function dbList(rows){return{from(table){const data=table==='commerce_gateway_accounts'?rows.filter(m=>m.native_provider).map(m=>({method_id:m.id,provider:m.native_provider,mode:'live',account_tag:require('../lib/gateway-config').configuration(m.native_provider,env).account_tag,countries:['US','CA'],rampex_provider:'hosted'})):rows;const q={select(){return q;},order(){return q;},then(resolve,reject){return Promise.resolve({data}).then(resolve,reject);}};return q;}};}

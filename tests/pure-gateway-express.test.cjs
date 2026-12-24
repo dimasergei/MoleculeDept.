@@ -2,7 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const gw=require('../lib/pure-gateway'),native=require('../lib/native-gateway'),guest=require('../lib/guest-checkout');
 const env={PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.example.test',PURE_GATEWAY_CURRENCIES:'CAD,USD',
- PURE_GATEWAY_API_SECRET:'a'.repeat(40),PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),CHECKOUT_RATE_LIMIT_SECRET:'c'.repeat(40),SITE_URL:'https://getpurelabs.com'};
+ PURE_GATEWAY_API_SECRET:'a'.repeat(40),PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),CHECKOUT_RATE_LIMIT_SECRET:'c'.repeat(40),SITE_URL:'https://www.moleculedept.com'};
 const publishableKey='pk_live_'+'fixture'.repeat(6),paymentIntentId='pi_mockintent1234',clientSecret=paymentIntentId+'_secret_mocksecret';
 const payUrl=env.PURE_GATEWAY_URL+'/pay?pi='+paymentIntentId;
 const reply=data=>({ok:true,status:200,json:async()=>data});

@@ -218,7 +218,7 @@ test('Stripe webhook applies a payment once, reads items without created_at, ded
   assert.equal(notifications.size, 1, 'first successful event queues one notification');
   assert.match(customerEmail.html, /lab-store\/wordmark\.png/);
   assert.match(customerEmail.html, /data-pure-order-summary="true"[^]*Customer email:[^]*data-pure-order-action="true"[^]*View secure order[^]*<\/div>/);
-  assert.match(customerEmail.html, /href="https:\/\/getpurelabs\.com\/account\/purchases"/);
+  assert.match(customerEmail.html, /href="https:\/\/www\.moleculedept\.com\/account\/purchases"/);
   assert.doesNotMatch(customerEmail.html, /#143832|#cfe3de|#f8f4e8|#5f5638/i);
 
   const replayResponse = responseRecorder();

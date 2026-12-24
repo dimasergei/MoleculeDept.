@@ -17,9 +17,9 @@ function infrastructureFixture(api) {
   const plan={...pkg,key:'pypi:example-package:example_package.upper',permission:'offline-only',
     archive:{algorithm:'sha256',checksum:'9'.repeat(64),max_bytes:1234}};
   api.fetch=async(input,options={})=>{
-    const action=new URL(input,'https://getpurelabs.com').searchParams.get('studio');
+    const action=new URL(input,'https://www.moleculedept.com').searchParams.get('studio');
     if(action==='compute_usage'){
-      const params=new URL(input,'https://getpurelabs.com').searchParams;
+      const params=new URL(input,'https://www.moleculedept.com').searchParams;
       const scope=params.get('scope'),before=params.get('before');
       api.calls.push({action,scope,before});
       const first={id:'e23562ab-14de-481a-9268-6f4dab771dd6',category:'model',label:'voice/gpt-realtime-2.1-mini',

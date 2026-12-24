@@ -1,5 +1,8 @@
 // Server-rendered pages work first. This adds the bag, lot lookup, size choice
 // and lab account application, and loads React only when the bag opens.
+import {report, visitSource} from './visit.js';
+/* global SUPPORT */
+
 const one = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
 
@@ -30,6 +33,7 @@ async function openBag(event) {
   try {
     const [bag] = await Promise.all([import('./bag.jsx'), styles()]);
     bag.open();
+    report('Bag opened');
     if (note) note.textContent = '';
   } catch {
     if (location.pathname !== '/checkout') location.assign('/checkout');
@@ -65,10 +69,18 @@ if (buy) {
       const cart = await import('../../../nextzy-app/lib/cart');
       cart.writeCart([...cart.readCart(), {id, size, name, qty: 1}]);
       status.textContent = 'Added to your bag.';
+      report('Added to bag', {product: name, size});
       openBag();
     } catch {status.textContent = 'This could not be added. Please try again.';}
   });
 }
+
+// Pointing at a line of the index shows its vial beside the list.
+const preview = one('[data-preview]');
+if (preview) for (const kind of ['pointerover', 'focusin']) one('[data-index]').addEventListener(kind, event => {
+  const line = event.target.closest('a');
+  if (line && preview.getAttribute('src') !== line.dataset.image) preview.src = line.dataset.image;
+});
 
 const reports = one('[data-reports]');
 if (reports) {
@@ -78,7 +90,7 @@ if (reports) {
     let found = 0;
     for (const row of rows) {row.hidden = Boolean(query) && !row.dataset.find.includes(query); found += !row.hidden;}
     status.textContent = !query ? '' : found ? found + (found === 1 ? ' report' : ' reports') + ' found below.' :
-      'No published report matches “' + value.trim() + '”. Email support@getpurelabs.com with the lot number to ask what documentation exists.';
+      'No published report matches “' + value.trim() + '”. Email ' + SUPPORT + ' with the lot number to ask what documentation exists.';
     reports.hidden = !found;
   };
   input.closest('form').addEventListener('submit', event => {
@@ -116,6 +128,7 @@ if (panel) {
   const checkout = import('../../../nextzy-app/lib/checkout');
   checkout.then(api => api.loadLabAccount()).then(show)
     .catch(() => say('Your account could not be checked.', 'Try again', '/lab-accounts'));
+  form.addEventListener('input', () => report('Lab application started'), {once: true});
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const button = form.querySelector('button');
@@ -123,7 +136,13 @@ if (panel) {
     problem.textContent = '';
     const values = Object.fromEntries(new FormData(form));
     for (const name of ['adult', 'laboratory_use', 'no_resale_for_use']) values[name] = form.elements[name].checked;
-    try {show(await (await checkout).applyForLabAccount(values)); state.scrollIntoView({block: 'center'});}
+    const source = visitSource();
+    if (source) values.source = source;
+    try {
+      show(await (await checkout).applyForLabAccount(values));
+      state.scrollIntoView({block: 'center'});
+      report('Lab application sent');
+    }
     catch (error) {problem.textContent = error.message || 'Your application could not be sent. Please try again.';}
     button.disabled = false;
   });

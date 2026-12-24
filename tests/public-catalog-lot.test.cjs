@@ -6,13 +6,13 @@ const vm=require('node:vm');
 const source=fs.readFileSync(require.resolve('../lib/public-catalog-view.cjs'),'utf8');
 const supplier=require('../supplier-coas.js');
 const library=require('../lib/coa-library.js');
-const site={origin:'https://getpurelabs.com',testing:{scope:'Tested samples only.'},ruo:'Laboratory research only.'};
+const site={origin:'https://www.moleculedept.com',testing:{scope:'Tested samples only.'},ruo:'Laboratory research only.'};
 const products=[{id:'alpha',name:'Alpha',variants:[{size:'2 mg'}]},{id:'other',name:'Other',variants:[{size:'2 mg'}]}];
 const date='2026-11-20';
 const verified=(id,product_id,lot,extra={})=>({
   id,product_id,lot,sku_key:product_id+'-2mg',report_id:'Inventory '+id,lab_name:'Public lab',
   report_date:date,review_date:date,reviewer:'PRIVATE-REVIEWER',evidence_reference:'PRIVATE-EVIDENCE',
-  status:'verified',publication_approved:true,document_url:'https://getpurelabs.com/reports/'+id+'.pdf',...extra
+  status:'verified',publication_approved:true,document_url:'https://www.moleculedept.com/reports/'+id+'.pdf',...extra
 });
 const supplied=(id,product_id,lot)=>({
   id,product_id,lot,scope:'supplier_reference',inventory_lot_linked:false,report_id:'Supplier '+id,

@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {mint,verify}=require('../lib/product-review-link');
 const {read}=require('../lib/product-review-link-page.cjs');
 const {handle}=require('../lib/guest-product-reviews');
-const env={SITE_URL:'https://getpurelabs.com',REVIEW_LINK_SIGNING_SECRET:'synthetic fixture secret long enough to test',CHECKOUT_RATE_LIMIT_SECRET:'synthetic'};
+const env={SITE_URL:'https://www.moleculedept.com',REVIEW_LINK_SIGNING_SECRET:'synthetic fixture secret long enough to test',CHECKOUT_RATE_LIMIT_SECRET:'synthetic'};
 const now=Date.UTC(2026,11,18,17,0),code='1'.repeat(32),product='bpc-157',second='tb-500';
 const fixtures=(items=[product,second])=>{
   let submitted=new Set(),calls=[];

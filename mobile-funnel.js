@@ -9,7 +9,7 @@
     (typeof document !== 'undefined' && (document.prerendering === true || document.visibilityState === 'prerender'));
 
   function mark(stage) {
-    if (!['cart', 'checkout'].includes(stage) || location.origin !== 'https://getpurelabs.com' || suppressed()) return;
+    if (!['cart', 'checkout'].includes(stage) || location.origin !== 'https://www.moleculedept.com' || suppressed()) return;
     try {
       const day = utcDay();
       const previous = sessionStorage.getItem(key(stage));

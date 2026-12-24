@@ -17,7 +17,7 @@ function fixture() {
   api.wait = (run, approval) => { run.status = 'waiting'; event(run, 'waiting', { reason: 'approval_required', retryable: false, approval }); run.controller.close(); run.emit = null; run.controller = null; };
   api.finish = (run, status = 'completed') => { const thread = api.threads.find(item => item.id === run.thread_id); run.status = status; thread.active_run_id = null; thread.version++; thread.messages.push({ role: 'assistant', content: run.output_text, status: status === 'cancelled' ? 'stopped' : status, request_id: run.request_id, model: run.selected_model || 'test/free' }); event(run, status === 'completed' ? 'run_completed' : 'run_cancelled', { run: publicRun(run), thread }); run.controller?.close(); run.emit = null; return thread; };
   api.fetch = async (input, options = {}) => {
-    const url = new URL(input, 'https://getpurelabs.com');
+    const url = new URL(input, 'https://www.moleculedept.com');
     if (url.hostname === 'storage.example.test') { if (url.pathname === '/download') { api.downloads ||= []; api.downloads.push({ input, ...options }); return new Response(api.downloadBody || new Uint8Array([137, 80, 78, 71]), { headers: { 'Content-Type': api.downloadMime || 'image/png' } }); } api.uploads.push({ input, ...options }); if (api.holdUpload) return new Promise(resolve => { api.releaseUpload = () => resolve(new Response('ok')); }); return new Response('ok'); }
     const action = url.searchParams.get('studio'), body = options.body ? JSON.parse(options.body) : null; api.calls.push({ action, body, signal: options.signal });
     if (!action) { if (body?.action === 'logout') api.session = { authenticated: false }; return json(api.session); }

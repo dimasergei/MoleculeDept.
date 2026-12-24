@@ -33,7 +33,7 @@ function fixture() {
   api.complete = () => { const saved = finish('completed', api.pending.text || api.answer); api.pending.emit('done', { thread: clone(saved), request_id: api.pending.requestId }); api.pending.controller.close(); api.pending = null; };
   api.fail = () => { const saved = finish('failed', api.pending.text); api.pending.emit('error', { code: 'PROVIDER_ERROR', message: 'The provider could not complete this response.', retryable: true, request_id: api.pending.requestId, thread: clone(saved) }); api.pending.controller.close(); api.pending = null; };
   api.fetch = async (input, options = {}) => {
-    const url = new URL(input, 'https://getpurelabs.com'), body = options.body ? JSON.parse(options.body) : null, action = url.searchParams.get('studio');
+    const url = new URL(input, 'https://www.moleculedept.com'), body = options.body ? JSON.parse(options.body) : null, action = url.searchParams.get('studio');
     api.calls.push({ action, body, method: options.method || 'GET', headers: new Headers(options.headers || {}), signal: options.signal });
     if (!action) {
       if (body?.action === 'logout') { api.session = { authenticated: false }; return json(200, api.session); }
@@ -75,7 +75,7 @@ function fixture() {
 }
 async function harness(t, api = fixture()) {
   const errors = [], virtualConsole = new VirtualConsole(); virtualConsole.on('jsdomError', error => { if (!error.message.includes('navigation')) errors.push(error); });
-  const dom = new JSDOM(html, { url: 'https://getpurelabs.com/admin-studio.html', runScripts: 'outside-only', virtualConsole }); const { window } = dom;
+  const dom = new JSDOM(html, { url: 'https://www.moleculedept.com/admin-studio.html', runScripts: 'outside-only', virtualConsole }); const { window } = dom;
   window.Headers = Headers; window.TextDecoder = TextDecoder; window.AbortController = AbortController; window.fetch = api.fetch;
   window.matchMedia = () => ({ matches: true, addEventListener() {} });
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -252,7 +252,7 @@ test('inline title commits once on Enter or blur, Escape cancels; branch opens t
 test('Settings checks GPU and public candidates only on request without changing selection', async t => {
   const api = fixture(), original = api.fetch, queries = [];
   api.fetch = async (input, options) => {
-    const params = new URL(input,'https://getpurelabs.com').searchParams;
+    const params = new URL(input,'https://www.moleculedept.com').searchParams;
     const action = params.get('studio');
     if (!['gpu_quote','model_discovery'].includes(action)) return original(input,options);
     queries.push(params);

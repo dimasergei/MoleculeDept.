@@ -12,7 +12,7 @@ const source = fs.readFileSync(path.join(root, 'ios/PureStudio/StudioWebSession.
 const script = source.match(/let script = """\n([\s\S]*?)\n        """/)[1].split('\n').map(line => line.replace(/^        /, '')).join('\n');
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
 
-function harness(t, url = 'https://getpurelabs.com/admin-mobile-home.html') {
+function harness(t, url = 'https://www.moleculedept.com/admin-mobile-home.html') {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url, runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   const messages = [], events = [], frames = [];
@@ -115,17 +115,17 @@ test('native presentation is not injected outside the PURE origin', t => {
 });
 
 test('only the trusted Studio document can request dismissal and no page content goes with it', t => {
-  for (const url of ['https://outside.example/admin-studio.html', 'https://getpurelabs.com/admin-mobile-home.html']) {
+  for (const url of ['https://outside.example/admin-studio.html', 'https://www.moleculedept.com/admin-mobile-home.html']) {
     assert.equal(harness(t, url).window.PureNativeApp, undefined);
   }
-  const h = harness(t, 'https://getpurelabs.com/admin-studio.html');
+  const h = harness(t, 'https://www.moleculedept.com/admin-studio.html');
   assert.ok(Object.isFrozen(h.window.PureNativeApp));
   h.window.PureNativeApp.closeStudio('private text');
   assert.deepEqual(JSON.parse(JSON.stringify(h.messages)), [{ type: 'close-studio' }]);
 });
 
 test('Studio replaces the native escape control only after its own header is usable', t => {
-  const h = harness(t, 'https://getpurelabs.com/admin-studio.html');
+  const h = harness(t, 'https://www.moleculedept.com/admin-studio.html');
   const ready = () => h.messages.filter(message => message.type === 'studio-header-ready');
   const button = h.document.createElement('button');
   button.id = 'st-close-studio'; button.hidden = true;
@@ -154,29 +154,29 @@ test('Studio replaces the native escape control only after its own header is usa
 });
 
 test('retained Studio routes preserve the document and draft, and allow the same action again', t => {
-  const h = harness(t, 'https://getpurelabs.com/admin-studio.html');
+  const h = harness(t, 'https://www.moleculedept.com/admin-studio.html');
   h.document.body.innerHTML = '<textarea id="draft">Keep this draft</textarea>';
   const draft = h.document.getElementById('draft'), routes = [], historyLength = h.window.history.length;
   h.window.addEventListener('pure-studio-route', event => routes.push(event.detail.hash));
   h.window.history.replaceState({ retained: true }, '', h.window.location.href);
-  assert.equal(h.window.PureNativeLifecycle.navigate('https://getpurelabs.com/admin-studio.html#connections'), true);
+  assert.equal(h.window.PureNativeLifecycle.navigate('https://www.moleculedept.com/admin-studio.html#connections'), true);
   assert.equal(h.window.location.hash, '#connections');
   assert.equal(h.document.getElementById('draft'), draft);
   assert.equal(draft.value, 'Keep this draft');
   assert.equal(h.window.history.length, historyLength);
   assert.equal(h.window.history.state.retained, true);
-  assert.equal(h.window.PureNativeLifecycle.navigate('https://getpurelabs.com/admin-studio.html#connections'), true);
+  assert.equal(h.window.PureNativeLifecycle.navigate('https://www.moleculedept.com/admin-studio.html#connections'), true);
   assert.deepEqual(routes, ['#connections', '#connections']);
   assert.equal(h.events.length, 0, 'routing itself must not start another session refresh');
 });
 
 test('the retained-route bridge cannot navigate to another origin, document, query or account URL', t => {
-  const h = harness(t, 'https://getpurelabs.com/admin-studio.html'); let routes = 0;
+  const h = harness(t, 'https://www.moleculedept.com/admin-studio.html'); let routes = 0;
   h.window.addEventListener('pure-studio-route', () => routes++);
-  for (const url of ['https://outside.example/admin-studio.html#connections', 'https://getpurelabs.com/admin-orders.html', 'https://getpurelabs.com/admin-studio.html?other=1#connections', 'https://user:password@getpurelabs.com/admin-studio.html#connections', 'javascript:alert(1)']) {
+  for (const url of ['https://outside.example/admin-studio.html#connections', 'https://www.moleculedept.com/admin-orders.html', 'https://www.moleculedept.com/admin-studio.html?other=1#connections', 'https://user:password@getpurelabs.com/admin-studio.html#connections', 'javascript:alert(1)']) {
     assert.equal(h.window.PureNativeLifecycle.navigate(url), false);
   }
-  assert.equal(h.window.location.href, 'https://getpurelabs.com/admin-studio.html');
+  assert.equal(h.window.location.href, 'https://www.moleculedept.com/admin-studio.html');
   assert.equal(routes, 0);
 });
 

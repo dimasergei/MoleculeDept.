@@ -4,11 +4,11 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { handle } = require('../lib/campaign-signup');
 
-const site = 'https://getpurelabs.com';
+const site = 'https://www.moleculedept.com';
 const email = 'researcher@example.test';
 const env = {
   SITE_URL: site,
-  ORDER_CONFIRMATION_FROM: 'PURE <support@getpurelabs.com>',
+  ORDER_CONFIRMATION_FROM: 'PURE <support@moleculedept.com>',
   RESEND_API_KEY: 'fake-key',
   CHECKOUT_RATE_LIMIT_SECRET: 'test-secret-only-for-the-campaign-mailer'
 };

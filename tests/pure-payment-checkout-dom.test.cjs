@@ -45,12 +45,11 @@ function fixture({cryptoReady=false,otherMethods=[],interacReady=false,payment={
 function change(f,control,value){if(control.type==='checkbox'||control.type==='radio')control.checked=value;else control.value=value;control.dispatchEvent(new f.w.Event('change',{bubbles:true}));}
 function consent(f){for(const name of ['ruo','responsibility'])change(f,f.root.querySelector('[name='+name+']'),true);}
 
-test('regular checkout has two honest choices and one saved-order handoff; unknown result cannot duplicate payment',async()=>{
+test('regular checkout shows only the ready choice and one saved-order handoff; unknown result cannot duplicate payment',async()=>{
  const f=fixture();
  try{
   await f.open();await f.paymentStep();
-  assert.deepEqual([...f.root.querySelectorAll('[name=payment_choice]')].map(control=>control.value),['card','crypto']);
-  assert.equal(f.root.querySelector('[value=crypto]').disabled,true);
+  assert.deepEqual([...f.root.querySelectorAll('[name=payment_choice]')].map(control=>control.value),['card']);
   assert.doesNotMatch(f.root.textContent,/ByteNFT|bank transfer|No Fees!|Awaiting activation/);
   assert.equal(f.root.querySelectorAll('[data-nlx-wallet]').length,2);
   consent(f);const place=f.root.querySelector('[data-nlx-place]');assert.equal(place.disabled,false);

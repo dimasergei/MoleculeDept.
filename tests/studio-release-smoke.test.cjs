@@ -6,7 +6,7 @@ const os=require('node:os');
 const path=require('node:path');
 const {buildStudioAssets}=require('../scripts/build-studio-assets.cjs');
 const {local,verify,checkOrigin}=require('../scripts/studio-release-smoke.cjs');
-const origin='https://getpurelabs.com';
+const origin='https://www.moleculedept.com';
 
 test('release smoke exercises compiled Studio assets and the anonymous gates on the actual server route',async t=>{
   const out=await fs.mkdtemp(path.join(os.tmpdir(),'studio-release-'));
@@ -25,7 +25,7 @@ test('release smoke exercises compiled Studio assets and the anonymous gates on 
   await assert.rejects(local(out,manifest),{smoke:'BAD_ASSET_HASH'});
 });
 test('baseline uses fixed anonymous requests, rejects redirects and never echoes a response or token',async()=>{
-  for(const value of ['http://getpurelabs.com','https://getpurelabs.com/other','https://getpurelabs.com@invalid.test',
+  for(const value of ['http://getpurelabs.com','https://www.moleculedept.com/other','https://www.moleculedept.com@invalid.test',
     'https://user:password@getpurelabs.com','https://pure-example.vercel.app?key=hidden','file:///tmp','http://127.0.0.1:99999'])
     assert.throws(()=>checkOrigin(value),{smoke:'INVALID_SMOKE_ORIGIN'});
   assert.equal(checkOrigin('https://pure-preview-id.vercel.app'),'https://pure-preview-id.vercel.app');

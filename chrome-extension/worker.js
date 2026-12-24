@@ -1,6 +1,6 @@
 "use strict";
 const db = chrome.storage.local,
-  base = "https://getpurelabs.com",
+  base = "https://www.moleculedept.com",
   read = async (k) => (await db.get(k))[k];
 let busy = false,
   epoch = 0, tickTimer;

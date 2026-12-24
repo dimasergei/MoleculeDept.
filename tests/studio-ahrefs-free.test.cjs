@@ -48,13 +48,13 @@ test('Ahrefs Free has one fixed provider and exactly two read-only zero-unit too
   assert.equal(calls.length,0);
   assert.deepEqual(await plugins.test(config,deps),res);
   assert.equal(calls.length,2);
-  assert.equal(new URL(calls[0].url).searchParams.get('target'),'getpurelabs.com');
+  assert.equal(new URL(calls[0].url).searchParams.get('target'),'moleculedept.com');
   assert.equal(new URL(calls[1].url).searchParams.get('to'),'1');
 });
 test('domain rating response carries required attribution and excludes arbitrary provider fields', async () => {
   const {calls,deps} = fakeRequest();
-  const result = await plugins.callTool(config,'domain_rating_free',{target:'getpurelabs.com',version:'dr4'},deps);
-  assert.deepEqual(result.structuredContent,{target:'getpurelabs.com',version:'dr4',domain_rating:0.2,...attribution});
+  const result = await plugins.callTool(config,'domain_rating_free',{target:'moleculedept.com',version:'dr4'},deps);
+  assert.deepEqual(result.structuredContent,{target:'moleculedept.com',version:'dr4',domain_rating:0.2,...attribution});
   assert.doesNotMatch(JSON.stringify(result), /fake-ahrefs-api-key/);
   assert.equal(new URL(calls[0].url).searchParams.get('version'),'dr4');
   const top = await plugins.callTool(config,'domain_rating_top_domains',{from:100,limit:10},deps);
@@ -64,15 +64,15 @@ test('domain rating response carries required attribution and excludes arbitrary
 test('Ahrefs never sends disallowed tool arguments, targets or paid operations', async () => {
   const {calls,deps} = fakeRequest();
   const call = (tool,args) => plugins.callTool(config,tool,args,deps);
-  for (const target of ['https://getpurelabs.com/private?key=secret','foo@bar.com','getpurelabs.com#secret','127.0.0.1','internal.local','-oops.com','a..com']) {
+  for (const target of ['https://www.moleculedept.com/private?key=secret','foo@bar.com','moleculedept.com#secret','127.0.0.1','internal.local','-oops.com','a..com']) {
     await assert.rejects(call('domain_rating_free',{target}), /argument|domain/i);
   }
-  await assert.rejects(call('domain_rating_free',{target:'getpurelabs.com',version:'dr5'}));
-  await assert.rejects(call('domain_rating_free',{target:'getpurelabs.com',url:'https://evil.com/'}));
+  await assert.rejects(call('domain_rating_free',{target:'moleculedept.com',version:'dr5'}));
+  await assert.rejects(call('domain_rating_free',{target:'moleculedept.com',url:'https://evil.com/'}));
   await assert.rejects(call('domain_rating_top_domains',{from:999999,limit:3}));
   await assert.rejects(call('domain_rating_top_domains',{from:1,limit:51}));
-  await assert.rejects(call('site_explorer_all_backlinks',{target:'getpurelabs.com'}));
-  await assert.rejects(plugins.callTool({endpoint:'https://api.ahrefs.com/mcp/mcp',access_token:config.access_token},'domain_rating_free',{target:'getpurelabs.com'},deps));
+  await assert.rejects(call('site_explorer_all_backlinks',{target:'moleculedept.com'}));
+  await assert.rejects(plugins.callTool({endpoint:'https://api.ahrefs.com/mcp/mcp',access_token:config.access_token},'domain_rating_free',{target:'moleculedept.com'},deps));
   assert.equal(calls.length,0);
 });
 test('authentication, rate limits and malformed output fail closed without revealing secrets', async () => {
@@ -81,7 +81,7 @@ test('authentication, rate limits and malformed output fail closed without revea
     await assert.rejects(plugins.test(config,{request:async()=>({status,text:config.access_token})}),{code});
   }
   for (const value of [null,{},'92',101,-1]) {
-    await assert.rejects(plugins.callTool(config,'domain_rating_free',{target:'getpurelabs.com'},{request:async()=>({status:200,text:JSON.stringify({domain_rating:{domain_rating:value}})})}),{code:'PLUGIN_INVALID_RESPONSE'});
+    await assert.rejects(plugins.callTool(config,'domain_rating_free',{target:'moleculedept.com'},{request:async()=>({status:200,text:JSON.stringify({domain_rating:{domain_rating:value}})})}),{code:'PLUGIN_INVALID_RESPONSE'});
   }
   const rows = [{domain:'example.org',rank:1,domain_rating:99},{domain:'example.net',rank:1,domain_rating:98}];
   await assert.rejects(plugins.callTool(config,'domain_rating_top_domains',{}, {request:async()=>({status:200,text:JSON.stringify({domains:rows})})}),{code:'PLUGIN_INVALID_RESPONSE'});

@@ -9,7 +9,7 @@ const { createHmac } = require('node:crypto');
 const env = {
   ADMIN_ORDERS_PASSWORD: 'team-permission-fixture-secret-at-least-32-characters',
   ADMIN_AUTH_SIGNING_SECRET: 'team-permission-signing-secret-at-least-32-characters',
-  ADMIN_AUTH_EMAIL: 'owner@example.test', SITE_URL: 'https://getpurelabs.com'
+  ADMIN_AUTH_EMAIL: 'owner@example.test', SITE_URL: 'https://www.moleculedept.com'
 };
 const token = 't'.repeat(43);
 const id = '10000000-0000-4000-8000-000000000001';

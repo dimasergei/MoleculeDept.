@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 
 const test=require('node:test');
 const assert=require('node:assert/strict');
@@ -11,7 +12,7 @@ const {envelope}=require('../lib/invoice-notifications');
 const config=require('../config/checkout.json');
 const shippingFixture=require('./cad-shipping-fixture.cjs');
 
-const env={SITE_URL:'https://getpurelabs.com',VERCEL:'1',CHECKOUT_RATE_LIMIT_SECRET:'s'.repeat(40),
+const env={SITE_URL:'https://www.moleculedept.com',VERCEL:'1',CHECKOUT_RATE_LIMIT_SECRET:'s'.repeat(40),
  PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.example.test',PURE_GATEWAY_API_SECRET:'a'.repeat(40),
  PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'USD'};
 const method={id:randomUUID(),active:true,kind:'hosted_link',native_provider:'pure_gateway',version:1,currency:'USD',sale_scope:'goods',label:'Card'};

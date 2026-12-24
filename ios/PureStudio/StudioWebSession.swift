@@ -37,7 +37,7 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
 }
 
 @MainActor final class StudioWebSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
-    static let origin = URL(string: "https://getpurelabs.com")!
+    static let origin = URL(string: "https://www.moleculedept.com")!
     private static let pool = WKProcessPool()
     private static var webViewsCreated = 0
     @Published private(set) var hasStarted = false
@@ -104,7 +104,7 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
         configuration.applicationNameForUserAgent = "PURE-iOS/1.0.8"
         let script = """
         (() => {
-          if (location.origin !== 'https://getpurelabs.com' || window.top !== window) return;
+          if (location.origin !== 'https://www.moleculedept.com' || window.top !== window) return;
           if (location.pathname === '/admin-studio.html' && window.webkit?.messageHandlers?.pureApp) {
             const bridge = window.webkit.messageHandlers.pureApp;
             Object.defineProperty(window, 'PureNativeApp', {value:Object.freeze({
@@ -474,7 +474,7 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: probe)
         #endif
     }
-    static func trusted(_ url: URL) -> Bool { url.scheme == "https" && url.host == "getpurelabs.com" && (url.port == nil || url.port == 443) && url.user == nil && url.password == nil }
+    static func trusted(_ url: URL) -> Bool { url.scheme == "https" && url.host == "www.moleculedept.com" && (url.port == nil || url.port == 443) && url.user == nil && url.password == nil }
     func retry() { load(requestedURL ?? webView.url ?? initialURL) }
     func back() { if webView.canGoBack { webView.goBack() } }
     func foreground(revalidate: Bool = false) {
@@ -507,7 +507,7 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
         webView.setCameraCaptureState(.none, completionHandler: nil)
     }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "https", message.frameInfo.securityOrigin.host == "getpurelabs.com", [0, 443].contains(message.frameInfo.securityOrigin.port), let body = message.body as? [String: Any] else { return }
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "https", message.frameInfo.securityOrigin.host == "www.moleculedept.com", [0, 443].contains(message.frameInfo.securityOrigin.port), let body = message.body as? [String: Any] else { return }
         if let type = body["type"] as? String, type == "close-studio" || type == "studio-header-ready" {
             guard let onCloseStudio, let view = createdWebView, message.webView === view,
                   let url = view.url, Self.trusted(url), url.path == "/admin-studio.html" else { return }
@@ -651,10 +651,10 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
         return nil
     }
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        decisionHandler(origin.protocol == "https" && origin.host == "getpurelabs.com" && frame.isMainFrame ? .prompt : .deny)
+        decisionHandler(origin.protocol == "https" && origin.host == "www.moleculedept.com" && frame.isMainFrame ? .prompt : .deny)
     }
     private func presentDialog(_ alert: UIAlertController, frame: WKFrameInfo, cancel: @escaping () -> Void) -> Bool {
-        guard frame.isMainFrame, frame.securityOrigin.protocol == "https", frame.securityOrigin.host == "getpurelabs.com",
+        guard frame.isMainFrame, frame.securityOrigin.protocol == "https", frame.securityOrigin.host == "www.moleculedept.com",
               UIApplication.shared.applicationState == .active, cancelDialog == nil,
               var presenter = webView.window?.rootViewController else { return false }
         while let presented = presenter.presentedViewController { presenter = presented }

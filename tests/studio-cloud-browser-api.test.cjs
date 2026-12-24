@@ -11,7 +11,7 @@ const { createStudioStore } = require('../lib/studio-store');
 // Actual owner authentication and PostgreSQL leases/checkpoints. Only the
 // external browser service is replaced; it cannot fabricate a persisted run.
 const env = {
-  SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'browser-owner@example.test',
+  SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'browser-owner@example.test',
   ADMIN_ORDERS_PASSWORD: 'synthetic-browser-password-'.repeat(3),
   ADMIN_AUTH_SIGNING_SECRET: 'synthetic-browser-signing-secret-'.repeat(3)
 };

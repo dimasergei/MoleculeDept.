@@ -8,7 +8,7 @@ const { JSDOM } = require('jsdom');
 const source = fs.readFileSync(path.join(__dirname, '../ios/PureStudio/StudioWebSession.swift'), 'utf8');
 const script = source.match(/let script = """\n([\s\S]*?)\n        """/)[1].split('\n').map(line => line.replace(/^        /, '')).join('\n');
 
-function harness(t, { url = 'https://getpurelabs.com/admin-studio.html', native = true, reply = () => Promise.resolve([]) } = {}) {
+function harness(t, { url = 'https://www.moleculedept.com/admin-studio.html', native = true, reply = () => Promise.resolve([]) } = {}) {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url, runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   const requests = [];
@@ -20,7 +20,7 @@ function harness(t, { url = 'https://getpurelabs.com/admin-studio.html', native 
 
 test('native file capability is absent on other origins, other pages and older app builds', t => {
   assert.equal(harness(t, { url: 'https://outside.example/admin-studio.html' }).bridge, undefined);
-  assert.equal(harness(t, { url: 'https://getpurelabs.com/admin-orders.html' }).bridge, undefined);
+  assert.equal(harness(t, { url: 'https://www.moleculedept.com/admin-orders.html' }).bridge, undefined);
   assert.equal(harness(t, { native: false }).bridge, undefined);
 });
 

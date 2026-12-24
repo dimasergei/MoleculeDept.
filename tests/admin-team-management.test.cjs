@@ -11,7 +11,7 @@ const { hashPassword, verifyPassword } = require('../lib/admin-password');
 
 // The actual handler, scrypt and PostgreSQL RPCs run together; only email is stubbed.
 const env = {
-  SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
+  SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
   ADMIN_ORDERS_PASSWORD: 'management-fixture-legacy-secret-'.repeat(3),
   ADMIN_AUTH_SIGNING_SECRET: 'management-fixture-signing-secret-'.repeat(3),
   RESEND_API_KEY: 'synthetic-email-key', ORDER_CONFIRMATION_FROM: 'PURE <orders@example.test>'

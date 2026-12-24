@@ -10,7 +10,7 @@ const { handle } = require('../lib/admin-studio');
 const { createStudioStore } = require('../lib/studio-store');
 const { fixture } = require('./helpers/studio-storage-fixture.cjs');
 
-const env = { SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
+const env = { SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
   ADMIN_AUTH_SIGNING_SECRET: 'mac-fixture-signing-'.repeat(3), ADMIN_ORDERS_PASSWORD: 'legacy-fixture-'.repeat(3) };
 const owner = ownerHash(env);
 const signing = createHmac('sha256', env.ADMIN_AUTH_SIGNING_SECRET).update('PURE admin authentication v1').digest();

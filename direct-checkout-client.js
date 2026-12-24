@@ -89,7 +89,7 @@
  }
  const cardPageNotice='PURE is the seller. The external Get Pure Skin payment page collects card payments for PURE orders. Check your order and total there before entering your card details.';
  function directPaymentRows(methods,bulk,cosmetics=false){
-  return ['card',...(visitorCurrency()==='USD'||methods.some(usdNetwork)?['crypto']:[]),...(methods.some(item=>paymentKind(item)==='interac')?['interac']:[])].filter(kind=>!cosmetics||methods.some(method=>paymentKind(method)===kind)).map(kind=>{
+  return ['card',...(methods.some(usdNetwork)?['crypto']:[]),...(methods.some(item=>paymentKind(item)==='interac')?['interac']:[])].filter(kind=>!cosmetics||methods.some(method=>paymentKind(method)===kind)).map(kind=>{
    const matching=methods.filter(item=>paymentKind(item)===kind),method=matching[0],isCrypto=kind==='crypto';
    const copy=kind==='interac'?interacNote:isCrypto?directCryptoDescription(method,matching.length,bulk):
     method?.native_provider==='pure_gateway'?cardPageNotice:

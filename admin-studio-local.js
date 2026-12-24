@@ -520,7 +520,7 @@
         permission: 'Local network permission required', failed: 'Connection failed' };
       statusLabel.textContent = labels[state.status] || 'On this Mac';
       if (state.status === 'permission') {
-        setup.append(node('p', 'st-local-hint', 'Allow local network access for getpurelabs.com in your browser’s site settings, then retry.'));
+        setup.append(node('p', 'st-local-hint', 'Allow local network access for www.moleculedept.com in your browser’s site settings, then retry.'));
       } else if (state.status !== 'ready' && state.status !== 'starting') {
         const action = node('a', 'st-button st-primary st-local-setup', 'Set up Ollama on this Mac');
         action.href = '/downloads/pure-studio-mac.zip'; action.download = 'pure-studio-mac.zip';

@@ -8,7 +8,7 @@ const router = require('../lib/studio-connections');
 const vault = require('../lib/studio-crypto');
 
 const SC = 'https://searchconsole.googleapis.com/mcp';
-const SITE = 'https://getpurelabs.com/';
+const SITE = 'https://www.moleculedept.com/';
 const env = {SITE_URL:SITE, ADMIN_AUTH_EMAIL:'fixture@example.test',
   ADMIN_AUTH_SIGNING_SECRET:'synthetic-signing-'.repeat(3), STUDIO_ENCRYPTION_KEY:Buffer.alloc(32, 73).toString('base64url')};
 const actor = {method:'session',role:'ADMIN',actor_role:'ADMIN',owner_hash:ownerHash(env),impersonating:false};

@@ -4,7 +4,7 @@ const {randomUUID}=require('node:crypto');
 const native=require('../lib/native-gateway');
 const guest=require('../lib/guest-checkout');
 const {configuration}=require('../lib/pure-gateway');
-const env={SITE_URL:'https://getpurelabs.com',CHECKOUT_RATE_LIMIT_SECRET:'g'.repeat(40),
+const env={SITE_URL:'https://www.moleculedept.com',CHECKOUT_RATE_LIMIT_SECRET:'g'.repeat(40),
  PURE_GATEWAY_ENABLED:'true',PURE_GATEWAY_URL:'https://pay.example.test',PURE_GATEWAY_API_SECRET:'a'.repeat(40),
  PURE_GATEWAY_WEBHOOK_SECRET:'b'.repeat(40),PURE_GATEWAY_CURRENCIES:'CAD,USD'};
 

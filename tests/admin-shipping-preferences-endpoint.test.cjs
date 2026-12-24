@@ -42,7 +42,7 @@ const previousEnv = Object.fromEntries(envKeys.map(k => [k, process.env[k]]));
 const previousFetch = global.fetch, previousError = console.error;
 test.before(() => {
   process.env.ADMIN_ORDERS_PASSWORD = password; process.env.ADMIN_AUTH_SIGNING_SECRET = password;
-  process.env.ADMIN_AUTH_EMAIL = 'owner@example.test'; process.env.SITE_URL = 'https://getpurelabs.com';
+  process.env.ADMIN_AUTH_EMAIL = 'owner@example.test'; process.env.SITE_URL = 'https://www.moleculedept.com';
   global.fetch = async () => { calls.network++; throw Error('Preferences must never contact a provider.'); };
   console.error = (...args) => calls.logs.push(args);
 });
@@ -60,7 +60,7 @@ function response() { return { statusCode: 200, headers: {}, body: null,
 function csrf() { return createHmac('sha256', createHmac('sha256', password).update('PURE admin authentication v1').digest()).update('csrf\n' + sessionToken).digest('base64url'); }
 async function request({ method = 'GET', url = '/api/admin-orders?view=shipping-preferences', body, auth = 'cookie', headers = {} } = {}) {
   const authenticated = auth === 'cookie' ? { cookie: '__Host-pure_admin=' + sessionToken,
-    ...(method === 'PATCH' ? { origin: 'https://getpurelabs.com', 'x-pure-admin-csrf': csrf() } : {}) }
+    ...(method === 'PATCH' ? { origin: 'https://www.moleculedept.com', 'x-pure-admin-csrf': csrf() } : {}) }
     : auth === 'legacy' ? { 'x-admin-password': password } : {};
   const res = response();
   await handler({ method, url, body, headers: { ...authenticated, ...(method === 'PATCH' ? { 'content-type': 'application/json' } : {}), ...headers } }, res);

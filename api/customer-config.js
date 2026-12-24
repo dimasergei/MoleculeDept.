@@ -68,7 +68,6 @@ module.exports=async(req,res)=>{
  if(url.searchParams.get('instagram')==='callback')return require('../lib/admin-marketing-platform').oauthCallback(req,res);
  if(url.searchParams.has('marketing'))return require('../lib/admin-marketing')(req,res);
  if(url.searchParams.has('mobile_funnel'))return require('../lib/mobile-funnel').handle(req,res,url.searchParams.get('mobile_funnel'));
- if(url.searchParams.has('guest_interac'))return require('../lib/guest-interac').handle(req,res,url.searchParams.get('guest_interac'));
  if(url.searchParams.has('checkout'))return require('../lib/direct-checkout').handle(req,res,url.searchParams);
  if(url.searchParams.has('commerce'))return require('../lib/manual-commerce-integrated').handle(req,res,url.searchParams);
  if(url.searchParams.has('admin_operations'))return require('../lib/admin-operations').handle(req,res,url.searchParams);

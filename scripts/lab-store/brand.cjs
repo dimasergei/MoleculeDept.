@@ -12,7 +12,8 @@ const colors = {yellow: '#ffd21f', ink: '#111111', white: '#ffffff'};
 // Pages and scripts from the earlier build carry the earlier name. Membership
 // tier names and the "Get Pure Skin" payment page are not this store's name.
 const earlier = /(?<![-\w./#]|Get )(?:Pure|PURE)(?: Labs)?(?![-\w])(?! (?:WHITE|BLACK|Skin)\b)(\.(?!\w))?/g;
-const rebrand = text => text.replace(earlier, (match, stop) => stop && !brand.name.endsWith('.') ? brand.name + stop : brand.name);
+const movedTo = text => text.replace(/https:\/\/(?:www\.)?getpurelabs\.com(?![\w.-])/g, brand.origin).replaceAll('support@getpurelabs.com', brand.support);
+const rebrand = text => movedTo(text).replace(earlier, (match, stop) => stop && !brand.name.endsWith('.') ? brand.name + stop : brand.name);
 
 // The account area names itself after the store in its own title bar, under the store header.
 const rename = text => rebrand(text.replace(/\byour Pure Account\b/g, 'your account').replace(/(["'>])Pure Account(?=["'<])/g, '$1Account').replace(/ – Pure Account(?=["'])/g, ' – Pure').replaceAll(bars, initial()));

@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {read,readSegments}=require('../lib/studio-search-performance');
 const GA='https://analyticsdata.googleapis.com/mcp/v1', SC='https://searchconsole.googleapis.com/mcp';
-const SITE='https://getpurelabs.com/', DOMAIN='sc-domain:getpurelabs.com';
+const SITE='https://www.moleculedept.com/', DOMAIN='sc-domain:moleculedept.com';
 const NOW={now:Date.parse('2026-12-21T07:00:00Z')}; // previous day in California
 const saved=(key,endpoint,extra={})=>({key,value:{state:'connected',cost_kind:'free',auth_type:'oauth',
   endpoint,secret:'never-expose',...extra}});
@@ -27,7 +27,7 @@ function mock(calls=[], override=()=>null) {
         'https://other.org/',SITE+'research-tools/%2fprivate',
         SITE+(current?'research-glossary':'research-documentation')
       ]:['pure labs', 'how to read a certificate of analysis','someone@example.test','Jane Doe',
-        '555 555 5555', 'password never-expose', '<iframe>', 'private', 'getpurelabs.com/?token=never-expose'];
+        '555 555 5555', 'password never-expose', '<iframe>', 'private', 'moleculedept.com/?token=never-expose'];
       return payload({rows:items.map(item=>result([item],2))});
     }
     const dimensions=key?['Organic Search']:[];
@@ -145,7 +145,7 @@ function segmentMock(calls=[],override=()=>null) {
         result(['research records',SITE],1),result(['research records',SITE],2),
         result(['private',SITE]),result(['someone@example.org',SITE]),result(['Canary',SITE]),
         result(['pure labs',SITE+'account']),result(['pure labs',SITE+'research-tools?token=Canary']),
-        result(['pure labs','https://www.getpurelabs.com/']),result(['pure labs','https://third.example/'])
+        result(['pure labs','https://moleculedept.com/']),result(['pure labs','https://third.example/'])
       ]
     };
     return payload({rows:examples[key]});
@@ -234,5 +234,5 @@ test('no unverified site, ambiguous grant, paid connection or upstream failure d
   ])await assert.rejects(readSegments(NOW,segmentMock([],fail),rows),error);
   const domain=await readSegments(NOW,segmentMock([],key=>key==='sites'?payload({sites:[sites[0]]}):null),rows);
   assert.equal(domain.site,DOMAIN);
-  assert.ok(domain.overlaps.some(row=>row.page==='https://www.getpurelabs.com/'));
+  assert.ok(domain.overlaps.some(row=>row.page==='https://moleculedept.com/'));
 });

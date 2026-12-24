@@ -134,10 +134,8 @@ export function matchesOrder(order:Record<string,unknown>,id:string,quote:Checko
   method.native_provider==="pure_gateway" && !order.manual_transfer;
 }
 
-export function guestPaymentPath(invoice:string,method:CheckoutMethod){
- const encoded=encodeURIComponent(invoice);
- // Pre-existing transfer invoices retain their original status page.
- return method.payment_kind==="interac"?"/guest-interac-pay.html?invoice="+encoded:"/pay.html?invoice="+encoded+"&guest=1";
+export function guestPaymentPath(invoice:string){
+ return "/pay.html?invoice="+encodeURIComponent(invoice)+"&guest=1";
 }
 
 export type ExpressWallet = "apple_pay" | "google_pay";
@@ -162,7 +160,7 @@ export async function startCardSession(request:CheckoutPayload,quote:CheckoutQuo
   })
  });
  const payment=await json<{state?:string;redirect_url?:string;wallet?:CardSession["wallet"]}>(response);
- if(payment.state==="paid")return {url:request.guest?guestPaymentPath(request.id,method):"/account/purchases?id="+encodeURIComponent(request.id)};
+ if(payment.state==="paid")return {url:request.guest?guestPaymentPath(request.id):"/account/purchases?id="+encodeURIComponent(request.id)};
  if(payment.state!=="redirected"||!payment.redirect_url)throw new Error("Check the saved order before paying.");
  const url=new URL(payment.redirect_url);
  if(url.origin!==method.gateway_origin||url.protocol!=="https:"||url.username||url.password||url.hash||

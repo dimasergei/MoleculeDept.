@@ -13,7 +13,7 @@ const studio = require('../lib/admin-studio');
 // Exercise the real authentication, HTTP handler and PostgreSQL functions together.
 // Only outbound Venice AI HTTP requests are replaced with local Response fixtures.
 const env = {
-  SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'studio-owner@example.test',
+  SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'studio-owner@example.test',
   ADMIN_ORDERS_PASSWORD: 'studio-integration-legacy-secret-'.repeat(3),
   ADMIN_AUTH_SIGNING_SECRET: 'studio-integration-signing-secret-'.repeat(3),
   VENICE_API_KEY: 'synthetic-studio-provider-key'

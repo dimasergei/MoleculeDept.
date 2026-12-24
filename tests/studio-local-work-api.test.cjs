@@ -7,7 +7,7 @@ const { handle } = require('../lib/admin-studio');
 const { ownerHash } = require('../lib/admin-auth');
 const vault = require('../lib/studio-crypto');
 
-const env = { SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
+const env = { SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
   ADMIN_AUTH_SIGNING_SECRET: 'local-work-test-secret-'.repeat(3), STUDIO_ENCRYPTION_KEY: Buffer.alloc(32, 2).toString('base64url') };
 const session = 's'.repeat(43), owner = ownerHash(env);
 const signing = createHmac('sha256', env.ADMIN_AUTH_SIGNING_SECRET).update('PURE admin authentication v1').digest();

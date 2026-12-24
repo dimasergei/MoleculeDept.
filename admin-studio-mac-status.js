@@ -14,7 +14,7 @@
     return false;
   }
   async function probe(signal) {
-    if (window.location.origin !== 'https://getpurelabs.com') return unavailable('unavailable');
+    if (window.location.origin !== 'https://www.moleculedept.com') return unavailable('unavailable');
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (signal?.aborted) abort();

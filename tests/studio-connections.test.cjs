@@ -4,7 +4,7 @@ const { createHash, randomUUID } = require('node:crypto');
 const { fixture } = require('./helpers/studio-storage-fixture.cjs');
 const { createStudioStore } = require('../lib/studio-store');
 const auth = require('../lib/admin-auth'), connections = require('../lib/studio-connections'), vault = require('../lib/studio-crypto'), network = require('../lib/studio-network');
-const env = { SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'connector-fixture@example.test', ADMIN_AUTH_SIGNING_SECRET: 'synthetic-connector-signing-'.repeat(3), ADMIN_ORDERS_PASSWORD: 'synthetic-connector-password-'.repeat(3), STUDIO_ENCRYPTION_KEY: Buffer.alloc(32, 31).toString('base64url') };
+const env = { SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'connector-fixture@example.test', ADMIN_AUTH_SIGNING_SECRET: 'synthetic-connector-signing-'.repeat(3), ADMIN_ORDERS_PASSWORD: 'synthetic-connector-password-'.repeat(3), STUDIO_ENCRYPTION_KEY: Buffer.alloc(32, 31).toString('base64url') };
 const owner = auth.ownerHash(env), actor = { method: 'session', role: 'ADMIN', actor_role: 'ADMIN', owner_hash: owner, username: 'connector_owner', impersonating: false };
 // Use an approved roster URL with the in-memory MCP and OAuth transports.
 const endpoint = 'https://mcp.framer.com/mcp', issuer = 'https://auth.fixture.com';
@@ -616,7 +616,7 @@ test('Supermetrics registers the exact callback when both client methods are ava
   const authURL=new URL(res.body.authorization_url);
   assert.equal(authURL.searchParams.get('client_id'),'registered-pure');
   assert.equal(authURL.searchParams.get('code_challenge_method'),'S256');
-  assert.deepEqual(registered.redirect_uris,['https://getpurelabs.com/studio-oauth/supermetrics/callback']);
+  assert.deepEqual(registered.redirect_uris,['https://www.moleculedept.com/studio-oauth/supermetrics/callback']);
   const rewrite=require('../vercel.json').rewrites.find(entry=>entry.source===new URL(registered.redirect_uris[0]).pathname);
   assert.equal(rewrite.destination,'/api/customer-config?studio=oauth_callback');
   assert.equal(authURL.searchParams.get('redirect_uri'),registered.redirect_uris[0]);

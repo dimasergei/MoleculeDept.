@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
@@ -16,7 +17,7 @@ const method = {id: '30000000-0000-4000-8000-000000000003', kind: 'interac',
   version: 1, active: true};
 const catalog = [{id: 'fixture', name: 'Fixture product', category: 'injectables',
   variants: [{size: 'pack', price: 100}]}];
-const env = {SITE_URL: 'https://getpurelabs.com', CHECKOUT_RATE_LIMIT_SECRET: 'fixture-rate-secret'.repeat(3),
+const env = {SITE_URL: 'https://www.moleculedept.com', CHECKOUT_RATE_LIMIT_SECRET: 'fixture-rate-secret'.repeat(3),
   TRYBE_ORDERS_ENABLED: 'true', TRYBE_API_KEY: 'unused-fixture-key', VERCEL_ENV: 'production'};
 const cookie = value => 'ugc_vid_' + storeId + '=' + value;
 const goodVisitor = 'fixture_saved_visitor_123';

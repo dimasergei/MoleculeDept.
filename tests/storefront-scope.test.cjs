@@ -71,8 +71,8 @@ test('the public API applies the sales rules before any engine',async()=>{
  assert.equal(res.code,409);assert.equal(res.body.code,'retired_program');
 });
 
-const env={SITE_URL:'https://getpurelabs.com',CHECKOUT_RATE_LIMIT_SECRET:'s'.repeat(40),ORDER_CONFIRMATION_FROM:'Pure <orders@example.com>'};
-const headers={authorization:token,origin:'https://getpurelabs.com','content-type':'application/json'};
+const env={SITE_URL:'https://www.moleculedept.com',CHECKOUT_RATE_LIMIT_SECRET:'s'.repeat(40),ORDER_CONFIRMATION_FROM:'Pure <orders@example.com>'};
+const headers={authorization:token,origin:'https://www.moleculedept.com','content-type':'application/json'};
 const form={name:'A. Chemist',role:'Lab manager',organization:'Example Lab',organization_type:'Contract research laboratory',website:'',address:'1 Main St, Austin, TX 78701',
  research:'Chromatography method development with reference peptides.',adult:true,laboratory_use:true,no_resale_for_use:true};
 const send=(mode,body,deps,method='POST')=>{const res=response();return handle({method,url:'/',headers,body},res,new URLSearchParams(mode),{env,rateLimit:async()=>{},...deps}).then(()=>res);};
@@ -83,6 +83,9 @@ test('an application is saved for review and never approves itself',async()=>{
  assert.equal(saved[0].topic,'Lab account application');
  assert.equal(database.calls[0][1].app_metadata.lab_account.status,'pending');
  assert.equal(database.calls[0][1].app_metadata.provider,'email');
+ assert.doesNotMatch(saved[0].message,/Came from/);
+ await send('lab_account=apply',{...form,source:'google / labs <b>gclid:abc</b>'},{db:db(user(null)),operations:{storeRequest:async(_,x)=>saved.push(x),deliverRequest:async()=>{}}});
+ assert.match(saved[1].message,/^Came from: google \/ labs bgclid:abc\/b$/m);
  for(const patch of [{adult:false},{laboratory_use:undefined},{no_resale_for_use:'yes'},{organization_type:'Personal'},{research:'short'}])
   assert.equal((await send('lab_account=apply',{...form,...patch},{db:db(user(null))})).code,400);
 });

@@ -18,7 +18,7 @@ for plist in "$service" "$helper"; do
     fail 'Unsafe login item path. No changes made.'
   if [[ "$plist" == "$service" ]]; then
     [[ "$(value Label)" == "$label" && "$(value ProgramArguments.1)" == serve &&
-      "$(value EnvironmentVariables.OLLAMA_ORIGINS)" == https://getpurelabs.com &&
+      "$(value EnvironmentVariables.OLLAMA_ORIGINS)" =~ ^https://(www\.moleculedept|getpurelabs)\.com$ &&
       "$(value EnvironmentVariables.OLLAMA_HOST)" == 127.0.0.1:11435 &&
       "$(value EnvironmentVariables.OLLAMA_NO_CLOUD)" == 1 ]] ||
       fail 'This login item does not match PURE Studio. It was left unchanged.'

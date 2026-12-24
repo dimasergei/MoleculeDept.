@@ -96,7 +96,7 @@ test('checkout SQL accepts regular USD and CAD orders for every mapped option an
    await db.exec(fixture.read(file));
   await db.exec(sql);
   const mid=randomUUID();
-  await db.query("insert into commerce_payment_methods(id,kind,provider_key,label,currency,payee,instructions,allowed_host,acceptance_reference,active,sale_scope,native_provider) values($1,'hosted_link','custom','Fixture card','USD','Fixture business','Secure payment fixture','getpurelabs.com','Isolated fixture',true,'goods','pure_gateway')",[mid]);
+  await db.query("insert into commerce_payment_methods(id,kind,provider_key,label,currency,payee,instructions,allowed_host,acceptance_reference,active,sale_scope,native_provider) values($1,'hosted_link','custom','Fixture card','USD','Fixture business','Secure payment fixture','moleculedept.com','Isolated fixture',true,'goods','pure_gateway')",[mid]);
   await db.query("insert into commerce_gateway_accounts(method_id,provider,mode,account_tag,countries) values($1,'pure_gateway','live',$2,array['CA','US'])",[mid,'a'.repeat(64)]);
   const route=(await db.query('select * from commerce_payment_methods where id=$1',[mid])).rows[0];
   const fx=await fxModule.resolve({env:{CHECKOUT_RATE_LIMIT_SECRET:'catalog-pack-fixture-key-32-characters'}});

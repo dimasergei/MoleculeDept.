@@ -9,7 +9,7 @@ const venice = require('./studio-venice-fixture.cjs');
 // and the final browser-facing record serializer. Only mocked GETs are allowed.
 async function modelCatalog({ veniceModels = [], openaiModels = null } = {}) {
   const now = Date.parse('2026-12-01T12:00:00Z');
-  const env = { SITE_URL: 'https://getpurelabs.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
+  const env = { SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
     ADMIN_AUTH_SIGNING_SECRET: 'synthetic-catalog-signing-secret-'.repeat(3),
     VENICE_API_KEY: 'synthetic-catalog-venice-key',
     ...(openaiModels ? { OPENAI_API_KEY: 'synthetic-catalog-openai-key' } : {}) };

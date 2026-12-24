@@ -68,7 +68,7 @@ test.before(() => {
   process.env.ADMIN_ORDERS_PASSWORD = password;
   process.env.ADMIN_AUTH_SIGNING_SECRET = password;
   process.env.ADMIN_AUTH_EMAIL = 'owner@example.test';
-  process.env.SITE_URL = 'https://getpurelabs.com';
+  process.env.SITE_URL = 'https://www.moleculedept.com';
   global.fetch = async () => { calls.network++; throw new Error('External requests are forbidden in endpoint tests.'); };
   console.error = (...args) => calls.logs.push(args);
 });
@@ -95,7 +95,7 @@ function response() {
 const query = extra => '/api/admin-orders?' + new URLSearchParams({ view: 'shipping-label-file', ...input, ...extra });
 const csrf = () => createHmac('sha256', createHmac('sha256', password).update('PURE admin authentication v1').digest()).update('csrf\n' + sessionToken).digest('base64url');
 function headers(auth, method) {
-  if (auth === 'cookie') return { cookie: '__Host-pure_admin=' + sessionToken, ...(method === 'PATCH' ? { origin: 'https://getpurelabs.com', 'x-pure-admin-csrf': csrf() } : {}) };
+  if (auth === 'cookie') return { cookie: '__Host-pure_admin=' + sessionToken, ...(method === 'PATCH' ? { origin: 'https://www.moleculedept.com', 'x-pure-admin-csrf': csrf() } : {}) };
   return auth === false ? {} : { 'x-admin-password': password };
 }
 async function request({ method = 'GET', url = query(), body, auth = true, extraHeaders = {} } = {}) {

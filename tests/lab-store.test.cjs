@@ -8,7 +8,9 @@ const {JSDOM} = require('jsdom');
 const scope = require('../config/storefront-scope.json');
 const {catalog, reports} = require('../scripts/lab-store/catalog.cjs');
 const {build} = require('../scripts/lab-store/pages.cjs');
-const {policies} = require('../scripts/lab-store/publish.cjs');
+const {policies, policy} = require('../scripts/lab-store/publish.cjs');
+const {chemistry} = require('../scripts/lab-store/chemistry.cjs');
+const esbuild = require('esbuild');
 const routes = require('../scripts/lab-store/routes.cjs');
 const {rebrand} = require('../scripts/lab-store/brand.cjs');
 const brand = require('../config/brand.json');
@@ -105,4 +107,75 @@ test('the gift migration names the trigger that is installed', () => {
   const trigger = /drop trigger if exists (\w+) on (public\.\w+)/.exec(fs.readFileSync(path.join(dir, name), 'utf8'));
   const earlier = fs.readdirSync(dir).filter(file => file < name).map(file => fs.readFileSync(path.join(dir, file), 'utf8')).join('\n');
   assert.match(earlier, new RegExp(`create trigger ${trigger[1]}\\b[\\s\\S]{0,120}on ${trigger[2]}`));
+});
+
+test('the residue and atom counts give the published average mass of each material', () => {
+  // Masses from the usual references for each compound, to one decimal place.
+  const known = {'bpc-157': 1419.5, kpv: 342.4, 'll-37': 4493.3, semax: 813.9, selank: 751.9, pinealon: 418.4, epithalon: 390.4, 'mots-c': 2174.6,
+    nad: 663.4, glutathione: 307.3, semaglutide: 4113.6, tirzepatide: 4813.5, retatrutide: 4731.3};
+  for (const [id, mass] of Object.entries(known)) {
+    const found = chemistry(products.find(product => product.id === id)).mass;
+    assert(Math.abs(found - mass) < .25, `${id}: ${found}`);
+  }
+});
+
+test('pages, contact details and search files use the current address only', () => {
+  const origin = new URL(brand.origin);
+  assert.equal(origin.protocol, 'https:');
+  assert(brand.support.endsWith('@' + origin.host.replace(/^www\./, '')));
+  for (const page of pages) {
+    const doc = new JSDOM(page.html).window.document;
+    for (const address of brand.earlierOrigins) assert(!page.html.includes(address + '/') && !page.html.includes(address + '"'), page.path);
+    if (page.index) assert.equal(doc.querySelector('link[rel="canonical"]').href, brand.origin + (page.path === '/' ? '/' : page.path));
+  }
+  assert.equal(rebrand('Sitemap: https://getpurelabs.com/sitemap.xml'), `Sitemap: ${brand.origin}/sitemap.xml`);
+  assert.equal(rebrand('support@getpurelabs.com'), brand.support);
+});
+
+test('the privacy policy describes the measurement that runs', () => {
+  const privacy = policy(fs.readFileSync(path.join(root, 'privacy-policy.html'), 'utf8'), 'privacy-policy');
+  assert.match(privacy, /Vercel Web Analytics/);
+  assert.match(privacy, /up to 30 days/);
+  assert.match(privacy, /Global Privacy Control/);
+  assert.doesNotMatch(privacy, /Merchant Center|Google Analytics|targeted content/);
+  assert.equal(/Google Ads/.test(privacy), Boolean(require('../config/measurement.json').googleAdsId));
+});
+
+async function visit(address, {gpc = false, choice, stored} = {}) {
+  const code = (await esbuild.build({entryPoints: [path.join(root, 'scripts/lab-store/client/measure.js')], bundle: true, write: false, format: 'iife', define: {GOOGLE_ADS_ID: '""', GOOGLE_ADS_LABEL: '""'}})).outputFiles[0].text;
+  const {window} = new JSDOM('<input type="checkbox" data-measure-choice><p data-measure-status></p>', {url: address, runScripts: 'outside-only'});
+  Object.defineProperty(window.navigator, 'globalPrivacyControl', {value: gpc});
+  if (choice) window.localStorage.setItem('lab-measure', choice);
+  if (stored) window.localStorage.setItem('lab-source', stored);
+  window.eval(code);
+  return window;
+}
+const tagged = brand.origin + '/product/kpv?utm_source=google&utm_medium=cpc&gclid=a1&lot=SECRET#x';
+
+test('visit measurement keeps campaign names, drops the rest and reports store events', async () => {
+  const window = await visit(tagged);
+  assert.equal(window.document.querySelectorAll('script[src="/_vercel/insights/script.js"]').length, 1);
+  assert.equal(window.document.querySelectorAll('script[src*="google"]').length, 0);
+  const send = window.vaq.find(row => row[0] === 'beforeSend')[1];
+  assert.equal(send({url: tagged}).url, brand.origin + '/product/kpv?utm_source=google&utm_medium=cpc');
+  const {at, ...saved} = JSON.parse(window.localStorage.getItem('lab-source'));
+  assert.deepEqual(saved, {source: 'google', medium: 'cpc', campaign: '', click: 'a1', page: '/product/kpv'});
+  assert(Date.now() - at < 60000);
+  window.dispatchEvent(new window.CustomEvent('lab:event', {detail: {name: 'Bag opened'}}));
+  assert.equal(window.vaq.at(-1)[1].name, 'Bag opened');
+});
+
+test('an opt-out or a privacy signal stops measurement and forgets the source', async () => {
+  for (const options of [{gpc: true}, {choice: 'no'}]) {
+    const window = await visit(tagged, options);
+    assert.equal(window.document.querySelectorAll('script').length, 0);
+    assert.equal(window.va, undefined);
+    assert.equal(window.localStorage.getItem('lab-source'), null);
+    assert.equal(window.document.querySelector('[data-measure-choice]').checked, false);
+  }
+  const window = await visit(tagged), box = window.document.querySelector('[data-measure-choice]');
+  box.checked = false;
+  box.dispatchEvent(new window.Event('change'));
+  assert.equal(window.localStorage.getItem('lab-measure'), 'no');
+  assert.equal(window.localStorage.getItem('lab-source'), null);
 });

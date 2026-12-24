@@ -275,7 +275,8 @@
   "free_shipping_threshold_currency": "USD",
   "payments": {
     "version": "pure-payments-2026-11-v2",
-    "card_provider": "rampex",
+    "accepted": ["pure_gateway", "stripe"],
+    "card_provider": "pure_gateway",
     "card_route": "hosted",
     "crypto_provider": "polygon_usdc",
     "crypto_discount_bps": 500,

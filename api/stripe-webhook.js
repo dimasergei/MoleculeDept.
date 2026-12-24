@@ -236,7 +236,7 @@ function customerEmailHtml(data) {
           <strong>${escapeHtml(data.orderNumber)}</strong>.
         </p>
 
-        ${orderSummary({ orderNumber: data.orderNumber, paymentStatus: data.paymentStatus, orderStatus: data.fulfillmentStatus, customerEmail: data.customerEmail, orderUrl: 'https://getpurelabs.com/account/purchases' })}
+        ${orderSummary({ orderNumber: data.orderNumber, paymentStatus: data.paymentStatus, orderStatus: data.fulfillmentStatus, customerEmail: data.customerEmail, orderUrl: brand.origin+'/account/purchases' })}
 
         <h3 style="margin:0 0 12px;font-size:18px;">Order details</h3>
         <table style="width:100%;border-collapse:collapse;">

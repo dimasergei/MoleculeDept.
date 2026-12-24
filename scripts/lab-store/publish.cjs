@@ -9,6 +9,7 @@ const {createHash} = require('node:crypto');
 const esbuild = require('esbuild');
 const {JSDOM} = require('jsdom');
 const scope = require('../../config/storefront-scope.json');
+const measurement = require('../../config/measurement.json');
 const shell = require('../../lib/lab-shell.cjs');
 const {brand, rebrand, rename} = require('./brand.cjs');
 const {catalog, reports} = require('./catalog.cjs');
@@ -17,10 +18,14 @@ const routes = require('./routes.cjs');
 const root = path.resolve(__dirname, '../..');
 const tsconfig = path.join(root, 'nextzy-app/tsconfig.json');
 
-const documents = /^(?:(?:admin|studio)-[a-z-]+|merchant-landing|account|pay|guest-interac-pay|checkout-result|monthly-orders|gift-cards)\.html$/;
-const reshell = ['account', 'pay', 'guest-interac-pay', 'checkout-result', 'monthly-orders', 'gift-cards'];
+const documents = /^(?:(?:admin|studio)-[a-z-]+|account|pay|checkout-result|monthly-orders|gift-cards)\.html$/;
+const reshell = ['account', 'pay', 'checkout-result', 'monthly-orders', 'gift-cards'];
 const removed = ['__pure_design', '__pure_viewer', 'product', 'series', 'ca', 'fr', 'lab-catalog', 'guides', 'collections', 'research-documentation', 'research-tools',
-  'customer-care', 'store-terms', 'store-privacy', 'privacy-choices', 'downloads/research', 'feeds', 'research-guides.xml', 'assets/home', 'assets/crawl'];
+  'customer-care', 'store-terms', 'store-privacy', 'privacy-choices', 'downloads/research', 'feeds', 'research-guides.xml', 'assets/home', 'assets/crawl',
+  // Measurement from the earlier store. The public pages have their own.
+  // Transfer and wallet payment. Stripe is the only way to pay.
+  'guest-interac-pay.js', 'polygon-usdc-pay.js',
+  'merchant-landing.html', 'pure-google-tag.js', 'marketing-analytics.js'];
 const policies = {
   'terms-and-conditions': ['Terms and Conditions', 'The terms that apply when you use this website or order research materials.'],
   'privacy-policy': ['Privacy Policy', 'What personal information we collect, how we use it and the choices you have.'],
@@ -42,11 +47,35 @@ const edits = {
   ],
   'privacy-policy': [
     ['When you type a US or Canadian street address at checkout', 'When you type a US street address at checkout'],
-    ['<strong>Account Information:</strong> Login credentials, order history and account preferences.', '<strong>Account Information:</strong> Login credentials, order history, account preferences and your lab account application, including your organization, role, address and research description.']
+    ['<strong>Account Information:</strong> Login credentials, order history and account preferences.', '<strong>Account Information:</strong> Login credentials, order history, account preferences and your lab account application, including your organization, role, address and research description.'],
+    ['Cookies and similar technologies to enhance your browsing experience, analyze website performance and provide targeted content.', 'Cookies and similar storage that keep you signed in, remember your bag and measure visits as described below.'],
+    ['Effective Date: January 2026', 'Updated December 24, 2026']
   ],
   'refund-policy': [['we are committed to providing high-quality research peptides, compounds and biochemical products. Please read', 'we supply peptides and solutions for laboratory research. Please read']],
-  'membership-terms': [['>Pure MEMBERSHIPS<', '>Closed to new customers<']]
+  'membership-terms': [
+    ['>Pure MEMBERSHIPS<', '>Closed to new customers<'],
+    [' Follow the receiving details shown after checkout.', ''],
+    [' Card-to-crypto providers disclose their fees, conversion rate and final charge before payment.', ''],
+    ['store credit and the merchandise Crypto incentive do not', 'and store credit do not'],
+    [' Any eligible Crypto discount applies to the remaining retail merchandise balance when a Crypto payment is due.', ''],
+    [' For CAD Interac orders, earnings use the catalog’s underlying USD merchandise value after the applicable merchandise discount.', '']
+  ]
 };
+
+// The earlier store measured visits differently. Its paragraphs are replaced whole,
+// so the policy describes what these pages do now and nothing else.
+const visits = `<section><h2>Visit measurement</h2>
+<p>On our public pages we use Vercel Web Analytics to count page views and four actions: adding to the bag, opening the bag, starting a lab account application and sending one. It uses no cookies. Vercel processes technical request information to produce totals by page, referrer, approximate location and device. For something added to the bag we record the product and size. We never send form contents, names, emails or order details, and we remove everything from the page address except campaign tags.</p>
+<p>If an ad or a tagged link brought you here, your browser stores the source, campaign, ad click identifier and first page for up to 30 days. If you apply for a lab account in that time, we save them with your application so we know which ads reach laboratories.</p>
+${measurement.googleAdsId ? '<p>We advertise with Google Ads. Its tag tells Google that a visit from an ad led to a lab account application. It may set cookies for this. We turn off ad personalization and ask Google to restrict its use of the data. Read <a href="https://policies.google.com/privacy">Google’s Privacy Policy</a>.</p>' : '<p>We do not load advertising tags from other companies.</p>'}
+<p>None of this runs on account, payment or order pages, or when your browser sends Global Privacy Control or Do Not Track. You can also turn it off on the <a href="/privacy-choices">privacy choices</a> page. Read <a href="https://vercel.com/docs/analytics/privacy-policy" rel="noopener noreferrer" target="_blank">Vercel’s analytics privacy information</a>.</p></section>`;
+const choice = `<section><h2>Visit measurement</h2><p>We count visits and applications on public pages, as the <a href="/privacy-policy">privacy policy</a> explains. This choice is saved in this browser.</p>
+<label class="lab-check"><input type="checkbox" data-measure-choice checked><span>Allow visit measurement</span></label><p role="status" data-measure-status></p></section>`;
+function currentMeasurement(body) {
+  const from = /<p>(?:(?!<\/p>)[\s\S])*approximate network country to set[\s\S]*?<\/p>\s*<section><h2>Public-page analytics<\/h2>[\s\S]*?<\/section>/;
+  assert(from.test(body), 'Privacy policy measurement text changed');
+  return body.replace(from, () => visits);
+}
 
 function policy(html, name) {
   const dom = new JSDOM(html), doc = dom.window.document;
@@ -74,6 +103,7 @@ function policy(html, name) {
     body = parts.join(after);
   }
   dom.window.close();
+  if (name === 'privacy-policy') body = currentMeasurement(body);
   return rebrand(body).replace(/ (?:·|\|)\s*(?:·|\|)?\s*(?=<\/p>)/g, '');
 }
 
@@ -96,12 +126,14 @@ async function client(out, products) {
     module(/^\.\/pure-mark$/, `export default ()=><span className="pure-wordmark">${brand.name}</span>;`, 'jsx');
     build.onResolve({filter: /^@\/lib\/use-locale$/}, () => ({path: path.join(__dirname, 'client/locale.js')}));
   }};
-  const built = await esbuild.build({absWorkingDir: root, entryPoints: ['scripts/lab-store/client/start.js'], outdir: path.join(out, 'assets/lab-store'),
+  const built = await esbuild.build({absWorkingDir: root, entryPoints: ['scripts/lab-store/client/start.js', 'scripts/lab-store/client/measure.js'], outdir: path.join(out, 'assets/lab-store'),
     entryNames: '[name].[hash]', chunkNames: '[name].[hash]', bundle: true, splitting: true, format: 'esm', tsconfig, jsx: 'automatic', platform: 'browser', target: 'es2020',
-    metafile: true, minify: true, define: {'process.env.NODE_ENV': '"production"'}, alias: {'next/image': path.join(root, 'scripts/home/photo.jsx')}, plugins: [stub]});
-  const [file, entry] = Object.entries(built.metafile.outputs).find(([, value]) => value.entryPoint === 'scripts/lab-store/client/start.js');
-  assert(!entry.imports.some(item => item.kind === 'import-statement'), 'Keep React out of page startup');
-  return '/assets/lab-store/' + path.basename(file);
+    metafile: true, minify: true, define: {'process.env.NODE_ENV': '"production"', SUPPORT: JSON.stringify(brand.support), GOOGLE_ADS_ID: JSON.stringify(measurement.googleAdsId), GOOGLE_ADS_LABEL: JSON.stringify(measurement.googleAdsApplicationLabel)}, alias: {'next/image': path.join(root, 'scripts/home/photo.jsx')}, plugins: [stub]});
+  const outputs = built.metafile.outputs;
+  const entry = name => Object.keys(outputs).find(file => outputs[file].entryPoint === `scripts/lab-store/client/${name}.js`);
+  const first = outputs[entry('start')].imports.filter(item => item.kind === 'import-statement').reduce((sum, item) => sum + outputs[item.path].bytes, 0);
+  assert(first < 4000, 'Keep React out of page startup');
+  return {start: '/assets/lab-store/' + path.basename(entry('start')), measure: '/assets/lab-store/' + path.basename(entry('measure'))};
 }
 
 function write(out, route, html) {
@@ -177,12 +209,12 @@ async function publish(out) {
   fs.mkdirSync(path.join(out, 'assets/lab-store'), {recursive: true});
   await require('./images.cjs')(out, products);
   const style = esbuild.transformSync(fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8'), {loader: 'css', minify: true}).code;
-  const css = hashed(out, 'lab', 'css', style), script = await client(out, products), bag = hashed(out, 'bag', 'css', drawer);
+  const css = hashed(out, 'lab', 'css', style), {start, measure} = await client(out, products), bag = hashed(out, 'bag', 'css', drawer);
   // A stable address for the few pages an API renders itself.
   fs.writeFileSync(path.join(out, 'assets/lab-store/lab.css'), style);
   const icons = '<link rel="icon" type="image/png" sizes="192x192" href="/favicon-pure-circle-192.png"><link rel="icon" type="image/svg+xml" sizes="any" href="/favicon-pure-circle.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-pure-circle.png">';
-  const common = `<link rel="stylesheet" href="${css}"><meta name="lab-bag-css" content="${bag}"><script type="module" src="${script}"></script>`;
-  const assets = {head: icons + common + '<script defer src="/marketing-analytics.js"></script>'};
+  const common = `<link rel="stylesheet" href="${css}"><meta name="lab-bag-css" content="${bag}"><script type="module" src="${start}"></script>`;
+  const assets = {head: icons + common + `<script type="module" src="${measure}"></script>`};
 
   for (const name of removed) fs.rmSync(path.join(out, name), {recursive: true, force: true});
   for (const name of fs.readdirSync(path.join(out, '_next/static'))) if (!['css', 'media'].includes(name)) fs.rmSync(path.join(out, '_next/static', name), {recursive: true});
@@ -197,19 +229,18 @@ async function publish(out) {
   renameKept(out);
   const built = pages.build({products, reports: files, assets});
   for (const [name, [title, description, index = true]] of Object.entries(policies))
-    built.push({path: '/' + name, index, html: pages.document({path: '/' + name, title, description, index, assets, body: `<div class="lab-prose">${policy(source[name], name)}</div>`})});
+    built.push({path: '/' + name, index, html: pages.document({path: '/' + name, title, description, index, assets, body: `<div class="lab-prose">${policy(source[name], name)}${name === 'privacy-choices' ? choice : ''}</div>`})});
   for (const page of built) write(out, page.path, page.html);
 
   for (const name of ['admin-lab-accounts.html', 'admin-lab-accounts.js']) fs.copyFileSync(path.join(__dirname, name), path.join(out, name));
 
-  // Optional analytics and its consent choice stay limited to public pages.
   const listed = built.filter(page => page.index).map(page => page.path);
-  const analytics = path.join(out, 'marketing-analytics.js'), code = fs.readFileSync(analytics, 'utf8');
-  const allowed = /publicPaths=new Set\(\[[^\]]*\]\)/;
-  assert(allowed.test(code), 'Missing analytics page list');
-  fs.writeFileSync(analytics, code.replace(allowed, () => 'publicPaths=new Set(' + JSON.stringify(listed.filter(route => !route.startsWith('/product/'))) + ')'));
+  // The payment pages call these two functions. No purchase details leave them.
+  fs.writeFileSync(path.join(out, 'purchase-receipt.js'), 'window.PurePurchase={begin(){},confirmed(){}};\n');
 
   fs.writeFileSync(path.join(out, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + listed.map(route => `  <url><loc>${pages.origin + route}</loc></url>`).join('\n') + '\n</urlset>\n');
+  const robots = path.join(out, 'robots.txt');
+  fs.writeFileSync(robots, rebrand(fs.readFileSync(robots, 'utf8')));
   const facts = products.map(product => `- [${product.name}](${pages.origin}/product/${product.id}): ${product.description} Sizes and prices: ${product.variants.map(variant => `${variant.sizeLabel} $${variant.priceUSD.toFixed(2)}`).join(', ')}.`);
   const summary = `# ${brand.name}\n\n> ${brand.name} (${new URL(brand.origin).host}) sells research peptides and laboratory solutions to approved laboratories and businesses in the United States. Laboratory research only. Not for human or animal use.\n\nBuyers need an approved lab account. Orders ship to US addresses only. Published lab reports describe supplier samples and are not matched to a ${brand.name} inventory lot.\n\n## Products\n\n${facts.join('\n')}\n\n## Pages\n\n- [Lab Reports](${pages.origin}/lab-reports): ${files.length} supplier reports, searchable by lot or report number.\n- [Lab Accounts](${pages.origin}/lab-accounts): who can buy and how to apply.\n- [Support](${pages.origin}/support): contact form and common questions.\n- [Shipping Policy](${pages.origin}/shipping-policy): US rates.\n- [Research Use Policy](${pages.origin}/research-use-policy)\n`;
   fs.writeFileSync(path.join(out, 'llms.txt'), summary);

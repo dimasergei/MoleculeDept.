@@ -2,16 +2,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {configuredOrigin, isAllowedOrigin} = require('../lib/checkout-security');
-const current = 'https://getpurelabs.com';
+const current = 'https://www.moleculedept.com';
 const legacy = 'https://altapurelabs.com';
 
 test('either production configuration accepts only the canonical storefront origin', () => {
-  for (const configured of [current, legacy]) {
+  for (const configured of [current, legacy, 'https://getpurelabs.com', 'https://moleculedept.com']) {
     assert.equal(configuredOrigin(configured), current);
     assert.equal(isAllowedOrigin(current, configured), true);
     for (const origin of [undefined, null, 'null', 'http://getpurelabs.com',
       legacy, current+'/', current+':444', current+'.evil.test', 'https://evil.test',
-      'https://preview.vercel.app', 'https://www.getpurelabs.com']) {
+      'https://preview.vercel.app', 'https://getpurelabs.com', 'https://moleculedept.com']) {
       assert.equal(isAllowedOrigin(origin, configured), false, String(origin));
     }
   }

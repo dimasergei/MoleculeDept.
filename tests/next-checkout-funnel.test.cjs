@@ -73,7 +73,7 @@ test('the existing tracker remains same-origin, stage-only, and honors Global Pr
  const window={},store=new Map(),posts=[],navigator={};
  const sessionStorage={getItem:key=>store.get(key),setItem:(key,val)=>store.set(key,val),removeItem:key=>store.delete(key)};
  runInNewContext(read('mobile-funnel.js'),{
-  Date:TestDate,location:{origin:'https://getpurelabs.com'},window,navigator,sessionStorage,
+  Date:TestDate,location:{origin:'https://www.moleculedept.com'},window,navigator,sessionStorage,
   fetch:async(url,options)=>{posts.push({url,...options});return {ok:true};}
  });
  const bridge=loadTypescript('nextzy-app/lib/checkout-funnel.ts',{Date:TestDate,window});

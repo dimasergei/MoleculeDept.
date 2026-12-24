@@ -14,7 +14,7 @@ const { modelCatalog } = require('./helpers/studio-model-catalog-fixture.cjs');
 const venice = require('./helpers/studio-venice-fixture.cjs');
 async function harness(t, api = fixture(), speech = false) {
   const errors = [], virtualConsole = new VirtualConsole(); virtualConsole.on('jsdomError', error => { if (!/navigation/.test(error.message)) errors.push(error.message); });
-  const dom = new JSDOM(html, { url: 'https://getpurelabs.com/admin-studio.html' + (api.initialHash || ''), runScripts: 'outside-only', virtualConsole }), { window } = dom;
+  const dom = new JSDOM(html, { url: 'https://www.moleculedept.com/admin-studio.html' + (api.initialHash || ''), runScripts: 'outside-only', virtualConsole }), { window } = dom;
   if (api.reviewPrice) window.localStorage.setItem('pure-studio-price-review-v1', 'on');
   window.Headers = Headers; window.TextDecoder = TextDecoder; window.AbortController = AbortController; window.Blob = Blob; window.fetch = api.fetch; window.matchMedia = () => ({ matches: true, addEventListener() {} });
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; }; window.HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new window.Event('close')); };
@@ -111,7 +111,7 @@ test('an unavailable OpenAI connection never falls back to a connected Venice mo
 test('model catalogue failures expose a refresh action that recovers the same requested default', async t => {
   const api = fixture(), fetch = api.fetch; let failModels = true;
   api.fetch = async (input, options) => {
-    if (failModels && new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'models') return new Response(JSON.stringify({ error: 'Temporary model catalogue outage.' }), { status: 503 });
+    if (failModels && new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'models') return new Response(JSON.stringify({ error: 'Temporary model catalogue outage.' }), { status: 503 });
     return fetch(input, options);
   };
   const h = await harness(t, api); await h.send('Keep the draft during the outage.');
@@ -254,7 +254,7 @@ test('an explicit Work selection wins over a late saved Chat run response', asyn
 });
 for (const phase of ['preparing', 'active']) test('old saved activity cannot replace a newer Work run while it is ' + phase, async t => {
   const api = fixture(), fetch = api.fetch; let holdSettings = false, releaseSettings;
-  api.fetch = async (input, options) => { const response = await fetch(input, options); if (holdSettings && new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'settings') return new Promise(resolve => { releaseSettings = () => resolve(response); }); return response; };
+  api.fetch = async (input, options) => { const response = await fetch(input, options); if (holdSettings && new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'settings') return new Promise(resolve => { releaseSettings = () => resolve(response); }); return response; };
   const h = await harness(t, api); await h.send('Earlier Chat task.'); const previous = api.runs[0];
   h.$('new').click(); await settle(); api.holdRunsList = true; h.doc.querySelector('[data-thread-id="' + previous.thread_id + '"]').click(); await settle(); assert.ok(api.releaseRunsList);
   api.mode = 'hold'; holdSettings = phase === 'preparing'; await h.send('Continue with a new live Work task.');
@@ -268,7 +268,7 @@ for (const phase of ['preparing', 'active']) test('old saved activity cannot rep
 });
 test('Work waits for fresh connection settings and an older initial load cannot overwrite them', async t => {
   const api = fixture(), fetch = api.fetch, pendingSettings = []; api.connections.push({ id: id(81), name: 'GitHub', state: 'connected', cost_kind: 'free' });
-  api.fetch = async (input, options) => { const response = await fetch(input, options); if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'settings') return new Promise(resolve => pendingSettings.push(() => resolve(response))); return response; };
+  api.fetch = async (input, options) => { const response = await fetch(input, options); if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'settings') return new Promise(resolve => pendingSettings.push(() => resolve(response))); return response; };
   const h = await harness(t, api); assert.equal(pendingSettings.length, 1);
   api.settings = { value: { enabled_connection_ids: [id(81)] }, version: 1 }; await h.send('Verify the connected repository.');
   assert.equal(pendingSettings.length, 2); assert.equal(calls(api, 'run_start').length, 0); assert.equal(h.$('input').value, 'Verify the connected repository.');
@@ -279,7 +279,7 @@ for (const phase of ['headers', 'body']) test('a stalled follow-up Work prefligh
   const api = fixture(), fetch = api.fetch; let hold = false, release, signal;
   api.fetch = async (input, options) => {
     const response = await fetch(input, options);
-    if (!hold || new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'connections') return response;
+    if (!hold || new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'connections') return response;
     signal = options.signal;
     if (phase === 'headers') return new Promise(resolve => { release = () => resolve(response); });
     return { ok: true, status: 200, json: () => new Promise(resolve => { release = async () => resolve(await response.json()); }) };
@@ -307,7 +307,7 @@ test('Work refreshes connections authorized in another tab and preserves free co
 test('Work waits for queued Enable for Work preference saves before preparing its connections', async t => {
   const api = fixture(), fetch = api.fetch, releaseSaves = [];
   api.connections.push({ id: id(81), name: 'GitHub', state: 'connected', cost_kind: 'free' }, { id: id(82), name: 'Vercel', state: 'connected', cost_kind: 'free' }); api.settings = { value: { enabled_connection_ids: [] }, version: 1 };
-  api.fetch = (input, options) => new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'settings_save' ? new Promise(resolve => { releaseSaves.push(() => resolve(fetch(input, options))); }) : fetch(input, options);
+  api.fetch = (input, options) => new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'settings_save' ? new Promise(resolve => { releaseSaves.push(() => resolve(fetch(input, options))); }) : fetch(input, options);
   const h = await harness(t, api); await h.panel('Plugins'); const use = h.$('dialog-content').querySelector('input[type=checkbox]'); use.checked = true; use.dispatchEvent(new h.window.Event('change')); await settle(); assert.equal(releaseSaves.length, 1);
   h.$('dialog-close').click(); await h.send('Use the account I just enabled.'); assert.equal(calls(api, 'run_start').length, 0);
   await h.panel('Plugins'); const second = h.$('dialog-content').querySelectorAll('input[type=checkbox]')[1]; second.checked = true; second.dispatchEvent(new h.window.Event('change')); h.$('dialog-close').click();
@@ -319,7 +319,7 @@ for (const applied of [true, false]) test('a timed-out queued preference write i
   api.connections.push({ id: id(81), name: 'GitHub', state: 'connected', cost_kind: 'free' }, { id: id(82), name: 'Vercel', state: 'connected', cost_kind: 'free' });
   api.settings = { value: { enabled_connection_ids: [] }, version: 1 };
   api.fetch = async (input, options) => {
-    const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio'), previous = clone(api.settings), response = await fetch(input, options);
+    const action = new URL(input, 'https://www.moleculedept.com').searchParams.get('studio'), previous = clone(api.settings), response = await fetch(input, options);
     if (action !== 'settings_save' || ++writes !== 1) return response;
     if (!applied) api.settings = previous;
     return new Promise(resolve => { releaseFirst = () => resolve(response); });
@@ -345,7 +345,7 @@ for (const selectAgain of [false, true]) test('an unresolved Stripe selection su
   api.connections.push({ id: id(81), name: 'Stripe', endpoint: 'https://mcp.stripe.com', auth_type: 'oauth', state: 'connected', cost_kind: 'free', tool_count: 2 });
   api.settings = { value: { enabled_connection_ids: [id(81)], default_project_id: null }, version: 1 };
   api.fetch = async (input, options) => {
-    const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio'), previous = clone(api.settings), response = await fetch(input, options);
+    const action = new URL(input, 'https://www.moleculedept.com').searchParams.get('studio'), previous = clone(api.settings), response = await fetch(input, options);
     if (action !== 'settings_save' || ++writes !== 1) return response;
     api.settings = previous; return new Promise(resolve => { releaseFirst = () => resolve(response); });
   };
@@ -369,7 +369,7 @@ test('an unresolved connection selection stays visible and blocks every retry un
   api.connections.push({ id: id(81), name: 'Stripe', endpoint: 'https://mcp.stripe.com', auth_type: 'oauth', state: 'connected', cost_kind: 'free', tool_count: 2 });
   api.settings = { value: { enabled_connection_ids: [id(81)] }, version: 1 };
   api.fetch = async (input, options) => {
-    const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio'), previous = clone(api.settings), response = await fetch(input, options);
+    const action = new URL(input, 'https://www.moleculedept.com').searchParams.get('studio'), previous = clone(api.settings), response = await fetch(input, options);
     if (action !== 'settings_save') return response;
     api.settings = previous; return new Promise(resolve => { releaseFirst = () => resolve(response); });
   };
@@ -391,7 +391,7 @@ test('a pending new-thread save retains its original lifecycle without a prepara
   const api = fixture(), fetch = api.fetch; let releaseSave;
   api.fetch = async (input, options) => {
     const response = await fetch(input, options);
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'thread_save') return response;
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'thread_save') return response;
     return new Promise(resolve => { releaseSave = () => resolve(response); });
   };
   const h = await harness(t, api), clock = preparationClock(h);
@@ -413,14 +413,14 @@ test('preparation deadlines do not abort an active model stream and Stop remains
 test('a failed Work connection refresh preserves the draft and starts no partial task', async t => {
   const api = fixture(), fetch = api.fetch; let failConnections = false;
   api.connections.push({ id: id(81), name: 'GitHub', state: 'connected', cost_kind: 'free' }); api.settings = { value: { enabled_connection_ids: [id(81)] }, version: 1 };
-  api.fetch = (input, options) => failConnections && new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'connections' ? Promise.resolve(new Response(JSON.stringify({ error: 'Connections temporarily unavailable.' }), { status: 503 })) : fetch(input, options);
+  api.fetch = (input, options) => failConnections && new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'connections' ? Promise.resolve(new Response(JSON.stringify({ error: 'Connections temporarily unavailable.' }), { status: 503 })) : fetch(input, options);
   const h = await harness(t, api); failConnections = true; await h.send('Keep this exact task draft.');
   assert.equal(calls(api, 'run_start').length, 0); assert.equal(calls(api, 'thread_save').length, 0); assert.equal(h.$('input').value, 'Keep this exact task draft.'); assert.match(h.$('notice').textContent, /Connections temporarily unavailable/);
   failConnections = false; await h.send(h.$('input').value); assert.deepEqual(calls(api, 'run_start')[0].body.enabled_connection_ids, [id(81)]);
 });
 test('a rejected connection preference save is visible and cannot silently start a task with old grants', async t => {
   const api = fixture(), fetch = api.fetch; api.connections.push({ id: id(81), name: 'GitHub', state: 'connected', cost_kind: 'free' }); api.settings = { value: { enabled_connection_ids: [] }, version: 1 };
-  api.fetch = (input, options) => new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'settings_save' ? Promise.resolve(new Response(JSON.stringify({ error: 'Preferences changed in another tab.' }), { status: 409 })) : fetch(input, options);
+  api.fetch = (input, options) => new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'settings_save' ? Promise.resolve(new Response(JSON.stringify({ error: 'Preferences changed in another tab.' }), { status: 409 })) : fetch(input, options);
   const h = await harness(t, api); await h.panel('Plugins'); const use = h.$('dialog-content').querySelector('input[type=checkbox]'); use.checked = true; use.dispatchEvent(new h.window.Event('change')); await settle();
   h.$('dialog-close').click(); await h.send('Use the newly enabled account.');
   assert.equal(calls(api, 'run_start').length, 0); assert.equal(h.$('input').value, 'Use the newly enabled account.'); assert.match(h.$('notice').textContent, /preferences could not be saved/);
@@ -448,7 +448,7 @@ test('OpenAI filter shows paid models without authorizing a run or changing rout
   const api=fixture(), fetch=api.fetch;
   api.models=[{...models[1],id:'openai/gpt-6-luna',name:'GPT-6 Luna',provider:'OpenAI'}];
   api.fetch=async(input,options)=> {
-    if(new URL(input,'https://getpurelabs.com').searchParams.get('studio')==='status')
+    if(new URL(input,'https://www.moleculedept.com').searchParams.get('studio')==='status')
       return new Response(JSON.stringify({configured:true,connected:true,providers:[{id:'venice',name:'Venice AI',configured:true,connected:false,error:{message:'Inference denied'}},{id:'openai',name:'OpenAI',configured:true,connected:true}],capabilities:{agent:{state:'ready'}}}),{headers:{'content-type':'application/json'}});
     return fetch(input,options);
   };
@@ -641,7 +641,7 @@ test('Free counts selectable routes, separates mirrors and keeps account setup w
 test('Free catalogue is separate from Venice and OpenAI, searchable by provider, and requires consent before selecting', async t => {
   const { api, model } = freeCatalogFixture(), fetch = api.fetch, queries = [];
   api.fetch = async (input, options) => {
-    const query = new URL(input, 'https://getpurelabs.com').searchParams;
+    const query = new URL(input, 'https://www.moleculedept.com').searchParams;
     if (['models', 'status'].includes(query.get('studio'))) queries.push([query.get('studio'), query.get('include_free')]);
     return fetch(input, options);
   };
@@ -786,7 +786,7 @@ test('Free catalogue keeps a private prompt staged on Retry, branches safely and
   api.connections.push({ id: id(81), name: 'Account data', state: 'connected', cost_kind: 'free' });
   api.settings = { value: { default_project_id: id(80), enabled_connection_ids: [id(81)] }, version: 1 };
   api.fetch = async (input, options) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'thread_branch') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'thread_branch') return fetch(input, options);
     const body = JSON.parse(options.body), parent = api.threads.find(row => row.id === body.thread_id);
     const thread = { ...parent, id: id(90), version: 1, model: '', messages: parent.messages.slice(0, body.index + 1), branch_info: { id: parent.id, title: parent.title, mode: body.mode, count: body.index + 1 } };
     api.threads.push(thread); return Response.json({ thread });
@@ -844,7 +844,7 @@ test('Free catalogue saves and removes one dedicated unfunded key per provider, 
   api.providers[0].connected = false;
   api.models.push({ ...model, id: 'free/sample/second' });
   api.fetch = async (input, options) => {
-    const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio');
+    const action = new URL(input, 'https://www.moleculedept.com').searchParams.get('studio');
     if (!['free_provider_save', 'free_provider_delete'].includes(action)) return fetch(input, options);
     const body = JSON.parse(options.body); requests.push({ action, body });
     if (requests.length === 1) return Response.json({ error: 'Rejected ' + body.api_key }, { status: 400 });
@@ -894,7 +894,7 @@ test('Venice credit denial keeps free and paid models visible, and Refresh reche
   api.providers = [denied, openai];
   let providers = api.providers;
   api.fetch = async (input, options) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'models')
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'models')
       return Response.json({ models: api.models, configured: true, providers });
     return fetch(input, options);
   };
@@ -933,7 +933,7 @@ test('a late Venice catalogue updates an open picker without approving credit us
   const api = fixture(), fetch = api.fetch; api.models = [models[1]]; let release;
   api.fetch = async (input, options) => {
     const response = await fetch(input, options);
-    return new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'models' ? new Promise(resolve => { release = () => resolve(response); }) : response;
+    return new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'models' ? new Promise(resolve => { release = () => resolve(response); }) : response;
   };
   const h = await harness(t, api); h.openModels(); assert.match(h.$('dialog-content').textContent, /catalogue is loading/);
   release(); await settle(); assert.equal(h.$('dialog-content').querySelector('select').value, 'all'); assert.ok(h.doc.querySelector('[data-model="test/paid"]'));
@@ -1039,7 +1039,7 @@ test('browser speech capture is editable before sending and readback stops on lo
 });
 test('MCP setup probes real endpoints, hides tokens, and pairing never invents an online device', async t => {
   const h = await harness(t); await h.panel('Plugins'); h.click('Add MCP connection'); let form = h.$('dialog-content').querySelector('form'); form.elements.name.value = 'Research'; form.elements.endpoint.value = 'https://tools.example.test/mcp'; form.elements.auth_type.value = 'bearer'; form.elements.auth_type.dispatchEvent(new h.window.Event('change')); form.elements.bearer_token.value = 'fixture-secret-token'; form.elements.cost_kind.value = 'free'; submit(h, form); assert.equal(form.elements.bearer_token.value, ''); await settle(); assert.equal(calls(h.api, 'connection_save')[0].body.bearer_token, 'fixture-secret-token'); assert.doesNotMatch(h.$('dialog-content').textContent, /fixture-secret-token/);
-  h.click('Computer'); await settle(); assert.match(h.$('dialog-content').textContent, /No paired computer/); assert.equal(h.$('dialog-content').querySelector('a').href,'https://getpurelabs.com/studio-chrome-setup.html'); assert.equal(h.$('dialog-content').querySelector('a[href$="/downloads/pure-studio-companion.zip"]').href,'https://getpurelabs.com/downloads/pure-studio-companion.zip'); form = h.$('dialog-content').querySelector('form'); submit(h, form); await settle(); assert.match(h.$('dialog-content').textContent, /FIXTURE-CODE/); assert.equal(h.api.devices.length, 0); assert.equal(calls(h.api, 'device_pair_start')[0].body.allow_shell, false);
+  h.click('Computer'); await settle(); assert.match(h.$('dialog-content').textContent, /No paired computer/); assert.equal(h.$('dialog-content').querySelector('a').href,'https://www.moleculedept.com/studio-chrome-setup.html'); assert.equal(h.$('dialog-content').querySelector('a[href$="/downloads/pure-studio-companion.zip"]').href,'https://www.moleculedept.com/downloads/pure-studio-companion.zip'); form = h.$('dialog-content').querySelector('form'); submit(h, form); await settle(); assert.match(h.$('dialog-content').textContent, /FIXTURE-CODE/); assert.equal(h.api.devices.length, 0); assert.equal(calls(h.api, 'device_pair_start')[0].body.allow_shell, false);
 });
 test('OAuth return opens the real connection panel and unverified service costs stay disabled', async t => {
   const api = fixture(); api.initialHash = '#connections'; api.connections.push({ id: id(89), version: 1, name: 'Account service', endpoint: 'https://tools.example.test/mcp', auth_type: 'oauth', state: 'needs_authorization', cost_kind: 'unknown' });
@@ -1107,7 +1107,7 @@ test('an unconfigured timestamped empty catalogue shows an empty picker and cann
   const api = fixture(), fetch = api.fetch; api.configured = false; api.models = [];
   api.fetch = async (input, options) => {
     const response = await fetch(input, options);
-    return new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'models' ? new Response(JSON.stringify({ models: [], configured: false, updated_at: '2026-11-29T12:00:00Z' }), { headers: { 'content-type': 'application/json' } }) : response;
+    return new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'models' ? new Response(JSON.stringify({ models: [], configured: false, updated_at: '2026-11-29T12:00:00Z' }), { headers: { 'content-type': 'application/json' } }) : response;
   };
   const h = await harness(t, api); await h.send('Keep this draft while I connect Venice.'); h.openModels();
   assert.match(h.$('dialog-content').textContent, /No models in this category/);
@@ -1192,14 +1192,14 @@ test('workspace tabs support arrow/Home/End navigation and editor Cancel returns
 });
 test('connection testing disables duplicate actions and exposes section errors with a working retry', async t => {
   const api = fixture(), fetch = api.fetch; api.connections.push({ id: id(81), name: 'Research', state: 'connected', cost_kind: 'free', tool_count: 2 }); let release, failList = false;
-  api.fetch = async (input, options) => { const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio'); if (action === 'connections' && failList) return new Response('{"error":"Service unavailable"}', { status: 503 }); const response = await fetch(input, options); if (action === 'connection_test') return new Promise(resolve => { release = () => resolve(response); }); return response; };
+  api.fetch = async (input, options) => { const action = new URL(input, 'https://www.moleculedept.com').searchParams.get('studio'); if (action === 'connections' && failList) return new Response('{"error":"Service unavailable"}', { status: 503 }); const response = await fetch(input, options); if (action === 'connection_test') return new Promise(resolve => { release = () => resolve(response); }); return response; };
   const h = await harness(t, api); await h.panel('Plugins'); h.click('Test'); h.click('Test'); await settle(); assert.equal(calls(api, 'connection_test').length, 1); assert.equal(h.$('dialog-content').querySelector('[role=tabpanel]').getAttribute('aria-busy'), 'true');
   release(); await settle(); failList = true; h.click('Plugins'); await settle(); assert.match(h.$('dialog-content').textContent, /could not be loaded/); failList = false; h.click('Try again'); await settle(); assert.match(h.$('dialog-content').textContent, /Research/);
 });
 test('files can be detached in the library and scope changes hide stale rows until their request finishes', async t => {
   const api = fixture(), h = await harness(t, api); await h.upload(); h.click('Detach'); assert.equal(h.$('attachments').hidden, true); h.click('Attach'); assert.equal(h.$('attachments').hidden, false);
   const fetch = api.fetch; let release;
-  api.fetch = async (input, options) => { const response = await fetch(input, options); if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'files') return new Promise(resolve => { release = () => resolve(response); }); return response; }; h.window.fetch = api.fetch;
+  api.fetch = async (input, options) => { const response = await fetch(input, options); if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'files') return new Promise(resolve => { release = () => resolve(response); }); return response; }; h.window.fetch = api.fetch;
   const scope = h.$('dialog-content').querySelector('[name=file_scope]'); scope.value = 'workspace'; scope.dispatchEvent(new h.window.Event('change')); await settle();
   assert.match(h.$('dialog-content').querySelector('.st-resource-list').textContent, /Loading files/); assert.equal(h.$('dialog-content').querySelector('[aria-label="Detach quote.txt"]'), null);
   release(); await settle(); assert.ok(h.$('dialog-content').querySelector('[aria-label="Detach quote.txt"]'));
@@ -1244,7 +1244,7 @@ test('existing OAuth accounts renew in place and new presets default to read-onl
 });
 test('configured Stripe read access is tested before the UI claims it is connected', async t => {
   const api = fixture(), fetch = api.fetch;
-  api.fetch = async (input, options) => { const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio'); if (action === 'connections') return new Response(JSON.stringify({ connections: [], native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } }); if (action === 'native_service_test') { api.nativeProbe = JSON.parse(options.body); return new Response(JSON.stringify({ service: { id: 'stripe', name: 'Stripe', configured: true, connected: true, access: 'read_only', mode: 'live' } }), { headers: { 'content-type': 'application/json' } }); } return fetch(input, options); };
+  api.fetch = async (input, options) => { const action = new URL(input, 'https://www.moleculedept.com').searchParams.get('studio'); if (action === 'connections') return new Response(JSON.stringify({ connections: [], native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } }); if (action === 'native_service_test') { api.nativeProbe = JSON.parse(options.body); return new Response(JSON.stringify({ service: { id: 'stripe', name: 'Stripe', configured: true, connected: true, access: 'read_only', mode: 'live' } }), { headers: { 'content-type': 'application/json' } }); } return fetch(input, options); };
   const h = await harness(t, api); await h.panel('Plugins'); assert.match(h.$('dialog-content').textContent, /Server key configured/); assert.doesNotMatch(h.$('dialog-content').textContent, /Connected · read only/);
   h.click('Test access'); await settle(); assert.deepEqual(api.nativeProbe, { service: 'stripe' }); assert.match(h.$('dialog-content').textContent, /Connected · read only · live account/);
   h.$('dialog-close').click(); await h.send('Inspect the account.'); assert.deepEqual(calls(api, 'run_start')[0].body.enabled_connection_ids, []);
@@ -1253,7 +1253,7 @@ test('configured Stripe read access is tested before the UI claims it is connect
 test('selected official Stripe OAuth hides the duplicate native card and follows explicit Work selection changes', async t => {
   const api = fixture(), fetch = api.fetch, connection = { id: id(81), name: 'Billing account', endpoint: 'https://mcp.stripe.com/', auth_type: 'oauth', state: 'connected', cost_kind: 'free', tool_count: 11, version: 1 };
   api.connections = [connection]; api.settings = { value: { enabled_connection_ids: [connection.id] }, version: 1 };
-  api.fetch = async (input, options) => { if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'connections') return new Response(JSON.stringify({ connections: api.connections, native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } }); return fetch(input, options); };
+  api.fetch = async (input, options) => { if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'connections') return new Response(JSON.stringify({ connections: api.connections, native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } }); return fetch(input, options); };
   const h = await harness(t, api); await h.panel('Plugins');
   const fallback = h.$('dialog-content').querySelector('[data-native-service="stripe"]'), account = [...h.$('dialog-content').querySelectorAll('.st-connection-card')].find(row => row.querySelector('strong')?.textContent === 'Billing account'), use = account.querySelector('input[type=checkbox]');
   assert.equal(fallback.hidden, true); assert.equal(use.checked, true); assert.equal(use.disabled, false);
@@ -1267,7 +1267,7 @@ test('selected official Stripe OAuth hides the duplicate native card and follows
 test('an expired selected Stripe OAuth account blocks silent fallback but can be explicitly removed from Work', async t => {
   const api = fixture(), fetch = api.fetch, connection = { id: id(81), name: 'Stripe', endpoint: 'https://mcp.stripe.com', auth_type: 'oauth', state: 'needs_authorization', cost_kind: 'free', tool_count: 0, version: 1 };
   api.connections = [connection]; api.settings = { value: { enabled_connection_ids: [connection.id] }, version: 1 };
-  api.fetch = async (input, options) => { if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'connections') return new Response(JSON.stringify({ connections: api.connections, native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } }); return fetch(input, options); };
+  api.fetch = async (input, options) => { if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'connections') return new Response(JSON.stringify({ connections: api.connections, native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } }); return fetch(input, options); };
   const h = await harness(t, api); await h.send('Compare 10 and 20.');
   assert.equal(calls(api, 'run_start').length, 1);
   assert.deepEqual(calls(api, 'run_start')[0].body.enabled_connection_ids, [connection.id]);
@@ -1283,7 +1283,7 @@ test('OAuth return view reconciles the Stripe card and checkbox when saved prefe
   api.initialHash = '#connections'; api.connections = [{ id: id(81), name: 'Stripe', endpoint: 'https://mcp.stripe.com/', auth_type: 'oauth', state: 'connected', cost_kind: 'free', tool_count: 11, version: 1 }];
   api.settings = { value: { enabled_connection_ids: [id(81)] }, version: 1 };
   api.fetch = async (input, options) => {
-    const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio');
+    const action = new URL(input, 'https://www.moleculedept.com').searchParams.get('studio');
     if (action === 'connections') return new Response(JSON.stringify({ connections: api.connections, native_services: [{ id: 'stripe', name: 'Stripe', configured: true, access: 'read_only', tool_count: 4 }] }), { headers: { 'content-type': 'application/json' } });
     const response = await fetch(input, options);
     return action === 'settings' ? new Promise(resolve => releases.push(() => resolve(response))) : response;
@@ -1310,7 +1310,7 @@ test('native Connections routes reopen the retained workspace without reloading 
 test('Connections opens after authentication status even when model and conversation loading are still pending', async t => {
   const api = fixture(), fetch = api.fetch, releases = new Map(); api.initialHash = '#connections';
   api.fetch = async (input, options) => {
-    const response = await fetch(input, options), action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio');
+    const response = await fetch(input, options), action = new URL(input, 'https://www.moleculedept.com').searchParams.get('studio');
     return ['models', 'threads'].includes(action) ? new Promise(resolve => releases.set(action, () => resolve(response))) : response;
   };
   const h = await harness(t, api); assert.equal(releases.size, 2);
@@ -1326,7 +1326,7 @@ test('workspace editor and tab transitions reset modal scroll without changing i
   await h.setupPlugin('gmail'); await settle(); assert.equal(dialog.scrollTop, 0); assert.equal(content.scrollTop, 0); assert.equal(content.querySelector('[role=tabpanel]').scrollTop, 0); assert.equal(h.doc.activeElement.name, 'name');
   dialog.scrollTop = 500; content.scrollTop = 200; h.click('Cancel'); await settle(); assert.equal(dialog.scrollTop, 0); assert.equal(content.scrollTop, 0);
   const fetch = api.fetch; let release;
-  api.fetch = async (input, options) => { const response = await fetch(input, options); if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'devices') return new Promise(resolve => { release = () => resolve(response); }); return response; }; h.window.fetch = api.fetch;
+  api.fetch = async (input, options) => { const response = await fetch(input, options); if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'devices') return new Promise(resolve => { release = () => resolve(response); }); return response; }; h.window.fetch = api.fetch;
   h.click('Computer'); await settle(); dialog.scrollTop = 80; content.scrollTop = 120; release(); await settle(); assert.equal(dialog.scrollTop, 80); assert.equal(content.scrollTop, 120);
 });
 test('saved file rows never render NaN when their size metadata is absent or invalid', async t => {
@@ -1496,7 +1496,7 @@ async function until(check) { for (let i = 0; i < 80 && !check(); i++) { await n
 test('typing on a paused task gives the instruction and continues the same task', async t => {
   const api = fixture(); api.mode = 'hold'; const base = api.fetch;
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return base(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return base(input, options);
     const body = JSON.parse(options.body); api.calls.push({ action: 'run_steer', body }); return new Response(JSON.stringify({ received: true, applied: false }), { headers: { 'Content-Type': 'application/json' } });
   };
   const h = await harness(t, api); await h.send('Submit the listing.');
@@ -1510,7 +1510,7 @@ test('typing on a paused task gives the instruction and continues the same task'
 test('a task the server can no longer lease carries on in a new task, and keeps the draft', async t => {
   const api = fixture(); api.mode = 'hold'; const base = api.fetch;
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_continue') return base(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_continue') return base(input, options);
     const body = JSON.parse(options.body); api.calls.push({ action: 'run_continue', body });
     return new Response('event: resume_unavailable\ndata: ' + JSON.stringify({ run_id: body.run_id, type: 'resume_unavailable' }) + '\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
   };
@@ -1538,7 +1538,7 @@ test('a stopped task shows one note', async t => {
 test('ordinary composer steering wakes an objective pause and continues it immediately', async t => {
   const api = fixture(), fetch = api.fetch; api.mode = 'hold';
   api.fetch = async (input, options = {}) => {
-    const action = new URL(input, 'https://getpurelabs.com').searchParams.get('studio');
+    const action = new URL(input, 'https://www.moleculedept.com').searchParams.get('studio');
     if (action !== 'run_steer') return fetch(input, options);
     const body = JSON.parse(options.body), run = api.runs.find(item => item.id === body.run_id);
     api.calls.push({ action, body }); run.status = 'queued';
@@ -1559,7 +1559,7 @@ test('ordinary composer steering wakes an objective pause and continues it immed
 test('typed steering is a normal user bubble and an uncertain receipt retries the same instruction once', async t => {
   const api = fixture(), fetch = api.fetch; api.mode = 'hold'; let fail = true, release;
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
     const body = JSON.parse(options.body); api.calls.push({ action: 'run_steer', body });
     if (fail) return new Promise(resolve => { release = () => resolve(new Response(JSON.stringify({ error: 'Receipt connection interrupted.' }), { status: 503 })); });
     return new Response(JSON.stringify({ received: true, applied: false }), { headers: { 'Content-Type': 'application/json' } });
@@ -1584,7 +1584,7 @@ test('typed steering is a normal user bubble and an uncertain receipt retries th
 for (const inputMode of ['typed', 'voice']) test(inputMode + ' steering preserves old response text and places the next model response after its user message through replay', async t => {
   const api = fixture(), fetch = api.fetch; api.mode = 'hold'; let release;
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
     const body = JSON.parse(options.body); api.calls.push({ action: 'run_steer', body });
     return new Promise(resolve => { release = () => resolve(new Response(JSON.stringify({ received: true, applied: true }), { headers: { 'Content-Type': 'application/json' } })); });
   };
@@ -1619,7 +1619,7 @@ for (const inputMode of ['typed', 'voice']) test(inputMode + ' steering preserve
 test('repeated identical steering stays distinct without duplicating a late acknowledgement after saved reconciliation', async t => {
   const api = fixture(), fetch = api.fetch; api.mode = 'hold'; let release;
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
     const body = JSON.parse(options.body); api.calls.push({ action: 'run_steer', body });
     if (calls(api, 'run_steer').length === 1) return new Response(JSON.stringify({ received: true, applied: true }), { headers: { 'Content-Type': 'application/json' } });
     return new Promise(resolve => { release = () => resolve(new Response(JSON.stringify({ received: true, applied: true }), { headers: { 'Content-Type': 'application/json' } })); });
@@ -1638,7 +1638,7 @@ test('repeated identical steering stays distinct without duplicating a late ackn
 for (const change of ['thread', 'account']) test('a delayed steering acknowledgement cannot affect a different ' + change, async t => {
   const api = fixture(), fetch = api.fetch; api.mode = 'hold'; let release;
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
     const body = JSON.parse(options.body); api.calls.push({ action: 'run_steer', body });
     return new Promise(resolve => { release = () => resolve(new Response(JSON.stringify({ received: true, applied: false }), { headers: { 'Content-Type': 'application/json' } })); });
   };
@@ -1654,7 +1654,7 @@ for (const change of ['thread', 'account']) test('a delayed steering acknowledge
 for (const completed of [false, true]) test('an uncertain steering receipt survives returning to its ' + (completed ? 'completed' : 'running') + ' task without a second instruction', async t => {
   const api = fixture(), fetch = api.fetch, receipts = new Set(); api.mode = 'hold';
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
     const body = JSON.parse(options.body), run = api.runs.find(item => item.id === body.run_id), thread = api.threads.find(item => item.id === run.thread_id);
     api.calls.push({ action: 'run_steer', body });
     if (!receipts.has(body.request_id)) { receipts.add(body.request_id); thread.messages.push({ role: 'user', content: body.text, request_id: run.request_id, status: 'completed' }); thread.version++; }
@@ -1677,7 +1677,7 @@ for (const completed of [false, true]) test('an uncertain steering receipt survi
 for (const mode of ['typed', 'voice']) test('unconfirmed ' + mode + ' steering survives saved reconciliation and return until explicitly dismissed', async t => {
   const api = fixture(), fetch = api.fetch; api.mode = 'hold';
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
     api.calls.push({ action: 'run_steer', body: JSON.parse(options.body) });
     return new Response(JSON.stringify({ error: 'The instruction receipt failed.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
   };
@@ -1702,7 +1702,7 @@ for (const mode of ['typed', 'voice']) test('unconfirmed ' + mode + ' steering s
 test('late steering acknowledgement retains its bubble and clears only that conversation draft while away', async t => {
   const api = fixture(), fetch = api.fetch; api.mode = 'hold'; let release;
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
     api.calls.push({ action: 'run_steer', body: JSON.parse(options.body) });
     return new Promise(resolve => { release = () => resolve(new Response(JSON.stringify({ received: true, applied: false }), { headers: { 'Content-Type': 'application/json' } })); });
   };
@@ -1719,7 +1719,7 @@ test('late steering acknowledgement retains its bubble and clears only that conv
 test('account reset clears unresolved steering text and receipt identity', async t => {
   const api = fixture(), fetch = api.fetch, owner = clone(api.session); api.mode = 'hold';
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
     api.calls.push({ action: 'run_steer', body: JSON.parse(options.body) });
     return new Response(JSON.stringify({ error: 'Receipt unavailable.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
   };
@@ -1748,7 +1748,7 @@ test('preflight is visible immediately and Stop prevents a delayed preparation f
   const api = fixture(), fetch = api.fetch; let hold = false, release;
   api.fetch = async (input, options) => {
     const response = await fetch(input, options);
-    if (hold && new URL(input, 'https://getpurelabs.com').searchParams.get('studio') === 'settings') return new Promise(resolve => { release = () => resolve(response); });
+    if (hold && new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') === 'settings') return new Promise(resolve => { release = () => resolve(response); });
     return response;
   };
   const h = await harness(t, api); hold = true;
@@ -1955,7 +1955,7 @@ test('each new spoken turn reveals its live bubble and later partials respect sc
 test('continuous voice steers the existing Work task and keeps tool approval explicit', async t => {
   const api = fixture(), fetch = api.fetch; api.mode = 'hold';
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
     const body = JSON.parse(options.body); api.calls.push({ action: 'run_steer', body });
     return new Response(JSON.stringify({ applied: true, run: clone(api.runs[0]) }), { headers: { 'content-type': 'application/json' } });
   };
@@ -1988,7 +1988,7 @@ test('a second voice question reconciles a legacy Chat run before submitting its
 for (const resumeBeforeRelease of [false, true]) test('paused voice invalidates queued steering without aborting issued Work, resume=' + resumeBeforeRelease, async t => {
   const api = fixture(), fetch = api.fetch; api.mode = 'hold'; let releaseSteer;
   api.fetch = async (input, options = {}) => {
-    if (new URL(input, 'https://getpurelabs.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
+    if (new URL(input, 'https://www.moleculedept.com').searchParams.get('studio') !== 'run_steer') return fetch(input, options);
     const body = JSON.parse(options.body); api.calls.push({ action: 'run_steer', body, signal: options.signal });
     if (calls(api, 'run_steer').length === 1) return new Promise(resolve => { releaseSteer = () => resolve(new Response(JSON.stringify({ applied:true }), { headers:{ 'content-type':'application/json' } })); });
     return new Response(JSON.stringify({ applied:true }), { headers:{ 'content-type':'application/json' } });
@@ -2013,7 +2013,7 @@ test('new spoken turn awaits production-shaped terminal thread reconciliation be
   const api=fixture(), fetch=api.fetch; api.mode='hold'; let holdThread=false, releaseThread;
   api.fetch=async(input,options={})=>{
     const response=await fetch(input,options);
-    if(holdThread&&new URL(input,'https://getpurelabs.com').searchParams.get('studio')==='thread') return new Promise(resolve=>{releaseThread=()=>resolve(response);});
+    if(holdThread&&new URL(input,'https://www.moleculedept.com').searchParams.get('studio')==='thread') return new Promise(resolve=>{releaseThread=()=>resolve(response);});
     return response;
   };
   const h=await harness(t,api,'native'); approveConversation(h.doc, h.api);
@@ -2038,7 +2038,7 @@ test('opening voice dismisses the composer keyboard once while ordinary listenin
 
 test('pause during voice Work preparation prevents both a late thread save and task submission', async t => {
   const api=fixture(), fetch=api.fetch; let holdSettings=false, releaseSettings;
-  api.fetch=async(input,options={})=>{const response=await fetch(input,options);if(holdSettings&&new URL(input,'https://getpurelabs.com').searchParams.get('studio')==='settings')return new Promise(resolve=>{releaseSettings=()=>resolve(response);});return response;};
+  api.fetch=async(input,options={})=>{const response=await fetch(input,options);if(holdSettings&&new URL(input,'https://www.moleculedept.com').searchParams.get('studio')==='settings')return new Promise(resolve=>{releaseSettings=()=>resolve(response);});return response;};
   const h=await harness(t,api,'native'); holdSettings=true; approveConversation(h.doc, h.api);
   api.spokenTurn(1, 'A task that is still preparing.'); await settle(); assert.ok(releaseSettings);
   api.nativeEvent('error',{error:'interrupted'}); h.$('voice-session').querySelector('.st-voice-orb').click(); releaseSettings(); await settle();
@@ -2134,7 +2134,7 @@ test('an existing account can restrict tools and retain its credential while req
   api.connections = [{ id:id(96), name:'Engineering', endpoint:'https://api.githubcopilot.com/mcp/', auth_type:'bearer', state:'connected', cost_kind:'free', allow_writes:true, version:7 }];
   api.fetch = async (input,options) => {
     const response = await fetch(input,options);
-    if (new URL(input,'https://getpurelabs.com').searchParams.get('studio') !== 'connection_tools') return response;
+    if (new URL(input,'https://www.moleculedept.com').searchParams.get('studio') !== 'connection_tools') return response;
     return Response.json({ tools:[{ name:'list_issues', read_only:true },{ name:'create_issue', read_only:false }] });
   };
   const h = await harness(t,api); await h.panel('Plugins'); h.click('Edit');
@@ -2189,7 +2189,7 @@ test('route comparison cannot send a draft or enable provider credits before the
   require('./helpers/studio-infrastructure-fixture.cjs').infrastructureFixture(api);
   const delegate=api.fetch;
   api.fetch=async(input,opts={})=>{
-    if(new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='compute_advice')return delegate(input,opts);
+    if(new URL(input,'https://www.moleculedept.com').searchParams.get('studio')!=='compute_advice')return delegate(input,opts);
     const body=JSON.parse(opts.body);
     assert.equal(body.privacy,'connected');assert.equal(body.ceiling_usd,0.25);
     return Response.json({task:'text-generation',blocked:[],install:[],choices:[{kind:'hosted',location:'hosted',provider:'venice',
@@ -2223,7 +2223,7 @@ test('worker privacy choice persists without a provider, refuses unavailable rou
   let ready=true,checks=0;
   const original=api.fetch;
   api.fetch=async(input,options={})=>{
-    if(new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='compute_advice')return original(input,options);
+    if(new URL(input,'https://www.moleculedept.com').searchParams.get('studio')!=='compute_advice')return original(input,options);
     checks++;
     const body=JSON.parse(options.body);
     assert.equal(body.privacy,'local');assert.equal(body.ceiling_usd,0);
@@ -2362,7 +2362,7 @@ test('hosted vision review keeps the exact image in the composer until Send and 
   let reply={input_mime:'image/png',provider:'venice'};
   let checked=0;
   api.fetch=async(input,opts={})=>{
-    if(new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='compute_advice')return delegate(input,opts);
+    if(new URL(input,'https://www.moleculedept.com').searchParams.get('studio')!=='compute_advice')return delegate(input,opts);
     assert.deepEqual(JSON.parse(opts.body),{text:draft,mime:'image/png',privacy:'connected',ceiling_usd:0.25});
     checked++;
     return Response.json({task:'vision',blocked:[],install:[],choices:[{kind:'hosted',location:'hosted',
@@ -2652,7 +2652,7 @@ for(const [kind,name,args,review,label,details] of [
 test('structured browser choice pauses and resumes the same run without opening another task', async t => {
   const api = fixture(); api.mode = 'hold'; const fetch = api.fetch;
   api.fetch = async (input,options) => {
-    if (new URL(input,'https://getpurelabs.com').searchParams.get('studio')!=='run_steer') return fetch(input,options);
+    if (new URL(input,'https://www.moleculedept.com').searchParams.get('studio')!=='run_steer') return fetch(input,options);
     api.calls.push({action:'run_steer',body:JSON.parse(options.body)});
     return Response.json({received:true,applied:true});
   };

@@ -87,9 +87,9 @@ test('product API enforces account identity, public field selection and failure 
   const authenticated = randomUUID(), posted = randomUUID(), calls=[];
   const auth = {getUser:async()=>({data:{user:{id:authenticated,email_confirmed_at:new Date().toISOString()}}})};
   const rpc = async(name,args)=>{calls.push({name,args});return {data:{status:'pending'}};};
-  const base = {method:'POST',headers:{origin:'https://getpurelabs.com','content-type':'application/json',authorization:'Bearer '+'a'.repeat(24)},
+  const base = {method:'POST',headers:{origin:'https://www.moleculedept.com','content-type':'application/json',authorization:'Bearer '+'a'.repeat(24)},
     body:{action:'submit_product',product_id:productId,customer_id:posted,invoice_id:randomUUID(),rating:1,feedback:'My feedback'}};
-  const deps = {env:{SITE_URL:'https://getpurelabs.com'},db:{auth,rpc}};
+  const deps = {env:{SITE_URL:'https://www.moleculedept.com'},db:{auth,rpc}};
   const result = await credit.handle(base,response(),deps);
   assert.equal(result.code,200);
   assert.deepEqual(calls,[{name:'commerce_submit_product_review',args:{p_customer:authenticated,p_product:productId,p_rating:1,p_feedback:'My feedback'}}]);
@@ -108,7 +108,7 @@ test('product API enforces account identity, public field selection and failure 
 
 test('public rating links and review section distinguish empty, approved and unavailable data',async()=>{
   for(const expected of ['empty','approved','unavailable']){
-    const dom = new JSDOM('<!doctype html><html lang="en"><head><link rel="canonical" href="https://getpurelabs.com/product/cagrilintide"></head><body><a data-product-rating="cagrilintide"></a><div data-product-reviews="cagrilintide"></div></body></html>',{url:'https://getpurelabs.com/product/cagrilintide',runScripts:'outside-only'});
+    const dom = new JSDOM('<!doctype html><html lang="en"><head><link rel="canonical" href="https://www.moleculedept.com/product/cagrilintide"></head><body><a data-product-rating="cagrilintide"></a><div data-product-reviews="cagrilintide"></div></body></html>',{url:'https://www.moleculedept.com/product/cagrilintide',runScripts:'outside-only'});
     try{
       const {window} = dom;
       const row = {rating:1,feedback:'<b>Critical feedback</b>',date:'2026-12-01'};
@@ -136,7 +136,7 @@ test('public rating links and review section distinguish empty, approved and una
 });
 
 test('account product review form sends verified-session feedback and reports moderation status',async()=>{
-  const dom=new JSDOM('<main></main>',{url:'https://getpurelabs.com/account/purchases?product_review=cagrilintide',runScripts:'outside-only'});
+  const dom=new JSDOM('<main></main>',{url:'https://www.moleculedept.com/account/purchases?product_review=cagrilintide',runScripts:'outside-only'});
   const {window}=dom;
   try{
     const requests=[];
@@ -163,7 +163,7 @@ test('account product review form sends verified-session feedback and reports mo
 
 test('moderation requires existing admin authorization, origin and an expected prior status',async()=>{
   const admin=require('../lib/admin-operations');
-  const env={SITE_URL:'https://getpurelabs.com',ADMIN_ORDERS_PASSWORD:'a'.repeat(35)};
+  const env={SITE_URL:'https://www.moleculedept.com',ADMIN_ORDERS_PASSWORD:'a'.repeat(35)};
   const id=randomUUID(),calls=[];
   const deps={env,db:{rpc:async(name,args)=>{calls.push([name,args]);return {data:{status:'approved'}}}}};
   const req={method:'POST',headers:{origin:env.SITE_URL,'content-type':'application/json'},body:{action:'moderate_product_review',id,previous:'pending',status:'approved'}};

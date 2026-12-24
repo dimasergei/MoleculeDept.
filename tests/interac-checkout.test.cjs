@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/earlier-payment-routes.cjs');
 const test=require('node:test'),assert=require('node:assert/strict');
 const checkout=require('../lib/direct-checkout'),policy=require('../lib/pure-payment-policy'),gateway=require('../lib/gateway-config');
 const config=require('../config/checkout.json');
@@ -6,7 +7,7 @@ const id='a0000000-0000-4000-8000-000000000001',uid='a0000000-0000-4000-8000-000
 const user={id:uid,email:'Customer@example.test',email_confirmed_at:'2026-11-01'};
 const interac={id:mid,kind:'interac',provider_key:'interac',native_provider:null,currency:'CAD',label:'Interac business receiving',version:3,active:true,sale_scope:'goods',display_order:30,
  payee:'Private fixture recipient',instructions:'Private fixture instructions: receiving@example.test',acceptance_reference:'Private fixture confirmation'};
-const env={SITE_URL:'https://getpurelabs.com',CHECKOUT_RATE_LIMIT_SECRET:'isolated-interac-fixture-secret',
+const env={SITE_URL:'https://www.moleculedept.com',CHECKOUT_RATE_LIMIT_SECRET:'isolated-interac-fixture-secret',
  RAMPEX_ENABLED:'true',RAMPEX_MODE:'live',RAMPEX_API_KEY:'isolated-rampex-key',RAMPEX_WEBHOOK_SECRET:'isolated-rampex-webhook-secret',
  POLYGON_USDC_ENABLED:'true',POLYGON_USDC_RECIPIENT:'0x1111111111111111111111111111111111111111',POLYGON_USDC_RPC_URL:'https://polygon-rpc.test',POLYGON_USDC_SECONDARY_RPC_URL:'https://polygon-second.test'};
 const catalog=[{id:'fixture-product',name:'Fixture product',variants:[{size:'5mg',price:100}]}];
@@ -58,7 +59,7 @@ test('Interac is an active manual CAD route for Canada without a gateway account
  const {res}=await call(null,{db,params:'checkout=public',headers:{authorization:''}});
  assert.equal(res.code,200);assert.equal(res.body.methods.length,1);
  assert.deepEqual(res.body.methods[0],{id:mid,label:'Interac e-Transfer',kind:'interac',currency:'CAD',native_provider:null,provider_key:'interac',sale_scope:'goods',payment_kind:'interac',countries:['CA'],display_order:3,manual_transfer:true,payment_currency:'CAD',mode:'direct_transfer'});
- assert.deepEqual(res.body.payment_options.map(x=>[x.key,x.status]),[['card','setup_pending'],['crypto','setup_pending'],['interac','available']]);
+ assert.deepEqual(res.body.payment_options.map(x=>[x.key,x.status]),[['card','setup_pending'],['interac','available']]);
  assert.doesNotMatch(JSON.stringify(res.body),/Private fixture|acceptance_reference|payee|receiving@example/);
  assert.equal(res.body.capabilities.card,false);assert.equal(db.calls.length,0);
  const description=require('../lib/gateway-public').describe(available);

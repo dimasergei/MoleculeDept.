@@ -26,7 +26,7 @@ function load(name) {
   const window = new EventTarget();
   const document = Object.assign(new EventTarget(), {createElement:node, body:node('body')});
   vm.runInNewContext(fs.readFileSync(require.resolve('../admin-studio-' + name + '.js'), 'utf8'), {
-    window, document, location:{origin:'https://getpurelabs.com'}, URL, AbortController, setTimeout, clearTimeout
+    window, document, location:{origin:'https://www.moleculedept.com'}, URL, AbortController, setTimeout, clearTimeout
   });
   return {modules:window.PureStudioModules, root:document.body};
 }

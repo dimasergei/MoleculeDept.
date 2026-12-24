@@ -12,7 +12,7 @@ const publicPage = fs.readFileSync('public-build/subscribe-and-save.html', 'utf8
 const planKey = 'pure-subscribe-plan-v1';
 
 function openPlanner(path = '', draft = [], initialCart = [], monthly = false) {
-  const dom = new JSDOM(publicPage, { url: 'https://getpurelabs.com/subscribe-and-save' + path, runScripts: 'outside-only' });
+  const dom = new JSDOM(publicPage, { url: 'https://www.moleculedept.com/subscribe-and-save' + path, runScripts: 'outside-only' });
   const { window } = dom;
   const { document } = window;
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
@@ -195,7 +195,7 @@ test('the published planner keeps its native router and opens the actual persist
   const errors = [], requests = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', error => errors.push(error.message));
-  const dom = new JSDOM(publicPage, { url: 'https://getpurelabs.com/subscribe-and-save', runScripts: 'outside-only', virtualConsole });
+  const dom = new JSDOM(publicPage, { url: 'https://www.moleculedept.com/subscribe-and-save', runScripts: 'outside-only', virtualConsole });
   const { window } = dom;
   try {
     window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });

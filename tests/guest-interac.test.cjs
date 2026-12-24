@@ -92,7 +92,7 @@ test('settled, expired, canceled or changed Interac routes conceal receiving det
   assert.equal(f.response.value.payment, null);
 });
 
-test('guest receipt leads to a CAD status page with no account session requirement', async t => {
+test('guest receipt leads to the payment page, and the earlier transfer page still needs no account session', async t => {
   const f = fixture();
   await f.run();
   const path = '/guest-interac-pay.html?invoice=' + f.id;
@@ -103,9 +103,9 @@ test('guest receipt leads to a CAD status page with no account session requireme
     detail: { request_data: f.row.request_data, subtotal_cents: 10000, discount_cents: 0, shipping_cents: 245, tax_cents: 0,
       pricing: { currency: 'CAD', lines: [{ name: 'Fixture', qty: 1, gross_cents: 10000 }] } }
   }, {});
-  assert.ok(receipt.text.includes('https://getpurelabs.com' + path));
+  assert.ok(receipt.text.includes('https://www.moleculedept.com/pay.html?guest=1&invoice=' + f.id));
   assert.ok(!receipt.text.includes(f.row.payment_snapshot.instructions));
-  const dom = new JSDOM(readFileSync('guest-interac-pay.html','utf8'), { url: 'https://getpurelabs.com' + path, runScripts: 'outside-only' });
+  const dom = new JSDOM(readFileSync('guest-interac-pay.html','utf8'), { url: 'https://www.moleculedept.com' + path, runScripts: 'outside-only' });
   const w = dom.window;
   t.after(() => w.close());
   w.fetch = async (url, options) => {

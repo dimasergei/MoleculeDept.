@@ -10,7 +10,7 @@ const {envelope} = require('../lib/invoice-notifications');
 const {handle} = require('../lib/guest-product-reviews');
 const reviews = require('../lib/product-reviews');
 const source = file => fs.readFileSync(path.join(__dirname,'..',file),'utf8');
-const env = {SITE_URL:'https://getpurelabs.com', ORDER_CONFIRMATION_FROM:'PURE <support@getpurelabs.com>'};
+const env = {SITE_URL:'https://www.moleculedept.com', ORDER_CONFIRMATION_FROM:'PURE <support@moleculedept.com>'};
 const product = 'bpc-157';
 const fields = {headline:'Packaging',nickname:'Reviewer',feedback:'Could improve.',rating:1,product_id:product,consent:true};
 
@@ -38,7 +38,7 @@ test('guest feedback is tied to a paid, delivered line, a due code, and independ
       const msg=envelope(row,env);
       assert.equal(row.snapshot.review_code, code);
       assert.ok(msg.text.includes(code));
-      assert.match(msg.text,/https:\/\/getpurelabs.com\/shop#write-review\n/);
+      assert.match(msg.text,/https:\/\/www\.moleculedept\.com\/shop#write-review\n/);
       assert.doesNotMatch(msg.text,/credit|\$50|discount/i);
       assert.equal(msg.text.includes('/account/purchases?review='+invoice),!guest && row.event_action==='review_invitation');
     }
