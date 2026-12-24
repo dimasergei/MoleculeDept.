@@ -6,8 +6,6 @@
   const paymentStatus = document.querySelector('#payment-status');
   const orderTotal = document.querySelector('#order-total');
 
-  document.querySelector('#year').textContent = new Date().getFullYear();
-
   const sessionId = new URLSearchParams(location.search).get('session_id');
 
   if (!sessionId) {

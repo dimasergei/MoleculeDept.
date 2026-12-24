@@ -7,6 +7,7 @@ const { envelope } = require('../lib/invoice-notifications');
 
 const id = '60840bf9-db00-4000-8000-000000000001';
 const orderUrl = 'https://getpurelabs.com/account/purchases?id=' + id;
+const brand = require('../config/brand.json');
 const env = { ORDER_CONFIRMATION_FROM: 'PURE <orders@example.test>', ADMIN_ORDER_EMAIL: 'team@example.test' };
 const order = {
   order_number: 'AP60840BF9DB', customer_name: 'Researcher <script>unsafe</script>',
@@ -41,11 +42,9 @@ test('every order status uses a summary-contained secure action and the same mon
     const document = assertSummaryAction(mail.html, orderUrl);
     const images = [...document.querySelectorAll('[data-pure-email-header] img')];
     assert.deepEqual(images.map(img => img.getAttribute('src')), [
-      'https://getpurelabs.com/assets/pure-icon-96.png',
-      'https://getpurelabs.com/assets/pure-wordmark-dark.png'
+      brand.origin + '/assets/lab-store/wordmark.png'
     ]);
-    assert.equal(images[0].closest('tr'), images[1].closest('tr'), 'symbol and name sit side by side');
-    assert.equal(images[1].alt, 'Pure');
+    assert.equal(images[0].alt, brand.name);
     assert.equal(document.querySelector('script'), null);
     assert.ok(document.body.textContent.includes('Research compound <img src=x>'), 'item text is escaped');
     assert.equal(document.querySelector('[data-pure-email-footer] a').getAttribute('href'), 'mailto:support@getpurelabs.com');
@@ -84,7 +83,7 @@ test('checkout and invoice envelopes keep recipients, support replies, and audie
       assertSummaryAction(mail.html, expectedUrl, !checkout && audience === 'admin' ? 'Open secure payment desk' : 'View secure order');
       assert.deepEqual(mail.to, [audience === 'customer' ? order.customer_email : env.ADMIN_ORDER_EMAIL]);
       assert.equal(mail.reply_to, 'support@getpurelabs.com');
-      assert.equal(mail.from, 'Pure <orders@example.test>');
+      assert.equal(mail.from, brand.sender + ' <orders@example.test>');
       assert.ok(mail.text.includes(expectedUrl));
       assert.doesNotMatch(mail.html, /#143832|#17382f|#f3f5f5|#f4f6ef|#f8f4e8|#5f5638|#cfe3de/i);
       if (checkout) assert.ok(mail.html.includes('This notice does not confirm a refund.'));
@@ -94,7 +93,7 @@ test('checkout and invoice envelopes keep recipients, support replies, and audie
 
 test('order actions reject external or active-content URLs and keep legacy updates on the authenticated order page', () => {
   for (const url of ['javascript:alert(1)', 'https://example.test/order', 'https://user:secret@getpurelabs.com/account/purchases']) {
-    assert.throws(() => buildStatusEmail({ order, notificationType: 'canceled', orderUrl: url }), /Pure website/);
+    assert.throws(() => buildStatusEmail({ order, notificationType: 'canceled', orderUrl: url }), /our website/);
   }
   const mail = buildStatusEmail({ order, notificationType: 'tracking_updated' });
   assertSummaryAction(mail.html, 'https://getpurelabs.com/account/purchases');

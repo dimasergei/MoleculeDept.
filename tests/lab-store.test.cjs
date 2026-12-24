@@ -10,6 +10,8 @@ const {catalog, reports} = require('../scripts/lab-store/catalog.cjs');
 const {build} = require('../scripts/lab-store/pages.cjs');
 const {policies} = require('../scripts/lab-store/publish.cjs');
 const routes = require('../scripts/lab-store/routes.cjs');
+const {rebrand} = require('../scripts/lab-store/brand.cjs');
+const brand = require('../config/brand.json');
 const root = path.resolve(__dirname, '..');
 // A build in progress holds the earlier table in the working copy. Check the committed one.
 const vercel = JSON.parse(execFileSync('git', ['show', ':vercel.json'], {cwd: root, encoding: 'utf8', maxBuffer: 1 << 25}));
@@ -32,7 +34,7 @@ test('the catalog holds only the current vials, with Bac Water as one listing in
 test('page text has no human-use guidance, retired product or old name', () => {
   // "Injectable" and "sterile" are matched too: neither may describe a research vial.
   const guidance = /\b(?:inject\w*|subcutaneous\w*|dos(?:e|es|ing|age)|reconstitut\w+|weight loss|appetite|fat loss|anti-?aging|collagen|heal(?:s|ing)?|tanning|syringes?|microdos\w*|per (?:spray|capsule)|therap\w+|treat(?:s|ment)?)\b/i;
-  const retired = /\bRecon\b|nasal|capsules?|\bpens?\b|serum|cream|Canad/i;
+  const retired = /\bPure\b|\bRecon\b|nasal|capsules?|\bpens?\b|serum|cream|Canad/i;
   for (const page of pages) {
     const dom = new JSDOM(page.html), doc = dom.window.document;
     for (const node of doc.querySelectorAll('script,style')) node.remove();
@@ -45,6 +47,24 @@ test('page text has no human-use guidance, retired product or old name', () => {
     assert.equal(doc.querySelectorAll('h1').length, 1, page.path);
     dom.window.close();
   }
+});
+
+test('labels print a unique number and a sequence or formula that matches the material', () => {
+  assert.equal(new Set(products.map(product => product.number)).size, products.length);
+  const code = Object.fromEntries(products.map(product => [product.id, product.code.join('')]));
+  for (const [id, residues] of Object.entries({'bpc-157': 15, 'll-37': 37, 'semax': 7, 'selank': 7, 'pinealon': 3, 'epithalon': 4, 'mots-c': 16}))
+    assert.match(code[id], new RegExp(`^[ACDEFGHIKLMNPQRSTVWY]{${residues}}$`), id);
+  const mass = {C: 12.011, H: 1.008, N: 14.007, O: 15.999, P: 30.974, S: 32.06};
+  const weigh = formula => [...formula.matchAll(/([A-Z])(?:_(\d+))?/g)].reduce((sum, [, atom, count]) => sum + mass[atom] * (count || 1), 0);
+  for (const [id, weight] of Object.entries({nad: 663.4, glutathione: 307.3, semaglutide: 4113.6, tirzepatide: 4813.5, retatrutide: 4731.3}))
+    assert(Math.abs(weigh(code[id]) - weight) < .5, id + ' ' + weigh(code[id]));
+  const photos = products.flatMap(product => product.variants.map(variant => variant.image));
+  assert.equal(new Set(photos).size, photos.length);
+});
+
+test('the earlier name is replaced in shown text and left alone in code and other names', () => {
+  assert.equal(rebrand('New to Pure? Contact Pure Labs. PURE'), `New to ${brand.name}? Contact ${brand.name} ${brand.name}`);
+  for (const kept of ['class="pure-search"', 'Get Pure Skin payment page', 'Pure WHITE', 'PURE_MODE', '/PURE/file', 'window.PureFunnel']) assert.equal(rebrand(kept), kept);
 });
 
 test('structured data never claims a rating or stock that the site cannot show', () => {

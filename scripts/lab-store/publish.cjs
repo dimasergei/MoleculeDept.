@@ -10,6 +10,7 @@ const esbuild = require('esbuild');
 const {JSDOM} = require('jsdom');
 const scope = require('../../config/storefront-scope.json');
 const shell = require('../../lib/lab-shell.cjs');
+const {brand, rebrand, rename} = require('./brand.cjs');
 const {catalog, reports} = require('./catalog.cjs');
 const pages = require('./pages.cjs');
 const routes = require('./routes.cjs');
@@ -33,7 +34,7 @@ const policies = {
 };
 const edits = {
   'terms-and-conditions': [
-    ['Pure provides research-grade peptides, small molecules and related compounds.', 'Pure Labs provides research peptides and laboratory solutions.'],
+    ['Pure provides research-grade peptides, small molecules and related compounds.', 'Pure provides research peptides and laboratory solutions.'],
     ['Prices are selected automatically for your location. The checkout total is the exact amount due in the currency shown for your order.', 'Prices are in US dollars. The checkout total is the exact amount due for your order.'],
     ['We ship to approved regions only. Certain products may have restrictions due to local laws.', 'We ship to United States addresses only. Certain products may have restrictions due to state or local laws.'],
     ['Shipping timelines are estimates and may vary due to logistics or customs processing.', 'Shipping timelines are estimates and may vary.'],
@@ -73,7 +74,7 @@ function policy(html, name) {
     body = parts.join(after);
   }
   dom.window.close();
-  return body.replace(/\bPURE\b(?! (?:WHITE|BLACK))/g, 'Pure').replace(/\bPure\b(?! (?:Labs|WHITE|BLACK))/g, 'Pure Labs').replace(/ (?:·|\|)\s*(?:·|\|)?\s*(?=<\/p>)/g, '');
+  return rebrand(body).replace(/ (?:·|\|)\s*(?:·|\|)?\s*(?=<\/p>)/g, '');
 }
 
 async function client(out, products) {
@@ -90,6 +91,9 @@ async function client(out, products) {
     module(/(?:^@\/lib|^\.)\/format-options$/, 'export const formats={},formatNames=[],labelFor=key=>key,formatSelection=()=>undefined;');
     module(/(?:^@\/lib|^\.)\/supply-prices$/, 'export const supplyPrice=()=>undefined,packAmount=()=>undefined;');
     module(/^\.\/format-photo$/, 'export default ()=>null;');
+    // The order form and its messages carry the store name.
+    build.onLoad({filter: /[\\/]nextzy-app[\\/].*\.(?:ts|tsx|js)$/}, args => ({contents: rebrand(fs.readFileSync(args.path, 'utf8')), loader: path.extname(args.path).slice(1)}));
+    module(/^\.\/pure-mark$/, `export default ()=><span className="pure-wordmark">${brand.name}</span>;`, 'jsx');
     build.onResolve({filter: /^@\/lib\/use-locale$/}, () => ({path: path.join(__dirname, 'client/locale.js')}));
   }};
   const built = await esbuild.build({absWorkingDir: root, entryPoints: ['scripts/lab-store/client/start.js'], outdir: path.join(out, 'assets/lab-store'),
@@ -111,6 +115,30 @@ function hashed(out, name, extension, content) {
   return file;
 }
 
+// Pages kept from the earlier build, and the scripts they load, show the store
+// name. A changed script gets a new address so no browser reuses its old copy.
+function renameKept(out) {
+  const files = new Map();
+  const script = address => {
+    const file = new URL(address, brand.origin).pathname;
+    if (files.has(file)) return files.get(file);
+    const target = path.join(out, file);
+    if (!fs.existsSync(target)) return address;
+    const code = fs.readFileSync(target, 'utf8'), next = rename(code);
+    if (next !== code) fs.writeFileSync(target, next);
+    files.set(file, next === code ? address : file + '?v=' + createHash('sha256').update(next).digest('hex').slice(0, 12));
+    return files.get(file);
+  };
+  for (const name of reshell) {
+    const file = path.join(out, name + '.html');
+    const dom = new JSDOM(rename(fs.readFileSync(file, 'utf8')));
+    for (const node of dom.window.document.querySelectorAll('script[src]:not([src*="://"])')) node.setAttribute('src', script(node.getAttribute('src')));
+    for (const node of dom.window.document.querySelectorAll('link[rel="preload"][as="script"][href^="/"]')) node.setAttribute('href', script(node.getAttribute('href')));
+    fs.writeFileSync(file, dom.serialize());
+    dom.window.close();
+  }
+}
+
 function refreshShell(html, name, assets, out) {
   const dom = new JSDOM(html), doc = dom.window.document;
   for (const node of doc.querySelectorAll('body > header, body > footer, body > nav.pure-dock, script[src*="public-store-nav"], script[src^="/assets/crawl/"], script[src*="-chrome.js"], script[src*="plain-store.js"], script[src*="navigation."], link[type="application/rss+xml"]')) node.remove();
@@ -129,7 +157,7 @@ function refreshShell(html, name, assets, out) {
     doc.head.insertAdjacentHTML('beforeend', '<style>.gc-builder,.gc-nav,#gc-faq{display:none!important}</style>');
     // The claim form has its own script. The rest belonged to the earlier store header.
     for (const node of doc.querySelectorAll('#bar, #pure-us-notice, footer:not(.lab-footer), script[src*="-store.js"]')) node.remove();
-    doc.title = 'Claim a Gift Card | Pure Labs';
+    doc.title = 'Claim a Gift Card | ' + brand.name;
     doc.querySelector('.gc-title').innerHTML = '<h1>Claim a gift card</h1><p>New gift cards are no longer sold. Cards already issued still work.</p>';
   }
   const next = dom.serialize();
@@ -147,7 +175,7 @@ async function publish(out) {
 
   fs.rmSync(path.join(out, 'assets/lab-store'), {recursive: true, force: true});
   fs.mkdirSync(path.join(out, 'assets/lab-store'), {recursive: true});
-  await require('./images.cjs')(out);
+  await require('./images.cjs')(out, products);
   const style = esbuild.transformSync(fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8'), {loader: 'css', minify: true}).code;
   const css = hashed(out, 'lab', 'css', style), script = await client(out, products), bag = hashed(out, 'bag', 'css', drawer);
   // A stable address for the few pages an API renders itself.
@@ -166,6 +194,7 @@ async function publish(out) {
     const file = path.join(out, name + '.html');
     fs.writeFileSync(file, refreshShell(fs.readFileSync(file, 'utf8'), name, {head: common}, out));
   }
+  renameKept(out);
   const built = pages.build({products, reports: files, assets});
   for (const [name, [title, description, index = true]] of Object.entries(policies))
     built.push({path: '/' + name, index, html: pages.document({path: '/' + name, title, description, index, assets, body: `<div class="lab-prose">${policy(source[name], name)}</div>`})});
@@ -182,7 +211,7 @@ async function publish(out) {
 
   fs.writeFileSync(path.join(out, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + listed.map(route => `  <url><loc>${pages.origin + route}</loc></url>`).join('\n') + '\n</urlset>\n');
   const facts = products.map(product => `- [${product.name}](${pages.origin}/product/${product.id}): ${product.description} Sizes and prices: ${product.variants.map(variant => `${variant.sizeLabel} $${variant.priceUSD.toFixed(2)}`).join(', ')}.`);
-  const summary = `# Pure Labs\n\n> Pure Labs (getpurelabs.com) sells research peptides and laboratory solutions to approved laboratories and businesses in the United States. Laboratory research only. Not for human or animal use.\n\nBuyers need an approved lab account. Orders ship to US addresses only. Published lab reports describe supplier samples and are not matched to a Pure Labs inventory lot.\n\n## Products\n\n${facts.join('\n')}\n\n## Pages\n\n- [Lab Reports](${pages.origin}/lab-reports): ${files.length} supplier reports, searchable by lot or report number.\n- [Lab Accounts](${pages.origin}/lab-accounts): who can buy and how to apply.\n- [Support](${pages.origin}/support): contact form and common questions.\n- [Shipping Policy](${pages.origin}/shipping-policy): US rates.\n- [Research Use Policy](${pages.origin}/research-use-policy)\n`;
+  const summary = `# ${brand.name}\n\n> ${brand.name} (${new URL(brand.origin).host}) sells research peptides and laboratory solutions to approved laboratories and businesses in the United States. Laboratory research only. Not for human or animal use.\n\nBuyers need an approved lab account. Orders ship to US addresses only. Published lab reports describe supplier samples and are not matched to a ${brand.name} inventory lot.\n\n## Products\n\n${facts.join('\n')}\n\n## Pages\n\n- [Lab Reports](${pages.origin}/lab-reports): ${files.length} supplier reports, searchable by lot or report number.\n- [Lab Accounts](${pages.origin}/lab-accounts): who can buy and how to apply.\n- [Support](${pages.origin}/support): contact form and common questions.\n- [Shipping Policy](${pages.origin}/shipping-policy): US rates.\n- [Research Use Policy](${pages.origin}/research-use-policy)\n`;
   fs.writeFileSync(path.join(out, 'llms.txt'), summary);
   fs.writeFileSync(path.join(out, 'llms-full.txt'), summary + '\n## Lab reports\n\n' + files.map(report => `- ${report.name} ${report.size}: ${report.lab}, report ${report.report}, lot ${report.lot || 'not printed'}, ${report.date}. ${report.url}`).join('\n') + '\n');
 

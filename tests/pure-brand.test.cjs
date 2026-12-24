@@ -38,7 +38,7 @@ test('JS edits are limited to labels and authored display copy',()=>{
   assert.equal(brand.javascript('panel.textContent="PURE Studio";'),'panel.textContent="Pure Studio";');
   assert.equal(brand.javascript('const s=`Contact PURE for ${name}`;'),'const s=`Contact Pure for ${name}`;');
   assert.equal(brand.css('.a::before{content:"PURE Labs"}'),'.a::before{content:"Pure Labs"}');
-  assert.equal(emailSender('PURE <user+PURE@example.test>'),'Pure <user+PURE@example.test>');
+  assert.equal(emailSender('PURE <user+PURE@example.test>'),'Molecule Dept <user+PURE@example.test>');
 });
 
 test('a dry run detects stale display text and a second pass leaves published files unchanged',t=>{

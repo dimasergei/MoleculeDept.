@@ -1,4 +1,5 @@
 const { clients, checked } = require('../lib/backend');
+const brand = require('../config/brand.json');
 const { emailSender, ORDER_SENDER } = require('../lib/brand-display');
 const { emailLayout, orderSummary, researchNotice } = require('../lib/order-email-layout');
 const { orderTotalRows } = require('../lib/customer-order-email');
@@ -156,7 +157,7 @@ async function sendOrderEmails(db, orderId, session) {
   if (!queued.created) return;
   const emailData = buildEmailData(order, items, session);
   try {
-    const result = await sendEmail({ to: customerEmail, from: fromEmail, subject: `Your PURE order is confirmed — ${emailData.orderNumber}`, html: customerEmailHtml(emailData) });
+    const result = await sendEmail({ to: customerEmail, from: fromEmail, subject: `Your ${brand.name} order is confirmed — ${emailData.orderNumber}`, html: customerEmailHtml(emailData) });
     await markNotificationSent({ notificationId: queued.id, providerMessageId: result?.id || null });
   } catch (error) {
     try { await markNotificationFailed({ notificationId: queued.id, error: sanitizeLogMessage(error.message) }); }

@@ -1,7 +1,7 @@
 'use strict';
 
 // Prices, sizes and availability come from the storefront's own product module.
-// This file only adds plain identity text for the current catalog.
+// This file only adds plain identity text and label text for the current catalog.
 const path = require('node:path');
 const esbuild = require('esbuild');
 const scope = require('../../config/storefront-scope.json');
@@ -27,7 +27,30 @@ const identity = {
   'retatrutide': 'Synthetic modified peptide with a 39-residue backbone, also identified as LY3437943.',
   'bacteriostatic-water': 'Water containing 0.9% benzyl alcohol. Supplied in 3 mL, 10 mL and 30 mL containers.'
 };
+// What the label prints: a fixed catalog number, then the one-letter sequence or
+// the molecular formula. TB-500 is named, because sellers use that name for two
+// different peptides. "_" sets the digits after it below the line.
+const label = {
+  'bpc-157': [1, 'GEPPP', 'GKPAD', 'DAGLV'],
+  'tb-500': [2, 'THYMOSIN', 'BETA-4', 'FRAGMENT'],
+  'kpv': [3, 'Lys-Pro-Val'],
+  'll-37': [4, 'LLGDFFRKSK', 'EKIGKEFKRI', 'VQRIKDFLRN', 'LVPRTES'],
+  'ghk-cu': [5, 'GHK', '+ Cu'],
+  'ahk-cu': [6, 'AHK', '+ Cu'],
+  'semax': [7, 'MEHFPGP'],
+  'selank': [8, 'TKPRPGP'],
+  'pinealon': [9, 'EDR'],
+  'epithalon': [10, 'AEDG'],
+  'mots-c': [11, 'MRWQEM', 'GYIFYP', 'RKLR'],
+  'nad': [12, 'C_21H_27N_7', 'O_14P_2'],
+  'glutathione': [13, 'C_10H_17N_3', 'O_6S'],
+  'semaglutide': [14, 'C_187H_291', 'N_45O_59'],
+  'tirzepatide': [15, 'C_225H_348', 'N_48O_68'],
+  'retatrutide': [16, 'C_221H_342', 'N_46O_68'],
+  'bacteriostatic-water': [17, 'H_2O +', '0.9% BnOH']
+};
 const sizeLabel = value => value.replace(/(\d)\s*(mg|mL)\b/g, '$1 $2');
+const photo = (id, size) => `/assets/lab-store/vials/${id}-${size.replace(/\s/g, '').toLowerCase()}.webp`;
 const waterIds = ['bac-3', 'bac-10'];
 let cached;
 function catalog() {
@@ -38,17 +61,16 @@ function catalog() {
   Function('module', 'exports', 'require', built.text)(mod, mod.exports, require);
   const products = Object.entries(scope.products).flatMap(([group, ids]) => ids.filter(id => !waterIds.includes(id)).map(id => {
     const source = mod.exports.getProduct(id);
-    if (!source || !identity[id]) throw Error('Missing current product: ' + id);
-    return {...source, reports: [], volumeTiers: [], group: source.group, shelf: group, description: identity[id],
-      variants: source.variants.map((variant, index) => ({id, size: variant.size, sizeLabel: sizeLabel(variant.sizeLabel ?? variant.size), priceUSD: variant.priceUSD,
-        image: source.variants.length < 2 ? source.image : `/assets/pure-variants/${id}-${index}.webp`}))};
+    if (!source || !identity[id] || !label[id]) throw Error('Missing current product: ' + id);
+    return {...source, reports: [], volumeTiers: [], group: source.group, shelf: group, description: identity[id], number: label[id][0], code: label[id].slice(1),
+      variants: source.variants.map(variant => ({id, size: variant.size, sizeLabel: sizeLabel(variant.sizeLabel ?? variant.size), priceUSD: variant.priceUSD, image: photo(id, sizeLabel(variant.sizeLabel ?? variant.size))}))};
   }));
   // The three volumes were sold under separate product IDs. Keep those IDs for
   // checkout and stock, and list them as sizes of one product.
   const water = products.find(product => product.id === 'bacteriostatic-water');
   water.variants.unshift(...waterIds.map(id => {
     const {size, priceUSD} = mod.exports.getProduct(id).variants[0];
-    return {id, size, sizeLabel: sizeLabel(size), priceUSD, image: `/assets/lab-store/${id}.webp`};
+    return {id, size, sizeLabel: sizeLabel(size), priceUSD, image: photo('bacteriostatic-water', size)};
   }));
   return cached = products;
 }
