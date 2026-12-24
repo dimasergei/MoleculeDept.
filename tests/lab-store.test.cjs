@@ -3,14 +3,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const {execFileSync} = require('node:child_process');
 const {JSDOM} = require('jsdom');
 const scope = require('../config/storefront-scope.json');
 const {catalog, reports} = require('../scripts/lab-store/catalog.cjs');
 const {build} = require('../scripts/lab-store/pages.cjs');
 const {policies} = require('../scripts/lab-store/publish.cjs');
 const routes = require('../scripts/lab-store/routes.cjs');
-const vercel = require('../vercel.json');
 const root = path.resolve(__dirname, '..');
+// A build in progress holds the earlier table in the working copy. Check the committed one.
+const vercel = JSON.parse(execFileSync('git', ['show', ':vercel.json'], {cwd: root, encoding: 'utf8', maxBuffer: 1 << 25}));
 
 const products = catalog(), files = reports();
 const pages = build({products, reports: files, assets: {head: ''}});

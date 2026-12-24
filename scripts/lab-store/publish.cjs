@@ -116,6 +116,8 @@ function refreshShell(html, name, assets, out) {
   for (const node of doc.querySelectorAll('body > header, body > footer, body > nav.pure-dock, script[src*="public-store-nav"], script[src^="/assets/crawl/"], script[src*="-chrome.js"], script[src*="plain-store.js"], script[src*="navigation."], link[type="application/rss+xml"]')) node.remove();
   for (const node of doc.querySelectorAll('script[src^="/"],link[rel="stylesheet"][href^="/"]'))
     if (!fs.existsSync(path.join(out, (node.getAttribute('src') || node.getAttribute('href')).replace(/[?#].*$/, '')))) node.remove();
+  // The account scripts expect this dialog. Its suggestions named the earlier catalog.
+  for (const node of doc.querySelectorAll('.pure-popular-searches')) node.remove();
   const main = doc.querySelector('main');
   assert(main, 'Missing document: ' + name);
   main.insertAdjacentHTML('beforebegin', shell.header);
