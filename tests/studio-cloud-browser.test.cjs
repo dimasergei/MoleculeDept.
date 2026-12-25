@@ -23,7 +23,7 @@ function fixture({ records = new Map(), owner = OWNER, html } = {}) {
       records.set(id, row); return structuredClone(row);
     },
     async recordDelete({ namespace, key, version }) { const id = owner + ':' + namespace + ':' + key; if (records.get(id)?.version !== version) throw Object.assign(new Error('conflict'), { code: 'CONFLICT' }); records.delete(id); },
-    async getRun({ runId }) { return { run: structuredClone(runs.get(runId)) }; }
+    async getRunState({ runId }) { return { run: structuredClone(runs.get(runId)) }; }
   };
   const dom = new JSDOM(html || '<main><h1>Public page</h1><p>Useful information.</p><input id="secure" type="password" value="hidden-password"><input id="query" type="search" aria-label="Search"><button type="button" id="next">Next page</button><button type="button" id="send">Send message</button></main>', { url: 'https://public.example.com/', runScripts: 'outside-only' });
   const window = dom.window;
