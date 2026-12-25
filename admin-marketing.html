@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Marketing — Molecule Dept. Admin</title>
   <link rel="stylesheet" href="/admin-dashboard.css?v=20261117c">
-  <link rel="stylesheet" href="/admin-marketing.css?v=20261225c">
+  <link rel="stylesheet" href="/admin-marketing.css?v=20261225d">
 
 
   <link rel="stylesheet" href="/admin-ui-polish.css?v=20261117b">
@@ -77,6 +77,7 @@
       <div class="mk-section-picker">
         <select id="mk-section-select" aria-label="Marketing section">
           <option value="outreach">Affiliate outreach</option>
+          <option value="assistant">Instagram assistant</option>
           <option value="visibility">AI visibility</option>
           <option value="pipeline">Prospects</option>
           <option value="conversations">Conversations</option>
@@ -130,7 +131,6 @@
                 <label>Never people who (optional)<textarea id="mk-out-avoid" rows="3" maxlength="400" placeholder="e.g. sell their own peptides"></textarea></label>
                 <label class="mk-wide">Answers the AI may give (optional)<textarea id="mk-out-answers" rows="5" maxlength="2500" placeholder="One per line. e.g. If they say 30 days is short: every later order from that customer still pays 10%."></textarea></label>
               </div>
-              <label class="mk-out-check"><input id="mk-out-autopilot" type="checkbox"><span>Answer Instagram messages about the affiliate program for me<small class="mk-muted">Only people who wrote first. It says that it is an automated assistant, stops when you reply yourself, and leaves other rates, contracts and anything personal to you.</small></span></label>
               <label class="mk-out-check"><input id="mk-out-samples" type="checkbox"><span>Offer a free sample vial to affiliates that have their own approved lab account</span></label>
               <p class="mk-muted">Email law requires a mailing address under every outreach email. A PO box or virtual mailbox works. Without one, the engine uses direct messages only. Up to three emails or two direct messages go to one person, and they stop when someone answers.</p>
               <div class="mk-out-actions"><button class="mk-button" type="submit">Save rules</button><span id="mk-out-rules-status" class="mk-muted" role="status"></span></div>
@@ -142,6 +142,8 @@
           </details>
         </div>
       </section>
+
+      <section id="mk-panel-assistant" class="mk-panel" aria-label="Instagram assistant" hidden><div id="mk-dm-root" class="mk-out"></div></section>
 
       <section id="mk-panel-visibility" class="mk-panel" aria-label="AI visibility" hidden>
         <div class="mk-out">
@@ -300,9 +302,10 @@
   </form>
 </dialog>
 <script src="/admin-auth.js?v=20261128-account-menu" defer></script>
-<script src="/admin-outreach.js?v=20261225c" defer></script>
+<script src="/admin-outreach.js?v=20261225d" defer></script>
+<script src="/admin-assistant.js?v=20261225d" defer></script>
 <script src="/admin-visibility.js?v=20261225c" defer></script>
-<script src="/admin-marketing.js?v=20261225c" defer></script>
+<script src="/admin-marketing.js?v=20261225d" defer></script>
   <script src="/admin-experience.js?v=20261225-menu" defer></script>
 </body>
 </html>

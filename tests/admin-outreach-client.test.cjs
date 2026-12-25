@@ -34,7 +34,7 @@ async function page(t, leads = [], answers = {}, settings = { address: '1 Exampl
     const body = options.body ? JSON.parse(options.body) : null; if (body) calls.push(body);
     try { return new Response(JSON.stringify(handle(body)), { status: 200 }); } catch (error) { return new Response(JSON.stringify({ error: error.message }), { status: 409 }); }
   } };
-  window.eval(read('admin-outreach.js')); window.eval(read('admin-visibility.js')); window.eval(read('admin-marketing.js')); await settle(60);
+  window.eval(read('admin-outreach.js')); window.eval(read('admin-assistant.js')); window.eval(read('admin-visibility.js')); window.eval(read('admin-marketing.js')); await settle(60);
   t.after(() => { window.close(); assert.deepEqual(errors, []); });
   const $ = id => window.document.getElementById('mk-out-' + id);
   return { window, $, calls, of: action => calls.filter(call => call.action === action), saved: () => workspace.leads, messages: () => workspace.messages, text: () => $('queue').textContent,
@@ -101,12 +101,11 @@ test('Answering a reply reads the thread, drafts from the offer and never sends;
   intent.value = 'unsubscribe'; doc.getElementById('mk-email-draft').click(); await settle();
   assert.equal(h.of('affiliate_stop')[0].email, 'a@ana.example.org'); assert.equal(h.saved()[0].do_not_contact, true); assert.equal(h.saved()[0].stage, 'Dormant');
 });
-test('The rules, the Instagram assistant and the learned voice are saved only when the owner says so', async t => {
+test('The rules and the learned voice are saved only when the owner says so', async t => {
   const h = await page(t, [], { affiliate_voice: () => ({ style: 'Short. Lower case. Asks one question.', samples: 40 }) }), doc = h.window.document, work = () => h.of('save_workspace').at(-1).payload;
-  assert.equal(h.$('autopilot').checked, false);
-  h.$('must').value = 'US based'; h.$('answers').value = 'Later orders still pay 10%.'; h.$('autopilot').checked = true;
+  h.$('must').value = 'US based'; h.$('answers').value = 'Later orders still pay 10%.';
   h.$('rules-form').dispatchEvent(new h.window.Event('submit', { cancelable: true })); await settle();
-  assert.equal(work().outreach.must, 'US based'); assert.equal(work().outreach.autopilot, true); assert.equal(work().outreach.address, '1 Example Street, Albuquerque, NM 87101');
+  assert.equal(work().outreach.must, 'US based'); assert.equal(work().outreach.address, '1 Example Street, Albuquerque, NM 87101');
   doc.getElementById('mk-learn-voice').click(); await settle();
   assert.match(doc.getElementById('mk-style').value, /Lower case/); assert.equal(work().style, 'Short.'); doc.getElementById('mk-save-settings').click(); await settle(); assert.match(work().style, /Lower case/);
 });

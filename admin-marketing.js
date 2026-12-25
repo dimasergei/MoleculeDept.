@@ -412,7 +412,7 @@
     return payload;
   }
   function showApp(){loggedIn=true;$('mk-login').hidden=true;$('mk-app').hidden=false;$('mk-style').value=data.style;render();notice('');}
-  function showLogin(message){loggedIn=false;remoteReady=false;clearTimeout(syncTimer);workspaceEpoch++;workspaceOpening=null;emailOpening++;emailThread=null;emailThreads=[];discoveryResults=[];draftSendRequest=null;replySendRequest=null;pendingMailConfirmation=null;emailSending=false;$('mk-discovery-results').replaceChildren();$('mk-email-threads').replaceChildren();$('mk-email-detail').replaceChildren();$('mk-email-compose').hidden=true;$('mk-draft-dialog').close();$('mk-mail-confirmation')?.close();$('mk-app').hidden=true;$('mk-login').hidden=false;if(message){$('mk-login-error').hidden=false;$('mk-login-error').textContent=message;}}
+  function showLogin(message){loggedIn=false;assistant?.reset();remoteReady=false;clearTimeout(syncTimer);workspaceEpoch++;workspaceOpening=null;emailOpening++;emailThread=null;emailThreads=[];discoveryResults=[];draftSendRequest=null;replySendRequest=null;pendingMailConfirmation=null;emailSending=false;$('mk-discovery-results').replaceChildren();$('mk-email-threads').replaceChildren();$('mk-email-detail').replaceChildren();$('mk-email-compose').hidden=true;$('mk-draft-dialog').close();$('mk-mail-confirmation')?.close();$('mk-app').hidden=true;$('mk-login').hidden=false;if(message){$('mk-login-error').hidden=false;$('mk-login-error').textContent=message;}}
   async function loadWorkspace(){
     const ticket=workspaceEpoch;
     try{
@@ -421,6 +421,7 @@
       applyEngineStatus(status);
       outreach?.status(status.outreach);
       visibility?.status(status.outreach);
+      assistant?.status(status.outreach);
       const cached=data;
       const remote=status.workspace;
       if(remote&&Array.isArray(remote.leads)&&Array.isArray(remote.messages)){
@@ -445,6 +446,8 @@
         data.leads.push(...localOnly);data.messages.push(...localMessages);
         save();render();notice('Recovered '+localOnly.length+' previous creator records and '+localMessages.length+' conversation notes into the shared CRM.');
       }
+      // The email that says someone needs you links straight to the assistant.
+      if(location.hash==='#assistant'){switchPanel('assistant');history.replaceState(null,'',location.pathname+location.search);}
       const result=new URLSearchParams(location.search).get('instagram');
       if(result){switchPanel('instagram');notice(result==='connected'?'Instagram connected. Inbox synchronization is ready.':'Instagram connection status: '+result.replaceAll('_',' '));history.replaceState(null,'',location.pathname);}
     }catch(err){showLogin(err.message);}
@@ -827,8 +830,9 @@
   function switchPanel(name){
     $('mk-section-select').value=name;
     $('mk-pipeline-overview').hidden=name!=='pipeline';
-    for(const panel of ['outreach','visibility','pipeline','conversations','email','instagram','insights','settings'])$('mk-panel-'+panel).hidden=panel!==name;
+    for(const panel of ['outreach','assistant','visibility','pipeline','conversations','email','instagram','insights','settings'])$('mk-panel-'+panel).hidden=panel!==name;
     if(name==='outreach')outreach?.open();
+    if(name==='assistant')assistant?.open();
     if(name==='visibility')visibility?.render();
     if(name==='insights')void loadMobileFunnel();
     if(name==='email'&&!emailThreads.length)void loadEmailInbox();
@@ -836,6 +840,7 @@
 
   const outreach=window.MoleculeOutreach?.mount({$,elem,clean,fmt,uid,today,safeURL,normalize,notice,endpoint,flush,save,render,find,edit,switchPanel,openEmailThread,mailRequest,emailAddress,sourceLink,displayTime,
     discoveredMatch,draftReply:draftEmailReply,data:()=>data,engine:()=>engine,mailbox:()=>mailbox,epoch:()=>workspaceEpoch,thread:()=>emailThread});
+  const assistant=window.MoleculeAssistant?.mount({$,elem,clean,fmt,uid,endpoint,flush,save,data:()=>data,engine:()=>engine,epoch:()=>workspaceEpoch});
   const visibility=window.MoleculeVisibility?.mount({$,elem,clean,fmt,safeURL,endpoint,save,switchPanel,data:()=>data,engine:()=>engine,epoch:()=>workspaceEpoch,recruit:pages=>outreach.recruit(pages)});
   window.PureAdminAuth.bindForm({
     form:$('mk-login-form'), heading:$('mk-login-heading'), description:$('mk-login-description'),

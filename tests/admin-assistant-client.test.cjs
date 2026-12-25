@@ -1,0 +1,86 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+const brain = require('../lib/affiliate-brain');
+const outreach = require('../lib/affiliate-outreach');
+const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+const clone = value => JSON.parse(JSON.stringify(value));
+const settle = async (ms = 450) => { await new Promise(resolve => setTimeout(resolve, ms)); };
+const now = Date.now(), at = ago => new Date(now - ago).toISOString(), HOUR = 3600000;
+const person = (id, extra) => ({ participant_id: id, username: 'user' + id, name: '', stage: 'qualifying', mode: 'auto', source: 'keyword', note: '', draft: '', nudges: 0, followups: 0, created_at: at(HOUR), updated_at: at(HOUR), answers: [], ...extra });
+const ready = { username: 'dept', login: true, reads_messages: true, subscribed: ['messages', 'message_reactions'], permissions: ['instagram_manage_messages'] };
+async function page(t, { people = [], chats = {}, answers = {}, settings = {}, contacts = [], leads = [], hash = '' } = {}) {
+  const calls = [], errors = [], dom = new JSDOM(read('admin-marketing.html'), { url: 'https://www.moleculedept.com/admin-marketing.html' + hash, runScripts: 'outside-only' }), { window } = dom;
+  let workspace = { leads: clone(leads), messages: [], style: 'Short.', outreach: { must: 'US based', ...settings } }, revision = 0;
+  window.structuredClone = clone; window.confirm = () => true; window.open = url => { calls.push({ action: 'open', url }); return null; }; window.fetch = async (url, options) => { calls.push({ action: 'put', url, type: options.headers['Content-Type'] }); return { ok: true }; };
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async text => { calls.push({ action: 'copy', text }); } } });
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; }; window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  window.addEventListener('error', event => errors.push(event.message));
+  const handle = body => {
+    if (!body) return { authenticated: true, workspace, revision, engine: { available: true, search_available: true }, email: { connected: false }, instagram: { connected: true, username: 'dept' }, instagram_messages: [],
+      outreach: { offer: outreach.offer(), audiences: [], sent_today: 0, daily_limit: 20, company: 'XYZ Holdings LLC', questions: [], visibility: null, assistant: { questions: brain.QUESTIONS }, autopilot: { answered: 1, waiting: [], contacts } } };
+    if (answers[body.action]) return answers[body.action](body);
+    if (body.action === 'save_workspace') { workspace = clone(body.payload); return { revision: ++revision }; }
+    if (body.action === 'affiliate_joined') return { partners: [] };
+    if (body.action === 'assistant_board') return { on: workspace.outreach.autopilot === true, connected: true, username: 'dept', stages: brain.STAGES, people, health: { error: '', last_sync_at: at(60000), last_message_at: at(HOUR), token_expires_at: at(-40 * 24 * HOUR), webhook: true },
+      funnel: { answered: 4, wrote_back: 3, qualified: 2, link_sent: 2, link_opened: 1, joined: 1, median_seconds: 95, questions: [{ question: 'Who follows you?', asked: 4, answered: 3 }], sources: [{ source: 'keyword', people: 4, joined: 1 }] } };
+    if (body.action === 'assistant_chat') return { person: people.find(row => row.participant_id === body.participant_id), messages: [], events: [], can_reply_until: null, ...chats[body.participant_id] };
+    if (body.action === 'assistant_change') return { person: {} };
+    if (body.action === 'assistant_connection') return ready;
+    if (body.action === 'instagram_send') return { sent: true };
+    throw Error('Unexpected ' + body.action);
+  };
+  window.PureAdminAuth = { authenticated: true, bindForm(options) { Promise.resolve().then(() => options.onAuthenticated()); }, async fetch(url, options = {}) {
+    const body = options.body ? JSON.parse(options.body) : null; if (body) calls.push(body);
+    try { return new Response(JSON.stringify(handle(body)), { status: 200 }); } catch (error) { return new Response(JSON.stringify({ error: error.message }), { status: 409 }); }
+  } };
+  for (const file of ['admin-outreach.js', 'admin-assistant.js', 'admin-visibility.js', 'admin-marketing.js']) window.eval(read(file)); await settle(60);
+  const root = window.document.getElementById('mk-dm-root'), select = window.document.getElementById('mk-section-select');
+  if (!hash) { select.value = 'assistant'; select.dispatchEvent(new window.Event('change')); await settle(60); }
+  t.after(() => { root.closest('section').hidden = true; window.close(); assert.deepEqual(errors, []); });
+  const find = label => [...root.querySelectorAll('button')].find(item => item.textContent === label);
+  return { window, root, calls, find, saved: () => workspace, of: action => calls.filter(call => call.action === action), label: text => [...root.querySelectorAll('label')].find(row => row.textContent.startsWith(text)).querySelector('input,textarea,select'), status: () => root.querySelector('.mk-out-status').textContent,
+    press: async label => { const el = find(label); assert.ok(el, label); assert.equal(el.disabled, false, label); el.click(); await settle(500); }, open: async who => { [...root.querySelectorAll('.mk-email-thread')].find(row => row.textContent.includes(who)).click(); await settle(60); } };
+}
+
+test('The owner turns it on after Instagram says it is ready, and off again', async t => {
+  let state = { ...ready, subscribed: [] }; const h = await page(t, { answers: { assistant_connection: () => state } });
+  assert.match(h.root.textContent, /Off/); await h.press('Turn on'); assert.match(h.status(), /not ready/); assert.match(h.root.textContent, /do not arrive right away/); assert.notEqual(h.saved().outreach.autopilot, true);
+  state = ready; await h.press('Turn on'); assert.equal(h.saved().outreach.autopilot, true); assert.equal(h.saved().outreach.must, 'US based'); assert.match(h.root.querySelector('.mk-dm-state').textContent, /On for @dept/);
+  await h.press('Turn off'); assert.equal(h.saved().outreach.autopilot, false);
+});
+test('People who need the owner come first, and the owner can answer them', async t => {
+  const people = [person('1', { stage: 'joined' }), person('2', { stage: 'needs_you', mode: 'paused', note: 'Asks for 60%', answers: [{ question: 'Who follows you?', answer: '<b>Lifters</b>' }] })];
+  const h = await page(t, { settings: { autopilot: true }, people, chats: { 2: { can_reply_until: at(-HOUR), messages: [{ from: 'them', text: '<img src=x onerror=alert(1)>', at: at(HOUR), assistant: false }, { from: 'us', text: 'Passed on.', at: at(HOUR / 2), assistant: true }] } } });
+  assert.equal(h.root.querySelectorAll('.mk-email-thread').length, 1); await h.open('@user2'); const chat = h.root.querySelector('.mk-dm-chat'); assert.match(chat.textContent, /Asks for 60%.*<b>Lifters<\/b>.*<img src=x/s); assert.equal(chat.querySelector('img,b'), null);
+  h.label('Your answer').value = 'Let us talk'; await h.press('Send'); assert.deepEqual(h.of('instagram_send'), [{ action: 'instagram_send', recipient_id: '2', message: 'Let us talk' }]);
+  await h.press('Let the assistant answer'); assert.equal(h.of('assistant_change')[0].change, 'start'); await h.press('All 2'); assert.equal(h.root.querySelectorAll('.mk-email-thread').length, 2);
+  assert.match(h.root.querySelector('.mk-dm-numbers').textContent, /Joined1 \(25%\)/);
+});
+test('A later follow-up is copied, sent by hand and marked as sent', async t => {
+  const h = await page(t, { settings: { autopilot: true }, people: [person('3', { stage: 'link_sent', draft: 'Worth a look?' })], chats: { 3: { can_reply_until: at(HOUR) } } });
+  await h.open('@user3'); assert.equal(h.find('Send'), undefined); assert.equal(h.label('Follow-up').value, 'Worth a look?');
+  await h.press('Copy and open Instagram'); assert.equal(h.of('copy')[0].text, 'Worth a look?'); assert.equal(h.of('open')[0].url, 'https://ig.me/m/user3'); await h.press('Mark as sent'); assert.equal(h.of('assistant_change')[0].change, 'followed'); assert.equal(h.of('instagram_send').length, 0);
+});
+test('A test chat keeps its place and sends nothing', async t => {
+  let turn = 0; const h = await page(t, { answers: { assistant_try: () => ({ message: 'Answer ' + ++turn, stage: 'qualifying', stage_name: 'Qualifying', note: '', paused: false, file: '', person: { stage: 'qualifying', facts: { turn } } }) } });
+  for (const text of ['affiliate?', 'lifters']) { h.label('Your message').value = text; await h.press('Send as them'); }
+  const second = h.of('assistant_try')[1]; assert.deepEqual(second.messages.map(row => row.text), ['affiliate?', 'Answer 1', 'lifters']); assert.deepEqual(second.person.facts, { turn: 1 }); assert.equal(h.of('instagram_send').length, 0); assert.match(h.root.textContent, /Stage: Qualifying\./);
+  await h.press('Start over'); h.label('Your message').value = 'again'; await h.press('Send as them'); assert.equal(h.of('assistant_try')[2].messages.length, 1);
+});
+test('Settings and files are saved without touching the outreach rules', async t => {
+  const h = await page(t, { answers: { assistant_file: () => ({ upload_url: 'https://up.example.org/x', url: 'https://files.example.org/pay.m4a' }) } }); assert.match(h.label('What it asks').value, /Who follows you/);
+  h.label('Start words').value = 'lab, Lab code,,lab'; h.label('Reminders').value = '2, 21, 40'; h.label('Later follow-ups').value = ''; h.label('Answers it needs').value = '2'; h.label('Send one private').checked = true; await h.press('Save');
+  let set = h.saved().outreach; assert.deepEqual([set.keywords, set.nudges, set.followups, set.link_after, set.start_comments, set.qualify, set.must], [['lab', 'Lab code'], [2, 21], [], 2, true, [], 'US based']); assert.deepEqual(outreach.settings(set).followups, []);
+  await h.press('Add file'); assert.match(h.root.textContent, /Choose a file, give it a name/); h.label('Name').value = 'Payouts'; h.label('Send it when').value = 'They ask about pay'; Object.defineProperty(h.label('Voice note'), 'files', { value: [new h.window.File(['x'], 'pay.M4A')] });
+  await h.press('Add file'); assert.equal(h.of('assistant_file')[0].type, 'audio/mp4'); assert.equal(h.of('put')[0].url, 'https://up.example.org/x'); set = outreach.settings(h.saved().outreach); assert.deepEqual([set.files[0].name, set.files[0].type], ['Payouts', 'audio']);
+});
+test('The email link opens the assistant, and answers on Instagram update the outreach queue', async t => {
+  const lead = (id, extra) => ({ id, name: id, platform: 'Instagram', handle: '@' + id, stage: 'Contacted', affiliate: true, step: 1, channel: 'dm', followup: '2020-01-01', source_url: 'https://' + id + '.example.org/', created: '', updated: '', ...extra });
+  const h = await page(t, { hash: '#assistant', leads: [lead('Ana'), lead('kim'), lead('leo'), lead('max')], contacts: [{ username: 'ana', stage: 'qualifying', at: at(HOUR) }, { username: 'kim', stage: 'stopped', at: at(HOUR) }, { username: 'leo', stage: 'joined', at: at(HOUR), joined: true }] });
+  assert.equal(h.root.closest('section').hidden, false); assert.equal(h.window.location.hash, ''); await settle();
+  const by = Object.fromEntries(h.saved().leads.map(row => [row.id, row])); assert.deepEqual([by.Ana.stage, by.Ana.followup, by.kim.do_not_contact, by.leo.stage, by.max.stage], ['Replied', '', true, 'Partner', 'Contacted']);
+});

@@ -44,6 +44,17 @@ window.MoleculeOutreach = {mount(ctx) {
     }
     return changed;
   }
+  // Someone who answered on Instagram is with the assistant now, so the queue stops writing to them.
+  function fromInstagram() {
+    let changed = false; const plain = value => String(value || '').toLowerCase().replace(/^@/, '').trim();
+    for (const row of server.autopilot?.contacts || []) for (const lead of leads()) {
+      if (!lead.affiliate || lead.do_not_contact || !row.username || plain(lead.handle) !== plain(row.username)) continue;
+      const next = row.stage === 'stopped' ? {do_not_contact: true, stage: 'Dormant'} : row.joined ? {stage: 'Partner'} : ['New', 'Qualified', 'Drafted', 'Contacted'].includes(lead.stage) ? {stage: 'Replied', replied_at: row.at} : null;
+      if (!next || next.stage === lead.stage && !next.do_not_contact) continue;
+      Object.assign(lead, next, {followup: ''}); touch(lead); changed = true;
+    }
+    return changed;
+  }
   const button = (label, action, outline = true) => { const el = elem('button', label, 'mk-button' + (outline ? ' mk-outline' : '')); el.type = 'button'; el.addEventListener('click', action); return el; };
   const persist = () => { ctx.save(); ctx.render(); };
   const touch = lead => { lead.updated = new Date().toISOString(); };
@@ -112,7 +123,7 @@ window.MoleculeOutreach = {mount(ctx) {
   // Replies: a thread whose latest message comes from someone we wrote to.
   async function refresh() {
     const epoch = ctx.epoch(), notes = [];
-    if (closeQuiet()) persist();
+    if ([closeQuiet(), fromInstagram()].some(Boolean)) persist();
     const waiting = leads().filter(lead => lead.affiliate && lead.email && lead.step > 0 && open(lead));
     if (waiting.length && ctx.mailbox().connected === true) {
       say('Checking for replies…'); let found = 0;
@@ -307,7 +318,6 @@ window.MoleculeOutreach = {mount(ctx) {
     const set = rules(), focus = o('rules').contains(document.activeElement); if (focus) return;
     o('address').value = set.address; o('sender').value = set.sender_name; o('limit').value = set.daily_limit; o('samples').checked = set.samples === true;
     for (const name of ['must', 'avoid', 'answers']) o(name).value = set[name];
-    o('autopilot').checked = set.autopilot === true;
     const deal = server.offer; o('offer').textContent = deal ? deal.first_order + ' of a first order, ' + deal.later_orders + ' of every later one, ' + deal.customer_discount + ' off for the customer. ' + deal.link_days + '-day links, paid monthly from ' + deal.minimum_payout + '.' : '';
   }
   const select = o('audience');
@@ -318,7 +328,7 @@ window.MoleculeOutreach = {mount(ctx) {
   o('rules-form').addEventListener('submit', event => {
     event.preventDefault();
     ctx.data().outreach = {...rules(), address: clean(o('address').value, 240), sender_name: clean(o('sender').value, 80), daily_limit: Math.min(50, Math.max(1, Math.floor(Number(o('limit').value)) || 20)), samples: o('samples').checked,
-      must: clean(o('must').value, 400), avoid: clean(o('avoid').value, 400), answers: clean(o('answers').value, 2500), autopilot: o('autopilot').checked};
+      must: clean(o('must').value, 400), avoid: clean(o('avoid').value, 400), answers: clean(o('answers').value, 2500)};
     if (ctx.save()) { render(); o('rules-status').textContent = 'Saved. New messages use these rules.'; }
   });
   return {
@@ -328,7 +338,7 @@ window.MoleculeOutreach = {mount(ctx) {
       server = value || {}; select.replaceChildren(...(server.audiences || []).map(row => new Option(row.name, row.id)), new Option('Someone else', 'custom'));
     },
     recruit(pages) { ctx.switchPanel('outreach'); return run(() => find(pages)); },
-    open() { if (closeQuiet()) persist(); render(); if (!checked && !busy && leads().some(lead => lead.affiliate && lead.step > 0 && open(lead))) { checked = true; void run(refresh); } },
+    open() { if ([closeQuiet(), fromInstagram()].some(Boolean)) persist(); render(); if (!checked && !busy && leads().some(lead => lead.affiliate && lead.step > 0 && open(lead))) { checked = true; void run(refresh); } },
     // The Prospects list opens an affiliate here, where the send rules apply.
     focus(lead) { if (!lead.affiliate || !queue().includes(lead)) return false; current = lead.id; ctx.switchPanel('outreach'); o('queue').scrollIntoView?.({block: 'start'}); return true; }
   };
