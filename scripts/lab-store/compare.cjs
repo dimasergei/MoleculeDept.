@@ -1,0 +1,43 @@
+'use strict';
+
+// One page for each store buyers compare us with. Our column comes from the same
+// data as the rest of the site. Their column and the words are the owner's, in
+// config/comparisons.json: nothing here guesses what another store does. A page
+// stays out of search, the sitemap and the text files until its last cell is filled.
+const pages = require('../../config/comparisons.json');
+const partner = require('../../config/conversion.json').partner;
+const {company, operator} = require('../../lib/lab-shell.cjs');
+const {support} = require('../../config/brand.json');
+const {store, esc, table, day, outside, crumbs} = require('./html.cjs');
+const {money, shipping, volumeText, percent} = require('./parts.cjs');
+
+const each = item => {const row = item.variants.find(variant => variant.sizeLabel === '10 mg'); return `${money(row.priceUSD)}, or ${money(row.priceUSD / 10)} per mg`;};
+const rows = [
+  ['buyers', 'Who can order', () => 'Approved US laboratories and businesses, 21 or older'],
+  ['company', 'Company named on the site', () => `${company.legalName}, ${company.city}, ${company.region}`],
+  ['range', 'Materials in the catalog', ({products}) => String(products.length)],
+  ['bpc', 'BPC-157, one 10 mg vial', ({products}) => each(products.find(item => item.id === 'bpc-157'))],
+  ['tb500', 'TB-500, one 10 mg vial', ({products}) => each(products.find(item => item.id === 'tb-500'))],
+  ['volume', 'Volume discount', () => `${volumeText} vials of one product`],
+  ['shipping', 'US shipping', () => `${shipping.price}, or free from ${shipping.freeFrom}`],
+  ['reports', 'Lab reports anyone can open', ({reports}) => `<a href="/lab-reports">${reports.length} supplier reports</a>`],
+  ['lots', 'Reports matched to the lot you receive', () => 'Not yet. Ask support which lot is in stock'],
+  ['identity', 'CAS number, formula and mass on the product page', () => 'Yes, each from a named source'],
+  ['returns', 'Returns', () => '<a href="/refund-policy">Unopened, within 7 days of delivery</a>'],
+  ['payment', 'Payment', () => 'Card, Apple Pay or Google Pay'],
+  ['affiliates', 'Affiliate commission', () => `<a href="/affiliates">${percent(partner.first_order_bps)} of a first order, ${percent(partner.repeat_order_bps)} of later ones</a>`],
+  ['contact', 'Contact', () => `<a href="mailto:${support}">${support}</a>`]
+];
+const finished = page => rows.every(([key]) => page.theirs[key]?.trim()) && page.words.some(text => text.trim()) && /^\d{4}-\d\d-\d\d$/.test(page.checked);
+
+function comparisons(data, saved = pages) {
+  return saved.map(page => {
+    const path = '/compare/' + page.slug, name = `${store} vs ${page.name}`, done = finished(page), site = outside(new URL(page.site).hostname.replace(/^www\./, ''), page.site);
+    return {path, title: `${store} vs ${page.name}: Prices and Lab Reports`, index: done, graph: [crumbs(path, name)],
+      description: `${store} and ${page.name} side by side: who can order, prices per vial, shipping, lab reports and returns, with the date we checked.`,
+      body: `<section class="lab-intro"><h1>${esc(name)}</h1><p>${done ? `We checked ${site} on ${day(page.checked)}. Prices and policies change, so look at both stores before you order.` : `Draft. The ${esc(page.name)} column is empty until someone has checked ${site}. Search engines are told not to list this page.`}</p></section>
+<section class="lab-section">${page.words.filter(text => text.trim()).map(text => `<p>${esc(text)}</p>`).join('')}${table(name, ['', esc(store), esc(page.name)], rows.map(([key, label, ours]) => [label, ours(data), esc(page.theirs[key]?.trim() || '—')]))}
+<p class="lab-fine">${operator}, so read this page as ours. ${esc(page.name)} did not write or approve it. Something wrong? Tell us at <a href="mailto:${support}">${support}</a> and we will correct it.</p></section>`};
+  });
+}
+module.exports = {comparisons, rows};

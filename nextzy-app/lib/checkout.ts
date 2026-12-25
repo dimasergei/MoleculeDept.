@@ -83,6 +83,11 @@ export async function applyForLabAccount(application:object):Promise<LabAccount>
  return json<LabAccount>(await fetch("/api/customer-config?lab_account=apply",{method:"POST",credentials:"same-origin",cache:"no-store",
   headers:{"Content-Type":"application/json",...await creditHeaders()},body:JSON.stringify(application)}));
 }
+// The first application needs no login. The answer is the same whether or not the address has one.
+export async function applyWithoutLogin(application:object):Promise<{status:"sent"}>{
+ return json(await fetch("/api/customer-config?lab_account=apply",{method:"POST",credentials:"same-origin",cache:"no-store",
+  headers:{"Content-Type":"application/json"},body:JSON.stringify(application)}));
+}
 export function quoteCreditOrder(payload:CreditCheckoutPayload){
  return creditRequest<CheckoutQuote>({...payload,action:"quote"});
 }

@@ -36,6 +36,20 @@ function assertSummaryAction(html, expectedUrl, expectedLabel = 'View secure ord
   return document;
 }
 
+test('only the confirmation invites a review, with nothing offered for it, once a profile exists', () => {
+  const { invitation } = require('../lib/trustpilot');
+  assert.equal(invitation({ profile: '' }), null);
+  assert.equal(invitation({ profile: 'https://www.trustpilot.com.evil.example/review/x' }), null);
+  const review = invitation({ profile: 'https://www.trustpilot.com/review/moleculedept.com' });
+  assert.equal(review.url, 'https://www.trustpilot.com/evaluate/moleculedept.com');
+  assert.doesNotMatch(review.text, /credit|discount|reward|\$|five|positive only/i);
+  const mail = buildStatusEmail({ order, notificationType: 'confirmation', orderUrl, review });
+  assert.equal(new JSDOM(mail.html).window.document.querySelector('[data-review-invitation] a').href, review.url);
+  assert.ok(mail.text.includes(review.url));
+  const plain = buildStatusEmail({ order, notificationType: 'confirmation', orderUrl });
+  assert.doesNotMatch(plain.html + plain.text, /trustpilot/i);
+});
+
 test('every order status uses a summary-contained secure action and the same monochrome header', () => {
   for (const notificationType of Object.keys(STATUS_COPY)) {
     const mail = buildStatusEmail({ order, notificationType, orderUrl });

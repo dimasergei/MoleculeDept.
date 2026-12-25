@@ -359,9 +359,11 @@ test('the search files list every public page once, let crawlers in and carry cu
   fs.rmSync(out, {recursive: true});
 });
 
-test('every page has a plain text copy that says the same thing', () => {
+test('every listed page has a plain text copy that says the same thing', () => {
   const {markdown} = require('../scripts/lab-store/markdown.cjs');
-  for (const page of all) {
+  // A copy carries no noindex, so account, payment and bag pages have none.
+  for (const page of all.filter(page => !page.index)) assert.doesNotMatch(page.html, /text\/markdown/, page.path);
+  for (const page of all.filter(page => page.index)) {
     const text = markdown({path: page.path, html: page.html});
     assert(text, page.path);
     // An assistant reads this instead of the markup, so it carries no markup.
@@ -376,6 +378,43 @@ test('every page has a plain text copy that says the same thing', () => {
   const guide = markdown({path: '/reference/peptide-counterion', html: all.find(page => page.path === '/reference/peptide-counterion').html});
   assert.match(guide, /\n\| Material \| Salt \| CAS number of the salt \|\n\| --- \| --- \| --- \|\n/);
   assert.match(guide, /\[BPC-157\]\(https:\/\/www\.moleculedept\.com\/product\/bpc-157\)/);
+});
+
+test('a comparison page claims nothing about the other store and stays unlisted until its owner fills it in', () => {
+  const {comparisons, rows} = require('../scripts/lab-store/compare.cjs');
+  const saved = require('../config/comparisons.json'), drafts = all.filter(page => page.path.startsWith('/compare/'));
+  assert.equal(drafts.length, 4);
+  for (const page of saved) {
+    const [draft] = comparisons({products, reports: files}, [{...page, checked: '', words: [], theirs: {}}]);
+    assert.equal(draft.index, false);
+    const cells = [...new JSDOM(draft.body).window.document.querySelectorAll('table tr')].slice(1).map(row => row.lastElementChild.textContent);
+    assert.deepEqual([...new Set(cells)], ['—'], page.name);
+    const theirs = Object.fromEntries(rows.map(([key]) => [key, 'Filled <b>in</b>']));
+    const filled = {...page, checked: '2026-12-26', words: ['Written by the owner.'], theirs};
+    const [done] = comparisons({products, reports: files}, [filled]);
+    assert.equal(done.index, true);
+    assert.doesNotMatch(done.body, /<b>|Draft/);
+    // One empty cell, no date or no words keeps it out of search.
+    for (const patch of [{checked: ''}, {words: []}, {theirs: {...theirs, returns: ' '}}])
+      assert.equal(comparisons({products, reports: files}, [{...filled, ...patch}])[0].index, false);
+  }
+  // While they are drafts, nothing on the site leads to them.
+  for (const draft of drafts.filter(page => !page.index)) {
+    assert.match(draft.html, /<meta name="robots" content="[^"]*noindex/);
+    for (const page of all) if (page !== draft) assert(!page.html.includes(`href="${draft.path}"`), page.path);
+  }
+});
+
+test('the review widget appears only with the profile and IDs Trustpilot gives', () => {
+  const {widget, invitation} = require('../lib/trustpilot');
+  const ready = {profile: 'https://www.trustpilot.com/review/moleculedept.com', business_unit_id: 'a'.repeat(24), template_id: 'b'.repeat(24)};
+  assert.match(widget(ready), /data-businessunit-id="a{24}"/);
+  assert.match(widget(ready), /https:\/\/widget\.trustpilot\.com\/bootstrap\/v5\//);
+  for (const patch of [{profile: ''}, {profile: 'https://evil.example/review/x'}, {business_unit_id: ''}, {business_unit_id: '"><script>'}]) assert.equal(widget({...ready, ...patch}), '');
+  // We never write a score, a count or a star ourselves.
+  assert.doesNotMatch(widget(ready) + invitation(ready).html, /\d(?:\.\d)? (?:stars|out of)|\d+ reviews|★/i);
+  const shown = Boolean(widget());
+  assert.equal(all.some(page => page.html.includes('trustpilot')), shown);
 });
 
 test('titles and descriptions are unique and short enough to show in full', () => {

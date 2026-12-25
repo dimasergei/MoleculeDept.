@@ -59,12 +59,13 @@ async function client(out, products, font) {
   };
 }
 
-function write(out, route, html) {
+function write(out, {path: route, index, html}) {
   const file = path.join(out, route === '/' ? 'index.html' : route + '.html');
   fs.mkdirSync(path.dirname(file), {recursive: true});
   fs.writeFileSync(file, html);
   // The same page as plain text, for assistants that read the site badly in HTML.
-  const text = markdown({path: route, html});
+  // Account, payment and bag pages say noindex, and a copy would not.
+  const text = index && markdown({path: route, html});
   if (text) fs.writeFileSync(path.join(out, route === '/' ? 'index.md' : route + '.md'), text);
 }
 function hashed(out, name, extension, content) {
@@ -104,7 +105,7 @@ async function publish(out) {
   for (const file of walk(out)) if ((file.endsWith('.html') || file.endsWith('.md')) && !documents.test(file)) fs.rmSync(path.join(out, file));
   require('./admin.cjs').admin(out);
   const built = site({products, reports: files, assets, own});
-  for (const page of built) write(out, page.path, page.html);
+  for (const page of built) write(out, page);
 
   fs.mkdirSync(path.join(out, path.dirname(pages.reportFile)), {recursive: true});
   fs.writeFileSync(path.join(out, pages.reportFile), pages.reportRows(files));

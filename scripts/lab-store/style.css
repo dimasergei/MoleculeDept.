@@ -243,7 +243,7 @@ body.lab{margin:0;overflow-x:clip;background:#fff;color:var(--lab-ink);font:400 
 .lab-question+p{margin-top:24px!important}
 
 /* Forms. */
-.lab-form,.lab-apply form,.lab-entry form{display:grid;gap:18px;max-width:600px}
+.lab-form,.lab-apply form,.lab-apply form>div,.lab-entry form{display:grid;gap:18px;max-width:600px}
 .lab-form fieldset{display:grid;gap:18px;min-width:0;margin:0;padding:0;border:0}
 .lab-form>*{min-width:0}
 .lab-form+p{margin-top:24px!important}

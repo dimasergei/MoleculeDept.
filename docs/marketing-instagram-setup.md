@@ -13,7 +13,8 @@ Updated: 2026-12-25
 ## Required account-side setup (cannot be done without Meta app access)
 1. Ensure the PURE Instagram account is Professional (Business or Creator). Sign into [Meta Developers](https://developers.facebook.com/apps/) and create/select the Business app with **Instagram API with Instagram Login**.
 2. Request `instagram_business_basic` and `instagram_business_manage_messages`; App Review/Advanced Access may be needed for customers outside app roles.
-3. Register `https://www.moleculedept.com/api/instagram/callback` as a valid OAuth redirect URI. It matches **Marketing → Settings → Technical connection details** and is used for both authorization and token exchange.
+3. The site sends `https://altapurelabs.com/api/instagram/callback` as the OAuth redirect URI. Meta accepted that address when the account was connected in November 2026, and that domain forwards to www.moleculedept.com with the code intact. **Marketing → Settings → Technical connection details** shows the address in use.
+   To move to the store's own domain, first add `moleculedept.com` under App Domains and `https://www.moleculedept.com/api/instagram/callback` as a valid OAuth redirect URI in the Meta app. Then set `INSTAGRAM_CALLBACK_ORIGIN` to `https://www.moleculedept.com` in Vercel and redeploy. In the other order Meta answers "Can't load URL".
 4. Set in the **Vercel pure Production environment** (never in public JS or in chat):
    - `INSTAGRAM_APP_ID`: Instagram Login product's client ID
    - `INSTAGRAM_APP_SECRET`: matching Instagram Login product secret

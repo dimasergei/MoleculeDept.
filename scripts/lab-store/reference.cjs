@@ -308,7 +308,7 @@ const guides = [
         'It says nothing about human use: no quantities for people, no comparisons with medicines, no before-and-after photographs, no reviews describing personal use',
         'It sells the materials and nothing that only makes sense for use in a person',
         'Its written policies say the same thing as its product pages')],
-      ['How we apply it', `${store} sells to approved laboratories and businesses in the United States, and a person reviews every account before it can order. We publish identity data and the supplier reports we hold, and we state where those reports stop: they describe supplier samples, not our own lots.`,
+      ['How we apply it', `${store} sells to approved laboratories and businesses in the United States, and every account is checked before it can order. We publish identity data and the supplier reports we hold, and we state where those reports stop: they describe supplier samples, not our own lots.`,
         'We give no guidance on human use of any kind, and we will not answer questions about it. Our <a href="/research-use-policy">research use policy</a> and <a href="/terms-and-conditions">terms</a> say so in the same words, and our <a href="/reference/choose-peptide-supplier">supplier checklist</a> is the test we expect to be held to as well.']
     ],
     sources: ['cfr312', 'cfr809', 'fdaRuo', 'gram', 'fdaGlp'], related: ['/reference/choose-peptide-supplier', '/reference/peptide-coa', '/lab-reports']

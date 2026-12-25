@@ -20,7 +20,7 @@
   function show(account) {
     const card = make('article', '', {className: 'card'}), actions = make('div', '', {className: 'actions'});
     card.append(make('h2', account.organization || account.email), make('p', account.email),
-      make('p', 'Applied ' + date(account.applied_at) + (account.reviewed_at ? ', reviewed ' + date(account.reviewed_at) : '')), actions);
+      make('p', 'Applied ' + date(account.applied_at) + (account.automatic ? ', approved on the spot' : account.reviewed_at ? ', reviewed ' + date(account.reviewed_at) : '')), actions);
     if (account.request_id) {
       const open = make('button', 'Read application', {type: 'button'});
       open.onclick = async () => {

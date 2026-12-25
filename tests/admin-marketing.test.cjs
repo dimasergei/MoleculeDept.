@@ -35,11 +35,11 @@ test('marketing endpoint returns authenticated shared CRM and Instagram status',
   assert.deepEqual(res.payload.workspace.leads,[]);
   assert.equal(res.payload.instagram.connected,false);
   assert.equal(res.payload.instagram.credentials_configured,false);
-  assert.equal(res.payload.instagram.callback_url,'https://www.moleculedept.com/api/instagram/callback');
+  assert.equal(res.payload.instagram.callback_url,'https://altapurelabs.com/api/instagram/callback');
   const current=response();
   await handle(req(),current,{env:{...env,SITE_URL:'https://www.moleculedept.com',OPENAI_API_KEY:''},db});
   assert.equal(current.statusCode,200);
-  assert.equal(current.payload.instagram.callback_url,'https://www.moleculedept.com/api/instagram/callback');
+  assert.equal(current.payload.instagram.callback_url,'https://altapurelabs.com/api/instagram/callback');
 });
 test('marketing drafting rejects cross-origin POST',async()=>{
   for(const origin of ['https://attacker.example','https://altapurelabs.com']){
@@ -156,7 +156,7 @@ test('marketing Instagram connection uses Meta Unified Login and a one-time stat
   assert.equal(url.origin,'https://www.facebook.com');
   assert.equal(url.pathname,'/dialog/oauth');
   assert.equal(url.searchParams.get('config_id'),'1599102845567340');
-  assert.equal(url.searchParams.get('redirect_uri'),'https://www.moleculedept.com/api/instagram/callback');
+  assert.equal(url.searchParams.get('redirect_uri'),'https://altapurelabs.com/api/instagram/callback');
   assert.equal(url.searchParams.get('response_type'),'code');
   assert.match(url.searchParams.get('state'),/^[a-f0-9]{64}$/);
   assert.equal(inserted.state_hash.length,64);
@@ -169,17 +169,17 @@ test('Instagram authorization retains the registered callback with either config
   const credentials={INSTAGRAM_APP_ID:'2526228261196996',INSTAGRAM_CONFIG_ID:'1599102845567340',INSTAGRAM_APP_SECRET:'unit-test-secret',INSTAGRAM_TOKEN_ENCRYPTION_KEY:'a'.repeat(64)};
   for(const site of [undefined,'https://altapurelabs.com','https://www.moleculedept.com']){
     const auth=await platform.connectUrl(db,{...credentials,...(site?{SITE_URL:site}:{})});
-    assert.equal(new URL(auth.authorization_url).searchParams.get('redirect_uri'),'https://www.moleculedept.com/api/instagram/callback');
+    assert.equal(new URL(auth.authorization_url).searchParams.get('redirect_uri'),'https://altapurelabs.com/api/instagram/callback');
   }
   await assert.rejects(()=>platform.connectUrl(db,{...credentials,SITE_URL:'https://untrusted.example'}),/site configuration mismatch/);
-  // The Meta app was registered under an earlier domain of this store, so the
-  // callback can be pointed back at one of ours, and at nothing else.
-  const old=await platform.connectUrl(db,{...credentials,INSTAGRAM_CALLBACK_ORIGIN:'https://getpurelabs.com'});
-  assert.equal(new URL(old.authorization_url).searchParams.get('redirect_uri'),'https://getpurelabs.com/api/instagram/callback');
-  assert.equal(old.callback,'https://getpurelabs.com/api/instagram/callback');
+  // Meta accepted altapurelabs.com when the account was connected. Once the app
+  // lists another domain of ours, the callback can move there, and nowhere else.
+  const old=await platform.connectUrl(db,{...credentials,INSTAGRAM_CALLBACK_ORIGIN:'https://www.moleculedept.com'});
+  assert.equal(new URL(old.authorization_url).searchParams.get('redirect_uri'),'https://www.moleculedept.com/api/instagram/callback');
+  assert.equal(old.callback,'https://www.moleculedept.com/api/instagram/callback');
   for(const bad of ['https://evil.example','http://getpurelabs.com','',' ']){
     const kept=await platform.connectUrl(db,{...credentials,INSTAGRAM_CALLBACK_ORIGIN:bad});
-    assert.equal(new URL(kept.authorization_url).searchParams.get('redirect_uri'),'https://www.moleculedept.com/api/instagram/callback');
+    assert.equal(new URL(kept.authorization_url).searchParams.get('redirect_uri'),'https://altapurelabs.com/api/instagram/callback');
   }
 });
 
@@ -196,7 +196,7 @@ test('Instagram token exchange preserves the registered redirect URI after a cal
   await platform.oauthCallback({url:'/api/instagram/callback?code=fixture-code&state='+'a'.repeat(64)},res,{env:callbackEnv,db,fetchImpl:async(url)=>{
     exchanged=new URL(url);return {ok:false,status:502};
   }});
-  assert.equal(exchanged.searchParams.get('redirect_uri'),'https://www.moleculedept.com/api/instagram/callback');
+  assert.equal(exchanged.searchParams.get('redirect_uri'),'https://altapurelabs.com/api/instagram/callback');
   assert.equal(res.statusCode,302);
   assert.equal(res.headers.Location,'https://www.moleculedept.com/admin-marketing.html?instagram=connection_failed');
 });

@@ -11,6 +11,8 @@ const {affiliateMinimum} = require('../../lib/order-thresholds');
 const {changed} = require('./dates.cjs');
 const {guides, referencePages, figures} = require('./reference.cjs');
 const {productPage} = require('./product.cjs');
+const {comparisons} = require('./compare.cjs');
+const trustpilot = require('../../lib/trustpilot');
 const {money, shipping, percent, isNamed, code, from, perMg, sizes, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText} = require('./parts.cjs');
 
 const ld = graph => `<script type="application/ld+json">${JSON.stringify({'@context': 'https://schema.org', '@graph': graph}).replace(/</g, '\\u003c')}</script>`;
@@ -35,7 +37,7 @@ function document({path, title, description, body, graph = [], image = '/assets/
   const owner = path === '/' ? `<meta name="google-site-verification" content="${googleSiteVerification}"><meta name="msvalidate.01" content="${bingSiteVerification}">` : '';
   return `<!DOCTYPE html><html lang="en-US"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(full)}</title><meta name="description" content="${esc(description)}">${index ? '' : '<meta name="robots" content="noindex,follow">'}${owner}
-<link rel="canonical" href="${url}"><link rel="alternate" type="text/markdown" href="${path === '/' ? '/index.md' : path + '.md'}" title="Plain text copy"><meta property="og:type" content="${kind}"><meta property="og:site_name" content="${store}"><meta property="og:title" content="${esc(full)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${origin + image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(full)}"><meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="${url}">${index ? `<link rel="alternate" type="text/markdown" href="${path === '/' ? '/index.md' : path + '.md'}" title="Plain text copy">` : ''}<meta property="og:type" content="${kind}"><meta property="og:site_name" content="${store}"><meta property="og:title" content="${esc(full)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${origin + image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(full)}"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#ffd21f">${assets.head}${script && assets[script] || ''}${index ? ahead : ''}
 ${index ? ld([organization, website, page, ...graph]) : ''}</head>
 <body class="lab"><a class="lab-skip" href="#main">Skip to content</a>${marked(path)}<main id="main">${tidy(body)}</main>${footer}</body></html>`;
@@ -50,7 +52,7 @@ function prose(html) {
 // The catalog as a filing index: every material on one line, in label order.
 const index = products => `<ul class="lab-index" data-index>${[...products].sort((a, b) => a.number - b.number).map(item => `<li><a href="/product/${item.id}" data-image="${item.variants[0].image}">
 <span class="lab-index-number">${String(item.number).padStart(2, '0')}</span><img src="${item.variants[0].image.replace('.webp', '-s.webp')}" alt="" width="160" height="320" loading="lazy"><span class="lab-index-name">${esc(item.name)}</span><span class="lab-index-code">${isNamed(item) ? 'Thymosin beta-4 fragment' : code(item)}</span><span class="lab-index-price">${from(item)}</span></a></li>`).join('')}</ul>`;
-const steps = `<ol class="lab-steps"><li><h3>Create a login</h3><p>Use your work email, then verify it.</p></li><li><h3>Tell us about the lab</h3><p>Your organization, your role and the research the materials are for.</p></li><li><h3>Get a decision</h3><p>A person reviews it and emails you. Approved accounts can order right away.</p></li></ol>`;
+const steps = `<ol class="lab-steps"><li><h3>Fill in one form</h3><p>Your work email, your organization and the research the materials are for. You do not need a login first.</p></li><li><h3>Get a decision</h3><p>If your email matches your organization’s website and your answers fit our rules, you are approved on the spot. A person looks at the rest and emails you.</p></li><li><h3>Open the email</h3><p>Choose a password from the link we send. Approved accounts can order right away.</p></li></ol>`;
 
 function home({products, reports}) {
   const get = id => products.find(product => product.id === id), front = get('bpc-157'), covered = new Set(reports.map(report => report.product)).size;
@@ -65,7 +67,7 @@ function home({products, reports}) {
 <p>They describe samples a supplier sent for testing. None are matched to a ${store} inventory lot yet, so ask support which lot is in stock before you order.</p><p><a class="lab-button" href="/lab-reports">Browse lab reports</a></p></div></section>
 <section class="lab-section"><div class="lab-heading"><h2>Check the chemistry.</h2><a href="/reference">All reference pages</a></div>
 ${guideList([{path: '/reference', heading: 'Every material in one table', card: 'CAS number, formula, mass and sequence.'}, ...['peptide-coa', 'peptide-storage', 'peptide-calculator'].map(name => guides.find(guide => guide.path === '/reference/' + name))])}</section>
-<section class="lab-section lab-soft lab-join"><div class="lab-heading"><h2>Orders are for approved labs only.</h2><a class="lab-button" href="/lab-accounts">Apply for a lab account</a></div>${steps}</section>`;
+${trustpilot.widget()}<section class="lab-section lab-soft lab-join"><div class="lab-heading"><h2>Orders are for approved labs only.</h2><a class="lab-button" href="/lab-accounts">Apply for a lab account</a></div>${steps}</section>`;
 }
 function peptides({products}) {
   return `<section class="lab-intro"><h1>Research peptide vials</h1><p>${products.length} materials, sold by the vial. Save ${volumeText} vials of one peptide, or ${percent(monthly.bps)} when you order monthly. You need an approved <a href="/lab-accounts">lab account</a> to order.</p></section>
@@ -133,14 +135,14 @@ function affiliates({products}) {
 }
 const field = (label, name, attrs = '') => `<label>${label}<input name="${name}" ${attrs}></label>`;
 function labAccounts() {
-  return `<section class="lab-intro"><h1>Lab accounts</h1><p>Every order needs an approved account. We sell to US laboratories and businesses for laboratory research, and to nobody else.</p><p class="lab-actions"><a class="lab-button" href="#apply">Start your application</a></p></section>
+  return `<section class="lab-intro"><h1>Lab accounts</h1><p>Every order needs an approved account. We sell to US laboratories and businesses for laboratory research, and to nobody else.</p><p class="lab-actions"><a class="lab-button" href="#apply">Apply now</a></p></section>
 <section class="lab-section"><h2 class="lab-sr">How it works</h2>${steps}</section>
 <section class="lab-section lab-split lab-even"><div><h2>Who can apply</h2><ul class="lab-list"><li>University and college laboratories</li><li>Contract research laboratories</li><li>Industry research and development teams</li><li>Clinical and diagnostic laboratories</li><li>Laboratory suppliers and other research businesses</li></ul></div>
 <div><h2>What we decline</h2><ul class="lab-list"><li>Personal use, or use in or on people or animals</li><li>Buyers under 21</li><li>Clinics, spas, gyms or sellers supplying materials for human use</li><li>Delivery addresses outside the United States</li></ul></div></section>
-<section class="lab-section lab-split lab-apply" id="apply" data-lab-account><div><h2>Apply</h2><p>Your application is checked by a person. We use it only to decide on your account, as the <a href="/privacy-policy">privacy policy</a> explains.</p></div><div><div data-lab-state role="status"><p>Checking your account…</p></div><noscript><p>Turn on JavaScript to apply, or email ${support}.</p></noscript>
-<form data-lab-form hidden><p>Signed in as <strong data-lab-email></strong></p>${field('Your name', 'name', 'autocomplete="name" required maxlength="120"')}${field('Your role', 'role', 'autocomplete="organization-title" required maxlength="120"')}${field('Organization', 'organization', 'autocomplete="organization" required maxlength="180"')}
+<section class="lab-section lab-split lab-apply" id="apply" data-lab-account><div><h2>Apply</h2><p>It takes one form. Use an email at your organization, give its website, and you can be approved on the spot. Otherwise a person decides, and we email you.</p><p>We use your answers only to decide on your account, as the <a href="/privacy-policy">privacy policy</a> explains.</p></div><div><div data-lab-state role="status"><p>Checking your account…</p></div><noscript><p>Turn on JavaScript to apply, or email ${support}.</p></noscript>
+<form data-lab-form hidden><p data-lab-known hidden>Signed in as <strong data-lab-email></strong></p><div data-lab-new><p>Already have a login? <a href="/account/login?returnTo=%2Flab-accounts">Sign in</a></p>${field('Work email', 'email', 'type="email" autocomplete="email" required maxlength="254"')}<label class="lab-trap" aria-hidden="true">Leave blank<input name="fax" tabindex="-1" autocomplete="off"></label></div>${field('Your name', 'name', 'autocomplete="name" required maxlength="120"')}${field('Your role', 'role', 'autocomplete="organization-title" required maxlength="120"')}${field('Organization', 'organization', 'autocomplete="organization" required maxlength="180"')}
 <label>Organization type<select name="organization_type" required><option value="">Choose one</option>${TYPES.map(type => `<option>${esc(type)}</option>`).join('')}</select></label>
-${field('Organization website (optional)', 'website', 'autocomplete="url" maxlength="200"')}${field('Laboratory or business address', 'address', 'autocomplete="street-address" required minlength="8" maxlength="300"')}
+${field('Organization website (needed for approval on the spot)', 'website', 'autocomplete="url" maxlength="200"')}${field('Laboratory or business address, with state and ZIP code', 'address', 'autocomplete="street-address" required minlength="8" maxlength="300"')}
 <label>What research are the materials for?<textarea name="research" rows="5" required minlength="30" maxlength="1500"></textarea></label>
 <label class="lab-check"><input type="checkbox" name="adult" required><span>I am 21 or older and may order for this organization.</span></label>
 <label class="lab-check"><input type="checkbox" name="laboratory_use" required><span>The materials will be used for laboratory research only, never in or on people or animals.</span></label>
@@ -221,6 +223,7 @@ function build({products, reports, assets}) {
       graph: [crumbs('/support', 'Support'), {'@type': 'FAQPage', mainEntity: questions.map(([name, text]) => ({'@type': 'Question', name, acceptedAnswer: {'@type': 'Answer', text}}))}]},
     {path: '/shipping-policy', title: 'Shipping Policy', description: 'What US shipping costs, when it is free, how orders are tracked, and what to do about a damaged or missing order.', body: prose(shippingPolicy())},
     {path: '/commercial-terms', title: 'Checkout Terms', description: 'Who can order, prices, payment, volume prices, monthly orders, cancellations and refunds.', body: prose(checkoutTerms())},
+    ...comparisons(data),
     {path: '/track-order', title: 'Track an Order', description: `Request the current status of a ${store} order by email.`, body: track(), index: false},
     {path: '/subscriptions', title: 'Subscriptions', description: 'Skip or cancel your monthly orders.', body: subscriptionsPage(), index: false},
     {path: '/checkout', title: 'Your Bag', description: 'Review your bag and check out.', body: bagPage(), index: false},

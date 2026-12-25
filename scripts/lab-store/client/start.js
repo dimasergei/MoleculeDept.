@@ -159,12 +159,15 @@ if (panel) {
     state.append(link);
   };
   const show = account => {
-    form.hidden = account.status !== 'none';
-    if (account.status === 'signed_out') {
-      say('Create a login with your work email, or sign in, then come back here to apply.', 'Create a login', '/account/signup?returnTo=%2Flab-accounts');
-      const link = Object.assign(document.createElement('a'), {textContent: 'Sign in', href: '/account/login?returnTo=%2Flab-accounts'});
-      state.append(link);
-    } else if (account.status === 'pending') say('We have your application. We will email ' + account.email + ' when it is decided.');
+    // A buyer without a login fills in the same form, with an email address on top.
+    const first = account.status === 'signed_out';
+    form.hidden = !first && account.status !== 'none';
+    one('[data-lab-new]').hidden = !first;
+    one('[data-lab-known]').hidden = first;
+    form.elements.email.disabled = !first;
+    if (first) state.replaceChildren();
+    else if (account.status === 'sent') say('Check your email. We sent a link to ' + account.email + ' that works once, for one hour. The email says whether you are approved already. Open the link and choose a password to finish. If you do not see it, look in your spam folder.');
+    else if (account.status === 'pending') say('We have your application. We will email ' + account.email + ' when it is decided.');
     else if (account.status === 'approved') say('Your lab account is approved. You can order now.', 'See all peptides', '/peptides');
     else if (account.status === 'declined') say('Your application was not approved. Contact support with questions.', 'Contact support', '/support');
     else {state.replaceChildren(); one('[data-lab-email]').textContent = account.email;}
@@ -183,7 +186,8 @@ if (panel) {
     const source = visitSource();
     if (source) values.source = source;
     try {
-      show(await (await checkout).applyForLabAccount(values));
+      const api = await checkout, email = values.email?.trim();
+      show(email ? {...await api.applyWithoutLogin({...values, next: query.get('returnTo') || undefined}), email} : await api.applyForLabAccount(values));
       state.scrollIntoView({block: 'center'});
       report('Lab application sent');
     }

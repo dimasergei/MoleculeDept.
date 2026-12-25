@@ -22,6 +22,8 @@ const DROPPED = /<(script|style|svg|form|template|noscript|button|select)\b[^>]*
 
 function inline(html) {
   return squash(html
+    // A step with its own heading reads as one line: the heading, then the words.
+    .replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (all, level, inner) => '**' + squash(inner) + '.** ')
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (whole, tag, inner) => '**' + squash(inner) + '**')
     .replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (all, tag, inner) => '*' + squash(inner) + '*')

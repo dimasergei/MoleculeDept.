@@ -5,6 +5,7 @@
 // back at the start of every build. Nothing here changes an API or payment route.
 const fs = require('node:fs');
 const path = require('node:path');
+const {origin} = require('../../config/brand.json');
 const root = path.resolve(__dirname, '../..');
 const legacyFile = path.join(root, 'config/legacy-routes.json');
 const configFile = path.join(root, 'vercel.json');
@@ -81,7 +82,7 @@ function transform(legacy, {pages, products}) {
     ['research-tools|tools', '/reference/peptide-calculator'], ['delivery|locations', '/shipping-policy'], ['coas', '/lab-reports']]) for (const ending of ['', '/']) add(`/:folder(${folders})/:path*${ending}`, destination);
   // Typed addresses with a trailing slash or .html, one rule for each folder.
   const names = folder => pages.filter(route => route !== '/404' && path.posix.dirname(route) === folder && route !== '/').map(route => path.posix.basename(route)).join('|');
-  for (const ending of ['/', '.html']) for (const folder of ['/', '/account', '/product', '/reference']) add(`${folder === '/' ? '' : folder}/:page(${names(folder)})${ending}`, (folder === '/' ? '' : folder) + '/:page');
+  for (const ending of ['/', '.html']) for (const folder of ['/', '/account', '/product', '/reference', '/compare']) add(`${folder === '/' ? '' : folder}/:page(${names(folder)})${ending}`, (folder === '/' ? '' : folder) + '/:page');
   config.redirects = [...rows.values()];
   const own = pages.filter(route => route !== '/404').map(route => ({source: route, destination: route === '/' ? '/index.html' : route + '.html'}));
   config.rewrites = [...own, ...legacy.rewrites.filter(functional)];
@@ -97,7 +98,9 @@ function transform(legacy, {pages, products}) {
     // Card, order and account pages: never stored, never framed, even by this site.
     ...['/pay', '/account', '/account/:path*'].map(source => header(source, {'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'none'; object-src 'none'", 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})),
     // The plain text copy of a page is read in place, not downloaded.
-    header('/(.*)\\.md', {'Content-Type': 'text/markdown; charset=utf-8'}),
+    // It names the page as the original, so a search engine lists that one and not both.
+    header('/:page(.*)\\.md', {'Content-Type': 'text/markdown; charset=utf-8', Link: `<${origin}/:page>; rel="canonical"`}),
+    header('/index.md', {Link: `<${origin}/>; rel="canonical"`}),
     header('/:page(partner-terms)', {'X-Robots-Tag': 'noindex, follow'}),
     header('/:page((?:admin|studio)-[a-z-]+\\.html)', {'X-Robots-Tag': 'noindex, nofollow'})
   ];

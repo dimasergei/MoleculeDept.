@@ -163,11 +163,24 @@
       ]
     },
     {
-      "source": "/(.*)\\.md",
+      "source": "/:page(.*)\\.md",
       "headers": [
         {
           "key": "Content-Type",
           "value": "text/markdown; charset=utf-8"
+        },
+        {
+          "key": "Link",
+          "value": "<https://www.moleculedept.com/:page>; rel=\"canonical\""
+        }
+      ]
+    },
+    {
+      "source": "/index.md",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://www.moleculedept.com/>; rel=\"canonical\""
         }
       ]
     },
@@ -362,6 +375,22 @@
     {
       "source": "/commercial-terms",
       "destination": "/commercial-terms.html"
+    },
+    {
+      "source": "/compare/neuro-labs",
+      "destination": "/compare/neuro-labs.html"
+    },
+    {
+      "source": "/compare/amino-club",
+      "destination": "/compare/amino-club.html"
+    },
+    {
+      "source": "/compare/limitless-biotech",
+      "destination": "/compare/limitless-biotech.html"
+    },
+    {
+      "source": "/compare/protide-health",
+      "destination": "/compare/protide-health.html"
     },
     {
       "source": "/track-order",
@@ -2149,6 +2178,11 @@
       "statusCode": 301
     },
     {
+      "source": "/compare/:page(neuro-labs|amino-club|limitless-biotech|protide-health)/",
+      "destination": "/compare/:page",
+      "statusCode": 301
+    },
+    {
       "source": "/:page(peptides|reference|lab-reports|affiliates|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay).html",
       "destination": "/:page",
       "statusCode": 301
@@ -2166,6 +2200,11 @@
     {
       "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator).html",
       "destination": "/reference/:page",
+      "statusCode": 301
+    },
+    {
+      "source": "/compare/:page(neuro-labs|amino-club|limitless-biotech|protide-health).html",
+      "destination": "/compare/:page",
       "statusCode": 301
     }
   ]

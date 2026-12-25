@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {guard,allow,labStatus,productIds}=require('../lib/storefront-scope');
-const {handle}=require('../lib/lab-accounts');
+const {handle,doubts}=require('../lib/lab-accounts');
 const uid='11111111-1111-4111-8111-111111111111',order='22222222-2222-4222-8222-222222222222';
 const token='Bearer '+'a'.repeat(40);
 const user=(status,extra={})=>({id:uid,email:'lab@example.edu',email_confirmed_at:'2026-01-01',app_metadata:status?{provider:'email',lab_account:{status,organization:'Lab',request_id:order}}:{provider:'email'},...extra});
@@ -76,18 +76,72 @@ const headers={authorization:token,origin:'https://www.moleculedept.com','conten
 const form={name:'A. Chemist',role:'Lab manager',organization:'Example Lab',organization_type:'Contract research laboratory',website:'',address:'1 Main St, Austin, TX 78701',
  research:'Chromatography method development with reference peptides.',adult:true,laboratory_use:true,no_resale_for_use:true};
 const send=(mode,body,deps,method='POST')=>{const res=response();return handle({method,url:'/',headers,body},res,new URLSearchParams(mode),{env,rateLimit:async()=>{},...deps}).then(()=>res);};
-test('an application is saved for review and never approves itself',async()=>{
- const database=db(user(null)),saved=[];
+test('an application with a doubt waits for a person and never approves itself',async()=>{
+ const database=db(user(null,{email:'lab@gmail.com'})),saved=[];
  const res=await send('lab_account=apply',{...form,status:'approved'},{db:database,operations:{storeRequest:async(_,x)=>saved.push(x),deliverRequest:async()=>{}}});
  assert.equal(res.code,200);assert.equal(res.body.status,'pending');
  assert.equal(saved[0].topic,'Lab account application');
  assert.equal(database.calls[0][1].app_metadata.lab_account.status,'pending');
  assert.equal(database.calls[0][1].app_metadata.provider,'email');
- assert.doesNotMatch(saved[0].message,/Came from/);
+ assert.doesNotMatch(saved[0].message,/Came from/);assert.match(saved[0].message,/^Needs your decision: the email is not at an organization\.$/m);
  await send('lab_account=apply',{...form,source:'google / labs <b>gclid:abc</b>'},{db:db(user(null)),operations:{storeRequest:async(_,x)=>saved.push(x),deliverRequest:async()=>{}}});
  assert.match(saved[1].message,/^Came from: google \/ labs bgclid:abc\/b$/m);
  for(const patch of [{adult:false},{laboratory_use:undefined},{no_resale_for_use:'yes'},{organization_type:'Personal'},{research:'short'}])
   assert.equal((await send('lab_account=apply',{...form,...patch},{db:db(user(null))})).code,400);
+});
+test('an application is approved on the spot only when nothing in it needs a person',async()=>{
+ const good={...form,website:'www.examplelab.com'},at='buyer@examplelab.com';
+ assert.deepEqual(doubts(good,at),[]);
+ assert.deepEqual(doubts(good,'buyer@bio.examplelab.com'),[]);
+ assert.deepEqual(doubts(form,'chem@example.edu'),[],'a school address needs no website');
+ for(const [patch,email] of [[{},'buyer@gmail.com'],[{website:''},at],[{website:'other.com'},at],[{website:'::'},at],[{organization_type:'Other business'},at],
+  [{address:'10 King St, Toronto ON M5V 1A1'},at],[{address:'PO Box 5, Reno, NV 89501'},at],[{organization:'Glow Med Spa'},at],
+  [{research:'I want to inject it myself for fat loss and healing.'},at],[{research:'We resell vials to athletes who ask about them.'},at],[{research:'a'.repeat(40)},at]])
+  assert(doubts({...good,...patch},email).length,JSON.stringify([patch,email]));
+ const database=db(user(null)),saved=[],closed=[];
+ const operations={storeRequest:async(_,x)=>saved.push(x),deliverRequest:async()=>{},requestDetail:async()=>({request:{status:'new',version:1}}),updateRequest:async(_,x)=>closed.push(x)};
+ const res=await send('lab_account=apply',form,{db:database,operations});
+ assert.equal(res.body.status,'approved');
+ const lab=database.calls[0][1].app_metadata.lab_account;
+ assert.deepEqual([lab.status,lab.automatic],['approved',true]);
+ assert.match(saved[0].message,/Approved on the spot/);assert.equal(closed[0].status,'resolved');
+ // The owner's no stands until a person changes it.
+ const again=await send('lab_account=apply',form,{db:db(user('declined')),operations});
+ assert.equal(again.body.status,'pending');assert.match(saved[1].message,/declined before/);
+});
+test('a buyer without a login applies in one form and gets one email',async()=>{
+ const apply=async(body,person,created=false)=>{
+  const mail=[],saved=[],limits=[],database=db(person);
+  database.auth.admin.generateLink=async({type})=>({data:{user:person,properties:{hashed_token:'token',verification_type:created?'signup':type}},error:null});
+  const res=response();
+  await handle({method:'POST',url:'/',headers:{origin:headers.origin,'content-type':'application/json','x-real-ip':'203.0.113.9'},body},res,new URLSearchParams('lab_account=apply'),
+   {env,db:database,rateLimit:async(_,key)=>limits.push(key),sendEmail:async m=>mail.push(m),
+    operations:{storeRequest:async(_,x)=>saved.push(x),deliverRequest:async()=>{},requestDetail:async()=>({request:{status:'resolved'}})}});
+  return {res,mail,saved,limits,set:database.calls.filter(([,patch])=>patch.app_metadata)};
+ };
+ const fresh=(status,email='chem@example.edu')=>user(status,{email,email_confirmed_at:null});
+ const first={...form,email:' Chem@Example.edu ',next:'/checkout'};
+ const approved=await apply(first,fresh(null),true);
+ assert.deepEqual([approved.res.code,approved.res.body],[200,{status:'sent'}]);
+ assert.deepEqual(approved.limits,['account-link-address:203.0.113.9','account-link:chem@example.edu']);
+ assert.equal(approved.set[0][1].app_metadata.lab_account.status,'approved');
+ assert.equal(approved.mail.length,1);assert.match(approved.mail[0].subject,/is approved$/);
+ assert.match(approved.mail[0].text,/token_hash=token&next=%2Fcheckout/);
+ assert.doesNotMatch(approved.mail[0].text+approved.mail[0].html,/Example Lab/,'the email repeats nothing typed into the form');
+ const waiting=await apply({...first,email:'chem@gmail.com'},fresh(null,'chem@gmail.com'),true);
+ assert.deepEqual(waiting.res.body,{status:'sent'});
+ assert.equal(waiting.set[0][1].app_metadata.lab_account.status,'pending');assert.match(waiting.mail[0].subject,/application$/);
+ // Same answer for an address with a login, and nothing on that login changes.
+ for(const person of [user(null),user('approved'),user('declined'),fresh('declined')]){
+  const known=await apply(first,person);
+  assert.deepEqual([known.res.body,known.saved.length,known.set.length,known.mail.length],[{status:'sent'},0,0,1]);
+  assert.match(known.mail[0].subject,/already have/);
+ }
+ const repeat=await apply(first,fresh('pending'));
+ assert.deepEqual([repeat.saved.length,repeat.set.length],[0,0]);assert.match(repeat.mail[0].subject,/application$/);
+ const robot=await apply({...first,fax:'1'},fresh(null),true);
+ assert.deepEqual([robot.res.body,robot.mail.length,robot.saved.length],[{status:'sent'},0,0]);
+ assert.equal((await apply({...first,email:'nobody'},fresh(null))).res.code,400);
 });
 test('only an administrator can review accounts',async()=>{
  const denied=async()=>{throw Object.assign(Error('Unauthorized.'),{status:401});};
