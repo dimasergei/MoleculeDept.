@@ -11,7 +11,7 @@ function fixture() {
   const deps = { env: {}, actor: { owner_hash: 'a'.repeat(64) }, db: { fixture: true },
     store: {
       recordGet: async ({ namespace, key }) => { reads++; assert.equal(namespace, 'job'); assert.equal(key, jobId); return receipt; },
-      getRunState: async ({ runId: requested }) => { snapshots++; assert.equal(requested, runId); return snapshot; }
+      getRun: async ({ runId: requested }) => { snapshots++; assert.equal(requested, runId); return snapshot; }
     },
     waitUntil: task => retained.push(task),
     executeSlice: async (...args) => { executed.push(args); return { run: { status: 'completed' } }; },
@@ -41,7 +41,7 @@ test('scheduling returns while the retained continuation is still running', asyn
 
 test('a receipt racing its waiting checkpoint gets a short bounded retry', async () => {
   const f = fixture(); let reads = 0;
-  f.deps.store.getRunState = async () => ++reads === 1 ? { ...f.snapshot, run: { ...f.snapshot.run, status: 'running' } } : f.snapshot;
+  f.deps.store.getRun = async () => ++reads === 1 ? { ...f.snapshot, run: { ...f.snapshot.run, status: 'running' } } : f.snapshot;
   f.schedule(); await f.settle(); assert.equal(f.executed.length, 1); assert.deepEqual(f.delays, [100]); assert.equal(reads, 2);
 });
 

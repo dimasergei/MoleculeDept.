@@ -339,36 +339,6 @@ async function modelRace() {
   console.log('Creative model races · one slot, one immutable plan, no execution after revocation');
 }
 
-// Every open page and every connected computer looks at a running task many
-// times a minute. A look must never wait for a save, and a finished task must
-// arrive together with the events that explain it. Only the full read waits: it
-// tells a worker whether its own interrupted save went through.
-async function readRace() {
-  const { actor, id, params } = await createRun('4');
-  const save = (state, type) => `select public.pure_admin_studio_run_checkpoint(${params},'${state}','{"round":1}','[]',
-    '[{"type":"${type}","payload":{}}]')#>>'{run,status}';`;
-  const look = `select r#>>'{run,status}',r#>>'{checkpoint,round}',r ? 'messages' from public.pure_admin_studio_run_state(${actor},'${id}') r;
-    select r#>>'{run,status}',r->>'next_seq',jsonb_array_length(r->'events') from public.pure_admin_studio_run_events(${actor},'${id}') r;`;
-  const writer = session();
-  writer.request(role + '\nbegin;\n' + save('running', 'progress') + '\n\\echo transaction-visible');
-  if (!await writer.locked) {
-    checked(await writer.closed);
-    assert.fail('Missing transaction boundary');
-  }
-  try {
-    assert.deepEqual(await query(role + "set lock_timeout='1s';" + look), ['running||f', 'running|1|1']);
-  } finally {
-    writer.end('commit;');
-  }
-  checked(await writer.closed);
-  assert.deepEqual(await query(role + look), ['running|1|f', 'running|2|2']);
-  const { b } = await race(save('completed', 'run_completed'),
-    `select public.pure_admin_studio_run_get(${actor},'${id}')#>>'{run,status}';`);
-  assert.deepEqual(checked(b), ['completed']);
-  assert.deepEqual(await query(role + look), ['completed|1|f', 'completed|3|3']);
-  console.log('A task can be read while it is being saved · the full read waits for the save');
-}
-
 async function main() {
   const [flag, folder, ...extra] = process.argv.slice(2);
   if (flag !== undefined && (flag !== '--metadata' || !folder || extra.length))
@@ -394,7 +364,6 @@ async function main() {
     await specialistRace('2', true);
     await specialistRace('3', false);
     await modelRace();
-    await readRace();
     if (folder) await review.save(folder, snapshots.prior, snapshots.current);
   } finally {
     await docker('stop', '-t', '4', container);

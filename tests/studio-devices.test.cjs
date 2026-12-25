@@ -47,7 +47,7 @@ await f.pg.query("update pure_admin.accounts set role='TEAM',email='demoted@exam
 });
 test('a slow database never tells a busy computer to stop its command; a task that is gone does',async()=>{
 const p=await paired(),r=await running(),queued=await devices.queue(command(p,r),deps),busy={busy_job_id:queued.job_id};assert.ok((await devices.poll(p.device,deps)).job);
-const answering=error=>({...f.db,rpc:async(name,args)=>name==='pure_admin_studio_run_state'?{error}:f.db.rpc(name,args)}),slow=answering({code:'57014',message:'canceling statement due to statement timeout'});
+const answering=error=>({...f.db,rpc:async(name,args)=>name==='pure_admin_studio_run_get'?{error}:f.db.rpc(name,args)}),slow=answering({code:'57014',message:'canceling statement due to statement timeout'});
 await assert.rejects(devices.poll(p.device,{...deps,db:slow},busy),{code:'STORAGE_UNAVAILABLE',status:503});
 const reply=await handle('device_poll',busy,{token:p.exchange.device_token,deps:{db:slow}});assert.equal(reply.statusCode,503);assert.doesNotMatch(JSON.stringify(reply.body),/cancel_job_id/);
 assert.equal((await devices.poll(p.device,deps,busy)).cancel_job_id,undefined);assert.equal((await f.store.recordGet({namespace:'job',key:queued.job_id})).value.status,'running');

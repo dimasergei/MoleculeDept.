@@ -80,7 +80,7 @@ const deps = () => ({ env, db, fetchImpl, toolRegistry: registry, cancelPollMs: 
 test.before(async () => {
   pg = new PGlite(); await pg.exec('create role anon; create role authenticated; create role service_role bypassrls; alter default privileges in schema public grant execute on functions to anon,authenticated;');
   const directory = path.join(__dirname, '../supabase/migrations');
-  for (const suffix of ['_pure_passwordless_admin_sessions.sql', '_pure_admin_password_setup.sql', '_pure_admin_team_accounts.sql', '_pure_admin_team_management.sql', '_pure_admin_studio.sql', '_pure_studio_workbench.sql', '_pure_studio_run_queue_fairness.sql', '_pure_studio_venice_provider.sql', '_pure_studio_optional_budget.sql', '_studio_no_model_call_cap.sql','_studio_steering.sql','_studio_pending_device_jobs.sql','_studio_receipt_wake_stop.sql','_studio_steering_wake.sql','_studio_http_conflict_codes.sql','_studio_steering_tool_boundaries.sql','_studio_light_task_reads.sql']) {
+  for (const suffix of ['_pure_passwordless_admin_sessions.sql', '_pure_admin_password_setup.sql', '_pure_admin_team_accounts.sql', '_pure_admin_team_management.sql', '_pure_admin_studio.sql', '_pure_studio_workbench.sql', '_pure_studio_run_queue_fairness.sql', '_pure_studio_venice_provider.sql', '_pure_studio_optional_budget.sql', '_studio_no_model_call_cap.sql','_studio_steering.sql','_studio_pending_device_jobs.sql','_studio_receipt_wake_stop.sql','_studio_steering_wake.sql','_studio_http_conflict_codes.sql','_studio_steering_tool_boundaries.sql']) {
     const files = fs.readdirSync(directory).filter(file => file.endsWith(suffix)); assert.equal(files.length, 1, suffix); await pg.exec(fs.readFileSync(path.join(directory, files[0]), 'utf8'));
   }
 });
@@ -2169,12 +2169,11 @@ test('an online computer step finishes inside the same turn instead of pausing t
 // functions use for a task its owner stopped.
 const slowStatement = { code: '57014', message: 'canceling statement due to statement timeout' };
 const slowAt = (name, times = 1) => ({ ...db, rpc: async (called, args) => called === 'pure_admin_studio_' + name && times-- > 0 ? { error: slowStatement } : db.rpc(called, args) });
-const recordingDb = calls => ({ ...db, rpc: (name, args) => { calls.push(name.replace('pure_admin_studio_', '')); return db.rpc(name, args); } });
 
 test('a database time limit is a short outage that returns to the queue, never the owner pressing Stop', async () => {
   const answering = error => agent.storeFor({ rpc: async () => ({ error }) }, actor);
-  await assert.rejects(answering(slowStatement).state(randomUUID()), { code: 'STORAGE_UNAVAILABLE', status: 503, retryable: true });
-  for (const message of ['Run cancelled', 'Inactive Work run', undefined]) await assert.rejects(answering({ code: '57014', message }).state(randomUUID()), { code: 'STOPPED', status: 409, retryable: false });
+  await assert.rejects(answering(slowStatement).get(randomUUID()), { code: 'STORAGE_UNAVAILABLE', status: 503, retryable: true });
+  for (const message of ['Run cancelled', 'Inactive Work run', undefined]) await assert.rejects(answering({ code: '57014', message }).get(randomUUID()), { code: 'STOPPED', status: 409, retryable: false });
   const { run } = await start(), paused = await slice(run, { db: slowAt('step_begin') });
   assert.equal(paused.error.code, 'STORAGE_UNAVAILABLE'); assert.equal(paused.run.status, 'queued'); assert.equal(posts.length, 0);
   assert.equal((await slice(run)).run.status, 'completed'); assert.equal(posts.length, 1);
@@ -2185,18 +2184,6 @@ test('finished steps are recorded even when the database is slow, so nothing is 
   const { run } = await start(), result = await slice(run, { db: slowAt('step_finish', 2) });
   assert.equal(result.run.status, 'completed'); assert.equal(posts.length, 2); assert.equal(toolCalls.length, 1);
   assert.ok((await steps(run.id)).every(row => row.status === 'completed'));
-});
-
-test('running, opening and continuing a task never asks for the whole conversation', async () => {
-  generation = async () => posts.length === 1 ? stream({ calls: [callTool()] }) : stream({ content: 'The finished answer.' });
-  const { run } = await start(), calls = [], counted = recordingDb(calls);
-  assert.equal((await slice(run, { db: counted })).run.status, 'completed');
-  const req = request('run', undefined, { query: { id: run.id } }), res = response();
-  await agent.handle(req, res, new URL(req.url, env.SITE_URL).searchParams, { ...deps(), db: counted });
-  assert.equal(res.statusCode, 200); assert.equal(res.body.run.output_text, 'The finished answer.'); assert.equal(res.body.events.at(-1).type, 'run_completed');
-  assert.equal(Object.hasOwn(res.body, 'messages'), false); publicSafe(res.body);
-  const again = await slice(run, { db: counted }); assert.equal(again.claimed, false); assert.equal(again.run.status, 'completed');
-  assert.ok(calls.includes('run_state')); assert.equal(calls.includes('run_get'), false);
 });
 
 test('private notes a model can no longer take back are left out of the next request at no cost, whatever that request may cost', async () => {
