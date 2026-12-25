@@ -8,7 +8,7 @@ const {JSDOM} = require('jsdom');
 const scope = require('../config/storefront-scope.json');
 const {catalog, reports} = require('../scripts/lab-store/catalog.cjs');
 const {build} = require('../scripts/lab-store/pages.cjs');
-const {site} = require('../scripts/lab-store/publish.cjs');
+const {site, siteKeys} = require('../scripts/lab-store/publish.cjs');
 const {policies} = require('../scripts/lab-store/policies.cjs');
 const {chemistry, chain, average, monoisotopic, ions} = require('../scripts/lab-store/chemistry.cjs');
 const {about} = require('../scripts/lab-store/facts.cjs');
@@ -360,4 +360,15 @@ test('changed pages are announced only when the key file is live', async () => {
   assert.deepEqual([sent[0].urlList, sent[0].host], [['https://a.example/'], new URL(brand.origin).host]);
   assert.deepEqual(await announce({everything: true, send: send(brand.indexNowKey)}), {sent: 2});
   await assert.rejects(announce({send: send('<html>')}), /not live yet/);
+});
+
+test('a search engine key file is published at the top of the site, and nothing else from its folder', t => {
+  const from = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'keys-')), out = path.join(from, 'out'), key = 'a1'.repeat(16);
+  t.after(() => fs.rmSync(from, {recursive: true, force: true}));
+  fs.mkdirSync(out);
+  fs.writeFileSync(path.join(from, key + '.txt'), key + '\n');
+  fs.writeFileSync(path.join(from, 'b2'.repeat(16) + '.txt'), 'other text');
+  fs.writeFileSync(path.join(from, 'notes.txt'), 'notes');
+  siteKeys(out, from);
+  assert.deepEqual(fs.readdirSync(out), [key + '.txt']);
 });

@@ -108,8 +108,14 @@ async function publish(out) {
   const config = routes.transform(legacy, {pages: built.map(page => page.path), products: products.map(product => product.id)});
   fs.writeFileSync(routes.configFile, JSON.stringify(config, null, 2) + '\n');
   const freed = sweep(out);
+  siteKeys(out);
   verify(out, built, config);
   console.log(`Published ${built.length} storefront pages with ${products.length} products and ${files.length} lab reports. Removed ${freed} files of the earlier store.`);
+}
+
+// Search engines read a key at /<key>.txt to confirm who runs the site. Keep these files in public/.
+function siteKeys(out, from = path.join(root, 'public')) {
+  for (const name of fs.readdirSync(from)) if (/^[a-f0-9]{32}\.txt$/.test(name) && fs.readFileSync(path.join(from, name), 'utf8').trim() === name.slice(0, -4)) fs.copyFileSync(path.join(from, name), path.join(out, name));
 }
 
 function verify(out, built, config) {
@@ -126,5 +132,5 @@ function verify(out, built, config) {
     }
   }
 }
-module.exports = {publish, site};
+module.exports = {publish, site, siteKeys};
 if (require.main === module) publish(path.resolve(process.argv[2] || path.join(root, 'public-build'))).catch(error => {console.error(error); process.exitCode = 1;});
