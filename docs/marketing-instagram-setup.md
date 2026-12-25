@@ -30,6 +30,11 @@ Updated: 2026-12-25
 8. From a separate Instagram account, message the connected PURE Instagram account to open a conversation. In Marketing, click **Sync inbox**. Test a manual reply in the messaging window. Check status and error logs for the webhook and inbox if messages do not arrive.
 
 ## Instagram assistant
+Released on 25 December 2026, and switched on. The migration, the Edge Function (version 7) and the site are live; see the
+[release record](instagram-assistant-release-20261225.md). Instagram itself refuses the inbox sync with Meta code 200,
+"Cannot call API for app ... on behalf of user ...", which is a withdrawn permission, not an expired login. Reconnect the
+account (step 2 below) before expecting an answer to anybody.
+
 1. Release in this order: the migration `20261225190000_instagram_assistant.sql`, then the Edge Function, then the site. The new function writes a column that the migration adds.
 2. In Marketing → Instagram assistant choose **Check connection**. It asks Meta what works and subscribes to new messages.
 3. Try it in **Try it yourself**, then choose **Turn on**.
