@@ -3,7 +3,7 @@
 // Reference pages: one table of every material, eight guides and a calculator.
 // Every figure is computed here from published data or carries a source below the text.
 const {store, origin, esc, list, day, mass, formula, id, outside, table, crumbs, plain} = require('./html.cjs');
-const {about, care} = require('./facts.cjs');
+const {about, care, facts} = require('./facts.cjs');
 const {average, chain, monoisotopic, ions, residues} = require('./chemistry.cjs');
 const {reportFile} = require('./parts.cjs');
 
@@ -28,6 +28,14 @@ const sources = {
   ho: ['Ho et al., Journal of Chromatography A, 2012', 'https://pubmed.ncbi.nlm.nih.gov/23084823/'],
   ahk: ['MedChemExpress, copper tripeptide-3', 'https://www.medchemexpress.com/copper-tripeptide-3.html'],
   ghk: ['PubChem record 73587, GHK', 'https://pubchem.ncbi.nlm.nih.gov/compound/73587'],
+  bachemSol: ['Bachem, Peptide solubility', 'https://www.bachem.com/knowledge-center/peptide-solubility/'],
+  counterion: ['Dorst et al., Pharmaceuticals, 2025: analysis and exchange of TFA as a counterion', 'https://www.mdpi.com/1424-8247/18/8/1163'],
+  cornish: ['Cornish et al., American Journal of Physiology, 1999', 'https://pubmed.ncbi.nlm.nih.gov/10567002/'],
+  cfr312: ['21 CFR 312.160, drugs for investigational use in laboratory research animals or in vitro tests', 'https://www.ecfr.gov/current/title-21/section-312.160'],
+  cfr809: ['21 CFR 809.10, labeling for in vitro diagnostic products', 'https://www.ecfr.gov/current/title-21/section-809.10'],
+  fdaRuo: ['FDA guidance, distribution of in vitro diagnostic products labeled research use only', 'https://www.fda.gov/regulatory-information/search-fda-guidance-documents/distribution-in-vitro-diagnostic-products-labeled-research-use-only-or-investigational-use-only'],
+  fdaGlp: ['FDA, concerns with unapproved GLP-1 drugs used for weight management', 'https://www.fda.gov/drugs/postmarket-drug-safety-information-patients-and-providers/fdas-concerns-unapproved-glp-1-drugs-used-weight-loss'],
+  gram: ['FDA warning letter to Gram Peptides, 31 March 2026', 'https://www.fda.gov/inspections-compliance-enforcement-and-criminal-investigations/warning-letters/gram-peptides-721806-03312026'],
   reports: ['Our lab reports page, with a link to every original', '/lab-reports']
 };
 
@@ -42,6 +50,16 @@ function figures(reports) {
     wide: amounts.filter(row => Math.abs(row.share - 1) > .1).length, medianShare: middle(amounts.map(row => row.share)), least: ordered[0], most: ordered.at(-1)};
 }
 const amount = value => value.toLocaleString('en-US', {maximumFractionDigits: 2}) + ' mg';
+
+// Acidic against basic residues, with a free amine or acid at each end. Peptides we cannot spell in one-letter code are left out.
+function netCharge(item) {
+  const data = about(item), chain = data.letters || (/^[A-Z]+$/.test(facts[item.id].chain || '') ? facts[item.id].chain : '');
+  // A chain shorter than the residue count means the sequence carries residues one letter cannot spell, and the count would mislead.
+  if (!chain || (data.residues && data.residues !== chain.length)) return null;
+  const acid = [...chain].filter(letter => 'DE'.includes(letter)).length + 1;
+  const base = [...chain].filter(letter => 'KRH'.includes(letter)).length + (/^Ac-/.test(data.sequence || '') ? 0 : 1);
+  return {residues: chain.length, acid, base, kind: acid > base ? 'Acidic' : base > acid ? 'Basic' : 'Near neutral'};
+}
 
 function byProduct(products, reports) {
   return products.map(product => ({product, own: reports.filter(report => report.product === product.id)})).filter(row => row.own.length).map(({product, own}) => {
@@ -216,6 +234,84 @@ const guides = [
       ];
     },
     sources: ['tb', 'esposito', 'ho'], related: ['/product/tb-500', '/reference/peptide-coa', '/reference/peptide-calculator']
+  },
+  {
+    path: '/reference/peptide-solubility', since: '2026-12-25', title: 'How to Dissolve a Peptide: Solvent and Charge', heading: 'How to dissolve a peptide', card: 'Which solvent to try first, and why.',
+    description: 'Which solvent to try first for a peptide, how the sequence decides it, why dissolving can take hours, and the charge of every material we sell.',
+    answer: 'Start from the sequence. Count the acidic residues, aspartic acid and glutamic acid, and the basic ones, lysine, arginine and histidine. Up to about 1 mg/mL, buffer near pH 7 dissolves most short peptides. Above that, a mostly basic peptide goes into a drop of acid and is then diluted, a mostly acidic one into a drop of base, and a neutral or strongly water-shy one into an organic solvent first.',
+    sections: ({products}) => {
+      const rows = products.map(item => [item, netCharge(item)]).filter(([, charge]) => charge).map(([item, {residues, acid, base, kind}]) => [`<a href="/product/${item.id}">${esc(item.name)}</a>`, residues, acid, base, kind,
+        kind === 'Basic' ? 'A drop of dilute acetic acid, then dilute with water' : kind === 'Acidic' ? 'A drop of 0.1% aqueous ammonia, then dilute with water' : 'A little DMSO or acetic acid, then dilute with water']);
+      const oxidize = products.filter(item => care(item)?.oxidizes);
+      return [
+        ['Which solvent should you try first?', table('First solvent by peptide charge', ['The peptide is', 'Try first', 'If it stays cloudy'], [
+          ['Mostly basic: more lysine, arginine and histidine than acidic residues', 'Water or PBS at pH 7.0 to 7.4, up to about 1 mg/mL', 'A small volume of dilute acetic acid, then dilute to the concentration you want'],
+          ['Mostly acidic: more aspartic and glutamic acid', 'Water or PBS at pH 7.0 to 7.4, up to about 1 mg/mL', 'A small volume of 0.1% aqueous ammonia, then dilute'],
+          ['Near neutral, or high in water-shy residues', 'A small volume of DMSO, DMF, acetonitrile or an alcohol', 'Dilute into water or buffer afterwards, and keep the organic solvent low'],
+          ['Carrying a free cysteine', 'A degassed acidic buffer', 'Above pH 7 the thiol oxidises to a disulfide within minutes']
+        ]), 'Bachem, which publishes this rule, calls the amino acid composition a first indication, not an answer. Test a few milligrams before you commit a whole vial.'],
+        ['What is the charge of each material we sell?', table('Acidic and basic residues by material', ['Material', 'Residues', 'Acidic', 'Basic', 'Net', 'If water is slow'], rows),
+          'The counts include the two ends of the chain: a free amine counts as basic and a free acid as acidic, and an acetylated end counts as neither. GHK-Cu and AHK-Cu are sold as copper complexes, so the count describes the bare peptide. NAD+ and bacteriostatic water are not peptides, and the three long modified peptides carry side chains the count would not describe.'],
+        ['Why does it take so long?', 'Dissolving a freeze-dried peptide can take minutes or several hours. Let the closed vial reach room temperature first, add the solvent down the wall, and leave it still rather than shaking it hard.',
+          'A few minutes in a water bath with ultrasound helps break up larger particles. Do not warm the sample to force it: heat costs you more than the time saved.'],
+        ['Which materials need protecting from air?', `Methionine, tryptophan and cysteine oxidise in air, and asparagine and glutamine are the first residues to break down in solution. Of what we sell, ${list(oxidize.map(item => `<a href="/product/${item.id}">${esc(item.name)}</a>`))} hold at least one of the first three.`,
+          'For those, use oxygen-free water or buffer, or add a reducing agent such as DTT, and keep the time in solution short. Our <a href="/reference/peptide-storage">storage guide</a> covers what to do with the rest of the vial.'],
+        ['How much solvent do you need?', 'Work from the amount the laboratory found, not from the number on the label. Our <a href="/reference/peptide-calculator">calculator</a> turns milligrams and millilitres into mg/mL and mM, and <a href="/reference/peptide-purity">purity and net peptide content</a> explains why the two figures differ.',
+          'Divide the solution into single-use portions before freezing. A portion that is thawed twice is a different sample from the one you measured.'],
+        ['What should you avoid?', bullets('Leaving a high concentration of DMSO or another organic solvent in a cell system: it is what the solvent does, not the peptide', 'Urea and guanidinium chloride unless aggregation leaves you no choice, because they interfere with most biological systems', 'Warming a vial to speed it up', 'Water with a preservative where the preservative itself could affect the assay, which our <a href="/reference/bacteriostatic-water-vs-sterile-water">comparison</a> covers')]
+      ];
+    },
+    sources: ['bachemSol', 'sigma', 'bachem'], related: ['/reference/peptide-storage', '/reference/peptide-calculator', '/reference/peptide-counterion']
+  },
+  {
+    path: '/reference/peptide-counterion', since: '2026-12-25', title: 'TFA and Acetate: The Salt on a Peptide', heading: 'The salt on a peptide', card: 'What a TFA or acetate salt changes.',
+    description: 'Why synthetic peptides arrive as TFA or acetate salts, how much of the powder that is, what residual TFA does in cell work, and how it is exchanged.',
+    answer: 'A synthetic peptide is almost never the bare molecule. Trifluoroacetic acid is used to cut the chain off the resin and again to separate it, so the powder usually arrives as a trifluoroacetate, or TFA, salt. Measured on real peptides, the trifluoroacetate reached 35% of the weight of the salt. It is part of what you weigh out, and in cell work it is not inert.',
+    sections: ({products}) => {
+      const salts = products.map(item => [item, about(item).salt]).filter(([, salt]) => salt);
+      return [
+        ['Where does the salt come from?', 'Peptides are built on a solid support, one residue at a time. Trifluoroacetic acid releases the finished chain and removes the protecting groups, and it is then used again as the ion-pairing agent in reversed-phase HPLC. Both steps leave trifluoroacetate behind, paired with the positive charges on the peptide.',
+          'Acetate is the usual alternative, and most approved peptide medicines are supplied as a hydrochloride or an acetate rather than a trifluoroacetate.'],
+        ['How much of the powder is counterion?', 'A 2025 study in Pharmaceuticals measured it on four synthesised peptides by three methods. Trifluoroacetate reached 35% of the total weight of the peptide salt, and chloride, after exchange, reached 10%. The number of counterions tracked the number of positive charges in each sequence.',
+          'That weight is one of the reasons a powder can read 99% on an HPLC trace and still be well under 99% peptide by weight. <a href="/reference/peptide-purity">Purity and net peptide content</a> sets out the three figures you need to work out the real amount.'],
+        ['Does the salt change a result?', 'It can. Cornish and colleagues reported in 1999 that trifluoroacetate at 10<sup>−8</sup> to 10<sup>−7</sup> M reduced cell numbers and thymidine uptake in fetal rat osteoblast cultures within 24 hours, with the same effect in articular chondrocytes and in mouse calvariae, so it was not specific to one cell type or species.',
+          'In the same work, the trifluoroacetate salts of amylin and calcitonin gave consistently less osteoblast proliferation than the hydrochloride salts of the same peptides. The authors’ conclusion was that an effect was either missed or read backwards, and that peptides used above 10<sup>−9</sup> M should be converted to a hydrochloride or an equivalent salt first. The 2025 review notes that residual trifluoroacetate has been reported both to raise and to lower cell proliferation, which is the harder problem: the direction is not predictable.'],
+        ['Which salt do our materials carry?', salts.length ? table('Materials with a published salt form', ['Material', 'Salt', 'CAS number of the salt'], salts.map(([item, salt]) => [`<a href="/product/${item.id}">${esc(item.name)}</a>`, salt[0][0].toUpperCase() + salt[0].slice(1), salt[1]]))
+          : 'No material we sell has a separate salt CAS number on file.',
+          `The supplier reports we publish on our <a href="/lab-reports">lab reports page</a> state purity and the amount found. None of them states the counterion or the water content. If your work is sensitive to the salt, ask us which lot is in stock and what its documentation says before you order, through the <a href="/support">support form</a>.`],
+        ['How is trifluoroacetate exchanged?', numbered('Dissolve the peptide in dilute hydrochloric acid and freeze-dry it. The 2025 study found 10 mM to be the best concentration, with one cycle enough to put the trifluoroacetate below what any of its three methods could quantify, and no loss of purity at any concentration it tried.',
+          'Repeat the freeze-drying from water alone to remove trifluoroacetate that is not bound to the peptide, which the same study found in excess of the amount the charges could hold.',
+          'Anion-exchange columns, and HPLC run with a different counterion, do the same job by another route.'),
+          'Before that study there was no agreed recipe: published protocols used 2 to 100 mM acid and one to five cycles.'],
+        ['What should a report say?', bullets('Which salt the material is, named on the certificate rather than assumed', 'How much counterion is present, measured by <sup>19</sup>F NMR, infrared spectroscopy or HPLC with an evaporative light-scattering detector', 'How much water is present, usually by Karl Fischer titration', 'The amount of peptide found in the vial, which is the figure your calculation needs'),
+          'A report that gives only an HPLC percentage leaves all four open. Our guide to <a href="/reference/peptide-coa">reading a peptide COA</a> goes through the lines one by one.']
+      ];
+    },
+    sources: ['counterion', 'cornish', 'ambio', 'reports'], related: ['/reference/peptide-purity', '/reference/peptide-solubility', '/reference/peptide-coa']
+  },
+  {
+    path: '/reference/research-use-only', since: '2026-12-25', title: 'What “Research Use Only” Means in the US', heading: 'What “research use only” means', card: 'The actual labels, and what they do not do.',
+    description: 'The two label texts US regulations specify, why the words alone decide nothing, what the FDA said in its 2026 letters to peptide sellers, and how we apply it.',
+    answer: 'Two US regulations set out the wording. A drug shipped for laboratory research or for animal tests carries a caution that names its purpose and says it is not for use in humans. A product for in vitro diagnostics in development carries “For Research Use Only. Not for use in diagnostic procedures.” Neither sentence is a shield: what a seller says elsewhere about a product decides how it is treated.',
+    sections: () => [
+      ['What do the two labels say?', table('Research-use labels in US regulation', ['Rule', 'It covers', 'The label it specifies'], [
+        ['<a href="https://www.ecfr.gov/current/title-21/section-312.160">21 CFR 312.160</a>', 'A drug shipped only for tests in vitro or in laboratory research animals', '“CAUTION: Contains a new drug for investigational use only in laboratory research animals, or for tests in vitro. Not for use in humans.”'],
+        ['<a href="https://www.ecfr.gov/current/title-21/section-809.10">21 CFR 809.10(c)</a>', 'An in vitro diagnostic product still in the laboratory research phase', '“For Research Use Only. Not for use in diagnostic procedures.”']
+      ]), 'The first rule also tells the sender to take care that the buyer actually runs such tests. That duty sits with the seller, not with the label.'],
+      ['Does the label settle anything?', 'No. US law classifies a product partly by what its seller intends it for, and intent is read from everything the seller publishes, not from one sentence on a vial.',
+        'The FDA put that plainly in its letter of 31 March 2026 to Gram Peptides. Despite the firm’s “Research Use Only” and “not intended for human consumption” wording, the agency wrote that evidence from the website established the products were intended as drugs for human use. It also said that offering bacteriostatic water for sale next to those products was itself evidence of the intended use.',
+        'So the test is the whole shop window: the claims, the comparisons, the photographs, what is sold alongside, and what the seller tells buyers to do with it.'],
+      ['Why has this come up since 2025?', 'Because of the GLP-1 materials. The FDA’s own page on unapproved GLP-1 drugs says it has warned companies that sold semaglutide, tirzepatide, retatrutide, survodutide or mazdutide falsely labelled “for research purposes” or “not for human consumption”, sold to people with instructions for use.',
+        'The same page says the agency has received adverse event reports, including deaths, from people who used retatrutide products, among them products labelled as being for research or not for human use. That is the background to every letter sent to a peptide seller since.'],
+      ['What does a research-only seller look like?', bullets('It checks who is buying, instead of selling to anyone with a card',
+        'It publishes identity and quality data, and says what each document covers and what it does not',
+        'It says nothing about human use: no quantities for people, no comparisons with medicines, no before-and-after photographs, no reviews describing personal use',
+        'It sells the materials and nothing that only makes sense for use in a person',
+        'Its written policies say the same thing as its product pages')],
+      ['How we apply it', `${store} sells to approved laboratories and businesses in the United States, and a person reviews every account before it can order. We publish identity data and the supplier reports we hold, and we state where those reports stop: they describe supplier samples, not our own lots.`,
+        'We give no guidance on human use of any kind, and we will not answer questions about it. Our <a href="/research-use-policy">research use policy</a> and <a href="/terms-and-conditions">terms</a> say so in the same words, and our <a href="/reference/choose-peptide-supplier">supplier checklist</a> is the test we expect to be held to as well.']
+    ],
+    sources: ['cfr312', 'cfr809', 'fdaRuo', 'gram', 'fdaGlp'], related: ['/reference/choose-peptide-supplier', '/reference/peptide-coa', '/lab-reports']
   },
   {
     path: '/reference/peptide-calculator', title: 'Peptide Molecular Weight and Molarity Calculator', heading: 'Peptide mass and molarity calculator', card: 'Mass, m/z and concentration for any sequence.', script: 'calculator',

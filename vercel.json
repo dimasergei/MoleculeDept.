@@ -311,6 +311,18 @@
       "destination": "/reference/tb-500-vs-thymosin-beta-4.html"
     },
     {
+      "source": "/reference/peptide-solubility",
+      "destination": "/reference/peptide-solubility.html"
+    },
+    {
+      "source": "/reference/peptide-counterion",
+      "destination": "/reference/peptide-counterion.html"
+    },
+    {
+      "source": "/reference/research-use-only",
+      "destination": "/reference/research-use-only.html"
+    },
+    {
       "source": "/reference/peptide-calculator",
       "destination": "/reference/peptide-calculator.html"
     },
@@ -2123,7 +2135,7 @@
       "statusCode": 301
     },
     {
-      "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|peptide-calculator)/",
+      "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator)/",
       "destination": "/reference/:page",
       "statusCode": 301
     },
@@ -2143,7 +2155,7 @@
       "statusCode": 301
     },
     {
-      "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|peptide-calculator).html",
+      "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator).html",
       "destination": "/reference/:page",
       "statusCode": 301
     }
