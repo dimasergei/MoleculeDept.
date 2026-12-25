@@ -37,7 +37,7 @@
   const list=summaryRows([
    ['Name',partner.name||'Not given'],['Email',partner.email||'Could not be loaded. Reload this page.'],['Status',partner.status],
    [partner.codes?.length>1?'Codes':'Code',(partner.codes?.length?partner.codes:[partner.code]).join(', ')],['Link',location.origin+'/?ref='+encodeURIComponent(partner.code)],
-   ['Joined',day(partner.created_at)],['Last signed in',day(partner.last_sign_in_at)],
+   ['Commission',[partner.first_order_bps,partner.repeat_order_bps].every(Number.isInteger)?partner.first_order_bps/100+'% on a first order, '+partner.repeat_order_bps/100+'% after':''],['Joined',day(partner.created_at)],['Last signed in',day(partner.last_sign_in_at)],
    ['Paid by',method==='usdc_polygon'?methodName(method)+' · '+partner.payout_preference.address:partner.bank?'Bank transfer · '+[partner.bank.bank_name,partner.bank.account_type,'ending in '+partner.bank.last4].join(' · '):'No payout details yet. They add them in their partner account.']
   ]);
   if(partner.email){const mail=node('a',partner.email);mail.href='mailto:'+partner.email;list.children[1].lastElementChild.replaceChildren(mail);}

@@ -60,6 +60,7 @@ ${guides.map(guide => `- [${guide.title}](${origin}${guide.path}): ${guide.descr
 - [Support](${origin}/support): contact form and common questions.
 - [Shipping policy](${origin}/shipping-policy): US shipping price, dispatch and tracking.
 - [Research use policy](${origin}/research-use-policy): what the materials may be used for.
+- [Affiliate program](${origin}/affiliates): commission, customer discount, payouts and promotion rules.
 `;
 }
 

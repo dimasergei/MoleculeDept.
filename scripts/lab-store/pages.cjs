@@ -6,6 +6,8 @@ const {googleSiteVerification, bingSiteVerification} = require('../../lib/public
 const {support} = require('../../config/brand.json');
 const {config: {monthly}} = require('../../lib/savings');
 const {store, origin, esc, list, id, crumbs, tidy} = require('./html.cjs');
+const partner = require('../../config/partner-program.json');
+const {affiliateMinimum} = require('../../lib/order-thresholds');
 const {changed} = require('./dates.cjs');
 const {guides, referencePages, figures} = require('./reference.cjs');
 const {productPage} = require('./product.cjs');
@@ -95,6 +97,25 @@ function about({products, reports}) {
 <h2>What our lab reports show</h2><p>We publish ${reports.length} supplier reports, including the ones where the amount found is far from the label. They describe samples a supplier sent for testing. None are matched to a ${store} inventory lot yet, and we say so beside each table. <a href="/lab-reports">Browse the reports</a>.</p>
 <h2>Contact</h2><p>Email <a href="mailto:${support}">${support}</a> or use the <a href="/support">contact form</a>.</p>`);
 }
+const rate = percent(partner.first_order_bps), later = percent(partner.repeat_order_bps), minimum = '$' + partner.minimum_payout_cents / 100;
+const affiliateQuestions = [
+  ['Do I need a lab account to join?', 'No. You need a login with a verified email, and you must be 21 or older. The people you send need an approved <a href="/lab-accounts">lab account</a> before they can order.'],
+  ['Who should I send?', 'People who buy for a laboratory: principal investigators, lab managers, contract research teams and resellers of laboratory supplies. We decline personal use, so a general fitness audience will not earn you much.'],
+  ['When does an order count?', `When a new customer opens your link and places a first order within ${partner.cookie_days} days, or enters your code at checkout. Every later order from that customer counts too.`],
+  ['How do I get paid?', `Once a month, by US bank deposit or USDC on Polygon. Commission from a delivered order is ready on the first of the next month, and we pay balances of ${minimum} or more.`],
+  ['What may I say?', 'What our pages say: names, sizes, CAS numbers, prices and what a lab report shows. Never suggest use in people or animals, and never call a supplier report a test of our own stock.'],
+  ['Do I have to say I earn a commission?', 'Yes. US rules require a clear statement next to every link or code you post. “I earn a commission if you order through this link” is enough.']
+];
+function affiliates() {
+  return `<section class="lab-intro"><h1>Affiliate program</h1><p>Send laboratories to ${store} and earn ${rate} of a customer’s first order and ${later} of every order after that. Your customers get ${percent(partner.customer_discount_bps)} off the first one.</p>
+<p class="lab-actions"><a class="lab-button" href="/account/partner">Join free</a><a class="lab-button lab-plain" href="/partner-terms">Read the partner terms</a></p></section>
+<section class="lab-section"><h2 class="lab-sr">How it works</h2><ol class="lab-steps"><li><h3>Get your link</h3><p>Sign in, accept the terms and choose a code. It works right away.</p></li><li><h3>Share it</h3><p>Link to any product, lab report or reference page, and say that you earn a commission.</p></li><li><h3>Get paid monthly</h3><p>Your account shows visits, orders, commission and payouts.</p></li></ol></section>
+<section class="lab-section lab-split lab-soft"><div><h2>The numbers</h2></div><dl class="lab-facts lab-long"><div><dt>Your commission</dt><dd>${rate} of a first order and ${later} of every later one, on the product total after discounts. Shipping, tax and store credit do not count.</dd></div>
+<div><dt>Customer discount</dt><dd>${percent(partner.customer_discount_bps)} off a first order of $${affiliateMinimum / 100} or more after the discount. It cannot be added to volume or monthly prices. Those orders still earn you commission.</dd></div>
+<div><dt>Link lasts</dt><dd>${partner.cookie_days} days</dd></div><div><dt>Payout</dt><dd>Monthly, from ${minimum}</dd></div><div><dt>Refunds</dt><dd>A refunded or cancelled order takes its commission back.</dd></div></dl></section>
+<section class="lab-section"><h2>Pages worth linking to</h2>${guideList([{path: '/reference/peptide-calculator', heading: 'Peptide mass and molarity calculator', card: 'Free to use, with no login.'}, {path: '/reference/peptide-coa', heading: 'How to read a peptide COA', card: 'What each line on a lab report means.'}, {path: '/lab-reports', heading: 'Lab reports', card: 'Purity, amount found, laboratory and lot.'}, {path: '/peptides', heading: 'All peptides', card: 'Every size and price on one page.'}])}</section>
+<section class="lab-section lab-soft"><h2>Questions about the program</h2>${answerGrid(affiliateQuestions)}</section>`;
+}
 const field = (label, name, attrs = '') => `<label>${label}<input name="${name}" ${attrs}></label>`;
 function labAccounts() {
   return `<section class="lab-intro"><h1>Lab accounts</h1><p>Every order needs an approved account. We sell to US laboratories and businesses for laboratory research, and to nobody else.</p><p class="lab-actions"><a class="lab-button" href="#apply">Start your application</a></p></section>
@@ -155,7 +176,7 @@ function checkoutTerms() {
 <li><strong>Lab account.</strong> Renewals are sent only while your lab account is approved. The research use rules apply to every order.</li></ul>
 <h2>Shipping</h2><p>We ship to US addresses only. Rates and the free-shipping threshold are in the <a href="/shipping-policy">shipping policy</a>.</p>
 <h2>Cancellations and refunds</h2><p>You can cancel an unpaid order from your account. Refunds go back to the card you paid with. See the <a href="/refund-policy">refund policy</a>.</p>
-<h2>Store credit and partners</h2><p>Store credit stays in your account and can be used at checkout. We no longer sell memberships or gift cards. Partner sign-ups are closed, and current partners keep the <a href="/partner-terms">partner terms</a> they accepted.</p>
+<h2>Store credit and partners</h2><p>Store credit stays in your account and can be used at checkout. We no longer sell memberships or gift cards. Our <a href="/affiliates">affiliate program</a> has its own <a href="/partner-terms">partner terms</a>.</p>
 <h2>Questions</h2><p>Email <a href="mailto:${support}">${support}</a>.</p>`;
 }
 const notFound = () => `<div class="lab-entry"><div class="lab-entry-art" aria-hidden="true"><img src="/assets/lab-store/vials/404-0mg.webp" alt="" width="600" height="1200" loading="lazy"></div>
@@ -176,6 +197,7 @@ function build({products, reports, assets}) {
     {path: '/lab-reports', title: 'Peptide COAs and Lab Reports by Lot', description: `${reports.length} peptide COAs with HPLC purity, the amount found, laboratory, lot and date. Search by lot or report number and open every original.`, body: labReports(data),
       graph: [crumbs('/lab-reports', 'Lab Reports'), {'@type': 'Dataset', name: 'Purity and amount found in peptide vials', description: `HPLC purity and measured amount from ${reports.length} supplier lab reports on research peptide vials, with the laboratory, lot, report number and date of each.`,
         url: origin + '/lab-reports', creator: {'@id': organization['@id']}, isAccessibleForFree: true, variableMeasured: ['HPLC purity (area percent)', 'Amount found (mg)'], distribution: {'@type': 'DataDownload', encodingFormat: 'text/csv', contentUrl: origin + reportFile}}]},
+    {path: '/affiliates', title: 'Peptide Affiliate Program for Lab Suppliers', description: `Earn ${rate} of a first order and ${later} of every later one when you send laboratories to ${store}. ${partner.cookie_days}-day links, monthly payouts and ${percent(partner.customer_discount_bps)} off for new customers.`, body: affiliates(), graph: [crumbs('/affiliates', 'Affiliate Program')]},
     {path: '/about', title: 'About the Store', description: `${store} supplies research peptides in vials to approved US laboratories. What we sell, who can buy and how we check what we publish.`, body: about(data), type: 'AboutPage', graph: [crumbs('/about', 'About')]},
     {path: '/lab-accounts', title: 'Apply for a Lab Account', description: store + ' sells to approved US laboratories and businesses. See who qualifies, what we decline and how to apply.', body: labAccounts(), graph: [crumbs('/lab-accounts', 'Lab Accounts')]},
     {path: '/support', title: 'Support', description: `Contact ${store} about an order, a lab account, a lot number or a lab report, and read answers to common questions.`, body: supportPage(),

@@ -163,7 +163,7 @@
       ]
     },
     {
-      "source": "/:page(partner-terms)",
+      "source": "/:page(partner-terms|partner-terms-earlier)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -315,6 +315,10 @@
       "destination": "/lab-reports.html"
     },
     {
+      "source": "/affiliates",
+      "destination": "/affiliates.html"
+    },
+    {
       "source": "/about",
       "destination": "/about.html"
     },
@@ -377,6 +381,10 @@
     {
       "source": "/partner-terms",
       "destination": "/partner-terms.html"
+    },
+    {
+      "source": "/partner-terms-earlier",
+      "destination": "/partner-terms-earlier.html"
     },
     {
       "source": "/account",
@@ -602,7 +610,32 @@
     },
     {
       "source": "/partner-program",
-      "destination": "/partner-terms",
+      "destination": "/affiliates",
+      "statusCode": 301
+    },
+    {
+      "source": "/partner",
+      "destination": "/affiliates",
+      "statusCode": 301
+    },
+    {
+      "source": "/affiliate",
+      "destination": "/affiliates",
+      "statusCode": 301
+    },
+    {
+      "source": "/affiliate-program",
+      "destination": "/affiliates",
+      "statusCode": 301
+    },
+    {
+      "source": "/referral",
+      "destination": "/affiliates",
+      "statusCode": 301
+    },
+    {
+      "source": "/referrals",
+      "destination": "/affiliates",
       "statusCode": 301
     },
     {
@@ -642,7 +675,7 @@
     },
     {
       "source": "/programmes/partner-enrolment",
-      "destination": "/partner-terms",
+      "destination": "/affiliates",
       "statusCode": 301
     },
     {
@@ -682,7 +715,7 @@
     },
     {
       "source": "/partners",
-      "destination": "/partner-terms",
+      "destination": "/affiliates",
       "statusCode": 301
     },
     {
@@ -1711,11 +1744,6 @@
       "statusCode": 301
     },
     {
-      "source": "/partner",
-      "destination": "/partner-terms",
-      "statusCode": 301
-    },
-    {
       "source": "/locations/kitchener",
       "destination": "/shipping-policy",
       "statusCode": 301
@@ -2076,7 +2104,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|reference|lab-reports|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay)/",
+      "source": "/:page(peptides|reference|lab-reports|affiliates|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|partner-terms-earlier|account|pay)/",
       "destination": "/:page",
       "statusCode": 301
     },
@@ -2096,7 +2124,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|reference|lab-reports|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay).html",
+      "source": "/:page(peptides|reference|lab-reports|affiliates|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|partner-terms-earlier|account|pay).html",
       "destination": "/:page",
       "statusCode": 301
     },

@@ -54,7 +54,7 @@ test('page text has no human-use guidance, retired product or old name', () => {
     if (catalogPages.has(page.path)) assert.doesNotMatch(text, guidance, page.path);
     assert.doesNotMatch(text, retired, page.path);
     // Two sets of terms still explain what happens to memberships already paid for.
-    if (!['/commercial-terms', '/partner-terms'].includes(page.path)) assert.doesNotMatch(text, /membership/i, page.path);
+    if (!['/commercial-terms', '/partner-terms-earlier'].includes(page.path)) assert.doesNotMatch(text, /membership/i, page.path);
     assert.match(text, /Not for human or animal use/, page.path);
     assert.equal(doc.querySelectorAll('h1').length, 1, page.path);
     dom.window.close();
@@ -400,4 +400,13 @@ test('a search engine key file is published at the top of the site, and nothing 
   fs.writeFileSync(path.join(from, 'notes.txt'), 'notes');
   siteKeys(out, from);
   assert.deepEqual(fs.readdirSync(out), [key + '.txt']);
+});
+
+test('the affiliate page and both sets of partner terms state the rates the store pays', () => {
+  const text = route => new JSDOM(all.find(page => page.path === route).html).window.document.querySelector('main').textContent;
+  const percent = bps => bps / 100 + '%', now = require('../config/partner-program.json'), before = require('../config/conversion.json').partner;
+  for (const [route, terms] of [['/affiliates', now], ['/partner-terms', now], ['/partner-terms-earlier', before]])
+    for (const bps of [terms.first_order_bps, terms.repeat_order_bps, terms.customer_discount_bps]) assert(text(route).includes(percent(bps)), `${route} ${percent(bps)}`);
+  assert(text('/partner-terms').includes(now.version) && text('/partner-terms-earlier').includes(before.version));
+  for (const old of ['/partners', '/partner', '/affiliate', '/partner-program']) assert.equal(land(old), '/affiliates');
 });

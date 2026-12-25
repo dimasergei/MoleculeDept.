@@ -27,7 +27,8 @@ store, it describes the earlier one.
 | Monthly orders | The saved payment method is charged each month after an email 5 days before, never for more than the agreed total. Customers skip or cancel at `/subscriptions`. | `lib/monthly-orders.js` |
 | Wording | Laboratory research only. No human-use, dosing or health claims, and no invented reviews, ratings, stock or test results. | `scripts/lab-store/` |
 | Lab reports | The reports at `/lab-reports` come from suppliers and cover the sample a laboratory received. None is matched to a Molecule Dept. lot yet. | `scripts/lab-store/catalog.cjs` |
-| Closed | Guest checkout, memberships, gift cards, the bulk-order builder, Spin & Save and partner sign-ups. Past orders, store credit and accepted partner terms stay valid. | `lib/storefront-scope.js`, `scripts/lab-store/routes.cjs` |
+| Closed | Guest checkout, memberships, gift cards, the bulk-order builder and Spin & Save. Past orders and store credit stay valid. | `lib/storefront-scope.js`, `scripts/lab-store/routes.cjs` |
+| Affiliates | Open again since December 25, 2026, at `/affiliates`. New partners earn 30% on a first order and 10% on later ones, and their customers get 15% off a first order. Partners from before keep 40%, 10% and 20%. Rates are stored per partner. | `config/partner-program.json`, `commerce_partners` |
 
 Do not bring back a closed payment method, program, market or product unless the
 owner asks for it.

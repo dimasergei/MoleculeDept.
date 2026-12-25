@@ -2,6 +2,7 @@
 import {loginClient} from '../../../nextzy-app/lib/checkout';
 import {action, day, element, money, one, signedRequest} from './page.js';
 import {products} from './products';
+import {version as CURRENT} from '../../../config/partner-program.json';
 /* global SUPPORT */
 
 const status = one('[data-status]'), address = '/api/customer-config?partner=dashboard';
@@ -109,9 +110,17 @@ async function open() {
   if (!(await (await loginClient()).auth.getSession()).data.session) return signIn();
   const data = await load();
   if (!data.partner) {
-    status.textContent = 'This login has no partner account. New sign-ups are closed.';
-    return one('[data-actions]').replaceChildren(action('Your account', '/account'), action('Read the partner terms', '/partner-terms', true));
+    status.textContent = 'This login has no partner account yet.';
+    one('[data-joining]').hidden = false;
+    return submit(one('[data-join]'), async fields => {
+      const code = fields.code.value.trim().toUpperCase();
+      await send({action: 'join', accepted: fields.accepted.checked && fields.conduct.checked, terms_version: data.terms.version, ...(code ? {code} : {})});
+      location.reload();
+      return 'You joined. Opening your partner account…';
+    });
   }
+  // Partners from before keep the terms they accepted.
+  if (data.partner.terms_version !== CURRENT) one('[data-terms]').href = '/partner-terms-earlier';
   if (data.partner.status !== 'active') {
     status.textContent = 'Your partner account is paused. Write to ' + SUPPORT + ' if you have questions.';
     one('[data-sharing]').hidden = true;

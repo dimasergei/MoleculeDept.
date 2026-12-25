@@ -1,0 +1,8 @@
+{
+  "version": "partner-2026-12-v3",
+  "first_order_bps": 3000,
+  "repeat_order_bps": 1000,
+  "customer_discount_bps": 1500,
+  "cookie_days": 30,
+  "minimum_payout_cents": 10000
+}
