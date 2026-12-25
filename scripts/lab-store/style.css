@@ -27,6 +27,7 @@
 .lab-footer nav{display:flex;flex-direction:column;align-items:flex-start}
 .lab-footer nav a{padding:5px 0;color:#b9b7b2}
 .lab-footer :is(nav,p) a:hover{color:var(--lab-yellow)}
+.lab-footer address{max-width:36ch;margin:0 0 20px;color:#b9b7b2;font-style:normal}
 .lab-footer .lab-legal{grid-column:1/-1;max-width:none;margin:0;padding-top:24px;border-top:1px solid #3a3a3a;font-size:14px}
 .lab-footer .lab-sign{grid-column:1/-1;margin-top:-16px}
 .lab-footer .lab-sign img{display:block;width:100%;height:auto}

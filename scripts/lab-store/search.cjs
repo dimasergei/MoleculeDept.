@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {name: store, origin, support, indexNowKey} = require('../../config/brand.json');
 const {savingsText} = require('./pages.cjs');
+const {postal, operator} = require('../../lib/lab-shell.cjs');
 const {fullName} = require('./parts.cjs');
 const {about} = require('./facts.cjs');
 const {guides} = require('./reference.cjs');
@@ -42,7 +43,7 @@ function summary({products, reports}) {
 
 > ${store} (${new URL(origin).host}) sells research peptides and laboratory solutions in vials to approved laboratories and businesses in the United States. Laboratory research only. Not for human or animal use.
 
-Buyers need an approved lab account and must be 21 or older. Orders ship to US addresses only. Payment is by card, Apple Pay or Google Pay. ${savingsText} Published lab reports describe supplier samples and are not matched to a ${store} inventory lot. Contact: ${support}.
+Buyers need an approved lab account and must be 21 or older. Orders ship to US addresses only. Payment is by card, Apple Pay or Google Pay. ${savingsText} Published lab reports describe supplier samples and are not matched to a ${store} inventory lot. ${operator}, ${postal}. Contact: ${support}.
 
 ## Products
 

@@ -3,6 +3,16 @@
   "sender": "Molecule Dept",
   "origin": "https://www.moleculedept.com",
   "support": "support@moleculedept.com",
+  "company": {
+    "legalName": "XYZ Holdings LLC",
+    "street": "1209 Mountain Road Pl NE, Ste R",
+    "city": "Albuquerque",
+    "region": "NM",
+    "regionName": "New Mexico",
+    "postalCode": "87110",
+    "country": "US",
+    "countryName": "United States"
+  },
   "statement": "MOLECULE DEPT",
   "earlierOrigins": [
     "https://getpurelabs.com",

@@ -3,6 +3,7 @@
 // The policy pages, in one place and one voice. Partner terms are the exception:
 // partners accepted that exact wording and version, so it changes only with a new version.
 const {name: store, support} = require('../../config/brand.json');
+const {company, postal, operator} = require('../../lib/lab-shell.cjs');
 const measurement = require('../../config/measurement.json');
 const partner = require('../../config/conversion.json').partner;
 
@@ -18,6 +19,7 @@ const page = (title, date, intro, sections) => `<h1>${title}</h1><p>${date}</p><
 
 const terms = page('Terms and conditions', updated,
   `These terms apply when you use this website or buy from ${store}. By doing either, you agree to them. If you do not agree, please do not use the website or place an order.`, [
+    ['Who we are', `${operator}, a ${company.regionName} limited liability company, at ${postal}. Email ${mail}.`],
     ['What we sell', 'We sell peptides and laboratory solutions for laboratory research only. They are not for human or animal use, diagnosis or treatment. The <a href="/research-use-policy">research use policy</a> is part of these terms, and the <a href="/commercial-terms">checkout terms</a> cover prices, payment and monthly orders.'],
     ['What you confirm when you order', list('You understand that the products are not for consumption or medical use.', 'You will use them only in laboratory research.', 'You take full responsibility for handling, storing and disposing of them safely.',
       'You will not resell, supply or transfer them to anyone for human or animal use.', 'The research-use declaration you make at checkout is true.')],
@@ -35,7 +37,7 @@ const terms = page('Terms and conditions', updated,
       'We may hold, delay, cancel or refund an order if we cannot reasonably confirm it is for research, or if we believe the products may be used against these terms or the research use policy.',
       'We record the declaration you make at checkout with your order, including the date, the time and the version of the wording.')],
     ['Privacy and address suggestions', `The <a href="/privacy-policy">privacy policy</a> explains how we collect, use and protect personal information. Google Maps supplies the address suggestions at checkout. Using them is subject to the ${outside('Google Maps/Google Earth Additional Terms of Service', 'https://maps.google.com/help/terms_maps/')} and the ${outside('Google Terms of Service', 'https://policies.google.com/terms')}.`],
-    ['Governing law', `These terms are governed by the laws of the jurisdiction in which ${store} operates, and disputes are resolved under those laws.`],
+    ['Governing law', `These terms are governed by the laws of the State of ${company.regionName} and the United States, and disputes are resolved under those laws.`],
     ['Changes', 'We may change these terms at any time. A change applies once it is on this page. If you keep using the website or our products after that, you accept the updated terms.'],
     ['Questions', `Email ${mail}.`]
   ]);
@@ -48,7 +50,7 @@ const visits = [`On our public pages we use Vercel Web Analytics${measurement.go
   `None of this runs on account, payment or order pages, or when your browser sends Global Privacy Control or Do Not Track. You can also turn it off on the <a href="/privacy-choices">privacy choices</a> page. Read ${outside('Vercel’s analytics privacy information', 'https://vercel.com/docs/analytics/privacy-policy')}.`];
 
 const privacy = page('Privacy policy', measured,
-  'This policy explains what we collect when you use this website, why we collect it, who sees it and what you can ask us to do with it. By using the website you consent to the practices described here.', [
+  `This policy explains what we collect when you use this website, why we collect it, who sees it and what you can ask us to do with it. By using the website you consent to the practices described here. ${operator}, at ${postal}, and it decides how the information described here is used.`, [
     ['What we collect', list('<strong>Contact details:</strong> your name, email address, phone number, and billing and shipping addresses.',
       '<strong>Account details:</strong> your login, order history, preferences and lab account application, including your organization, role, address and research description.',
       `<strong>Payments:</strong> we receive the result of a card payment, never your full card number. Card details go straight to ${outside('Stripe', 'https://stripe.com/privacy')}, which processes the payment. If you choose monthly delivery, Stripe also keeps your payment method so we can charge the later orders you agreed to, until you cancel. On the payment page Stripe also reads device information and sets cookies to prevent fraud.`,

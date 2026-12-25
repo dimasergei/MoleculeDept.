@@ -1,15 +1,15 @@
 {
   "/": ["0fbc1ee10e23","2026-12-24"],
-  "/about": ["c5cf85f418f9","2026-12-25"],
+  "/about": ["c42dd2e83ed2","2026-12-25"],
   "/affiliates": ["0edaedede839","2026-12-25"],
-  "/commercial-terms": ["11b7772fd658","2026-12-25"],
+  "/commercial-terms": ["2d023b00b2bd","2026-12-25"],
   "/corrections-policy": ["a47d3d29b118","2026-12-24"],
   "/lab-accounts": ["3d69d8ff92fc","2026-12-24"],
   "/lab-reports": ["bb108db9d097","2026-12-24"],
   "/medical-disclaimer": ["eb7878d2fb80","2026-12-24"],
   "/peptides": ["234914b5c9d2","2026-12-24"],
   "/privacy-choices": ["7fe9e9a249d8","2026-12-25"],
-  "/privacy-policy": ["50a52ab4d8e5","2026-12-25"],
+  "/privacy-policy": ["dc5948fac0ab","2026-12-25"],
   "/product/ahk-cu": ["eb70d00aa2e9","2026-12-24"],
   "/product/bacteriostatic-water": ["c9eee782762e","2026-12-24"],
   "/product/bpc-157": ["a6abb78a2e5e","2026-12-24"],
@@ -43,6 +43,6 @@
   "/refund-policy": ["a7d8847c1c89","2026-12-24"],
   "/research-use-policy": ["38d2718c1b80","2026-12-24"],
   "/shipping-policy": ["d41b0121bea6","2026-12-24"],
-  "/support": ["e50f8bb9b7fe","2026-12-24"],
-  "/terms-and-conditions": ["740286900766","2026-12-24"]
+  "/support": ["b8bda94d4183","2026-12-25"],
+  "/terms-and-conditions": ["a9d1ba8a8143","2026-12-25"]
 }

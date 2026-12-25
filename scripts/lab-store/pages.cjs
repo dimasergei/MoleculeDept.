@@ -1,6 +1,6 @@
 'use strict';
 
-const {navigation, header, footer} = require('../../lib/lab-shell.cjs');
+const {navigation, header, footer, company, postal, operator} = require('../../lib/lab-shell.cjs');
 const {TYPES} = require('../../lib/lab-accounts');
 const {googleSiteVerification, bingSiteVerification} = require('../../lib/public-site-facts.json');
 const {support} = require('../../config/brand.json');
@@ -14,8 +14,9 @@ const {productPage} = require('./product.cjs');
 const {money, shipping, percent, isNamed, code, from, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText} = require('./parts.cjs');
 
 const ld = graph => `<script type="application/ld+json">${JSON.stringify({'@context': 'https://schema.org', '@graph': graph}).replace(/</g, '\\u003c')}</script>`;
-const organization = {'@type': 'Organization', '@id': origin + '/#organization', name: store, url: origin + '/', email: support,
+const organization = {'@type': 'Organization', '@id': origin + '/#organization', name: store, legalName: company.legalName, url: origin + '/', email: support,
   logo: origin + '/assets/lab-store/icon-512.png', areaServed: {'@type': 'Country', name: 'United States'},
+  address: {'@type': 'PostalAddress', streetAddress: company.street, addressLocality: company.city, addressRegion: company.region, postalCode: company.postalCode, addressCountry: company.country},
   description: 'US supplier of research peptides and laboratory solutions in vials, for approved laboratories and businesses.',
   contactPoint: {'@type': 'ContactPoint', contactType: 'customer support', email: support, url: origin + '/support'}};
 const website = {'@type': 'WebSite', '@id': origin + '/#website', name: store, url: origin + '/', publisher: {'@id': organization['@id']}};
@@ -97,7 +98,8 @@ function about({products, reports}) {
 <h2>How we check what we publish</h2><p>CAS numbers, formulas and sequences are read from a published source, and every product page names it. Masses are calculated from the formula. If you find a mistake, tell us and we correct the page, as our <a href="/corrections-policy">corrections policy</a> explains.</p>
 <h2>What our lab reports show</h2><p>We publish ${reports.length} supplier reports, including the ones where the amount found is far from the label. They describe samples a supplier sent for testing. None are matched to a ${store} inventory lot yet, and we say so beside each table. <a href="/lab-reports">Browse the reports</a>.</p>
 <h2>Facts at a glance</h2>${table('Facts about ' + store, ['Question', 'Answer'], [['What it sells', `${products.length} research materials in vials, from $${Math.min(...products.flatMap(item => item.variants.map(row => row.priceUSD))).toFixed(2)}`], ['Who can order', 'Approved US laboratories and businesses, 21 or older'], ['Ships to', 'United States addresses only'], ['Shipping', `${shipping.price}, or free from ${shipping.freeFrom}`], ['Payment', 'Card, Apple Pay or Google Pay'],
-  ['Volume discount', volumeText + ' vials of one product'], ['Published lab reports', `${reports.length} supplier reports, not matched to our own lots yet`], ['Use', 'Laboratory research only'], ['Contact', support]])}
+  ['Volume discount', volumeText + ' vials of one product'], ['Published lab reports', `${reports.length} supplier reports, not matched to our own lots yet`], ['Use', 'Laboratory research only'], ['Operated by', `${company.legalName}, ${postal}`], ['Contact', support]])}
+<h2>Who runs this store</h2><p>${operator}, a ${company.regionName} limited liability company. Letters reach us at ${postal}. Email is faster.</p>
 <h2>Contact</h2><p>Email <a href="mailto:${support}">${support}</a> or use the <a href="/support">contact form</a>.</p>`);
 }
 const rate = percent(partner.first_order_bps), later = percent(partner.repeat_order_bps), minimum = '$' + partner.minimum_payout_cents / 100;
@@ -153,7 +155,8 @@ const questions = [
   ['Can I return something?', 'Unopened products can be reviewed for a refund within 7 days of delivery. Report damaged or incorrect orders within 48 hours. See the refund policy.']
 ];
 function supportPage() {
-  return `<section class="lab-intro"><h1>Support</h1><p>Email <a href="mailto:${support}">${support}</a> or use the form. Include your order number or lot number if you have one.</p></section>
+  return `<section class="lab-intro"><h1>Support</h1><p>Email <a href="mailto:${support}">${support}</a> or use the form. Include your order number or lot number if you have one.</p>
+<p>${operator}. Post: ${postal}.</p></section>
 <section class="lab-section lab-split"><form class="lab-form" action="/api/customer-config?commerce_form=contact" method="post"><h2>Send a message</h2>${field('Your name', 'name', 'autocomplete="name" required maxlength="120"')}${field('Email', 'email', 'type="email" autocomplete="email" required maxlength="254"')}${field('Organization (optional)', 'organization', 'autocomplete="organization" maxlength="180"')}
 <input type="hidden" name="country" value="United States"><label>Topic<select name="topic" required><option>Order help</option><option>Lab account</option><option>Lab report or lot</option><option>Product question</option><option>Privacy request</option></select></label>
 <label>Message<textarea name="message" rows="6" required minlength="10" maxlength="3000"></textarea></label><label class="lab-trap" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off"></label>
@@ -174,6 +177,7 @@ function shippingPolicy() {
 }
 function checkoutTerms() {
   return `<h1>Checkout terms</h1><p>Updated December 24, 2026</p><p>These terms cover new orders. They sit alongside the <a href="/terms-and-conditions">terms and conditions</a> and the <a href="/research-use-policy">research use policy</a>.</p>
+<p>Your order is with ${company.legalName}, ${postal}, which operates ${store}.</p>
 <h2>Who can order</h2><p>Only approved US lab accounts can place an order. We may ask for more information, hold an order, or cancel and refund it if we cannot confirm it is for laboratory research.</p>
 <h2>Prices and payment</h2><p>Prices are in US dollars. Checkout shows the order total, including shipping and any tax, before you place the order. You pay on this site by card, or with Apple Pay or Google Pay on devices that support them. Stripe processes every payment, and we never see your full card number. An order stays pending until payment is verified. The payment window is normally 24 hours. Do not pay an expired or cancelled order.</p>
 <h2>Volume prices</h2><p>You save ${volumeText} units of the same product in one order. All sizes of that product count together. The lower price is applied in your bag and cannot be combined with a code.</p>
