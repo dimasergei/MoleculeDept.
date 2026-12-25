@@ -6,9 +6,9 @@ const vm = require('node:vm');
 const plugins = require('../admin-studio-plugins');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('Studio lists the requested 20 integrations and trusts provider endpoints only', () => {
+test('Studio lists the requested 21 integrations and trusts provider endpoints only', () => {
   assert.deepEqual(plugins.catalog.map(p => p.name), [
-    'GitHub','Vercel','Supabase','PURE Studio Admin','Browser','RunPod','TinyFish',
+    'GitHub','Vercel','Supabase','Neon','PURE Studio Admin','Browser','RunPod','TinyFish',
     'Google Analytics','Google Search Console','Semrush','Ahrefs',
     'Supermetrics','Figma','Framer','Higgsfield','Shopify','Stripe','Gmail','Google Calendar','Google Drive'
   ]);
@@ -77,7 +77,7 @@ test('legacy connections cannot crowd out selected plugins, toggling retains unr
   workspace.open('connections');
   await tick();
   const rows = root.querySelectorAll('details');
-  assert.equal(rows.length,19); // The RunPod switch is the one non-disclosure row.
+  assert.equal(rows.length,20); // The RunPod switch is the one non-disclosure row.
   assert.equal(root.all().filter(el=>el.dataset.plugin==='runpod').length,1);
   assert.ok(rows.every(row=>!row.open));
   const git = rows.find(row=>row.dataset.plugin==='github');
@@ -94,6 +94,28 @@ test('legacy connections cannot crowd out selected plugins, toggling retains unr
   await use.onchange();
   assert.equal(git.dataset.state,'error');
   assert.ok(root.all().some(child=>/Could not save the Work setting/.test(child.textContent)));
+});
+
+test('a task over the account limit drops extra accounts of one plugin before any plugin', async () => {
+  const window = {}, document = {createElement:node, createElementNS:(_,tag) => node(tag), querySelectorAll:()=>[]};
+  const context = vm.createContext({window,document,URL,location:{origin:'https://www.moleculedept.com'},setTimeout,clearTimeout});
+  for (const file of ['apps','plugins','workspace']) vm.runInContext(fs.readFileSync(require.resolve('../admin-studio-'+file+'.js'),'utf8'),context);
+  const row = (id,endpoint,name=id) => ({id,name,endpoint,state:'connected',cost_kind:'free'});
+  const accounts = [row('shop-a','https://a.myshopify.com/api/mcp'),row('shop-b','https://b.myshopify.com/api/mcp'),row('shop-c','https://c.myshopify.com/api/mcp'),
+    row('sb-1','https://mcp.supabase.com/mcp'),row('sb-2','https://mcp.supabase.com/mcp?project_ref=x'),
+    ...plugins.catalog.filter(p=>p.endpoint&&p.id!=='supabase').map(p=>row(p.id,p.endpoint))];
+  assert.equal(accounts.length,21);
+  const root = node('main'), workspace = window.PureStudioModules.workspace({
+    node, button:(text,cls,click)=>Object.assign(node('button',cls,text),{click}), openDialog:()=>root, projectSelect:node('select'), projectId:()=>null, thread:()=>({}),
+    api:async action=>action==='connections'?{connections:accounts}:action==='projects'?{projects:[]}:{settings:{version:1,value:{enabled_connection_ids:accounts.map(a=>a.id)}}},
+    epoch:()=>1, alive:()=>true, controls(){}, setDialogCleanup(){}, notice(){}
+  });
+  const picked = async text => [...(await workspace.prepareRun(text)).enabled_connection_ids];
+  const dropped = async text => {const ids=await picked(text);assert.equal(ids.length,20);return accounts.map(a=>a.id).filter(id=>!ids.includes(id));};
+  assert.deepEqual(await dropped('Do everything'),['shop-c']);
+  const other = await dropped('Read the policies of shop c');
+  assert.equal(other.length,1);
+  assert.ok(['shop-b','sb-2'].includes(other[0]));
 });
 
 test('an unused Ahrefs subscription login does not mask a verified free connection',()=>{

@@ -7,7 +7,7 @@
     runpod:['RunPod',true], github: ['GitHub', true], vercel: ['Vercel', true],
     'pure-studio-admin':['PURE Studio Admin'], tinyfish:['TinyFish'], semrush:['Semrush'],
     ahrefs:['Ahrefs'], supermetrics:['Supermetrics'], higgsfield:['Higgsfield'],
-    supabase: ['Supabase'], gmail: ['Gmail'], stripe: ['Stripe'],
+    supabase: ['Supabase'], neon:['Neon'], gmail: ['Gmail'], stripe: ['Stripe'],
     tavily: ['Tavily'], chrome: ['Google Chrome'], chromium: ['Chromium'],
     venice: ['Venice AI'], openai: ['OpenAI', true],
     'google-drive':['Google Drive'], 'google-calendar':['Google Calendar'],
@@ -17,14 +17,14 @@
   // Local vector marks are part of the fingerprinted Studio bundle. No image
   // fetch, remote markup, account-provided URL or external font is involved.
   const viewBoxes = {
-    'google-analytics-4':'0 0 256 284', 'google-search-console':'0 0 256 228',
+    neon:'0 0 256 256', 'google-analytics-4':'0 0 256 284', 'google-search-console':'0 0 256 228',
     'pure-studio-admin':'0 0 30 27', runpod:'0 0 168 184', tinyfish:'0 0 221 207',
     ahrefs:'42 60 82 86', supermetrics:'0 0 512 512', higgsfield:'0 0 1355 1355',
     chrome:'64 64 384 384', gmail:'64 64 384 384', vercel:'0 0 115 100', supabase:'0 0 109 113'
   };
   // Static paths only. Source assets include higgsfield-ai/skills (assets/icon.svg),
   // supermetrics-public/supermetrics-mcp (assets/logo.svg), runpod/docs (logo/Color.svg),
-  // superdesigndev/treg (src/treg/web/logos/tinyfish.svg), simple-icons (Semrush), gilbarbara/logos (Google Analytics, Search Console),
+  // superdesigndev/treg (src/treg/web/logos/tinyfish.svg), simple-icons (Semrush), gilbarbara/logos (Neon, Google Analytics, Search Console),
   // esl/mq-summit-page (assets/images/sponsors/ahrefs.svg) and PURE's own assets.
   const marks = {
     'pure-studio-admin':[
@@ -106,6 +106,10 @@
       ['#ea4335','M16.2 15.5H23l-3.4 6Z'],
       ['#188038','M8.7 2h6.6L12 7.8Z']
     ],
+    'neon':[
+      ['#00e0d9','M0 44.139C0 19.762 19.762 0 44.139 0H211.86C236.238 0 256 19.762 256 44.139v142.649c0 25.216-31.915 36.16-47.388 16.256l-48.392-62.251v75.484c0 21.939-17.784 39.723-39.722 39.723h-76.36C19.763 256 0 236.238 0 211.861zm44.139-8.825a8.817 8.817 0 0 0-8.825 8.818v167.73c0 4.878 3.946 8.831 8.818 8.831h77.688c2.44 0 3.087-1.977 3.087-4.416v-101.22c0-25.222 31.914-36.166 47.395-16.255l48.391 62.243V44.14c0-4.879.455-8.825-4.416-8.825z'],
+      ['#63f655','M211.861 0C236.238 0 256 19.762 256 44.139v142.649c0 25.216-31.915 36.16-47.388 16.256l-48.392-62.251v75.484c0 21.939-17.784 39.723-39.722 39.723a4.41 4.41 0 0 0 4.409-4.409V115.058c0-25.223 31.914-36.167 47.395-16.256l48.391 62.243V8.825c0-4.871-3.953-8.825-8.832-8.825']
+    ],
     'google-analytics-4':[
       ['#f9ab00','M256.003 247.933a35.224 35.224 0 0 1-39.376 35.161c-18.044-2.67-31.266-18.371-30.826-36.606V36.845C185.365 18.591 198.62 2.881 216.687.24a35.22 35.22 0 0 1 39.316 35.16z'],
       ['#e37400','M35.101 213.193c19.386 0 35.101 15.716 35.101 35.101c0 19.386-15.715 35.101-35.101 35.101S0 267.68 0 248.295s15.715-35.102 35.101-35.102m92.358-106.387c-19.477 1.068-34.59 17.406-34.137 36.908v94.285c0 25.588 11.259 41.122 27.755 44.433a35.16 35.16 0 0 0 42.146-34.56V142.089a35.22 35.22 0 0 0-35.764-35.282']
@@ -151,7 +155,7 @@
     'mcp.tavily.com': 'tavily', 'api.tavily.com': 'tavily',
     'api.venice.ai': 'venice', 'api.openai.com': 'openai',
     'drivemcp.googleapis.com':'google-drive', 'calendarmcp.googleapis.com':'google-calendar',
-    'analyticsdata.googleapis.com':'google-analytics-4', 'searchconsole.googleapis.com':'google-search-console',
+    'mcp.neon.tech':'neon', 'analyticsdata.googleapis.com':'google-analytics-4', 'searchconsole.googleapis.com':'google-search-console',
     'agent.tinyfish.ai':'tinyfish', 'mcp.semrush.com':'semrush', 'api.ahrefs.com':'ahrefs',
     'mcp.supermetrics.com':'supermetrics', 'mcp.higgsfield.ai':'higgsfield',
     'mcp.figma.com':'figma', 'api.figma.com':'figma', 'mcp.framer.com':'framer'
