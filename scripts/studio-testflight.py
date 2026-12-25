@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manual GitHub release runner. Uses Apple's xcodebuild; no third-party signer."""
+"""Manual release runner for GitHub Actions or Codemagic. Uses Apple's xcodebuild; no third-party signer."""
 import argparse
 import json
 import os
@@ -10,6 +10,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT, SCHEME = 'ios/PureStudio.xcodeproj', 'PureStudio'
@@ -80,13 +81,22 @@ def check_project():
     return version
 
 
+def on_codemagic():
+    return os.environ.get('GITHUB_ACTIONS') != 'true' and bool(os.environ.get('CM_BUILD_ID'))
+
+
 def release_directory():
-    runner_temp = os.environ.get('RUNNER_TEMP', '')
-    run_id, attempt = os.environ.get('GITHUB_RUN_ID', ''), os.environ.get('GITHUB_RUN_ATTEMPT', '')
-    require(runner_temp and Path(runner_temp).is_dir(), 'RUNNER_TEMP must be an existing runner directory.')
-    require(re.fullmatch(r'\d+', run_id) and re.fullmatch(r'\d+', attempt), 'Missing GitHub run identity.')
+    if on_codemagic():
+        runner_temp, run = tempfile.gettempdir(), os.environ['CM_BUILD_ID']
+        require(re.fullmatch(r'[A-Za-z0-9-]{8,64}', run), 'Missing Codemagic build identity.')
+    else:
+        runner_temp = os.environ.get('RUNNER_TEMP', '')
+        run_id, attempt = os.environ.get('GITHUB_RUN_ID', ''), os.environ.get('GITHUB_RUN_ATTEMPT', '')
+        require(runner_temp and Path(runner_temp).is_dir(), 'RUNNER_TEMP must be an existing runner directory.')
+        require(re.fullmatch(r'\d+', run_id) and re.fullmatch(r'\d+', attempt), 'Missing GitHub run identity.')
+        run = f'{run_id}-{attempt}'
     parent = Path(runner_temp).resolve()
-    target = parent / f'pure-studio-testflight-{run_id}-{attempt}'
+    target = parent / f'pure-studio-testflight-{run}'
     require(not target.is_symlink() and target.resolve().parent == parent, 'Unsafe temporary release path.')
     return target
 
@@ -117,7 +127,7 @@ def archive():
     directory = release_directory()
     require(not directory.exists(), 'A release directory already exists for this attempt.')
     directory.mkdir(mode=0o700)
-    print(f'Archiving PURE {version}, build seed {seed}, with {xcode} / iOS SDK {sdk}.', flush=True)
+    print(f'Archiving Molecule Dept. {version}, build seed {seed}, with {xcode} / iOS SDK {sdk}.', flush=True)
     # Ad-hoc signature is a local archive preparation step, not an installable
     # development/ad-hoc distribution build. Apple cloud export replaces it.
     run(['xcodebuild', '-quiet', '-hideShellScriptEnvironment', '-project', PROJECT, '-scheme', SCHEME,
@@ -139,7 +149,7 @@ def export_options():
 def write_key(directory):
     key_id, issuer = (os.environ.get(name, '').strip() for name in SECRET_NAMES[1:])
     private_key = os.environ.get('ASC_API_PRIVATE_KEY', '').strip().replace('\r\n', '\n')
-    require(re.fullmatch(r'[A-Z0-9]{10}', key_id), 'Set ASC_API_KEY_ID in the testflight GitHub environment.')
+    require(re.fullmatch(r'[A-Z0-9]{10}', key_id), 'Set ASC_API_KEY_ID in the testflight environment.')
     require(re.fullmatch(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}', issuer),
             'Set the Team API issuer UUID in ASC_API_ISSUER_ID.')
     require(len(private_key) < 16384 and re.fullmatch(r'-----BEGIN PRIVATE KEY-----\n[A-Za-z0-9+/=\n]+\n-----END PRIVATE KEY-----', private_key),
@@ -153,9 +163,19 @@ def write_key(directory):
             '-authenticationKeyID', key_id, '-authenticationKeyIssuerID', issuer]
 
 
-def upload():
+def require_manual_release():
+    if on_codemagic():
+        # Codemagic reports a build started by hand as "api"; webhooks and schedules differ.
+        require(os.environ.get('CM_TRIGGER_SOURCE') == 'api' and os.environ.get('CM_BRANCH') == 'main'
+                and os.environ.get('CM_PULL_REQUEST', 'false') != 'true',
+                'Upload is available only from a Codemagic build of main that was started by hand.')
+        return
     require(os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch',
-            'Upload is available only through the manual GitHub TestFlight workflow.')
+            'Upload is available only through the manual GitHub or Codemagic TestFlight workflow.')
+
+
+def upload():
+    require_manual_release()
     directory = release_directory()
     try:
         metadata = json.loads((directory / 'release.json').read_text())
@@ -168,7 +188,7 @@ def upload():
         run(['xcodebuild', '-quiet', '-exportArchive', '-archivePath', str(directory / 'PureStudio.xcarchive'),
              '-exportPath', str(directory / 'export'), '-exportOptionsPlist', str(options), *auth_args], capture=False)
         summary = ('## Internal TestFlight upload accepted\n\n'
-                   f'- App: PURE Admin & Studio (`{APP_ID}`)\n- Bundle: `{BUNDLE_ID}`\n'
+                   f'- App: Molecule Dept. (`{APP_ID}`)\n- Bundle: `{BUNDLE_ID}`\n'
                    f'- Version: `{metadata["version"]}`; archive build seed: `{metadata["seed"]}`\n'
                    '- Xcode manages the final increasing build number; confirm it in TestFlight.\n'
                    '- Apple processing and internal-group availability still need confirmation.\n'

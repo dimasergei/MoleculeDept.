@@ -152,6 +152,48 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(release.ReleaseError):
             release.cleanup()
 
+    def codemagic(self, **changes):
+        for name in ('RUNNER_TEMP', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_ACTIONS', 'GITHUB_EVENT_NAME', 'GITHUB_STEP_SUMMARY'):
+            os.environ.pop(name, None)
+        os.environ.update({'CM_BUILD_ID': '694d7f0c2b1e4a0012ab34cd', 'CM_BRANCH': 'main', 'CM_TRIGGER_SOURCE': 'api',
+                           'CM_PULL_REQUEST': 'false', **changes})
+        temp = patch.object(release.tempfile, 'gettempdir', return_value=self.temp.name)
+        temp.start()
+        self.addCleanup(temp.stop)
+
+    def test_codemagic_archive_and_upload_keep_the_same_boundary(self):
+        self.codemagic()
+        with patch.object(release.subprocess, 'run', side_effect=self.process), contextlib.redirect_stdout(io.StringIO()) as output:
+            release.archive()
+            self.assertFalse(list(release.release_directory().glob('*.p8')))
+            release.upload()
+        self.assertFalse(release.release_directory().exists())
+        self.assertNotIn(PEM, output.getvalue())
+        self.assertEqual(sum('-exportArchive' in command for command in self.commands), 1)
+
+    def test_codemagic_upload_needs_a_hand_started_build_of_main(self):
+        for change in ({'CM_TRIGGER_SOURCE': 'webhook'}, {'CM_TRIGGER_SOURCE': 'schedule'}, {'CM_TRIGGER_SOURCE': ''},
+                       {'CM_BRANCH': 'claude/feature'}, {'CM_PULL_REQUEST': 'true'}):
+            self.codemagic(**change)
+            with self.subTest(change=change), patch.object(release.subprocess, 'run') as process, self.assertRaises(release.ReleaseError):
+                release.upload()
+            process.assert_not_called()
+        self.codemagic(CM_BUILD_ID='../escape-attempt')
+        with self.assertRaises(release.ReleaseError):
+            release.cleanup()
+
+    def test_codemagic_workflows_are_manual_and_only_the_upload_gets_the_key(self):
+        config = (release.ROOT / 'codemagic.yaml').read_text()
+        for word in ('triggering:', 'artifacts:', 'publishing:', 'cache:'):
+            self.assertNotIn(word, config)
+        check, upload = config.split('  iphone-testflight:', 1)
+        self.assertNotIn('groups:', check)
+        self.assertNotIn('--upload', check)
+        self.assertIn('- testflight', upload)
+        self.assertIn('--upload', upload)
+        for secret in release.SECRET_NAMES:
+            self.assertNotIn(secret + ':', config)
+
     def test_workflow_is_manual_restricted_and_never_exports_private_artifacts(self):
         workflow = (release.ROOT / '.github/workflows/studio-testflight.yml').read_text()
         self.assertIn('on:\n  workflow_dispatch:', workflow)
