@@ -11,18 +11,20 @@
     tavily: ['Tavily'], chrome: ['Google Chrome'], chromium: ['Chromium'],
     venice: ['Venice AI'], openai: ['OpenAI', true],
     'google-drive':['Google Drive'], 'google-calendar':['Google Calendar'],
+    'google-analytics-4':['Google Analytics'], 'google-search-console':['Google Search Console'],
     figma:['Figma'], framer:['Framer'], shopify:['Shopify']
   };
   // Local vector marks are part of the fingerprinted Studio bundle. No image
   // fetch, remote markup, account-provided URL or external font is involved.
   const viewBoxes = {
+    'google-analytics-4':'0 0 256 284', 'google-search-console':'0 0 256 228',
     'pure-studio-admin':'0 0 30 27', runpod:'0 0 168 184', tinyfish:'0 0 221 207',
     ahrefs:'42 60 82 86', supermetrics:'0 0 512 512', higgsfield:'0 0 1355 1355',
     chrome:'64 64 384 384', gmail:'64 64 384 384', vercel:'0 0 115 100', supabase:'0 0 109 113'
   };
   // Static paths only. Source assets include higgsfield-ai/skills (assets/icon.svg),
   // supermetrics-public/supermetrics-mcp (assets/logo.svg), runpod/docs (logo/Color.svg),
-  // superdesigndev/treg (src/treg/web/logos/tinyfish.svg), simple-icons (Semrush),
+  // superdesigndev/treg (src/treg/web/logos/tinyfish.svg), simple-icons (Semrush), gilbarbara/logos (Google Analytics, Search Console),
   // esl/mq-summit-page (assets/images/sponsors/ahrefs.svg) and PURE's own assets.
   const marks = {
     'pure-studio-admin':[
@@ -104,6 +106,18 @@
       ['#ea4335','M16.2 15.5H23l-3.4 6Z'],
       ['#188038','M8.7 2h6.6L12 7.8Z']
     ],
+    'google-analytics-4':[
+      ['#f9ab00','M256.003 247.933a35.224 35.224 0 0 1-39.376 35.161c-18.044-2.67-31.266-18.371-30.826-36.606V36.845C185.365 18.591 198.62 2.881 216.687.24a35.22 35.22 0 0 1 39.316 35.16z'],
+      ['#e37400','M35.101 213.193c19.386 0 35.101 15.716 35.101 35.101c0 19.386-15.715 35.101-35.101 35.101S0 267.68 0 248.295s15.715-35.102 35.101-35.102m92.358-106.387c-19.477 1.068-34.59 17.406-34.137 36.908v94.285c0 25.588 11.259 41.122 27.755 44.433a35.16 35.16 0 0 0 42.146-34.56V142.089a35.22 35.22 0 0 0-35.764-35.282']
+    ],
+    'google-search-console':[
+      ['#737373','M165.979 0H90.021L71.097 19.055v18.924h18.924V19.055h75.958v18.924h18.924V19.055z'],
+      ['#e6e7e8','M36.402 37.98L0 74.381v134.177c0 10.513 8.542 18.924 18.924 18.924h218.152c10.513 0 18.924-8.543 18.924-18.924V74.513L219.466 37.98z'],
+      ['#fff','M28.517 109.076h199.097v118.538H28.517z'],
+      ['#4285f4','M28.517 86.998a14.695 14.695 0 0 1 14.72-14.719h169.527a14.695 14.695 0 0 1 14.719 14.719v22.078H28.517z'],
+      ['#4d4d4d','M208.821 164.008c0-16.821-9.856-31.277-23.918-38.242v39.95l-18.792 10.12l-19.056-10.12v-40.082c-14.061 6.966-23.655 21.553-23.655 38.243c0 16.821 9.725 31.277 23.787 38.242v25.364h37.848v-25.364c13.93-6.834 23.786-21.42 23.786-38.11'],
+      ['#d1d1d1','M42.71 123.269h66.366v75.828H42.71z']
+    ],
     'google-calendar':[
       ['#fff','M5 5h14v14H5Z'],
       ['#4285f4','M2 4q0-2 2-2h14v4H6v12H2Z'],
@@ -137,6 +151,7 @@
     'mcp.tavily.com': 'tavily', 'api.tavily.com': 'tavily',
     'api.venice.ai': 'venice', 'api.openai.com': 'openai',
     'drivemcp.googleapis.com':'google-drive', 'calendarmcp.googleapis.com':'google-calendar',
+    'analyticsdata.googleapis.com':'google-analytics-4', 'searchconsole.googleapis.com':'google-search-console',
     'agent.tinyfish.ai':'tinyfish', 'mcp.semrush.com':'semrush', 'api.ahrefs.com':'ahrefs',
     'mcp.supermetrics.com':'supermetrics', 'mcp.higgsfield.ai':'higgsfield',
     'mcp.figma.com':'figma', 'api.figma.com':'figma', 'mcp.framer.com':'framer'

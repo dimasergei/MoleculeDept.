@@ -6,9 +6,10 @@ const vm = require('node:vm');
 const plugins = require('../admin-studio-plugins');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('Studio lists the requested 18 integrations and trusts provider endpoints only', () => {
+test('Studio lists the requested 20 integrations and trusts provider endpoints only', () => {
   assert.deepEqual(plugins.catalog.map(p => p.name), [
-    'GitHub','Vercel','Supabase','PURE Studio Admin','Browser','RunPod','TinyFish','Semrush','Ahrefs',
+    'GitHub','Vercel','Supabase','PURE Studio Admin','Browser','RunPod','TinyFish',
+    'Google Analytics','Google Search Console','Semrush','Ahrefs',
     'Supermetrics','Figma','Framer','Higgsfield','Shopify','Stripe','Gmail','Google Calendar','Google Drive'
   ]);
   assert.equal(plugins.matchConnection({name:'GitHub', endpoint:'https://fake.example/mcp'}), null);
@@ -76,7 +77,7 @@ test('legacy connections cannot crowd out selected plugins, toggling retains unr
   workspace.open('connections');
   await tick();
   const rows = root.querySelectorAll('details');
-  assert.equal(rows.length,17); // The RunPod switch is the one non-disclosure row.
+  assert.equal(rows.length,19); // The RunPod switch is the one non-disclosure row.
   assert.equal(root.all().filter(el=>el.dataset.plugin==='runpod').length,1);
   assert.ok(rows.every(row=>!row.open));
   const git = rows.find(row=>row.dataset.plugin==='github');

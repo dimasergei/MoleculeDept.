@@ -3,6 +3,16 @@
 Studio uses its own account authorization. Connections in another application
 do not transfer credentials or account sessions into PURE.
 
+## Google Analytics and Google Search Console
+
+Both are plugins under **Marketing** and use the owner's own Google sign-in.
+Google Analytics runs GA4 and live-visitor reports for the store's property.
+Search Console reads clicks, impressions, positions, sitemaps and the recorded
+index status of a page. Changes (submitting or removing a sitemap, renaming the
+property) need approval for each action; Auto approval answers it when it is on.
+Search Console only works on the current store address, so the signed-in Google
+account must have that site verified.
+
 ## Stripe
 
 Studio prefers the official `https://mcp.stripe.com` OAuth connection when it is
