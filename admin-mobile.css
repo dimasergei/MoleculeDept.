@@ -12,7 +12,6 @@ html body[data-mobile-page] { background:#f5f6fc!important; color:#16171b!import
 .pm-range { border-radius:99px; }
 .pm-profile { background:#e1e2ff; border:0; }
 .pm-card,.pm-range,.pm-rows { box-shadow:0 1px 2px #2428680d,0 5px 14px #282d7007 }
-.pm-studio img,.pm-icon img,.pm-head img { filter:brightness(0); }
 @media(max-width:365px){ .pm-heading h1 { font-size:22px } .pm-range { max-width:145px; font-size:13px } }
 .pm-form input:focus{border-color:#332bd1}
 html[data-admin-input-mode="pointer"] :is(button,a,input,select,textarea,summary):focus{outline:none!important}

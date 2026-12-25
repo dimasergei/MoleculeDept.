@@ -262,9 +262,9 @@
       role.textContent=auth?.role||'';
       identity.setAttribute('aria-label',auth?.authenticated?(isStudio?'':'Settings, ')+auth.username+' '+auth.role+' account options':'Account options');
       manage.hidden=!auth?.canManageTeam;
-      // Home is an owner workspace. Re-evaluate injected and existing links
+      // Home and the pages below it are for the owner. Re-evaluate injected and existing links
       // after every sign-in, sign-out, and effective-role/account transition.
-      for(const home of sidebar.querySelectorAll('[data-admin-workspace="home"]')){
+      for(const home of sidebar.querySelectorAll('[data-admin-workspace="home"],[data-admin-owner]')){
         home.hidden=!auth?.authenticated||auth.role!=='ADMIN'||(typeof auth.canAccess==='function'&&!auth.canAccess('home'));
       }
       for(const label of document.querySelectorAll('.admin-brand-label,.ap-top-admin-label'))label.textContent=auth?.role||'Admin';
@@ -380,6 +380,11 @@
       const inventory=workspaceNav.querySelector('[data-admin-workspace="inventory"]');
       const marketing=workspaceNav.querySelector('[data-admin-workspace="marketing"]');
       if(inventory && marketing)marketing.before(inventory);
+      for(const [text,href,icon] of [['Messages','/admin-operations.html','messages'],['Lab accounts','/admin-lab-accounts.html','accounts'],['Card payments','/admin-gateways.html','card']]){
+        const link=el('a','admin-nav-link',text);
+        link.href=href;link.dataset.apIcon=icon;link.dataset.adminOwner='';link.hidden=true;
+        workspaceNav.append(link);
+      }
       const name=sidebar.querySelector('.admin-brand-name');
       if(name){name.classList.remove('pure-wordmark');name.textContent='Pure';}
     }

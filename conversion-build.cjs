@@ -50,4 +50,4 @@ fs.writeFileSync(path.join(out,'admin-partners.html'),`<!doctype html><html lang
 <p id="partner-password-hint" data-admin-password-hint hidden></p><button class="ap-button" type="submit" disabled>Checking session…</button><button class="ap-button ap-button-secondary" data-admin-request-setup type="button" disabled>Reset password</button>
 </form><p id="partner-login-status" role="status" hidden></p><p id="partner-login-error" role="alert" hidden></p></section>
 <section id="partner-records" aria-live="polite" hidden></section></main><script src="/admin-auth.js?v=20261128-account-menu"></script><script src="/admin-partners.js?v=20261202-payout-review"></script></body></html>`);
-for(const file of ['admin-payments.html','admin-operations.html','admin-operations-overview.html'])patch(file,s=>s.replace('</nav>','<a href="/admin-partners.html">Partners & payouts</a></nav>'));
+for(const file of ['admin-payments.html','admin-operations-overview.html'])patch(file,s=>s.replace('</nav>','<a href="/admin-partners.html">Partners & payouts</a></nav>'));

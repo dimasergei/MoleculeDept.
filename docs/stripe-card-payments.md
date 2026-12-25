@@ -17,10 +17,10 @@ The store takes card payments itself. The customer places an order, then enters 
 
 A restricted key needs write access to Payment Intents, Refunds and Customers, and read access to Charges and Accounts.
 
-3. In Stripe, add a webhook endpoint at `https://www.moleculedept.com/api/stripe-webhook` with these events: `payment_intent.succeeded`, `payment_intent.canceled`, `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`.
+3. In Stripe, add a webhook endpoint at `https://www.moleculedept.com/api/stripe-webhook` with these events: `payment_intent.succeeded`, `payment_intent.canceled`, `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`. Choose the Snapshot format, not Thin: the store reads the payment named inside the event.
 4. For Apple Pay and Google Pay, turn both on under Payment methods in Stripe, then add `www.moleculedept.com` under Payment method domains. Stripe handles Apple's merchant check, so no Apple account or file is needed. Until this is done, `/pay` shows only the card form.
-5. Open `/admin-gateways.html` and register the route: Cards through Stripe, USD, US, products only, active. The store checks that the key belongs to `STRIPE_ACCOUNT_ID` and that Stripe has enabled charges.
-6. Place one small real order by card and one with each wallet, then refund them from the orders. Apple Pay needs Safari on an Apple device with a saved card. Google Pay needs Chrome with a saved card.
+5. Sign in and open `/admin-gateways.html` (Card payments). It lists any setting that is still missing. Then fill in the business name and where Stripe's written approval is, tick "Show cards at checkout" and save. The store checks that the key belongs to `STRIPE_ACCOUNT_ID` and that Stripe has enabled charges.
+6. Check that the first real order shows as paid on the same page. Stripe's agreement does not allow test payments with a real card in live mode, so try the flow beforehand on a preview deployment with test keys.
 
 Until all of this is done, checkout shows that card payment is unavailable and takes no money.
 

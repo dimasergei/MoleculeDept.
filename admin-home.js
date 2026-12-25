@@ -240,11 +240,11 @@
   }
   function renderTasks() {
     const container = $('home-tasks'); container.replaceChildren();
-    for (const [key, label, name, href] of [['unfulfilled_orders', 'orders to fulfill', 'box', '/admin-orders.html'], ['pending_orders', 'orders awaiting payment', 'clock', '/admin-payments.html'], ['paid_orders', 'paid orders this period', 'receipt', '/admin-orders.html']]) {
+    for (const [key, label, name, href] of [['unfulfilled_orders', 'orders to fulfill', 'box', '/admin-orders.html'], ['pending_orders', 'orders awaiting payment', 'clock', '/admin-orders.html'], ['paid_orders', 'paid orders this period', 'receipt', '/admin-orders.html']]) {
       const item = metric(key), link = el('a', 'home-task'); link.href = href;
       const text = el('span', 'home-task-text'); text.append(el('strong', '', metricValue(item)), el('span', '', label));
       link.append(icon(name, 'home-task-icon'), text, el('span', 'home-task-arrow', '→'));
-      link.setAttribute('aria-label', (finite(item.value) ? number(item.value) : 'Unavailable count of') + ' ' + label + '. Open ' + (key === 'pending_orders' ? 'Payments' : 'Orders'));
+      link.setAttribute('aria-label', (finite(item.value) ? number(item.value) : 'Unavailable count of') + ' ' + label + '. Open Orders');
       if (item.reason) link.title = item.reason;
       container.append(link);
     }
@@ -353,7 +353,7 @@
     $('home-transactions-next').disabled = transactions.has_next !== true;
     $('home-export-transactions').disabled = !items.length;
     $('home-transactions-description').textContent = 'Payments, refunds and recorded payment activity · ' + currency();
-    $('home-settlement-note').textContent = state.data?.settlements?.reason || 'This ledger reflects recorded payment activity. For payouts, fees and reconciliation, open Payments.';
+    $('home-settlement-note').textContent = state.data?.settlements?.reason || 'This ledger reflects recorded payment activity. For payouts, fees and reconciliation, open Stripe.';
   }
   function settlementTable(headers, label) {
     const scroll = el('div', 'home-table-scroll'); scroll.tabIndex = 0; scroll.setAttribute('role', 'region'); scroll.setAttribute('aria-label', label);

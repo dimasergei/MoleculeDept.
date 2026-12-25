@@ -295,3 +295,8 @@ body .ap-primary-nav [data-ap-icon="studio"]::before { mask-image: url("data:ima
 body .ap-primary-nav [data-ap-icon="home"]::before {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9'/%3E%3C/g%3E%3C/svg%3E");
 }
+
+/* Pages only the owner sees. */
+body .ap-primary-nav [data-ap-icon="messages"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3 5h18v14H3zM3 7l9 6 9-6'/%3E%3C/svg%3E"); }
+body .ap-primary-nav [data-ap-icon="accounts"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M9 3h6M10 3v6L4 19l1 2h14l1-2-6-10V3M7 15h10'/%3E%3C/svg%3E"); }
+body .ap-primary-nav [data-ap-icon="card"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3 5h18v14H3zM3 10h18M7 15h4'/%3E%3C/svg%3E"); }

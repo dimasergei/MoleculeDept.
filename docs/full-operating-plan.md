@@ -147,7 +147,7 @@ Use integer minor currency units, explicit currency codes and immutable snapshot
 
 ## 9. Operational runbook for the delivered request system
 
-Open `/admin-operations.html` with the existing admin password. Passwords remain in memory, not browser storage. New requests are durable and initially New. Assign a staff label, move to In review/Waiting for customer/Resolved/Spam, and enter an internal audit note for each change. Public responses are visible under `/account/requests` to the verified email owner. Use the explicit email-reply link for a separate email response.
+Sign in as the owner and open `/admin-operations.html` (Messages). New requests are durable and start under New. Read one, reply by email, then mark it done, waiting or spam; each move is logged. Approving or declining a lab account also finishes its message.
 
 For notification Failed/Queued, retry from the request detail. Accepted means the email service accepted it. Sending may be a worker lease or an uncertain completion; wait until the lease expires before retry. Needs review blocks automatic retries after the attempt/time limit; check the provider's original message status first. Do not create a new request merely to force another email. Existing pre-release emails are not automatically imported into this inbox.
 

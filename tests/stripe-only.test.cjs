@@ -57,7 +57,8 @@ test('the storefront publishes no transfer or wallet payment page',()=>{
  assert.doesNotMatch(read('scripts/lab-store/publish.cjs').match(/const documents = .*/)[0],/interac/);
  assert.doesNotMatch(read('api/customer-config.js'),/guest_interac/);
  assert.doesNotMatch(read('lib/invoice-notifications.js'),/guest-interac-pay/);
- assert.doesNotMatch(read('admin-gateways.html').match(/<select name="provider">.*?<\/select>/s)[0],/usdc|rampex|payerurl|peptidepay|nmi/i);
+ assert.match(read('admin-gateways.html'),/name="provider" value="pure_gateway"/);
+ assert.doesNotMatch(read('admin-gateways.html'),/usdc|rampex|payerurl|peptidepay|nmi/i);
 });
 test('the database change switches off every other route, records it and keeps the rows',async()=>{
  const {PGlite}=require('@electric-sql/pglite'),db=new PGlite();

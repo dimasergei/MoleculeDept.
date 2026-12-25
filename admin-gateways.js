@@ -1,23 +1,96 @@
 (() => {
- 'use strict';const $=id=>document.getElementById(id),make=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};let password='';let lastData=null,editing=null;
- const usdcNetworks={polygon_usdc:'Polygon',base_usdc:'Base',ethereum_usdc:'Ethereum'};
- const providerLabel=value=>usdcNetworks[value]?'Direct USDC on '+usdcNetworks[value]:({nmi:'NMI card payments',payerurl:'PayerURL crypto',peptidepay:'PeptidePay card to crypto',rampex:'Rampex card to crypto',pure_gateway:'Cards through Stripe'}[value]||String(value).toUpperCase());
- async function api(body){const auth=window.PureAdminAuth,r=await (auth?.authenticated?auth.fetch:fetch)('/api/checkout?native=admin',{method:body?'POST':'GET',cache:'no-store',headers:{'x-admin-password':password,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});const d=await r.json();if(!r.ok)throw Error(d.error||'Gateway operation unavailable.');return d;}
- async function load(){try{const data=await api();lastData=data;$('ng-readiness').replaceChildren();for(const c of data.configuration){const card=make('article');card.className='ops-card';card.append(make('h3',providerLabel(c.provider)),make('p','Mode: '+c.mode+' · '+(c.ready?'Configuration ready':'Not activated')));const list=make('ul');for(const name of c.missing)list.append(make('li',name));card.append(list);if(!c.enabled)card.append(make('p','Explicit provider enable flag is off or production/live mode is not configured.'));$('ng-readiness').append(card);}$('ng-methods').replaceChildren();for(const m of data.methods||[]){const card=make('article');card.className='ops-card';card.append(make('h3',m.label),make('p',m.currency+' · '+(m.active?'Active':'Paused')+' · '+m.sale_scope),make('small',m.id));if(m.native_provider==='pure_gateway'||usdcNetworks[m.native_provider]){const editButton=make('button','Edit this route');editButton.type='button';editButton.className='ap-button';editButton.onclick=()=>startEdit(m);card.append(editButton);}$('ng-methods').append(card);}if(!data.methods?.length)$('ng-methods').append(make('p','No native gateway routes. Adding code does not create a merchant account.'));
- $('ng-attempts').replaceChildren();for(const a of data.attempts||[]){const card=make('article');card.className='ops-card';card.append(make('h3',providerLabel(a.provider)+' · '+a.operation+' · '+a.state),make('p',(a.amount_cents/100).toFixed(2)+' '+a.currency),make('small','Invoice: '+a.invoice_id),make('small','Attempt: '+a.id),make('small','Provider transaction: '+(a.provider_transaction_id||'Not recorded')),make('small','Provider session: '+(a.provider_session_id||'Not applicable')),make('p',a.error_code||''));$('ng-attempts').append(card);}$('ng-alerts').replaceChildren();for(const e of data.events||[])$('ng-alerts').append(make('p',e.provider+' · '+e.event_key+' · '+e.attempt_id));$('ng-status').textContent='Configuration checked. No payment is initiated by this check.';}catch(e){$('ng-status').textContent=e.message;}}
- // A signed-in owner needs no second password. The server refuses the password header while a session is open.
- const open=async()=>{$('ng-login').hidden=true;$('ng-workspace').hidden=false;await load();};
- window.PureAdminAuth?.ready().then(signedIn=>{if(signedIn&&window.PureAdminAuth.role==='ADMIN')return open();}).catch(()=>{});
- $('ng-login').onsubmit=async e=>{e.preventDefault();password=$('ng-password').value;$('ng-password').value='';await open();};$('ng-refresh').onclick=load;$('ng-logout').onclick=async()=>{password='';if(window.PureAdminAuth?.authenticated)await window.PureAdminAuth.logout().catch(()=>{});$('ng-password').value='';$('ng-login').hidden=false;$('ng-workspace').hidden=true;for(const id of ['ng-methods','ng-attempts','ng-alerts','ng-readiness'])$(id).replaceChildren();$('ng-configure').reset();$('ng-action').reset();$('ng-status').textContent='Logged out.';};
- const providerField=$('ng-configure').elements.provider;
- // Cards through Stripe are the only route that takes new payments: products, US dollars.
- function updateProviderForm(){const label=$('ng-configure').elements.label;if(!label.value)label.value='Credit/Debit card';}
- updateProviderForm();
- const submitButton=$('ng-configure').querySelector('button'),submitText=submitButton.textContent,cancelEdit=make('button','Cancel edit');cancelEdit.type='button';cancelEdit.hidden=true;submitButton.after(cancelEdit);
- function endEdit(){editing=null;cancelEdit.hidden=true;submitButton.textContent=submitText;}
- cancelEdit.onclick=()=>{endEdit();$('ng-configure').reset();updateProviderForm();$('ng-status').textContent='Edit canceled.';};
- // Edit an existing payment-page route (label, payee, countries, reference, active). The version guards against saving over a newer change.
- function startEdit(m){const f=$('ng-configure'),account=(lastData?.accounts||[]).find(x=>x.method_id===m.id);editing={id:m.id,version:m.version};providerField.value=m.native_provider;updateProviderForm();f.elements.label.value=m.label||'';f.elements.currency.value=m.currency||'USD';f.elements.payee.value=m.payee||'';f.elements.approval_reference.value=m.acceptance_reference||'';f.elements.countries.value=(account?.countries||[]).join(', ');f.elements.sale_scope.value=m.sale_scope||'goods';f.elements.confirmed.checked=false;f.elements.active.checked=!!m.active;submitButton.textContent='Save changes to this route';cancelEdit.hidden=false;$('ng-status').textContent='Editing "'+m.label+'". Check the fields, tick the confirmation and save.';f.scrollIntoView({behavior:'smooth',block:'start'});}
- $('ng-configure').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;try{const d=Object.fromEntries(new FormData(f));await api({...d,action:'configure',version:editing?editing.version:0,id:editing?editing.id:crypto.randomUUID(),countries:d.countries.split(',').map(s=>s.trim().toUpperCase()).filter(Boolean),confirmed:f.elements.confirmed.checked,active:f.elements.active.checked});f.reset();endEdit();updateProviderForm();await load();$('ng-status').textContent='Gateway route saved with its approved sale types. Checkout uses only configured live routes.';}catch(err){$('ng-status').textContent=err.message;}finally{b.disabled=false;}};
- $('ng-action').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;try{const d=Object.fromEntries(new FormData(f));if(d.action==='refund'){if(!f.elements.confirm_refund.checked||!confirm('Initiate a REAL full refund through NMI for this invoice?'))throw Error('Refund was not authorized.');d.attempt_id=crypto.randomUUID();}d.confirm_refund=f.elements.confirm_refund.checked;d.confirm_amount_cents=Number(d.confirm_amount_cents);const result=await api(d);await load();$('ng-status').textContent='Operation result: '+result.state+'. Review the invoice and provider record.';}catch(err){$('ng-status').textContent=err.message;}finally{b.disabled=false;}};
+  'use strict';
+  const {make, date, call, start} = window.OwnerPage, $ = id => document.getElementById(id), form = $('card-form');
+  const settings = {
+    STRIPE_ACCOUNT_ID: ['Account settings', 'https://dashboard.stripe.com/settings/account', 'starts with acct_'],
+    STRIPE_PUBLISHABLE_KEY: ['API keys', 'https://dashboard.stripe.com/apikeys', 'starts with pk_live_'],
+    STRIPE_SECRET_KEY: ['API keys', 'https://dashboard.stripe.com/apikeys', 'starts with sk_live_ or rk_live_'],
+    STRIPE_WEBHOOK_SECRET: ['Webhooks', 'https://dashboard.stripe.com/webhooks', 'starts with whsec_']
+  };
+  const states = {paid: 'Paid', refunded: 'Refunded', declined: 'Declined', review: 'Needs a look'};
+  let route = null;
+  const api = body => call('/api/checkout?native=admin', body);
+
+  function setting(name) {
+    const line = make('li'), known = settings[name.replace(/ \(.*/, '')];
+    if (!known) line.append(name);
+    else line.append(make('code', name.replace(/ \(.*/, '')), ' from ', make('a', known[0], {href: known[1], target: '_blank', rel: 'noopener noreferrer'}), ' in Stripe, ' + known[2]);
+    return line;
+  }
+  function showSettings(config) {
+    const missing = config.enabled ? config.missing : [...config.missing, 'STRIPE_PAYMENTS_ENABLED set to true'];
+    $('card-settings').classList.toggle('done', !missing.length);
+    if (!missing.length) return $('card-missing').replaceChildren(make('p', 'All settings are in place.'));
+    const list = make('ul');
+    list.append(...missing.map(setting));
+    $('card-missing').replaceChildren(make('p', 'In Vercel, open the store’s project, then Settings, Environment Variables. Add or correct these for Production, then redeploy.'), list);
+  }
+  function showRoute(data, config) {
+    const ids = data.accounts.filter(account => account.current).map(account => account.method_id);
+    const routes = data.methods.filter(method => ids.includes(method.id));
+    route = routes.find(method => method.active) || routes[0] || null;
+    const waiting = config.missing.length > 0;
+    $('card-route').classList.toggle('done', Boolean(route?.active));
+    $('card-route-state').textContent = waiting ? 'Finish step 1 first.' : !route ? 'Fill this in once.' : route.active ? 'Cards are switched on.' : 'Saved, but cards are switched off.';
+    for (const field of form.elements) field.disabled = waiting;
+    form.elements.payee.value = route?.payee || '';
+    form.elements.approval_reference.value = route?.acceptance_reference || '';
+    form.elements.confirmed.checked = false;
+    form.elements.active.checked = Boolean(route?.active);
+  }
+  function payment(attempt, flagged) {
+    const card = make('article', '', {className: 'card'}), actions = make('div', '', {className: 'actions'});
+    const alert = flagged || attempt.state === 'review';
+    card.append(make('h2', `${attempt.operation === 'refund' ? 'Refund' : 'Payment'} of $${(attempt.amount_cents / 100).toFixed(2)}: ${(alert ? 'needs a look' : (states[attempt.state] || 'Not finished').toLowerCase())}`),
+      make('p', date(attempt.updated_at) + (attempt.error_code ? ', ' + attempt.error_code.replace('pure_gateway_', '').replaceAll('_', ' ') : '')));
+    if (alert) {
+      card.classList.add('alert');
+      card.append(make('p', 'Stripe’s record does not match this order. Compare the two before you ship.'));
+    }
+    actions.append(make('a', 'Open order', {className: 'button', href: '/admin-orders.html?order=' + attempt.invoice_id}));
+    if (alert || !states[attempt.state]) {
+      const check = make('button', 'Check with Stripe', {type: 'button'});
+      check.onclick = async () => {
+        check.disabled = true;
+        try {
+          await api({action: 'reconcile', invoice_id: attempt.invoice_id, attempt_id: attempt.id});
+          await load();
+        } catch (error) {
+          $('card-note').textContent = error.message;
+          check.disabled = false;
+        }
+      };
+      actions.append(check);
+    }
+    card.append(actions);
+    return card;
+  }
+  async function load() {
+    try {
+      const data = await api(), config = data.configuration.find(row => row.provider === 'pure_gateway');
+      const flagged = new Set(data.events.map(event => event.attempt_id)), payments = data.attempts.filter(attempt => attempt.current);
+      showSettings(config);
+      showRoute(data, config);
+      $('card-payments').replaceChildren(...payments.map(attempt => payment(attempt, flagged.has(attempt.id))));
+      $('card-note').textContent = payments.length ? '' : 'None yet. Stripe does not allow test payments with a real card, so check the first order here.';
+      $('card-state').classList.toggle('on', data.cards_on);
+      $('card-state').textContent = data.cards_on ? 'Cards are on. Customers can pay at checkout.' : 'Cards are off. Checkout can’t take an order until both steps are done.';
+    } catch (error) {$('card-state').textContent = error.message;}
+  }
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const button = form.querySelector('button'), fields = Object.fromEntries(new FormData(form)), {confirmed, active} = form.elements;
+    button.disabled = true;
+    $('card-saved').textContent = '';
+    try {
+      await api({...fields, action: 'configure', id: route?.id || crypto.randomUUID(), version: route?.version || 0,
+        countries: [fields.countries], confirmed: confirmed.checked, active: active.checked});
+      await load();
+      $('card-saved').textContent = 'Saved.';
+    } catch (error) {
+      $('card-saved').textContent = error.message;
+      button.disabled = false;
+    }
+  };
+  start(load);
 })();
