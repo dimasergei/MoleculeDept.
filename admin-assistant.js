@@ -82,7 +82,8 @@ window.MoleculeAssistant = {mount(ctx) {
     await endpoint({action: 'instagram_disconnect'}); checks.hidden = true; faulty = false; chosen = ''; chat = null; say('Instagram is disconnected.'); await load();
   }
   const BACK = {connected_webhook_pending: 'Instagram is connected, but Meta does not report new messages yet. The list below shows what is missing.', denied: 'Meta sent you back without connecting. Start again and allow everything it asks for.', expired: 'That sign-in is no longer valid. Choose “Connect again” and finish within ten minutes.',
-    wrong_account: 'You signed in, but the store’s Instagram account was not shared. Start again and tick the business that owns it, then the Instagram account itself.'};
+    wrong_account: 'You signed in, but no Instagram account was shared. Start again and tick the business that owns it, then the Instagram account itself.',
+    choose_one: 'You shared more than one Instagram account. Start again and tick only the store’s account.'};
   async function connection() { say('Asking Instagram…'); drawChecks(await endpoint({action: 'assistant_connection'})); say(''); await load(); }
   function drawChecks(result) {
     const needed = ['instagram_manage_messages', ...(rules().start_comments ? ['instagram_manage_comments'] : [])], missing = result.permissions?.length ? needed.filter(row => !result.permissions.includes(row)) : [];

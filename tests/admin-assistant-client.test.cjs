@@ -95,7 +95,7 @@ test('Instagram is connected from here, and connected again without deleting any
   assert.equal(refused.of('open').length, 1); assert.equal(refused.of('instagram_disconnect').length, 0);
 });
 test('Coming back from Meta says what happened, and a connection is checked at once', async t => {
-  for (const [result, text] of [['denied', /sent you back without connecting/], ['expired', /no longer valid/], ['wrong_account', /was not shared/], ['connection_failed&code=200', /its code is 200/], ['connection_failed&code=<b>', /did not complete the connection\. Try again/]]) {
+  for (const [result, text] of [['denied', /sent you back without connecting/], ['expired', /no longer valid/], ['wrong_account', /no Instagram account was shared/], ['choose_one', /tick only the store/], ['connection_failed&code=200', /its code is 200/], ['connection_failed&code=<b>', /did not complete the connection\. Try again/]]) {
     const h = await page(t, { hash: '?instagram=' + result }); assert.equal(h.root.closest('section').hidden, false); assert.match(h.status(), text); assert.equal(h.window.location.search, ''); assert.equal(h.of('assistant_connection').length, 0);
   }
   const good = await page(t, { hash: '?instagram=connected' }); await settle(); assert.match(good.status(), /Instagram is connected\./); assert.equal(good.of('assistant_connection').length, 1); assert.match(good.root.querySelector('.mk-dm-checks').textContent, /Can read messages/);

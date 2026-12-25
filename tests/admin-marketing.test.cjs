@@ -177,8 +177,10 @@ test('Instagram token exchange preserves the registered redirect URI after a cal
 test('Meta always sends the owner back to Marketing with a reason the page can explain',async()=>{
   const platform=require('../lib/admin-marketing-platform');
   const state='a'.repeat(64),callbackEnv={SITE_URL:'https://www.moleculedept.com',INSTAGRAM_APP_ID:'2526228261196996',INSTAGRAM_CONFIG_ID:'1599102845567340',INSTAGRAM_APP_SECRET:'unit-test-secret'};
-  const go=async(query,{found=true,fetchImpl}={})=>{
-    const db={from(){const q={select(){return q;},eq(){return q;},delete(){return q;},async maybeSingle(){return {data:found?{expires_at:new Date(Date.now()+60000).toISOString()}:null};},then(resolve){return Promise.resolve({data:{}}).then(resolve);}};return q;}};
+  const saved=[];
+  const go=async(query,{found=true,fetchImpl,connected=null}={})=>{
+    const db={from(table){const auth=table==='ap_marketing_ig_auth',q={select(){return q;},eq(){return q;},order(){return q;},limit(){return q;},delete(){return q;},update(){return q;},upsert(row){saved.push(row);return q;},
+      async maybeSingle(){return {data:auth?connected:found?{expires_at:new Date(Date.now()+60000).toISOString()}:null};},then(resolve){return Promise.resolve({data:{}}).then(resolve);}};return q;}};
     const res=response();res.end=function(){return this;};const said=console.error;console.error=()=>{};
     try{await platform.oauthCallback({url:'/api/instagram/callback?'+query},res,{env:callbackEnv,db,fetchImpl:fetchImpl||(async()=>{throw Error('not expected');})});}finally{console.error=said;}
     assert.equal(res.statusCode,302);return res.headers.Location.replace('https://www.moleculedept.com/admin-marketing.html?instagram=','');
@@ -189,7 +191,17 @@ test('Meta always sends the owner back to Marketing with a reason the page can e
   assert.equal(await go('error=server_error&error_code=%0d%0aX&state='+state),'connection_failed');
   assert.equal(await go('code=x&state='+state,{fetchImpl:async()=>({ok:false,status:400,json:async()=>({error:{message:'Error validating application.',code:190}})})}),'connection_failed&code=190');
   const pages={'/oauth/access_token':{access_token:'t',expires_in:5000000},'/me/accounts':{data:[{id:'1',access_token:'p',instagram_business_account:{id:'999'}}]}};
-  assert.equal(await go('code=x&state='+state,{fetchImpl:async url=>({ok:true,json:async()=>Object.entries(pages).find(([part])=>String(url).includes(part))?.[1]||{data:[]}})}),'wrong_account');
+  const meta=shared=>async url=>({ok:true,json:async()=>String(url).includes('/assigned_instagram_accounts')?{data:shared}:String(url).includes('/subscribed_apps')?{success:true}:Object.entries(pages).find(([part])=>String(url).includes(part))?.[1]||{data:[]}});
+  assert.equal(await go('code=x&state='+state,{fetchImpl:meta([])}),'wrong_account');
+  // The store's account is whichever one the owner shared on Meta's page, also after a move to a new account.
+  const store={id:'17841400000000001',username:'moleculedepartment'},other={id:'17841400000000002',username:'personal'};
+  callbackEnv.INSTAGRAM_TOKEN_ENCRYPTION_KEY='ab'.repeat(32);
+  assert.equal(await go('code=x&state='+state,{fetchImpl:meta([store]),connected:{ig_user_id:'17841478098427620',username:'earlier'}}),'connected');
+  assert.deepEqual([saved.at(-1).ig_user_id,saved.at(-1).username],[store.id,store.username]);
+  assert.equal(await go('code=x&state='+state,{fetchImpl:meta([store,other])}),'choose_one');
+  assert.equal(await go('code=x&state='+state,{fetchImpl:meta([other,store]),connected:{ig_user_id:store.id,username:'moleculedepartment'}}),'connected');
+  assert.equal(saved.at(-1).ig_user_id,store.id);assert.equal(saved.length,2);
+  assert.equal(await go('code=x&state='+state,{fetchImpl:meta([{id:'not-a-number',username:'x'}])}),'wrong_account');
 });
 
 test('Instagram media accepts Graph image and webhook attachment URLs without treating story links as images',()=>{
