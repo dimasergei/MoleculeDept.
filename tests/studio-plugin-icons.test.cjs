@@ -58,3 +58,15 @@ test('every plugin is still listed under the same id after the store brand is ap
   assert.deepEqual(ids(),catalog.map(plugin=>plugin.id));
   assert.equal(root.querySelector('[data-plugin="vercel"] .st-plugin-monogram').textContent,'V');
 });
+
+test('the last publish step keeps the app icons Studio asks for by name',t=>{
+  const path=require('node:path'),out=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'studio-icons-'));
+  t.after(()=>fs.rmSync(out,{recursive:true,force:true}));
+  const from=path.join(__dirname,'../assets/studio-apps'),to=path.join(out,'assets/studio-apps');
+  fs.cpSync(from,to,{recursive:true});
+  fs.writeFileSync(path.join(out,'admin-studio.html'),'<title>Studio</title>');
+  fs.writeFileSync(path.join(out,'old-store.js'),'start()');
+  require('../scripts/lab-store/sweep.cjs').sweep(out);
+  assert.deepEqual(fs.readdirSync(to).sort(),fs.readdirSync(from).sort());
+  assert.equal(fs.existsSync(path.join(out,'old-store.js')),false);
+});

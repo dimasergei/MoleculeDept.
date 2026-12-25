@@ -8,7 +8,8 @@ const root = path.resolve(__dirname, '../..');
 
 const readable = /\.(?:html|js|mjs|css|json|svg|webmanifest)$/;
 // Asked for by address: by search engines, browsers, phones and installed apps.
-const known = /^(?:robots\.txt|sitemap\.xml|llms(?:-full)?\.txt|[a-f0-9]{32}\.txt|site\.webmanifest|\.well-known\/.*|favicon[^/]*|apple-touch-icon[^/]*|icon[-.][^/]*|downloads\/.*|images\/studio\/.*|assets\/lab-store\/.*)$/;
+// Studio joins the address of an app icon in code, so no page names those files.
+const known = /^(?:robots\.txt|sitemap\.xml|llms(?:-full)?\.txt|[a-f0-9]{32}\.txt|site\.webmanifest|\.well-known\/.*|favicon[^/]*|apple-touch-icon[^/]*|icon[-.][^/]*|downloads\/.*|images\/studio\/.*|assets\/studio-apps\/.*|assets\/lab-store\/.*)$/;
 
 const walk = (folder, prefix = '') => fs.readdirSync(folder, {withFileTypes: true})
   .flatMap(entry => entry.isDirectory() ? walk(path.join(folder, entry.name), prefix + entry.name + '/') : [prefix + entry.name]);
