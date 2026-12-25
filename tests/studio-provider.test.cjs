@@ -99,12 +99,23 @@ test('automatic choices preserve provider consent even if a mixed catalogue mark
       {code:'BUDGET_EXCEEDED'});
   }
   assert.throws(()=>provider.selectRoute({models:[{...model,provider:'unreviewed'}],
-    routing:{mode:'auto_paid',provider_scope:'both',allow_paid:true,budget_usd:1}}));
+    routing:{mode:'auto_paid',provider_scope:'venice',allow_paid:true,budget_usd:1}}));
   assert.equal(provider.selectRoute({models:[model]}).provider,'venice');
   const unprefixed={...paid,id:'catalogue-alias',provider:'openai'};
-  assert.equal(provider.selectRoute({models:[unprefixed],routing:{mode:'auto_paid',allow_paid:true,provider_scope:'both'}}).provider,'openai');
   assert.throws(()=>provider.selectRoute({models:[unprefixed],routing:{mode:'auto_paid',allow_paid:true}}));
   assert.throws(()=>provider.selectRoute({models:[unprefixed],routing:{mode:'fixed_paid',allow_paid:true,model_id:unprefixed.id}}));
+});
+
+test('OpenAI models are gone from the list and from every way to choose one',async()=>{
+  const names=['openai-gpt-62-sol','openai-gpt-oss-120b','reviewed'];
+  const listed=await provider.catalog({env:{VENICE_API_KEY:'fixture-venice'},fetchImpl:async()=>Response.json({data:names.map(id=>({id,type:'text',
+    model_spec:{name:id,availableContextTokens:32768,capabilities:{},pricing:{input:{usd:1,diem:1},output:{usd:2,diem:2}}}}))})});
+  assert.deepEqual(listed.map(m=>m.id),['reviewed']);
+  for(const model_id of ['openai/gpt-6.2-sol','openai-gpt-62-sol'])
+    assert.throws(()=>provider.normalizeRouting({mode:'fixed_paid',model_id,allow_paid:true}),{code:'MODEL_REMOVED'});
+  assert.throws(()=>provider.normalizeRouting({mode:'auto_paid',provider_scope:'openai',allow_paid:true}),{code:'MODEL_REMOVED'});
+  assert.throws(()=>provider.normalizeRouting({mode:'auto_paid',provider_scope:'both',allow_paid:true}),{code:'INVALID_ROUTING'});
+  assert.equal(provider.normalizeRouting({mode:'fixed_free',model_id:'free/groq/openai/gpt-oss-120b'}).mode,'fixed_free');
 });
 
 test('paid candidate filtering uses the same price ceiling as reservation and only the unspent amount',()=>{

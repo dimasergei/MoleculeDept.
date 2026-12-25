@@ -76,37 +76,3 @@ test('execution catalog blocks denied Venice inference while visibility catalog 
   assert.equal(limitsCalls, 1, 'visibility-only catalogue never probes or weakens inference access');
   assert.equal(modelCalls, 2);
 });
-
-test('dual-provider picker keeps unavailable Venice visible while routing returns only connected models', async () => {
-  const deps = {
-    env: { VENICE_API_KEY: 'synthetic-venice-key', OPENAI_API_KEY: 'synthetic-openai-key' },
-    fetchImpl: async url => {
-      const target = new URL(url);
-      if (target.hostname === 'api.venice.ai' && target.pathname === '/api/v1/models') {
-        return json({ data: [raw('deepseek-v4-1-flash-uncensored')] });
-      }
-      if (target.hostname === 'api.venice.ai' && target.pathname === '/api/v1/api_keys/rate_limits') {
-        return json({ data: {
-          accessPermitted: false, apiTier: { id: 'free', isCharged: false },
-          balances: { USD: 0, DIEM: 0, BUNDLED_CREDITS: 0 }
-        } });
-      }
-      if (target.hostname === 'api.openai.com' && target.pathname === '/v1/models') {
-        return json({ data: [{ id: 'gpt-6.2-astra' }] });
-      }
-      throw new Error('Unexpected provider URL: ' + url);
-    }
-  };
-  const visible = await provider.discoverProviders(deps);
-  assert.deepEqual(visible.models.map(row => row.id).sort(), [
-    'deepseek-v4-1-flash-uncensored', 'openai/gpt-6.2-astra'
-  ]);
-  assert.equal(visible.providers.find(row => row.id === 'venice').connected, false);
-  assert.equal(visible.providers.find(row => row.id === 'openai').connected, true);
-
-  const runnable = await provider.catalog(deps);
-  assert.deepEqual(runnable.map(row => row.id), ['openai/gpt-6.2-astra']);
-
-  const veniceVisible = await provider.catalog({ ...deps, catalogProvider: 'venice' });
-  assert.deepEqual(veniceVisible.map(row => row.id), ['deepseek-v4-1-flash-uncensored']);
-});

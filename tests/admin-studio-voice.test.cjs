@@ -737,7 +737,7 @@ test('unavailable local speech packs and remote-only voices never cause an onlin
 
 function withPrice(t,options={}){
   const h=harness(t,options);
-  h.state.serverStatus={capabilities:{voice:{state:'ready',pricing:{model:'gpt-realtime-2.1-mini',maximum_usd:0.16,minutes:30}}}};
+  h.state.serverStatus={capabilities:{voice:{state:'ready',pricing:{model:'tts-kokoro',maximum_usd:0.01,minutes:30}}}};
   return h;
 }
 test('priced conversation requires an explicit ceiling before starting the mic and gives each passage a distinct request',async t=>{
@@ -745,13 +745,13 @@ test('priced conversation requires an explicit ceiling before starting the mic a
   h.start();
   assert.equal(h.state.title,'Review natural voice');
   assert.equal(h.state.recognitions.length,0);
-  assert.match(h.content.textContent,/OpenAI receives/);
-  assert.match(h.content.textContent,/\$0\.16/);
+  assert.match(h.content.textContent,/Venice receives/);
+  assert.match(h.content.textContent,/\$0\.01/);
   h.button('Cancel').click();
   assert.equal(h.state.recognitions.length,0);
   h.start();
   const limit=h.content.querySelector('input[type=number]');
-  limit.value='0.12';h.button('Approve voice').click();
+  limit.value='0.00';h.button('Approve voice').click();
   assert.equal(h.state.recognitions.length,0);
   limit.value='0.40';h.button('Approve voice').click();
   assert.equal(h.state.recognitions.length,1);
@@ -759,8 +759,8 @@ test('priced conversation requires an explicit ceiling before starting the mic a
   h.voice.completed('A long sentence. '.repeat(40));await settle();
   const [a,b]=h.state.requests.map(row=>row.body);
   assert.equal(a.allow_paid,true);
-  assert.equal(a.model,'gpt-realtime-2.1-mini');
-  assert.equal(a.maximum_usd,0.16);
+  assert.equal(a.model,'tts-kokoro');
+  assert.equal(a.maximum_usd,0.01);
   assert.equal(a.session_usd,0.40);
   assert.equal(b.session_id,a.session_id);
   assert.notEqual(a.request_id,b.request_id);

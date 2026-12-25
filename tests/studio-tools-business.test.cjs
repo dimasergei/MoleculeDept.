@@ -106,9 +106,9 @@ const busy=await execute('cancel_scheduled_task',{id:row.key,version:claim.versi
 const stale=await execute('cancel_scheduled_task',{id:row.key,version:row.version},extra);assert.equal(stale.content.error.code,'CONFLICT');const cancelled=await execute('cancel_scheduled_task',{id:row.key,version:unlocked.version},extra);assert.equal(cancelled.content.deleted,true);assert.equal(cancelled.content.running_occurrence_cancelled,false);assert.equal((await execute('cancel_scheduled_task',{id:row.key,version:unlocked.version},extra)).content.deleted,true);
 });
 test('model-created schedules inherit the current paid route without broadening its provider or spending limit',async()=>{
-const routing={mode:'auto_paid',provider_scope:'openai',allow_paid:true,budget_usd:0.12},extra={run:{...base.run,routing}},args={name:'Paid scheduled review',prompt:'Review synthetic inputs.',start_at:new Date(Date.now()+120000).toISOString()};
+const routing={mode:'auto_paid',provider_scope:'venice',allow_paid:true,budget_usd:0.12},extra={run:{...base.run,routing}},args={name:'Paid scheduled review',prompt:'Review synthetic inputs.',start_at:new Date(Date.now()+120000).toISOString()};
 const saved=await execute('schedule_task',args,extra);assert.deepEqual(saved.content.routing,routing);assert.equal((await execute('schedule_task',args,extra)).content.id,saved.content.id);
-const changed=await execute('schedule_task',args,{run:{...base.run,routing:{...routing,provider_scope:'both'}}});assert.equal(changed.content.error.code,'REQUEST_CONFLICT');
+const changed=await execute('schedule_task',args,{run:{...base.run,routing:{...routing,budget_usd:0.5}}});assert.equal(changed.content.error.code,'REQUEST_CONFLICT');
 const listed=(await execute('list_scheduled_tasks')).content;assert.deepEqual(listed.tasks[0].routing,routing);assert.equal(Object.hasOwn(listed,'routing'),false);assert.equal((await f.store.recordList({namespace:'schedule'})).length,1);
 });
 test('project memory never silently becomes workspace memory; expected input errors remain actionable',async()=>{

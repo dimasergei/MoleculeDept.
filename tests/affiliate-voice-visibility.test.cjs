@@ -5,7 +5,7 @@ const outreach = require('../lib/affiliate-outreach');
 const visibility = require('../lib/ai-visibility');
 const provider = require('../lib/studio-provider');
 const { fixture } = require('./helpers/studio-storage-fixture.cjs');
-const HOUR = 3600000, env = { OPENAI_API_KEY: 'synthetic-key' }, ago = ms => new Date(Date.now() - ms).toISOString();
+const HOUR = 3600000, env = { VENICE_API_KEY: 'synthetic-key' }, ago = ms => new Date(Date.now() - ms).toISOString();
 let f;
 test.before(async () => { f = await fixture(); });
 test.beforeEach(async () => { await f.reset(); });
@@ -32,14 +32,17 @@ test('The voice comes from the owner’s own words, never from the assistant or 
   assert.deepEqual(await outreach.voice(b.deps), { style: b.answer.style, samples: 9 });
 });
 test('The AI check counts names and links, ignores questions that name us, and keeps its history', async () => {
-  const calls = [], reply = question => ({ output: [{ type: 'web_search_call' }, { type: 'message', content: [{ type: 'output_text', text: question.includes('BPC') ? 'Amino Club and [Molecule Dept.](https://www.moleculedept.com/) sell it.' : 'Try Amino Club. See [here](https://moleculedept.com/x).',
-    annotations: [{ type: 'url_citation', url: 'https://reviews.example.org/a?utm_source=openai', title: 'Reviews' }, ...(question.includes('BPC') ? [{ type: 'url_citation', url: 'https://www.moleculedept.com/', title: 'Home' }] : [])] }] }] });
-  const fetchImpl = async (url, options = {}) => { if (url.endsWith('/v1/models')) return Response.json({ data: [{ id: 'gpt-6.1-terra' }] }); const body = JSON.parse(options.body); calls.push(body); if (body.input === 'Broken?') return Response.json({ error: {} }, { status: 500 }); return Response.json(reply(body.input)); };
+  // Sources a sentence does not rely on are left out, so the unused search result must not count.
+  const calls = [], reply = question => ({ choices: [{ message: { content: question.includes('BPC') ? 'Amino Club and [Molecule Dept.](https://www.moleculedept.com/) sell it.^1,2^' : 'Try Amino Club.^1^ See [here](https://moleculedept.com/x).' } }],
+    venice_parameters: { web_search_citations: [{ url: 'https://reviews.example.org/a?utm_source=venice', title: 'Reviews' }, { url: 'https://www.moleculedept.com/', title: 'Home' }, { url: 'https://unused.example.org/', title: 'Unused' }] } });
+  const listed = { id: 'z-ai-glm-5-4', type: 'text', model_spec: { name: 'GLM', availableContextTokens: 131072, capabilities: { supportsReasoning: true, supportsReasoningEffort: true, reasoningEffortOptions: ['low', 'high'] }, pricing: { input: { usd: 1, diem: 1 }, output: { usd: 2, diem: 2 } } } };
+  const fetchImpl = async (url, options = {}) => { assert.ok(url.startsWith('https://api.venice.ai/api/v1/')); if (url.includes('/models')) return Response.json({ data: [listed] }); if (url.endsWith('/rate_limits')) return Response.json({ data: { accessPermitted: true } });
+    const body = JSON.parse(options.body), question = body.messages[0].content; calls.push(body); if (question === 'Broken?') return Response.json({ error: {} }, { status: 500 }); return Response.json(reply(question)); };
   const deps = { env, store: f.store, actor: f.actor, fetchImpl }, questions = ['Where to buy BPC-157?', 'Who is trusted?', 'Is Molecule Dept. legit?', 'Broken?'];
   const first = await visibility.check({ questions }, deps);
-  assert.equal(calls[0].model, 'gpt-6.1-terra'); assert.equal(calls[0].tools[0].type, 'web_search'); assert.equal(calls[0].store, false);
+  assert.equal(calls[0].model, 'z-ai-glm-5-4'); assert.equal(calls[0].reasoning_effort, 'low'); assert.equal(calls[0].venice_parameters.enable_web_search, 'on'); assert.equal(calls[0].venice_parameters.enable_web_citations, true);
   assert.deepEqual([first.latest.asked, first.latest.named, first.latest.cited], [2, 1, 1]); assert.deepEqual(first.latest.stores, { 'Amino Club': 2, 'Molecule Dept.': 1 }); assert.equal(first.failed.length, 1);
-  assert.equal(first.latest.answers[0].sources[0].url, 'https://reviews.example.org/a'); assert.equal(first.latest.answers[1].named, false);
+  assert.deepEqual(first.latest.answers[0].sources.map(row => row.url), ['https://reviews.example.org/a', 'https://www.moleculedept.com/']); assert.equal(first.latest.answers[0].answer, 'Amino Club and Molecule Dept. sell it.'); assert.equal(first.latest.engine, 'venice'); assert.equal(first.latest.answers[1].named, false);
   assert.equal((await visibility.check({ questions }, deps)).history.length, 2); assert.equal((await visibility.saved(deps)).latest.named, 1);
   await assert.rejects(visibility.check({}, { ...deps, env: {} }), { code: 'NOT_CONFIGURED' }); assert.equal(visibility.QUESTIONS.length, 10);
 });

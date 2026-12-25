@@ -75,7 +75,6 @@ Work can call `project_reference` for the fixed allowlisted documentation snapsh
 | [PURE Studio operational handoff](studio-handoff.md) | Maintained handoff or operational contract |
 | [PURE Studio integration status and owner handoff](studio-integration-status.md) | Maintained handoff or operational contract |
 | [Studio account integrations](studio-integrations.md) | Maintained handoff or operational contract |
-| [Direct OpenAI provider](studio-openai.md) | Maintained handoff or operational contract |
 | [PURE Studio workbench](studio-workbench.md) | Maintained handoff or operational contract |
 | [Supplier, partner and checkout release — 2026-11-11](supplier-checkout-readiness.md) | Historical reference; verify current implementation |
 | [Supplier offer normalization — operational design](supplier-offer-integration.md) | Specialist contract, design or release evidence; check current source and its dated scope |

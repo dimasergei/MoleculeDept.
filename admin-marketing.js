@@ -165,9 +165,9 @@
     const configured=Array.isArray(engine.providers)?engine.providers.filter(provider=>provider.configured):[];
     $('mk-engine-status').textContent=aiAvailable?'Automatic AI':'AI not connected';
     $('mk-engine-status').title=configured.map(provider=>provider.name||provider.id).join(', ');
-    $('mk-ai-state').textContent=aiAvailable?'Automatic selection from configured Studio providers':(engine.reason||'Not configured — editable templates available');
+    $('mk-ai-state').textContent=aiAvailable?'Runs on Venice AI':(engine.reason||'Not configured — editable templates available');
     $('mk-find-leads').disabled=discovering||!aiAvailable||engine.search_available!==true;
-    $('mk-discovery-help').textContent=!aiAvailable?(engine.reason||'Connect an AI provider in Studio to find and qualify prospects.'):engine.search_available!==true?'Connect web search in Studio to find sourced prospects.':'Uses your configured Studio providers and '+(engine.search_name||'web search')+'. No message is sent during discovery.';
+    $('mk-discovery-help').textContent=!aiAvailable?(engine.reason||'Connect Venice AI in Studio to find and qualify prospects.'):engine.search_available!==true?'Connect web search in Studio to find sourced prospects.':'Uses Venice AI and '+(engine.search_name||'web search')+'. No message is sent during discovery.';
     renderMailboxStatus();
   }
   function modelLabel(result){return [clean(result.provider,80),clean(result.model,150)].filter(Boolean).join(' · ');}

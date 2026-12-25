@@ -27,7 +27,7 @@ const saved=await scheduler.save(input(),deps),row=await f.store.recordGet({name
 const state=await f.store.recordGet({namespace:'schedule',key:saved.id});assert.equal(state.value.enabled,false);assert.equal(state.value.next_run_at,null);const runs=await f.store.listRuns();assert.equal(runs.length,1);assert.deepEqual(runs[0].routing,{mode:'auto_free',allow_paid:false,budget_usd:0});assert.equal((await f.store.getRun({runId:runs[0].id})).checkpoint.provider,'venice');assert.equal(runs[0].thread_id,scheduler.stableUuid('schedule-thread:'+saved.id));assert.equal((await f.pg.query('select count(*)::int count from pure_admin.studio_threads')).rows[0].count,1);assert.equal(await scheduler.enqueue(state,deps),null);
 });
 test('paid schedules preserve the selected model, provider scope and optional budget through edits and dispatch',async()=>{
-for(const routing of [{mode:'fixed_paid',model_id:'openai/gpt-6-luna',allow_paid:true,budget_usd:null},{mode:'auto_paid',provider_scope:'both',allow_paid:true,budget_usd:0.25}]){
+for(const routing of [{mode:'fixed_paid',model_id:'z-ai-glm-5-4',allow_paid:true,budget_usd:null},{mode:'auto_paid',provider_scope:'venice',allow_paid:true,budget_usd:0.25}]){
 const payload=input({routing}),saved=await scheduler.save(payload,deps);assert.deepEqual(saved.routing,routing);assert.equal((await scheduler.save(payload,deps)).id,saved.id);
 await assert.rejects(scheduler.save({...payload,routing:{mode:'auto_free'}},deps),{code:'REQUEST_CONFLICT'});
 const {routing:omitted,...edit}=payload,edited=await scheduler.save({...edit,id:saved.id,version:saved.version,name:'Edited paid schedule'},deps);assert.deepEqual(edited.routing,routing);
@@ -40,7 +40,7 @@ const replay=await scheduler.save(payload,deps);assert.deepEqual(replay.routing,
 const queued=await scheduler.enqueue(await f.store.recordGet({namespace:'schedule',key:request_id}),deps);assert.deepEqual(queued.routing,replay.routing);assert.equal(queued.budget_usd,0);assert.equal((await f.store.recordList({namespace:'schedule'})).length,1);
 });
 test('schedule routing is validated before storing a task',async()=>{
-for(const routing of [{mode:'auto_paid'},{mode:'auto_paid',provider_scope:'unknown',allow_paid:true},{mode:'fixed_paid',model_id:'openai/gpt-6-luna',allow_paid:true,budget_usd:-1},{mode:'auto_free',allow_paid:true}])assert.equal((await api('schedule_save',input({routing}))).statusCode,400);
+for(const routing of [{mode:'auto_paid'},{mode:'auto_paid',provider_scope:'unknown',allow_paid:true},{mode:'fixed_paid',model_id:'z-ai-glm-5-4',allow_paid:true,budget_usd:-1},{mode:'auto_free',allow_paid:true}])assert.equal((await api('schedule_save',input({routing}))).statusCode,400);
 assert.equal((await f.store.recordList({namespace:'schedule'})).length,0);
 });
 test('crash after run creation recovers the same occurrence even after its project is edited',async()=>{

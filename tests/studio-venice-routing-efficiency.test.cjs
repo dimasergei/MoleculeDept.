@@ -17,7 +17,7 @@ test('default and selected Venice models create valid backend fixed paid request
 });
 
 test('saved fixed model selections never silently switch model or provider', () => {
-  for(const id of ['deepseek-v4-1-flash-uncensored','qwen3-coder','openai/gpt-5']) {
+  for(const id of ['deepseek-v4-1-flash-uncensored','qwen3-coder']) {
     const route = client.threadRouting(id);
     assert.equal(provider.normalizeRouting(route).model_id,id);
     assert.equal(route.allow_paid,true);

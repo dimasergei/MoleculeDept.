@@ -90,7 +90,7 @@
       };
       const amount=ctx.node('input');
       Object.assign(amount,{type:'number',inputMode:'decimal',min:String(rate.maximum_usd),max:'100',step:'0.01',required:true,
-        value:Math.min(100,rate.maximum_usd*5).toFixed(2)});
+        value:Math.min(100,rate.maximum_usd*25).toFixed(2)});
       label.append(amount);
       const use=purpose==='conversation'?'Play replies in this voice conversation':
         purpose==='latest'?'Read your latest reply once':'Read new replies aloud in this conversation';
@@ -107,7 +107,7 @@
       });
       const actions=ctx.node('div','st-dialog-actions');
       actions.append(cancel,approve);
-      panel.append(ctx.node('p','st-dialog-description',use+' with an AI-generated voice. OpenAI receives the text of each passage.'),
+      panel.append(ctx.node('p','st-dialog-description',use+' with an AI-generated voice. Venice receives the text of each passage.'),
         ctx.node('p','st-dialog-description',rate.model+' · Up to $'+rate.maximum_usd.toFixed(2)+' per passage at published rates. Long replies use multiple passages. Chat and Work charges are separate.'),
         label,ctx.node('p','st-muted','This approval lasts up to '+rate.minutes+' minutes. Studio also checks your spending limits before each passage.'),actions);
       if(inline)cancel.focus();
@@ -667,7 +667,7 @@
         value.active = true; value.idleCount = 0; value.failures = 0; value.touch();
         (ctx.notice || ctx.onNotice)?.('');
         const readiness = ctx.status?.()?.capabilities?.voice;
-        if (!local && readiness?.state === 'needs_connection') { value.pause('Natural voice is not connected yet. Continue in chat until the OpenAI connection is available.'); return; }
+        if (!local && readiness?.state === 'needs_connection') { value.pause('Natural voice is not connected yet. Continue in chat until the Venice connection is available.'); return; }
         primePlayback();
         if (value.retrySpeech) { const text = value.retrySpeech; value.retrySpeech = ''; value.awaiting = true; if (continuousNative) { value.replyOnStart = text; value.listen(); } else completed(text); return; }
         if (!canListen()) value.paint('thinking', 'Waiting for your reply'); else value.listen();

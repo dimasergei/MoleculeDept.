@@ -9,14 +9,14 @@ const {quote,verify}=require('../lib/studio-compute/hosted-review');
 const {normalizeRouting,selectRoute}=require('../lib/studio-provider');
 const agent=require('../lib/studio-agent');
 const token=()=>randomBytes(32).toString('hex');
-function example(id='venice'){
-  const model_id=id==='openai'?'openai/reviewed':'reviewed';
+function example(){
+  const model_id='reviewed';
   const pricing={prompt:0.000001,completion:0.000002,image:0.01};
-  const model={id:model_id,provider:id,name:'Example',free:false,dynamic:false,pricing,
+  const model={id:model_id,provider:'venice',name:'Example',free:false,dynamic:false,pricing,
     pricing_bounds:{...pricing},top_provider:{max_completion_tokens:1024},context_length:32768,
     architecture:{input_modalities:['text','image'],output_modalities:['text']},supported_parameters:['tools']};
   const calls=[];
-  const ctx={env:{OPENAI_API_KEY:token(),VENICE_API_KEY:token()},actor:{owner_hash:token()},
+  const ctx={env:{OTHER_KEY:token(),VENICE_API_KEY:token()},actor:{owner_hash:token()},
     store:{resourceSettings:async()=>({policy:{job_usd:1,lifetime_usd:5,daily_usd:0.25},
       totals:{day_committed_usd:0.05,booked_usd:1,reserved_usd:1}})},
     provider:{...require('../lib/studio-provider'),catalog:async args=>{
@@ -30,38 +30,35 @@ function example(id='venice'){
 }
 
 test('the draft estimate discloses no content, honors live limits and locks only the approved account and rates',async()=>{
-  for(const id of ['venice','openai']){
-    const {ctx,request,model,routing,calls}=example(id);
-    const proposal=await request();
-    assert.deepEqual(calls,[{provider:id,model:model.id,check:true}]);
-    assert.ok(proposal.estimate_usd>0);
-    assert.equal(proposal.remaining_usd,0.2);
-    assert.equal(proposal.allowance_bytes,65536);
-    assert.ok(proposal.context_usd>=proposal.estimate_usd);
-    const chat=await request({mode:'chat'});
-    assert.equal(chat.allowance_bytes,16384);
-    assert.ok(chat.context_usd>chat.estimate_usd);
-    assert.ok((await request({mode:'chat',history_bytes:16000})).context_usd>=chat.context_usd);
-    const image=await request({attachments:['image','image']});
-    assert.ok(Math.abs(image.estimate_usd-0.054816)<0.0000011);
-    assert.equal(image.full_window,true);
-    assert.equal(image.context_usd,image.estimate_usd);
-    assert.equal(image.price_lock,proposal.price_lock);
-    assert.match(proposal.price_lock,/^[a-f0-9]{64}$/);
-    for(const secret of [...Object.values(ctx.env),ctx.actor.owner_hash])assert.ok(!JSON.stringify(proposal).includes(secret));
-    const run={mode:'work',routing:routing(proposal)};
-    const select=()=>selectRoute({models:[model],routing:run.routing});
-    verify(run,select(),ctx);
-    assert.throws(()=>verify({...run,mode:'chat'},select(),ctx),{code:'MODEL_PRICE_CHANGED'});
-    assert.throws(()=>verify(run,select(),{...ctx,actor:{owner_hash:token()}}),{code:'MODEL_PRICE_CHANGED'});
-    const account=id==='openai'?'OPENAI_API_KEY':'VENICE_API_KEY';
-    assert.throws(()=>verify(run,select(),{...ctx,env:{...ctx.env,[account]:token()}}),{code:'MODEL_PRICE_CHANGED'});
-    model.pricing_bounds.prompt*=2;
-    assert.throws(()=>verify(run,select(),ctx),{code:'MODEL_PRICE_CHANGED'});
-    const fresh=await request();
-    assert.notEqual(fresh.price_lock,proposal.price_lock);
-    assert.ok(fresh.estimate_usd>proposal.estimate_usd);
-  }
+  const {ctx,request,model,routing,calls}=example();
+  const proposal=await request();
+  assert.deepEqual(calls,[{provider:'venice',model:model.id,check:true}]);
+  assert.ok(proposal.estimate_usd>0);
+  assert.equal(proposal.remaining_usd,0.2);
+  assert.equal(proposal.allowance_bytes,65536);
+  assert.ok(proposal.context_usd>=proposal.estimate_usd);
+  const chat=await request({mode:'chat'});
+  assert.equal(chat.allowance_bytes,16384);
+  assert.ok(chat.context_usd>chat.estimate_usd);
+  assert.ok((await request({mode:'chat',history_bytes:16000})).context_usd>=chat.context_usd);
+  const image=await request({attachments:['image','image']});
+  assert.ok(Math.abs(image.estimate_usd-0.054816)<0.0000011);
+  assert.equal(image.full_window,true);
+  assert.equal(image.context_usd,image.estimate_usd);
+  assert.equal(image.price_lock,proposal.price_lock);
+  assert.match(proposal.price_lock,/^[a-f0-9]{64}$/);
+  for(const secret of [...Object.values(ctx.env),ctx.actor.owner_hash])assert.ok(!JSON.stringify(proposal).includes(secret));
+  const run={mode:'work',routing:routing(proposal)};
+  const select=()=>selectRoute({models:[model],routing:run.routing});
+  verify(run,select(),ctx);
+  assert.throws(()=>verify({...run,mode:'chat'},select(),ctx),{code:'MODEL_PRICE_CHANGED'});
+  assert.throws(()=>verify(run,select(),{...ctx,actor:{owner_hash:token()}}),{code:'MODEL_PRICE_CHANGED'});
+  assert.throws(()=>verify(run,select(),{...ctx,env:{...ctx.env,VENICE_API_KEY:token()}}),{code:'MODEL_PRICE_CHANGED'});
+  model.pricing_bounds.prompt*=2;
+  assert.throws(()=>verify(run,select(),ctx),{code:'MODEL_PRICE_CHANGED'});
+  const fresh=await request();
+  assert.notEqual(fresh.price_lock,proposal.price_lock);
+  assert.ok(fresh.estimate_usd>proposal.estimate_usd);
 });
 test('a quote cannot accept a URL, prompt, file identifier, credential, ambiguous route or arbitrary response limit',async()=>{
   const {calls,request,model,routing,ctx}=example();
@@ -119,51 +116,45 @@ test('owner-only CSRF review and durable Work revalidate a quote before the firs
   assert.equal((await f.store.resourceSettings()).totals.provider_usd,0.00012);
 });
 
-test('automatic scheduled reviews require every selected account and report compatible model ranges with no inference',async()=>{
+test('automatic scheduled reviews require the Venice account and report compatible model ranges with no inference',async()=>{
   const {ctx,model,request}=example();
-  const openai=example('openai').model;
   const expensive={...model,id:'bigger',pricing_bounds:{...model.pricing_bounds,prompt:0.00005}};
   let reads=0;
   ctx.provider.catalog=async({catalogProvider,requireRunnable})=>{
     reads++;assert.equal(requireRunnable,true);
-    assert.ok(['both','openai','venice'].includes(catalogProvider));
-    return [model,openai,expensive,{...model,id:'zero',free:true},{...model,id:'unbounded',dynamic:true},
+    assert.equal(catalogProvider,'venice');
+    return [model,expensive,{...model,id:'zero',free:true},{...model,id:'unbounded',dynamic:true},
       {...model,id:'no-tools',supported_parameters:[]},{...model,id:'dup'},{...model,id:'dup'}];
   };
-  const body={model_id:undefined,provider_scope:'both'};
-  for(const patch of [{provider_scope:'unknown'},{model_id:model.id},{mode:'chat'},{attachments:['image']},
+  const body={model_id:undefined,provider_scope:'venice'};
+  for(const patch of [{provider_scope:'unknown'},{provider_scope:'both'},{provider_scope:'openai'},{model_id:model.id},{mode:'chat'},{attachments:['image']},
     {reasoning_effort:'high'},{prompt:'sensitive'}])await assert.rejects(request({...body,...patch}));
   assert.equal(reads,0);
   const q=await request(body);
   assert.equal(reads,1);assert.equal(q.remaining_usd,0.2);assert.match(q.scope_lock,/^[a-f0-9]{64}$/);
-  assert.deepEqual(q.groups.map(g=>[g.provider,g.count]),[['openai',1],['venice',2]]);
+  assert.deepEqual(q.groups.map(g=>[g.provider,g.count]),[['venice',2]]);
   for(const value of [ctx.actor.owner_hash,...Object.values(ctx.env)])assert.ok(!JSON.stringify(q).includes(value));
-  assert.ok(q.groups[1].max_usd>q.groups[1].min_usd);
-  const routing=normalizeRouting({mode:'auto_paid',allow_paid:true,provider_scope:'both',scope_lock:q.scope_lock,budget_usd:1.000001});
+  assert.ok(q.groups[0].max_usd>q.groups[0].min_usd);
+  const routing=normalizeRouting({mode:'auto_paid',allow_paid:true,provider_scope:'venice',scope_lock:q.scope_lock,budget_usd:1.000001});
   assert.equal(routing.budget_usd,1.000001);
   for(const patch of [{budget_usd:undefined},{mode:'fixed_paid',model_id:model.id},{provider_scope:undefined},
     {scope_lock:'x'.repeat(64)},{scope_lock:null},{price_lock:q.scope_lock},{allow_paid:false}])
     assert.throws(()=>normalizeRouting({...routing,...patch}));
   const run={mode:'work',routing};
-  for(const row of [openai,model]){
-    const chosen=selectRoute({models:[row],routing});
-    verify(run,chosen,ctx);
-    for(const patch of [{mode:'chat'},{routing:{...routing,provider_scope:row.provider}},{routing:{...routing,budget_usd:0}}])
-      assert.throws(()=>verify({...run,...patch},chosen,ctx),{code:'MODEL_PRICE_CHANGED'});
-    assert.throws(()=>verify(run,{...chosen,provider:'third_party'},ctx),{code:'MODEL_PRICE_CHANGED'});
-    for(const k of Object.keys(ctx.env))assert.throws(()=>verify(run,chosen,{...ctx,env:{...ctx.env,[k]:token()}}),
-      {code:'MODEL_PRICE_CHANGED'});
-    assert.throws(()=>verify(run,chosen,{...ctx,actor:{owner_hash:token()}}),{code:'MODEL_PRICE_CHANGED'});
-  }
-  ctx.provider.catalog=async()=>[model];
+  const chosen=selectRoute({models:[model],routing});
+  verify(run,chosen,ctx);
+  for(const patch of [{mode:'chat'},{routing:{...routing,budget_usd:0}}])
+    assert.throws(()=>verify({...run,...patch},chosen,ctx),{code:'MODEL_PRICE_CHANGED'});
+  assert.throws(()=>verify(run,{...chosen,provider:'third_party'},ctx),{code:'MODEL_PRICE_CHANGED'});
+  assert.throws(()=>verify(run,chosen,{...ctx,env:{...ctx.env,VENICE_API_KEY:token()}}),{code:'MODEL_PRICE_CHANGED'});
+  assert.throws(()=>verify(run,chosen,{...ctx,actor:{owner_hash:token()}}),{code:'MODEL_PRICE_CHANGED'});
+  ctx.provider.catalog=async()=>[{...model,supported_parameters:[]}];
   await assert.rejects(request(body),{code:'MODEL_UNAVAILABLE'});
-  const single=await request({...body,provider_scope:'venice'});
-  assert.notEqual(single.scope_lock,q.scope_lock);
-  assert.equal(single.groups.length,1);
-  ctx.env.OPENAI_API_KEY=token();
-  assert.equal((await request({...body,provider_scope:'venice'})).scope_lock,single.scope_lock);
+  ctx.provider.catalog=async()=>[model];
+  ctx.env.OTHER_KEY=token();
+  assert.equal((await request(body)).scope_lock,q.scope_lock);
   delete ctx.env.VENICE_API_KEY;
-  await assert.rejects(request({...body,provider_scope:'venice'}),{code:'NOT_CONFIGURED'});
+  await assert.rejects(request(body),{code:'NOT_CONFIGURED'});
 });
 test('scheduled Work keeps its ceiling across a tool checkpoint and blocks an account change before the next charge',async t=>{
   const scheduler=require('../lib/studio-scheduler');

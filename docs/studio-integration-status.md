@@ -95,7 +95,7 @@ The audit also read GitHub, Vercel, and Supabase through the tools available to 
 | Local files / shell / browser | Paired companion supports explicitly enabled capabilities and approved file roots. Its browser is a separate persistent Playwright Chromium profile. | One paired Mac, **offline**. No local operation was performed. The companion is not a general native-app GUI driver and does not inherit Safari/Chrome account sessions. |
 | Owner access | Studio and its APIs require the actual and effective owner admin session. Team and delegated sessions do not gain owner Studio access. | Source and automated coverage exist. Fresh final-production owner access and team/delegated rejection remain release checks; one active admin account was observed in safe account metadata. |
 
-Implementation references: [providers](../lib/studio-provider.js), [OpenAI adapter](../lib/studio-openai.js), [connections](../lib/studio-connections.js), [tools](../lib/studio-tools.js), [files](../lib/studio-files.js), [media](../lib/studio-media.js), [scheduler](../lib/studio-scheduler.js), and [project context](../lib/studio-project-context.js).
+Implementation references: [providers](../lib/studio-provider.js), [connections](../lib/studio-connections.js), [tools](../lib/studio-tools.js), [files](../lib/studio-files.js), [media](../lib/studio-media.js), [scheduler](../lib/studio-scheduler.js), and [project context](../lib/studio-project-context.js).
 
 ## What works from an iPhone, and what needs the Mac
 

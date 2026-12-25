@@ -4,7 +4,6 @@
   const amount=n=>Number.isFinite(n)&&n>=0&&Number.isSafeInteger(Math.round(n*1e6))&&Number(n.toFixed(6))===n;
   const usd=n=>'$'+n.toFixed(6).replace(/(\.\d{2}.*?)0+$/,'$1');
   const validLock=key=>typeof key==='string'&&/^[a-f0-9]{64}$/.test(key);
-  const providerName=id=>id==='openai'?'OpenAI':'Venice';
   const validEstimate=q=>amount(q.estimate_usd)&&q.estimate_usd>0&&
     amount(q.context_usd)&&q.context_usd>=q.estimate_usd&&(q.remaining_usd===null||amount(q.remaining_usd));
   const validFixed=(q,request,provider)=>q.mode===request.mode&&q.model_id===request.model_id&&
@@ -14,8 +13,7 @@
   // an attachment URL, select an account or transmit the draft for inference.
   modules.hostedReview=async ctx=>{
     const {api,mode,routing,files,message,model,approved,valid,signals,node,button}=ctx;
-    const provider=routing.model_id.startsWith('openai/')?'openai':'venice';
-    const name=providerName(provider);
+    const provider='venice',name='Venice';
     const attachments=files.map(f=>f.mime?.startsWith('image/')?'image':f.mime?.startsWith('audio/')?'audio':'document');
     const history=ctx.history.filter(row=>!row.model?.startsWith('studio-compute/')&&row.content&&
       ['user','assistant'].includes(row.role)).map(row=>({role:row.role,content:row.content}));
@@ -96,11 +94,10 @@
   // A repeating grant is separate from the ephemeral conversation choice.
   // Changes to the task or the ceiling always require a fresh owner decision.
   function validScope(q,scope){
-    const wanted=scope==='both'?['openai','venice']:[scope];
     return q.mode==='work'&&q.provider_scope===scope&&validLock(q.scope_lock)&&validEstimate(q)&&
-      Array.isArray(q.groups)&&q.groups.length===wanted.length&&wanted.every(id=>q.groups.some(g=>
-        g?.provider===id&&Number.isSafeInteger(g.count)&&g.count>0&&amount(g.min_usd)&&amount(g.max_usd)&&
-        amount(g.draft)&&g.draft>0&&g.min_usd>=g.draft&&g.max_usd>=g.min_usd))&&
+      Array.isArray(q.groups)&&q.groups.length===1&&q.groups.every(g=>
+        g?.provider===scope&&Number.isSafeInteger(g.count)&&g.count>0&&amount(g.min_usd)&&amount(g.max_usd)&&
+        amount(g.draft)&&g.draft>0&&g.min_usd>=g.draft&&g.max_usd>=g.min_usd)&&
       q.estimate_usd===Math.min(...q.groups.map(g=>g.draft))&&q.context_usd===Math.min(...q.groups.map(g=>g.min_usd));
   }
   modules.schedulePrice=({form,prompt,enabled,route,request,node,button,field,toggle})=>{
@@ -124,7 +121,6 @@
         if(loading||!paid())return;
         if(!prompt.value.trim()){info.textContent='Enter task instructions first.';prompt.focus();return;}
         const selected=route(),automatic=selected.mode==='auto_paid';
-        const provider=selected.model_id?.startsWith('openai/')?'openai':'venice';
         const provider_scope=selected.provider_scope||'venice';
         const binding=automatic?{provider_scope}:{model_id:selected.model_id,
           ...(selected.reasoning_effort?{reasoning_effort:selected.reasoning_effort}:{})};
@@ -137,16 +133,15 @@
           const q=await request('hosted_quote',query);
           if(!form.isConnected||version!==revision)return;
           if(!paid()||route()!==selected||key!==fingerprint()){reset();return;}
-          if(!q||!(automatic?validScope(q,provider_scope):validFixed(q,query,provider)))
+          if(!q||!(automatic?validScope(q,provider_scope):validFixed(q,query,'venice')))
             throw Error('The estimate could not be verified. Check the current model selection.');
           const {remaining_usd:left,estimate_usd:min,context_usd:context}=q;
-          const account=automatic?q.groups.map(g=>providerName(g.provider)).join(' or '):providerName(provider);
           info.textContent=automatic?'Estimated cost per model call, including a context allowance. Models and rates can vary on each run.':
-            'Estimated model call on '+account+' '+usd(context)+' including a context allowance. Account or price changes stop the run.';
+            'Estimated model call on Venice '+usd(context)+' including a context allowance. Account or price changes stop the run.';
           check.textContent='Refresh estimate';
           if(automatic)for(const group of q.groups){
-            const {provider,count,min_usd:lo,max_usd:hi}=group;
-            box.append(note(providerName(provider)+' · '+count+(count===1?' model':' models')+' · '+usd(lo)+(hi>lo?' to '+usd(hi):'')));
+            const {count,min_usd:lo,max_usd:hi}=group;
+            box.append(note('Venice · '+count+(count===1?' model':' models')+' · '+usd(lo)+(hi>lo?' to '+usd(hi):'')));
           }
           if(left!==null)box.append(note('Available under current limits · '+usd(left)));
           if(left!==null&&left<min){
@@ -159,7 +154,7 @@
           if(left!==null)cap.max=String(left);
           const hint=note('');
           hint.setAttribute('role','status');box.append(hint);
-          const agree=toggle(box,'Allow '+account+' to receive task context and use credits up to this limit each time the task runs.',false);
+          const agree=toggle(box,'Allow Venice to receive task context and use credits up to this limit each time the task runs.',false);
           agree.required=true;
           cap.oninput=()=>{
             agree.checked=false;

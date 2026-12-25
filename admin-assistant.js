@@ -66,7 +66,7 @@ window.MoleculeAssistant = {mount(ctx) {
   async function store(change) { ctx.data().outreach = {...rules(), ...change}; if (!ctx.save()) throw Error('These settings could not be saved.'); await ctx.flush(); }
   async function switchOn() {
     if (on()) { await store({autopilot: false}); say('The assistant is off. It answers nobody.'); return draw(); }
-    if (ctx.engine().available !== true) throw Error(ctx.engine().reason || 'Connect an AI provider in Studio first.');
+    if (ctx.engine().available !== true) throw Error(ctx.engine().reason || 'Connect Venice AI in Studio first.');
     const result = await endpoint({action: 'assistant_connection'}); drawChecks(result);
     if (!result.login || !result.reads_messages || !result.subscribed.includes('messages')) throw Error('Instagram is not ready yet. See the list below.');
     if (!confirm('Turn it on? From now on it answers people who write to @' + result.username + ' about the affiliate program. It says that it is automated, and stops in a chat when you write there.')) return;

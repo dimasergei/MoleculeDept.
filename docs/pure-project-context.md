@@ -370,11 +370,11 @@ cannot authorize new account access or override the owner's request.
 
 ### Models and cost policy
 
-Venice is the main provider; a direct OpenAI Responses API adapter is available
-when independently configured. Server-only keys, authenticated model discovery,
-reviewed capability/pricing information, and the saved routing policy determine
-what is offered. OpenRouter history does not describe the current direct
-provider implementation.
+Venice is the only paid provider. The owner removed OpenAI's models on December
+25, 2026: the direct connection and the ones Venice resells. A server-only key,
+authenticated model discovery, reviewed capability/pricing information, and the
+saved routing policy determine what is offered. OpenRouter and OpenAI history
+does not describe the current implementation.
 
 New conversations default to verified free-only routing. Priced automatic
 routing or a fixed priced model requires an explicit selection. Included or
@@ -382,9 +382,7 @@ prepaid credits still fund priced inference; they do not make a model free.
 There is no mandatory Studio dollar ceiling or required per-run budget dialog.
 Historical or explicitly API-capped runs retain their saved optional cap.
 Accounting, bounded paid-tool prices, model compatibility, and provider limits
-remain in effect. Sources: [provider router](../lib/studio-provider.js),
-[OpenAI adapter](../lib/studio-openai.js), and
-[OpenAI integration guide](studio-openai.md).
+remain in effect. Source: [provider router](../lib/studio-provider.js).
 
 The picker does not itself submit inference. Model catalog access and a valid
 key do not prove that a specific model request will succeed. Free routing never
@@ -423,7 +421,7 @@ not authentication proof.
 | Research | Public HTTPS fetch and Wikipedia reference search. General web search needs an enabled service such as Tavily or a paired browser. |
 | Business data | Bounded order details, standalone inventory, customer requests, and Marketing reads. Specific inventory/request updates use existing audited operations. There is no blanket business-database write tool. |
 | Documents | Private uploads, extraction/search, compatible image/audio inputs, and downloadable Markdown, text, JSON, CSV, HTML, PDF, DOCX, XLSX, PPTX artifacts. Native file creation does not guarantee sophisticated formatting or publish/send the file. |
-| Images | Compatible Venice generation with verified pricing and explicit paid authorization where required. Reference-image editing and native OpenAI image generation are not implemented by these adapters. |
+| Images | Compatible Venice generation with verified pricing and explicit paid authorization where required. Reference-image editing is not implemented by this adapter. |
 | Voice | Browser speech recognition/synthesis, dictation, and turn-by-turn conversation. Browser/OS permission and support apply; this is not ChatGPT's proprietary realtime audio, camera, or screen-sharing mode. |
 | Delegation | Up to three free-model analyses of supplied material, without independent external tools. |
 | Scheduled tasks | One-off or elapsed-minute interval jobs, currently free-only; require worker configuration and recent heartbeat. They do not inherit arbitrary account connections. |
@@ -519,7 +517,7 @@ boundaries. Fixture databases and migrations are not proof of production state.
 | --- | --- | --- |
 | Supabase | Server client, Auth client configuration, migrations, private storage contracts | Correct project, applied migrations, grants, storage bucket, Auth redirect configuration |
 | Admin identity | Owner derivation, secure sessions, TEAM scopes, CSRF | Configured owner, signing material, password/setup and recovery access |
-| Venice/OpenAI | Provider adapters and model picker | Separate server credentials, authenticated catalog, specific inference capability when needed |
+| Venice | Provider adapter, model picker and read-aloud voice | A server credential, authenticated catalog, specific inference capability when needed |
 | Studio background work | Worker handler, scheduler, cron-dispatch migration | `STUDIO_WORKER_SECRET`, matching Vault secret/dispatcher, recent heartbeat and actual job delivery |
 | MCP credentials | Encrypted bearer/OAuth storage | `STUDIO_ENCRYPTION_KEY`, service-specific consent, enabled connection and discovered account tools |
 | Payments | Routing, pricing, receipt/state validation | Receiving methods, active provider account, currencies/destinations, signed verification and reconciliation |
@@ -596,7 +594,7 @@ what was actually run, the environment, and any remaining limitations.
 | Personally held stock | `admin-inventory.js`, `lib/standalone-inventory.js` | [Standalone contract](standalone-inventory.md) |
 | Marketing | `admin-marketing.js`, `lib/admin-marketing.js`, `lib/admin-marketing-platform.js` | [Instagram setup](marketing-instagram-setup.md) |
 | Studio shell/controls | `admin-studio.html`, `admin-studio.css`, `admin-studio.js`, `admin-studio-workspace.js`, `admin-studio-files.js`, `admin-studio-voice.js` | [Workbench](studio-workbench.md), client/shell/voice tests |
-| Studio execution/providers | `admin-studio-runs.js`, `lib/studio-agent.js`, `lib/studio-provider.js`, `lib/studio-openai.js`, `lib/studio-tools.js` | Provider/agent/storage/continuation tests and [OpenAI guide](studio-openai.md) |
+| Studio execution/providers | `admin-studio-runs.js`, `lib/studio-agent.js`, `lib/studio-provider.js`, `lib/studio-tools.js` | Provider/agent/storage/continuation tests |
 | Studio context/integrations | `lib/studio-project-context.js`, `lib/studio-connections.js`, `lib/studio-stripe.js`, `lib/studio-devices.js` | This handbook, [integrations](studio-integrations.md), [companion](../companion/README.md) |
 | Build/deployment/schema | `package.json`, `vercel.json`, `*-build.cjs`, `supabase/migrations/`, `.github/workflows/build-test.yml` | Current release evidence and relevant database fixtures |
 

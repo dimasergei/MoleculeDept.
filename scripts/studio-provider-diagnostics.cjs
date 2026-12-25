@@ -1,11 +1,17 @@
 'use strict';
 // Read-only, non-blocking production deployment check. No prompt, inference,
 // secret, balance or account identifier is logged. CI and previews skip it.
-if(process.env.VERCEL_ENV==='production'&&process.env.OPENAI_API_KEY){
+if(process.env.VERCEL_ENV==='production'&&process.env.VENICE_API_KEY){
   (async()=>{
     try{
-      const {providers,models}=await require('../lib/studio-provider').discoverProviders();
-      const report=providers.map(p=>({provider:p.id,configured:p.configured,connected:p.connected,models:models.filter(m=>m.provider===p.id).length,code:p.error?.code||null,inference_verified:p.id==='openai'?false:p.connected}));
+      const provider=require('../lib/studio-provider'),voice=require('../lib/studio-voice');
+      const {providers,models}=await provider.discoverProviders();
+      // Marketing falls back to another model when its favorites are gone, so say which of them are left.
+      const speech=await fetch(provider.ORIGIN+'/api/v1/models?type=tts',{headers:{Authorization:'Bearer '+provider.apiKey()}}).then(r=>r.json()).catch(()=>null);
+      const speaker=speech?.data?.find(m=>m.id===voice.MODEL);
+      const report=providers.map(p=>({provider:p.id,configured:p.configured,connected:p.connected,models:models.length,code:p.error?.code||null,
+        marketing_models:require('../lib/marketing-ai-engine').MODELS.filter(id=>models.some(m=>m.id===id)),
+        voice_model:Boolean(speaker),voice_name:JSON.stringify(speaker||'').includes('"'+voice.VOICE+'"')}));
       console.log('[Studio provider diagnostics]',JSON.stringify(report));
     }catch{console.log('[Studio provider diagnostics] unavailable; check the owner-only Studio status.');}
   })();

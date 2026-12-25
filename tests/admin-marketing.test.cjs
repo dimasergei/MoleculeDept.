@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const handle=require('../lib/admin-marketing');
 
 const goodPassword='a'.repeat(48);
-const env={ADMIN_ORDERS_PASSWORD:goodPassword,SITE_URL:'https://www.moleculedept.com',OPENAI_API_KEY:'test-key',OPENAI_MARKETING_MODEL:'gpt-6-astra'};
+const env={ADMIN_ORDERS_PASSWORD:goodPassword,SITE_URL:'https://www.moleculedept.com',VENICE_API_KEY:'test-key'};
 function response(){
   return {
     statusCode:200,headers:{},payload:null,
@@ -27,7 +27,7 @@ test('marketing endpoint returns authenticated shared CRM and Instagram status',
   const db={from(name){return {select(){return this;},eq(){return this;},order(){return this;},limit(){return this;},async maybeSingle(){
     return {error:null,data:name==='ap_marketing_workspaces'?{workspace_id:'main',revision:0,payload:{leads:[],messages:[],style:'Test'},updated_at:'2026-11-13T00:00:00Z'}:null};
   }};}};
-  await handle(req(),res,{env:{...env,OPENAI_API_KEY:''},db});
+  await handle(req(),res,{env:{...env,VENICE_API_KEY:''},db});
   assert.equal(res.statusCode,200);
   assert.equal(res.payload.authenticated,true);
   assert.equal(res.payload.ai_enabled,false);
@@ -37,7 +37,7 @@ test('marketing endpoint returns authenticated shared CRM and Instagram status',
   assert.equal(res.payload.instagram.credentials_configured,false);
   assert.equal(res.payload.instagram.callback_url,'https://altapurelabs.com/api/instagram/callback');
   const current=response();
-  await handle(req(),current,{env:{...env,SITE_URL:'https://www.moleculedept.com',OPENAI_API_KEY:''},db});
+  await handle(req(),current,{env:{...env,SITE_URL:'https://www.moleculedept.com',VENICE_API_KEY:''},db});
   assert.equal(current.statusCode,200);
   assert.equal(current.payload.instagram.callback_url,'https://altapurelabs.com/api/instagram/callback');
 });
@@ -57,7 +57,7 @@ test('marketing drafting returns explicitly review-only text',async()=>{
   const provider={...shared,async catalog(){return [model];},async streamTurn({route,messages}){
     called++;
     assert.equal(route.policy.mode,'auto_paid');
-    assert.equal(route.policy.provider_scope,'both');
+    assert.equal(route.policy.provider_scope,'venice');
     assert.equal(route.model_id,'synthetic-model');
     assert.match(messages[0].content,/do not claim you sent/i);
     assert.equal(JSON.parse(messages[1].content).name,'Creator A');
@@ -80,7 +80,7 @@ test('marketing workspace preserves source evidence and confirmed email receipts
 });
 test('marketing drafting has safe unavailable response without API key',async()=>{
   const res=response();
-  await handle(req('POST',{body:{action:'draft',name:'Creator A'}}),res,{env:{...env,OPENAI_API_KEY:''}});
+  await handle(req('POST',{body:{action:'draft',name:'Creator A'}}),res,{env:{...env,VENICE_API_KEY:''}});
   assert.equal(res.statusCode,503);
 });
 test('admin navigation includes Orders, Marketing and Inventory; existing operations and manual sending are preserved',()=>{

@@ -183,21 +183,21 @@ test('a hosted vision comparison needs an explicit scope, an image, tools, enoug
   const rates={...paid.pricing,image:0.01};
   const models=[
     {...row('image-zero'),architecture:vision},{...paid,architecture:vision,pricing:rates,pricing_bounds:rates},
-    {...row('openai/vision',true),architecture:vision,provider:'openai'},
+    {...row('other/vision',true),architecture:vision,provider:'another'},
     row('text-only'),{...row('image-only'),architecture:{...vision,input_modalities:['image']}},
     {...row('small'),architecture:vision,context_length:8192},
     {...row('missing-tools'),architecture:vision,supported_parameters:[]},
     {...row('unbounded',true),architecture:vision,pricing_bounds:{...rates,image:null}},
     {...catalog.models[2],architecture:vision}
   ];
-  const providers=[...catalog.providers,{id:'openai',connected:true}];
+  const providers=[...catalog.providers,{id:'another',connected:true}];
   const draft='What is the color of the private swatch?';
   const review=(patch={},evidence={})=>compare(options({text:draft,privacy:'connected',mime:'image/png',ceiling_usd:0.5,...patch}),
     data,{models,providers},evidence);
   const names=patch=>review(patch).choices.map(m=>m.id);
   for(const mime of ['image/png','image/webp','image/jpeg']){
     const result=review({mime});
-    assert.deepEqual(result.choices.map(m=>m.id),['image-zero','openai/vision','image-paid']);
+    assert.deepEqual(result.choices.map(m=>m.id),['image-zero','image-paid']);
     // The provider rounds each reservation up to whole microdollars.
     const quote=result.choices.at(-1).estimate_usd;
     assert.ok(quote>=0.3684&&quote<=0.368401);
@@ -205,7 +205,7 @@ test('a hosted vision comparison needs an explicit scope, an image, tools, enoug
     assert(!JSON.stringify(result).includes(draft));
   }
   assert.deepEqual(names({ceiling_usd:0}),['image-zero']);
-  assert.deepEqual(names({ceiling_usd:0.36}),['image-zero','openai/vision']);
+  assert.deepEqual(names({ceiling_usd:0.36}),['image-zero']);
   assert.deepEqual(names({privacy:'local'}),[]);
   assert.deepEqual(names({privacy:'workers'}),[]);
   assert.deepEqual(names({mime:'image/svg+xml'}),[]);

@@ -8,7 +8,7 @@ const settle = async () => { for (let i = 0; i < 12; i++) await tick(); };
 const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
 const models = [{ id: 'test/free', name: 'Free model', free_eligible: true, cost_kind: 'free', pricing: { prompt: '0', completion: '0' }, context_length: 128000, supported_parameters: ['tools'] }, { id: 'test/paid', name: 'Paid model', free_eligible: false, cost_kind: 'paid', pricing: { prompt: '0.000001', completion: '0.000002' }, context_length: 128000, supported_parameters: ['tools'] }];
 const { fixture, defaultModels, voiceCapability, approveConversation } = require('./helpers/admin-studio-work-fixture.cjs');
-const chatRouting = { mode: 'fixed_paid', model_id: 'openai/gpt-6.2-astra', allow_paid: true };
+const chatRouting = { mode: 'fixed_paid', model_id: 'deepseek-v4-1-flash-uncensored', allow_paid: true };
 const workRouting = { mode: 'fixed_paid', model_id: 'deepseek-v4-1-flash-uncensored', allow_paid: true };
 const { modelCatalog } = require('./helpers/studio-model-catalog-fixture.cjs');
 const venice = require('./helpers/studio-venice-fixture.cjs');
@@ -84,7 +84,7 @@ function preparationClock(h) {
 }
 
 test('Work starts with the same default model and no unconfigured connections', async t => {
-  const h = await harness(t); assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra'); await h.send('Plan this task.');
+  const h = await harness(t); assert.equal(h.$('model-label').textContent, 'DeepSeek V4.1 Flash Uncensored'); await h.send('Plan this task.');
   const body = calls(h.api, 'run_start')[0].body; assert.deepEqual(body.routing, chatRouting); assert.equal(body.mode, 'work'); assert.deepEqual(body.enabled_connection_ids, []);
   assert.match(h.$('messages').textContent, /A useful result/); await new Promise(resolve => setTimeout(resolve, 85)); assert.equal(h.$('run').querySelector('.st-run-route'), null); assert.doesNotMatch(h.$('run').textContent, /Selected by you|Eligible for this task|GPT-6\.2 Astra.*paid/); assert.equal(calls(h.api, 'chat').length, 0);
 });
@@ -100,14 +100,6 @@ test('Work stays on for explicit model choices and new conversations without a m
   assert.deepEqual(calls(h.api, 'run_start').at(-1).body.routing, chatRouting);
   assert.deepEqual(calls(h.api, 'run_start').map(row => row.body.mode), ['work', 'work', 'work']);
 });
-test('an unavailable OpenAI connection never falls back to a connected Venice model', async t => {
-  const api = fixture(); api.providers = [{ id: 'openai', configured: true, connected: false }, { id: 'venice', configured: true, connected: true }];
-  const h = await harness(t, api); await h.send('Keep this question for Astra.');
-  assert.equal(calls(api, 'run_start').length, 0); assert.equal(h.$('input').value, 'Keep this question for Astra.');
-  assert.match(h.$('input-help').textContent, /OpenAI is unavailable/);
-  h.openModels(); catalogOption(h, { id: workRouting.model_id }).click(); await settle(); await h.send('Use the connected model.');
-  assert.deepEqual(calls(api, 'run_start').at(-1).body.routing, workRouting);
-});
 test('model catalogue failures expose a refresh action that recovers the same requested default', async t => {
   const api = fixture(), fetch = api.fetch; let failModels = true;
   api.fetch = async (input, options) => {
@@ -117,7 +109,7 @@ test('model catalogue failures expose a refresh action that recovers the same re
   const h = await harness(t, api); await h.send('Keep the draft during the outage.');
   assert.equal(calls(api, 'run_start').length, 0); assert.match(h.$('input-help').textContent, /Models could not load/);
   h.openModels(); failModels = false; h.click('Refresh'); await settle();
-  assert.ok(h.doc.querySelector('[data-model="openai/gpt-6.2-astra"]')); assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra');
+  assert.ok(h.doc.querySelector('[data-model="deepseek-v4-1-flash-uncensored"]')); assert.equal(h.$('model-label').textContent, 'DeepSeek V4.1 Flash Uncensored');
   h.$('dialog-close').click(); assert.equal(h.$('input').value, 'Keep the draft during the outage.');
   await h.send(h.$('input').value); assert.deepEqual(calls(api, 'run_start').at(-1).body.routing, chatRouting);
 });
@@ -143,19 +135,6 @@ test('Think harder uses the actual public catalog capabilities and the toggle ch
   h.$('add-open').click(); harder.click(); await select('test/plain'); assert.equal(harder.hidden, true); assert.equal(harder.getAttribute('aria-checked'), 'false');
   await select('test/medium'); assert.equal(harder.hidden, false, 'a model exposes its own supported levels without requiring a high option');
   await select('test/free'); assert.equal(harder.hidden, false); assert.equal(harder.getAttribute('aria-checked'), 'false', 'unsupported selection clears the prior override');
-});
-
-test('Think harder preserves an explicitly selected paid OpenAI route without silently changing provider or budget', async t => {
-  const api = fixture(); api.models = (await modelCatalog({ veniceModels: [venice.model(models[0])], openaiModels: ['gpt-6-luna', 'gpt-4.1-mini'] })).body.models;
-  const h = await harness(t, api); assert.equal(h.$('think-harder').hidden, true);
-  h.openModels(); const category = h.$('dialog-content').querySelector('select'); category.value = 'openai'; category.dispatchEvent(new h.window.Event('change'));
-  h.doc.querySelector('[data-model="openai/gpt-6-luna"]').click(); await settle();
-  assert.equal(h.$('think-harder').hidden, false); h.$('add-open').click(); h.$('think-harder').click(); await h.send('Consider the alternatives.');
-  assert.deepEqual(calls(api, 'run_start').at(-1).body.routing, { mode: 'fixed_paid', model_id: 'openai/gpt-6-luna', allow_paid: true, reasoning_effort: 'high' });
-  assert.equal(calls(api, 'run_start').at(-1).body.mode, 'work'); assert.equal(calls(api, 'run_start').length, 1);
-  h.openModels(); h.doc.querySelector('[data-model="openai/gpt-4.1-mini"]').click(); await settle();
-  assert.equal(h.$('think-harder').hidden, true, 'the public legacy OpenAI record does not promise reasoning support');
-  assert.equal(h.$('think-harder').getAttribute('aria-checked'), 'false');
 });
 
 test('one tap opens models and Auto, with setup and tooling only in Settings', async t => {
@@ -207,40 +186,18 @@ test('a stepped reasoning gesture pulses each changed detent and transmits the e
   assert.equal(calls(api, 'run_start').at(-1).body.mode, 'work');
 });
 
-test('the Settings slider uses reviewed OpenAI levels, resets unsupported choices, and stops overriding when disabled', async t => {
-  const api = fixture(); api.models = (await modelCatalog({ veniceModels: [], openaiModels: ['gpt-6.2-astra', 'gpt-5-mini', 'gpt-4.1-mini'] })).body.models;
-  const h = await harness(t, api);
-  h.$('add-open').click(); await h.settings(); h.click('Think harder');
-  assert.equal(h.$('reasoning-stops').dataset.levels, 'low,medium,high,xhigh,max');
-  const slider = h.$('reasoning-slider'); slider.value = '3'; slider.dispatchEvent(new h.window.Event('input')); slider.dispatchEvent(new h.window.Event('change'));
-  h.$('dialog-close').click(); await h.send('Use extra high reasoning for this question.');
-  assert.deepEqual(calls(api, 'run_start').at(-1).body.routing, { ...chatRouting, reasoning_effort: 'xhigh' });
-  assert.equal(calls(api, 'run_start').at(-1).body.mode, 'work');
-  h.openModels(); h.doc.querySelector('[data-model="openai/gpt-5-mini"]').click(); await settle();
-  await h.settings(); assert.equal(h.$('reasoning-stops').dataset.levels, 'low,medium,high'); assert.equal(slider.getAttribute('aria-valuetext'), 'High'); h.$('dialog-close').click();
-  h.$('add-open').click(); h.$('think-harder').click();
-  assert.equal(h.$('model-gauge').hasAttribute('hidden'), true); assert.equal(h.$('model-label').hidden, false);
-  await h.send('Use ordinary reasoning.'); assert.equal(Object.hasOwn(calls(api, 'run_start').at(-1).body.routing, 'reasoning_effort'), false);
-  h.openModels(); h.doc.querySelector('[data-model="openai/gpt-4.1-mini"]').click(); await settle();
-  h.$('model-open').click(); assert.equal(h.$('reasoning-control').hidden, true); assert.equal(h.$('think-harder').hidden, true);
-});
-
-test('Venice prioritizes the requested uncensored work models using capabilities while preserving OpenAI order', async t => {
+test('Venice prioritizes the requested uncensored work models using their capabilities', async t => {
   const api = fixture(), base = { ...models[1], optimized_for_code: true, supported_parameters: ['tools', 'reasoning'], architecture: { input_modalities: ['text', 'image'] } };
   api.models = [
-    { ...base, id: 'openai/gpt-6-luna', name: 'GPT-6 Luna' },
     { ...base, id: 'ordinary-vision', name: 'A general model' },
     { ...base, id: 'abliteration-abliterated-model-large-flash', name: 'Abliterated Large Flash' },
-    { ...base, id: 'openai/gpt-6.2-astra', name: 'GPT-6.2 Astra' },
+    { ...base, id: 'deepseek-v4-1-flash-uncensored', name: 'DeepSeek V4.1 Flash Uncensored' },
     { ...base, id: 'uncensored-chat', name: 'Uncensored Chat', supported_parameters: [] },
-    { ...base, id: 'deepseek-v4-1-flash-1017-uncensored', name: 'DeepSeek V4.1 Flash 1017 Uncensored' },
-    { ...base, id: 'deepseek-v4-1-flash-uncensored', name: 'DeepSeek V4.1 Flash Uncensored' }
+    { ...base, id: 'deepseek-v4-1-flash-1017-uncensored', name: 'DeepSeek V4.1 Flash 1017 Uncensored' }
   ];
   const h = await harness(t, api); h.openModels();
   const choices = () => [...h.doc.querySelectorAll('.st-model-option')].map(row => row.dataset.model);
   assert.deepEqual(choices().slice(0, 3), ['deepseek-v4-1-flash-uncensored', 'deepseek-v4-1-flash-1017-uncensored', 'abliteration-abliterated-model-large-flash']);
-  assert.deepEqual(choices().filter(id => id.startsWith('openai/')), ['openai/gpt-6-luna', 'openai/gpt-6.2-astra']);
-  const filter = h.doc.querySelector('[aria-label="Filter models"]'); filter.value = 'venice'; filter.dispatchEvent(new h.window.Event('change')); assert.equal(choices().some(id => id.startsWith('openai/')), false);
   const search = h.doc.querySelector('[aria-label="Search models"]'); search.value = '1017'; search.dispatchEvent(new h.window.Event('input'));
   assert.deepEqual(choices(), ['deepseek-v4-1-flash-1017-uncensored']);
 });
@@ -436,37 +393,13 @@ test('choosing a paid model selects it directly without a spending form', async 
 });
 test('an unavailable default never silently switches models or loses the draft', async t => {
   const api = fixture(); api.models = [models[1]]; const h = await harness(t, api);
-  assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra');
+  assert.equal(h.$('model-label').textContent, 'DeepSeek V4.1 Flash Uncensored');
   h.openModels(); assert.equal(h.$('dialog-content').querySelector('select').value, 'all');
   assert.ok(h.doc.querySelector('[data-model="test/paid"]'));
   h.$('dialog-close').click(); await h.send('Keep this draft until the requested model is available.');
   assert.equal(h.$('input').value, 'Keep this draft until the requested model is available.'); assert.equal(h.$('send').disabled, true);
   assert.equal(calls(api, 'run_start').length, 0); assert.equal(calls(api, 'thread_save').length, 0);
-  assert.match(h.$('notice').textContent, /GPT-6.2 Astra is unavailable/);
-});
-test('OpenAI filter shows paid models without authorizing a run or changing routing', async t => {
-  const api=fixture(), fetch=api.fetch;
-  api.models=[{...models[1],id:'openai/gpt-6-luna',name:'GPT-6 Luna',provider:'OpenAI'}];
-  api.fetch=async(input,options)=> {
-    if(new URL(input,'https://www.moleculedept.com').searchParams.get('studio')==='status')
-      return new Response(JSON.stringify({configured:true,connected:true,providers:[{id:'venice',name:'Venice AI',configured:true,connected:false,error:{message:'Inference denied'}},{id:'openai',name:'OpenAI',configured:true,connected:true}],capabilities:{agent:{state:'ready'}}}),{headers:{'content-type':'application/json'}});
-    return fetch(input,options);
-  };
-  const h=await harness(t,api);
-  h.openModels();
-  const select = h.$('dialog-content').querySelector('select');
-  assert.deepEqual(Array.from(select.options, option => option.textContent), ['All', 'OpenAI', 'Venice', 'Free', 'Local']);
-  assert.equal(h.$('dialog-content').querySelector('[data-routing], .st-provider-status'), null);
-  for (const [category, visible] of [['venice', false], ['openai', true]]) {
-    select.value = category; select.dispatchEvent(new h.window.Event('change'));
-    assert.equal(Boolean(h.doc.querySelector('[data-model="openai/gpt-6-luna"]')), visible);
-  }
-  assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra');
-  assert.equal(calls(api, 'thread_save').length, 0);
-  assert.equal(calls(api, 'run_start').length, 0);
-  h.doc.querySelector('[data-model="openai/gpt-6-luna"]').click(); await settle();
-  await h.send('Hello.');
-  assert.deepEqual(calls(api,'run_start')[0].body.routing,{mode:'fixed_paid',model_id:'openai/gpt-6-luna',allow_paid:true});
+  assert.match(h.$('notice').textContent, /DeepSeek V4.1 Flash Uncensored is unavailable/);
 });
 function freeCatalogFixture() {
   const api = fixture();
@@ -529,7 +462,7 @@ test('Free Auto is visible in All and Free, discloses reviewed providers before 
   restored.click('Modified'); assert.equal(restored.doc.querySelector('.st-free-auto').getAttribute('aria-pressed'), 'false');
   catalogOption(restored, model).click(); restored.click('Use free model'); await settle();
   assert.equal(restored.$('model-label').textContent, 'Free · Sample Uncensored');
-  restored.$('new').click(); await settle(); assert.equal(restored.$('model-label').textContent, 'GPT-6.2 Astra');
+  restored.$('new').click(); await settle(); assert.equal(restored.$('model-label').textContent, 'DeepSeek V4.1 Flash Uncensored');
 });
 
 test('Free Auto isolates text-only scopes in Work and fails closed on stale catalogues', async t => {
@@ -650,7 +583,7 @@ test('Free catalogue is separate from Venice and OpenAI, searchable by provider,
   api.models.push(down, invalid);
   const h = await harness(t, api);
   assert.deepEqual(queries.sort(), [['models', '1'], ['status', '1']]);
-  assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra');
+  assert.equal(h.$('model-label').textContent, 'DeepSeek V4.1 Flash Uncensored');
   await h.send('Keep the current provider.'); assert.equal(calls(api, 'run_start').length, 0);
   h.openModels();
   assert.equal(catalogOption(h, model).disabled, false);
@@ -748,7 +681,7 @@ test('Your chats lists and opens unassigned Free conversations across projects d
   const { api, model } = freeCatalogFixture();
   api.projects.push({ id: id(80), name: 'Operations', version: 1 }, { id: id(81), name: 'Marketing', version: 1 });
   api.settings = { value: { default_project_id: id(80) }, version: 1 };
-  const saved = { version: 1, focus: 'general', messages: [], model: 'openai/gpt-6.2-astra' };
+  const saved = { version: 1, focus: 'general', messages: [], model: 'deepseek-v4-1-flash-uncensored' };
   api.threads.push(
     { ...saved, id: id(90), title: 'Supplier costs', project_id: id(80) },
     { ...saved, id: id(91), title: 'Launch calendar', project_id: id(81) },
@@ -937,7 +870,7 @@ test('a late Venice catalogue updates an open picker without approving credit us
   };
   const h = await harness(t, api); h.openModels(); assert.match(h.$('dialog-content').textContent, /catalogue is loading/);
   release(); await settle(); assert.equal(h.$('dialog-content').querySelector('select').value, 'all'); assert.ok(h.doc.querySelector('[data-model="test/paid"]'));
-  assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra');
+  assert.equal(h.$('model-label').textContent, 'DeepSeek V4.1 Flash Uncensored');
   assert.equal(calls(api, 'run_start').length, 0); assert.equal(calls(api, 'thread_save').length, 0);
 });
 test('voice cannot start inference when the requested model is unavailable', async t => {
@@ -945,7 +878,7 @@ test('voice cannot start inference when the requested model is unavailable', asy
   approveConversation(h.doc, h.api); await settle();
   assert.ok(h.$('voice-session').querySelector('.st-voice-orb[aria-label="Resume voice"]'), 'the orb itself can resume a recoverable pause');
   assert.equal(h.$('voice-conversation').getAttribute('aria-label'), 'End voice conversation');
-  assert.match(h.$('notice').textContent, /GPT-6.2 Astra is unavailable/);
+  assert.match(h.$('notice').textContent, /DeepSeek V4.1 Flash Uncensored is unavailable/);
   assert.equal(api.recognitions.length, 0); assert.equal(calls(api, 'run_start').length, 0); assert.equal(calls(api, 'thread_save').length, 0);
 });
 test('voice stays active through model controls and other panels until X or a conversation change', async t => {
@@ -1101,7 +1034,7 @@ test('legacy route labels reflect the saved routing policy during live updates a
   }
 });
 test('missing model setup leaves projects/files/connections available while generation stays disabled', async t => {
-  const api = fixture(); api.configured = false; const h = await harness(t, api); assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra'); assert.equal(h.$('attach-open').hidden, false); assert.equal(h.$('workspace-open').hidden, false); await h.send('Draft for later.'); assert.equal(calls(api, 'run_start').length, 0); await h.panel('Plugins'); assert.match(h.$('dialog-content').textContent, /Add MCP connection/);
+  const api = fixture(); api.configured = false; const h = await harness(t, api); assert.equal(h.$('model-label').textContent, 'DeepSeek V4.1 Flash Uncensored'); assert.equal(h.$('attach-open').hidden, false); assert.equal(h.$('workspace-open').hidden, false); await h.send('Draft for later.'); assert.equal(calls(api, 'run_start').length, 0); await h.panel('Plugins'); assert.match(h.$('dialog-content').textContent, /Add MCP connection/);
 });
 test('an unconfigured timestamped empty catalogue shows an empty picker and cannot approve credits or lose the draft', async t => {
   const api = fixture(), fetch = api.fetch; api.configured = false; api.models = [];
@@ -1113,7 +1046,7 @@ test('an unconfigured timestamped empty catalogue shows an empty picker and cann
   assert.match(h.$('dialog-content').textContent, /No models in this category/);
   assert.doesNotMatch(h.$('dialog-content').textContent, /no verified zero-price|approve|credit-funded route/i);
   assert.equal(h.$('dialog-content').querySelector('[data-routing], [data-model]'), null);
-  assert.equal(h.$('dialog-content').querySelector('form'), null); assert.equal(h.$('model-label').textContent, 'GPT-6.2 Astra');
+  assert.equal(h.$('dialog-content').querySelector('form'), null); assert.equal(h.$('model-label').textContent, 'DeepSeek V4.1 Flash Uncensored');
   h.$('dialog-close').click(); assert.equal(h.$('input').value, 'Keep this draft while I connect Venice.'); assert.equal(h.$('send').disabled, true);
   assert.equal(calls(api, 'run_start').length, 0); assert.equal(calls(api, 'thread_save').length, 0);
 });
@@ -2380,7 +2313,7 @@ test('hosted vision review keeps the exact image in the composer until Send and 
     choices.querySelector('select').value='connected';choices.querySelector('input').value='0.25';
     h.click('Compare options');await settle();
   }
-  reply.provider='openai';
+  reply.provider='another';
   await compare();
   h.click('Review model');await settle();
   assert.match(panel.textContent,/Refresh Models/);
@@ -2415,7 +2348,7 @@ function reviewedPrices(){
   const api=fixture();api.reviewPrice=true;
   api.price={estimate_usd:0.025,remaining_usd:0.9,price_lock:'a'.repeat(64)};
   api.hostedQuote=async body=>({
-    model_id:body.model_id,mode:body.mode,provider:body.model_id.startsWith('openai/')?'openai':'venice',
+    model_id:body.model_id,mode:body.mode,provider:'venice',
     context_usd:api.price.estimate_usd,...api.price,full_window:body.attachments.length>0,output_tokens:1024
   });
   return api;
@@ -2583,24 +2516,24 @@ test('a paid schedule requires a separate per-run price, limit and consent and c
 });
 test('an automatic paid schedule rejects stale offers, incomplete scopes and unchecked price changes',async t=>{
   const api=reviewedPrices();
-  api.providers=['openai','venice'].map(id=>({id,connected:true,configured:true}));
-  const groups=api.providers.map(({id},i)=>({provider:id,count:i+1,min_usd:0.04,max_usd:0.11,draft:0.025}));
+  api.providers=[{id:'venice',connected:true,configured:true}];
+  const groups=[{provider:'venice',count:2,min_usd:0.04,max_usd:0.11,draft:0.025}];
   let finish;
-  const quote={mode:'work',provider_scope:'both',estimate_usd:0.025,context_usd:0.04,remaining_usd:null,groups,
+  const quote={mode:'work',provider_scope:'venice',estimate_usd:0.025,context_usd:0.04,remaining_usd:null,groups,
     scope_lock:'d'.repeat(64)};
   api.hostedQuote=async()=>new Promise(resolve=>{finish=resolve;});
   const {h,form,change,save}=await newPricedTask(t,api);
   const agree=()=>form.querySelector('.st-schedule-review input[type=checkbox]');
   const choose=value=>change(form.elements.routing,value);
-  choose('auto_paid:both');
+  choose('auto_paid:venice');
   h.click('Check per-run price');await settle();
-  assert.deepEqual(calls(api,'hosted_quote')[0].body,{mode:'work',provider_scope:'both',
+  assert.deepEqual(calls(api,'hosted_quote')[0].body,{mode:'work',provider_scope:'venice',
     draft_bytes:Buffer.byteLength(JSON.stringify(form.elements.prompt.value)),attachments:[]});
   choose('auto_free');finish(quote);await settle();
   assert.equal(agree(),null);
   assert.equal(form.querySelector('.st-schedule-review').hidden,true);
-  choose('auto_paid:both');
-  for(const bad of [{groups:[groups[0]]},{provider_scope:'openai'},{scope_lock:'broken'},{context_usd:0.03},
+  choose('auto_paid:venice');
+  for(const bad of [{groups:[]},{provider_scope:'another'},{scope_lock:'broken'},{context_usd:0.03},
     {groups:[groups[0],groups[0]]},{remaining_usd:0}]){
     api.hostedQuote=async()=>({...quote,...bad});
     const button=form.querySelector('.st-schedule-review button');
@@ -2609,13 +2542,12 @@ test('an automatic paid schedule rejects stale offers, incomplete scopes and unc
   }
   api.hostedQuote=async()=>quote;
   form.querySelector('.st-schedule-review button').click();await settle();
-  assert.match(form.textContent,/OpenAI · 1 model · \$0.04 to \$0.11/);
-  assert.match(form.textContent,/Venice · 2 models/);
-  assert.match(form.textContent,/Allow OpenAI or Venice/);
+  assert.match(form.textContent,/Venice · 2 models · \$0.04 to \$0.11/);
+  assert.match(form.textContent,/Allow Venice/);
   agree().click();change(form.elements.budget_usd,'1.000001','input');
   await save();assert.equal(calls(api,'schedule_save').length,0);
   agree().click();await save();
-  assert.deepEqual(calls(api,'schedule_save')[0].body.routing,{mode:'auto_paid',allow_paid:true,provider_scope:'both',
+  assert.deepEqual(calls(api,'schedule_save')[0].body.routing,{mode:'auto_paid',allow_paid:true,provider_scope:'venice',
     budget_usd:1.000001,scope_lock:quote.scope_lock});
   assert.equal(calls(api,'run_start').length,0);
 });
@@ -2623,9 +2555,9 @@ test('an automatic paid schedule rejects stale offers, incomplete scopes and unc
 for(const [kind,name,args,review,label,details] of [
   ['image','generate_image_paid',{prompt:'<script>blue</script>'},{model_id:'test-image',maximum_usd:0.025,options:{width:512}},'Generate up to $0.025',/test-image.*<script>blue/],
   ['schedule','schedule_task',{prompt:'<script>private</script>',name:'Sample'},
-    {scope:'both',maximum_usd:0.35,start:'2030-01-02T10:00:00Z',interval_minutes:60,plugins:['Sample plugin'],
-      groups:[{provider:'openai',min_usd:0.01,max_usd:0.05},{provider:'venice',min_usd:0.03,max_usd:0.04}]},
-    'Schedule up to $0.35 per run',/Every 60 minutes.*OpenAI or Venice.*\$0.35.*Sample plugin/],
+    {scope:'venice',maximum_usd:0.35,start:'2030-01-02T10:00:00Z',interval_minutes:60,plugins:['Sample plugin'],
+      groups:[{provider:'venice',min_usd:0.03,max_usd:0.04}]},
+    'Schedule up to $0.35 per run',/Every 60 minutes.*Venice.*\$0.35.*Sample plugin/],
   ['schedule_delete','cancel_scheduled_task',{id:id(12),version:1},{name:'<script>old task</script>'},'Delete scheduled task',/old task.*future runs/]
 ])test('model action review shows the actual '+kind+' terms with an explicit owner choice',async t=>{
   const api=fixture();api.mode='hold';

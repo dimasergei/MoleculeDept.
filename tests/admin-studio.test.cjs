@@ -205,12 +205,11 @@ test('Free is opt-in, safe to display, and independently usable without a paid a
   assert.equal(f.state.network.length, 0);
 });
 
-test('Free discovery preserves denied Venice rows and working OpenAI when a free pool fails', async t => {
-  const f = fixture({ env: { OPENAI_API_KEY: 'synthetic-openai-key' } });
+test('Free discovery preserves denied Venice rows when a free pool fails and leaves OpenAI out', async t => {
+  const f = fixture({ env: { OPENAI_API_KEY: 'left-over-key' } });
   f.deps.fetchImpl = async url => {
-    const target = new URL(url);
-    if (target.hostname === 'api.openai.com') return json({ data: [{ id: 'gpt-6.2-astra' }] });
-    if (target.pathname === '/api/v1/models') return json({ data: [venice.model(model)] });
+    const target = new URL(url); assert.equal(target.hostname, 'api.venice.ai');
+    if (target.pathname === '/api/v1/models') return json({ data: [venice.model(model), { ...venice.model(model), id: 'openai-gpt-62-sol' }] });
     return json(venice.limits({ accessPermitted: false }));
   };
   const list = t.mock.method(require('../lib/studio-free-catalog'), 'list', async () => [{ ...freeRow, available: false, key_saved: false, availability_label: 'Key required' }]);
@@ -218,9 +217,9 @@ test('Free discovery preserves denied Venice rows and working OpenAI when a free
     if (unavailable) list.mock.mockImplementation(async () => { throw new Error('hidden-provider-detail'); });
     const result = await call(f, 'models&include_free=1'), { providers, models } = result.res.body;
     noSecrets(result);
-    assert.deepEqual(providers.filter(p => p.connected).map(p => p.id), ['openai']);
+    assert.deepEqual(providers.filter(p => p.connected), []); assert.equal(providers.some(p => p.id === 'openai'), false);
     assert.equal(providers.find(p => p.id === 'venice').error.code, 'PROVIDER_ACCESS');
-    assert.ok(models.some(m => m.id === modelId)); assert.ok(models.some(m => m.id === 'openai/gpt-6.2-astra'));
+    assert.ok(models.some(m => m.id === modelId)); assert.equal(models.some(m => /^openai/.test(m.id)), false);
     assert.equal(models.find(m => m.id === freeRow.id)?.availability_label, unavailable ? undefined : 'Key required');
   }
 });

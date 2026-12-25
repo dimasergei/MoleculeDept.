@@ -21,10 +21,11 @@ window.MoleculeVisibility = {mount(ctx) {
   }
   const recruits = () => pages().filter(page => !MARKETS.includes(page.name) && !PUBLIC.test(page.name)).slice(0, 12);
   function render() {
-    const before = history.at(-2), of = value => latest ? value + ' of ' + latest.asked : 'Not checked';
-    const change = latest && before ? (before.named === latest.named && before.asked === latest.asked ? 'No change' : 'Was ' + before.named + ' of ' + before.asked) : 'First check';
+    // Checks before the move to Venice asked OpenAI. The two search in different ways, so only like is compared with like.
+    const before = history.filter(row => row.engine === latest?.engine).at(-2), of = value => latest ? value + ' of ' + latest.asked : 'Not checked';
+    const change = latest && before ? (before.named === latest.named && before.asked === latest.asked ? 'No change' : 'Was ' + before.named + ' of ' + before.asked) : latest?.engine ? 'First check with Venice' : 'First check';
     a('numbers').replaceChildren(...[['Answers that name us', of(latest?.named)], ['Answers that link to us', of(latest?.cited)], ['Since the last check', change]].map(([name, value]) => { const box = elem('div'); box.append(elem('dt', name), elem('dd', value)); return box; }));
-    a('when').textContent = latest ? 'Last check ' + new Date(latest.at).toLocaleString() + ', with OpenAI’s live web search' : 'Asks an AI with live web search what buyers ask, and shows who it names.';
+    a('when').textContent = latest ? 'Last check ' + new Date(latest.at).toLocaleString() + (latest.engine === 'venice' ? ', with Venice’s live web search' : ', with OpenAI’s live web search. The next check uses Venice') : 'Asks an AI with live web search what buyers ask, and shows who it names.';
     a('check').disabled = busy; a('check').textContent = busy ? 'Asking…' : 'Check now'; a('recruit').disabled = busy || !recruits().length || ctx.engine().available !== true;
     if (loadedFor !== questions().join('\n') && document.activeElement !== a('questions')) { loadedFor = questions().join('\n'); a('questions').value = loadedFor; }
     a('results').hidden = !latest; if (!latest) return;
@@ -39,7 +40,7 @@ window.MoleculeVisibility = {mount(ctx) {
   }
   a('check').addEventListener('click', async () => {
     if (busy) return;
-    const list = questions(); if (!confirm('Ask OpenAI ' + list.length + ' questions with live web search? This uses your OpenAI credit, usually less than $1.')) return;
+    const list = questions(); if (!confirm('Ask Venice ' + list.length + ' questions with live web search? This uses your Venice credit, usually less than $1.')) return;
     const epoch = ctx.epoch(); busy = true; render(); say('Asking ' + list.length + ' questions. This can take two or three minutes…');
     try {
       const result = await endpoint({action: 'visibility_check', questions: list}); if (ctx.epoch() !== epoch) return;

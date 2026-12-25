@@ -19,7 +19,7 @@ Updated: 2026-12-25
    - `INSTAGRAM_APP_ID`: Instagram Login product's client ID
    - `INSTAGRAM_APP_SECRET`: matching Instagram Login product secret
    - Optional: `INSTAGRAM_TOKEN_ENCRYPTION_KEY`: independent random 32-byte hex key. If omitted, the existing `PARTNER_BANK_ENCRYPTION_KEY` is used through domain-separated derivation.
-   - Optional: `OPENAI_API_KEY` and `OPENAI_MARKETING_MODEL` for server-side AI drafts.
+   - `VENICE_API_KEY` for the assistant, the drafts and the AI visibility check. It is the same key that Studio uses.
 5. Set in **Supabase Project → Edge Functions → Secrets**:
    - `INSTAGRAM_APP_SECRET` — same Meta Instagram client secret for HMAC signing
    - `INSTAGRAM_WEBHOOK_VERIFY_TOKEN` — a new high-entropy random value you choose.

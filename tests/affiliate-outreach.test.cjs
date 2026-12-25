@@ -9,7 +9,7 @@ const provider = require('../lib/studio-provider');
 const { webFetch } = require('../lib/studio-tools');
 const terms = require('../config/conversion.json').partner;
 const { fixture } = require('./helpers/studio-storage-fixture.cjs');
-const env = { OPENAI_API_KEY: 'synthetic-key', VENICE_API_KEY: 'synthetic-key', TAVILY_API_KEY: 'synthetic-key' };
+const env = { VENICE_API_KEY: 'synthetic-key', TAVILY_API_KEY: 'synthetic-key' };
 const DAY = 86400000, address = '1 Example Street, Albuquerque, NM 87101, USA';
 let f;
 test.before(async () => { f = await fixture(); });

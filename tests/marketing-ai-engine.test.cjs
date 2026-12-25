@@ -7,17 +7,17 @@ const provider = require('../lib/studio-provider');
 const elicitation = require('../lib/studio-elicitation');
 const { createStudioStore } = require('../lib/studio-store');
 const { fixture } = require('./helpers/studio-storage-fixture.cjs');
-const env = { OPENAI_API_KEY: 'synthetic-marketing-openai-key', VENICE_API_KEY: 'synthetic-marketing-venice-key', TAVILY_API_KEY: 'synthetic-marketing-search-key' };
+const env = { VENICE_API_KEY: 'synthetic-marketing-venice-key', TAVILY_API_KEY: 'synthetic-marketing-search-key' };
 let f;
 test.before(async () => { f = await fixture(); });
 test.beforeEach(async () => { await f.reset(); });
 test.after(async () => { await f?.pg.close(); });
-function pricedModel(id, { reasoning = false, price = 1, source = 'venice' } = {}) {
+function pricedModel(id, { reasoning = false, price = 1 } = {}) {
   return { ...provider.normalizeModel({ id, type: 'text', model_spec: { name: id, availableContextTokens: 131072, maxCompletionTokens: 8192,
-    capabilities: { supportsReasoning: reasoning }, pricing: { input: { usd: price, diem: price }, output: { usd: price * 2, diem: price * 2 } } } }), provider: source };
+    capabilities: { supportsReasoning: reasoning }, pricing: { input: { usd: price, diem: price }, output: { usd: price * 2, diem: price * 2 } } } }), provider: 'venice' };
 }
 function model(value) {
-  const calls = [], models = [pricedModel('fixture-low-cost', { price: .1 }), pricedModel('fixture-research', { reasoning: true, source: 'openai' })];
+  const calls = [], models = [pricedModel('fixture-low-cost', { price: .1 }), pricedModel('fixture-research', { reasoning: true })];
   return { calls, provider: { ...provider, catalog: async () => models, streamTurn: async input => {
     calls.push(input); return { assistant: { content: JSON.stringify(value) }, usage: { prompt_tokens: 10, completion_tokens: 20 } };
   } } };
@@ -77,10 +77,10 @@ test('Research and drafting use the shared automatic model router, with no email
   const found = await engine.discover({ location: 'Waterloo', business_type: 'skincare studio', query: 'partnerships', limit: 3 }, { ...base, provider: research.provider });
   assert.equal(found.leads.length, 1);
   assert.equal(research.calls[0].route.model_id, 'fixture-research');
-  assert.equal(research.calls[0].route.provider, 'openai');
+  assert.equal(research.calls[0].route.provider, 'venice');
   assert.equal(research.calls[0].route.policy.mode, 'auto_paid');
-  assert.equal(research.calls[0].route.policy.provider_scope, 'both');
-  assert.equal(research.calls[0].route.max_tokens, 3500);
+  assert.equal(research.calls[0].route.policy.provider_scope, 'venice');
+  assert.equal(research.calls[0].route.max_tokens, 6000);
   assert.match(research.calls[0].messages[0].content, /untrusted evidence/);
   const drafting = model({ subject: 'A local introduction', draft: 'Hello Waterloo Studio,\n\nWe would like to discuss a partnership.\n\nPURE' });
   const drafted = await engine.draft({ name: 'Waterloo Studio', source_url: contact.url, source_excerpt: contact.content }, { ...base, provider: drafting.provider });
@@ -88,6 +88,18 @@ test('Research and drafting use the shared automatic model router, with no email
   assert.equal(drafted.sent, false); assert.equal(drafted.review_required, true);
   assert.equal(mailCalls, 0);
   assert.deepEqual(await f.store.recordList({ namespace: 'job' }), []);
+});
+
+test('Marketing asks the preferred Venice model first, moves to the next one once when it fails, and then stops', async () => {
+  const [first, second, third] = engine.MODELS, tried = [];
+  const deps = reply => ({ env, provider: { ...provider, catalog: async options => { assert.equal(options.catalogProvider, 'venice'); return [third, second, first].map(id => pricedModel(id, { reasoning: true })); },
+    streamTurn: async ({ route }) => { tried.push(route.model_id); assert.equal(route.policy.mode, 'fixed_paid'); return reply(tried.length); } } });
+  const good = { assistant: { content: '{"ok":true}' }, usage: {} }, busy = () => { throw Object.assign(new Error('Busy'), { code: 'PROVIDER_RATE_LIMITED' }); };
+  assert.equal((await engine.modelJSON('Answer.', {}, deps(() => good))).model, first); assert.deepEqual(tried.splice(0), [first]);
+  assert.equal((await engine.modelJSON('Answer.', {}, deps(n => n === 1 ? busy() : good))).model, second); assert.deepEqual(tried.splice(0), [first, second]);
+  await assert.rejects(engine.modelJSON('Answer.', {}, deps(busy)), { code: 'PROVIDER_RATE_LIMITED' }); assert.deepEqual(tried.splice(0), [first, second]);
+  await assert.rejects(engine.modelJSON('Answer.', {}, deps(() => { throw Object.assign(new Error('No credit'), { code: 'PROVIDER_CREDITS' }); })), { code: 'PROVIDER_CREDITS' }); assert.equal(tried.length, 1);
+  assert.equal(engine.MODELS.some(provider.removed), false);
 });
 
 test('Gmail receives the exact reviewed recipient, subject and body, without an added signature', async () => {

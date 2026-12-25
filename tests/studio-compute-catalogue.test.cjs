@@ -5,8 +5,8 @@ const {project,read}=require('../lib/studio-compute/catalogue');
 const {candidate,compatible}=require('../lib/studio-compute/registry');
 const now=Date.parse('2026-10-09T12:00:00Z');
 const observed={verified_at:new Date(now-60000).toISOString(),mean_ms:1884,successes:2};
-const account={id:'openai',connected:true,limits:{secret:'stay-private'}};
-const record={id:'openai/example',provider:'openai',name:'Example',context_length:5000,
+const account={id:'venice',connected:true,limits:{secret:'stay-private'}};
+const record={id:'example',provider:'venice',name:'Example',context_length:5000,
   pricing:{prompt:0.000002,completion:.00003},supported_parameters:['tools','response_format'],
   architecture:{name:'stay-private',input_modalities:['text','image'],output_modalities:['text']},
   top_provider:{max_completion_tokens:4096},source:'stay-private',tasks:['training'],token:'stay-private'};

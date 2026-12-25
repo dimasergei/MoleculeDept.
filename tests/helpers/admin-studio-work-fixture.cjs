@@ -4,7 +4,6 @@ const clone = value => JSON.parse(JSON.stringify(value));
 const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
 const models = [{ id: 'test/free', name: 'Free model', free_eligible: true, cost_kind: 'free', pricing: { prompt: '0', completion: '0' }, context_length: 128000, supported_parameters: ['tools'] }, { id: 'test/paid', name: 'Paid model', free_eligible: false, cost_kind: 'paid', pricing: { prompt: '0.000001', completion: '0.000002' }, context_length: 128000, supported_parameters: ['tools'] }];
 const defaultModels = [
-  { ...models[1], id: 'openai/gpt-6.2-astra', name: 'GPT-6.2 Astra', provider: 'openai' },
   { ...models[1], id: 'deepseek-v4-1-flash-uncensored', name: 'DeepSeek V4.1 Flash Uncensored', provider: 'venice' }
 ];
 function fixture() {
@@ -130,13 +129,13 @@ function fixture() {
     return new Response(JSON.stringify({ error: 'Unexpected action: ' + action }), { status: 400 });
   }; return api;
 }
-const voiceCapability = { state: 'ready', provider: 'OpenAI', pricing: { model: 'gpt-realtime-2.1-mini', maximum_usd: 0.16, minutes: 30 } };
+const voiceCapability = { state: 'ready', provider: 'Venice AI', pricing: { model: 'tts-kokoro', maximum_usd: 0.01, minutes: 30 } };
 function approveConversation(doc, api) {
   const before = api.calls.filter(item => item.action === 'voice_speech').length;
   doc.querySelector('#st-voice-conversation').click();
   const dialog = doc.querySelector('#st-dialog');
   assert.ok(dialog.open);
-  assert.match(dialog.textContent, /OpenAI receives the text/);
+  assert.match(dialog.textContent, /Venice receives the text/);
   assert.equal(api.calls.filter(item => item.action === 'voice_speech').length, before);
   const approval = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Approve voice');
   assert.ok(approval);

@@ -79,7 +79,7 @@ async function review(browser, width, frames) {
   const cloud = browserFixture(host.api, frames);
   host.api.mode = 'complete';
   host.api.voice = voiceCapability;
-  host.api.providers = ['venice', 'openai', 'free'].map(id => ({ id, configured: true, connected: true }));
+  host.api.providers = ['venice', 'free'].map(id => ({ id, configured: true, connected: true }));
   const hosted = hostedModels();
   host.api.models.push(...hosted);
   host.api.models[1].supported_parameters = ['tools', 'reasoning'];
@@ -201,7 +201,7 @@ async function review(browser, width, frames) {
     await savedRow.getByRole('button', { name: 'Show ' + hiddenName + ' in conversation', exact: true }).click();
     await page.locator('#st-dialog-close').click(); assert.equal(await page.locator('.st-artifact').count(), 3);
     await page.locator('#st-model-open').click();
-    assert.deepEqual(await page.getByLabel('Filter models').locator('option').allTextContents(), ['All', 'OpenAI', 'Venice', 'Free', 'Local']);
+    assert.deepEqual(await page.getByLabel('Filter models').locator('option').allTextContents(), ['All', 'Venice', 'Free', 'Local']);
     const modelRows = await page.locator('.st-model-option').evaluateAll(elements => elements.map(element => ({ height: element.getBoundingClientRect().height, hosted: element.dataset.model.startsWith('free/'), columns: element.children.length, rawIdVisible: element.textContent.includes(element.dataset.model) })));
     // Hosted entries include a rate limit and can wrap onto one extra line.
     assert.ok(modelRows.every(row => row.height <= (row.hosted ? 104 : 84) && row.columns === 2 && !row.rawIdVisible), 'Model rows show a compact name and capability line.');
@@ -492,7 +492,7 @@ async function startVoice(page, host) {
   await page.locator('#st-voice-conversation').click();
   const review = page.getByRole('dialog', { name: 'Review natural voice' });
   await review.waitFor();
-  assert.match(await review.innerText(), /OpenAI receives the text/);
+  assert.match(await review.innerText(), /Venice receives the text/);
   assert.ok((await review.innerText()).includes(voiceCapability.pricing.model));
   assert.equal(await review.getByRole('spinbutton').inputValue(), '0.80');
   assert.equal(requests(), before);

@@ -16,7 +16,7 @@ async function review(browser,width) {
     const res=await original(url,options);
     if(action!=='status')return res;
     const status=await res.json();
-    status.capabilities.voice={state:'ready',provider:'OpenAI',pricing:voice};
+    status.capabilities.voice={state:'ready',provider:'Venice AI',pricing:voice};
     return Response.json(status);
   };
   const context=await browser.newContext({viewport:{width,height:width<600?690:900},isMobile:width<600,
@@ -38,7 +38,7 @@ async function review(browser,width) {
   const button=name=>dialog.getByRole('button',{name,exact:true});
   const check=async name=>{
     await button('Approve voice').scrollIntoViewIfNeeded();
-    assert.equal(await dialog.getByText('OpenAI receives',{exact:false}).isVisible(),true);
+    assert.equal(await dialog.getByText('Venice receives',{exact:false}).isVisible(),true);
     const widths=await dialog.evaluate(el=>[el,el.querySelector('#st-dialog-content')].map(s=>[s.clientWidth,s.scrollWidth]));
     for(const [w,total] of widths)assert.ok(w>0&&total<=w+1,name+' overflows '+JSON.stringify(widths));
     await page.screenshot({path:path.join(out,width+'-'+name+'.png')});

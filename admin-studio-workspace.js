@@ -236,9 +236,9 @@
         const workerChoice = route => ['studio-compute/local','studio-compute/auto'].includes(route?.model_id);
         function routeLabel(route) {
           if(workerChoice(route))return (route.model_id==='studio-compute/local'?'Local workers':'Auto workers')+' · No provider charge · Review each job';
-          const paid = ['fixed_paid', 'auto_paid'].includes(route.mode), provider = route.provider_scope === 'both' ? 'OpenAI + Venice' : route.provider_scope === 'openai' || route.model_id?.startsWith('openai/') ? 'OpenAI' : 'Venice';
+          const paid = ['fixed_paid', 'auto_paid'].includes(route.mode);
           const name = route.mode?.startsWith('fixed_') ? (ctx.models?.() || []).find(model => model.id === route.model_id)?.name || route.model_id : 'Auto';
-          return name + ' · ' + (paid ? provider + ' credits' + (route.budget_usd != null ? ' · $' + route.budget_usd + ' per run' : '') : 'Free');
+          return name + ' · ' + (paid ? 'Venice credits' + (route.budget_usd != null ? ' · $' + route.budget_usd + ' per run' : '') : 'Free');
         }
         function edit(item = null) {
           const form = node('form', 'st-form'); body.replaceChildren(node('h3', null, item ? 'Edit task' : 'New task'), readiness, form);
@@ -259,8 +259,7 @@
           if (item && !interactiveOnly(currentRoute) && JSON.stringify(currentRoute) !== JSON.stringify(inheritedRoute)) addRoute('current', { ...currentRoute }, 'Current: ' + routeLabel(currentRoute));
           addRoute('auto_free', { mode: 'auto_free' });
           const providerStatus = ctx.status()?.providers, connectedProviders = Array.isArray(providerStatus) ? providerStatus.filter(provider => provider.connected).map(provider => provider.id) : ctx.status()?.connected ? ['venice'] : [];
-          for (const provider of connectedProviders) if (['venice', 'openai'].includes(provider)) addRoute('auto_paid:' + provider, { mode: 'auto_paid', provider_scope: provider, allow_paid: true });
-          if (connectedProviders.includes('venice') && connectedProviders.includes('openai')) addRoute('auto_paid:both', { mode: 'auto_paid', provider_scope: 'both', allow_paid: true });
+          if (connectedProviders.includes('venice')) addRoute('auto_paid:venice', { mode: 'auto_paid', provider_scope: 'venice', allow_paid: true });
           for (const model of ctx.models?.() || []) {
             if (model.free_catalog || model.id.startsWith('free/') || model.id.startsWith('studio-compute/')) continue;
             const free = model.free_eligible === true || model.cost_kind === 'free';

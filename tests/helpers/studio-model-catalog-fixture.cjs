@@ -7,12 +7,11 @@ const venice = require('./studio-venice-fixture.cjs');
 
 // Exercise the authenticated public catalog, including both provider adapters
 // and the final browser-facing record serializer. Only mocked GETs are allowed.
-async function modelCatalog({ veniceModels = [], openaiModels = null } = {}) {
+async function modelCatalog({ veniceModels = [] } = {}) {
   const now = Date.parse('2026-12-01T12:00:00Z');
   const env = { SITE_URL: 'https://www.moleculedept.com', ADMIN_AUTH_EMAIL: 'owner@example.test',
     ADMIN_AUTH_SIGNING_SECRET: 'synthetic-catalog-signing-secret-'.repeat(3),
-    VENICE_API_KEY: 'synthetic-catalog-venice-key',
-    ...(openaiModels ? { OPENAI_API_KEY: 'synthetic-catalog-openai-key' } : {}) };
+    VENICE_API_KEY: 'synthetic-catalog-venice-key' };
   const token = 'c'.repeat(43), signing = createHmac('sha256', env.ADMIN_AUTH_SIGNING_SECRET).update('PURE admin authentication v1').digest();
   const sessionHash = createHmac('sha256', signing).update('session-v2\n' + token).digest('hex');
   const network = [], rpcs = [];
@@ -26,7 +25,6 @@ async function modelCatalog({ veniceModels = [], openaiModels = null } = {}) {
       network.push(url); assert.equal(init.method, 'GET'); assert.equal(init.redirect, 'error');
       if (url === 'https://api.venice.ai/api/v1/models?type=text') return json({ data: veniceModels });
       if (url === 'https://api.venice.ai/api/v1/api_keys/rate_limits') return json(venice.limits());
-      if (url === 'https://api.openai.com/v1/models' && openaiModels) return json({ data: openaiModels.map(id => ({ id })) });
       assert.fail('Unexpected catalog request: ' + url);
     }
   };

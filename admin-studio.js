@@ -19,7 +19,7 @@
   const isLocalModelId = id => typeof id === 'string' && id.startsWith('local/');
   const autoScope = id => /^free\/auto\/(all|standard|modified)$/.exec(id)?.[1];
   const autoName = scope => scope === 'standard' ? 'Auto · Standard' : scope === 'modified' ? 'Auto · Modified' : 'Auto';
-  const modelCategory = id => isLocalModelId(id) ? 'local' : isFreeCatalogId(id) ? 'free' : id?.startsWith('openai/') ? 'openai' : 'venice';
+  const modelCategory = id => isLocalModelId(id) ? 'local' : isFreeCatalogId(id) ? 'free' : 'venice';
   // Free and worker choices belong to the conversation and must never become paid requests.
   const threadRouting = id => workerId(id) ? workerRouting(id) : isLocalModelId(id) || isFreeCatalogId(id) ? { mode: 'fixed_free', model_id: id, allow_paid: false, budget_usd: 0 } : { mode: 'fixed_paid', model_id: typeof id === 'string' && id.trim() ? id : defaultModel.id, allow_paid: true };
   const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,8 +72,6 @@
   const modelConnectionReady = () => readyToSend() && modelsConfigured !== false;
   const hasProviderStatus = () => Array.isArray(state.status?.providers) && state.status.providers.some(p => p.id === 'venice');
   const providerReady = id => hasProviderStatus() ? state.status.providers.some(p => p.id === id && p.connected === true) : id !== 'free' && readyToSend();
-  const providerName = id => id === 'openai' ? 'OpenAI' : id === 'both' ? 'OpenAI + Venice' : 'Venice';
-  const creditLabel = () => state.routing.mode==='fixed_paid' ? (state.routing.model_id?.startsWith('openai/')?'OpenAI credits':'Venice credits') : hasProviderStatus() ? providerName(state.routing.provider_scope || 'venice')+' credits' : 'Venice credits';
   const reconcilingRun = () => Boolean(runReconciliation && !runReconciliation.done && runReconciliation.epoch === state.epoch && runReconciliation.selection === state.selection && runReconciliation.threadId === state.thread.id);
   const locked = () => Boolean(localBusy || state.busy || state.loading || state.streaming || state.thread.active_request || state.thread.active_run_id || runs?.active() || reconcilingRun());
   const currentDraftKey = () => state.thread.id || 'new';
@@ -90,7 +88,7 @@
     if (localSelection?.model.external) return localSelection.model.name + ' · ' + localSelection.model.host + ' · Work tools';
     if (isLocalModelId(id)) return name + ' · Local on your Mac' + ' · Work tools';
     if (isFreeCatalogId(id)) return [name, state.models.find(model => model.id === id)?.provider, 'Free', 'Text only'].filter(Boolean).join(' · ');
-    return name + (id && id !== name ? ' · ' + id : '') + (enhanced() ? paidRouting() ? ' · ' + creditLabel() : ' · Free' : '');
+    return name + (id && id !== name ? ' · ' + id : '') + (enhanced() ? paidRouting() ? ' · ' + 'Venice credits' : ' · Free' : '');
   }
 
   // Follow streaming output only while reading the latest messages. A resize
@@ -324,7 +322,7 @@
     const fingerprint = JSON.stringify(data); if (fingerprint === summaryFingerprint) return; summaryFingerprint = fingerprint;
     const target = $('summary-content'); target.replaceChildren();
     const details = node('dl', 'st-summary-list');
-    details.append(summaryRow('Project', data.project), summaryRow('Mode', freeSelected() ? (freeToolsAvailable(state.routing.model_id) ? 'Work · connected' : 'Work · text only') : 'Work · connected tools'), summaryRow('Model', data.model), summaryRow('Cost policy', data.paid ? creditLabel() + (data.budget?' · $'+data.budget+' per run':data.review&&data.reviewable?' · Review before sending':' · provider billing') : 'Free models only'), summaryRow('Focus', data.focus), summaryRow('Messages', String(data.messages)), summaryRow('Enabled connections', String(data.connections)));
+    details.append(summaryRow('Project', data.project), summaryRow('Mode', freeSelected() ? (freeToolsAvailable(state.routing.model_id) ? 'Work · connected' : 'Work · text only') : 'Work · connected tools'), summaryRow('Model', data.model), summaryRow('Cost policy', data.paid ? 'Venice credits' + (data.budget?' · $'+data.budget+' per run':data.review&&data.reviewable?' · Review before sending':' · provider billing') : 'Free models only'), summaryRow('Focus', data.focus), summaryRow('Messages', String(data.messages)), summaryRow('Enabled connections', String(data.connections)));
     target.append(details);
     if(data.budget)target.append(button('Review price on next send','st-text-button',()=>{
       priceGrant=null;
@@ -1172,7 +1170,7 @@
       const denied = id === 'venice' && ['PROVIDER_ACCESS', 'PROVIDER_CREDITS'].includes(error?.code);
       const marker = denied ? 'API credits required' : error?.retryable ? 'Temporarily unavailable' : 'Unavailable';
       meta.textContent = marker + ' · ' + meta.textContent;
-      item.title = error?.message || providerName(id) + ' is unavailable for this model.';
+      item.title = error?.message || 'Venice is unavailable for this model.';
     }
     return item;
   }
@@ -1630,7 +1628,7 @@
     if (state.modelError && !state.models.length) return 'Models could not load. Open the model menu and tap Refresh.';
     if (modelsLoading || !modelsUpdated) return 'Loading models…';
     const provider = modelCategory(id);
-    if (!providerReady(provider)) return providerName(provider) + ' is unavailable. Check Plugins or choose a model.';
+    if (!providerReady(provider)) return 'Venice is unavailable. Check Plugins or choose a model.';
     if (!state.models.some(model => model.id === id)) return modelName(id) + ' is unavailable. Refresh or choose another model.';
     return '';
   }
@@ -1910,7 +1908,7 @@
             live[0].mime===reviewedImage.mime&&reviewedImage.mime===option.input_mime&&
             ['image/jpeg','image/png','image/webp'].includes(option.input_mime)&&!isFreeCatalogId(model.id)&&
             model.architecture?.input_modalities?.includes('image')&&
-            ((model.provider==='OpenAI'&&option.provider==='openai')||(model.provider==='Venice AI'&&option.provider==='venice'));
+            model.provider==='Venice AI'&&option.provider==='venice';
         };
         if(!valid())return false;
         const modal=openDialog('Use '+model.provider+' in Work?',$('model-open'));
@@ -2567,19 +2565,18 @@
           node('p','st-muted','Venice receives this prompt. Studio saves the result privately.'),
           node('pre','st-setup-code',JSON.stringify(options,null,2)));
       } else if (run.approval.kind === 'schedule' && run.approval.review) {
-        const {scope,model,maximum_usd,context_usd,start,interval_minutes,plugins,groups}=run.approval.review;
-        const provider=scope==='both'?'OpenAI or Venice':scope==='openai'?'OpenAI':'Venice';
+        const {model,maximum_usd,context_usd,start,interval_minutes,plugins,groups}=run.approval.review;
         approveLabel=maximum_usd>0?'Schedule up to $'+maximum_usd+' per run':'Schedule free task';
         review.append(node('strong',null,'Schedule “'+run.approval.args.name+'”?'),
           node('p','st-muted',new Date(start).toLocaleString()+' · '+(interval_minutes?'Every '+interval_minutes+' minutes':'One time')),
           node('pre','st-setup-code',run.approval.args.prompt),
-          node('p','st-muted',provider+' · '+(model||'Automatic model selection')+' · '+
+          node('p','st-muted','Venice · '+(model||'Automatic model selection')+' · '+
             (maximum_usd>0?'Limit of $'+maximum_usd+' each run':'Free only')));
         if(groups)for(const group of groups)review.append(node('p','st-muted',
-          (group.provider==='openai'?'OpenAI':'Venice')+' · Estimated call $'+group.min_usd+' to $'+group.max_usd));
+          'Venice · Estimated call $'+group.min_usd+' to $'+group.max_usd));
         else if(context_usd)review.append(node('p','st-muted','Estimated model call $'+context_usd));
         if(plugins.length)review.append(node('p','st-muted','Enabled plugins · '+plugins.join(', ')));
-        review.append(node('p','st-muted','This task can run while Studio is closed. Each run can share task context with '+provider+
+        review.append(node('p','st-muted','This task can run while Studio is closed. Each run can share task context with Venice'+
           (maximum_usd>0?' and use credits up to the limit.':' without using credits.')));
       } else if (run.approval.kind === 'schedule_delete' && run.approval.review) {
         approveLabel='Delete scheduled task';
@@ -4480,7 +4477,7 @@
       if (!current()) return;
       // Only Venice-hosted models belong in the remote catalogue. Local Ollama
       // models are supplied separately from the verified on-device inventory.
-      // OpenAI and free-aggregator routes are intentionally not selectable.
+      // Free-aggregator routes are intentionally not selectable. The server leaves OpenAI's models out.
       state.models = Array.isArray(data.models) ? data.models.filter(model => model && typeof model.id === 'string' && modelCategory(model.id) === 'venice') : [];
       state.modelError = ''; modelsUpdated = data.updated_at || new Date().toISOString();
       modelsConfigured = typeof data.configured === 'boolean' ? data.configured : null;

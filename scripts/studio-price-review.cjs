@@ -8,20 +8,21 @@ const {randomBytes}=require('node:crypto');
 const path=require('node:path');
 const {serve}=require('./studio-performance-review.cjs');
 const {workbench}=require('../tests/helpers/studio-workbench.cjs');
-const {modelRecord}=require('../lib/studio-openai');
+const {normalizeModel}=require('../lib/studio-provider');
 async function price(browser,width,engine,out){
   const host=await serve(),errors=[];
   host.api.hostedQuote=true;
-  host.api.providers=[{id:'openai',connected:true,configured:true},{id:'venice',connected:true,configured:true}];
+  host.api.providers=[{id:'venice',connected:true,configured:true}];
   const f=await workbench(host.api);
   for(const key of ['hosted_quote','threads','thread','thread_save',...require('../lib/studio-agent').ACTIONS,...require('../lib/studio-scheduler').ACTIONS])f.routes.add(key);
-  f.env.OPENAI_API_KEY=randomBytes(32).toString('hex');
-  const model=modelRecord('gpt-6.2-astra');
+  f.env.VENICE_API_KEY=randomBytes(32).toString('hex');
+  const model=normalizeModel({id:'sample-model',type:'text',model_spec:{name:'Sample model',availableContextTokens:131072,maxCompletionTokens:8192,
+    capabilities:{supportsFunctionCalling:true},pricing:{input:{usd:1,diem:1},output:{usd:4,diem:4}}}});
   const message='Sample cost check for a private chat.';
   let sent=false,posts=0;
   f.dependencies.fetchImpl=()=>assert.fail('Unexpected external request');
   f.dependencies.provider={...require('../lib/studio-provider'),catalog:async options=>{
-    assert.equal(options.catalogProvider,'openai');
+    assert.equal(options.catalogProvider,'venice');
     return [model];
   },streamTurn:async({route,messages})=>{
     assert.ok(sent);
@@ -45,7 +46,7 @@ async function price(browser,width,engine,out){
   const button=name=>dialog.getByRole('button',{name,exact:true});
   const review=async()=>{
     await page.locator('#st-send').click();
-    await dialog.getByText('Review OpenAI credits',{exact:true}).waitFor();
+    await dialog.getByText('Review Venice credits',{exact:true}).waitFor();
     await dialog.getByText('Estimated model call',{exact:false}).waitFor();
   };
   const calls=action=>host.api.calls.filter(c=>c.action===action);
@@ -97,10 +98,10 @@ async function price(browser,width,engine,out){
     await button('New task').click();
     await dialog.getByLabel('Task name').fill('Private scheduled sample');
     await dialog.getByLabel('Task instructions').fill('Only calculate a column total.');
-    await dialog.getByLabel('Model routing').selectOption('auto_paid:openai');
+    await dialog.getByLabel('Model routing').selectOption('auto_paid:venice');
     await button('Check per-run price').click();
     const schedule=dialog.locator('.st-schedule-review');
-    await schedule.getByText('OpenAI · 1 model',{exact:false}).waitFor();
+    await schedule.getByText('Venice · 1 model',{exact:false}).waitFor();
     const check=schedule.getByRole('checkbox');
     await check.check();
     await schedule.getByLabel('Limit per run (USD)').fill('3.25');
@@ -115,7 +116,7 @@ async function price(browser,width,engine,out){
     await dialog.getByText('Private scheduled sample',{exact:true}).waitFor();
     const saved=calls('schedule_save')[0].body;
     assert.equal(saved.routing.budget_usd,3.25);
-    assert.equal(saved.routing.provider_scope,'openai');
+    assert.equal(saved.routing.provider_scope,'venice');
     assert.match(saved.routing.scope_lock,/^[a-f0-9]{64}$/);
     const {value}=await f.store.recordGet({namespace:'schedule',key:saved.request_id});
     assert.deepEqual(value.routing,saved.routing);

@@ -311,7 +311,7 @@ window.MoleculeOutreach = {mount(ctx) {
     renderNumbers(kept); renderQueue(); renderAside(kept);
     o('write-box').hidden = !kept.write.length; o('write-text').textContent = kept.write.length + (kept.write.length === 1 ? ' person on your list has' : ' people on your list have') + ' no message yet.';
     o('write').textContent = 'Write ' + Math.min(10, kept.write.length) + (kept.write.length === 1 ? ' message' : ' messages');
-    o('find-help').textContent = canFind() ? 'Searches public pages, checks the fit and writes the first messages. You review each one before it goes out.' : ctx.engine().reason || 'Connect an AI provider and a search service in Studio first.';
+    o('find-help').textContent = canFind() ? 'Searches public pages, checks the fit and writes the first messages. You review each one before it goes out.' : ctx.engine().reason || 'Connect Venice AI and a search service in Studio first.';
     buttons();
   }
   function fillRules() {
