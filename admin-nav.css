@@ -15,6 +15,11 @@
 #admin-nav button.admin-nav-close {display: none}
 #admin-nav :focus-visible, #admin-nav-bar :focus-visible {outline: 2px solid #111; outline-offset: 2px}
 
+/* Partners is built from the store's shared styles, so its title and spacing are matched here. */
+body.has-admin-nav > .rd-payout-admin > h1 {margin: 0 0 14px; font-size: 32px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em}
+.rd-payout-admin .rd-payout-snapshot + div {margin-bottom: 14px}
+.rd-payout-admin .ap-button:not(#x):not(#x) {letter-spacing: 0 !important; text-transform: none !important}
+
 @media (min-width: 841px) {
   body.has-admin-nav {padding-left: 244px}
   body.has-admin-nav > main {width: auto; margin: 0; padding: 30px clamp(22px, 2.7vw, 46px) 56px}

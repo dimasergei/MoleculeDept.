@@ -456,16 +456,6 @@
   },
   "redirects": [
     {
-      "source": "/admin-payments.html",
-      "destination": "/admin-gateways.html",
-      "statusCode": 302
-    },
-    {
-      "source": "/admin-operations-overview.html",
-      "destination": "/admin-home.html",
-      "statusCode": 302
-    },
-    {
       "source": "/shop",
       "destination": "/peptides",
       "statusCode": 301
@@ -1733,6 +1723,16 @@
     {
       "source": "/locations/cambridge",
       "destination": "/shipping-policy",
+      "statusCode": 301
+    },
+    {
+      "source": "/admin-payments.html",
+      "destination": "/admin-gateways.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/admin-operations-overview.html",
+      "destination": "/admin-home.html",
       "statusCode": 301
     },
     {
