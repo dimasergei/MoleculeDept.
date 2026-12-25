@@ -8,8 +8,10 @@ const root = path.resolve(__dirname, '../..');
 
 const readable = /\.(?:html|js|mjs|css|json|svg|webmanifest)$/;
 // Asked for by address: by search engines, browsers, phones and installed apps.
-// Studio joins the address of an app icon in code, so no page names those files.
-const known = /^(?:robots\.txt|sitemap\.xml|llms(?:-full)?\.txt|[a-f0-9]{32}\.txt|site\.webmanifest|\.well-known\/.*|favicon[^/]*|apple-touch-icon[^/]*|icon[-.][^/]*|downloads\/.*|images\/studio\/.*|assets\/studio-apps\/.*|assets\/lab-store\/.*)$/;
+// The iPhone app adds admin-mobile-app.css to every page it opens.
+// The Studio release checks read studio-assets-manifest.json.
+// Studio joins the address of an app icon or Journal cover in code, so no page names those files.
+const known = /^(?:robots\.txt|sitemap\.xml|llms(?:-full)?\.txt|[a-f0-9]{32}\.txt|site\.webmanifest|\.well-known\/.*|favicon[^/]*|apple-touch-icon[^/]*|icon[-.][^/]*|admin-mobile-app\.css|studio-assets-manifest\.json|downloads\/.*|images\/(?:studio|journal)\/.*|assets\/studio-apps\/.*|assets\/lab-store\/.*)$/;
 
 const walk = (folder, prefix = '') => fs.readdirSync(folder, {withFileTypes: true})
   .flatMap(entry => entry.isDirectory() ? walk(path.join(folder, entry.name), prefix + entry.name + '/') : [prefix + entry.name]);

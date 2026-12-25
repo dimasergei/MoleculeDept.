@@ -3,8 +3,8 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), os = requ
 const {createHash} = require('node:crypto');
 const {admin, name, paint} = require('../scripts/lab-store/admin.cjs');
 
-test('admin pages take the store name, keep installed app names, and reload changed Studio files', t => {
-  assert.equal(name('PURE Studio in the PURE app'), 'Molecule Dept. Studio in the PURE app');
+test('admin pages take the store name, keep the installed extension name, and reload changed Studio files', t => {
+  assert.equal(name('In PURE Studio, press Reload for PURE Studio'), 'In Molecule Dept. Studio, press Reload for PURE Studio');
   assert.equal(paint('a{color:#332bd1;background:#e1e2ff;border-color:#a13c43;fill:#ffd21f}'), 'a{color:#111111;background:#ffd21f;border-color:#a13c43;fill:#ffd21f}');
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'lab-admin-'));
   t.after(() => fs.rmSync(out, {recursive: true, force: true}));

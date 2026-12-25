@@ -16,8 +16,9 @@ const aad = id => owner + ':connection:' + id;
 const cipher = (id, secret) => vault.seal(secret, aad(id), env);
 function response() { return { statusCode: 200, headers: {}, status(code) { this.statusCode = code; return this; }, setHeader(key, value) { this.headers[key.toLowerCase()] = value; }, json(body) { this.body = body; return this; }, end() { this.ended = true; } }; }
 function request(body, cookie) { return { method: body === undefined ? 'GET' : 'POST', body, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) } }; }
-async function http(action, body, { query = {}, cookie, override = {} } = {}) {
-  const res = response(); await connections.handle(request(body, cookie), res, new URLSearchParams({ studio: action, ...query }), { ...ctx(), ...override }); return res;
+async function http(action, body, { query = {}, cookie, agent, override = {} } = {}) {
+  const req = request(body, cookie); if (agent) req.headers = { ...req.headers, 'user-agent': agent };
+  const res = response(); await connections.handle(req, res, new URLSearchParams({ studio: action, ...query }), { ...ctx(), ...override }); return res;
 }
 function safePublic(value) {
   const text = JSON.stringify(value);
@@ -131,9 +132,9 @@ test('automatic changes reject wrong principals, stale settings, disabled, hidde
     assert.equal((await post({accounts:[current,row]})).statusCode,409,row.id);
   assert.deepEqual(await read(),original);
 });
-async function oauth() {
+async function oauth(agent) {
   state.authPublic = true; const saved = await connections.save(config({ auth_type: 'oauth' }), ctx());
-  const res = await http('connection_authorize', { id: saved.id, version: saved.version }); assert.equal(res.statusCode, 200);
+  const res = await http('connection_authorize', { id: saved.id, version: saved.version }, { agent }); assert.equal(res.statusCode, 200);
   const url = new URL(res.body.authorization_url), cookie = res.headers['set-cookie'].split(';')[0]; return { saved, url, cookie };
 }
 async function expiredConnection(clientId = 'fixture-client') {
@@ -248,6 +249,30 @@ test('OAuth state is browser-bound, one-use and PKCE-bound without an ADMIN cook
   assert.equal(form.get('code_verifier'), secret.verifier); assert.equal(form.get('resource'), endpoint); assert.equal(form.get('code'), 'fixture-code'); assert.equal(form.get('grant_type'), 'authorization_code');
   const replay = await http('oauth_callback', undefined, { query: { state: stateValue, code: 'fixture-code' }, cookie: flow.cookie, override: { actor: undefined } }); assert.equal(replay.statusCode, 409); assert.equal(state.jsonCalls.filter(row => row.url.endsWith('/token')).length, 1);
   const connection = await store.recordGet({ namespace: 'connection', key: flow.saved.id }); assert.equal(vault.open(connection.value.secret, aad(connection.key), env).access_token, 'synthetic-access-token');
+});
+
+test('a sign-in started by the iPhone app returns to it, and only its own cookie can finish', async () => {
+  const phone = 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) PURE-iOS/', anyone = { actor: undefined };
+  const flow = await oauth(phone + '1.1.0'), stateValue = flow.url.searchParams.get('state'), query = { state: stateValue, code: 'fixture-code' };
+  const handed = await http('oauth_callback', undefined, { query, override: anyone }), target = new URL(handed.headers.location);
+  assert.equal(handed.statusCode, 303); assert.equal(target.protocol + '//' + target.host, 'moleculedept-studio://oauth');
+  assert.deepEqual(Object.fromEntries(target.searchParams), query);
+  assert.equal(handed.headers['set-cookie'], undefined);
+  assert.equal(state.jsonCalls.filter(row => row.url.endsWith('/token')).length, 0, 'the system browser connects nothing');
+  assert.ok(await store.recordGet({ namespace: 'oauth', key: vault.digest(stateValue) }), 'the request is still open');
+  const refused = await http('oauth_callback', undefined, { query: { state: stateValue, error: 'access_denied', error_description: 'text' }, override: anyone });
+  assert.deepEqual(Object.fromEntries(new URL(refused.headers.location).searchParams), { state: stateValue, error: 'access_denied' });
+  const done = await http('oauth_callback', undefined, { query, cookie: flow.cookie, override: anyone });
+  assert.equal(done.statusCode, 303); assert.equal(done.headers.location, '/admin-studio.html#connections');
+  const replay = await http('oauth_callback', undefined, { query, override: anyone }); assert.equal(replay.statusCode, 403);
+});
+
+test('browsers and earlier app builds keep the cookie-bound sign-in reply', async () => {
+  for (const agent of [undefined, 'Mozilla/5.0 PURE-iOS/1.0.8', 'Mozilla/5.0 PURE-iOS/1.1evil']) {
+    const flow = await oauth(agent);
+    const reply = await http('oauth_callback', undefined, { query: { state: flow.url.searchParams.get('state'), code: 'fixture-code' }, override: { actor: undefined } });
+    assert.equal(reply.statusCode, 403); assert.equal(reply.headers.location, undefined);
+  }
 });
 
 test('public query-free OAuth metadata is rewritten to Studio and the legacy URL still describes itself', async () => {
