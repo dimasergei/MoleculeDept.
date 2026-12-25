@@ -45,6 +45,14 @@ const p=await paired(),r=await running(),queued=await devices.queue(command(p,r)
 await f.store.cancelRun({runId:r.run.id,requestId:randomUUID()});assert.equal((await devices.poll(p.device,deps,{busy_job_id:queued.job_id})).cancel_job_id,queued.job_id);
 await f.pg.query("update pure_admin.accounts set role='TEAM',email='demoted@example.test' where owner_hash=$1",[f.owner]);const denied=await handle('device_poll',{}, {token:p.exchange.device_token});assert.equal(denied.statusCode,403);assert.equal(denied.body.code,'ACCESS_DENIED');
 });
+test('a slow database never tells a busy computer to stop its command; a task that is gone does',async()=>{
+const p=await paired(),r=await running(),queued=await devices.queue(command(p,r),deps),busy={busy_job_id:queued.job_id};assert.ok((await devices.poll(p.device,deps)).job);
+const answering=error=>({...f.db,rpc:async(name,args)=>name==='pure_admin_studio_run_get'?{error}:f.db.rpc(name,args)}),slow=answering({code:'57014',message:'canceling statement due to statement timeout'});
+await assert.rejects(devices.poll(p.device,{...deps,db:slow},busy),{code:'STORAGE_UNAVAILABLE',status:503});
+const reply=await handle('device_poll',busy,{token:p.exchange.device_token,deps:{db:slow}});assert.equal(reply.statusCode,503);assert.doesNotMatch(JSON.stringify(reply.body),/cancel_job_id/);
+assert.equal((await devices.poll(p.device,deps,busy)).cancel_job_id,undefined);assert.equal((await f.store.recordGet({namespace:'job',key:queued.job_id})).value.status,'running');
+assert.equal((await devices.poll(p.device,{...deps,db:answering({code:'P0002',message:'Run unavailable'})},busy)).cancel_job_id,queued.job_id);
+});
 test('result and artifact delivery recover an interrupted commit without duplicate uploads or substituted output',async()=>{
 const p=await paired(),r=await running(),args=command(p,r),queued=await devices.queue(args,deps),claim=(await devices.poll(p.device,deps)).job;
 const value={job_id:queued.job_id,claim_token:claim.claim_token,status:'completed',result:{text:'Read a synthetic file.'},artifacts:[{name:'result.txt',mime:'text/plain',base64:Buffer.from('Synthetic artifact.').toString('base64')}]};

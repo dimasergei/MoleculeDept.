@@ -2164,3 +2164,42 @@ test('an online computer step finishes inside the same turn instead of pausing t
   generation = async () => posts.length === 1 ? stream({ calls: [callTool('computer_action')] }) : stream({ content: 'Done.' });
   const { run } = await start(); assert.equal((await slice(run)).run.status, 'completed'); assert.equal((await types(run.id, 'waiting')).length, 0);
 });
+
+// PostgreSQL ends a statement at its time limit with the same code Studio's own
+// functions use for a task its owner stopped.
+const slowStatement = { code: '57014', message: 'canceling statement due to statement timeout' };
+const slowAt = (name, times = 1) => ({ ...db, rpc: async (called, args) => called === 'pure_admin_studio_' + name && times-- > 0 ? { error: slowStatement } : db.rpc(called, args) });
+
+test('a database time limit is a short outage that returns to the queue, never the owner pressing Stop', async () => {
+  const answering = error => agent.storeFor({ rpc: async () => ({ error }) }, actor);
+  await assert.rejects(answering(slowStatement).get(randomUUID()), { code: 'STORAGE_UNAVAILABLE', status: 503, retryable: true });
+  for (const message of ['Run cancelled', 'Inactive Work run', undefined]) await assert.rejects(answering({ code: '57014', message }).get(randomUUID()), { code: 'STOPPED', status: 409, retryable: false });
+  const { run } = await start(), paused = await slice(run, { db: slowAt('step_begin') });
+  assert.equal(paused.error.code, 'STORAGE_UNAVAILABLE'); assert.equal(paused.run.status, 'queued'); assert.equal(posts.length, 0);
+  assert.equal((await slice(run)).run.status, 'completed'); assert.equal(posts.length, 1);
+});
+
+test('finished steps are recorded even when the database is slow, so nothing is repeated or left uncertain', async () => {
+  generation = async () => posts.length === 1 ? stream({ calls: [callTool()] }) : stream({ content: 'Done.' });
+  const { run } = await start(), result = await slice(run, { db: slowAt('step_finish', 2) });
+  assert.equal(result.run.status, 'completed'); assert.equal(posts.length, 2); assert.equal(toolCalls.length, 1);
+  assert.ok((await steps(run.id)).every(row => row.status === 'completed'));
+});
+
+test('private notes a model can no longer take back are left out of the next request at no cost, whatever that request may cost', async () => {
+  models = [model('fixture/paid', { prompt: '0.000005', completion: '0.0001' })];
+  toolDefinitions = [tool({ read_only: false })]; const job = randomUUID();
+  executeTool = async ctx => ctx.job_id ? { content: 'Device job completed.' } : { pending: true, job_id: job };
+  generation = async () => posts.length === 1 ? stream({ calls: [callTool()], reasoning: 'private-reasoning-signature', usage: { cost: 0.08 } }) : stream({ content: 'The device finished.', usage: { cost: 0.02 } });
+  const { run } = await start({ p_routing: provider.normalizeRouting({ mode: 'fixed_paid', model_id: 'fixture/paid', allow_paid: true, budget_usd: 5 }) });
+  assert.equal((await slice(run)).run.status, 'waiting');
+  await pg.exec('reset role');
+  const damaged = await pg.query("update pure_admin.studio_messages set message=message||'{\"reasoning_details\":[{\"type\":\"reasoning.text\",\"unexpected\":\"value\"}]}' where run_id=$1 and message ? 'tool_calls'", [run.id]);
+  assert.equal(damaged.affectedRows, 1); await pg.exec('set role service_role');
+  const result = await slice(run); assert.equal(result.run.status, 'completed'); assert.equal(posts.length, 2); assert.equal(toolCalls.length, 2);
+  const sent = posts[1].messages.find(message => message.tool_calls); assert.deepEqual(Object.keys(sent).sort(), ['content', 'role', 'tool_calls']);
+  assert.equal(posts[1].messages.at(-1).content, 'Device job completed.');
+  const refused = (await steps(run.id)).filter(row => row.kind === 'model' && row.status === 'failed');
+  assert.equal(refused.length, 1); assert.equal(refused[0].result.error.code, 'INVALID_CONTINUATION'); assert.equal(Number(refused[0].actual_usd), 0); assert.ok(Number(refused[0].reserved_usd) > 0.5);
+  assert.equal(Number(result.run.spent_usd), 0.1); assert.equal(Number(result.run.reserved_usd), 0);
+});

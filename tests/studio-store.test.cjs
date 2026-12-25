@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {createHash,randomUUID}=require('node:crypto');const {PGlite}=require('@electric-sql/pglite');
-const {createStudioStore}=require('../lib/studio-store');
+const {createStudioStore,storeError}=require('../lib/studio-store');
 const owner=createHash('sha256').update('work-owner').digest('hex'),other=createHash('sha256').update('work-other').digest('hex'),team=createHash('sha256').update('work-team').digest('hex');
 let pg;const db={async rpc(name,args){assert.match(name,/^pure_admin_studio_[a-z_]+$/);const entries=Object.entries(args);try{const r=await pg.query(`select public.${name}(${entries.map(([k],i)=>k+' => $'+(i+1)).join(',')}) result`,entries.map(([k,v])=>['p_attachment_ids','p_connection_ids'].includes(k)?'{'+v.join(',')+'}':v&&typeof v==='object'?JSON.stringify(v):v));return{data:JSON.parse(JSON.stringify(r.rows[0].result))};}catch(e){return{error:{code:e.code,message:e.message}};}}};
 const store=createStudioStore({db,ownerHash:owner}),outsider=createStudioStore({db,ownerHash:other});
@@ -98,4 +98,8 @@ await assert.rejects(store.checkpointRun({...fence(c),state:'running',events:Arr
 test('cancelling intentional device waits releases the thread but retains uncertain effect reservations',async()=>{
 const {run}=await start(await thread(),{routing:{mode:'fixed_paid',model_id:'fixture/model',allow_paid:true,budget_usd:1}}),c=await claim(run);await step(c,{effectMode:'non_idempotent',reserveUsd:0.2});await store.checkpointRun({...fence(c),state:'waiting',checkpoint:{pending_tool:{step_key:'tool-1',job_id:randomUUID()}}});
 const cancelled=await store.cancelRun({runId:run.id,requestId:randomUUID()});assert.equal(cancelled.status,'cancelled');assert.equal(Number(cancelled.reserved_usd),0.2);assert.equal((await pg.query('select status from pure_admin.studio_run_steps where run_id=$1',[run.id])).rows[0].status,'unknown');assert.equal((await pg.query('select active_run_id from pure_admin.studio_threads where id=$1',[run.thread_id])).rows[0].active_run_id,null);
+});
+test('a statement stopped by the database time limit is an outage, not a cancelled run',()=>{
+for(const message of ['canceling statement due to statement timeout','canceling statement due to user request']){const e=storeError({code:'57014',message});assert.deepEqual([e.status,e.code,e.sqlCode],[503,'STORAGE_UNAVAILABLE','57014']);}
+for(const message of ['Run cancelled','Inactive Work run',undefined]){const e=storeError({code:'57014',message});assert.deepEqual([e.status,e.code],[409,'CANCELLED']);}
 });
