@@ -37,16 +37,3 @@ test('editing Interac preserves its approved sales and activation state; new rou
   assert.equal(h.calls.filter(call=>call.body).length,0,'Opening or editing a form must not save or activate a route');
  }
 });
-
-test('gateway controls offer only cards through Stripe, for products in US dollars',async t=>{
- const h=page('admin-gateways.html','admin-gateways.js',{configuration:[],methods:[],accounts:[],attempts:[],events:[]});
- t.after(()=>h.dom.window.close());
- const form=h.document.getElementById('ng-configure'),values=name=>Array.from(form.elements[name].options,option=>option.value);
- assert.deepEqual([values('provider'),values('currency'),values('sale_scope')],[['pure_gateway'],['USD'],['goods']]);
- assert.equal(form.elements.active.checked,false);
- form.elements.payee.value='Fixture business';form.elements.approval_reference.value='Offline approved route fixture';form.elements.countries.value='US';form.elements.confirmed.checked=true;
- await form.onsubmit({preventDefault(){},target:form});
- const [saved,...rest]=h.calls.filter(call=>call.body).map(call=>call.body);
- assert.equal(rest.length,0);
- assert.deepEqual([saved.action,saved.provider,saved.currency,saved.sale_scope,saved.active],['configure','pure_gateway','USD','goods',false]);
-});

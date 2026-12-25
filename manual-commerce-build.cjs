@@ -11,5 +11,5 @@ app=app.replace("checkoutPaused:'Les commandes en ligne sont suspendues.'","chec
 app=app.replace("checkoutPaused:'Los pedidos en línea están suspendidos.'","checkoutPaused:'El pago instantáneo con tarjeta no está conectado. Solicite una factura.'");
 app=app.replace('Online checkout is paused while payment options are updated. Catalog browsing, research lists, cart planning, account access, and inquiries remain available.','Instant card checkout is not connected. You can request a reviewed invoice, accept its final amount, and use the confirmed business payment instructions. Orders are fulfilled manually after receipt is verified.');
 fs.writeFileSync('storefront-v2.js',app);
-for(const file of ['admin-operations.html','admin-operations-overview.html']){let h=fs.readFileSync(file,'utf8');if(!h.includes('/admin-payments.html'))h=h.replace('</main>','<p><a href="/admin-payments.html">Payments & manual orders →</a></p></main>');fs.writeFileSync(file,h);}
+for(const file of ['admin-operations-overview.html']){let h=fs.readFileSync(file,'utf8');if(!h.includes('/admin-payments.html'))h=h.replace('</main>','<p><a href="/admin-payments.html">Payments & manual orders →</a></p></main>');fs.writeFileSync(file,h);}
 console.log('Manual invoices and payment desk integrated. No processor or receiving method activated by build.');

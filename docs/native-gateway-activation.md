@@ -17,7 +17,7 @@ The accepted-invoice flow now has native collection, not just an external link f
 This is native payment collection for a final, owner-reviewed invoice. It does not replace manual supply/destination/shipping/tax review with an instant cart quote engine. Supplier fulfillment remains manual as requested.
 
 ## Private controls and customer page
-- /admin-gateways.html: credential-presence diagnostics, approved route registration, recent attempts, reconciliation and explicitly authorized full NMI refund.
+- /admin-gateways.html: missing Stripe settings, card route setup, recent payments of the connected account and a check with Stripe. Refunds are made from the order.
 - /admin-payments.html: existing invoice review and issue. Select the native route; the server creates the internal /pay.html?invoice=... URL. No provider-created URL is needed for NMI/PayerURL native routes.
 - /pay.html?invoice=<UUID>: authenticated customer's payment UI. Only the owner of an accepted, current invoice may pay.
 - No gateway key, card token or wallet private key is stored in the public repository. Tokens are ephemeral and never sent to database functions or logs.
@@ -50,14 +50,14 @@ PayerURL notify URL: https://altapurelabs.com/api/checkout?native=payerurl-webho
 No private wallet key or recovery phrase is needed by AltaPure. The owner configures the receiving wallet/network in PayerURL. The separate API-reference site describes a different header/amount protocol; do not combine it with this adapter. No PayerURL refund API or unverified status-query endpoint is invented. Use provider-signed callback recovery and explicit support reconciliation for uncertain crypto sessions.
 
 ## Register a gateway route after configuration/testing
-In /admin-gateways.html, enter the exact registered payee, customer-facing label, supported currency, approved sales scope (goods/passes/both), approved countries and review reference. The stored identity tag binds the route to its configured provider account and mode. No route is seeded or automatically enabled by deployment. Changes to actual merchant identity/currency use a new route. Existing transfer/hosted fallback methods are preserved.
+In /admin-gateways.html, enter the business name on the Stripe account and where Stripe's written approval is. The label, US dollars, the United States and products only are fixed. The stored identity tag binds the route to its configured provider account and mode. No route is seeded or automatically enabled by deployment. Changes to actual merchant identity/currency use a new route. Existing transfer/hosted fallback methods are preserved.
 
 The server still derives every item and discount from the saved invoice. The customer's amount/currency fields only confirm that the display is current; they never set a charge amount. Receipts are recorded only from verified adapter outcomes. A recorded card sale can be pending settlement; it is not proof the bank payout has arrived.
 
 ## Acceptance work that still needs real provider access
 1. NMI merchant sandbox: successful sale, decline, 3DS result, wallet/device behavior, event replay, timeout/reconciliation and full refund. Confirm actual response/order fields match the documented schema.
 2. PayerURL account: confirm protocol and amount units, exact redirect host, configured receiving wallet/network, signed complete/underpayment/cancel callbacks and duplicate notification behavior.
-3. Owner-authorized low-value live payment, customer email delivery and refund/reconciliation. These are not established by mocks, CI or HTML screenshots.
+3. The first real customer payment, its emails and a refund. Stripe does not allow test payments with a real card in live mode. These are not established by mocks, CI or HTML screenshots.
 4. Confirm legal/catalog/country scope and fees with the processor. No account agreement or fee is accepted by this code release.
 
 ## Provider outreach completed

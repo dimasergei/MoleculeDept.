@@ -1,22 +1,28 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Native Payment Gateways | PURE</title><link rel="stylesheet" href="/operations.css">  <link rel="stylesheet" href="/admin-light.css?v=20261215">
-</head><body class="ops-page"><main class="ops-shell"><p class="ops-eyebrow">PURE · NATIVE PAYMENTS</p><h1>Payment gateways</h1><p>Configure only your own verified merchant account. Keys belong in protected server environment settings, never this form.</p><nav class="ops-links"><a href="/admin-payments.html">Invoices & transfers</a><a href="/payment-options.html">Payment options</a></nav><form id="ng-login"><p><a href="/admin-home.html">Sign in to your admin account</a>, then come back to this page. Or use the server password.</p><label>Admin password<input type="password" id="ng-password" minlength="32" required autocomplete="off"></label><button>Open gateway setup</button></form><p id="ng-status" role="status"></p><section id="ng-workspace" hidden><div class="ops-toolbar"><button id="ng-refresh">Refresh</button><button id="ng-logout">Log out</button></div><div id="ng-readiness" class="ops-cards"></div><div class="ops-notice">Missing credentials or approval are not bypassed by enabling a route. Sandbox charges never mark live invoices paid. Wallet buttons require the actual merchant account's support and domain verification. PayerURL's Node/form protocol and callback amount unit must be confirmed for your account before activation.</div><section aria-labelledby="ng-activation-title">
-<h2 id="ng-activation-title">Finish account setup</h2>
-<p>The integration is installed. Work through the account steps below before activating a payment route.</p>
-<div class="ops-cards">
-<article class="ops-card"><h3>Cards through Stripe</h3>
-<p>Stripe is the only way to pay. Customers enter their card on this site, in fields that Stripe serves. Apple Pay and Google Pay appear there once they are on in Stripe and this web address is registered under Payment method domains.</p>
-<p>The Stripe account must describe this business and these products. Get Stripe's approval in writing for the exact catalog before taking orders.</p>
-<p>Add these to the protected hosting settings, then deploy again:</p>
-<ul><li>STRIPE_ACCOUNT_ID (acct_…)</li><li>STRIPE_PUBLISHABLE_KEY (pk_live_…)</li><li>STRIPE_SECRET_KEY (rk_live_… or sk_live_…)</li><li>STRIPE_WEBHOOK_SECRET (whsec_…)</li><li>STRIPE_PAYMENTS_ENABLED (true)</li></ul>
-<p>In Stripe, send webhook events to <code>/api/stripe-webhook</code> on this site: payment_intent.succeeded, payment_intent.canceled, charge.refunded, refund.created, refund.updated and refund.failed.</p>
-<p>Use test keys and STRIPE_ALLOW_TEST_PAYMENTS in a preview environment only.</p>
-</article>
-</div>
-<details><summary>Launch checks after configuration</summary><ol>
-<li>Test provider success, decline, timeout recovery, repeated events and full refund in isolation.</li>
-<li>Register only the approved provider/currency/country/sales scope below.</li>
-<li>Review actual supply, destination, shipping and tax; issue the final invoice.</li>
-<li>Complete an owner-authorized low-value live payment, confirmation email, settlement and refund check.</li>
-<li>Confirm the manual supplier handoff, actual lot/COA, tracking and support workflow before claiming full operation.</li>
-</ol><p>Instant cart checkout also needs verified automatic shipping, tax and stock rules. The current flow collects payment on the final reviewed invoice.</p></details>
-</section><h2>Register an approved gateway route</h2><form id="ng-configure"><label>Gateway<select name="provider"><option value="pure_gateway">Cards through Stripe</option></select></label><div class="ops-two"><label>Customer label<input name="label" required maxlength="80" placeholder="Credit/Debit card"></label><label>Currency<select name="currency"><option>USD</option></select></label></div><label>Exact registered merchant/payee<input name="payee" required maxlength="180"></label><label>Approval / tested-account evidence reference<input name="approval_reference" minlength="8" maxlength="400" required></label><div class="ops-two"><label>Approved customer/destination countries<input name="countries" value="US" required></label><label>Approved sales<select name="sale_scope"><option value="goods">Products only</option></select></label></div><label><input type="checkbox" name="confirmed" required> This is our own merchant account; catalog, jurisdiction and sale scope have been reviewed, and required provider tests have passed.</label><label><input type="checkbox" name="active"> Activate the configured route</label><button type="submit">Create gateway route</button></form><h2>Gateway routes</h2><div id="ng-methods"></div><h2>Recent attempts</h2><p class="ops-muted">Started/unknown/review is not a decline. Do not repeat a charge. Reconcile the provider transaction first. Full NMI refunds are real external actions only when you explicitly authorize them below.</p><div id="ng-attempts"></div><h2>Reconcile or refund</h2><form id="ng-action"><label>Operation<select name="action"><option value="reconcile">Reconcile an existing payment</option><option value="refund">Initiate a full NMI refund</option></select></label><label>Invoice UUID<input name="invoice_id" required></label><label>Existing attempt UUID (reconciliation only)<input name="attempt_id"></label><label>NMI transaction ID (when the attempt has no recorded ID)<input name="transaction_id" maxlength="100"></label><label>Full refund amount in cents (refund only)<input name="confirm_amount_cents" type="number" min="1" step="1"></label><label><input name="confirm_refund" type="checkbox"> I authorize the full refund through the actual NMI account. This moves funds and revokes a refunded pass.</label><button type="submit">Run selected operation</button></form><h2>Review alerts</h2><div id="ng-alerts"></div></section></main><script src="/admin-auth.js"></script><script src="/admin-gateways.js?v=20261224" defer></script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Card payments | PURE Admin</title><link rel="stylesheet" href="/admin-simple.css"></head><body><main>
+<nav class="owner-nav" aria-label="Admin pages"><a href="/admin-home.html">Admin home</a><a href="/admin-operations.html">Messages</a><a href="/admin-lab-accounts.html">Lab accounts</a><a href="/admin-gateways.html" aria-current="page">Card payments</a><a href="/admin-partners.html">Partners</a></nav>
+<h1>Card payments</h1>
+<section id="card-content" data-owner-content hidden>
+<p id="card-state" class="card banner" role="status"></p>
+<ol class="steps">
+<li id="card-settings" class="card"><h2>Add the Stripe settings</h2><div id="card-missing" data-fill></div></li>
+<li id="card-route" class="card"><h2>Turn cards on</h2><p id="card-route-state"></p>
+<form id="card-form">
+<input type="hidden" name="provider" value="pure_gateway"><input type="hidden" name="label" value="Credit/Debit card"><input type="hidden" name="currency" value="USD"><input type="hidden" name="countries" value="US"><input type="hidden" name="sale_scope" value="goods">
+<label>Business name on your Stripe account<input name="payee" minlength="2" maxlength="180" autocomplete="organization" required></label>
+<label>Stripe’s written approval<small>Where to find it, such as the date of the email or the support case number.</small><input name="approval_reference" minlength="8" maxlength="400" required></label>
+<label class="check"><input type="checkbox" name="confirmed" required><span>This is our own Stripe account, and Stripe has approved these products in writing.</span></label>
+<label class="check"><input type="checkbox" name="active"><span>Show cards at checkout</span></label>
+<div class="actions"><button class="primary">Save</button></div><p id="card-saved" role="status"></p>
+</form></li>
+</ol>
+<h2 class="part">Recent payments</h2><p id="card-note" class="quiet" role="status"></p><div id="card-payments" data-fill></div>
+<h2 class="part">Inside Stripe</h2>
+<details><summary>Webhook, so Stripe can tell the store about payments</summary><ol>
+<li>Open <a href="https://dashboard.stripe.com/webhooks" target="_blank" rel="noopener noreferrer">Webhooks</a> and create an event destination for your account.</li>
+<li>Choose the <strong>Snapshot</strong> format, not Thin. Any API version works.</li>
+<li>Select <code>payment_intent.succeeded</code>, <code>payment_intent.canceled</code>, <code>charge.refunded</code>, <code>refund.created</code>, <code>refund.updated</code> and <code>refund.failed</code>.</li>
+<li>Choose Webhook endpoint and enter <code>https://www.moleculedept.com/api/stripe-webhook</code>.</li>
+<li>Reveal the secret. That is <code>STRIPE_WEBHOOK_SECRET</code>.</li></ol></details>
+<details><summary>Apple Pay and Google Pay</summary><p>Turn both on under <a href="https://dashboard.stripe.com/settings/payment_methods" target="_blank" rel="noopener noreferrer">Payment methods</a>, then add <code>www.moleculedept.com</code> under <a href="https://dashboard.stripe.com/settings/payment_method_domains" target="_blank" rel="noopener noreferrer">Payment method domains</a>. Until then, customers see the card form only.</p></details>
+</section></main>
+<script src="/admin-auth.js"></script><script src="/admin-simple.js"></script><script src="/admin-gateways.js" defer></script></body></html>

@@ -95,6 +95,12 @@ test('only an administrator can review accounts',async()=>{
  const database=db(user('pending')),mail=[];
  const res=await send('lab_account=admin',{id:uid,status:'approved'},{db:database,assertAdmin:async()=>{},sendEmail:async m=>mail.push(m)});
  assert.equal(res.code,200);assert.equal(database.calls[0][1].app_metadata.lab_account.status,'approved');assert.equal(mail.length,1);
+ const person=user('pending'),closed=[],message={status:'new',version:2,assigned_to:'Sam',public_reply:'Thanks'};
+ person.app_metadata.lab_account.request_id=uid;
+ const review=operations=>send('lab_account=admin',{id:uid,status:'declined'},{db:db(person),assertAdmin:async()=>{},sendEmail:async()=>{},operations});
+ await review({requestDetail:async()=>({request:message}),updateRequest:async(_,change)=>closed.push(change)});
+ assert.deepEqual(closed,[{request_id:uid,version:2,status:'resolved',note:'Lab account declined.',assigned_to:'Sam',public_reply:'Thanks'}]);
+ assert.equal((await review({requestDetail:async()=>{throw Error('offline');}})).code,200,'the decision stands when the inbox is unavailable');
  const list=await send('lab_account=admin&status=pending',undefined,{db:db(user('pending')),assertAdmin:async()=>{}},'GET');
  assert.equal(list.body.accounts.length,1);assert.equal(list.body.complete,true);
 });

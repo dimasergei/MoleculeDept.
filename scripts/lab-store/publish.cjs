@@ -101,7 +101,6 @@ async function publish(out) {
   require('./admin.cjs').admin(out);
   const built = site({products, reports: files, assets, own});
   for (const page of built) write(out, page.path, page.html);
-  for (const name of ['admin-lab-accounts.html', 'admin-lab-accounts.js']) fs.copyFileSync(path.join(__dirname, name), path.join(out, name));
 
   fs.mkdirSync(path.join(out, path.dirname(pages.reportFile)), {recursive: true});
   fs.writeFileSync(path.join(out, pages.reportFile), pages.reportRows(files));
