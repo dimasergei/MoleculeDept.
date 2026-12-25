@@ -7,7 +7,8 @@ const type=o=>o.source==='research_subscription'?'Research subscription':o.kind=
 const state=s=>({queued:'Queued',retry:'Retry scheduled',working:'Processing',submitted:'Submitted',blocked:'Needs attention',ordered:'Fulfillment started',accepted:'Awaiting payment',requested:'Pending review',issued:'Payment pending',paid:'Paid',processing:'Processing',awaiting_supplier:'Awaiting fulfillment',unfulfilled:'Unfulfilled',pending:'Pending payment',pending_payment:'Pending payment',active:'Active',past_due:'Past due',cancel_pending:'Cancellation pending',canceled:'Canceled',shipped:'Shipped',delivered:'Delivered',refunded:'Refunded',void:'Canceled'}[s]||String(s||'Pending'));
 const orderState=(o,fallback)=>o.cancellation_status==='pending'?'Cancellation pending':o.cancellation_status==='review'?'Cancellation needs payment review':state(fallback||o.status);
 const returnText={requested:'Return requested',approved:'Return approved',received:'Return received',declined:'Return declined',closed:'Return closed'};
-const returning=o=>['requested','approved','received'].includes(o.return_status)&&(o.commerce_status||o.status)!=='refunded'?returnText[o.return_status]:'';
+// A refunded order still shows a return that is not back yet.
+const returning=o=>['requested','approved'].includes(o.return_status)||o.return_status==='received'&&(o.commerce_status||o.status)!=='refunded'?returnText[o.return_status]:'';
 const statusBadge=(tag,text,cls)=>el(tag,text,[cls,{Delivered:'uc-status-delivered',Canceled:'uc-status-canceled',Refunded:'uc-status-refunded'}[text]].filter(Boolean).join(' '));
 const interacRequest=o=>(o.status||o.commerce_status)==='requested'&&o.request_data?.preferred_payment?.provider_key==='interac';
 const requestEstimate=o=>o.request_data?.checkout?.usd_estimate;
@@ -827,7 +828,7 @@ function returnTasks(host,o,data){
   for(const [title,key]of [['Recipient','name'],['Street','line1'],['Address line 2','line2'],['City','city'],['State','region'],['ZIP code','postal_code'],['Country code','country']])fields[key]=input(f,title,key,known[key]||'',key!=='line2');
   return()=>({address:Object.fromEntries(Object.entries(fields).map(([key,control])=>[key,control.value]))});
  });
- if(!isTeam()&&status==='requested')step('Decline the return','decline','Decline','Return declined. No email was sent: tell the customer why.');
+ if(!isTeam()&&live&&status==='requested')step('Decline the return','decline','Decline','Return declined. No email was sent: tell the customer why.');
  if(status==='approved'){
   step('Add the return tracking','tracking','Save tracking','Return tracking saved.',f=>{
    const carrier=input(f,'Carrier','carrier',info.carrier,true),tracking=input(f,'Tracking number','tracking',info.tracking_number,true);
@@ -836,7 +837,7 @@ function returnTasks(host,o,data){
   step('The parcel arrived','receive','Mark as received','Return received.');
  }
  if(status==='received'&&o.status!=='refunded')group.append(el('p','Check the product, then refund the order or give store credit. After store credit, or if you refuse a refund, close the return.','uc-hint'));
- if(!isTeam()&&['approved','received'].includes(status))step('Close the return','close','Close return','Return closed.');
+ if(!isTeam()&&(['approved','received'].includes(status)||status==='requested'&&!live))step('Close the return','close','Close return','Return closed.');
 }
 
 function commerceActions(host,row,data,shippingPane){const session=orderSession,o=data.order,id=o.id,allocations=data.allocations||[],job=data.jobs?.[0];

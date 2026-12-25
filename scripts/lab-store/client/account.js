@@ -217,7 +217,8 @@ const states = {accepted: 'Awaiting payment', paid: 'Paid', processing: 'Being p
 const orderNumber = order => order.public_order_number || 'AP' + String(order.id).replace(/-/g, '').slice(0, 10).toUpperCase();
 const unsure = order => order.status === 'accepted' && !order.cancellation_status && order.card_payment_unconfirmed === true;
 const returns = {requested: 'Return requested', approved: 'Return approved', received: 'Return received'};
-const returning = order => order.status !== 'refunded' && Object.hasOwn(returns, order.return_status) ? order.return_status : '';
+// A refund can come before the parcel does. The address stays until it arrives.
+const returning = order => Object.hasOwn(returns, order.return_status) && (order.status !== 'refunded' || order.return_status === 'approved') ? order.return_status : '';
 const state = order => returning(order) ? returns[order.return_status] : order.cancellation_status === 'pending' ? 'Cancellation pending' : order.cancellation_status === 'review' ? 'Payment being checked' : unsure(order) ? 'Payment not confirmed' : states[order.status] || 'Pending';
 const payable = order => order.payable && order.status === 'accepted' && !order.cancellation_status && !unsure(order) && Date.parse(order.expires_at) > Date.now();
 const linesOf = order => order.pricing?.lines || order.request_data?.items || [];
@@ -258,7 +259,7 @@ const sentences = {
 };
 function sentence(order) {
   if (returning(order) === 'requested') return 'We are reviewing your return. Please do not send anything back until we give you the address.';
-  if (returning(order) === 'approved') return 'Send the product back to the address below, and write ' + orderNumber(order) + ' on the outside of the parcel.';
+  if (returning(order) === 'approved') return (order.status === 'refunded' ? 'This order was refunded. Please still send' : 'Send') + ' the product back to the address below, and write ' + orderNumber(order) + ' on the outside of the parcel.';
   if (returning(order) === 'received') return 'Your return has arrived. We will check it, then refund you or add store credit.';
   if (order.cancellation_status === 'pending') return 'You asked to cancel this order. It is on hold while we check that no payment arrived. Do not send payment.';
   if (order.cancellation_status === 'review') return 'A payment arrived after you asked to cancel. The order is on hold while we review it. Write to ' + SUPPORT + ' with the order number if you need help.';

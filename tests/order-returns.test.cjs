@@ -17,7 +17,7 @@ test('the database walks a return through its steps, keeps staff notes private a
   try {
     await commerceDatabase(db, { hosted: randomUUID(), interac: randomUUID() });
     await db.exec(`create table if not exists public.store_orders (id uuid primary key, order_number text, fulfillment_status text, archived_at timestamptz, archived boolean not null default false);`);
-    await apply(db, ['20261126013324_admin_bulk_order_archive.sql', '20261225220000_order_returns.sql']);
+    await apply(db, ['20261126013324_admin_bulk_order_archive.sql', '20261225220000_order_returns.sql', '20261225230000_order_return_follow_up.sql']);
     await db.query('insert into auth.users(id) values($1)', [customer]);
     const order = async (status, kind = 'goods') => {
       const key = randomUUID();
@@ -78,6 +78,22 @@ test('the database walks a return through its steps, keeps staff notes private a
     await step(refunded, 'receive');
     assert.equal((await archive(refunded)).updated, 1);
 
+    // An archived order comes back to the lists when its return starts.
+    const kept = await order('delivered'); assert.equal((await archive(kept)).updated, 1); await step(kept, 'request');
+    assert.equal((await db.query('select archived_at from commerce_invoices where id=$1', [kept])).rows[0].archived_at, null);
+    // Refunded without a parcel: the request can only be closed.
+    await db.exec('set session_replication_role=replica'); await db.query("update commerce_invoices set status='refunded' where id=$1", [kept]); await db.exec('set session_replication_role=default');
+    await assert.rejects(step(kept, 'decline'), { code: 'PT409' }); await step(kept, 'close'); assert.equal((await archive(kept)).updated, 1);
+
+    // The first address never left, so the second email is an ordinary approval. Once one did leave, the next says that it changed.
+    const moved = await order('delivered'), letters = async () => (await db.query("select state,last_error,snapshot->'return_corrected' corrected from commerce_notifications where invoice_id=$1 and event_action='return_approved' order by created_at,event_id", [moved])).rows;
+    await step(moved, 'approve', address); await step(moved, 'approve', { ...address, line1: '2 Example Way' });
+    let sent = await letters(); assert.deepEqual(sent.map(row => [row.state, row.last_error, row.corrected]).sort(), [['queued', null, false], ['skipped', 'return_changed', false]]);
+    await db.query("update commerce_notifications set state='accepted',attempts=1 where invoice_id=$1 and state='queued'", [moved]);
+    await step(moved, 'approve', { ...address, line1: '3 Example Way' }); sent = await letters();
+    assert.deepEqual(sent.map(row => [row.state, row.corrected]).sort(), [['accepted', false], ['queued', true], ['skipped', false]]);
+    await step(moved, 'receive'); assert.equal((await letters()).filter(row => row.state === 'queued').length, 0, 'No address goes out after the parcel arrived.');
+
     const again = await order('delivered');
     await step(again, 'request'); await step(again, 'decline'); await step(again, 'request');
     assert.deepEqual(Object.keys((await read(again)).d), ['requested_at'], 'A new request starts clean.');
@@ -123,7 +139,11 @@ test('the return emails give the address and the account order number, and never
   assert.match(mail.text, /Desk <1>\n1 Example Way\nAustin, TX 78701\nUS/);
   assert.match(mail.html, /Desk &lt;1&gt;<br>1 Example Way/);
   assert.equal(envelope({ audience: 'customer', event_action: 'return_approved', snapshot: { ...snapshot, return_address: null } }, env), null);
-  assert.match(envelope({ audience: 'customer', event_action: 'return_received', snapshot }, env).text, /up to 10 business days/);
+  const arrived = extra => envelope({ audience: 'customer', event_action: 'return_received', snapshot: { ...snapshot, ...extra } }, env).text;
+  assert.match(arrived(), /up to 10 business days/);
+  assert.match(arrived({ status: 'refunded' }), /already refunded this order/); assert.doesNotMatch(arrived({ status: 'refunded' }), /store credit|10 business days/);
+  const moved = envelope({ audience: 'customer', event_action: 'return_approved', snapshot: { ...snapshot, return_corrected: true } }, env);
+  assert.match(moved.subject, /^New return address/); assert.match(moved.text, /not the address we sent before:\n\nDesk <1>/); assert.doesNotMatch(moved.text, /You can now send back/);
 });
 
 test('open returns have their own list and stay out of the archive', async () => {
@@ -169,4 +189,8 @@ test('the order screen offers the next return step, and keeps approval with the 
   assert.deepEqual(owner.titles, ['Correct the return address', 'Add the return tracking', 'The parcel arrived', 'Close the return']);
   assert.match(owner.w.document.querySelector('.uc-editor-status').textContent, /Return approved/);
   assert.deepEqual((await open({ ...approved, status: 'refunded', return_status: 'received' })).titles, ['Close the return']);
+  const early = await open({ ...approved, status: 'refunded' });
+  assert.deepEqual(early.titles, ['Add the return tracking', 'The parcel arrived', 'Close the return']);
+  assert.match(early.w.document.querySelector('.uc-editor-status').textContent, /Return approved/, 'A refund does not hide a parcel that is still on its way.');
+  assert.deepEqual((await open({ status: 'refunded', return_status: 'requested', return_details: {} })).titles, ['Close the return']);
 });
