@@ -1,6 +1,6 @@
 'use strict';
 
-// Reference pages: one table of every material, seven guides and a calculator.
+// Reference pages: one table of every material, eight guides and a calculator.
 // Every figure is computed here from published data or carries a source below the text.
 const {store, origin, esc, list, day, mass, formula, id, outside, table, crumbs, plain} = require('./html.cjs');
 const {about, care} = require('./facts.cjs');
@@ -78,6 +78,33 @@ const guides = [
       ];
     },
     sources: ['bachem', 'reports'], related: ['/reference/peptide-purity', '/reference/tb-500-vs-thymosin-beta-4', '/lab-reports']
+  },
+  {
+    path: '/reference/choose-peptide-supplier', since: '2026-12-25', title: 'How to Choose a Research Peptide Supplier', heading: 'How to choose a research peptide supplier', card: 'Nine checks, and how we do on each.',
+    description: 'Nine checks for a US laboratory choosing a research peptide supplier, what a good answer looks like, and how Molecule Dept. does on each one.',
+    answer: 'A good research peptide supplier names the laboratory behind every report, matches the report to the lot you receive, states the amount found as well as the purity, and shows its prices and terms before you sign up. Check those four first. The table below has five more, with our own answers, including where we fall short.',
+    sections: ({products, reports}) => {
+      const data = figures(reports), tested = name => reports.filter(report => report.lab === name).length, labs = [...new Set(reports.map(report => report.lab))].sort((a, b) => tested(b) - tested(a)).slice(0, 4), from = Math.min(...products.flatMap(item => item.variants.map(row => row.priceUSD)));
+      return [
+        ['Nine checks before you order', table('Supplier checks and our answers', ['Check', 'A good answer', store], [
+          ['Who tested it?', 'A named laboratory that confirms the report', `Yes. ${data.count} reports, each with its laboratory`],
+          ['Is the report for my lot?', 'The lot on the vial is on the report', 'Not yet. Ours describe supplier samples'],
+          ['Is the amount measured?', 'Milligrams found, next to the label', `On ${data.amounts.length} of ${data.count} reports`],
+          ['Are weak results shown?', 'Low results are published too', `Yes. ${data.wide} are more than 10% from the label`],
+          ['Is the compound defined?', 'CAS number, formula and sequence, with a source', 'Yes, on every product page'],
+          ['Are prices public?', 'Every size and price without a login', `Yes, from $${from.toFixed(2)}`],
+          ['Who may buy?', 'The supplier checks that you are a laboratory', 'Approved lab accounts only'],
+          ['What does it say about use?', 'Laboratory research only, and no advice on anything else', 'Laboratory research only'],
+          ['Can you reach a person?', 'A working contact and written policies', `<a href="/support">Support form</a> and email`]
+        ])],
+        ['How do I check a report myself?', `Look up the report number with the laboratory, not with the seller. Compare the sample name, size, lot and date with what you are buying. Our <a href="/reference/peptide-coa">guide to reading a peptide COA</a> goes through it line by line.`],
+        ['Which laboratories test research peptides?', `The laboratories behind most of the reports we publish are ${list(labs.map(esc))}. A laboratory’s name on a page proves little until it confirms the report number.`],
+        ['Is a higher purity always better?', `No. Purity covers what the detector saw, and most reports look alike: the median of ours is ${data.median.toFixed(1)}%. The amount in the vial varies far more, from ${Math.round(data.least.share * 100)}% to ${Math.round(data.most.share * 100)}% of the label in the reports we publish. Compare both. <a href="/reference/peptide-purity">Purity and net peptide content</a> explains the difference.`],
+        ['What are the warning signs?', bullets('Health claims or before-and-after photos next to a “research only” label', 'One report shown for every lot, or a report made for another company and not marked as one', 'Reviews on its own site only, with no way to check them', 'No lot number on the vial', 'Payment only by bank app or cryptocurrency, with no written refund policy')],
+        ['How do I compare prices?', `Divide the price by the milligrams on the label, then adjust for the amount the laboratory found. Add shipping, which we list on the <a href="/shipping-policy">shipping page</a>, and any volume discount. Our <a href="/peptides">price list</a> shows every size.`]
+      ];
+    },
+    sources: ['reports', 'bachem', 'ambio'], related: ['/reference/peptide-coa', '/lab-reports', '/peptides']
   },
   {
     path: '/reference/peptide-purity', title: 'Peptide Purity and Net Peptide Content', heading: 'Peptide purity and net peptide content', card: 'Two figures that are easy to confuse.',
@@ -225,9 +252,9 @@ function guidePage(guide, data) {
   const body = `<article class="lab-article"><header class="lab-intro"><nav class="lab-crumbs" aria-label="Breadcrumb"><a href="/reference">Reference</a> / <span aria-current="page">${guide.heading}</span></nav><h1>${guide.heading}</h1><p>${guide.answer}</p></header>
 ${guide.before ? `<section class="lab-section lab-tool">${guide.before()}</section>` : ''}<div class="lab-section lab-read"><nav class="lab-contents" aria-label="On this page"><h2>On this page</h2><ul>${sections.map(([heading]) => `<li><a href="#${id(heading)}">${heading}</a></li>`).join('')}</ul></nav>
 <div class="lab-prose">${sections.map(([heading, ...parts]) => `<h2 id="${id(heading)}">${heading}</h2>${parts.map(paragraph).join('')}`).join('')}
-<h2 id="sources">Sources</h2><ul>${guide.sources.map(key => `<li>${source(key)}</li>`).join('')}</ul><p class="lab-fine">Updated ${day(updated, 'long')}. For laboratory research only. Found a mistake? See our <a href="/corrections-policy">corrections policy</a>.</p></div></div></article>
+<h2 id="sources">Sources</h2><ul>${guide.sources.map(key => `<li>${source(key)}</li>`).join('')}</ul><p class="lab-fine">Updated ${day(guide.since || updated, 'long')}. For laboratory research only. Found a mistake? See our <a href="/corrections-policy">corrections policy</a>.</p></div></div></article>
 <section class="lab-section lab-soft"><h2>Keep reading</h2><ul class="lab-guides">${guide.related.map(path => {const other = guides.find(row => row.path === path); return `<li><a href="${path}"><strong>${esc(titleOf(path, data.products))}</strong><span>${other?.card || (path.startsWith('/product/') ? 'Sizes, prices and lab reports.' : path === '/lab-reports' ? 'Search by lot, laboratory or product.' : path === '/peptides' ? 'Every size and US price.' : 'CAS number, formula and mass.')}</span></a></li>`;}).join('')}</ul></section>`;
-  const graph = [{'@type': 'Article', '@id': url + '#article', headline: guide.title, description: guide.description, image: origin + '/assets/lab-store/share.png', inLanguage: 'en-US', datePublished: published, dateModified: updated,
+  const graph = [{'@type': 'Article', '@id': url + '#article', headline: guide.title, description: guide.description, image: origin + '/assets/lab-store/share.png', inLanguage: 'en-US', datePublished: guide.since || published, dateModified: guide.since || updated,
     author: {'@id': origin + '/#organization'}, publisher: {'@id': origin + '/#organization'}, mainEntityOfPage: {'@id': url + '#webpage'}, citation: guide.sources.map(key => sources[key][1]).filter(href => href.startsWith('https'))}, crumbs(guide.path, guide.heading, ['Reference', '/reference'])];
   return {path: guide.path, title: guide.title, description: guide.description, body, graph, script: guide.script, kind: 'article'};
 }

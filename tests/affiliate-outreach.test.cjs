@@ -155,6 +155,6 @@ test('A prospect counts as joined when their address has a partner account', asy
 test('Workspace saves keep the outreach rules within their limits', () => {
   const { validWorkspace } = require('../lib/admin-marketing-platform');
   assert.equal('outreach' in validWorkspace({ leads: [], messages: [] }), false);
-  assert.deepEqual(validWorkspace({ leads: [], messages: [], outreach: { address: 'A\nB', daily_limit: 900, samples: 'yes', extra: 1 } }).outreach, { address: 'A, B', sender_name: '', daily_limit: 50, samples: false });
+  assert.deepEqual(validWorkspace({ leads: [], messages: [], outreach: { address: 'A\nB', daily_limit: 900, samples: 'yes', extra: 1 } }).outreach, { address: 'A, B', sender_name: '', daily_limit: 50, samples: false, must: '', avoid: '', answers: '', autopilot: false, questions: [] });
   assert.throws(() => validWorkspace({ leads: [], messages: [], outreach: [] }), /outreach/);
 });

@@ -5,7 +5,7 @@ const {TYPES} = require('../../lib/lab-accounts');
 const {googleSiteVerification, bingSiteVerification} = require('../../lib/public-site-facts.json');
 const {support} = require('../../config/brand.json');
 const {config: {monthly}} = require('../../lib/savings');
-const {store, origin, esc, list, id, crumbs, tidy} = require('./html.cjs');
+const {store, origin, esc, list, id, crumbs, table, tidy} = require('./html.cjs');
 const partner = require('../../config/conversion.json').partner;
 const {affiliateMinimum} = require('../../lib/order-thresholds');
 const {changed} = require('./dates.cjs');
@@ -95,17 +95,25 @@ function about({products, reports}) {
 <h2>Who can buy</h2><p>Approved lab accounts only. A person reads each application and asks questions when something is unclear. We decline personal use, and clinics, spas, gyms or sellers who supply materials for human use. <a href="/lab-accounts">See who qualifies</a>.</p>
 <h2>How we check what we publish</h2><p>CAS numbers, formulas and sequences are read from a published source, and every product page names it. Masses are calculated from the formula. If you find a mistake, tell us and we correct the page, as our <a href="/corrections-policy">corrections policy</a> explains.</p>
 <h2>What our lab reports show</h2><p>We publish ${reports.length} supplier reports, including the ones where the amount found is far from the label. They describe samples a supplier sent for testing. None are matched to a ${store} inventory lot yet, and we say so beside each table. <a href="/lab-reports">Browse the reports</a>.</p>
+<h2>Facts at a glance</h2>${table('Facts about ' + store, ['Question', 'Answer'], [['What it sells', `${products.length} research materials in vials, from $${Math.min(...products.flatMap(item => item.variants.map(row => row.priceUSD))).toFixed(2)}`], ['Who can order', 'Approved US laboratories and businesses, 21 or older'], ['Ships to', 'United States addresses only'], ['Shipping', `${shipping.price}, or free from ${shipping.freeFrom}`], ['Payment', 'Card, Apple Pay or Google Pay'],
+  ['Volume discount', volumeText + ' vials of one product'], ['Published lab reports', `${reports.length} supplier reports, not matched to our own lots yet`], ['Use', 'Laboratory research only'], ['Contact', support]])}
 <h2>Contact</h2><p>Email <a href="mailto:${support}">${support}</a> or use the <a href="/support">contact form</a>.</p>`);
 }
 const rate = percent(partner.first_order_bps), later = percent(partner.repeat_order_bps), minimum = '$' + partner.minimum_payout_cents / 100;
 const affiliateQuestions = [
   ['Do I need a lab account to join?', 'No. You need a login with a verified email, and you must be 21 or older. The people you send need an approved <a href="/lab-accounts">lab account</a> before they can order.'],
   ['Who should I send?', 'People who buy for a laboratory: principal investigators, lab managers, contract research teams and resellers of laboratory supplies. We decline personal use, so an audience that buys for itself will not earn you commission.'],
+  ['How fast can I start?', 'Right away. There is no waiting list and no minimum audience. Accept the terms, choose a code, and your link and code work at once. You can have up to three codes, one for each place you post.'],
   ['When does an order count?', `When a new customer opens your link and places a first order within ${partner.cookie_days} days, or enters your code at checkout. Every later order from that customer counts too.`],
   ['How do I get paid?', `Once a month, by US bank deposit or USDC on Polygon. Commission from a delivered order is ready on the first of the next month, and we pay balances of ${minimum} or more.`],
   ['What may I say?', 'What our pages say: names, sizes, CAS numbers, prices and what a lab report shows. Never suggest use in people or animals, and never call a supplier report a test of our own stock.'],
   ['Do I have to say I earn a commission?', 'Yes. US rules require a clear statement next to every link or code you post. “I earn a commission if you order through this link” is enough.']
 ];
+// Plain arithmetic on the published rates. It is an example, never a forecast.
+const usd = value => '$' + value.toLocaleString('en-US');
+const example = {first: 5, firstTotal: 300, repeat: 10, repeatTotal: 150};
+const share = (count, total, bps) => count * total * bps / 10000;
+const earned = {first: share(example.first, example.firstTotal, partner.first_order_bps), repeat: share(example.repeat, example.repeatTotal, partner.repeat_order_bps)};
 function affiliates() {
   return `<section class="lab-intro"><h1>Affiliate program</h1><p>Send laboratories to ${store} and earn ${rate} of a customer’s first order and ${later} of every order after that. Your customers get ${percent(partner.customer_discount_bps)} off the first one.</p>
 <p class="lab-actions"><a class="lab-button" href="/account/partner">Join free</a><a class="lab-button lab-plain" href="/partner-terms">Read the partner terms</a></p></section>
@@ -113,6 +121,7 @@ function affiliates() {
 <section class="lab-section lab-split lab-soft"><div><h2>The numbers</h2></div><dl class="lab-facts lab-long"><div><dt>Your commission</dt><dd>${rate} of a first order and ${later} of every later one, on the product total after discounts. Shipping, tax and store credit do not count.</dd></div>
 <div><dt>Customer discount</dt><dd>${percent(partner.customer_discount_bps)} off a first order of $${affiliateMinimum / 100} or more after the discount. It cannot be added to volume or monthly prices. Those orders still earn you commission.</dd></div>
 <div><dt>Link lasts</dt><dd>${partner.cookie_days} days</dd></div><div><dt>Payout</dt><dd>Monthly, from ${minimum}</dd></div><div><dt>Refunds</dt><dd>A refunded or cancelled order takes its commission back.</dd></div></dl></section>
+<section class="lab-section"><h2>A worked example</h2>${table('How commission adds up', ['Orders in one month', 'Product total each', 'Your rate', 'You earn'], [[`${example.first} first orders`, usd(example.firstTotal), rate, usd(earned.first)], [`${example.repeat} later orders`, usd(example.repeatTotal), later, usd(earned.repeat)], ['Together', '', '', usd(earned.first + earned.repeat)]])}<p class="lab-fine">Made-up orders that show the math. It is not a forecast, and we do not promise earnings. Product totals are after discounts, without shipping and tax.</p></section>
 <section class="lab-section"><h2>Pages worth linking to</h2>${guideList([{path: '/reference/peptide-calculator', heading: 'Peptide mass and molarity calculator', card: 'Free to use, with no login.'}, {path: '/reference/peptide-coa', heading: 'How to read a peptide COA', card: 'What each line on a lab report means.'}, {path: '/lab-reports', heading: 'Lab reports', card: 'Purity, amount found, laboratory and lot.'}, {path: '/peptides', heading: 'All peptides', card: 'Every size and price on one page.'}])}</section>
 <section class="lab-section lab-soft"><h2>Questions about the program</h2>${answerGrid(affiliateQuestions)}</section>`;
 }

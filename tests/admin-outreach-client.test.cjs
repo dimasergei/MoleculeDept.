@@ -20,7 +20,7 @@ async function page(t, leads = [], answers = {}, settings = { address: '1 Exampl
   window.addEventListener('error', event => errors.push(event.message));
   const handle = body => {
     if (!body) return { authenticated: true, workspace, revision, engine: { available: true, search_available: true }, email: { connected: true, sending_enabled: true }, instagram: { connected: false }, instagram_messages: [],
-      outreach: { offer: outreach.offer(), audiences: [{ id: 'science', name: 'Educators' }], sent_today: 0, daily_limit: 20, company: 'XYZ Holdings LLC' } };
+      outreach: { offer: outreach.offer(), audiences: [{ id: 'science', name: 'Educators' }], sent_today: 0, daily_limit: 20, company: 'XYZ Holdings LLC', questions: ['Where can a laboratory buy BPC-157?'], visibility: null } };
     if (answers[body.action]) return answers[body.action](body, calls);
     if (body.action === 'save_workspace') { workspace = clone(body.payload); return { revision: ++revision }; }
     if (body.action === 'affiliate_write') return { message: 'Written for ' + body.name, subject: 'Subject', fit_score: 80, fit_notes: 'Lab work.', risk: 'none' };
@@ -34,7 +34,7 @@ async function page(t, leads = [], answers = {}, settings = { address: '1 Exampl
     const body = options.body ? JSON.parse(options.body) : null; if (body) calls.push(body);
     try { return new Response(JSON.stringify(handle(body)), { status: 200 }); } catch (error) { return new Response(JSON.stringify({ error: error.message }), { status: 409 }); }
   } };
-  window.eval(read('admin-outreach.js')); window.eval(read('admin-marketing.js')); await settle(60);
+  window.eval(read('admin-outreach.js')); window.eval(read('admin-visibility.js')); window.eval(read('admin-marketing.js')); await settle(60);
   t.after(() => { window.close(); assert.deepEqual(errors, []); });
   const $ = id => window.document.getElementById('mk-out-' + id);
   return { window, $, calls, of: action => calls.filter(call => call.action === action), saved: () => workspace.leads, messages: () => workspace.messages, text: () => $('queue').textContent,
@@ -100,4 +100,26 @@ test('Answering a reply reads the thread, drafts from the offer and never sends;
   assert.equal(h.of('affiliate_write')[0].step, 'reply'); assert.match(h.of('affiliate_write')[0].context, /cookie/); assert.equal(h.of('email_send').length, 0);
   intent.value = 'unsubscribe'; doc.getElementById('mk-email-draft').click(); await settle();
   assert.equal(h.of('affiliate_stop')[0].email, 'a@ana.example.org'); assert.equal(h.saved()[0].do_not_contact, true); assert.equal(h.saved()[0].stage, 'Dormant');
+});
+test('The rules, the Instagram assistant and the learned voice are saved only when the owner says so', async t => {
+  const h = await page(t, [], { affiliate_voice: () => ({ style: 'Short. Lower case. Asks one question.', samples: 40 }) }), doc = h.window.document, work = () => h.of('save_workspace').at(-1).payload;
+  assert.equal(h.$('autopilot').checked, false);
+  h.$('must').value = 'US based'; h.$('answers').value = 'Later orders still pay 10%.'; h.$('autopilot').checked = true;
+  h.$('rules-form').dispatchEvent(new h.window.Event('submit', { cancelable: true })); await settle();
+  assert.equal(work().outreach.must, 'US based'); assert.equal(work().outreach.autopilot, true); assert.equal(work().outreach.address, '1 Example Street, Albuquerque, NM 87101');
+  doc.getElementById('mk-learn-voice').click(); await settle();
+  assert.match(doc.getElementById('mk-style').value, /Lower case/); assert.equal(work().style, 'Short.'); doc.getElementById('mk-save-settings').click(); await settle(); assert.match(work().style, /Lower case/);
+});
+test('The AI check shows who is named, links its sources and sends the pages behind them to recruiting', async t => {
+  const answers = [{ question: 'Where can a laboratory buy BPC-157?', stores: ['Amino Club'], named: false, cited: false, answer: '<img src=x>Amino Club', sources: [{ url: 'https://reviews.example.org/best', title: 'Best' }, { url: 'https://aminoclub.com/', title: 'Amino' }, { url: 'javascript:alert(1)', title: 'Bad' }] }];
+  const latest = { at: new Date().toISOString(), asked: 1, named: 0, cited: 0, stores: { 'Amino Club': 1 }, answers };
+  const h = await page(t, [], { visibility_check: () => ({ latest, history: [{ asked: 1, named: 1, cited: 0 }, latest], failed: [] }), affiliate_find: () => ({ leads: [], notes: ['Nobody.'] }) }), $ = id => h.window.document.getElementById('mk-ai-' + id);
+  const picker = h.window.document.getElementById('mk-section-select'); picker.value = 'visibility'; picker.dispatchEvent(new h.window.Event('change'));
+  assert.equal($('results').hidden, true); $('check').click(); await settle();
+  assert.deepEqual([...h.of('visibility_check')[0].questions], ['Where can a laboratory buy BPC-157?']);
+  assert.match($('numbers').textContent, /0 of 1.*Was 1 of 1/); assert.match($('stores').textContent, /Amino Club1 of 1Molecule Dept\.0 of 1/);
+  assert.equal($('answers').querySelector('img'), null); assert.equal($('results').querySelector('a[href^="javascript"]'), null); assert.equal($('sources').querySelectorAll('a').length, 2);
+  $('recruit').click(); await settle(); assert.deepEqual([...h.of('affiliate_find')[0].pages], ['https://reviews.example.org/best']); assert.match(h.$('status').textContent, /Nobody/);
+  $('questions').value = 'One?\n\nTwo?'; $('form').dispatchEvent(new h.window.Event('submit', { cancelable: true })); await settle();
+  assert.deepEqual(h.of('save_workspace').at(-1).payload.outreach.questions, ['One?', 'Two?']);
 });

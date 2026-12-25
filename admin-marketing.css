@@ -150,6 +150,15 @@
 .mk-out-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .mk-out .mk-out-check{display:flex;align-items:flex-start;gap:10px;font-weight:500}
 .mk-out .mk-out-check input{flex:none;width:20px!important;height:20px!important;min-height:20px!important;margin:0;padding:0;accent-color:var(--ap-accent,#111)}
+.mk-out .mk-out-check small{display:block;margin-top:2px;font-size:12px;font-weight:400;line-height:1.5}
+#mk-ai-numbers{grid-template-columns:repeat(3,minmax(0,1fr))}
+#mk-ai-numbers dd{font-size:22px;line-height:1.15}
+.mk-ai-row{padding:12px 0;border-top:1px solid var(--mk-border)}
+.mk-ai-row p{margin:6px 0 0;overflow-wrap:anywhere}
+.mk-ai-row a{color:var(--ap-text,#111);overflow-wrap:anywhere}
+.mk-ai-row summary{cursor:pointer;font-weight:650}
+#mk-ai-sources{margin-bottom:12px}
+.mk-ai-us th,.mk-ai-us td{font-weight:750}
 .mk-out-empty{margin:0;padding:22px 0;color:var(--mk-muted)}
 .mk-out #mk-out-write-box{margin-top:18px;padding-top:16px;border-top:1px solid var(--mk-border)}
 .mk-out-more>summary{cursor:pointer;font-weight:700;font-size:15px;min-height:24px}

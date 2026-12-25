@@ -420,6 +420,7 @@
       if(ticket!==workspaceEpoch||!window.PureAdminAuth.authenticated)return;
       applyEngineStatus(status);
       outreach?.status(status.outreach);
+      visibility?.status(status.outreach);
       const cached=data;
       const remote=status.workspace;
       if(remote&&Array.isArray(remote.leads)&&Array.isArray(remote.messages)){
@@ -826,14 +827,16 @@
   function switchPanel(name){
     $('mk-section-select').value=name;
     $('mk-pipeline-overview').hidden=name!=='pipeline';
-    for(const panel of ['outreach','pipeline','conversations','email','instagram','insights','settings'])$('mk-panel-'+panel).hidden=panel!==name;
+    for(const panel of ['outreach','visibility','pipeline','conversations','email','instagram','insights','settings'])$('mk-panel-'+panel).hidden=panel!==name;
     if(name==='outreach')outreach?.open();
+    if(name==='visibility')visibility?.render();
     if(name==='insights')void loadMobileFunnel();
     if(name==='email'&&!emailThreads.length)void loadEmailInbox();
   }
 
   const outreach=window.MoleculeOutreach?.mount({$,elem,clean,fmt,uid,today,safeURL,normalize,notice,endpoint,flush,save,render,find,edit,switchPanel,openEmailThread,mailRequest,emailAddress,sourceLink,displayTime,
     discoveredMatch,draftReply:draftEmailReply,data:()=>data,engine:()=>engine,mailbox:()=>mailbox,epoch:()=>workspaceEpoch,thread:()=>emailThread});
+  const visibility=window.MoleculeVisibility?.mount({$,elem,clean,fmt,safeURL,endpoint,save,switchPanel,data:()=>data,engine:()=>engine,epoch:()=>workspaceEpoch,recruit:pages=>outreach.recruit(pages)});
   window.PureAdminAuth.bindForm({
     form:$('mk-login-form'), heading:$('mk-login-heading'), description:$('mk-login-description'),
     status:$('mk-login-status'), error:$('mk-login-error'),
@@ -885,6 +888,12 @@
   $('mk-template').addEventListener('click',manualTemplate);
   $('mk-copy').addEventListener('click',copyDraft);
   $('mk-mark-drafted').addEventListener('click',saveDraft);
+  $('mk-learn-voice').addEventListener('click',async event=>{
+    const button=event.currentTarget,status=$('mk-voice-status');button.disabled=true;status.textContent='Reading your past replies…';
+    try{const result=await endpoint({action:'affiliate_voice'});$('mk-style').value=clean(result.style,2000);status.textContent='Learned from '+fmt(result.samples)+' of your messages. Read it, change what you like, then save.';}
+    catch(error){status.textContent=error.message;}
+    finally{button.disabled=false;}
+  });
   $('mk-save-settings').addEventListener('click',()=>{data.style=clean($('mk-style').value,2000);if(save())notice('Brand voice saved for future drafting.');});
   $('mk-export-csv').addEventListener('click',exportCSV);
   $('mk-export-json').addEventListener('click',()=>download('marketing-backup.json',JSON.stringify(data,null,2),'application/json'));

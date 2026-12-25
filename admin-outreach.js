@@ -10,7 +10,7 @@ window.MoleculeOutreach = {mount(ctx) {
   const DM_LIMIT = 900;
   let server = {}, current = '', busy = false, later = [], drafts = {}, sendRequest = null, checked = false;
   const leads = () => ctx.data().leads;
-  const rules = () => ({address: '', sender_name: '', daily_limit: 20, samples: false, ...(ctx.data().outreach || {})});
+  const rules = () => ({address: '', sender_name: '', daily_limit: 20, samples: false, must: '', avoid: '', answers: '', autopilot: false, questions: [], ...(ctx.data().outreach || {})});
   const day = add => { const date = new Date(); date.setDate(date.getDate() + add); return date.toLocaleDateString('en-CA'); };
   const say = (text, error = false) => { const el = o('status'); el.textContent = text || ''; el.classList.toggle('is-error', error); };
   const profile = lead => safeURL(lead.profile_url) || (lead.platform !== 'Other' ? safeURL(lead.url) : '');
@@ -88,12 +88,12 @@ window.MoleculeOutreach = {mount(ctx) {
     o('root').classList.toggle('is-busy', busy);
   }
 
-  async function find() {
-    const audience = o('audience').value, query = clean(o('query').value, 300);
+  async function find(pages) {
+    const audience = pages ? '' : o('audience').value, query = pages ? '' : clean(o('query').value, 300);
     if (audience === 'custom' && !query) { say('Describe who you are looking for.', true); o('query').focus(); return; }
-    const epoch = ctx.epoch(); say('Searching public pages and checking the fit. This can take a minute…');
+    const epoch = ctx.epoch(); say(pages ? 'Reading those pages and checking the fit. This can take a minute…' : 'Searching public pages and checking the fit. This can take a minute…');
     const hosts = [...new Set(leads().map(lead => { try { return new URL(lead.source_url || lead.url).hostname.replace(/^www\./, ''); } catch { return ''; } }).filter(Boolean))];
-    const result = await endpoint({action: 'affiliate_find', audience, query, known_hosts: hosts.slice(0, 1000)});
+    const result = await endpoint({action: 'affiliate_find', audience, query, known_hosts: hosts.slice(0, 1000), settings: rules(), ...(pages ? {pages} : {})});
     if (ctx.epoch() !== epoch) return;
     const added = [];
     for (const row of Array.isArray(result.leads) ? result.leads : []) {
@@ -286,6 +286,8 @@ window.MoleculeOutreach = {mount(ctx) {
     const all = leads().filter(lead => lead.affiliate), rows = [['To send', kept.fresh.length], ['Follow-ups due', kept.follow.length], ['Replies to answer', kept.reply.length], ['Joined', all.filter(lead => lead.stage === 'Partner').length]];
     o('numbers').replaceChildren(...rows.map(([name, value]) => { const box = elem('div'); box.append(elem('dt', name), elem('dd', fmt(value))); return box; }));
     o('today').textContent = mailOn() ? fmt(server.sent_today) + ' of ' + rules().daily_limit + ' emails sent in the last 24 hours' : 'Cold email is off, so messages go out as direct messages';
+    const helper = server.autopilot, waiting = helper?.waiting?.length || 0;
+    if (rules().autopilot && helper) o('today').textContent += '. Instagram assistant: ' + fmt(helper.answered) + ' answered in 7 days, ' + fmt(waiting) + ' left for you';
     const body = o('results'); body.replaceChildren();
     for (const [name, via] of [['Email', 'email'], ['Direct message', 'dm']]) {
       const some = all.filter(lead => lead.step > 0 && channel(lead) === via), replied = some.filter(lead => lead.replied_at || ['Replied', 'Negotiating', 'Partner'].includes(lead.stage)).length, joined = some.filter(lead => lead.stage === 'Partner').length;
@@ -304,16 +306,19 @@ window.MoleculeOutreach = {mount(ctx) {
   function fillRules() {
     const set = rules(), focus = o('rules').contains(document.activeElement); if (focus) return;
     o('address').value = set.address; o('sender').value = set.sender_name; o('limit').value = set.daily_limit; o('samples').checked = set.samples === true;
+    for (const name of ['must', 'avoid', 'answers']) o(name).value = set[name];
+    o('autopilot').checked = set.autopilot === true;
     const deal = server.offer; o('offer').textContent = deal ? deal.first_order + ' of a first order, ' + deal.later_orders + ' of every later one, ' + deal.customer_discount + ' off for the customer. ' + deal.link_days + '-day links, paid monthly from ' + deal.minimum_payout + '.' : '';
   }
   const select = o('audience');
   select.addEventListener('change', () => { o('query-label').textContent = select.value === 'custom' ? 'Describe them' : 'Anything to add? (optional)'; });
-  o('find-form').addEventListener('submit', event => { event.preventDefault(); void run(find); });
+  o('find-form').addEventListener('submit', event => { event.preventDefault(); void run(() => find()); });
   o('write').addEventListener('click', () => void run(() => writeMany(groups().write)));
   o('refresh').addEventListener('click', () => void run(refresh));
   o('rules-form').addEventListener('submit', event => {
     event.preventDefault();
-    ctx.data().outreach = {address: clean(o('address').value, 240), sender_name: clean(o('sender').value, 80), daily_limit: Math.min(50, Math.max(1, Math.floor(Number(o('limit').value)) || 20)), samples: o('samples').checked};
+    ctx.data().outreach = {...rules(), address: clean(o('address').value, 240), sender_name: clean(o('sender').value, 80), daily_limit: Math.min(50, Math.max(1, Math.floor(Number(o('limit').value)) || 20)), samples: o('samples').checked,
+      must: clean(o('must').value, 400), avoid: clean(o('avoid').value, 400), answers: clean(o('answers').value, 2500), autopilot: o('autopilot').checked};
     if (ctx.save()) { render(); o('rules-status').textContent = 'Saved. New messages use these rules.'; }
   });
   return {
@@ -322,6 +327,7 @@ window.MoleculeOutreach = {mount(ctx) {
     status(value) {
       server = value || {}; select.replaceChildren(...(server.audiences || []).map(row => new Option(row.name, row.id)), new Option('Someone else', 'custom'));
     },
+    recruit(pages) { ctx.switchPanel('outreach'); return run(() => find(pages)); },
     open() { if (closeQuiet()) persist(); render(); if (!checked && !busy && leads().some(lead => lead.affiliate && lead.step > 0 && open(lead))) { checked = true; void run(refresh); } },
     // The Prospects list opens an affiliate here, where the send rules apply.
     focus(lead) { if (!lead.affiliate || !queue().includes(lead)) return false; current = lead.id; ctx.switchPanel('outreach'); o('queue').scrollIntoView?.({block: 'start'}); return true; }

@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Marketing — Molecule Dept. Admin</title>
   <link rel="stylesheet" href="/admin-dashboard.css?v=20261117c">
-  <link rel="stylesheet" href="/admin-marketing.css?v=20261225-outreach">
+  <link rel="stylesheet" href="/admin-marketing.css?v=20261225c">
 
 
   <link rel="stylesheet" href="/admin-ui-polish.css?v=20261117b">
@@ -77,6 +77,7 @@
       <div class="mk-section-picker">
         <select id="mk-section-select" aria-label="Marketing section">
           <option value="outreach">Affiliate outreach</option>
+          <option value="visibility">AI visibility</option>
           <option value="pipeline">Prospects</option>
           <option value="conversations">Conversations</option>
           <option value="email">Email Inbox</option>
@@ -124,6 +125,12 @@
                 <label>Sign as (optional)<input id="mk-out-sender" maxlength="80" autocomplete="off" placeholder="First name"></label>
                 <label>Outreach emails in 24 hours<input id="mk-out-limit" type="number" min="1" max="50" value="20"></label>
               </div>
+              <div class="mk-form-grid">
+                <label>Only people who (optional)<textarea id="mk-out-must" rows="3" maxlength="400" placeholder="e.g. are in the US and have 10,000 or more followers"></textarea></label>
+                <label>Never people who (optional)<textarea id="mk-out-avoid" rows="3" maxlength="400" placeholder="e.g. sell their own peptides"></textarea></label>
+                <label class="mk-wide">Answers the AI may give (optional)<textarea id="mk-out-answers" rows="5" maxlength="2500" placeholder="One per line. e.g. If they say 30 days is short: every later order from that customer still pays 10%."></textarea></label>
+              </div>
+              <label class="mk-out-check"><input id="mk-out-autopilot" type="checkbox"><span>Answer Instagram messages about the affiliate program for me<small class="mk-muted">Only people who wrote first. It says that it is an automated assistant, stops when you reply yourself, and leaves other rates, contracts and anything personal to you.</small></span></label>
               <label class="mk-out-check"><input id="mk-out-samples" type="checkbox"><span>Offer a free sample vial to affiliates that have their own approved lab account</span></label>
               <p class="mk-muted">Email law requires a mailing address under every outreach email. A PO box or virtual mailbox works. Without one, the engine uses direct messages only. Up to three emails or two direct messages go to one person, and they stop when someone answers.</p>
               <div class="mk-out-actions"><button class="mk-button" type="submit">Save rules</button><span id="mk-out-rules-status" class="mk-muted" role="status"></span></div>
@@ -132,6 +139,22 @@
           <details class="mk-card mk-out-more"><summary>Results</summary>
             <div class="mk-mobile-table-wrap"><table class="mk-mobile-table"><thead><tr><th scope="col">Channel</th><th scope="col">Contacted</th><th scope="col">Replied</th><th scope="col">Joined</th></tr></thead><tbody id="mk-out-results"></tbody></table></div>
             <p class="mk-muted">Joined means their email address now has an affiliate account.</p>
+          </details>
+        </div>
+      </section>
+
+      <section id="mk-panel-visibility" class="mk-panel" aria-label="AI visibility" hidden>
+        <div class="mk-out">
+          <dl id="mk-ai-numbers" class="mk-out-numbers"></dl>
+          <div class="mk-out-bar"><p id="mk-ai-when" class="mk-muted"></p><button id="mk-ai-check" class="mk-button" type="button">Check now</button></div>
+          <p id="mk-ai-status" class="mk-out-status" role="status" aria-live="polite"></p>
+          <div id="mk-ai-results" class="mk-out" hidden>
+            <div class="mk-card"><h2>Who AI names</h2><div class="mk-mobile-table-wrap"><table class="mk-mobile-table"><thead><tr><th scope="col">Store</th><th scope="col">Answers that name it</th></tr></thead><tbody id="mk-ai-stores"></tbody></table></div></div>
+            <div class="mk-card"><h2>Pages AI relies on</h2><p class="mk-muted">The answers above come from these pages, so being named on them matters most.</p><div id="mk-ai-sources"></div><div class="mk-out-actions"><button id="mk-ai-recruit" class="mk-button mk-outline" type="button">Recruit the people behind them</button></div></div>
+            <div class="mk-card"><h2>Answers</h2><div id="mk-ai-answers"></div></div>
+          </div>
+          <details class="mk-card mk-out-more"><summary>Questions to ask</summary>
+            <form id="mk-ai-form"><label>One per line, 12 at most<textarea id="mk-ai-questions" rows="10" maxlength="2500"></textarea></label><p class="mk-muted">Write what a buyer would ask. A question that contains our own name does not count toward the score.</p><div class="mk-out-actions"><button class="mk-button" type="submit">Save questions</button></div></form>
           </details>
         </div>
       </section>
@@ -227,8 +250,8 @@
 
       <section id="mk-panel-settings" class="mk-panel" hidden>
         <div class="mk-two-col">
-          <div class="mk-card"><h2>Drafting voice</h2><p class="mk-muted">Additional context for the AI writing assistant. Sent only when you request a draft.</p><label for="mk-style">Brand voice and outreach preferences</label><textarea id="mk-style" rows="7" maxlength="2000" placeholder="Short, direct, professional. Long-term collaboration..."></textarea><button id="mk-save-settings" class="mk-button" type="button">Save preferences</button></div>
-          <div class="mk-card"><h2>Integration status</h2><p><strong>Outreach sending:</strong> manual review and send only</p><p><strong>Instagram inbox:</strong> <span id="mk-ig-settings-status">Not connected</span></p><div class="mk-ig-settings-controls"><span id="mk-ig-connection-badge" class="mk-status">Not connected</span><p id="mk-ig-setup-state" class="mk-muted">Checking Instagram connection…</p><div class="mk-header-actions"><button id="mk-ig-connect" type="button" class="mk-button">Connect Instagram</button><button id="mk-ig-disconnect" type="button" class="mk-danger" disabled>Disconnect Instagram</button></div><p><a href="https://developers.facebook.com/apps/2526228261196996/dashboard/" target="_blank" rel="noopener noreferrer">Open Meta Developer Dashboard</a></p><details><summary>Technical connection details</summary><p><strong>Meta OAuth redirect URI</strong><code class="mk-ig-code" id="mk-ig-callback">Checking registered URL…</code></p><p><strong>Instagram event webhook URL</strong><code class="mk-ig-code" id="mk-ig-webhook">https://mqtitxfsdphqbsxhwdma.supabase.co/functions/v1/alta-instagram-webhook</code></p></details></div><p><strong>AI drafting:</strong> <span id="mk-ai-state">Checking…</span></p><p><strong>Shared CRM database:</strong> <span id="mk-crm-state">Checking…</span></p>
+          <div class="mk-card"><h2>Drafting voice</h2><p class="mk-muted">Additional context for the AI writing assistant. Sent only when you request a draft.</p><label for="mk-style">Brand voice and outreach preferences</label><textarea id="mk-style" rows="7" maxlength="2000" placeholder="Short, direct, professional. Long-term collaboration..."></textarea><div class="mk-out-actions"><button id="mk-save-settings" class="mk-button" type="button">Save preferences</button><button id="mk-learn-voice" class="mk-button mk-outline" type="button">Learn from my Instagram messages</button></div><p id="mk-voice-status" class="mk-muted" role="status"></p></div>
+          <div class="mk-card"><h2>Integration status</h2><p><strong>Outreach sending:</strong> manual review and send only. The Instagram assistant is the one exception, and only when you turn it on.</p><p><strong>Instagram inbox:</strong> <span id="mk-ig-settings-status">Not connected</span></p><div class="mk-ig-settings-controls"><span id="mk-ig-connection-badge" class="mk-status">Not connected</span><p id="mk-ig-setup-state" class="mk-muted">Checking Instagram connection…</p><div class="mk-header-actions"><button id="mk-ig-connect" type="button" class="mk-button">Connect Instagram</button><button id="mk-ig-disconnect" type="button" class="mk-danger" disabled>Disconnect Instagram</button></div><p><a href="https://developers.facebook.com/apps/2526228261196996/dashboard/" target="_blank" rel="noopener noreferrer">Open Meta Developer Dashboard</a></p><details><summary>Technical connection details</summary><p><strong>Meta OAuth redirect URI</strong><code class="mk-ig-code" id="mk-ig-callback">Checking registered URL…</code></p><p><strong>Instagram event webhook URL</strong><code class="mk-ig-code" id="mk-ig-webhook">https://mqtitxfsdphqbsxhwdma.supabase.co/functions/v1/alta-instagram-webhook</code></p></details></div><p><strong>AI drafting:</strong> <span id="mk-ai-state">Checking…</span></p><p><strong>Shared CRM database:</strong> <span id="mk-crm-state">Checking…</span></p>
             <p><strong>Email:</strong> <span id="mk-mail-settings-status">Checking…</span></p><button id="mk-refresh-connections" type="button" class="mk-button mk-outline">Refresh connections</button><p><strong>Sync status:</strong> <span id="mk-sync-status">Connecting…</span></p><p class="mk-muted">Records are stored privately in Supabase and saved across devices. Browser storage remains a recovery copy. Export a backup before deleting prospects.</p></div>
         </div>
       </section>
@@ -277,8 +300,9 @@
   </form>
 </dialog>
 <script src="/admin-auth.js?v=20261128-account-menu" defer></script>
-<script src="/admin-outreach.js?v=20261225b" defer></script>
-<script src="/admin-marketing.js?v=20261225-outreach" defer></script>
+<script src="/admin-outreach.js?v=20261225c" defer></script>
+<script src="/admin-visibility.js?v=20261225c" defer></script>
+<script src="/admin-marketing.js?v=20261225c" defer></script>
   <script src="/admin-experience.js?v=20261225-menu" defer></script>
 </body>
 </html>

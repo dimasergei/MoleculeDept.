@@ -61,10 +61,10 @@ test('Marketing has a real 2-level workbench and retained interactive prospect a
   const sectionPicker=app.querySelector('.ap-marketing-workarea > .mk-section-picker select');
   assert.equal(sectionPicker.value,'outreach');
   assert.deepEqual([...sectionPicker.options].map(option=>option.label),[
-    'Affiliate outreach','Prospects','Conversations','Email Inbox','Instagram Inbox','Analytics','Settings'
+    'Affiliate outreach','AI visibility','Prospects','Conversations','Email Inbox','Instagram Inbox','Analytics','Settings'
   ]);
   const panels=[...app.querySelectorAll('.ap-marketing-panel-container > .mk-panel')].map(e=>e.id);
-  assert.deepEqual(panels,['mk-panel-outreach','mk-panel-pipeline','mk-panel-email','mk-panel-conversations','mk-panel-instagram','mk-panel-insights','mk-panel-settings']);
+  assert.deepEqual(panels,['mk-panel-outreach','mk-panel-visibility','mk-panel-pipeline','mk-panel-email','mk-panel-conversations','mk-panel-instagram','mk-panel-insights','mk-panel-settings']);
   assert.ok(d.querySelector('#mk-panel-pipeline .workspace-filters #mk-filter'));
   assert.equal(d.querySelector('#mk-panel-instagram').hidden,true);
   for(const id of ['mk-lead-form','mk-import-button','mk-add-button','mk-ig-connect','mk-ig-send','mk-draft-dialog']){
