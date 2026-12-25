@@ -1,5 +1,10 @@
 # PURE monthly invoice checkout — November 19, 2026
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## Payment model
 - AUTO-STACK™ monthly is a four-injectable-compound bundle. Each month is a new, customer-authorized paid goods invoice.
 - Exact product/strength choice is validated against the live catalog. Per-line savings are 40% (4,000 basis points), rounded down to cents independently per line. Quantity is one unit per compound.

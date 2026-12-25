@@ -1,5 +1,10 @@
 # Checkout conversion release — November 11, 2026
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## Payment activation finding
 
 The production checkout was inspected before edits: deployment

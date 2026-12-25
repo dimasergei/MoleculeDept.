@@ -1,5 +1,10 @@
 # Direct checkout and account balances
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 The customer now checks out directly at `/checkout`. Existing invoice tables remain the internal order/payment record, preserving the native gateway, reconciliation, receipts, manual fulfillment, notification and historical Stripe implementations. Customer orders are at `/account/purchases`; earlier links redirect there. Historical Stripe orders remain at `/account/orders`.
 
 US checkout uses catalog prices, the better member/volume discount, a further 5% merchandise discount for bank transfer, and the existing US$25 domestic delivery charge. The owner deferred tax setup: the current US checkout configuration collects zero tax, which is not a determination that no tax obligations exist. International checkout remains unavailable.

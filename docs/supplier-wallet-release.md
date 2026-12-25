@@ -1,5 +1,10 @@
 # Supplier references and wallet readiness — November 10, 2026
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 This continues the NMI/PayerURL release merged in PR #61 (`9a8496ea6911b7439b20819f28c938cf7bc21b24`). The storefront, product prices, historical Stripe records and manual supplier workflow remain in place.
 
 ## Completed in this follow-up

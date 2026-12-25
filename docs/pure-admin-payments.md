@@ -1,5 +1,10 @@
 # PURE admin and payments operations
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 This release uses one shared admin session, hosted Rampex Card checkout, and direct native USDC on Polygon. New checkout is `checkout-2026-11-v7`; the payment policy is `pure-payments-2026-11-v2`. Historical payment routes and receipts remain available for reconciliation.
 
 ## Admin sign-in

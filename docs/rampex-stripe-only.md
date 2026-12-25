@@ -1,4 +1,10 @@
 # Stripe only through Rampex (no merchant-direct Stripe)
+
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 Scope: owner authorized Stripe via Rampex for USD research goods, with hosted redirect accepted. No Apple Pay or Google Pay activation is claimed in this stage.
 Do not re-enable legacy `api/checkout.js` Stripe Checkout or old `STRIPE_*` credentials. This remains a Rampex Merchant API connection.
 Rampex published `provider=stripe` with USD and US-only coverage and $2 platform minimum (actual provider fees and customer verification may vary).

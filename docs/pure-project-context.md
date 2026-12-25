@@ -1,6 +1,7 @@
 # PURE project handbook
 
-**Source review: November 29, 2026.** This is a maintained map of the repository
+**Store, payment and program sections: December 25, 2026. Everything else:
+November 29, 2026.** This is a maintained map of the repository
 and its product boundaries for the owner, maintainers, and PURE Studio. Its
 version is the Git commit containing this file. It describes implementation;
 it is not a live audit of production, provider accounts, balances, customers,
@@ -31,28 +32,30 @@ changing behavior.
 
 ## Product and design context
 
-PURE operates the public storefront at [getpurelabs.com](https://getpurelabs.com)
-and private administration workspaces for the business. The code identifies
-the catalog as research compounds and laboratory supplies, uses a 21+ age
-gate, and describes the products as for in-vitro laboratory research, not human
-or veterinary use. These are published product boundaries, not proof of
-regulatory approval or eligibility for every destination. The catalog and
-supplier reports do not establish medical suitability, product authorization,
-or the actual lot shipped for an order. Sources:
-[public site facts](../config/site.ts), [catalog](../products.js),
-[age consent](../lib/age-consent.js), and
-[COA library](../lib/coa-library.js).
+The public store is **Molecule Dept.** at
+[www.moleculedept.com](https://www.moleculedept.com/). It replaced the PURE Labs
+store in December 2026; the repository, the database and some internal names
+still say PURE. It sells sixteen research materials in vials and bacteriostatic
+water to approved laboratories in the United States, for laboratory research
+only, not for human or animal use. These are published product boundaries, not
+proof of regulatory approval. Supplier reports do not establish the actual lot
+shipped for an order. [Owner decisions](project-decisions.md#the-store-now-december-2026)
+lists what is sold, to whom and how it is paid. Sources:
+[brand](../config/brand.json), [sales scope](../config/storefront-scope.json),
+[savings](../config/savings.json), and [COA library](../lib/coa-library.js).
 
-The experience is mobile first, including iPhone use for administration.
-Maintain the existing PURE assets, Archivo typography, compact controls, and
-mostly monochrome presentation. Shared administration appearance supports dark
-and light mode; its preference applies across Orders, Inventory, Marketing,
-and Studio. The storefront has its own appearance. Preserve the guest checkout
-path and avoid adding account requirements to ordinary shopping merely because
-account-only programs also exist. Sources: [site build](../site-build.cjs),
-[account experience build](../account-experience-build.cjs),
-[shared admin theme](../admin-theme.js), and
-[guest checkout](../lib/guest-checkout.js).
+The store has one look: yellow, black and white, Archivo type and drawn vials.
+Its pages, style, copy, search files and browser scripts live in
+[`scripts/lab-store/`](../scripts/lab-store/), with the shared header and footer
+in [lab-shell.cjs](../lib/lab-shell.cjs). The build steps that made the PURE Labs
+pages still run first; the last step,
+[publish.cjs](../scripts/lab-store/publish.cjs), replaces every public page and
+keeps the administration pages. Change the store there, not in the older page
+files.
+
+Administration is mobile first, including iPhone use. Its shared appearance
+supports dark and light mode, and the preference applies across Orders,
+Inventory, Marketing, and Studio. Source: [shared admin theme](../admin-theme.js).
 
 Use these terms consistently when reporting progress:
 
@@ -90,32 +93,32 @@ configuration, not the service-role credential.
 
 Principal public surfaces are:
 
-| Surface | Purpose and routing note |
+| Surface | Purpose |
 | --- | --- |
-| `/`, `/shop`, `/product/:slug` | Public catalog, product presentation, cart entry. `products.js` and generated catalog metadata feed checkout. |
-| `/cart`, `/checkout` | Shopping and current checkout shell; payment availability is resolved on the server. |
-| `/my-account` and account subroutes | Customer sign-in, profile, purchases, invoices, requests, tracking, membership, points, and credit views. Several `/account` aliases remain supported. |
-| `/bulk-orders` | Full bulk-order builder. Homepage bulk ordering is a compact entry experience, not the full builder. |
-| `/memberships` | Prepaid PURE WHITE and PURE BLACK terms. |
-| `/subscribe-and-save`, `/monthly-orders` | Current builder and monthly invoice plans. Historical research-builder routes redirect here. |
-| `/coas` | Supplier report library, with document-specific scope and attribution. |
-| `/track-order`, `/contact`, `/partner-program` | Tracking requests, business inquiries, and partner workflow. |
-| `/gift-cards`, `/spin-and-save` | Implemented program surfaces whose actual availability requires additional configuration. |
+| `/`, `/peptides`, `/product/:slug` | Home, catalog and one page for each product. |
+| `/checkout` | The bag and checkout on one page. An approved lab account is required to order. |
+| `/account` and the pages under it | Sign-in, sign-up, password, orders and lab account status. |
+| `/lab-accounts` | Application for a lab account. The owner reviews applications at `/admin-lab-accounts.html`. |
+| `/subscriptions` | Monthly orders: skip, cancel or resume. |
+| `/lab-reports` | Supplier reports, filtered by product or found by lot number. |
+| `/reference` and the pages under it | CAS numbers, formulas, masses and sequences, short guides, and a lab mass calculator. |
+| `/about`, `/support`, `/track-order` and the policy pages | Company, contact, tracking and terms. |
+| `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/llms-full.txt` | Files that search engines and AI assistants read. |
 
-Consult [vercel.json](../vercel.json) before changing URLs. Rewrites and redirects
-determine the published route: the existence of an old HTML file is not proof
-that its old URL or program remains canonical. Public currencies, destinations,
-delivery options, and terms are sourced from [`config/`](../config/) and
-server-side readiness. [Locale handling](../locale.js) treats converted catalog
-prices as display estimates; the accepted payment quote determines settlement
-currency and amount.
+The publish step writes the final route table to [vercel.json](../vercel.json)
+from [routes.cjs](../scripts/lab-store/routes.cjs) and
+[legacy-routes.json](../config/legacy-routes.json). To change an address, edit
+`routes.cjs`, run the build and commit the result. Every earlier address redirects
+in one step; an old HTML file is not proof that its address is still public. After
+a release, `node scripts/lab-store/announce.cjs` tells Bing and the other IndexNow
+engines which pages changed.
 
 ## Identity, roles, and account management
 
 Customer accounts use Supabase Auth, including email/password recovery and a
 Google sign-in integration. Verified account identity is required for protected
-account records and particular programs. Guest checkout is a separate flow;
-customer sign-in is not administrative access. Sources:
+account records and particular programs. Ordering also
+needs an approved lab account. Customer sign-in is not administrative access. Sources:
 [account client](../account.js), [customer orders API](../api/customer-orders.js),
 and [checkout security](../lib/checkout-security.js).
 
@@ -142,45 +145,41 @@ belong in the collapsed account section. Sources:
 
 ## Commerce and payment lifecycle
 
-Current commerce is invoice/quote based. The server validates selected products,
-prices, destination, delivery, promotions, terms, identity where required, and
-eligible payment methods before accepting a purchase. Accepted amounts and
-payment instructions become stored snapshots. A browser return URL, submitted
-transaction hash, or model statement is not a payment receipt.
+Commerce is invoice based. The server validates the products, prices, US address,
+lab account, delivery, savings and terms before it accepts an order. Accepted
+amounts and payment instructions become stored snapshots. A browser return URL or
+a model statement is not a payment receipt.
 
-The primary paths are [direct checkout](../lib/direct-checkout.js),
-[manual commerce](../lib/manual-commerce.js),
-[native gateway](../lib/native-gateway.js), and
+**Stripe is the only way to pay, in US dollars.** `payments.accepted` in
+[checkout.json](../config/checkout.json) closes every other method to new
+payments, whatever the saved payment settings say.
+
+| Family | Status |
+| --- | --- |
+| Card, Apple Pay and Google Pay through Stripe | The route is called `pure_gateway` in saved records. It opens one PaymentIntent for each accepted invoice, and the customer pays on the store's checkout in fields that Stripe serves. A payment is recorded only from what Stripe reports. The owner registers and activates the route at `/admin-gateways.html`, which also lists missing settings. |
+| Rampex, USDC, Interac e-Transfer, bank transfer and other manual methods | Closed. Earlier payments can still be read and refunded. |
+
+The paths are [sales boundary](../lib/storefront-scope.js),
+[direct checkout](../lib/direct-checkout.js),
+[card route](../lib/pure-gateway.js),
+[Stripe connection](../lib/stripe-payments.js),
+[native gateway](../lib/native-gateway.js) and
 [payment policy](../lib/pure-payment-policy.js). Their database RPCs and forward
 migrations enforce state transitions, concurrency, and repeat-request handling.
 Keep integer minor-unit amounts, currency, method/version, and provider identity
 together during reconciliation.
 
-The current policy recognizes these method families; the enabled database
-records, credentials, destination, sale scope, and runtime checks decide which
-ones a customer can actually select:
+The public read endpoint `/api/customer-config?checkout=public` shows whether
+checkout can take a payment now. Receiving-account ownership, Stripe's approval of
+the catalog, carrier acceptance, and legal shipping eligibility are external facts
+that source code cannot prove.
 
-| Family | Implemented adapters and boundary |
-| --- | --- |
-| Card | Hosted Rampex and the owner-operated PURE gateway are supported paths. Do not infer which is active from a legacy release note or a Stripe key. |
-| Direct USDC | Policy recognizes Polygon, Base, and Ethereum network providers. Availability is network-specific and must be checked; native token/network/receipt verification is required. |
-| Interac e-Transfer | Canadian CAD transfer flow with a displayed exact quote and receiving instructions. Fulfillment waits for payment confirmation. |
-| Other manual transfer records | Some program and historical flows use specific bank-transfer methods. This does not add every stored method to ordinary checkout. |
-
-The public read endpoint `/api/customer-config?checkout=public` is the starting
-point for current checkout availability. It is more relevant than a hardcoded
-list in an old document. The [gateway public view](../lib/gateway-public.js)
-and [payment policy](../lib/pure-payment-policy.js) provide the code contract.
-Receiving-account ownership, provider underwriting, carrier acceptance, and
-legal shipping eligibility are external facts that source code cannot prove.
-
-Legacy [`api/checkout.js`](../api/checkout.js) does not create new Stripe Checkout
-Sessions. [`api/stripe-webhook.js`](../api/stripe-webhook.js) remains for historical
-signed event processing and reconciliation. The newer PURE gateway adapter and
-Studio's Stripe read tools are separate concerns. Do not remove the historical
-webhook or reinterpret old orders when changing current payment routing. See
-the [Stripe retirement handoff](stripe-retirement-handoff.md) and inspect current
-adapters before relying on that historical release note.
+[`api/stripe-webhook.js`](../api/stripe-webhook.js) receives signed Stripe events
+for current and past orders; do not remove it. Legacy
+[`api/checkout.js`](../api/checkout.js) does not create Stripe Checkout Sessions.
+Studio's Stripe tools are a separate connection and do not control the store's
+payments. The [Stripe retirement handoff](stripe-retirement-handoff.md) describes
+an earlier period.
 
 Refunds, cancellation, payment uncertainty, and external dispatch have dedicated
 guards. Preserve stored transaction history and reconcile uncertain effects
@@ -191,6 +190,20 @@ before retrying a payment or other external action. Relevant sources include
 
 ## Memberships and monthly ordering
 
+**Monthly orders.** A customer can order the same products every month and save
+15%. The first paid order starts the plan. Each month a signed worker emails a
+reminder 5 days ahead, places the order again through the normal checkout checks,
+and charges the Stripe payment method the customer agreed to use. It never charges
+more than the agreed total: if the price rises or a charge fails, the plan pauses.
+Sources: [monthly orders](../lib/monthly-orders.js) and
+[savings](../config/savings.json).
+
+**Closed programs.** Memberships, gift cards, Spin & Save, the bulk-order builder
+and the invoice plans below take no new orders; the
+[sales boundary](../lib/storefront-scope.js) refuses them and their addresses
+redirect. The code and records stay for customers who already bought. The rest of
+this section describes them for that purpose only.
+
 **Paid memberships are prepaid, nonrenewing terms.** PURE WHITE and PURE BLACK
 use the internal IDs `vip` and `elite`; those IDs are compatibility keys, not
 public branding. Benefits require verified payment and valid entitlement
@@ -200,10 +213,10 @@ and `automatic_renewal: false`. Sources:
 [benefits](../lib/membership-benefits.js), and
 [commercial terms](../config/launch-commercial-terms.json).
 
-**Monthly ordering is implemented as separately paid invoices.** It is not an
-automatic card charge. The current source distinguishes product plans under
+**Earlier monthly plans were separately paid invoices,** not an automatic card
+charge. The source distinguishes product plans under
 `pure-monthly-invoice-v1` from builder plans under
-`pure-monthly-invoice-v2`. The current Subscribe & Save builder creates a
+`pure-monthly-invoice-v2`. The Subscribe & Save builder created a
 three-delivery plan, allows eligible future-selection changes after the first
 shipment, and completes after the third delivery. The server returns the actual
 `can_edit`, `can_cancel`, and restart state; the client must not invent a more
@@ -560,8 +573,8 @@ postage, send messages, or alter stock as an incidental test.
 function configuration, and disables automatic Git deployment. **A pushed commit
 does not release production.** A complete release records the candidate commit,
 test/build results, required migrations/configuration, deployment state,
-production alias, and rollback target. Verify that `getpurelabs.com` points to
-the intended ready deployment and that deployed source matches the candidate.
+production alias, and rollback target. Verify that `www.moleculedept.com` points
+to the intended ready deployment and that deployed source matches the candidate.
 Rollbacks must remain compatible with retained database/payment contracts.
 
 Test totals and live checks in older release documents are dated evidence for
@@ -572,10 +585,12 @@ what was actually run, the environment, and any remaining limitations.
 
 | Area to change | Start here | Read alongside it |
 | --- | --- | --- |
-| Public facts, catalog, localization | `config/site.ts`, `products.js`, `product-images.js`, `locale.js`, `site-build.cjs` | [Local currency display](local-currency-display.md), [reference storefront](reference-storefront-release.md) |
-| Customer account and checkout UI | `account.js`, `account-experience-build.cjs`, `direct-checkout.js`, `direct-checkout-build.cjs` | [Account experience](account-checkout-experience.md), [direct checkout](direct-checkout-release.md) |
-| Payment routing/state | `lib/direct-checkout.js`, `lib/native-gateway.js`, `lib/pure-payment-policy.js`, provider adapters | [Admin payments](pure-admin-payments.md), [Stripe retirement](stripe-retirement-handoff.md); historical details need current-source checks |
-| Membership/repeat programs | `lib/membership-payment.js`, `lib/repeat-orders.js`, `monthly-orders.js` | [Memberships and current-status note](pure-memberships-and-research-builder.md) |
+| Public store: pages, copy, style, search files | `scripts/lab-store/`, `lib/lab-shell.cjs`, `config/brand.json`, `config/storefront-scope.json`, `config/savings.json` | [Owner decisions](project-decisions.md), `tests/lab-*.test.cjs` |
+| Prices, sizes and compound facts | `nextzy-app/lib/products.ts` (read by `scripts/lab-store/catalog.cjs`), `scripts/lab-store/facts.cjs` | The product and reference pages built from them |
+| Customer account and checkout UI | `scripts/lab-store/account-pages.cjs`, `scripts/lab-store/client/` | [Owner decisions](project-decisions.md) |
+| Payment routing/state | `lib/storefront-scope.js`, `lib/direct-checkout.js`, `lib/pure-gateway.js`, `lib/stripe-payments.js`, `lib/native-gateway.js`, `lib/pure-payment-policy.js` | [Admin payments](pure-admin-payments.md); historical details need current-source checks |
+| Monthly orders | `lib/monthly-orders.js`, `lib/savings.js`, `config/savings.json` | [Owner decisions](project-decisions.md) |
+| Closed programs, for past purchases | `lib/membership-payment.js`, `lib/repeat-orders.js`, `lib/gift-orders.js` | [Memberships](pure-memberships-and-research-builder.md) |
 | Shared administration | `admin-auth.js`, `lib/admin-auth.js`, `admin-theme.js`, `admin-theme.css` | Current role checks and `tests/admin-auth*.test.cjs` |
 | Orders and fulfillment | `admin-orders.html`, `admin-fulfillment.js`, `api/admin-orders.js`, `lib/admin-order-query.js`, `lib/unified-admin-actions.js` | [Order management](pure-order-management.md), [shipping labels](pure-shipping-labels.md) |
 | Personally held stock | `admin-inventory.js`, `lib/standalone-inventory.js` | [Standalone contract](standalone-inventory.md) |
@@ -618,8 +633,8 @@ These boundaries remain explicit:
   supplied by selecting more models.
 - Account connections, worker health, model availability, live inference,
   carrier coverage, and payment readiness require current environment evidence.
-- Automatic recurring card collection is not established by the monthly invoice
-  implementation; paid memberships remain prepaid.
+- Monthly orders have not yet charged a live renewal. They need the card route to
+  be active first.
 - The [commerce eligibility prototype](../lib/commerce-eligibility.js) and
   [integration plan](commerce-eligibility-integration-plan.md) are not a completed
   checkout-wide eligibility system. Do not describe the prototype as live

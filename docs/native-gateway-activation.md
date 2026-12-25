@@ -1,5 +1,10 @@
 # NMI + PayerURL native gateway activation
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## What changed
 The accepted-invoice flow now has native collection, not just an external link field:
 - NMI Payment Component 1.1.1 (pinned official CDN bundle with verified SHA-384 integrity) tokenizes cards. The server calls REST v5 sale with the saved invoice amount/currency and a durable attempt UUID as order reference.

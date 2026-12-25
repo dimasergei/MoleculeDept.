@@ -1,4 +1,10 @@
 # AltaPure Labs — Checkout & Cart Parity Refactor v2
+
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 **Status:** Specification / acceptance gate only. **Implementation:** Not yet authorized by this branch.  
 **Date:** 2026-11-13 · **Production baseline:** `2099485c8ccb23289ba473f41685c71628f72acd` · **Production deployment:** `dpl_nEPtRco6uCpi8wMBkRUPRGdgWB1z`  
 **Benchmark:** The user-provided November 13 screenshots of NeuroLabs (checkout and cart) against the same-day AltaPure screenshots. Use the screenshots solely as the layout/interaction reference. **Do not copy NeuroLabs marks, source, proprietary copy, or photographs.** Use AltaPure branding, legitimate payment-brand assets, original fulfillment claims and terms.

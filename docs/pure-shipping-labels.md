@@ -21,7 +21,7 @@ Recipient information is loaded from the saved order and cannot be substituted i
 
 ## Saved PURE shipping profile
 
-Save the actual sender name, address, phone, and email once from the Shipping workspace. **Save PURE return address** validates only the sender fields, so parcel weight and customs information are not prerequisites. Canada, PURE, and `support@getpurelabs.com` are initial suggestions; no street address, phone number, or package measurements are seeded.
+Save the actual sender name, address, phone, and email once from the Shipping workspace. **Save PURE return address** validates only the sender fields, so parcel weight and customs information are not prerequisites. Canada, Molecule Dept., and `support@moleculedept.com` are initial suggestions; no street address, phone number, or package measurements are seeded.
 
 Save the dimensions and units of the usual package separately. These defaults initialize new regular orders. Bulk orders require an explicit package choice because their contents may need different packaging. The saved package never contains a packed weight: enter the actual weight of each fully packed order, including packaging. Different package dimensions can be entered for one order without changing the default.
 

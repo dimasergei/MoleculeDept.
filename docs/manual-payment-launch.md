@@ -1,5 +1,10 @@
 # Manual payment launch — owner-operated, no supplier automation
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## What this release implements
 Customers request a priced invoice for their cart or a prepaid membership. The owner reviews the destination, available supply, delivery/tax amounts and actual receiving method, previews the final total, issues the invoice and shares its private account link. The customer accepts the final invoice and sees its receiving instructions. The owner independently verifies the completed bank/provider transaction, records the receipt, and manually fulfills the goods. No supplier connector, automated stock import, stored-card mandate or auto-renewing subscription is needed for this workflow.
 

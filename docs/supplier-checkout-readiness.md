@@ -1,5 +1,10 @@
 # Supplier, partner and checkout release — 2026-11-11
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 This extends the existing AltaPure checkout. It does not replace the storefront or activate an unapproved processor.
 
 ## Release and migration

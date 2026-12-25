@@ -1,5 +1,10 @@
 # PURE memberships and Auto-Stack™
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## Current source status — November 29, 2026
 
 The older Auto-Stack preview and recurring-provider investigation below are

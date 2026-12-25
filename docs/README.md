@@ -1,6 +1,11 @@
 # PURE documentation index
 
-Updated December 1, 2026. Start with the [complete repository README](../README.md), the [handbook](pure-project-context.md), [decisions](project-decisions.md), and [handoff](studio-handoff.md).
+Updated December 25, 2026. The store is now **Molecule Dept.** at www.moleculedept.com: approved US lab
+accounts only, payment through Stripe only. Its rules are in
+[owner decisions](project-decisions.md#the-store-now-december-2026). Documents about checkout, payment or programs from
+before December 2026 describe the earlier PURE Labs store and are kept as history.
+
+Start with the [complete repository README](../README.md), the [handbook](pure-project-context.md), [decisions](project-decisions.md), and [handoff](studio-handoff.md).
 
 ## Research records
 

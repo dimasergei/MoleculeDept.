@@ -1,5 +1,10 @@
 # PeptidePay activation — 11 November 2026
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 This adapter extends the existing reviewed-invoice system. It does not activate a merchant account or replace NMI, bank transfer, PayerURL or historical Stripe handling.
 
 ## Observed account blocker

@@ -1,5 +1,10 @@
 # Stripe checkout retirement — handoff
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## Intent
 
 Stop all **new** Stripe Checkout Sessions while the merchant selects an appropriately underwritten processor. Retain the existing signed webhook and stored order metadata so completed Stripe transactions can still be reconciled, refunded or disputed correctly.

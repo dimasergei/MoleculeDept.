@@ -1,5 +1,10 @@
 # Commerce eligibility integration plan
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 **Current implementation status:** Planning primitives only. `lib/commerce-eligibility.js` is an isolated pure module. No live checkout, Stripe webhook, account, payment, shipping-rate, order or Supabase behavior calls these functions yet.
 
 The existing `api/checkout.js` creates Stripe Checkout Sessions in **USD**, collects shipping addresses from **US only**, and requires a flat **$25** shipping rate. The current customer-facing currency selector estimates prices in CAD, EUR, GBP and AUD; it does not change checkout settlement or enable other payment rails.

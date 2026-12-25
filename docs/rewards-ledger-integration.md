@@ -1,5 +1,10 @@
 # Rewards and store credit — implementation boundary
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 `lib/rewards-ledger.js` simulates append-only point and USD-cent store-credit entries. It rejects duplicate event IDs, negative balances, invalid reversals and mixed account/currency accounting. It is **not connected to Supabase, account UI, checkout or payments** and its result always has `spendable:false`.
 
 Before activation:

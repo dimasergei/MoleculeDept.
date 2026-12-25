@@ -1,5 +1,10 @@
 # Promotions engine — first implementation
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 The new `lib/promotion-pricing.js` provides deterministic **simulation only** for percent, fixed-amount and buy-X-get-Y offers. It is not wired to checkout, customer accounts, memberships, bulk orders, database or live storefront pricing. No campaign is configured or enabled.
 
 - Input prices are server-validated USD cents in future integrations.

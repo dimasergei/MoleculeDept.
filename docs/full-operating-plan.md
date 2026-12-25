@@ -1,5 +1,10 @@
 # Historical operating plan and acceptance contract
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 Review: November 9, 2026 local / November 10 UTC. Baseline: main `0de17a0afad65b0f52195af589c810c2b6556bb0` (storefront overhaul). This is one implementation backlog and release contract, not a series of cosmetic phases.
 
 This records the November 9 baseline and the acceptance criteria discussed at that time. See the [PURE repository overview](../README.md) for current checkout and deployment instructions.

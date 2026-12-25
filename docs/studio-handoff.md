@@ -50,7 +50,7 @@ When asked to verify the working environment, return actual values with a time:
 2. `find_connection_tools`: discover relevant names and argument schemas.
 3. `call_connection_tool`: use the discovered schema rather than guessing.
 4. GitHub: read the default branch/latest commit of `dimasergei/PURE`.
-5. Vercel: inspect project `pure` and production for `getpurelabs.com`; compare
+5. Vercel: inspect project `moleculedept` and production for `www.moleculedept.com`; compare
    its source commit with GitHub.
 6. Supabase: run read-only `SELECT 1 AS studio_connection_ok;` on PURE. Inspect
    the actual schema before writing SQL for a later task.

@@ -92,13 +92,13 @@ before that deadline to preserve time for final persistence and cleanup.
 
 ## AI source review
 
-Open [AI source review](https://getpurelabs.com/admin-studio.html#suite-attribution) or enter `/suite attribution` as the signed-in administrator. Paste public source URLs, one per line, with a blank line between answers. List domains for similarly named brands in the optional field. Select **Review sources** to see which answers cite the main domain, the owned WordPress publication or a possible namesake. Use the filter to inspect each group. **Export CSV** respects that filter.
+Open [AI source review](https://www.moleculedept.com/admin-studio.html#suite-attribution) or enter `/suite attribution` as the signed-in administrator. Paste public source URLs, one per line, with a blank line between answers. List domains for similarly named brands in the optional field. Select **Review sources** to see which answers cite the main domain, the owned WordPress publication or a possible namesake. Use the filter to inspect each group. **Export CSV** respects that filter.
 
 The review handles up to 500 answer groups and 200,000 characters per batch. It groups repeated source URLs within each answer, removes queries and fragments, and shows only hostnames for other domains. A mixed answer can appear in several filters. Rejected lines need manual review. The tool reads no answer text and makes no requests to the pasted sites, AI models or the Mac. Closing the dialog clears the review. This evidence alone cannot establish identity, sentiment, public link status or an earned placement.
 
 ## SEO reports and Google performance
 
-Open [Google performance](https://getpurelabs.com/admin-studio.html#suite-performance) as the signed-in administrator, or enter `/suite performance`. Choose **Refresh from Google** to read saved Google Search Console and Google Analytics 4 connections. This command works while the Mac is asleep. It opens an on-demand view and does not send a chat or start a background agent.
+Open [Google performance](https://www.moleculedept.com/admin-studio.html#suite-performance) as the signed-in administrator, or enter `/suite performance`. Choose **Refresh from Google** to read saved Google Search Console and Google Analytics 4 connections. This command works while the Mac is asleep. It opens an on-demand view and does not send a chat or start a background agent.
 
 - The report compares adjacent 28-day windows ending four days before the current Pacific date. Google properties can use different reporting time zones. Search clicks and Analytics sessions have different definitions.
 - Review source status, page and query samples and channel breakdowns independently. Each sample starts with up to 100 rows per dimension per period. The privacy filter limits detail to recognized query terms, educational paths and standard channel names. Missing observations stay unknown. Provider totals are separate from the displayed sample.

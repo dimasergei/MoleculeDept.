@@ -1,5 +1,10 @@
 # Historical payment activation checkpoint
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 Reviewed 11 November 2026. This records provider application and test history from that date. See [PURE admin and payments](pure-admin-payments.md) for the current checkout.
 
 ## Deployed and verified

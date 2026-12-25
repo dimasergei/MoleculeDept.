@@ -627,7 +627,7 @@
   function exportCSV(){
     const columns=['name','handle','platform','followers','views','stage','email','followup','url','niche','notes','source_url','source_title','source_excerpt','discovered_at'];
     const csv=[columns.join(','),...data.leads.map(x=>columns.map(f=>cell(x[f])).join(','))].join('\r\n');
-    download('PURE-Marketing-Prospects.csv','\ufeff'+csv,'text/csv;charset=utf-8');
+    download('marketing-prospects.csv','\ufeff'+csv,'text/csv;charset=utf-8');
   }
   function parseCSV(raw){
     const rows=[];let row=[],current='',inQuotes=false;
@@ -863,7 +863,7 @@
   $('mk-mark-drafted').addEventListener('click',saveDraft);
   $('mk-save-settings').addEventListener('click',()=>{data.style=clean($('mk-style').value,2000);if(save())notice('Brand voice saved for future drafting.');});
   $('mk-export-csv').addEventListener('click',exportCSV);
-  $('mk-export-json').addEventListener('click',()=>download('PURE-Marketing-Backup.json',JSON.stringify(data,null,2),'application/json'));
+  $('mk-export-json').addEventListener('click',()=>download('marketing-backup.json',JSON.stringify(data,null,2),'application/json'));
   $('mk-import-button').addEventListener('click',()=>$('mk-import-csv').click());
   $('mk-import-csv').addEventListener('change',async e=>{
     try{importCSV(await fileText(e.target.files?.[0]));}catch(err){notice(err.message,true);}finally{e.target.value='';}
