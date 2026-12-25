@@ -166,7 +166,7 @@ if (panel) {
     one('[data-lab-known]').hidden = first;
     form.elements.email.disabled = !first;
     if (first) state.replaceChildren();
-    else if (account.status === 'sent') say('Check your email. We sent a link to ' + account.email + ' that works once, for one hour. Open it and choose a password, and you can order. If you do not see it, look in your spam folder.');
+    else if (account.status === 'sent') say('Check your email. We sent a link to ' + account.email + ' that works once, for one hour. Open it to choose a password and see your lab account. If you do not see it, look in your spam folder.');
     else if (account.status === 'pending') say('We have your application. We will email ' + account.email + ' when it is decided.');
     else if (account.status === 'approved') say('Your lab account is approved. You can order now.', 'See all peptides', '/peptides');
     else if (account.status === 'declined') say('Your application was not approved. Contact support with questions.', 'Contact support', '/support');

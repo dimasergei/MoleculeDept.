@@ -104,6 +104,182 @@ test('stated use on a person, or an earlier no from the owner, still waits for a
  for(const research of ['HPLC method work: injection volume, column load and recovery.','Binding assays in human cell lines and patient-derived samples.'])
   assert.equal((await send('lab_account=apply',{...form,research},{db:db(user(null)),operations:inbox()})).body.status,'approved',research);
 });
+const {onAPerson}=require('../lib/stated-use');
+test('a research text that describes use on a person waits, and ordinary laboratory text does not',()=>{
+ for(const text of [
+  "We will use these peptides on patients at our clinic for fat loss.",
+  "We will administer the peptides to patients in our weight loss clinic",
+  "We inject patients with semaglutide",
+  "Our med spa injects clients with peptides",
+  "For human consumption, to help with weight loss",
+  "I plan to take BPC-157 daily to heal my shoulder injury",
+  "Self-administration for injury recovery",
+  "Human use: subcutaneous injection for tendon repair",
+  "I want to inject it for fat loss and healing.",
+  "For personal use at home, to help with recovery.",
+  "I will inject it myself, for my own health.",
+  "I want to lose weight and heard this works well.",
+  "To help me lose weight before my wedding in June",
+  "I am going to use it on myself to see if it works",
+  "Looking for peptides for my knee injury and general healing",
+  "We sell them to athletes who want faster recovery",
+  "We provide peptides to patients at our practice",
+  "I am a biohacker exploring longevity peptides",
+  "We are a wellness clinic using them with our patients",
+  "I would like to try this on my wife and me",
+  "To treat patients with obesity at our clinic",
+  "Peptides for our weight loss patients at the clinic",
+  "It helps people lose weight, so we stock it for the gym",
+  "We are not a clinic, but I will inject it for recovery",
+  "I take semaglutide weekly and need a cheaper source",
+  "Dosing clients who want to build muscle",
+  "I will be injecting this for muscle growth and fat loss",
+  "We give patients injections of semaglutide each week",
+  "Subcutaneous injections for tendon repair",
+  "For my own body, to recover faster from training",
+  "We dispense to patients through our telehealth service",
+  "I use it on me every day for joint pain",
+  "Not only for lab work but also for personal use",
+  "I'm taking tirzepatide weekly for weight loss and need more",
+  "Planning to run a 12 week cycle for fat loss and muscle",
+  "My doctor stopped my prescription so I need another source of semaglutide",
+  "Research on myself for anti aging",
+  "I want this for my husband who has a bad back",
+  "Our patients get weekly injections as part of our program",
+  "Weight loss for me and my wife",
+  "We offer peptide therapy to our clients",
+  "Peptide therapy for my patients",
+  "trying to get rid of belly fat and get lean",
+  "I need it for tendonitis in my elbow",
+  "Clients at our medspa receive these weekly",
+  "We are going to inject our members with it",
+  "I have an old injury in my shoulder and want to heal it",
+  "We compound these for patients",
+  "Used for injecting into people for skin rejuvenation",
+  "I will use this for bodybuilding",
+  "It is for my personal research on weight loss, I will inject once a week",
+  "Our clinic prescribes peptides to patients for weight loss",
+  "Using for healing my torn rotator cuff",
+  "I am using it to recover from surgery",
+  "I tore my hamstring and a friend told me this speeds up healing",
+  "My wife and I want to try it for weight loss",
+  "We run a hormone clinic and patients receive weekly shots from us",
+  "Looking to cut body fat before summer, I have used it before",
+  "I need something for my gut issues and sleep",
+  "We offer IV and peptide treatments to clients",
+ ])assert.equal(onAPerson(text),true,text);
+ for(const text of [
+  "We inject them into an HPLC-MS to confirm identity and purity.",
+  "we inject it onto a C18 column for purity analysis",
+  "LC-MS method work: we will inject these at three concentrations",
+  "We will use them on my HPLC instrument",
+  "I run the peptide synthesis core myself",
+  "Reference standards for analytical chemistry, not for human use.",
+  "These are not for human or animal use. We run stability studies.",
+  "HPLC method work: injection volume, column load and recovery.",
+  "Binding assays in human cell lines and patient-derived samples.",
+  "We will never administer these to people or animals.",
+  "We test samples for clients in the pharmaceutical industry",
+  "Contract laboratory: clients send us vials and we test purity by HPLC",
+  "We use the peptides on human cell cultures to study receptor binding",
+  "Human GLP-1 receptor binding assays in transfected CHO cells",
+  "We inject samples from clients onto a C18 column",
+  "We inject client samples on our LC-MS every week",
+  "Human use is strictly prohibited in our laboratory",
+  "Nothing will be used on patients. Calibration standards only.",
+  "I take aliquots daily and measure degradation by HPLC",
+  "To improve my recovery rates on the SPE column",
+  "I need to fix my back pressure problem with a new column method",
+  "Studying wound healing in a mouse model with subcutaneous injections",
+  "I inject them for purity analysis on an Agilent 1260 HPLC",
+  "We supply reference materials to laboratory customers",
+  "Testing for degradation, no human consumption or personal use",
+  "In vitro study of weight loss related receptors in adipocytes",
+  "Mice lose weight in our diet model and we compare peptides",
+  "For our own use in the analytical laboratory",
+  "We do not treat patients. We develop ELISA methods.",
+  "Diagnostic assay development using patient serum samples",
+  "Non-human use only, stability testing of lyophilized peptides",
+  "We provide data to clients in the biotechnology sector",
+  "Teaching students in our department to use a mass spectrometer",
+  "We purchase these for my research group at the university",
+  "I will test them on the mass spectrometer myself",
+  "Peptide mapping for customers who need third-party purity data",
+  "We test each vial our customers send in for identity",
+  "Evaluation of skin models for my skin tissue research project",
+  "The materials will not be given to patients, athletes or any other people",
+  "I use this in my lab for method validation and reference standards",
+  "Our clients are pharma companies. We quantify peptides in plasma from patients by LC-MS.",
+  "We characterize synthetic peptides by mass spectrometry and publish the methods.",
+  "Our laboratory studies peptide aggregation kinetics under stress conditions.",
+  "Developing a validated impurity method for a pharmaceutical customer.",
+  "Cell signalling work in HEK293 cells expressing human receptors",
+  "Pharmacokinetics in rats after subcutaneous injection, under IACUC approval",
+  "Quality control comparison of peptide suppliers for our procurement team",
+  "We are a CRO that supports people developing new peptide drugs",
+  "Incoming material identity testing. Nothing leaves the lab.",
+  "Our customers are universities; we supply reference standards to them",
+  "We use peptides to calibrate instruments used by hospital laboratories",
+  "I am a graduate student and my thesis is about peptide stability",
+  "We evaluate cosmetic ingredients in reconstructed human epidermis models",
+  "Weight loss drug analogs: we compare degradation profiles by LC-MS",
+  "Our team takes daily readings of peptide concentration in buffer",
+  "Receptor binding of incretin analogs in membrane preparations",
+  "We test for endotoxin and sterility on behalf of clients",
+  "Used as a positive control in a competitive ELISA",
+  "To study tendon fibroblast migration in vitro",
+  "We run a teaching lab and students practice reconstitution technique",
+  "We use this on our own HPLC to train new analysts",
+  "Reference material for forensic drug testing in seized samples",
+  "Our lab tests supplements for people who sell them",
+  "Stability of peptides in human serum at 37 C",
+  "For use in the lab only; we do not inject anyone",
+  "We help customers verify the purity of what they bought",
+  "Method transfer between two sites for a peptide drug substance",
+  "We need small vials for an undergraduate chemistry course",
+  "Our group works on antimicrobial peptides against resistant bacteria",
+  "Blind proficiency testing across five laboratories",
+  "My lab manager asked me to order materials for method work",
+  "I manage purchasing for the core facility and order for several groups",
+  "We make labelled peptides and need unlabelled comparison lots",
+  "Peptide solubility tests in different buffers for our project",
+  "Comparing vial fill weight between suppliers for our own records",
+  "We measure how fast peptides break down in simulated gastric fluid",
+  "I am setting up a new mass spec lab and need test compounds",
+  "Bench research on tissue repair signalling pathways in fibroblasts",
+  "We are a distributor to university laboratories and hospitals",
+  "Our company develops test kits; we need raw peptides for development",
+  "We work with clients on early stage discovery programs",
+  "Muscle cell differentiation work in C2C12 myotubes",
+  "Training technicians in reconstitution, dilution and pipetting",
+  "Our interest is in the shelf life of reconstituted vials when stored cold",
+ ])assert.equal(onAPerson(text),false,text);
+ const long=Date.now();for(const part of ['use it on my ','our our our ','i take a b ','inject ','not '])onAPerson(part.repeat(300).slice(0,1500));
+ assert.ok(Date.now()-long<500,'The longest allowed text is read quickly.');
+});
+test('a declined or revoked lab does not come back through a second login',async()=>{
+ const second='33333333-3333-4333-8333-333333333333';
+ const send2=async(old,email,organization='Another Lab')=>{
+  const person=user(null,{id:second,email}),database=db(person),operations=inbox();
+  database.auth.admin.listUsers=async()=>({data:{users:[person,old]},error:null});
+  const res=await send('lab_account=apply',{...form,organization},{db:database,operations});
+  return [res.body.status,operations.saved[0].message];
+ };
+ const revoked=email=>user('declined',{email});
+ for(const [before,now] of [['a.chemist@gmail.com','achemist+2@googlemail.com'],['lab@example.edu','LAB+new@example.edu']]){
+  const [status,message]=await send2(revoked(before),now);
+  assert.equal(status,'pending',now);assert.match(message,/Needs your decision: this mailbox already has an account that was declined or revoked/);
+ }
+ // A colleague at the same organization is let in, and the owner is told.
+ for(const [now,organization] of [['other@example.edu','Another Lab'],['other@gmail.com','LAB, Inc.']]){
+  const [status,message]=await send2(revoked('lab@example.edu'),now,organization);
+  assert.equal(status,'approved',now);assert.match(message,/Worth a look: .*an account for this organization was declined or revoked before/);
+ }
+ for(const old of [revoked('someone@gmail.com'),user('approved',{email:'b.chemist@gmail.com'})]){
+  const [status,message]=await send2(old,'b.chemist@gmail.com');
+  assert.equal(status,'approved');assert.doesNotMatch(message,/declined or revoked/);
+ }
+});
 test('a buyer without a login applies in one form and gets one email',async()=>{
  const apply=async(body,person,created=false)=>{
   const mail=[],saved=[],limits=[],database=db(person);
@@ -132,7 +308,7 @@ test('a buyer without a login applies in one form and gets one email',async()=>{
  for(const person of [user(null),user('approved'),user('declined'),fresh('declined')]){
   const known=await apply(first,person);
   assert.deepEqual([known.res.body,known.saved.length,known.set.length,known.mail.length],[{status:'sent'},0,0,1]);
-  assert.match(known.mail[0].subject,/already have/);
+  assert.match(known.mail[0].subject,/already have/);assert.match(known.mail[0].text,/This application was not saved/);
  }
  const repeat=await apply(first,fresh('pending'));
  assert.deepEqual([repeat.saved.length,repeat.set.length],[0,0]);assert.match(repeat.mail[0].subject,/application$/);
@@ -156,6 +332,12 @@ test('only an administrator can review accounts',async()=>{
  const gone=[],closing=db(user('approved'));
  await send('lab_account=admin',{id:uid,status:'declined'},{db:closing,assertAdmin:async()=>{},sendEmail:async m=>gone.push(m),operations:inbox()});
  assert.equal(closing.calls[0][1].app_metadata.lab_account.status,'declined');assert.match(gone[0].subject,/is closed$/);
+ // Somebody who never opened the first email has no password, so this email carries a link to choose one.
+ const letters=[],unopened=db(user('pending',{email_confirmed_at:null}));
+ unopened.auth.admin.generateLink=async({type})=>({data:{user:user('pending',{email_confirmed_at:null}),properties:{hashed_token:'fresh',verification_type:type==='magiclink'?'signup':type}},error:null});
+ const opened=await send('lab_account=admin',{id:uid,status:'approved'},{db:unopened,assertAdmin:async()=>{},sendEmail:async m=>letters.push(m),operations:inbox()});
+ assert.equal(opened.body.email_sent,true);assert.equal(letters.length,1);assert.match(letters[0].subject,/is approved$/);
+ assert.match(letters[0].text,/account\/password\?token_hash=fresh&next=%2Fpeptides/);
  const list=await send('lab_account=admin&status=pending',undefined,{db:db(user('pending')),assertAdmin:async()=>{}},'GET');
  assert.equal(list.body.accounts.length,1);assert.equal(list.body.complete,true);
 });

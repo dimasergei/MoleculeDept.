@@ -20,7 +20,7 @@ store, it describes the earlier one.
 | --- | --- | --- |
 | Name and address | Molecule Dept., www.moleculedept.com, support@moleculedept.com. The repository, the database and some internal names still say PURE. | `config/brand.json` |
 | Market | United States only. Canada was dropped. Prices are in US dollars. | `config/storefront-scope.json` |
-| Buyers | Every order needs an approved lab account. A person reviews each application at `/admin-lab-accounts.html`. | `lib/lab-accounts.js`, `lib/storefront-scope.js` |
+| Buyers | Every order needs an approved lab account. A complete application is approved on the spot. One that describes use on a person, or comes from a mailbox that was declined or revoked before, waits for the owner at `/admin-lab-accounts.html`, where any account can also be revoked. | `lib/lab-accounts.js`, `lib/stated-use.js`, `lib/storefront-scope.js` |
 | Catalog | Sixteen research materials in vials and bacteriostatic water. GLP-1 compounds are sold as vials only. Skincare was dropped. | `config/storefront-scope.json` |
 | Payment | Stripe on the store's own checkout is the only way to pay, including Apple Pay and Google Pay. The owner had Interac e-Transfer and crypto removed. | `config/checkout.json` (`payments.accepted`), `lib/pure-gateway.js`, `lib/stripe-payments.js` |
 | Savings | 10% from 3, 15% from 5 and 20% from 10 units of one product, all sizes counted together. Monthly orders save 15%. The lower price applies. | `config/savings.json`, `lib/savings.js` |
