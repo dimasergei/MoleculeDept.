@@ -113,3 +113,25 @@ test('the card status answer marks the connected account and never sends its fin
   assert.equal(answer.cards_on, false);
   assert.equal(JSON.stringify(answer).includes(tag), false);
 });
+
+const pages = ['Home', 'Orders', 'Messages', 'Lab accounts', 'Partners', 'Inventory', 'Marketing', 'Card payments', 'Studio'];
+test('every owner page has the one side menu, in one order, with only the pages the account may open', async t => {
+  const menu = page => [...page.window.document.querySelectorAll('#admin-nav .admin-nav-links a:not([hidden])')].map(link => link.textContent);
+  for (const [name, label] of [['admin-gateways', 'Card payments'], ['admin-operations', 'Messages'], ['admin-lab-accounts', 'Lab accounts']]) {
+    const page = await open(t, name, owner, () => name === 'admin-gateways' ? ready : {accounts: [], requests: []});
+    assert.deepEqual(menu(page), pages);
+    assert.equal(page.window.document.querySelector('#admin-nav [aria-current="page"]').textContent, label);
+    assert.equal(page.window.document.querySelector('.owner-nav'), null);
+    const toggle = page.window.document.querySelector('#admin-nav-bar button');
+    toggle.click();
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    page.window.document.dispatchEvent(new page.window.KeyboardEvent('keydown', {key: 'Escape'}));
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  }
+  assert.deepEqual(menu(await open(t, 'admin-operations', {...owner, role: 'TEAM', workspaces: ['orders', 'inventory']}, () => ({}))), ['Orders', 'Inventory']);
+  const visitor = await open(t, 'admin-operations', {authenticated: false, password_configured: true}, () => ({}));
+  assert.deepEqual(menu(visitor), []);
+  assert.equal(visitor.window.document.body.classList.contains('has-admin-nav'), false);
+  const phone = [...new JSDOM(read('admin-mobile-menu.html')).window.document.querySelectorAll('.pm-row[href^="/admin-"] .pm-row-main')].map(node => node.textContent);
+  assert.deepEqual(phone.slice(0, 9), pages.map(label => ({Home: 'Home & analytics', Inventory: 'Products & inventory'})[label] || label));
+});

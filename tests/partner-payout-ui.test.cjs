@@ -97,8 +97,8 @@ test('admin reviews a frozen bank snapshot, then locks it before recording an ex
   const read=env.calls.find(call=>call.body?.action==='read_payout_bank').body;
   assert.deepEqual(read,{action:'read_payout_bank',id:payoutId,payout_purpose:true});
   assert.equal(env.calls.some(call=>call.body?.action==='read_bank'),false);
-  assert.match(env.root.querySelector('.rd-bank-reveal').textContent,/12341111/);
-  assert.doesNotMatch(env.root.querySelector('.rd-bank-reveal').textContent,/9999/);
+  assert.match(env.root.querySelector('[data-payout-id] .rd-bank-reveal').textContent,/12341111/);
+  assert.doesNotMatch(env.root.querySelector('[data-payout-id] .rd-bank-reveal').textContent,/9999/);
   const review=env.root.querySelector('[data-action="start_payout"]');await submit(review);assert.equal(env.calls.some(call=>call.body?.action==='start_payout'),false);
   review.querySelector('input[type="checkbox"]').checked=true;await submit(review);
   assert.deepEqual(env.calls.find(call=>call.body?.action==='start_payout').body,{action:'start_payout',id:payoutId,version:1});
@@ -173,4 +173,28 @@ test('TEAM and an ADMIN viewing TEAM cannot load partner records',async()=>{
   const env=adminFixture(preparedBank(),options);
   try{await env.login();assert.equal(env.calls.length,0);assert.equal(env.root.hidden,true);assert.match(env.w.document.querySelector('#partner-login-error').textContent,/ADMIN only/);}finally{env.dom.window.close();}
  }
+});
+
+test('the owner sees who a partner is, and full bank details only on request',async()=>{
+ const env=adminFixture(null);
+ const plain=env.w.fetch;
+ env.w.fetch=async(url,options)=>{
+  const body=options?.body?JSON.parse(options.body):null;
+  if(body?.action==='read_bank'){env.calls.push({url,body,options});return{ok:true,json:async()=>({bank:{...bank,holder:'Fixture Payee',routing_number:'021000021',account_number:'12341111',phone:'555-0100',address:'Fixture address'}})};}
+  const response=await plain(url,options),data=await response.json();
+  Object.assign(data.partners[0],{name:'Sample Partner',email:'partner@example.test',codes:['FIXTURE','SECOND'],created_at:'2026-12-08T12:00:00Z'});
+  return{ok:true,json:async()=>data};
+ };
+ try{
+  await env.login();
+  assert.equal(env.root.querySelector('h2').textContent,'Sample Partner');
+  assert.equal(env.root.querySelector('a[href="mailto:partner@example.test"]').textContent,'partner@example.test');
+  assert.match(env.root.textContent,/FIXTURE, SECOND/);assert.doesNotMatch(env.root.textContent,/12341111/);
+  const reveal=[...env.root.querySelectorAll('button')].find(node=>node.textContent==='View full bank details');
+  await reveal.onclick();
+  assert.equal(env.calls.at(-1).body.action,'read_bank');assert.equal(env.calls.at(-1).body.payout_purpose,true);
+  assert.match(env.root.textContent,/12341111/);assert.match(env.root.textContent,/Fixture address/);
+  [...env.root.querySelectorAll('button')].find(node=>node.textContent==='Hide bank details').click();
+  assert.doesNotMatch(env.root.textContent,/12341111/);
+ }finally{env.dom.window.close();}
 });

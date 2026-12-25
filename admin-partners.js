@@ -32,17 +32,31 @@
    catch(error){if(form.isConnected){status.textContent=error.message;submitButton.disabled=false;}}
   };
  }
- function bankSnapshot(payout){
-  const wrapper=node('div'),reveal=button('View bank details for this payout',true),details=node('div','','rd-bank-reveal');reveal.type='button';
+ function partnerDetails(partner){
+  const day=value=>value?new Intl.DateTimeFormat('en-US',{dateStyle:'medium'}).format(new Date(value)):'',method=partner.payout_preference?.method;
+  const list=summaryRows([
+   ['Name',partner.name||'Not given'],['Email',partner.email||'Could not be loaded. Reload this page.'],['Status',partner.status],
+   [partner.codes?.length>1?'Codes':'Code',(partner.codes?.length?partner.codes:[partner.code]).join(', ')],['Link',location.origin+'/?ref='+encodeURIComponent(partner.code)],
+   ['Joined',day(partner.created_at)],['Last signed in',day(partner.last_sign_in_at)],
+   ['Paid by',method==='usdc_polygon'?methodName(method)+' · '+partner.payout_preference.address:partner.bank?'Bank transfer · '+[partner.bank.bank_name,partner.bank.account_type,'ending in '+partner.bank.last4].join(' · '):'No payout details yet. They add them in their partner account.']
+  ]);
+  if(partner.email){const mail=node('a',partner.email);mail.href='mailto:'+partner.email;list.children[1].lastElementChild.replaceChildren(mail);}
+  const details=node('div');details.append(list);
+  if(partner.bank)details.append(bankReveal('View full bank details',{action:'read_bank',partner_id:partner.customer_id,payout_purpose:true}));
+  return details;
+ }
+ function bankSnapshot(payout){return bankReveal('View bank details for this payout',{action:'read_payout_bank',id:payout.id,payout_purpose:true});}
+ function bankReveal(label,request){
+  const wrapper=node('div'),reveal=button(label,true),details=node('div','','rd-bank-reveal');reveal.type='button';
   let timer;
   const hide=()=>{clearTimeout(timer);details.replaceChildren();reveal.disabled=false;};
   reveal.onclick=async()=>{
    reveal.disabled=true;
    try{
-    const data=await api({action:'read_payout_bank',id:payout.id,payout_purpose:true});
-    if(!data.bank)throw Error('Bank details for this payout are unavailable.');
+    const data=await api(request);
+    if(!data.bank)throw Error('These bank details are unavailable.');
     details.replaceChildren(summaryRows([['Account holder',data.bank.holder],['Bank',data.bank.bank_name],['Account type',data.bank.account_type],['Routing number',data.bank.routing_number],['Account number',data.bank.account_number],['Phone',data.bank.phone],['Address',data.bank.address]]));
-    details.append(node('p','These are the bank details saved for this payout. They are hidden automatically after one minute.'));
+    details.append(node('p','Hidden again after one minute.'));
     const hideButton=button('Hide bank details',true);hideButton.type='button';hideButton.onclick=hide;details.append(hideButton);
     timer=setTimeout(hide,60000);
    }catch(error){details.replaceChildren(node('p',error.message));reveal.disabled=false;}
@@ -109,7 +123,7 @@
  function partnerCard(partner,cryptoAvailable){
   const card=node('article','','ap-panel rd-partner-record');
   const reserved=(partner.payouts||[]).filter(payout=>['prepared','processing'].includes(payout.status)).reduce((total,payout)=>total+Number(payout.amount_cents||0),0);
-  card.append(node('h2',partner.code+' · '+partner.status),node('p','Earned '+money(partner.summary.earned_cents)+' · Pending '+money(partner.summary.pending_cents)+' · Eligible total '+money(partner.summary.eligible_cents)+(reserved?' (includes '+money(reserved)+' reserved)':'')+' · Paid '+money(partner.summary.paid_cents)));
+  card.append(node('h2',partner.name||partner.email||partner.code),partnerDetails(partner),node('p','Earned '+money(partner.summary.earned_cents)+' · Pending '+money(partner.summary.pending_cents)+' · Eligible total '+money(partner.summary.eligible_cents)+(reserved?' (includes '+money(reserved)+' reserved)':'')+' · Paid '+money(partner.summary.paid_cents)));
   const stats=partner.performance;
   if(stats){const activity=node('details');activity.append(node('summary','Last 30 days'),node('p',stats.starts+' new link starts · '+stats.paid_orders+' paid orders · '+stats.delivered_orders+' delivered'),node('p',stats.first_orders+' first orders · '+stats.repeat_orders+' repeat · '+stats.reversed_orders+' reversed'),node('p',money(stats.merchandise_cents)+' commissionable sales · '+money(stats.commission_cents)+' commission accrued (USD)'),node('p','Link starts count fresh referral cookies. Orders include link and code referrals, grouped by payment date (UTC), excluding reversals.'));card.append(activity);}
   else card.append(node('p','30-day activity is temporarily unavailable.'));
