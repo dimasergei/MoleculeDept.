@@ -3,7 +3,7 @@
 // The signed-in area: static pages that client/account.js fills in. They hold no
 // customer data themselves and stay out of search.
 const {support} = require('../../config/brand.json');
-const terms = require('../../config/partner-program.json');
+const terms = require('../../config/conversion.json').partner;
 const states = require('../../nextzy-app/lib/us-states.json');
 
 const secret = (label, autocomplete, length) => `<label>${label}<span class="lab-secret"><input name="password" type="password" autocomplete="${autocomplete}" required ${length}><button type="button" data-show aria-label="Show password">Show</button></span></label>`;
@@ -40,7 +40,8 @@ const overview = () => `<div data-account="overview"><section class="lab-intro">
 ${field('Delivery address', 'line1', 'autocomplete="address-line1" maxlength="180"')}${field('Apartment, suite, floor', 'line2', 'autocomplete="address-line2" maxlength="180"')}
 <div class="lab-pair lab-three">${field('City', 'city', 'autocomplete="address-level2" maxlength="80"')}<label>State<select name="region" autocomplete="address-level1"><option value="">Choose</option>${Object.entries(states).map(([code, name]) => `<option value="${code}">${name}</option>`).join('')}</select></label>${field('ZIP code', 'postal_code', 'autocomplete="postal-code" inputmode="numeric" maxlength="10"')}</div>
 <button class="lab-button">Save details</button><p role="status" data-problem></p></form></section>
-<section class="lab-section lab-split"><div><h2>Sign-in</h2></div><p class="lab-actions"><a class="lab-button lab-plain" href="/account/password">Change password</a><button class="lab-button lab-plain" type="button" data-signout>Sign out</button></p></section></div></div>`;
+<section class="lab-section lab-split"><div><h2>Sign-in</h2></div><p class="lab-actions"><a class="lab-button lab-plain" href="/account/password">Change password</a><button class="lab-button lab-plain" type="button" data-signout>Sign out</button></p></section>
+<section class="lab-section lab-split lab-soft"><div><h2>Affiliate program</h2></div><div><p>Earn ${terms.first_order_bps / 100}% when a laboratory you send places its first order.</p><p class="lab-actions"><a class="lab-button lab-plain" href="/account/partner">Partner account</a></p></div></section></div></div>`;
 
 const order = () => `<div class="lab-pay" data-account="order"><section><h1>Your order</h1><p class="lab-pay-status" data-status role="status">Opening your order…</p>${noscript}<div class="lab-actions" data-actions></div><p role="alert" data-note></p>
 <dl class="lab-facts" data-facts hidden></dl><p class="lab-switch"><a href="/account">All orders</a> <a href="mailto:${support}">Ask about this order</a></p></section>
@@ -53,8 +54,9 @@ const partner = () => `<div data-account="partner"><section class="lab-intro"><h
 <label class="lab-check"><input type="checkbox" name="accepted" required><span>I am 21 or older and accept the <a href="/partner-terms">partner terms</a>.</span></label>
 <label class="lab-check"><input type="checkbox" name="conduct" required><span>I will say that I earn a commission, and never suggest use in people or animals.</span></label><button class="lab-button">Join</button><p role="status" data-note></p></form></section>
 <div data-partner hidden><section class="lab-section lab-split lab-soft" data-sharing><div><h2>Your link</h2><p>When someone opens it and places a first order within 30 days, that order and later ones earn you commission. Say that you earn a commission wherever you post it, and never make claims about human use.</p></div>
-<div class="lab-form"><form class="lab-form" data-share><div class="lab-pair">${choose('Opens on', 'page', '')}${choose('Code', 'code', '')}</div><label>Link<input name="link" readonly></label><button class="lab-button">Copy link</button><p role="status" data-note></p></form>
+<div class="lab-form"><form class="lab-form" data-share><div class="lab-pair">${choose('Opens on', 'page', '')}${choose('Code', 'code', '')}</div><label>Link<input name="link" readonly></label><p class="lab-actions"><button class="lab-button">Copy link</button><button type="button" class="lab-button lab-plain" data-post>Copy link with disclosure</button></p><p role="status" data-note></p></form>
 <form class="lab-form" data-codes><label>Add another code<input name="new_code" required minlength="3" maxlength="24" pattern="[A-Za-z0-9][A-Za-z0-9_\\-]+" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button class="lab-button lab-plain">Add code</button><p role="status" data-note></p></form></div></section>
+<section class="lab-section lab-split"><div><h2>Your rates</h2><p>Commission counts the product total after discounts, without shipping and tax. The <a href="/partner-terms">partner terms</a> have the details.</p></div><dl class="lab-facts" data-rates></dl></section>
 <section class="lab-section lab-split"><div><h2>Balance</h2><p>Commission from delivered orders is ready on the first of the next month. We pay balances of $100 or more once a month.</p></div><dl class="lab-facts" data-balance></dl></section>
 <section class="lab-section lab-split"><div><h2>Last 30 days</h2></div><dl class="lab-facts" data-performance></dl></section>
 <section class="lab-section lab-split lab-soft"><div><h2>How you are paid</h2><p data-method></p></div><form class="lab-form" data-payout hidden>${choose('Method', 'method', '')}
@@ -64,7 +66,7 @@ ${field('Address on the account', 'address', 'required autocomplete="street-addr
 ${field('Routing number', 'routing_number', 'required inputmode="numeric" autocomplete="off" pattern="[0-9]{9}" title="Nine digits" maxlength="9"')}
 <div class="lab-pair">${field('Account number', 'account_number', 'required inputmode="numeric" autocomplete="off" pattern="[0-9]{4,17}" title="4 to 17 digits" maxlength="17"')}${field('Account number again', 'confirm_account', 'required inputmode="numeric" autocomplete="off" pattern="[0-9]{4,17}" title="4 to 17 digits" maxlength="17"')}</div></fieldset>
 <fieldset data-for="usdc_polygon" hidden disabled><legend class="lab-sr">USDC wallet</legend>${field('Wallet address on Polygon', 'wallet', 'required autocomplete="off" spellcheck="false" pattern="0x[0-9a-fA-F]{40}" title="0x and 40 characters"')}${field('Wallet address again', 'confirm_wallet', 'required autocomplete="off" spellcheck="false" pattern="0x[0-9a-fA-F]{40}" title="0x and 40 characters"')}</fieldset>
-<label class="lab-check"><input type="checkbox" name="agree" required><span>I can receive money here, and I accept the <a href="/partner-terms" data-terms>partner terms</a> for my payouts.</span></label><button class="lab-button">Save</button><p role="status" data-note></p><p class="lab-fine">Account numbers are encrypted. We only show the last four digits.</p></form></section>
+<label class="lab-check"><input type="checkbox" name="agree" required><span>I can receive money here, and I accept the <a href="/partner-terms">partner terms</a> for my payouts.</span></label><button class="lab-button">Save</button><p role="status" data-note></p><p class="lab-fine">Account numbers are encrypted. We only show the last four digits.</p></form></section>
 <section class="lab-section"><h2>Commissions</h2>${ledger('Commissions', ['Date', 'Product sales', 'Rate', 'Commission', 'Status'], 'commissions')}</section>
 <section class="lab-section"><h2>Payouts</h2>${ledger('Payouts', ['Date', 'Amount', 'Method', 'Reference', 'Status'], 'payouts')}</section></div></div>`;
 

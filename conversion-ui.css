@@ -723,3 +723,10 @@ html:root body.ap-site .pure-promo-loop :is(a,button):focus-visible { outline: 2
   .pure-promo-set { position: static; will-change: auto; animation: none; }
   .pure-promo-loop :is(.pure-promo-pause,.pure-promo-repeat) { display: none; }
 }
+
+/* Admin partners page: the program summary, partner search and folded forms. */
+.rd-payout-admin .rd-partner-search { margin: 0 0 1rem; }
+.rd-payout-admin .rd-partner-record details { margin-top: .75rem; }
+.rd-payout-admin .rd-partner-record details[open] > summary { margin-bottom: .75rem; }
+.rd-payout-admin .rd-partner-record summary { cursor: pointer; }
+.rd-payout-admin .rd-partner-record a { text-decoration: underline; text-underline-offset: .15em; }

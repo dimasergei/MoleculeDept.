@@ -163,7 +163,7 @@
       ]
     },
     {
-      "source": "/:page(partner-terms|partner-terms-earlier)",
+      "source": "/:page(partner-terms)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -381,10 +381,6 @@
     {
       "source": "/partner-terms",
       "destination": "/partner-terms.html"
-    },
-    {
-      "source": "/partner-terms-earlier",
-      "destination": "/partner-terms-earlier.html"
     },
     {
       "source": "/account",
@@ -2104,7 +2100,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|reference|lab-reports|affiliates|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|partner-terms-earlier|account|pay)/",
+      "source": "/:page(peptides|reference|lab-reports|affiliates|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay)/",
       "destination": "/:page",
       "statusCode": 301
     },
@@ -2124,7 +2120,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|reference|lab-reports|affiliates|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|partner-terms-earlier|account|pay).html",
+      "source": "/:page(peptides|reference|lab-reports|affiliates|about|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay).html",
       "destination": "/:page",
       "statusCode": 301
     },

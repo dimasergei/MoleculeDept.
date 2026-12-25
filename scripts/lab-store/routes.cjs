@@ -96,7 +96,7 @@ function transform(legacy, {pages, products}) {
     header('/assets/lab-store/:folder(vials|share|square)/:file*', {'Cache-Control': 'public, max-age=86400, stale-while-revalidate=2592000'}),
     // Card, order and account pages: never stored, never framed, even by this site.
     ...['/pay', '/account', '/account/:path*'].map(source => header(source, {'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'none'; object-src 'none'", 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})),
-    header('/:page(partner-terms|partner-terms-earlier)', {'X-Robots-Tag': 'noindex, follow'}),
+    header('/:page(partner-terms)', {'X-Robots-Tag': 'noindex, follow'}),
     header('/:page((?:admin|studio)-[a-z-]+\\.html)', {'X-Robots-Tag': 'noindex, nofollow'})
   ];
   if (config.redirects.length + config.rewrites.length + config.headers.length > 1900) throw Error('Too many routes for one deployment');

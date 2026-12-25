@@ -2,7 +2,6 @@
 import {loginClient} from '../../../nextzy-app/lib/checkout';
 import {action, day, element, money, one, signedRequest} from './page.js';
 import {products} from './products';
-import {version as CURRENT} from '../../../config/partner-program.json';
 /* global SUPPORT */
 
 const status = one('[data-status]'), address = '/api/customer-config?partner=dashboard';
@@ -30,6 +29,7 @@ const facts = (box, rows) => box.replaceChildren(...rows.map(([label, value]) =>
   row.append(element('dt', label), element('dd', value));
   return row;
 }));
+const DISCLOSURE = 'I earn a commission if you order through this link. For laboratory research only.';
 const count = (number, word) => number + ' ' + word + (number === 1 ? '' : 's');
 
 function share(primary, codes) {
@@ -43,11 +43,12 @@ function share(primary, codes) {
   const update = () => {link.value = location.origin + page.value + '?ref=' + encodeURIComponent(code.value || primary); note.textContent = '';};
   form.addEventListener('change', update);
   link.addEventListener('focus', () => link.select());
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    try {await navigator.clipboard.writeText(link.value); note.textContent = 'Link copied.';}
+  const copy = async (text, done) => {
+    try {await navigator.clipboard.writeText(text); note.textContent = done;}
     catch {link.focus(); link.select(); note.textContent = 'The link is selected. Copy it with your device.';}
-  });
+  };
+  form.addEventListener('submit', event => {event.preventDefault(); copy(link.value, 'Link copied.');});
+  form.querySelector('[data-post]').addEventListener('click', () => copy(link.value + '\n' + DISCLOSURE, 'Copied with: ' + DISCLOSURE));
   fill(codes);
   const add = one('[data-codes]');
   const room = list => {add.hidden = list.length > 2;};
@@ -119,8 +120,6 @@ async function open() {
       return 'You joined. Opening your partner account…';
     });
   }
-  // Partners from before keep the terms they accepted.
-  if (data.partner.terms_version !== CURRENT) one('[data-terms]').href = '/partner-terms-earlier';
   if (data.partner.status !== 'active') {
     status.textContent = 'Your partner account is paused. Write to ' + SUPPORT + ' if you have questions.';
     one('[data-sharing]').hidden = true;
@@ -128,7 +127,8 @@ async function open() {
     status.textContent = 'Share your link, see what it earned and choose how you are paid.';
     share(data.partner.code, data.codes.length ? data.codes.map(row => row.code) : [data.partner.code]);
   }
-  const {summary, performance} = data;
+  const {summary, performance, terms} = data, percent = bps => bps / 100 + '%';
+  facts(one('[data-rates]'), [['First order', percent(terms.first_order_bps) + ' for you, ' + percent(terms.customer_discount_bps) + ' off for the customer'], ['Later orders', percent(terms.repeat_order_bps) + ' for you'], ['Link lasts', terms.cookie_days + ' days'], ['Payouts', 'Monthly, from ' + money(terms.minimum_payout_cents)]]);
   facts(one('[data-balance]'), [['Ready for the next payout', money(summary?.eligible_cents || 0)], ['Waiting for delivery', money(summary?.pending_cents || 0)], ['Paid so far', money(summary?.paid_cents || 0)], ['Earned in total', money(summary?.earned_cents || 0)]]);
   if (performance) facts(one('[data-performance]'), [['Visits from your link', String(performance.starts)], ['Paid orders', count(performance.first_orders, 'first order') + ', ' + count(performance.repeat_orders, 'repeat order')], ['Product sales', money(performance.merchandise_cents)], ['Your commission', money(performance.commission_cents)]]);
   else one('[data-performance]').closest('section').hidden = true;

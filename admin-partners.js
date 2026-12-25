@@ -35,9 +35,9 @@
  function partnerDetails(partner){
   const day=value=>value?new Intl.DateTimeFormat('en-US',{dateStyle:'medium'}).format(new Date(value)):'',method=partner.payout_preference?.method;
   const list=summaryRows([
-   ['Name',partner.name||'Not given'],['Email',partner.email||'Could not be loaded. Reload this page.'],['Status',partner.status],
+   ['Name',partner.name||'Not given'],['Email',partner.email||'Could not be loaded. Reload this page.'],['Status',partner.status==='active'?'Active':'Paused'],
    [partner.codes?.length>1?'Codes':'Code',(partner.codes?.length?partner.codes:[partner.code]).join(', ')],['Link',location.origin+'/?ref='+encodeURIComponent(partner.code)],
-   ['Commission',[partner.first_order_bps,partner.repeat_order_bps].every(Number.isInteger)?partner.first_order_bps/100+'% on a first order, '+partner.repeat_order_bps/100+'% after':''],['Joined',day(partner.created_at)],['Last signed in',day(partner.last_sign_in_at)],
+   ['Joined',day(partner.created_at)],['Last signed in',day(partner.last_sign_in_at)],
    ['Paid by',method==='usdc_polygon'?methodName(method)+' · '+partner.payout_preference.address:partner.bank?'Bank transfer · '+[partner.bank.bank_name,partner.bank.account_type,'ending in '+partner.bank.last4].join(' · '):'No payout details yet. They add them in their partner account.']
   ]);
   if(partner.email){const mail=node('a',partner.email);mail.href='mailto:'+partner.email;list.children[1].lastElementChild.replaceChildren(mail);}
@@ -79,7 +79,7 @@
   section.append(summaryRows([
    ['Method',methodName(payout.method)],['Amount',crypto?amount(payout.amount_cents)+' USDC ('+money(payout.amount_cents)+' commission)':money(payout.amount_cents)],
    ['Recipient',destinationText(payout)],['Sending address',payout.sender_address],
-   ['Network',crypto?'Polygon PoS · chain 137':null],['Token',crypto?payout.token_address:null],['Sending fee',crypto?'Paid by PURE, in addition to the commission':null],
+   ['Network',crypto?'Polygon PoS · chain 137':null],['Token',crypto?payout.token_address:null],['Sending fee',crypto?'Paid by Molecule Dept., in addition to the commission':null],
    ['Prepared',date(payout.created_at)],['Reference',payout.reference],['Transaction',payout.tx_hash],['Paid',date(payout.paid_at)]
   ]));
   if(['prepared','processing'].includes(payout.status)){
@@ -94,7 +94,7 @@
    submit(review,start,status,()=>({action:'start_payout',id:payout.id,version:payout.version}));
    section.append(cancelForm(payout));
   }else if(payout.status==='processing'){
-   section.append(node('p',crypto?'Only if you have not already sent or submitted this payout: send exactly '+amount(payout.amount_cents)+' native USDC on Polygon PoS from the sending address above to the reviewed recipient. PURE covers the network fee. If already submitted, do not send again; enter the existing transaction hash for verification.':'Only if you have not already sent or submitted this payout: send exactly '+money(payout.amount_cents)+' to the bank details saved for this payout using your external banking service. If already submitted, do not send again; use the existing transfer reference and record it once the bank confirms completion.'));
+   section.append(node('p',crypto?'Only if you have not already sent or submitted this payout: send exactly '+amount(payout.amount_cents)+' native USDC on Polygon PoS from the sending address above to the reviewed recipient. Molecule Dept. covers the network fee. If already submitted, do not send again; enter the existing transaction hash for verification.':'Only if you have not already sent or submitted this payout: send exactly '+money(payout.amount_cents)+' to the bank details saved for this payout using your external banking service. If already submitted, do not send again; use the existing transfer reference and record it once the bank confirms completion.'));
    const record=node('form','','ap-form');record.dataset.action=crypto?'verify_crypto_payout':'record_bank_payout';
    const reference=field(crypto?'Polygon transaction hash':'External bank transfer reference',crypto?'tx_hash':'reference',{required:true,minLength:crypto?66:8,maxLength:crypto?66:180,autocomplete:'off',...(crypto?{pattern:'0x[0-9a-fA-F]{64}',spellcheck:false}:{})});
    const confirmed=checkbox(crypto?'I sent this exact USDC payout externally from the reviewed sending address to the reviewed recipient.':'I sent this exact bank payout externally and verified the recipient and completed transfer.'),save=button(crypto?'Verify transfer and mark paid':'Record completed bank payout'),status=output();
@@ -120,6 +120,66 @@
   submit(prepare,save,status,()=>({action:'prepare_payout',id,partner_id:partner.customer_id,method,...(crypto?{sender_address:sender.input.value.trim()}:{})}));
   section.append(prepare);return section;
  }
+ // Pausing stops the partner's codes. Earned commission and payouts already started stay as they are.
+ function statusForm(partner){
+  const paused=partner.status!=='active',details=node('details'),form=node('form','','ap-form'),status=output();
+  const confirmed=checkbox(paused?'Let this partner’s codes and links work again.':'Stop this partner’s codes and links now.'),save=button(paused?'Resume partner':'Pause partner',true);
+  form.dataset.action='set_status';
+  form.append(node('p',paused?'New orders earn commission again. Orders placed while the partner was paused do not.':'New orders earn nothing while the partner is paused. Commission already earned stays on their balance, and no new payout can be prepared.'),confirmed.label,save,status);
+  details.append(node('summary',paused?'Resume this partner':'Pause this partner'),form);
+  submit(form,save,status,()=>({action:'set_status',partner_id:partner.customer_id,status:paused?'active':'suspended',confirmed:confirmed.input.checked}));
+  return details;
+ }
+ function chargebackForm(){
+  const details=node('details'),form=node('form','','ap-form'),status=output(),save=button('Take back the commission',true);
+  const invoice=field('Order ID','invoice_id',{required:true,pattern:'[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}',title:'The full order ID, 36 characters',autocomplete:'off',spellcheck:false});
+  const reference=field('Chargeback reference from the card processor','reference',{required:true,minLength:8,maxLength:180,autocomplete:'off'}),confirmed=checkbox('The card processor confirmed this chargeback.');
+  form.dataset.action='record_chargeback';
+  form.append(node('p','A refund or cancellation takes the commission back by itself. Record a chargeback here so its commission is taken back too.'),invoice.label,reference.label,confirmed.label,save,status);
+  details.append(node('summary','Record a chargeback'),form);
+  submit(form,save,status,()=>({action:'record_chargeback',invoice_id:invoice.input.value.trim(),reference:reference.input.value.trim(),confirmed:confirmed.input.checked}));
+  return details;
+ }
+ function reportForm(){
+  const details=node('details'),form=node('form','','ap-form'),status=output(),save=button('Download CSV',true);
+  const now=new Date(),month=field('Month','month',{type:'month',required:true,min:'2026-11',value:now.toISOString().slice(0,7),max:now.toISOString().slice(0,7)});
+  form.dataset.action='report';form.append(month.label,save,status);details.append(node('summary','Download commissions'),form);
+  form.onsubmit=async event=>{
+   event.preventDefault();if(save.disabled||!form.reportValidity())return;
+   save.disabled=true;status.textContent='Preparing…';
+   try{
+    if(!isOwner())throw Error('Sign in to your ADMIN account to download commissions.');
+    const response=await auth.fetch('/api/customer-config?partner=admin&month='+encodeURIComponent(month.input.value),{method:'GET'});
+    if(!response.ok)throw Error((await response.json().catch(()=>({}))).error||'The commissions could not be downloaded. Try again.');
+    const link=node('a');link.href=URL.createObjectURL(await response.blob());link.download='molecule-dept-commissions-'+month.input.value+'.csv';link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);status.textContent='Downloaded.';
+   }catch(error){status.textContent=error.message;}
+   save.disabled=false;
+  };
+  return details;
+ }
+ const openPayout=partner=>(partner.payouts||[]).some(payout=>['prepared','processing'].includes(payout.status));
+ const needsPayout=partner=>openPayout(partner)||partner.status==='active'&&Number(partner.summary.eligible_cents)>=10000;
+ function overview(partners,terms){
+  const panel=node('section','','ap-panel rd-partner-record rd-partner-overview'),sum=(pick)=>money(partners.reduce((total,partner)=>total+Number(pick(partner)||0),0)),percent=bps=>bps/100+'%';
+  const active=partners.filter(partner=>partner.status==='active').length,due=partners.filter(needsPayout).length;
+  panel.append(node('h2','Affiliate program'));
+  panel.append(summaryRows([
+   ['Partners',active+' active'+(partners.length>active?', '+(partners.length-active)+' paused':'')],['Payouts to handle',String(due)],
+   ['Ready to pay',sum(partner=>partner.summary.eligible_cents)],['Waiting for delivery',sum(partner=>partner.summary.pending_cents)],['Paid so far',sum(partner=>partner.summary.paid_cents)],
+   ['Sales, last 30 days',partners.some(partner=>partner.performance)?sum(partner=>partner.performance?.merchandise_cents):''],
+   ['Rates',terms?percent(terms.first_order_bps)+' of a first order, '+percent(terms.repeat_order_bps)+' after that. Customers get '+percent(terms.customer_discount_bps)+' off the first one.':'']
+  ]));
+  const page=node('p'),link=node('a','Open the public affiliate page');link.href='/affiliates';page.append(link);
+  panel.append(page,reportForm(),chargebackForm());
+  return panel;
+ }
+ function search(cards){
+  const {label,input}=field('Find a partner','partner_search',{type:'search',placeholder:'Name, email or code',autocomplete:'off'}),none=node('p','No partner matches.');
+  none.hidden=true;const box=node('div','','ap-form rd-partner-search');box.append(label);
+  input.oninput=()=>{const words=input.value.trim().toLowerCase();let shown=0;for(const [partner,card] of cards){card.hidden=!!words&&![partner.name,partner.email,partner.code,...(partner.codes||[])].some(value=>String(value||'').toLowerCase().includes(words));shown+=!card.hidden;}none.hidden=shown>0;};
+  return [box,none];
+ }
  function partnerCard(partner,cryptoAvailable){
   const card=node('article','','ap-panel rd-partner-record');
   const reserved=(partner.payouts||[]).filter(payout=>['prepared','processing'].includes(payout.status)).reduce((total,payout)=>total+Number(payout.amount_cents||0),0);
@@ -132,6 +192,7 @@
   card.append(prepareForm(partner,cryptoAvailable));
   const past=(partner.payouts||[]).filter(payout=>!['prepared','processing'].includes(payout.status));
   if(past.length){const history=node('details');history.append(node('summary','Previous payouts ('+past.length+')'));for(const payout of past)history.append(payoutCard(payout,cryptoAvailable));card.append(history);}
+  card.append(statusForm(partner));
   return card;
  }
  async function load(){
@@ -139,8 +200,10 @@
   try{
    const data=await api();root.replaceChildren();
    if(data.crypto_payout_available===false)root.append(node('p',data.crypto_payout_error||'USDC verification is temporarily unavailable. Bank payout recording remains available.'));
-   for(const partner of data.partners||[])root.append(partnerCard(partner,data.crypto_payout_available===true));
-   if(!data.partners?.length)root.append(node('p','No partners have enrolled yet.'));
+   // Partners with a payout to prepare or finish come first.
+   const partners=[...data.partners||[]].sort((a,b)=>needsPayout(b)-needsPayout(a)),cards=partners.map(partner=>[partner,partnerCard(partner,data.crypto_payout_available===true)]);
+   root.append(overview(partners,data.terms),...(cards.length>1?search(cards):[]),...cards.map(([,card])=>card));
+   if(!data.partners?.length)root.append(node('p','Nobody has joined yet. Share the affiliate page to bring in the first partner.'));
   }catch(error){if(isOwner())root.replaceChildren(node('p',error.message));}
  }
  function showLogin(message=''){

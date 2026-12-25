@@ -187,7 +187,7 @@ test('the owner sees who a partner is, and full bank details only on request',as
  };
  try{
   await env.login();
-  assert.equal(env.root.querySelector('h2').textContent,'Sample Partner');
+  assert.equal(env.root.querySelector('article h2').textContent,'Sample Partner');
   assert.equal(env.root.querySelector('a[href="mailto:partner@example.test"]').textContent,'partner@example.test');
   assert.match(env.root.textContent,/FIXTURE, SECOND/);assert.doesNotMatch(env.root.textContent,/12341111/);
   const reveal=[...env.root.querySelectorAll('button')].find(node=>node.textContent==='View full bank details');

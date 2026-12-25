@@ -6,7 +6,7 @@ const {googleSiteVerification, bingSiteVerification} = require('../../lib/public
 const {support} = require('../../config/brand.json');
 const {config: {monthly}} = require('../../lib/savings');
 const {store, origin, esc, list, id, crumbs, tidy} = require('./html.cjs');
-const partner = require('../../config/partner-program.json');
+const partner = require('../../config/conversion.json').partner;
 const {affiliateMinimum} = require('../../lib/order-thresholds');
 const {changed} = require('./dates.cjs');
 const {guides, referencePages, figures} = require('./reference.cjs');
@@ -100,7 +100,7 @@ function about({products, reports}) {
 const rate = percent(partner.first_order_bps), later = percent(partner.repeat_order_bps), minimum = '$' + partner.minimum_payout_cents / 100;
 const affiliateQuestions = [
   ['Do I need a lab account to join?', 'No. You need a login with a verified email, and you must be 21 or older. The people you send need an approved <a href="/lab-accounts">lab account</a> before they can order.'],
-  ['Who should I send?', 'People who buy for a laboratory: principal investigators, lab managers, contract research teams and resellers of laboratory supplies. We decline personal use, so a general fitness audience will not earn you much.'],
+  ['Who should I send?', 'People who buy for a laboratory: principal investigators, lab managers, contract research teams and resellers of laboratory supplies. We decline personal use, so an audience that buys for itself will not earn you commission.'],
   ['When does an order count?', `When a new customer opens your link and places a first order within ${partner.cookie_days} days, or enters your code at checkout. Every later order from that customer counts too.`],
   ['How do I get paid?', `Once a month, by US bank deposit or USDC on Polygon. Commission from a delivered order is ready on the first of the next month, and we pay balances of ${minimum} or more.`],
   ['What may I say?', 'What our pages say: names, sizes, CAS numbers, prices and what a lab report shows. Never suggest use in people or animals, and never call a supplier report a test of our own stock.'],
@@ -109,7 +109,7 @@ const affiliateQuestions = [
 function affiliates() {
   return `<section class="lab-intro"><h1>Affiliate program</h1><p>Send laboratories to ${store} and earn ${rate} of a customer’s first order and ${later} of every order after that. Your customers get ${percent(partner.customer_discount_bps)} off the first one.</p>
 <p class="lab-actions"><a class="lab-button" href="/account/partner">Join free</a><a class="lab-button lab-plain" href="/partner-terms">Read the partner terms</a></p></section>
-<section class="lab-section"><h2 class="lab-sr">How it works</h2><ol class="lab-steps"><li><h3>Get your link</h3><p>Sign in, accept the terms and choose a code. It works right away.</p></li><li><h3>Share it</h3><p>Link to any product, lab report or reference page, and say that you earn a commission.</p></li><li><h3>Get paid monthly</h3><p>Your account shows visits, orders, commission and payouts.</p></li></ol></section>
+<section class="lab-section"><h2 class="lab-sr">How it works</h2><ol class="lab-steps"><li><h3>Get your link</h3><p>Sign in, accept the terms and choose a code. It works right away.</p></li><li><h3>Share it</h3><p>Link to any product, lab report or reference page, and say that you earn a commission.</p></li><li><h3>Get paid monthly</h3><p>Your partner account shows visits, orders, commission and payouts.</p></li></ol></section>
 <section class="lab-section lab-split lab-soft"><div><h2>The numbers</h2></div><dl class="lab-facts lab-long"><div><dt>Your commission</dt><dd>${rate} of a first order and ${later} of every later one, on the product total after discounts. Shipping, tax and store credit do not count.</dd></div>
 <div><dt>Customer discount</dt><dd>${percent(partner.customer_discount_bps)} off a first order of $${affiliateMinimum / 100} or more after the discount. It cannot be added to volume or monthly prices. Those orders still earn you commission.</dd></div>
 <div><dt>Link lasts</dt><dd>${partner.cookie_days} days</dd></div><div><dt>Payout</dt><dd>Monthly, from ${minimum}</dd></div><div><dt>Refunds</dt><dd>A refunded or cancelled order takes its commission back.</dd></div></dl></section>

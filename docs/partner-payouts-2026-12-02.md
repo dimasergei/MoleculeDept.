@@ -1,7 +1,5 @@
 # Partner payout operations
 
-The current program is at `/affiliates` (30% on a first order, 10% on later ones, `config/partner-program.json`). The policy below covers partners who joined before December 25, 2026.
-
 ## Policy
 
 The direct PURE partner program pays 40% on the first qualifying order and 10%

@@ -1,10 +1,10 @@
 'use strict';
 
 // The policy pages, in one place and one voice. Partner terms are the exception:
-// partners accepted that exact wording and version, so each changes only with a new version.
+// partners accepted that exact wording and version, so it changes only with a new version.
 const {name: store, support} = require('../../config/brand.json');
 const measurement = require('../../config/measurement.json');
-const earlier = require('../../config/conversion.json').partner, partner = require('../../config/partner-program.json');
+const partner = require('../../config/conversion.json').partner;
 
 const updated = 'Updated December 24, 2026';
 const measured = 'Updated December 25, 2026';
@@ -122,8 +122,8 @@ const choices = page('Do Not Sell or Share My Personal Information', measured,
   ]);
 
 // Accepted by partners as version partner-2026-12-v2. Do not reword without a new version.
-if (earlier.version !== 'partner-2026-12-v2') throw Error('Review the earlier partner terms page for ' + earlier.version);
-const earlierPartners = page('Earlier partner terms', `Version ${earlier.version} · Effective December 2, 2026`, 'These terms apply to partner accounts opened before December 25, 2026. Later accounts use the <a href="/partner-terms">current partner terms</a>. We no longer take crypto for orders, so the crypto savings mentioned below have ended.', [
+if (partner.version !== 'partner-2026-12-v2') throw Error('Review the partner terms page for ' + partner.version);
+const partners = page('Partner program terms', `Version ${partner.version} · Effective December 2, 2026`, 'These terms cover the affiliate program. We no longer take crypto for orders, so the crypto savings mentioned below have ended.', [
   ['Enrollment and referrals', `Verified customer accounts may join free by accepting these terms. Enrollment is immediate. Choose a referral code and create up to three codes in your dashboard. Codes must be unique and cannot impersonate ${store} or other parties. Existing links continue to attribute to your account. The first valid referral link is remembered for 30 days. A qualifying first paid order links the customer to the partner for subsequent qualifying orders. Self-referrals, cookie stuffing, misleading claims, spam and impersonation are prohibited. You must disclose your financial relationship when promoting ${store}.`],
   ['Commission and discounts', 'Earn 40% of eligible net merchandise on the referred customer’s first qualifying order, and 10% on subsequent qualifying orders. The commission basis excludes shipping, tax, membership fees, points and store credit. New customers get 20% off a qualifying first merchandise order through a valid partner link or code. The discounted merchandise subtotal must be at least $100. After the customer signs in, checkout can compare a qualifying referral offer with other eligible merchandise offers. The customer can also enter a code at checkout. Checkout applies one merchandise offer. Eligible Crypto savings can apply after that offer. Refunded or voided orders and recorded chargebacks reverse the associated commission.'],
   ['Payout schedule', 'Your Wallet confirms commission balances and the currency and amount of each payout. Commissions from delivered orders become eligible on the first day of the following month (UTC). Monthly payouts are processed manually for eligible balances of at least $100. Smaller balances carry forward. If a reversal occurs after payout, it creates an offset against later earnings. Tax reporting information may be required before payout. There is no guaranteed income.'],
@@ -134,22 +134,6 @@ const earlierPartners = page('Earlier partner terms', `Version ${earlier.version
   ['Responsible promotion', `Products are for controlled laboratory research only. Do not make human-use, dosing, treatment or unverified purity claims. Violations or fraudulent traffic may lead to suspension and review of affected commissions. Contact ${mail} for payout support or disputes.`, '<p><a href="/account/partner">Open your partner account</a></p>']
 ]);
 
-// Accepted by partners as version partner-2026-12-v3. Do not reword without a new version.
-if (partner.version !== 'partner-2026-12-v3') throw Error('Review the partner terms page for ' + partner.version);
-const rate = bps => bps / 100 + '%';
-const partners = page('Partner terms', `Version ${partner.version} · Effective December 25, 2026`, 'These terms cover the affiliate program. If you joined earlier, your <a href="/partner-terms-earlier">earlier terms</a> and rates still apply.', [
-  ['Joining', `Anyone aged 21 or older with a verified login can join free by accepting these terms. You may have up to three codes. A code must not impersonate ${store} or anyone else. Joining does not give you a lab account, and it does not make you our employee or agent.`],
-  ['How orders are credited', `The first valid partner link a visitor opens is remembered for ${partner.cookie_days} days. A new customer’s first paid order through your link or code connects that customer to you, and their later paid orders are credited to you too. Your own orders do not count, and neither do orders from customers who bought from us before.`],
-  ['Commission', `You earn ${rate(partner.first_order_bps)} of the product total on a customer’s first credited order and ${rate(partner.repeat_order_bps)} on each later one, after discounts, points and store credit. Shipping and tax do not count. A refunded, voided or charged-back order takes its commission back. If we already paid it, we subtract it from later commission.`],
-  ['Customer discount', `A new customer gets ${rate(partner.customer_discount_bps)} off a first order through your link or code when the products come to at least $100 after the discount. It cannot be combined with volume prices, monthly prices or another code. The customer must have an approved lab account to order.`],
-  ['Payouts', `Commission from a delivered order becomes payable on the first day of the next month (UTC). We pay balances of at least $${partner.minimum_payout_cents / 100} once a month and carry smaller balances forward. We may need tax information before we pay. We do not guarantee any income.`,
-    'You choose a US bank deposit or native USDC on Polygon in your partner account. We pay the sending fee. Your bank, wallet or exchange may charge its own. Check a wallet address before you save it, because a transfer to a wrong address cannot be reversed. USDC on other networks and USDC.e are not supported. A change to your payout details applies to later payouts.'],
-  ['How you may promote us', list('Say clearly, next to every link or code, that you earn a commission.', 'Say that the products are for laboratory research only.', 'Use only facts published on this website.')],
-  ['What you may not do', list('Suggest or describe use in or on people or animals, including amounts, methods, results or personal experience.', `Say that a supplier lab report is a test of ${store} stock, or make a purity claim we do not publish.`, `Buy search ads on the name ${store}, or run a website or profile that could be mistaken for ours.`, 'Send spam, force cookies onto visitors, post fake reviews or refer yourself.')],
-  ['Suspension and changes', `If you break these terms or send fraudulent orders, we may pause or close your partner account and hold or cancel the commission involved. You may leave at any time. We may change or end the program for future orders, and we will email you first. Commission you already earned under these terms stays payable.`],
-  ['Questions', `Email ${mail}.`, '<p><a href="/account/partner">Open your partner account</a></p>']
-]);
-
 module.exports = {policies: {
   'terms-and-conditions': {title: 'Terms and Conditions', description: 'The terms that apply when you use this website or order research materials.', body: terms},
   'privacy-policy': {title: 'Privacy Policy', description: 'What personal information we collect, how we use it and the choices you have.', body: privacy},
@@ -158,6 +142,5 @@ module.exports = {policies: {
   'medical-disclaimer': {title: 'Medical Disclaimer', description: 'This website gives no medical advice. Materials are for laboratory research only.', body: medical},
   'corrections-policy': {title: 'Corrections Policy', description: 'Where the facts on this website come from, how we correct an error and how to report one.', body: corrections},
   'privacy-choices': {title: 'Privacy Choices', description: 'How to make a privacy request, including do not sell or share.', body: choices},
-  'partner-terms': {title: 'Partner Terms', description: 'Commission, payouts and promotion rules of the affiliate program.', index: false, body: partners},
-  'partner-terms-earlier': {title: 'Earlier Partner Terms', description: 'Terms for partner accounts opened before December 25, 2026.', index: false, body: earlierPartners}
+  'partner-terms': {title: 'Partner Terms', description: 'Commission, payouts and promotion rules of the affiliate program.', index: false, body: partners}
 }};
