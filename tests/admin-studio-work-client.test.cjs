@@ -1111,6 +1111,17 @@ test('new schedules inherit the selected paid model and edits preserve their sav
   h.click('Edit');form=h.$('dialog-content').querySelector('form');form.elements.routing.value='auto_free';submit(h,form);await settle();assert.deepEqual(calls(api,'schedule_save')[2].body.routing,{mode:'auto_free'});
 });
 
+test('a task whose model was removed says so and needs another model before it is saved', async t => {
+  const api = fixture(); api.schedules.push({ id: id(90), version: 3, name: 'Old review', prompt: 'Review changes.', next_run_at: new Date(Date.now() + 86400000).toISOString(), interval_minutes: null, enabled: false, project_id: null, enabled_connection_ids: [], last_error: 'OpenAI models are no longer in Studio. Choose a Venice model.', routing: null });
+  const h = await harness(t, api); h.$('rail-tasks').click(); await settle();
+  assert.match(h.$('dialog-content').textContent, /No model\. Choose Edit to pick one\./); assert.match(h.$('dialog-content').textContent, /no longer in Studio/);
+  h.click('Edit'); const form = h.$('dialog-content').querySelector('form'), routes = form.elements.routing;
+  assert.equal(routes.value, ''); assert.equal(routes.required, true); assert.match(form.textContent, /The model this task was saved with is no longer in Studio/);
+  submit(h, form); await settle(); assert.equal(calls(api, 'schedule_save').length, 0);
+  routes.value = 'auto_free'; submit(h, form); await settle();
+  assert.deepEqual([calls(api, 'schedule_save')[0].body.id, calls(api, 'schedule_save')[0].body.routing], [id(90), { mode: 'auto_free' }]);
+});
+
 test('workspace tabs support arrow/Home/End navigation and editor Cancel returns without saving', async t => {
   const h = await harness(t); await h.panel('Projects');
   const projects = h.doc.getElementById('st-workspace-tab-projects'); projects.focus(); projects.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await settle();

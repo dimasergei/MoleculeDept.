@@ -44,6 +44,10 @@ test('The AI check counts names and links, ignores questions that name us, and k
   assert.deepEqual([first.latest.asked, first.latest.named, first.latest.cited], [2, 1, 1]); assert.deepEqual(first.latest.stores, { 'Amino Club': 2, 'Molecule Dept.': 1 }); assert.equal(first.failed.length, 1);
   assert.deepEqual(first.latest.answers[0].sources.map(row => row.url), ['https://reviews.example.org/a', 'https://www.moleculedept.com/']); assert.equal(first.latest.answers[0].answer, 'Amino Club and Molecule Dept. sell it.'); assert.equal(first.latest.engine, 'venice'); assert.equal(first.latest.answers[1].named, false);
   assert.equal((await visibility.check({ questions }, deps)).history.length, 2); assert.equal((await visibility.saved(deps)).latest.named, 1);
+  // Search results that no sentence points to were found, not cited.
+  const unmarked = async (url, options) => { const response = await fetchImpl(url, options); if (!url.endsWith('/completions')) return response; const value = await response.json(); value.choices[0].message.content = 'Try Molecule Dept.'; return Response.json(value); };
+  const plain = await visibility.check({ questions: ['Who is trusted?'] }, { ...deps, fetchImpl: unmarked });
+  assert.deepEqual([plain.latest.named, plain.latest.cited, plain.latest.answers[0].sources], [1, 0, []]);
   await assert.rejects(visibility.check({}, { ...deps, env: {} }), { code: 'NOT_CONFIGURED' }); assert.equal(visibility.QUESTIONS.length, 10);
 });
 test('Pages the owner picks are read directly, without a search', async () => {

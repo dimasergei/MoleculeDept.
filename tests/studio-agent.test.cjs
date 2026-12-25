@@ -2141,7 +2141,7 @@ test('the keeper carries on paused unattended tasks, leaves all others alone and
 });
 
 test('an unattended task is never resumed past its spending limit or a refusal', async () => {
-  for (const code of ['BUDGET_EXCEEDED', 'ACCESS_DENIED', 'STOPPED', 'PAID_CONSENT_REQUIRED']) assert.equal(autopilot.resumable(code), false, code);
+  for (const code of ['BUDGET_EXCEEDED', 'ACCESS_DENIED', 'STOPPED', 'PAID_CONSENT_REQUIRED', 'MODEL_REMOVED', 'INVALID_ROUTING']) assert.equal(autopilot.resumable(code), false, code);
   for (const code of ['PROVIDER_UNAVAILABLE', 'SLICE_LIMIT', 'MODEL_STALLED']) assert.equal(autopilot.resumable(code), true, code);
 });
 

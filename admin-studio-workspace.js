@@ -250,8 +250,9 @@
           const hours = field(form, 'Every how many hours?', 'interval_hours', String(item?.interval_minutes ? item.interval_minutes / 60 : 24)); hours.type = 'number'; hours.min = '.25'; hours.max = '168'; hours.step = '.25'; hours.required = true;
           const repeatChanged = () => { hours.parentElement.hidden = repeat.value !== 'interval'; hours.disabled = repeat.value !== 'interval'; }; repeat.onchange = repeatChanged; repeatChanged();
           const scope = select(form, 'Project', 'project_id', [['', 'Workspace'], ...projects.filter(value => !value.archived).map(value => [value.id, value.name])], item ? item.project_id || '' : ctx.projectId() || '');
-          const currentRoute = ctx.routing?.() || { mode: 'auto_free' }, inheritedRoute = item ? item.routing || { mode: 'auto_free' } : currentRoute;
-          const interactiveOnly = route => route.model_id?.startsWith('free/');
+          const currentRoute = ctx.routing?.() || { mode: 'auto_free' }, inheritedRoute = item ? item.routing : currentRoute;
+          // A task whose saved model left Studio comes back without a route.
+          const interactiveOnly = route => !route || route.model_id?.startsWith('free/');
           const routes = new Map(), choices = [];
           const addRoute = (key, route, label = routeLabel(route)) => { routes.set(key, route); choices.push([key, label]); };
           if (interactiveOnly(inheritedRoute)) choices.push(['', 'Choose a model for scheduled runs']);
@@ -269,7 +270,7 @@
           const routing = select(form, 'Model routing', 'routing', choices, choices[0][0]);
           if (interactiveOnly(inheritedRoute)) {
             routing.required = true; routing.options[0].disabled = true;
-            form.append(node('p', 'st-form-help', 'Free catalogue models are for interactive conversations only. Choose a different model for this task.'));
+            form.append(node('p', 'st-form-help', inheritedRoute ? 'Free catalogue models are for interactive conversations only. Choose a different model for this task.' : 'The model this task was saved with is no longer in Studio. Choose another one.'));
           }
           form.append(node('p', 'st-form-help', 'Each occurrence uses this saved routing choice. Credit routes use your provider balance. Each run has its own spending limit.'));
           const selected = new Set(item?.enabled_connection_ids || [...enabled]);
@@ -319,7 +320,7 @@
           if (!entries.length) list.append(node('p', 'st-muted', 'No scheduled tasks yet.'));
           for (const item of entries) {
             const when = item.next_run_at ? new Date(item.next_run_at).toLocaleString() : 'No next run', repeat = item.interval_minutes ? 'Every ' + item.interval_minutes / 60 + ' hours' : 'One time';
-            const row = resource(item.name, (item.enabled ? 'Enabled' : 'Paused') + ' · ' + repeat + ' · ' + when); row.copy.append(node('p', null, routeLabel(item.routing || { mode: 'auto_free' })), node('p', null, item.prompt));
+            const row = resource(item.name, (item.enabled ? 'Enabled' : 'Paused') + ' · ' + repeat + ' · ' + when); row.copy.append(node('p', null, item.routing ? routeLabel(item.routing) : 'No model. Choose Edit to pick one.'), node('p', null, item.prompt));
             if (item.last_error) row.copy.append(node('p', 'st-task-error', item.last_error));
             if (item.last_run_id) row.actions.append(button('Open latest run', 'st-button', async () => { try { await ctx.openRun(item.last_run_id); } catch (error) { say(error.message, true); } }));
             row.actions.append(button('Edit', 'st-text-button', () => edit(item)), button('Delete', 'st-text-button', () => confirm('Delete the scheduled task “' + item.name + '”?', () => perform('schedule_delete', { id: item.id, version: item.version }, 'Task deleted.')))); list.append(row.row);

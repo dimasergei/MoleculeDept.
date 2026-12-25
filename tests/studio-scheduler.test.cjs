@@ -43,6 +43,16 @@ test('schedule routing is validated before storing a task',async()=>{
 for(const routing of [{mode:'auto_paid'},{mode:'auto_paid',provider_scope:'unknown',allow_paid:true},{mode:'fixed_paid',model_id:'z-ai-glm-5-4',allow_paid:true,budget_usd:-1},{mode:'auto_free',allow_paid:true}])assert.equal((await api('schedule_save',input({routing}))).statusCode,400);
 assert.equal((await f.store.recordList({namespace:'schedule'})).length,0);
 });
+test('a task saved with a removed model is still listed, starts nothing and waits for the owner',async()=>{
+const healthy=await scheduler.save(input({enabled:false}),deps),old=[];
+for(const routing of [{mode:'fixed_paid',model_id:'openai/gpt-5.5',allow_paid:true,budget_usd:null},{mode:'auto_paid',provider_scope:'openai',allow_paid:true,budget_usd:null},{mode:'auto_paid',provider_scope:'both',allow_paid:true,budget_usd:1}]){
+const key=randomUUID(),{request_id,id,version,...value}=input();await f.store.recordPut({namespace:'schedule',key,value:{...value,routing}});old.push(key);}
+const list=await api('schedules');assert.equal(list.statusCode,200);assert.equal(list.body.schedules.length,4);assert.equal(list.body.schedules.find(row=>row.id===healthy.id).last_error,null);
+for(const key of old){const row=list.body.schedules.find(row=>row.id===key);assert.equal(row.routing,null);assert.match(row.last_error,/OpenAI models are no longer in Studio/);
+assert.equal(await scheduler.enqueue(await f.store.recordGet({namespace:'schedule',key}),deps),null);
+const saved=await f.store.recordGet({namespace:'schedule',key});assert.equal(saved.value.enabled,false,'It does not try again by itself.');assert.match(saved.value.last_error,/Choose a Venice model/);}
+assert.equal((await f.store.listRuns()).length,0);
+});
 test('crash after run creation recovers the same occurrence even after its project is edited',async()=>{
 const project=await f.store.saveProject({name:'Synthetic project',instructions:'Original instructions.'}),saved=await scheduler.save(input({project_id:project.id}),deps);let fail=true;
 const store={...f.store,async recordPut(args){if(args.namespace==='schedule'&&args.value.last_run_id&&fail){fail=false;throw Error('Synthetic interrupted acknowledgement');}return f.store.recordPut(args);}};

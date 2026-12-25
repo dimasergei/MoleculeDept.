@@ -114,7 +114,7 @@ test('OpenAI models are gone from the list and from every way to choose one',asy
   for(const model_id of ['openai/gpt-6.2-sol','openai-gpt-62-sol'])
     assert.throws(()=>provider.normalizeRouting({mode:'fixed_paid',model_id,allow_paid:true}),{code:'MODEL_REMOVED'});
   assert.throws(()=>provider.normalizeRouting({mode:'auto_paid',provider_scope:'openai',allow_paid:true}),{code:'MODEL_REMOVED'});
-  assert.throws(()=>provider.normalizeRouting({mode:'auto_paid',provider_scope:'both',allow_paid:true}),{code:'INVALID_ROUTING'});
+  assert.throws(()=>provider.normalizeRouting({mode:'auto_paid',provider_scope:'both',allow_paid:true}),{code:'MODEL_REMOVED'});
   assert.equal(provider.normalizeRouting({mode:'fixed_free',model_id:'free/groq/openai/gpt-oss-120b'}).mode,'fixed_free');
 });
 
