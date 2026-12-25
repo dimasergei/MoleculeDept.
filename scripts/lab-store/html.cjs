@@ -32,4 +32,6 @@ function tidy(html) {
     return text.replace(names, '').trim() ? text.replace(names, '<span class="lab-keep">$&</span>') : text;
   }).join('');
 }
-module.exports = {store, origin, esc, list, day, mass, formula, id, outside, table, crumbs, plain, tidy};
+// A name that ends in a full stop closes its sentence, so "Molecule Dept." never takes a second one.
+const once = text => text.replace(/\b(Dept|Inc|Ltd|Co|Corp)\.\.(?!\.)/g, '$1.');
+module.exports = {once, store, origin, esc, list, day, mass, formula, id, outside, table, crumbs, plain, tidy};

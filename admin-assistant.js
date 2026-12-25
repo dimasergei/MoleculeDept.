@@ -93,7 +93,7 @@ window.MoleculeAssistant = {mount(ctx) {
   }
   function drawList() {
     const people = board?.people || [], stages = board?.stages || {}, groups = [['needs_you', 'Needs you', people.filter(waits)], ['all', 'All', people], ...Object.entries(stages).filter(([id]) => !['new', 'needs_you'].includes(id)).map(([id, label]) => [id, label, people.filter(person => person.stage === id)])];
-    filters.replaceChildren(...groups.filter(([id, , rows]) => rows.length || ['needs_you', 'all'].includes(id)).map(([id, label, rows]) => { const el = button(label + ' ' + rows.length, () => { shown = id; drawList(); }); el.setAttribute('aria-pressed', String(shown === id)); return el; }));
+    filters.replaceChildren(...groups.filter(([id, , rows]) => rows.length || ['needs_you', 'all'].includes(id)).map(([id, label, rows]) => { const el = button(label + ' ' + rows.length, () => { shown = id; drawList(); }, shown !== id); el.setAttribute('aria-pressed', String(shown === id)); return el; }));
     const rows = (groups.find(([id]) => id === shown) || groups[1])[2];
     list.replaceChildren(...rows.slice(0, 200).map(person => {
       const el = elem('button', undefined, 'mk-email-thread'); el.type = 'button'; el.setAttribute('aria-pressed', String(person.participant_id === chosen));
@@ -110,7 +110,7 @@ window.MoleculeAssistant = {mount(ctx) {
     if (quiet && detail.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
     chat = {...next, print}; drawChat();
   }
-  const bubble = (from, text, small) => add(elem('div', undefined, 'mk-dm-bubble is-' + from), elem('p', text), elem('small', small));
+  const bubble = (from, text, small) => add(elem('div', undefined, 'mk-dm-bubble is-' + from), elem('div', text, 'mk-dm-text'), elem('small', small));
   function drawChat() {
     const person = chat.person; if (!person) { detail.replaceChildren(elem('p', 'The assistant is not in this chat.', 'mk-dm-empty')); return; }
     const change = (label, what, extra, done) => button(label, () => void run(async () => { await endpoint({action: 'assistant_change', participant_id: person.participant_id, change: what, ...extra}); say(done); await load(); }));

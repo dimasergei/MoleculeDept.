@@ -5,7 +5,7 @@ const {TYPES} = require('../../lib/lab-accounts');
 const {googleSiteVerification, bingSiteVerification} = require('../../lib/public-site-facts.json');
 const {support} = require('../../config/brand.json');
 const {config: {monthly}} = require('../../lib/savings');
-const {store, origin, esc, list, id, crumbs, table, tidy} = require('./html.cjs');
+const {store, origin, esc, list, id, crumbs, table, tidy, once} = require('./html.cjs');
 const partner = require('../../config/conversion.json').partner;
 const {affiliateMinimum} = require('../../lib/order-thresholds');
 const {changed} = require('./dates.cjs');
@@ -28,6 +28,7 @@ function marked(path) {
   return header.replaceAll(`href="${parent || path}"`, `href="${parent || path}" aria-current="${parent ? 'true' : 'page'}"`);
 }
 function document({path, title, description, body, graph = [], image = '/assets/lab-store/share.png', index = true, kind = 'website', type = 'WebPage', script, assets}) {
+  description = once(description); body = once(body);
   const url = origin + path, full = path === '/' ? title : title + ' | ' + store, date = index ? changed(path, title + description + body) : '';
   const page = {'@type': type, '@id': url + '#webpage', url, name: full, description, dateModified: date, inLanguage: 'en-US', isPartOf: {'@id': website['@id']}, publisher: {'@id': organization['@id']}};
   const owner = path === '/' ? `<meta name="google-site-verification" content="${googleSiteVerification}"><meta name="msvalidate.01" content="${bingSiteVerification}">` : '';

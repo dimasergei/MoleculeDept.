@@ -55,6 +55,11 @@ test('It waits one to two minutes, lets people finish, and answers several messa
   const c = await f.reset(); await c.they('Hey', 4 * MINUTE); await c.they('affiliate?', 3.5 * MINUTE); await c.they('what do you pay', 3 * MINUTE); await go(c);
   assert.equal(c.sent.length, 1); assert.equal(c.prompts[0].input.LATEST, 'Hey\naffiliate?\nwhat do you pay');
 });
+test('Every fixed message reads cleanly and stays within what we may say', () => {
+  const set = outreach.settings({}), all = [outreach.ASSISTANT, ...Object.values(brain.SAY), autopilot.commentText({ body: 'partner please' }, set), ...outreach.facts(set)];
+  for (const text of all) { assert.doesNotMatch(text, /\.\.|undefined|null|  |\{/, text); assert.ok(text.length <= 1000, text); }
+  for (const text of [...Object.values(brain.SAY), autopilot.commentText({ body: 'partner' }, set)]) assert.deepEqual(outreach.faults(text), [], text);
+});
 test('Personal messages never reach the AI', async () => {
   const b = await f.reset(); await b.they('yo you at the gym today?'); await b.they('happy birthday!!', 3 * MINUTE, { who: '3333333' });
   await go(b); assert.equal(b.reads, 0); assert.equal(await b.person(), undefined);
