@@ -508,3 +508,14 @@ body.lab{margin:0;overflow-x:clip;background:#fff;color:var(--lab-ink);font:400 
  .lab>main [data-lab-state] a{margin-right:0}
  .lab>main [data-lab-state] .lab-button+a{display:block;margin-top:16px}
 }
+/* On a phone the two stores sit under each question, each with its name, so no column is cut off. */
+@media(max-width:560px){
+ .lab>main .lab-compare :is(table,tbody,tr,th,td){display:block}
+ .lab-compare thead{position:absolute;clip-path:inset(50%)}
+ .lab-compare tbody{border-top:2px solid var(--lab-ink)}
+ .lab>main .lab-compare tr{padding:14px 0;border-bottom:1px solid var(--lab-line)}
+ .lab>main .lab-compare :is(th,td){padding:0;border:0}
+ .lab>main .lab-compare td{margin-top:8px}
+ .lab-compare td::before{content:attr(data-store);display:block;color:var(--lab-muted);font-size:13px}
+ .lab>main .lab-compare tbody tr:hover{background:none}
+}

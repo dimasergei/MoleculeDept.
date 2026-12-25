@@ -403,6 +403,21 @@ test('a comparison page claims nothing about the other store and stays unlisted 
     assert.match(draft.html, /<meta name="robots" content="[^"]*noindex/);
     for (const page of all) if (page !== draft) assert(!page.html.includes(`href="${draft.path}"`), page.path);
   }
+  // A finished page is reached from the About page and from the other finished ones.
+  const live = drafts.filter(page => page.index), about = all.find(page => page.path === '/about');
+  for (const page of live) {
+    assert(about.html.includes(`href="${page.path}"`), page.path);
+    for (const other of live) assert.equal(other.html.includes(`href="${page.path}"`), other !== page, `${other.path} to ${page.path}`);
+    // Every cell names something, and the page says when it was checked.
+    assert.doesNotMatch(new JSDOM(page.html).window.document.querySelector('table').textContent, /—/, page.path);
+    assert.match(page.html, /We checked .+ on [A-Z][a-z]{2} \d{1,2}, 20\d\d/, page.path);
+    // On a phone the answers stack, so each one carries the name of its store.
+    const shown = new JSDOM(page.html).window.document, cells = [...shown.querySelectorAll('.lab-compare tbody td')];
+    assert.deepEqual([...new Set(cells.map(cell => cell.dataset.store))], shown.querySelector('h1').textContent.split(' vs '), page.path);
+  }
+  const {compared, listedPages} = require('../scripts/lab-store/compare.cjs');
+  assert.deepEqual(listedPages().map(page => page.path), live.map(page => page.path));
+  assert.equal(compared(saved.map(page => ({...page, checked: ''}))), '');
 });
 
 test('the review widget appears only with the profile and IDs Trustpilot gives', () => {

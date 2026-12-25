@@ -8,7 +8,7 @@ const pages = require('../../config/comparisons.json');
 const partner = require('../../config/conversion.json').partner;
 const {company, operator} = require('../../lib/lab-shell.cjs');
 const {support} = require('../../config/brand.json');
-const {store, esc, table, day, outside, crumbs} = require('./html.cjs');
+const {store, esc, day, outside, crumbs} = require('./html.cjs');
 const {money, shipping, volumeText, percent} = require('./parts.cjs');
 
 const each = item => {const row = item.variants.find(variant => variant.sizeLabel === '10 mg'); return `${money(row.priceUSD)}, or ${money(row.priceUSD / 10)} per mg`;};
@@ -28,16 +28,28 @@ const rows = [
   ['affiliates', 'Affiliate commission', () => `<a href="/affiliates">${percent(partner.first_order_bps)} of a first order, ${percent(partner.repeat_order_bps)} of later ones</a>`],
   ['contact', 'Contact', () => `<a href="mailto:${support}">${support}</a>`]
 ];
+// The table every page shares, with the store named on each cell: on a phone the two
+// answers stack under their question, and the name says whose answer it is.
+const grid = (label, names, body) => `<div class="lab-scroll lab-compare" tabindex="0" role="region" aria-label="${esc(label)}"><table><thead><tr><td></td>${names.map(name => `<th scope="col">${name}</th>`).join('')}</tr></thead><tbody>${body.map(([first, ...rest]) => `<tr><th scope="row">${first}</th>${rest.map((cell, at) => `<td data-store="${names[at]}">${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const finished = page => rows.every(([key]) => page.theirs[key]?.trim()) && page.words.some(text => text.trim()) && /^\d{4}-\d\d-\d\d$/.test(page.checked);
+
+// Links to the finished pages. A draft is linked from nowhere, so it gets none.
+const others = (saved, heading, skip) => {
+  const done = saved.filter(page => finished(page) && page.slug !== skip);
+  return done.length ? `<h2>${heading}</h2><ul>${done.map(page => `<li><a href="/compare/${page.slug}">${esc(`${store} vs ${page.name}`)}</a></li>`).join('')}</ul>` : '';
+};
+const compared = (saved = pages) => others(saved, 'How we compare');
 
 function comparisons(data, saved = pages) {
   return saved.map(page => {
     const path = '/compare/' + page.slug, name = `${store} vs ${page.name}`, done = finished(page), site = outside(new URL(page.site).hostname.replace(/^www\./, ''), page.site);
-    return {path, title: `${store} vs ${page.name}: Prices and Lab Reports`, index: done, graph: [crumbs(path, name)],
+    return {path, title: `${store} vs ${page.name}: Prices Compared`, index: done, graph: [crumbs(path, name)],
       description: `${store} and ${page.name} side by side: who can order, prices per vial, shipping, lab reports and returns, with the date we checked.`,
       body: `<section class="lab-intro"><h1>${esc(name)}</h1><p>${done ? `We checked ${site} on ${day(page.checked)}. Prices and policies change, so look at both stores before you order.` : `Draft. The ${esc(page.name)} column is empty until someone has checked ${site}. Search engines are told not to list this page.`}</p></section>
-<section class="lab-section">${page.words.filter(text => text.trim()).map(text => `<p>${esc(text)}</p>`).join('')}${table(name, ['', esc(store), esc(page.name)], rows.map(([key, label, ours]) => [label, ours(data), esc(page.theirs[key]?.trim() || '—')]))}
-<p class="lab-fine">${operator}, so read this page as ours. ${esc(page.name)} did not write or approve it. Something wrong? Tell us at <a href="mailto:${support}">${support}</a> and we will correct it.</p></section>`};
+<section class="lab-section">${page.words.filter(text => text.trim()).map(text => `<p>${esc(text)}</p>`).join('')}${grid(name, [esc(store), esc(page.name)], rows.map(([key, label, ours]) => [label, ours(data), esc(page.theirs[key]?.trim() || '—')]))}
+<p class="lab-fine">${operator}, so read this page as ours. ${esc(page.name)} did not write or approve it. Something wrong? Tell us at <a href="mailto:${support}">${support}</a> and we will correct it.</p>${done ? others(saved, 'Other comparisons', page.slug) : ''}</section>`};
   });
 }
-module.exports = {comparisons, rows};
+// What the text file for AI readers lists: the finished pages and the day each was checked.
+const listedPages = (saved = pages) => saved.filter(finished).map(page => ({path: '/compare/' + page.slug, name: `${store} vs ${page.name}`, checked: page.checked}));
+module.exports = {comparisons, compared, listedPages, rows};

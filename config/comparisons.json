@@ -1,6 +1,169 @@
 [
-  {"slug": "neuro-labs", "name": "Neuro Labs", "site": "https://neurolabsresearch.com/", "checked": "", "words": [], "theirs": {}},
-  {"slug": "amino-club", "name": "Amino Club", "site": "https://www.aminoclub.com/", "checked": "", "words": [], "theirs": {}},
-  {"slug": "limitless-biotech", "name": "Limitless Biotech", "site": "https://limitlesslifenootropics.com/", "checked": "", "words": [], "theirs": {}},
-  {"slug": "protide-health", "name": "Protide Health", "site": "https://protidehealth.com/", "checked": "", "words": [], "theirs": {}}
+ {
+  "slug": "neuro-labs",
+  "name": "Neuro Labs",
+  "site": "https://neurolabsresearch.com/",
+  "checked": "2026-12-25",
+  "words": [
+   "Both stores sell research peptides in vials for laboratory use. The table sets out what each store says on its own site.",
+   "Neuro Labs was running a holiday sale when we looked. The prices below are its listed prices for one vial."
+  ],
+  "theirs": {
+   "buyers": "Anyone 21 or older who confirms they are a qualified researcher; account needed at checkout; US only",
+   "company": "NeuroLabs Research, LLC, Houston, TX",
+   "range": "57 on the shop page",
+   "bpc": "$64.95, or $6.50 per mg",
+   "tb500": "$80.95, or $8.10 per mg",
+   "volume": "Bulk orders of one product: 50% off 10+ units, 60% off 50+ (raised during a sale); home page lists 40%/50%",
+   "shipping": "Calculated at checkout, no rate shown in page text; free from $100 and on a first order",
+   "reports": "Yes, no login: the COAs page lists 32 reports, and 24 of 57 product pages show theirs",
+   "lots": "Yes. Lot on the report and product page (e.g. NL03-BPC10); site says vials are lot-numbered with a QR code",
+   "identity": "No. Product pages list compound, type, category, purity and form; no CAS, formula or mass",
+   "returns": "30 days from delivery for quality or order problems; no change-of-mind returns; Terms: 7 days for damage",
+   "payment": "Visa, American Express, Apple Pay, Google Pay and ACH bank transfer",
+   "affiliates": "Partner Program: up to 40% of a referred first order, 10% of each reorder; $100 minimum payout",
+   "contact": "support@neurolabsresearch.com; text (844) 205-9417, Mon-Fri 9 AM-2 PM CT; contact form"
+  },
+  "sources": {
+   "buyers": "https://neurolabsresearch.com/terms-and-conditions/",
+   "company": "https://neurolabsresearch.com/privacy-policy/",
+   "range": "https://neurolabsresearch.com/shop/",
+   "bpc": "https://neurolabsresearch.com/product/bpc-157-10mg/",
+   "tb500": "https://neurolabsresearch.com/product/tb500-10mg/",
+   "volume": "https://neurolabsresearch.com/bulk-orders/",
+   "shipping": "https://neurolabsresearch.com/shipping-policy/",
+   "reports": "https://neurolabsresearch.com/coas/",
+   "lots": "https://neurolabsresearch.com/product/bpc-157-10mg/",
+   "identity": "https://neurolabsresearch.com/product/bpc-157-10mg/",
+   "returns": "https://neurolabsresearch.com/refund_returns/",
+   "payment": "https://neurolabsresearch.com/payment-policy/",
+   "affiliates": "https://neurolabsresearch.com/partner-program/",
+   "contact": "https://neurolabsresearch.com/contact-us/"
+  }
+ },
+ {
+  "slug": "amino-club",
+  "name": "Amino Club",
+  "site": "https://www.aminoclub.com/",
+  "checked": "2026-12-25",
+  "words": [
+   "Both stores sell research peptides in vials for laboratory use. The table sets out what each store says on its own site.",
+   "Amino Club opens its product pages only after a date-of-birth and researcher check, which we did not fill in. Its prices here come from its public lab report library, and they were sale prices when we looked."
+  ],
+  "theirs": {
+   "buyers": "Qualified researchers 21 or older who confirm lab-only use at a date-of-birth gate",
+   "company": "Amino Club LLC, Elmwood Park, NJ",
+   "range": "55 product pages in its sitemap",
+   "bpc": "$20.00 sale price until Jan 1, 2027, or $2.00 per mg; list price $39.99, or $4.00 per mg",
+   "tb500": "$20.00 sale price until Jan 1, 2027, or $2.00 per mg; list price $39.99, or $4.00 per mg",
+   "volume": "40% off 10+ units of one compound, 50% off 50+ units, on one-time invoices",
+   "shipping": "No rates published (calculated at checkout); free standard over $100; free 2-day until Jan 1, 2027",
+   "reports": "Yes, a public library lists 173 certificates as PDFs, open without login",
+   "lots": "Yes: each report names its lot (e.g. BP0002); a QR code on the vial opens that batch's report",
+   "identity": "Not checked. Product pages open only after a date-of-birth and researcher check",
+   "returns": "No refunds for change of mind; one replacement for transit damage reported within 14 days with photos",
+   "payment": "Visa, American Express, Apple Pay, Google Pay; four-payment split on $400+ for Research Access labs",
+   "affiliates": "Referral: new buyer gets 40% off, referrer gets 10% as store credit; affiliate rate not published",
+   "contact": "support@aminoclub.com; replies within 24 hours on business days"
+  },
+  "sources": {
+   "buyers": "https://www.aminoclub.com/age-verify?return=%2F",
+   "company": "https://www.aminoclub.com/us/terms",
+   "range": "https://www.aminoclub.com/sitemap.xml",
+   "bpc": "https://www.aminoclub.com/us/coa",
+   "tb500": "https://www.aminoclub.com/us/coa",
+   "volume": "https://www.aminoclub.com/us/faq",
+   "shipping": "https://www.aminoclub.com/us/shipping",
+   "reports": "https://www.aminoclub.com/us/coa",
+   "lots": "https://www.aminoclub.com/us/coa",
+   "identity": "https://www.aminoclub.com/us/products/bpc-157",
+   "returns": "https://www.aminoclub.com/us/returns",
+   "payment": "https://www.aminoclub.com/us/faq",
+   "affiliates": "https://www.aminoclub.com/us/terms",
+   "contact": "https://www.aminoclub.com/us/contact"
+  }
+ },
+ {
+  "slug": "limitless-biotech",
+  "name": "Limitless Biotech",
+  "site": "https://limitlesslifenootropics.com/",
+  "checked": "2026-12-25",
+  "words": [
+   "Both stores sell research peptides in vials for laboratory use. The table sets out what each store says on its own site.",
+   "Limitless Biotech shows prices only to approved accounts that are signed in, so the price rows say that instead of a number."
+  ],
+  "theirs": {
+   "buyers": "Approved accounts only (research professionals or registered entities, reviewed). Age gate 21+; terms say 18+",
+   "company": "Live Limitless LLC, Pensacola, FL (site brand Limitless Biotech; terms page names Limitless Life Nootropics)",
+   "range": "94 products, including bundles, kits and accessories such as empty vials",
+   "bpc": "Not public: 10 mg vial is listed (also 6 mg, 20 mg); price shown only after approved-account login",
+   "tb500": "Not public: 10 mg vial is listed as Thymosin Beta-4; price shown only after approved-account login",
+   "volume": "None shown publicly; prices need login. FAQ refers wholesale orders to the contact page",
+   "shipping": "$14 standard, $25 expedited 2-day, $75 overnight (FedEx). No free-shipping threshold stated",
+   "reports": "Yes, product pages list COA links that open without an account (files hosted on Google Drive)",
+   "lots": "COA links carry a batch number (e.g. #1305, printed on the report); site does not say it is on the vial",
+   "identity": "Yes on single-compound pages: CAS, formula, molecular weight. GHK-Cu omits CAS; KLOW blend has sequences only",
+   "returns": "Return request within 10 days of delivery; unopened, unused items; refund to payment method or store credit",
+   "payment": "Wire, ACH and Revolut transfer (USD, EUR, GBP, CAD, AUD); Visa icon in footer; checkout requires login",
+   "affiliates": "No public program shown",
+   "contact": "help@limitlessbiotech.com, support@limitlesslifenootropics.com, 866-533-5017, contact form"
+  },
+  "sources": {
+   "buyers": "https://limitlesslifenootropics.com/",
+   "company": "https://limitlesslifenootropics.com/privacy-policy/",
+   "range": "https://limitlesslifenootropics.com/shop",
+   "bpc": "https://limitlesslifenootropics.com/product/bpc-157/",
+   "tb500": "https://limitlesslifenootropics.com/product/tb-500/",
+   "volume": "https://limitlesslifenootropics.com/faqs/",
+   "shipping": "https://limitlesslifenootropics.com/faqs/",
+   "reports": "https://limitlesslifenootropics.com/product/bpc-157/",
+   "lots": "https://limitlesslifenootropics.com/product/bpc-157/",
+   "identity": "https://limitlesslifenootropics.com/product/bpc-157/",
+   "returns": "https://limitlesslifenootropics.com/shipping-returns/",
+   "payment": "https://limitlesslifenootropics.com/wire-ach-revolut-transfer-instructions/",
+   "affiliates": "https://limitlesslifenootropics.com/sitemap.php",
+   "contact": "https://limitlesslifenootropics.com/contact-us/"
+  }
+ },
+ {
+  "slug": "protide-health",
+  "name": "Protide Health",
+  "site": "https://protidehealth.com/",
+  "checked": "2026-12-25",
+  "words": [
+   "Both stores sell research peptides in vials for laboratory use. The table sets out what each store says on its own site."
+  ],
+  "theirs": {
+   "buyers": "Account holders only: qualified researchers or institutions, 21 or older, on research-use terms",
+   "company": "Protide Health Corporation, a Delaware corporation; 5550 Painted Mirage Rd, Las Vegas, NV 89149",
+   "range": "56 products on the shop page and in the product sitemap",
+   "bpc": "$65.00, or $6.50 per mg",
+   "tb500": "$85.00, or $8.50 per mg",
+   "volume": "No volume or quantity discount shown; coupon codes only, one code per order",
+   "shipping": "$14.99 flat, or free on orders over $199; US and Puerto Rico only",
+   "reports": "Yes, without login: COA Library, COA archive and a certificate link on each product page",
+   "lots": "Yes: each certificate lists a lot number; site says the vial label lot matches the published certificate",
+   "identity": "CAS number on 50 of 56 product pages, molecular formula on 54, molecular weight on all 56",
+   "returns": "All sales final. Exception: wrong, damaged or defective sealed items claimed within 7 days of delivery",
+   "payment": "Visa, American Express and Discover credit or debit cards; Mastercard not accepted",
+   "affiliates": "No public affiliate or referral program shown on the site",
+   "contact": "support@protidehealth.com; phone (702) 960-0520; contact form and support tickets"
+  },
+  "sources": {
+   "buyers": "https://protidehealth.com/faqs/",
+   "company": "https://protidehealth.com/terms-of-service/",
+   "range": "https://protidehealth.com/shop/",
+   "bpc": "https://protidehealth.com/product/bpc-157/",
+   "tb500": "https://protidehealth.com/product/tb-500-10mg/",
+   "volume": "https://protidehealth.com/protide-health-coupon-code/",
+   "shipping": "https://protidehealth.com/faqs/",
+   "reports": "https://protidehealth.com/coa-library/",
+   "lots": "https://protidehealth.com/product/bpc-157/",
+   "identity": "https://protidehealth.com/product/bpc-157/",
+   "returns": "https://protidehealth.com/return-policy/",
+   "payment": "https://protidehealth.com/faqs/",
+   "affiliates": "https://protidehealth.com/sitemap/",
+   "contact": "https://protidehealth.com/contact/"
+  }
+ }
 ]

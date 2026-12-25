@@ -11,7 +11,7 @@ const {affiliateMinimum} = require('../../lib/order-thresholds');
 const {changed} = require('./dates.cjs');
 const {guides, referencePages, figures} = require('./reference.cjs');
 const {productPage} = require('./product.cjs');
-const {comparisons} = require('./compare.cjs');
+const {comparisons, compared} = require('./compare.cjs');
 const trustpilot = require('../../lib/trustpilot');
 const {money, shipping, percent, isNamed, code, from, perMg, sizes, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText} = require('./parts.cjs');
 
@@ -101,6 +101,7 @@ function about({products, reports}) {
 <h2>What our lab reports show</h2><p>We publish ${reports.length} supplier reports, including the ones where the amount found is far from the label. They describe samples a supplier sent for testing. None are matched to a ${store} inventory lot yet, and we say so beside each table. <a href="/lab-reports">Browse the reports</a>.</p>
 <h2>Facts at a glance</h2>${table('Facts about ' + store, ['Question', 'Answer'], [['What it sells', `${products.length} research materials in vials, from $${Math.min(...products.flatMap(item => item.variants.map(row => row.priceUSD))).toFixed(2)}`], ['Who can order', 'Approved US laboratories and businesses, 21 or older'], ['Ships to', 'United States addresses only'], ['Shipping', `${shipping.price}, or free from ${shipping.freeFrom}`], ['Payment', 'Card, Apple Pay or Google Pay'],
   ['Volume discount', volumeText + ' vials of one product'], ['Published lab reports', `${reports.length} supplier reports, not matched to our own lots yet`], ['Use', 'Laboratory research only'], ['Operated by', `${company.legalName}, ${postal}`], ['Contact', support]])}
+${compared()}
 <h2>Who runs this store</h2><p>${operator}, a ${company.regionName} limited liability company. Letters reach us at ${postal}, though email is faster. Products come back to the warehouse that packed them, so ask for a return address before you send one.</p>
 <h2>Contact</h2><p>Email <a href="mailto:${support}">${support}</a> or use the <a href="/support">contact form</a>.</p>`);
 }

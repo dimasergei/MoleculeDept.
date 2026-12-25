@@ -80,7 +80,7 @@ ${guides.map(guide => `- [${guide.title}](${origin}${guide.path}): ${guide.descr
 - [Shipping policy](${origin}/shipping-policy): US shipping price, dispatch and tracking.
 - [Research use policy](${origin}/research-use-policy): what the materials may be used for.
 - [Affiliate program](${origin}/affiliates): commission, customer discount, payouts and promotion rules.
-`;
+${require('./compare.cjs').listedPages().map(page => `- [${page.name}](${origin}${page.path}): prices, shipping, lab reports and returns side by side, as each store states them. Checked ${page.checked}.\n`).join('')}`;
 }
 
 function searchFiles(out, {products, reports, listed}) {
