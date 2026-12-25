@@ -7,12 +7,14 @@
       ["Supabase", "Explore databases, migrations and Edge Functions", "https://supabase.com/docs/guides/ai-tools/mcp", "https://mcp.supabase.com/mcp"],
     ]],
     ["Control", [
-      ["PURE Studio Admin","Manage Studio connections and activity","/api/customer-config?studio_admin_mcp=1","",{"built_in":true}],
+      ["PURE Studio Admin","Manage Studio connections and activity","/api/customer-config?studio_admin_mcp=1","",{"id":"pure-studio-admin","built_in":true}],
       ["Browser","Control your paired Chrome browser","","",{"built_in":true}],
       ["RunPod","Run Qwen3 32B on a remote GPU","","",{"built_in":true}],
       ["TinyFish", "Search websites, extract data and automate browser tasks", "https://github.com/tinyfish-io/tinyfish-mcp-server", "https://agent.tinyfish.ai/mcp"],
     ]],
     ["Marketing", [
+      ["Google Analytics", "Read GA4 traffic, sources, events, conversions and live visitors", "https://developers.google.com/analytics/devguides/reporting/data/v1", "https://analyticsdata.googleapis.com/mcp/v1", {id:'google-analytics-4', cost_kind:'free'}],
+      ["Google Search Console", "Read clicks, impressions and rankings, inspect pages and manage sitemaps", "https://developers.google.com/webmaster-tools", "https://searchconsole.googleapis.com/mcp", {id:'google-search-console', cost_kind:'free'}],
       ["Semrush", "Compare search visibility, keywords and competing domains", "https://developer.semrush.com/api/v4/semrush-mcp/server-setup/", "https://mcp.semrush.com/v2/mcp", {setup_note:'Semrush requires an eligible subscription with included MCP units. For a token connection, create a read-only Semrush API key and use API token authentication. Queries consume subscription units; do not buy additional units.'}],
       ["Ahrefs", "Check the Domain Rating and top-ranked domains using zero-unit API requests", "https://docs.ahrefs.com/en/api/reference/public/get-domain-rating-free", "https://api.ahrefs.com/v3/public/domain-rating-free", {native_provider:'ahrefs-free', auth_type:'bearer', cost_kind:'free', required_credentials:['Ahrefs APIv3 key'], setup_note:'On your existing free Ahrefs account, generate an APIv3 key under Account settings → API keys. This adapter only offers the two free Domain Rating reads. No API units are consumed.'}],
       ["Supermetrics","Read marketing performance","https://docs.supermetrics.com/docs/supermetrics-mcp-server","https://mcp.supermetrics.com/mcp"],
@@ -36,6 +38,8 @@
       ["Google Drive", "Find files and organize shared folders", "https://developers.google.com/workspace/drive/api/guides/configure-mcp-server", "https://drivemcp.googleapis.com/mcp/v1"],
     ]],
   ];
+  // Saved accounts, icons and Work settings all refer to these ids. A plugin whose
+  // name carries the store's name sets its own id, so a new brand cannot change it.
   const catalog = groups.flatMap(([category, entries]) => entries.map(([name, purpose, guide, endpoint, setup = {}]) => ({
     id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), category, name, purpose, guide, endpoint, ...setup
   })));
@@ -98,7 +102,9 @@
     const panel = node('div','st-plugin-results');
     root.prepend(panel);
     const entries = catalog.map(plugin => {
-      const icon = window.PureStudioModules.apps.icon(plugin.id, 'st-service-icon', true);
+      // One missing mark must never hide the plugins listed after it.
+      const icon = window.PureStudioModules.apps.icon(plugin.id, 'st-service-icon', true) ||
+        node('span','st-service-icon st-plugin-monogram',plugin.name.slice(0,1));
       icon.setAttribute('aria-hidden','true');
       if (plugin.id === 'runpod') {
         const item = node('div','st-plugin-item');

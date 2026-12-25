@@ -238,11 +238,18 @@ test('independent Google write consent flows can complete in the same browser wi
   const scTool=await connections.approvalFor(sc.id,'submit_sitemap',f.deps);
   assert.ok(scTool);
   const count=tokenCalls.length;
-  // Native reporting grants are independent of the model's general plugin roster.
-  // This surface must refuse a write outright, even with an owner approval object.
-  const args = {sitemap_url:'https://www.moleculedept.com/sitemap.xml'};
-  for (const deps of [f.deps, {...f.deps,approved:true,connection_approval:scTool}]) {
-    await assert.rejects(connections.invoke(sc.id,'submit_sitemap',args,deps),{code:'TOOL_NOT_ALLOWED'});
+  // Both services are plugins. A change needs the owner's approval of that exact
+  // action, on the account it was approved for, and is then sent once.
+  const args = {sitemap_url:'https://www.moleculedept.com/sitemap.xml'}, sent=[];
+  const json=async(url,opts)=>{sent.push(opts.method+' '+url);return {status:200,data:{}};};
+  for (const deps of [f.deps, {...f.deps,approved:true}, {...f.deps,connection_approval:scTool},
+    {...f.deps,json,reportingOnly:{id:sc.id,tool:'submit_sitemap',endpoint:SEARCH},approved:true,connection_approval:scTool}]) {
+    await assert.rejects(connections.invoke(sc.id,'submit_sitemap',args,{...deps,json}),
+      deps.reportingOnly?{code:'TOOL_NOT_ALLOWED'}:{code:'PLUGIN_APPROVAL_REQUIRED'});
   }
+  assert.deepEqual(sent,[]);
+  const done=await connections.invoke(sc.id,'submit_sitemap',args,{...f.deps,json,request:json,approved:true,connection_approval:scTool});
+  assert.match(JSON.stringify(done.content),/submitted/);
+  assert.deepEqual(sent,['PUT https://www.googleapis.com/webmasters/v3/sites/https%3A%2F%2Fwww.moleculedept.com%2F/sitemaps/https%3A%2F%2Fwww.moleculedept.com%2Fsitemap.xml']);
   assert.equal(tokenCalls.length,count);
 });

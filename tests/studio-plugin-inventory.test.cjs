@@ -6,7 +6,7 @@ const { inventory } = require('../scripts/studio-plugin-inventory.cjs');
 
 test('inventory classifies the current Studio roster, including on-demand RunPod and per-store Shopify',async()=>{
   const {counts,entries}=await inventory();
-  assert.deepEqual(counts,{total:18,native:2,remote_mcp:12,custom_mcp:1,provider_support:0,built_in:3});
+  assert.deepEqual(counts,{total:20,native:2,remote_mcp:14,custom_mcp:1,provider_support:0,built_in:3});
   assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);
   assert.equal(new Set(entries.map(e=>e.category)).size,6);
   const byId=Object.fromEntries(entries.map(e=>[e.id,e]));
