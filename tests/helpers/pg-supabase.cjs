@@ -19,7 +19,7 @@ function supabase(pg, users = new Map()) {
   };
   function from(table) {
     const args = [], where = [];
-    let columns = '*', order = '', limit = '', set = '', one = null;
+    let columns = '*', order = '', limit = '', set = '', one = null, added = null;
     const bind = value => '$' + args.push(encode(value));
     const filter = (column, op, value) => {
       if (op === 'is' && (value === null || value === 'null')) return name(column) + ' is null';
@@ -29,6 +29,7 @@ function supabase(pg, users = new Map()) {
     const query = {
       select(list = '*') {columns = list === '*' ? '*' : list.split(',').map(value => name(value.trim())).join(','); return query;},
       update(values) {set = Object.entries(values).map(([key, value]) => name(key) + '=' + bind(value)).join(','); return query;},
+      insert(row) {added = Object.entries(row).map(([key, value]) => [name(key), bind(value)]); return query;},
       in(column, values) {where.push(name(column) + '::text=any(' + bind(values) + '::text[])'); return query;},
       not(column, op, value) {where.push('not (' + filter(column, op, value) + ')'); return query;},
       or(text) {
@@ -44,7 +45,7 @@ function supabase(pg, users = new Map()) {
       maybeSingle() {one = 'maybe'; return query;},
       async run() {
         const only = where.length ? ' where ' + where.join(' and ') : '';
-        const result = await run(set ? `update public.${name(table)} set ${set}${only} returning ${columns}` : `select ${columns} from public.${name(table)}${only}${order}${limit}`, args);
+        const result = await run(added ? `insert into public.${name(table)}(${added.map(([key]) => key).join(',')}) values(${added.map(([, value]) => value).join(',')}) returning ${columns}` : set ? `update public.${name(table)} set ${set}${only} returning ${columns}` : `select ${columns} from public.${name(table)}${only}${order}${limit}`, args);
         if (result.error || !one) return result;
         if (result.data.length > 1 || one === 'single' && !result.data.length) return {data: null, error: {code: 'PGRST116'}};
         return {data: result.data[0] ?? null, error: null};

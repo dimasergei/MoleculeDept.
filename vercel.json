@@ -451,6 +451,10 @@
       "destination": "/api/customer-config?studio=oauth_client_metadata"
     },
     {
+      "source": "/join/:invite([a-z0-9]{10})",
+      "destination": "/api/customer-config?invite=:invite"
+    },
+    {
       "source": "/api/instagram/callback",
       "destination": "/api/customer-config?instagram=callback"
     },

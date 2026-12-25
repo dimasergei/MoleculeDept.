@@ -66,6 +66,7 @@ module.exports=async(req,res)=>{
    return res.status(200).json(data);
   }catch{return res.status(503).json({error:'Review summary unavailable.'});}
  }
+ if(url.searchParams.has('invite'))return require('../lib/affiliate-invite').open(req,res,url.searchParams.get('invite'));
  if(url.searchParams.has('partner'))return require('../lib/partner-program').handle(req,res,url.searchParams);
  if(url.searchParams.get('instagram')==='callback')return require('../lib/admin-marketing-platform').oauthCallback(req,res);
  if(url.searchParams.has('marketing'))return require('../lib/admin-marketing')(req,res);
