@@ -395,13 +395,16 @@ test('partner links below the net minimum retain attribution and reject an expli
  const partners=require('../lib/partner-program');
  const partner={customer_id:'c0000000-0000-4000-8000-000000000004',code:'AP-ABCDEFGH2345',status:'active'};
  const cookie='ap_ref='+partners.cookieToken(partner.code,env.CHECKOUT_RATE_LIMIT_SECRET);
- const db=dbMock({partner}),attributed=await call({...body,action:'quote'},{db,headers:{cookie}});
+ // One $45 vial: after the partner's 20% it is under the $40 minimum, so the
+ // discount is refused while the link still gets the credit for the visit.
+ const small={cat:[{...catalog[0],variants:[{size:'5mg',price:45}]}]};
+ const db=dbMock({partner}),attributed=await call({...body,action:'quote'},{db,headers:{cookie},...small});
  assert.equal(attributed.res.code,200);
  assert.deepEqual(attributed.res.body.pricing.referral,{partner_id:partner.customer_id,code:partner.code,first_order:true});
- assert.equal(attributed.res.body.discount_cents,0);assert.equal(attributed.res.body.total_cents,10000);
- const retired=await call({...body,action:'quote',coupon:'BLACKFRIDAY10'},{db,headers:{cookie}});
+ assert.equal(attributed.res.body.discount_cents,0);assert.equal(attributed.res.body.total_cents,5295);
+ const retired=await call({...body,action:'quote',coupon:'BLACKFRIDAY10'},{db,headers:{cookie},...small});
  assert.equal(retired.res.code,400);assert.equal(db.calls.length,0);
- const {res}=await call({...body,action:'quote'},{db:dbMock({partner}),headers:{cookie:cookie+'forged'}});
+ const {res}=await call({...body,action:'quote'},{db:dbMock({partner}),headers:{cookie:cookie+'forged'},...small});
  assert.equal(res.code,200);assert.equal(res.body.pricing.referral,undefined);assert.equal(res.body.discount_cents,0);
  assert.equal(require('../config/conversion.json').partner.first_order_bps,4000);assert.equal(require('../config/conversion.json').partner.repeat_order_bps,1000);
  assert.equal(require('../config/conversion.json').partner.customer_discount_bps,2000);
@@ -448,11 +451,13 @@ test('automatic partner discounts keep the USD affiliate minimum and the separat
  const cookie='ap_ref='+require('../lib/partner-program').cookieToken(partner.code,env.CHECKOUT_RATE_LIMIT_SECRET);
  const crypto={...method,native_provider:'polygon_usdc',rampex_provider:undefined};
  const db=dbMock({partner,paymentMethods:[crypto]});
- for(const [price,discount] of [[125,625],[150,3600]]){
+ // The offer is judged on what is left after it: a $50 vial lands under the $40
+ // minimum and keeps only the volume price, a $125 one clears it comfortably.
+ for(const [price,discount] of [[50,250],[125,3000]]){
   const cat=[{...catalog[0],variants:[{size:'5mg',price}]}];
   const q=await call({...body,action:'quote'},{cat,db,headers:{cookie}});
   assert.equal(q.res.code,200);assert.equal(q.res.body.discount_cents,discount);
-  assert.equal(Boolean(q.res.body.automatic_partner_offer),price===150);
+  assert.equal(Boolean(q.res.body.automatic_partner_offer),price===125);
  }
  const interac={...method,kind:'interac',currency:'CAD',provider_key:'interac',native_provider:null,label:'Business e-Transfer'};
  const transferDb=dbMock({partner,paymentMethods:[interac]});

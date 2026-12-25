@@ -66,4 +66,4 @@ function reportTable(reports, named) {
 // Every place that names the savings uses these words.
 const volumeText = list(volume.map(tier => `${percent(tier.bps)} on ${tier.units} or more`));
 const savingsText = `Buyers save ${volumeText} units of one product, or ${percent(monthly.bps)} on a monthly order they can skip or cancel at any time.`;
-module.exports = {perMg, money, shipping, percent, isFormula, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText};
+module.exports = {perMg, sizes, money, shipping, percent, isFormula, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText};

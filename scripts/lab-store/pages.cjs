@@ -11,7 +11,7 @@ const {affiliateMinimum} = require('../../lib/order-thresholds');
 const {changed} = require('./dates.cjs');
 const {guides, referencePages, figures} = require('./reference.cjs');
 const {productPage} = require('./product.cjs');
-const {money, shipping, percent, isNamed, code, from, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText} = require('./parts.cjs');
+const {money, shipping, percent, isNamed, code, from, perMg, sizes, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText} = require('./parts.cjs');
 
 const ld = graph => `<script type="application/ld+json">${JSON.stringify({'@context': 'https://schema.org', '@graph': graph}).replace(/</g, '\\u003c')}</script>`;
 const organization = {'@type': 'Organization', '@id': origin + '/#organization', name: store, legalName: company.legalName, url: origin + '/', email: support,
@@ -117,7 +117,7 @@ const usd = value => '$' + value.toLocaleString('en-US');
 const example = {first: 5, firstTotal: 300, repeat: 10, repeatTotal: 150};
 const share = (count, total, bps) => count * total * bps / 10000;
 const earned = {first: share(example.first, example.firstTotal, partner.first_order_bps), repeat: share(example.repeat, example.repeatTotal, partner.repeat_order_bps)};
-function affiliates() {
+function affiliates({products}) {
   return `<section class="lab-intro"><h1>Affiliate program</h1><p>Send laboratories to ${store} and earn ${rate} of a customer’s first order and ${later} of every order after that. Your customers get ${percent(partner.customer_discount_bps)} off the first one.</p>
 <p class="lab-actions"><a class="lab-button" href="/account/partner">Join free</a><a class="lab-button lab-plain" href="/partner-terms">Read the partner terms</a></p></section>
 <section class="lab-section"><h2 class="lab-sr">How it works</h2><ol class="lab-steps"><li><h3>Get your link</h3><p>Sign in, accept the terms and choose a code. It works right away.</p></li><li><h3>Share it</h3><p>Link to any product, lab report or reference page, and say that you earn a commission.</p></li><li><h3>Get paid monthly</h3><p>Your partner account shows visits, orders, commission and payouts.</p></li></ol></section>
@@ -125,7 +125,10 @@ function affiliates() {
 <div><dt>Customer discount</dt><dd>${percent(partner.customer_discount_bps)} off a first order of $${affiliateMinimum / 100} or more after the discount. It cannot be added to volume or monthly prices. Those orders still earn you commission.</dd></div>
 <div><dt>Link lasts</dt><dd>${partner.cookie_days} days</dd></div><div><dt>Payout</dt><dd>Monthly, from ${minimum}</dd></div><div><dt>Refunds</dt><dd>A refunded or cancelled order takes its commission back.</dd></div></dl></section>
 <section class="lab-section"><h2>A worked example</h2>${table('How commission adds up', ['Orders in one month', 'Product total each', 'Your rate', 'You earn'], [[`${example.first} first orders`, usd(example.firstTotal), rate, usd(earned.first)], [`${example.repeat} later orders`, usd(example.repeatTotal), later, usd(earned.repeat)], ['Together', '', '', usd(earned.first + earned.repeat)]])}<p class="lab-fine">Made-up orders that show the math. It is not a forecast, and we do not promise earnings. Product totals are after discounts, without shipping and tax.</p></section>
-<section class="lab-section"><h2>Pages worth linking to</h2>${guideList([{path: '/reference/peptide-calculator', heading: 'Peptide mass and molarity calculator', card: 'Free to use, with no login.'}, {path: '/reference/peptide-coa', heading: 'How to read a peptide COA', card: 'What each line on a lab report means.'}, {path: '/lab-reports', heading: 'Lab reports', card: 'Purity, amount found, laboratory and lot.'}, {path: '/peptides', heading: 'All peptides', card: 'Every size and price on one page.'}])}</section>
+<section class="lab-section"><h2>Pages worth linking to</h2><p>A product page earns. Send a reader there once they know what they want, and use a guide to get them there.</p>${guideList([
+  {path: '/peptides', heading: 'Every peptide vial', card: `All ${products.length} materials, with sizes, prices and the lab reports behind them.`},
+  ...products.slice(0, 3).map(item => ({path: '/product/' + item.id, heading: item.name, card: `${sizes(item)}. ${from(item)}${perMg(item) ? ', ' + perMg(item) : ''}.`})),
+  {path: '/reference/peptide-calculator', heading: 'Peptide mass and molarity calculator', card: 'Free to use, with no login.'}, {path: '/reference/peptide-coa', heading: 'How to read a peptide COA', card: 'What each line on a lab report means.'}, {path: '/lab-reports', heading: 'Lab reports', card: 'Purity, amount found, laboratory and lot.'}, {path: '/peptides', heading: 'All peptides', card: 'Every size and price on one page.'}])}</section>
 <section class="lab-section lab-soft"><h2>Questions about the program</h2>${answerGrid(affiliateQuestions)}</section>`;
 }
 const field = (label, name, attrs = '') => `<label>${label}<input name="${name}" ${attrs}></label>`;
@@ -211,7 +214,7 @@ function build({products, reports, assets}) {
     {path: '/lab-reports', title: 'Peptide COAs and Lab Reports by Lot', description: `${reports.length} peptide COAs with HPLC purity, the amount found, laboratory, lot and date. Search by lot or report number and open every original.`, body: labReports(data),
       graph: [crumbs('/lab-reports', 'Lab Reports'), {'@type': 'Dataset', name: 'Purity and amount found in peptide vials', description: `HPLC purity and measured amount from ${reports.length} supplier lab reports on research peptide vials, with the laboratory, lot, report number and date of each.`,
         url: origin + '/lab-reports', creator: {'@id': organization['@id']}, isAccessibleForFree: true, variableMeasured: ['HPLC purity (area percent)', 'Amount found (mg)'], distribution: {'@type': 'DataDownload', encodingFormat: 'text/csv', contentUrl: origin + reportFile}}]},
-    {path: '/affiliates', title: 'Peptide Affiliate Program for Lab Suppliers', description: `Earn ${rate} of a first order and ${later} of every later one when you send laboratories to ${store}. ${partner.cookie_days}-day links, monthly payouts and ${percent(partner.customer_discount_bps)} off for new customers.`, body: affiliates(), graph: [crumbs('/affiliates', 'Affiliate Program')]},
+    {path: '/affiliates', title: 'Peptide Affiliate Program for Lab Suppliers', description: `Earn ${rate} of a first order and ${later} of every later one when you send laboratories to ${store}. ${partner.cookie_days}-day links, monthly payouts and ${percent(partner.customer_discount_bps)} off for new customers.`, body: affiliates(data), graph: [crumbs('/affiliates', 'Affiliate Program')]},
     {path: '/about', title: 'About the Store', description: `${store} supplies research peptides in vials to approved US laboratories. What we sell, who can buy and how we check what we publish.`, body: about(data), type: 'AboutPage', graph: [crumbs('/about', 'About')]},
     {path: '/lab-accounts', title: 'Apply for a Lab Account', description: store + ' sells to approved US laboratories and businesses. See who qualifies, what we decline and how to apply.', body: labAccounts(), graph: [crumbs('/lab-accounts', 'Lab Accounts')]},
     {path: '/support', title: 'Support', description: `Contact ${store} about an order, a lab account, a lot number or a lab report, and read answers to common questions.`, body: supportPage(),
