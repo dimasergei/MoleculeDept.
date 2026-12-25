@@ -5,12 +5,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const introduction = `# PURE — storefront, operations, and Studio
+const introduction = `# Molecule Dept.: store, operations and Studio
 
-PURE's source of truth for its storefront at [moleculedept.com](https://www.moleculedept.com/),
-private administration, and [owner Studio](https://www.moleculedept.com/admin-studio.html).
-Repository: [dimasergei/PURE](https://github.com/dimasergei/PURE). Hosting: Vercel
-project **pure**. Persistence: Supabase. Handoff baseline: **November 29, 2026**.
+The source for the store at [www.moleculedept.com](https://www.moleculedept.com/),
+its private administration, and [owner Studio](https://www.moleculedept.com/admin-studio.html).
+Molecule Dept. replaced the PURE Labs store in December 2026; the repository, the
+database and some internal names still say PURE. Repository:
+[dimasergei/PURE](https://github.com/dimasergei/PURE). Hosting: Vercel project
+**moleculedept**. Persistence: Supabase. The store sections were updated
+**December 25, 2026**, the operations and Studio sections **November 29, 2026**.
 
 This README contains the full maintained project handbook below, not only a
 list of links. Use the supporting records for decisions, live verification,
@@ -21,7 +24,7 @@ service setup and the next operational step.
 | Reference | Purpose |
 | --- | --- |
 | This README and its handbook | Architecture, programs, commerce, operations, roles, Studio, file map and release process |
-| [Owner decisions](docs/project-decisions.md) | Preferences, scope boundaries and reasons for earlier changes |
+| [Owner decisions](docs/project-decisions.md) | What the store sells, to whom and how it is paid, plus preferences and scope boundaries |
 | [Studio handoff](docs/studio-handoff.md) | How each model resumes work, verifies integrations and preserves continuity |
 | [Integration status](docs/studio-integration-status.md) | Dated evidence of configuration/access and exact remaining dependencies |
 | [Workbench](docs/studio-workbench.md) | Modes, tools, files, tasks, voice, execution and cost policy |

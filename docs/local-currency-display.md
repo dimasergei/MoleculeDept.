@@ -1,5 +1,10 @@
 # PURE local-currency display
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## Customer experience
 
 The storefront starts in **Automatic (CAD)** mode. CAD is the display default for every country except the United States. A same-origin request uses Vercel's country hint to suggest USD only when the visitor is detected in the US; Canadian, other international, unknown, and unmapped visitors receive CAD. Customers can choose Automatic or any supported currency under **More → Display currency**. Saved USD choices are reset to Automatic on load. USD is available only after the country response identifies the United States; a Canadian or unknown location cannot inherit a stale USD preference. Other explicit supported-currency choices remain available.

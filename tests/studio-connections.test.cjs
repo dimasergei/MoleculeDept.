@@ -261,7 +261,7 @@ test('public query-free OAuth metadata is rewritten to Studio and the legacy URL
   await require('../lib/admin-studio').handle(req, metadata, undefined, { env });
   assert.equal(metadata.statusCode, 200);
   assert.deepEqual(metadata.body, {
-    client_id: env.SITE_URL + path, client_name: 'PURE Studio', client_uri: env.SITE_URL + '/admin-studio.html',
+    client_id: env.SITE_URL + path, client_name: 'Molecule Dept. Studio', client_uri: env.SITE_URL + '/admin-studio.html',
     redirect_uris: [env.SITE_URL + '/api/customer-config?studio=oauth_callback'],
     grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none'
   });

@@ -1,12 +1,36 @@
 # PURE owner decisions and continuity
 
-**Curated November 29, 2026.** This record summarizes relevant owner requests
+**Store decisions updated December 25, 2026. The rest was curated November 29,
+2026.** This record summarizes relevant owner requests
 from the current project conversation and recovered November 14–29 project
 discussions. It is not a verbatim chat archive, a credential store, or a claim
 that every earlier requested feature shipped. The [handbook](pure-project-context.md)
 describes current source; the [integration register](studio-integration-status.md)
 records live evidence. When they differ, check the actual current implementation
 and the owner's latest instruction before changing behavior.
+
+## The store now (December 2026)
+
+In December 2026 the owner replaced the PURE Labs store with **Molecule Dept.**
+at [www.moleculedept.com](https://www.moleculedept.com/). These decisions come
+first. Where another section or document says something different about the
+store, it describes the earlier one.
+
+| Topic | Decision | Source |
+| --- | --- | --- |
+| Name and address | Molecule Dept., www.moleculedept.com, support@moleculedept.com. The repository, the database and some internal names still say PURE. | `config/brand.json` |
+| Market | United States only. Canada was dropped. Prices are in US dollars. | `config/storefront-scope.json` |
+| Buyers | Every order needs an approved lab account. A person reviews each application at `/admin-lab-accounts.html`. | `lib/lab-accounts.js`, `lib/storefront-scope.js` |
+| Catalog | Sixteen research materials in vials and bacteriostatic water. GLP-1 compounds are sold as vials only. Skincare was dropped. | `config/storefront-scope.json` |
+| Payment | Stripe on the store's own checkout is the only way to pay, including Apple Pay and Google Pay. The owner had Interac e-Transfer and crypto removed. | `config/checkout.json` (`payments.accepted`), `lib/pure-gateway.js`, `lib/stripe-payments.js` |
+| Savings | 10% from 3, 15% from 5 and 20% from 10 units of one product, all sizes counted together. Monthly orders save 15%. The lower price applies. | `config/savings.json`, `lib/savings.js` |
+| Monthly orders | The saved payment method is charged each month after an email 5 days before, never for more than the agreed total. Customers skip or cancel at `/subscriptions`. | `lib/monthly-orders.js` |
+| Wording | Laboratory research only. No human-use, dosing or health claims, and no invented reviews, ratings, stock or test results. | `scripts/lab-store/` |
+| Lab reports | The reports at `/lab-reports` come from suppliers and cover the sample a laboratory received. None is matched to a Molecule Dept. lot yet. | `scripts/lab-store/catalog.cjs` |
+| Closed | Guest checkout, memberships, gift cards, the bulk-order builder, Spin & Save and partner sign-ups. Past orders, store credit and accepted partner terms stay valid. | `lib/storefront-scope.js`, `scripts/lab-store/routes.cjs` |
+
+Do not bring back a closed payment method, program, market or product unless the
+owner asks for it.
 
 ## Working relationship and scope
 
@@ -66,7 +90,10 @@ The requested capability target includes voice, files, account integrations,
 coding and local work. Current limitations are explicit in the handbook and
 handoff; requests are not evidence that every ChatGPT feature has been replicated.
 
-## Storefront and commerce decisions recovered for continuity
+## Earlier store decisions (history)
+
+These rows describe the PURE Labs store before December 2026. They explain older
+code and records. They are not instructions for the store as it is now.
 
 | Topic | Owner direction and current-source reconciliation |
 | --- | --- |

@@ -1,7 +1,7 @@
 # PURE Studio workbench
 
 Studio is the private owner workspace at
-[getpurelabs.com/admin-studio.html](https://getpurelabs.com/admin-studio.html).
+[www.moleculedept.com/admin-studio.html](https://www.moleculedept.com/admin-studio.html).
 It shares Orders' navigation, mobile drawer, and account session. Private routes
 require the configured owner's actual and effective ADMIN identity. TEAM and
 delegated TEAM sessions cannot access it.
@@ -127,7 +127,7 @@ access. Registered OAuth client IDs and secrets can be saved in the connection
 editor and remain encrypted on the server. See [Stripe and Gmail setup](studio-integrations.md)
 for the native Stripe read tools and Google's supported Gmail authorization flow.
 
-The [computer setup page](https://getpurelabs.com/studio-companion-setup.html)
+The [computer setup page](https://www.moleculedept.com/studio-companion-setup.html)
 and companion README explain pairing. The computer must stay awake and online.
 Commands run with the OS user's permissions; selected folders determine the
 starting directory and do not sandbox shell commands. Native desktop UI drivers

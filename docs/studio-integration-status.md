@@ -116,7 +116,7 @@ The generic OAuth flow requests offline access when advertised, persists the OAu
 For Gmail, the owner must create/configure the supported Google OAuth web application, enable the relevant API, configure its consent audience and approved users as applicable, save the app credentials in Studio, and complete consent from the target Google account. The deployed callback must match exactly:
 
 ```text
-https://getpurelabs.com/api/customer-config?studio=oauth_callback
+https://www.moleculedept.com/api/customer-config?studio=oauth_callback
 ```
 
 The implementation's read access uses `gmail.readonly`; optional write access requests the applicable `gmail.modify`, `gmail.compose`, and `gmail.settings.basic` scopes. Follow the current setup text in [Studio integrations](studio-integrations.md), which describes the supported Google connection flow and application setup. Confirm the required scope on the consent screen. Connecting Gmail does not authorize an unrequested outbound message; a first acceptance check can list safe mailbox metadata without sending mail.

@@ -1,5 +1,10 @@
 # Reference storefront release — 11 November 2026
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## Scope
 Customer-facing structure rebuilt against the current NeuroLabs homepage, shop, product, membership, research-builder and bulk-order pages. AltaPure branding and catalog remain. New structure includes sale strip, large gradient hero, floating branded products, five-column cards, carousel, category pills, compact product pricing/options, membership panels, COA report cards, application/contact forms, account sidebar and Shipping → Delivery → Payment checkout. Existing cart, authentication, customer ownership, payment/refund, points, credit, manual fulfillment and historical Stripe behavior are retained.
 

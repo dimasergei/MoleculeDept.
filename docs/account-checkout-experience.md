@@ -1,5 +1,10 @@
 # Account and checkout experience
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 This release builds on the direct checkout release, without changing processor activation, ledger rules, pricing, tax, database permissions or historical Stripe payment handling.
 
 - Seven account tabs: Overview, Orders, Membership, Rewards, Profile, Partner, Support.

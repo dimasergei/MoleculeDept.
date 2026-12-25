@@ -1,5 +1,10 @@
 # Historical Rampex order integration
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## Scope and state
 
 This records the initial staging and migration of the Rampex integration. See [PURE admin and payments](pure-admin-payments.md) for current hosted checkout behavior.

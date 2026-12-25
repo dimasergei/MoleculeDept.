@@ -1,5 +1,10 @@
 # Invoice automation release
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## Delivered behavior
 New invoice events queue transactional mail atomically with the invoice audit event. Customers receive request acknowledgment, issued invoice, recorded payment/refund and order-status/tracking messages. Staff receive new-request and customer-acceptance alerts. No marketing opt-in or campaign is created. The existing validated financial command commits independently; a mail outage never marks or unmarks an invoice paid.
 

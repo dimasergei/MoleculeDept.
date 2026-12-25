@@ -81,7 +81,7 @@ dynamic registration or client-ID metadata documents.
    a Google Cloud project with Gmail API and Gmail MCP API enabled.
 2. Create a **Web application** OAuth client. Select **Use this client for an
    AI-powered agent**. Register this exact redirect URI:
-   `https://getpurelabs.com/api/customer-config?studio=oauth_callback`.
+   `https://www.moleculedept.com/api/customer-config?studio=oauth_callback`.
 3. In Studio's Gmail connection form, enter the generated **OAuth client ID**
    and **OAuth client secret**, then save. These are encrypted on the server;
    edit forms never reveal them. Blank edit fields retain saved credentials.

@@ -1,5 +1,10 @@
 # Payment options verification
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## Implemented
 Interac, bank transfer, PayPal Business invoices, Stripe-hosted invoices, BTCPay Bitcoin invoices, NOWPayments crypto invoices and a configurable approved specialist processor. All are built on the reviewed-invoice/manual-reconciliation workflow. This release does not claim new native API collection, signed provider payment webhooks, automatically created external invoices or an account approval.
 

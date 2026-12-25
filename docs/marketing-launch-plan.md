@@ -1,5 +1,10 @@
 # AltaPure launch work — 11 November 2026 UTC
 
+> **Earlier store.** Where this page describes checkout, payment, prices or
+> programs, it describes PURE Labs before December 2026. The store is now
+> Molecule Dept.: approved US lab accounts only, and payment through Stripe only.
+> See [owner decisions](project-decisions.md).
+
 ## What can launch now
 
 Publish factual research-procurement content and collect expressly requested inquiries through the existing contact/bulk forms. The public research-documentation guide explains exact variants, original supplier references, manual order review and request-specific lot COAs. It does not claim instant checkout, merchant approval, inventory, therapeutic effects or a verified shipment lot.
