@@ -172,6 +172,15 @@ test('Instagram authorization retains the registered callback with either config
     assert.equal(new URL(auth.authorization_url).searchParams.get('redirect_uri'),'https://www.moleculedept.com/api/instagram/callback');
   }
   await assert.rejects(()=>platform.connectUrl(db,{...credentials,SITE_URL:'https://untrusted.example'}),/site configuration mismatch/);
+  // The Meta app was registered under an earlier domain of this store, so the
+  // callback can be pointed back at one of ours, and at nothing else.
+  const old=await platform.connectUrl(db,{...credentials,INSTAGRAM_CALLBACK_ORIGIN:'https://getpurelabs.com'});
+  assert.equal(new URL(old.authorization_url).searchParams.get('redirect_uri'),'https://getpurelabs.com/api/instagram/callback');
+  assert.equal(old.callback,'https://getpurelabs.com/api/instagram/callback');
+  for(const bad of ['https://evil.example','http://getpurelabs.com','',' ']){
+    const kept=await platform.connectUrl(db,{...credentials,INSTAGRAM_CALLBACK_ORIGIN:bad});
+    assert.equal(new URL(kept.authorization_url).searchParams.get('redirect_uri'),'https://www.moleculedept.com/api/instagram/callback');
+  }
 });
 
 test('Instagram token exchange preserves the registered redirect URI after a callback reaches the new domain',async()=>{
