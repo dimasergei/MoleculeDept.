@@ -1,0 +1,48 @@
+# iPhone builds on Codemagic's free Macs, for when GitHub's Mac minutes run out.
+# Nothing here runs by itself: start each build by hand from the personal account.
+workflows:
+  iphone-check:
+    name: Molecule Dept. iPhone check
+    instance_type: mac_mini_m2
+    max_build_duration: 25
+    environment:
+      xcode: "26.5"
+      vars:
+        PURE_TESTFLIGHT_BUILD_NUMBER: "11"
+        PYTHONDONTWRITEBYTECODE: "1"
+    scripts:
+      - name: Check the release steps without credentials
+        script: python3 scripts/test-studio-testflight.py
+      - name: Check Xcode, the iOS SDK and the app identity
+        script: python3 scripts/studio-testflight.py --check
+      - name: Compile and verify the iPhone archive
+        script: python3 scripts/studio-testflight.py --archive
+      - name: Compile the app for the iPhone Simulator
+        script: >-
+          xcodebuild -quiet -project ios/PureStudio.xcodeproj -scheme PureStudio -configuration Debug
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+      - name: Open the app on an iPhone Simulator and wait for its sign-in page
+        script: python3 scripts/ios-launch-smoke.py
+
+  iphone-testflight:
+    name: Molecule Dept. TestFlight upload (internal only)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: "26.5"
+      groups:
+        - testflight
+      vars:
+        # Xcode raises this by itself if App Store Connect already has the number.
+        PURE_TESTFLIGHT_BUILD_NUMBER: "11"
+        PYTHONDONTWRITEBYTECODE: "1"
+    scripts:
+      - name: Check the release steps without credentials
+        script: python3 scripts/test-studio-testflight.py
+      - name: Check Xcode, the iOS SDK and the app identity
+        script: python3 scripts/studio-testflight.py --check
+      - name: Compile and verify the iPhone archive
+        script: python3 scripts/studio-testflight.py --archive
+      - name: Cloud-sign and upload for internal testing only
+        script: python3 scripts/studio-testflight.py --upload

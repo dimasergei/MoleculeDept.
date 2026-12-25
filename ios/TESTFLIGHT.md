@@ -4,14 +4,14 @@ The manual **Upload PURE to internal TestFlight** GitHub workflow builds on a ho
 
 | Setting | Value |
 | --- | --- |
-| App | PURE Admin & Studio |
+| App | Molecule Dept. (listed as PURE Admin & Studio until December 25, 2026) |
 | App Store Connect ID | `6841474194` |
 | Bundle identifier | `com.getpurelabs.Pure` |
 | Apple team | `JXGK75QJKF` |
 | Current source version | `1.1.0`, archive build seed `10` |
 | Internal group | PURE Owner, automatic distribution enabled |
 | GitHub environment | `testflight` |
-| Build host | `macos-15`, Xcode `26.3` |
+| Build host | GitHub `macos-15`, Xcode `26.3`; or Codemagic M2, Xcode `26.5` |
 
 ## One-time setup
 
@@ -37,6 +37,18 @@ API access, the Team key, and the `testflight` environment secrets are configure
 4. Open [PURE in App Store Connect](https://appstoreconnect.apple.com/apps/6841474194/distribution) and select **TestFlight**. Upload success means Apple accepted the transfer, not that processing and testing are complete. Resolve any processing/export-compliance items. The existing **PURE Owner** group is configured for automatic distribution with the account owner as its sole tester; verify the processed build is available there. Open the **TestFlight** app on the iPhone and install/update PURE. [Processing states](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata), [internal groups](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers)
 
 The build is restricted to internal testers. It cannot be submitted to external testing or the App Store. The workflow does not create testers, send invitations, or submit for review. [Apple's internal-only distribution option](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases)
+
+## Build on Codemagic when GitHub's Mac minutes run out
+
+GitHub refuses to start any Mac job once the month's included Actions minutes are used and the Actions budget is $0. `codemagic.yaml` runs the same release script on Codemagic's free M2 Macs. Neither workflow has a trigger, so each build is started by hand. Leave billing off on the personal account and check the remaining free minutes before a run.
+
+One-time setup, by the account owner:
+
+1. In [GitHub's installed apps](https://github.com/settings/installations), open **Codemagic CI/CD → Configure** and add only the `MoleculeDept.` repository.
+2. In Codemagic, choose **Add application**, pick that repository and use its `codemagic.yaml`.
+3. In the new app's **Environment variables**, create a group named `testflight` holding `ASC_API_KEY_ID`, `ASC_API_ISSUER_ID` and `ASC_API_PRIVATE_KEY`, each marked **Secret**. The contents are the same as in the table above.
+
+To release, start **Molecule Dept. iPhone check** on `main`. It uses no Apple key, builds the release archive, then opens the app in an iPhone Simulator and waits for its sign-in page. When it passes, start **Molecule Dept. TestFlight upload (internal only)** on `main`. The script refuses to upload from another branch, a pull request, a webhook or a schedule.
 
 ## Signing boundary and current verification limit
 
