@@ -1,109 +1,41 @@
-
 :root{--mk-bg:#f5f5f5;--mk-green:#111;--mk-teal:#111;--mk-border:#e5e5e5;--mk-muted:#666}
 *{box-sizing:border-box}.mk-body{font-family:"Archivo",Arial,sans-serif!important;background:var(--mk-bg)!important}
-.mk-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
 [hidden]{display:none!important}
 .mk-header{flex-wrap:wrap}.mk-header .admin-nav{margin-left:auto}
 .mk-header .admin-nav-link{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .mk-title{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:20px}
 .mk-title h1{margin:0;color:var(--mk-green);font-size:clamp(24px,3vw,34px);letter-spacing:-.045em}
 .mk-title p{margin:5px 0;color:var(--mk-muted)}
-.mk-title .mk-eyebrow{letter-spacing:.17em;font-size:10px;font-weight:800;color:var(--mk-teal);margin:0 0 6px}
-.mk-header-actions,.mk-dialog-actions,.mk-bottom-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.mk-dialog-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .mk-button{background:var(--mk-teal);border:1px solid var(--mk-teal);color:#fff;border-radius:999px;padding:11px 18px;cursor:pointer;font:700 12px "Archivo",Arial,sans-serif}
 .mk-button:hover{background:#333}.mk-button:disabled{opacity:.5;cursor:not-allowed}
 .mk-button.mk-outline{background:white;color:var(--mk-green);border-color:var(--mk-border)}
 .mk-quiet{background:transparent;border:1px solid var(--mk-border);border-radius:999px;color:var(--mk-green);padding:9px 14px;cursor:pointer}
-.mk-danger{color:#333;border:1px solid #d0d0d0;background:#f5f5f5;border-radius:999px;padding:9px 14px;cursor:pointer}
 .mk-login{max-width:420px;margin:8vh auto;padding:30px}.mk-login h1{font-size:25px;margin:22px 0 12px}.mk-login p{color:var(--mk-muted)}.mk-login form{display:grid;gap:12px;margin:18px 0}
 .mk-login .admin-login-brand{display:flex;align-items:center;gap:12px;color:var(--mk-green)}
 .mk-login .admin-login-brand strong{display:block}.mk-login .admin-login-brand small{display:block;letter-spacing:.18em;font-size:9px}
 .mk-login label,.mk-dialog label,.mk-card label{font-size:12px;color:var(--mk-green);font-weight:700;display:grid;gap:7px;margin:10px 0}
 .mk-error{color:#333!important}.mk-alert{min-height:1.5em;color:var(--mk-teal);font-size:12px}
-.mk-info{margin:8px 0 22px;background:#f5f5f5;border:1px solid #e5e5e5;border-radius:10px;padding:13px 16px;color:#333;font-size:12px;line-height:1.6}
-.mk-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 25px}
-.mk-metrics article{background:#fff;border:1px solid var(--mk-border);border-radius:14px;padding:17px;display:grid;gap:7px}
-.mk-metrics article span{color:var(--mk-muted);font-size:12px}.mk-metrics article strong{color:var(--mk-green);font-size:29px;line-height:1}.mk-metrics article small{color:#666;font-size:11px}
-.mk-subnav{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--mk-border);margin-bottom:18px;padding:0 0 14px}
-.mk-subtab{border:1px solid transparent;background:transparent;color:var(--mk-muted);border-radius:999px;padding:10px 16px;cursor:pointer;font:700 12px "Archivo",Arial,sans-serif}
-.mk-subtab.is-active{background:var(--mk-green);color:#fff}
-.mk-panel{min-height:300px}.mk-toolbar{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}
-.mk-toolbar label:first-child{flex:2;min-width:220px}.mk-toolbar label{flex:1;min-width:150px}
-.mk-toolbar input,.mk-toolbar select,.mk-dialog input,.mk-dialog select,.mk-dialog textarea,.mk-card input,.mk-card textarea,.mk-card select{width:100%;background:white;border:1px solid var(--mk-border);border-radius:9px;padding:11px;color:#111;font:500 12px "Archivo",Arial,sans-serif}
-.mk-table-wrap{border:1px solid var(--mk-border);background:#fff;border-radius:14px;overflow:auto}
-.mk-table{width:100%;border-collapse:collapse;min-width:660px;font-size:12px}
-.mk-table th{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#666;text-align:left;background:#fff;padding:14px;border-bottom:1px solid var(--mk-border)}
-.mk-table td{padding:14px;border-bottom:1px solid #f5f5f5;vertical-align:middle}
-.mk-table tr:last-child td{border-bottom:0}
-.mk-table .mk-name{font-weight:800;color:var(--mk-green);display:block}.mk-table .mk-secondary{font-size:11px;color:var(--mk-muted);display:block;margin-top:4px}
-.mk-table .mk-actions{display:flex;gap:8px;flex-wrap:wrap}
-.mk-table .mk-actions button{background:#f5f5f5;color:var(--mk-green);border:0;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:11px;font-weight:700}
-.mk-stage-label{font-size:10px;border-radius:999px;background:#f5f5f5;color:#555;padding:6px 10px;white-space:nowrap}
-.mk-bottom-tools{justify-content:flex-end;margin-top:14px;color:var(--mk-muted);font-size:11px}.mk-bottom-tools span:first-child{margin-right:auto}
-.mk-bottom-tools button,.mk-text-link{font:700 11px "Archivo",Arial,sans-serif;text-decoration:underline;color:var(--mk-green);background:transparent;border:0;cursor:pointer}
-.mk-two-col{display:grid;grid-template-columns:1.15fr 1fr;gap:16px}
+.mk-panel{min-height:300px}
+.mk-dialog input,.mk-dialog select,.mk-dialog textarea,.mk-card input,.mk-card textarea,.mk-card select{width:100%;background:white;border:1px solid var(--mk-border);border-radius:9px;padding:11px;color:#111;font:500 12px "Archivo",Arial,sans-serif}
 .mk-card{background:#fff;border:1px solid var(--mk-border);border-radius:14px;padding:22px}
 .mk-card h2{color:var(--mk-green);margin:0 0 8px;font-size:19px}.mk-card h3{font-size:14px;margin-top:22px}
 .mk-card p{line-height:1.6}.mk-muted{color:var(--mk-muted);font-size:12px}
 .mk-status{background:#f5f5f5;color:#555;font-weight:700;padding:7px 11px;border-radius:999px;font-size:11px;display:inline-flex;margin:10px 0}
-.mk-timeline{max-height:340px;overflow:auto;margin:15px 0;border-top:1px solid var(--mk-border)}
-.mk-entry{padding:13px 0;border-bottom:1px solid var(--mk-border)}.mk-entry strong{color:var(--mk-green);font-size:12px}.mk-entry small{float:right;color:var(--mk-muted)}
-.mk-entry p{white-space:pre-wrap;overflow-wrap:anywhere}
-.mk-stage-bars{display:grid;gap:12px;margin:20px 0}.mk-stage-row{display:grid;grid-template-columns:110px 1fr 30px;gap:12px;align-items:center;font-size:12px}
-.mk-stage-track{height:13px;background:#f5f5f5;border-radius:99px;overflow:hidden}.mk-stage-fill{height:100%;background:var(--mk-teal)}
 .mk-dialog{border:1px solid var(--mk-border);border-radius:16px;width:min(750px,calc(100vw - 28px));max-height:90vh;overflow:auto;padding:24px;box-shadow:0 22px 80px #1111113b;color:#111;font:13px "Archivo",Arial,sans-serif}
 .mk-dialog::backdrop{background:rgba(17,17,17,.56)}
 .mk-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.mk-dialog h2{color:var(--mk-green);font-size:22px;margin:0}
 .mk-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 15px}
 .mk-form-grid .mk-wide{grid-column:1/-1}
-.mk-dialog-actions{margin-top:18px;justify-content:flex-end}.mk-dialog-actions .mk-danger{margin-right:auto}
-#mk-draft-output{font-size:13px;line-height:1.6}
-@media(max-width:760px){.mk-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-two-col{grid-template-columns:1fr}.mk-header .admin-nav{margin-left:0}.mk-form-grid{grid-template-columns:1fr}.mk-form-grid .mk-wide{grid-column:auto}.mk-title{align-items:flex-start}}
-@media(max-width:400px){.mk-metrics{grid-template-columns:1fr 1fr}.mk-metrics article{padding:13px}.mk-header-actions{width:100%}.mk-header-actions button{flex:1}}
-
-
-/* Instagram inbox section shares the existing PURE admin tokens. */
-.mk-ig-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:10px}
-.mk-ig-heading .mk-header-actions{gap:8px}
-.mk-ig-timeline{min-height:220px;max-height:480px;overflow-y:auto;padding-right:6px;background:#fff;border:1px solid var(--mk-border);border-radius:12px;padding:15px}
-.mk-ig-timeline .mk-entry:first-child{border-top:0}
-.mk-ig-timeline .mk-entry{border-color:#f5f5f5}
+.mk-dialog-actions{margin-top:18px;justify-content:flex-end}
+@media(max-width:760px){.mk-header .admin-nav{margin-left:0}.mk-form-grid{grid-template-columns:1fr}.mk-form-grid .mk-wide{grid-column:auto}.mk-title{align-items:flex-start}}
 .mk-ig-code{display:block;margin:7px 0 15px;white-space:normal;overflow-wrap:anywhere;font-size:11px;line-height:1.5;background:#f5f5f5;border:1px solid var(--mk-border);padding:10px 12px;border-radius:9px;color:#111}
-#mk-ig-reply:disabled{background:#f5f5f5;color:#999}
 #mk-sync-status{font-weight:750;color:#111}
-@media (max-width:760px){.mk-ig-heading .mk-header-actions{width:100%}.mk-ig-heading .mk-header-actions button{flex:1}}
-
-/* Marketing-only full-width Instagram conversation workspace. */
-.mk-inbox-full{display:block;min-width:0}
-.mk-inbox-full>.mk-card{width:100%;min-width:0}
-.mk-inbox-full .mk-ig-timeline{max-height:620px}
-.mk-ig-media-image{display:block;width:auto;max-width:min(100%,460px);max-height:520px;object-fit:contain;border-radius:12px;margin-top:10px}
-.mk-ig-media-player{display:block;width:min(100%,460px);max-height:520px;margin-top:10px;border-radius:12px}
-.mk-ig-settings-controls{margin-top:16px;padding-top:16px;border-top:1px solid var(--mk-border)}
-.mk-ig-settings-controls .mk-header-actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
-.mk-ig-settings-controls details{margin-top:12px}
-
 .mk-mobile-table-wrap{overflow-x:auto}
 .mk-mobile-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .mk-mobile-table th,.mk-mobile-table td{border-bottom:1px solid var(--mk-border);padding:10px;text-align:right;white-space:nowrap}
 .mk-mobile-table th:first-child{text-align:left;padding-left:0}
-
-/* Discovery and email use the shared light/dark admin palette. */
-.mk-discovery{margin-bottom:22px;min-width:0}
-.mk-discovery .mk-ig-heading{margin-bottom:4px}
-.mk-discovery-actions{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-top:10px}
-.mk-discovery-actions p{margin:0;max-width:560px}
-.mk-discovery-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.mk-discovery-result{padding:16px;border:1px solid var(--ap-border,var(--mk-border));border-radius:12px;background:var(--ap-panel-muted,#f8f8f8);min-width:0}
-.mk-discovery-result h3{margin:0 0 6px;font-size:15px}
-.mk-discovery-result p{margin:7px 0;overflow-wrap:anywhere}
-.mk-discovery-result .mk-dialog-actions{margin-top:14px;justify-content:flex-start}
-.mk-discovery-source{display:block;margin:6px 0;font-size:11px;line-height:1.5;overflow-wrap:anywhere;color:var(--ap-text,#111)}
-.mk-discovery-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;font-size:11px;color:var(--ap-muted,#666)}
-.mk-draft-evidence{font-size:12px;padding:0 0 10px;overflow-wrap:anywhere}
-.mk-draft-evidence:empty{display:none}
-.mk-draft-evidence p{margin:6px 0;line-height:1.5}
-.mk-prospect-source{margin-top:6px;font-size:11px;display:block;overflow-wrap:anywhere;color:var(--ap-muted,#666)}
+/* The assistant's chat list and the chat beside it. */
 .mk-email-layout{display:grid;grid-template-columns:minmax(190px,.7fr) minmax(0,1.4fr);border:1px solid var(--ap-border,var(--mk-border));border-radius:12px;min-height:250px;overflow:hidden}
 .mk-email-threads{border-right:1px solid var(--ap-border,var(--mk-border));max-height:580px;overflow-y:auto}
 .mk-email-thread{display:block;text-align:left;width:100%;padding:15px;border:0;border-bottom:1px solid var(--ap-border,var(--mk-border));background:transparent;color:var(--ap-text,#111);cursor:pointer;font:inherit}
@@ -112,13 +44,7 @@
 .mk-email-thread strong{font-size:12px;margin-bottom:6px}
 .mk-email-thread span{font-size:11px;line-height:1.5;color:var(--ap-muted,#666)}
 .mk-email-thread small{font-size:10px;margin-top:8px;color:var(--ap-muted,#666)}
-.mk-email-detail{padding:18px;max-height:580px;overflow:auto;min-width:0}
-.mk-email-detail h3{margin-top:0;overflow-wrap:anywhere}
-.mk-email-detail .mk-entry p{font-size:12px;line-height:1.7}
-.mk-email-detail .mk-entry small{float:none;display:block;margin-top:5px}
-#mk-email-compose{margin-top:18px}
-@media(max-width:760px){.mk-discovery-results{grid-template-columns:1fr}.mk-discovery-actions{align-items:stretch;flex-direction:column;gap:10px}.mk-email-layout{grid-template-columns:1fr}.mk-email-threads{max-height:230px;border-right:0;border-bottom:1px solid var(--ap-border,var(--mk-border))}.mk-email-detail{max-height:420px}.mk-discovery .mk-status{margin:0 0 6px;max-width:100%;overflow-wrap:anywhere}.mk-discovery-result .mk-dialog-actions .mk-button{flex:1}.mk-draft-evidence{padding-top:5px}}
-
+@media(max-width:760px){.mk-email-layout{grid-template-columns:1fr}.mk-email-threads{max-height:230px;border-right:0;border-bottom:1px solid var(--ap-border,var(--mk-border))}}
 /* Affiliate outreach: one queue, one column, the next action always on top. */
 .mk-out{display:grid;gap:14px;min-width:0}
 .mk-out>*{min-width:0;margin:0}
@@ -164,11 +90,12 @@
 .mk-out-more>summary{cursor:pointer;font-weight:700;font-size:15px;min-height:24px}
 .mk-out-more[open]>summary{margin-bottom:12px}
 .mk-out-more form p{margin:12px 0}
-#mk-out-aside .mk-out-row{padding:12px 0;border-top:1px solid var(--mk-border)}
+#mk-out-aside .mk-out-row,#mk-out-everyone-rows .mk-out-row{padding:12px 0;border-top:1px solid var(--mk-border)}
+.mk-out-contact{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;padding:0 0 14px}
+.mk-out-contact label{flex:1 1 260px;margin:0!important}
 @media(max-width:760px){.mk-out-numbers{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-out .mk-card{padding:16px}.mk-out-actions .mk-button{flex:1 1 auto}.mk-out #mk-out-find{width:100%}}
 #mk-app #mk-panel-outreach{padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important}
 @media(max-width:760px){.mk-out .mk-mobile-table :is(th,td){padding-inline:6px;font-size:13px}.mk-out .mk-mobile-table th[scope=row]{white-space:normal}}
-
 /* Instagram assistant */
 .mk-dm-numbers{grid-template-columns:repeat(5,minmax(0,1fr))}
 .mk-dm-numbers small{font-size:13px;font-weight:500;color:var(--mk-muted)}

@@ -47,7 +47,7 @@ test('exact circled helper text is removed while sync feedback and controls stay
  ])assert.ok(!marketing.includes(value),'removed static marketing copy: '+value);
  assert.ok(!consoleJs.includes('Manage all new checkout orders in one place.'));
  assert.ok(!marketingJs.includes('Shared Marketing CRM loaded.'));
- assert.match(marketing,/id="mk-sync-status"/,'CRM status still accessible in Settings');
+ assert.match(marketing,/id="mk-sync-status"/,'the page still says whether the list is saved');
  assert.match(marketing,/id="mk-alert"/,'real error and save feedback still present');
  assert.match(consoleJs,/btn\('Refresh',load\)/,'refresh button retained');
 });

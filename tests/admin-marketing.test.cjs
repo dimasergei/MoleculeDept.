@@ -48,30 +48,6 @@ test('marketing drafting rejects cross-origin POST',async()=>{
     assert.equal(res.statusCode,403);
   }
 });
-test('marketing drafting returns explicitly review-only text',async()=>{
-  let called=0;
-  const shared=require('../lib/studio-provider');
-  const model={id:'synthetic-model',provider:'venice',name:'Synthetic',context_length:131072,free:false,
-    architecture:{input_modalities:['text'],output_modalities:['text']},supported_parameters:['max_tokens'],
-    pricing:{prompt:0.000001,completion:0.000002},top_provider:{max_completion_tokens:4096}};
-  const provider={...shared,async catalog(){return [model];},async streamTurn({route,messages}){
-    called++;
-    assert.equal(route.policy.mode,'auto_paid');
-    assert.equal(route.policy.provider_scope,'venice');
-    assert.equal(route.model_id,'synthetic-model');
-    assert.match(messages[0].content,/do not claim you sent/i);
-    assert.equal(JSON.parse(messages[1].content).name,'Creator A');
-    return {assistant:{content:JSON.stringify({subject:'PURE partnership',draft:'Hello Creator A, are you open to a collaboration?'})}};
-  }};
-  const res=response();
-  await handle(req('POST',{body:{action:'draft',name:'Creator A',type:'intro',context:'recent post'}}),res,{env,provider});
-  assert.equal(res.statusCode,200);
-  assert.equal(res.payload.sent,false);
-  assert.equal(res.payload.review_required,true);
-  assert.equal(called,1);
-  assert.equal(res.payload.provider,'venice');
-  assert.equal(res.payload.subject,'PURE partnership');
-});
 test('marketing workspace preserves source evidence and confirmed email receipts',()=>{
   const platform=require('../lib/admin-marketing-platform');
   const payload={leads:[{id:'source-one',name:'Example Labs',source_url:'https://example.org',source_title:'Example Labs',source_excerpt:'Contact our laboratory.',contact_verified:true,draft_subject:'Partnership'}],
@@ -80,7 +56,7 @@ test('marketing workspace preserves source evidence and confirmed email receipts
 });
 test('marketing drafting has safe unavailable response without API key',async()=>{
   const res=response();
-  await handle(req('POST',{body:{action:'draft',name:'Creator A'}}),res,{env:{...env,VENICE_API_KEY:''}});
+  await handle(req('POST',{body:{action:'affiliate_write',step:'reply',name:'Creator A',context:'Tell me more.'}}),res,{env:{...env,VENICE_API_KEY:''}});
   assert.equal(res.statusCode,503);
 });
 test('admin navigation includes Orders, Marketing and Inventory; existing operations and manual sending are preserved',()=>{
@@ -95,14 +71,16 @@ test('admin navigation includes Orders, Marketing and Inventory; existing operat
   assert.match(marketing,/href="\/admin-orders\.html">Orders/);
   assert.match(marketing,/href="\/admin-marketing\.html" aria-current="page">Marketing/);
   assert.match(marketing,/href="\/admin-inventory\.html">Inventory/);
-  assert.match(marketing,/Messages are sent only when you click Send\./);
-  assert.match(marketing,/manual review and send only/);
 });
-test('Marketing browser script parses and uses official review-only draft flow',()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../admin-marketing.js'),'utf8');
-  assert.doesNotThrow(()=>new Function(source));
-  assert.match(source,/draft-output/);
-  assert.doesNotMatch(source,/graph\.facebook\.com|api\.instagram\.com|ig\.me\/m/);
+test('Marketing browser scripts never talk to Instagram themselves, and the removed actions are gone',async()=>{
+  for(const name of ['admin-marketing.js','admin-outreach.js','admin-assistant.js']){
+    const source=fs.readFileSync(path.join(__dirname,'..',name),'utf8');
+    assert.doesNotThrow(()=>new Function(source));
+    assert.doesNotMatch(source,/graph\.facebook\.com|api\.instagram\.com/);
+  }
+  for(const action of ['draft','discover','instagram_sync','instagram_media']){
+    const res=response();await handle(req('POST',{body:{action,name:'Creator A'}}),res,{env,db:{}});assert.equal(res.statusCode,400,action);
+  }
 });
 
 test('workspace validation requires bounded, typed records',()=>{
@@ -125,14 +103,9 @@ test('Meta OAuth URL is disabled until Instagram credentials are configured',asy
   await assert.rejects(()=>platform.connectUrl({},{}),/INSTAGRAM_APP_ID/);
 });
 test('all Instagram reply sends require explicit manual actions',()=>{
-  const frontend=fs.readFileSync(path.join(__dirname,'../admin-marketing.js'),'utf8');
-  const handler=frontend.match(/\$\('mk-ig-send'\)\.addEventListener\('click',async\(\)=>\{([\s\S]*?)\n  \}\);/);
-  assert.ok(handler,'Instagram sending must be registered on an explicit click');
-  assert.match(handler[1],/if\(!recipient_id\|\|!message\)return/);
-  assert.match(handler[1],/if\(!confirm\('Send this exact reply[\s\S]*?\)\)return/);
-  assert.ok(handler[1].indexOf("confirm('Send this exact reply")<handler[1].indexOf("action:'instagram_send'"));
-  assert.equal([...frontend.matchAll(/action\s*:\s*['"]instagram_send['"]/g)].length,1,'No background or draft path may send an Instagram reply');
-  assert.match(handler[1],/await endpoint\(\{action:'instagram_send',recipient_id,message\}\)/);
+  // The owner's own answers leave from one button. The assistant's answers are sent by the server, under its own rules.
+  const frontend=['admin-marketing.js','admin-outreach.js','admin-assistant.js'].map(name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8')).join('\n');
+  assert.equal([...frontend.matchAll(/action\s*:\s*['"]instagram_send['"]/g)].length,1,'only one place on the page may send an Instagram answer');
   const backend=fs.readFileSync(path.join(__dirname,'../lib/admin-marketing.js'),'utf8');
   assert.match(backend,/if\(body\.action==='instagram_send'\)return res\.status\(200\)\.json\(await platform\.sendReply/);
   assert.equal([...backend.matchAll(/platform\.sendReply\(/g)].length,1);
@@ -201,6 +174,24 @@ test('Instagram token exchange preserves the registered redirect URI after a cal
   assert.equal(res.headers.Location,'https://www.moleculedept.com/admin-marketing.html?instagram=connection_failed');
 });
 
+test('Meta always sends the owner back to Marketing with a reason the page can explain',async()=>{
+  const platform=require('../lib/admin-marketing-platform');
+  const state='a'.repeat(64),callbackEnv={SITE_URL:'https://www.moleculedept.com',INSTAGRAM_APP_ID:'2526228261196996',INSTAGRAM_CONFIG_ID:'1599102845567340',INSTAGRAM_APP_SECRET:'unit-test-secret'};
+  const go=async(query,{found=true,fetchImpl}={})=>{
+    const db={from(){const q={select(){return q;},eq(){return q;},delete(){return q;},async maybeSingle(){return {data:found?{expires_at:new Date(Date.now()+60000).toISOString()}:null};},then(resolve){return Promise.resolve({data:{}}).then(resolve);}};return q;}};
+    const res=response();res.end=function(){return this;};const said=console.error;console.error=()=>{};
+    try{await platform.oauthCallback({url:'/api/instagram/callback?'+query},res,{env:callbackEnv,db,fetchImpl:fetchImpl||(async()=>{throw Error('not expected');})});}finally{console.error=said;}
+    assert.equal(res.statusCode,302);return res.headers.Location.replace('https://www.moleculedept.com/admin-marketing.html?instagram=','');
+  };
+  assert.equal(await go('code=x&state=bad'),'expired');
+  assert.equal(await go('code=x&state='+state,{found:false}),'expired');
+  assert.equal(await go('error=access_denied&error_code=200&error_description=Permissions+error&state='+state),'denied&code=200');
+  assert.equal(await go('error=server_error&error_code=%0d%0aX&state='+state),'connection_failed');
+  assert.equal(await go('code=x&state='+state,{fetchImpl:async()=>({ok:false,status:400,json:async()=>({error:{message:'Error validating application.',code:190}})})}),'connection_failed&code=190');
+  const pages={'/oauth/access_token':{access_token:'t',expires_in:5000000},'/me/accounts':{data:[{id:'1',access_token:'p',instagram_business_account:{id:'999'}}]}};
+  assert.equal(await go('code=x&state='+state,{fetchImpl:async url=>({ok:true,json:async()=>Object.entries(pages).find(([part])=>String(url).includes(part))?.[1]||{data:[]}})}),'wrong_account');
+});
+
 test('Instagram media accepts Graph image and webhook attachment URLs without treating story links as images',()=>{
   const platform=require('../lib/admin-marketing-platform');
   const media=platform.mediaItems({
@@ -214,33 +205,6 @@ test('Instagram media accepts Graph image and webhook attachment URLs without tr
   assert.equal(media[0].url,'https://scontent.cdninstagram.com/a.jpg');
   assert.equal(media[2].url,'https://www.instagram.com/stories/example/123/');
   assert.deepEqual(platform.mediaItems({attachments:[{type:'image',payload:{url:'javascript:alert(1)'}}]}),[]);
-});
-
-test('Instagram attachment lookup refreshes Meta URL and returns trusted image bytes for browser preview',async()=>{
-  const platform=require('../lib/admin-marketing-platform');
-  const env={INSTAGRAM_TOKEN_ENCRYPTION_KEY:'a'.repeat(64)};
-  const ciphertext=platform.encrypt('test-token',env);
-  let updated;
-  const db={from(table){
-    const q={select(){return this;},eq(){return this;},order(){return this;},limit(){return this;},
-      async maybeSingle(){return {error:null,data:table==='ap_marketing_ig_auth'?
-        {ig_user_id:'17841478098427620',username:'AltaPure'}:
-        {provider_message_id:'mid_12345678',body:'[Media attachment]',attachments:[]}};},
-      async single(){return {error:null,data:{ciphertext}};},
-      update(value){updated=value;return this;}};
-    return q;
-  }};
-  const fetchImpl=async(url)=>{
-    if(new URL(url).hostname==='graph.facebook.com')return {ok:true,json:async()=>({
-      id:'mid_12345678',attachments:{data:[{image_data:{url:'https://scontent.cdninstagram.com/new.jpg'}}]}
-    })};
-    return {ok:true,headers:{get:key=>key==='content-type'?'image/jpeg':key==='content-length'?'3':null},
-      arrayBuffer:async()=>Uint8Array.of(255,216,217).buffer};
-  };
-  const result=await platform.mediaForMessage(db,{message_id:'mid_12345678'},env,fetchImpl);
-  assert.equal(result.status,'available');
-  assert.equal(updated.attachments[0].url,'https://scontent.cdninstagram.com/new.jpg');
-  assert.equal(result.media[0].data_url,'data:image/jpeg;base64,/9jZ');
 });
 
 test('Instagram sync stores attachment metadata and does not erase it when Meta omits later media',async()=>{

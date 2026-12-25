@@ -95,19 +95,19 @@ test('Answering a reply reads the thread, drafts from the offer and never sends;
   const intent = { value: 'question' }, h = await page(t, [base('ana', { email: 'a@ana.example.org', stage: 'Replied', step: 1, reply_pending: true, reply_thread: 't1' })],
     { email_thread: () => ({ thread: { id: 't1', subject: 'Re: Hi', messages: [{ id: 'm', from: 'a@ana.example.org', to: 'us', body: 'How long is the cookie?', outgoing: false }] } }),
       affiliate_write: body => ({ message: intent.value === 'unsubscribe' ? '' : 'Links last 30 days.', intent: intent.value, summary: 'Cookie length.', problems: [], step: body.step }) });
-  await h.press('Read and answer'); const doc = h.window.document;
-  assert.equal(doc.getElementById('mk-panel-email').hidden, false); assert.equal(doc.getElementById('mk-email-reply').value, 'Links last 30 days.'); assert.match(doc.getElementById('mk-email-reply-status').textContent, /have a question.*Nothing was sent/);
+  await h.press('Read and answer'); const answer = () => h.$('queue').querySelector('textarea');
+  assert.equal(h.window.document.getElementById('mk-panel-outreach').hidden, false); assert.equal(answer().value, 'Links last 30 days.'); assert.match(h.text(), /How long is the cookie\?/); assert.match(h.$('status').textContent, /have a question.*Nothing was sent/);
   assert.equal(h.of('affiliate_write')[0].step, 'reply'); assert.match(h.of('affiliate_write')[0].context, /cookie/); assert.equal(h.of('email_send').length, 0);
-  intent.value = 'unsubscribe'; doc.getElementById('mk-email-draft').click(); await settle();
+  intent.value = 'unsubscribe'; await h.press('Write it again');
   assert.equal(h.of('affiliate_stop')[0].email, 'a@ana.example.org'); assert.equal(h.saved()[0].do_not_contact, true); assert.equal(h.saved()[0].stage, 'Dormant');
 });
 test('The rules and the learned voice are saved only when the owner says so', async t => {
-  const h = await page(t, [], { affiliate_voice: () => ({ style: 'Short. Lower case. Asks one question.', samples: 40 }) }), doc = h.window.document, work = () => h.of('save_workspace').at(-1).payload;
+  const h = await page(t, [], { affiliate_voice: () => ({ style: 'Short. Lower case. Asks one question.', samples: 40 }) }), work = () => h.of('save_workspace').at(-1).payload;
   h.$('must').value = 'US based'; h.$('answers').value = 'Later orders still pay 10%.';
   h.$('rules-form').dispatchEvent(new h.window.Event('submit', { cancelable: true })); await settle();
   assert.equal(work().outreach.must, 'US based'); assert.equal(work().outreach.address, '1 Example Street, Albuquerque, NM 87101');
-  doc.getElementById('mk-learn-voice').click(); await settle();
-  assert.match(doc.getElementById('mk-style').value, /Lower case/); assert.equal(work().style, 'Short.'); doc.getElementById('mk-save-settings').click(); await settle(); assert.match(work().style, /Lower case/);
+  h.$('learn').click(); await settle(); assert.match(h.$('rules-status').textContent, /Learned from 40/);
+  assert.match(h.$('voice').value, /Lower case/); assert.equal(work().style, 'Short.'); h.$('rules-form').dispatchEvent(new h.window.Event('submit', { cancelable: true })); await settle(); assert.match(work().style, /Lower case/);
 });
 test('The AI check shows who is named, links its sources and sends the pages behind them to recruiting', async t => {
   const answers = [{ question: 'Where can a laboratory buy BPC-157?', stores: ['Amino Club'], named: false, cited: false, answer: '<img src=x>Amino Club', sources: [{ url: 'https://reviews.example.org/best', title: 'Best' }, { url: 'https://aminoclub.com/', title: 'Amino' }, { url: 'javascript:alert(1)', title: 'Bad' }] }];

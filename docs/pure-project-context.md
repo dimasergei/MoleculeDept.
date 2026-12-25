@@ -98,7 +98,7 @@ Principal public surfaces are:
 | `/`, `/peptides`, `/product/:slug` | Home, catalog and one page for each product. |
 | `/checkout` | The bag and checkout on one page. An approved lab account is required to order. |
 | `/account` and the pages under it | Sign-in, sign-up, password, orders and lab account status. |
-| `/lab-accounts` | Application for a lab account. The owner reviews applications at `/admin-lab-accounts.html`. |
+| `/lab-accounts` | Application for a lab account, approved on the spot when complete. The owner decides the few that wait, and revokes accounts, at `/admin-lab-accounts.html`. |
 | `/subscriptions` | Monthly orders: skip, cancel or resume. |
 | `/lab-reports` | Supplier reports, filtered by product or found by lot number. |
 | `/reference` and the pages under it | CAS numbers, formulas, masses and sequences, short guides, and a lab mass calculator. |
@@ -314,15 +314,16 @@ contracts.
 
 ## Marketing and customer communication
 
-Marketing is an owner-only workspace with persistent prospect/creator records,
-stages, manually logged outreach, follow-up dates, drafting, and backup/export.
-Workspace revisions prevent silent overwrites between browsers. The Instagram
+Marketing is an owner-only workspace with three sections: affiliate outreach
+(one queue of people to write to, answer and follow up), the Instagram
+assistant, and AI visibility. The older prospect table, inboxes and analytics
+were removed on 25 December 2026; their records are kept. Workspace revisions prevent silent overwrites between browsers. The Instagram
 integration includes OAuth, encrypted tokens, inbox synchronization, and a
 signature-checked Supabase Edge Function. It still requires the actual Meta app,
 permissions, account consent, and webhook subscription.
 
-Sending a manual Instagram reply is distinct from generating a draft or saving
-a CRM note. The supported inbox reply path depends on an eligible prior inbound
+Sending an Instagram answer by hand is distinct from generating a draft. The
+supported reply path depends on an eligible prior inbound
 conversation and platform rules. Source code does not supply permission for
 unsolicited bulk messages or prove that an account is connected. See
 [Marketing setup](marketing-instagram-setup.md),

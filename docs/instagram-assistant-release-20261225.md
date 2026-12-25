@@ -91,8 +91,8 @@ last message the sync stored is from 2 December 2026, so the permission has
 been missing for about three weeks and nothing in the inbox has been current
 since then.
 
-The owner has to reconnect: open Marketing → Instagram Inbox → Connect
-Instagram and authorize the Professional account again, after checking in the
+The owner has to reconnect: open Marketing → Instagram assistant →
+Connect again and authorize the Professional account again, after checking in the
 Meta app that `instagram_business_basic` and `instagram_business_manage_messages`
 are granted for it. Nothing is answered until that is done; the assistant
 retries by itself and starts working the moment the sync succeeds.

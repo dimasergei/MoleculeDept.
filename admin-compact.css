@@ -45,31 +45,12 @@
   font-size: 16px;
   font-weight: 700;
 }
-#mk-app .mk-pipeline-tools {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  padding: 10px 12px 0;
-}
 #iv-app .iv-stock-overview {
   margin: 0 0 10px;
 }
-#iv-app .iv-stock-overview .iv-stats,
-#mk-app #mk-pipeline-overview .ap-marketing-overview {
+#iv-app .iv-stock-overview .iv-stats {
   margin: 10px 0 12px!important;
 }
-#mk-app .mk-pipeline-tools .mk-header-actions {
-  width: auto!important;
-  gap: 6px;
-}
-#mk-app .mk-pipeline-tools .mk-header-actions button {
-  flex: none!important;
-  padding: 6px 10px!important;
-  min-height: 44px!important;
-  white-space: nowrap;
-}
-
 #iv-app .iv-title > div:first-child {
   display: flex;
   align-items: baseline;

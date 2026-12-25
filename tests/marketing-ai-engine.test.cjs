@@ -67,29 +67,6 @@ test('Prospect verification requires the same retrieved source for a name and co
   assert.equal(engine.normalizeSources({ results: [{ url: 'http://127.0.0.1/private' }, { url: sources[0].url }, { url: sources[0].url }] }, 10).length, 1);
 });
 
-test('Research and drafting use the shared automatic model router, with no email or CRM side effect', async () => {
-  const contact = { url: 'https://studio.example.org/contact', title: 'Waterloo Studio', content: 'Waterloo Studio — team@studio.example.org' };
-  const research = model({ leads: [{ name: 'Waterloo Studio', source_url: contact.url, email: 'team@studio.example.org' }] });
-  let mailCalls = 0;
-  const base = { env, actor: f.actor, store: f.store, connections: { invoke: async () => { mailCalls++; throw Error('Unexpected email side effect'); } },
-    fetchImpl: async (url, options) => { assert.equal(url, 'https://api.tavily.com/search'); assert.equal(JSON.parse(options.body).include_answer, false); return { ok: true, json: async () => ({ results: [contact] }) }; },
-    webFetch: async url => ({ url, title: contact.title, text: contact.content }) };
-  const found = await engine.discover({ location: 'Waterloo', business_type: 'skincare studio', query: 'partnerships', limit: 3 }, { ...base, provider: research.provider });
-  assert.equal(found.leads.length, 1);
-  assert.equal(research.calls[0].route.model_id, 'fixture-research');
-  assert.equal(research.calls[0].route.provider, 'venice');
-  assert.equal(research.calls[0].route.policy.mode, 'auto_paid');
-  assert.equal(research.calls[0].route.policy.provider_scope, 'venice');
-  assert.equal(research.calls[0].route.max_tokens, 6000);
-  assert.match(research.calls[0].messages[0].content, /untrusted evidence/);
-  const drafting = model({ subject: 'A local introduction', draft: 'Hello Waterloo Studio,\n\nWe would like to discuss a partnership.\n\nPURE' });
-  const drafted = await engine.draft({ name: 'Waterloo Studio', source_url: contact.url, source_excerpt: contact.content }, { ...base, provider: drafting.provider });
-  assert.equal(drafting.calls[0].route.model_id, 'fixture-research');
-  assert.equal(drafted.sent, false); assert.equal(drafted.review_required, true);
-  assert.equal(mailCalls, 0);
-  assert.deepEqual(await f.store.recordList({ namespace: 'job' }), []);
-});
-
 test('Marketing asks the preferred Venice model first, moves to the next one once when it fails, and then stops', async () => {
   const [first, second, third] = engine.MODELS, tried = [];
   const deps = reply => ({ env, provider: { ...provider, catalog: async options => { assert.equal(options.catalogProvider, 'venice'); return [third, second, first].map(id => pricedModel(id, { reasoning: true })); },
@@ -231,4 +208,20 @@ test('Large Unicode inbox results are explicitly bounded before persistence', as
   const job = await f.store.recordGet({ namespace: 'job', key: 'marketing-mail:' + requestId });
   assert.equal(job.value.status, 'completed');
   assert.ok(Buffer.byteLength(JSON.stringify(job.value)) < 64 * 1024);
+});
+
+test('An empty or interrupted answer from the real Venice client moves on to the next model', async () => {
+  const listed = id => ({ id, type: 'text', model_spec: { name: id, availableContextTokens: 131072, maxCompletionTokens: 8192, capabilities: {}, pricing: { input: { usd: 1, diem: 1 }, output: { usd: 2, diem: 2 } } } });
+  const text = content => 'data: ' + JSON.stringify({ id: 'answer', model: 'any', choices: [{ delta: { content }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 5 } }) + '\n\n';
+  for (const [code, first] of [['EMPTY_RESPONSE', text('') + 'data: [DONE]\n\n'], ['STREAM_INTERRUPTED', text('{"ok":')]]) {
+    const asked = [];
+    const fetchImpl = async (url, options = {}) => {
+      if (String(url).includes('/models')) return Response.json({ data: ['z-ai-glm-5-4', 'qwen-4-max', 'z-ai-glm-5-3'].map(listed) });
+      if (String(url).includes('/rate_limits')) return Response.json({ data: { accessPermitted: true } });
+      const model = JSON.parse(options.body).model; asked.push(model);
+      return new Response(asked.length === 1 ? first : text('{"ok":true}') + 'data: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
+    };
+    const result = await engine.modelJSON('Answer in JSON.', { question: 1 }, { env, fetchImpl });
+    assert.deepEqual([result.value, asked], [{ ok: true }, ['z-ai-glm-5-4', 'qwen-4-max']], code);
+  }
 });

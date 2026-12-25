@@ -497,17 +497,6 @@
     const content=el('div','ap-marketing-panel-container');
     area.append(content);
     for(const p of panels)content.append(p);
-    const score=body.querySelector('.mk-metrics');
-    if(score){
-      score.classList.add('ap-marketing-overview');
-      const names=['Tracked profiles','Outreach recorded','Responses recorded','Need attention'];
-      for(const [i,card] of [...score.children].entries()){
-        card.classList.add('ap-metric');
-        card.dataset.apMetric=String(i+1).padStart(2,'0');
-        const hint=card.querySelector('small');
-        if(hint)hint.textContent=names[i]||hint.textContent;
-      }
-    }
   }
   function init(){
     if(isMobileMenu){mobileAccountPanel();return;}

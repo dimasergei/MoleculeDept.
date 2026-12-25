@@ -204,35 +204,3 @@ test('coverage migration preserves history, accepts only bounded groups and coun
     await db.close();
   }
 });
-
-test('admin renders browser-context events and orders without conversion ratios or missing-data zeroes', async t => {
-  const dom = new JSDOM(readFileSync('admin-marketing.html', 'utf8'), { url: 'https://www.moleculedept.com/admin-marketing.html', runScripts: 'outside-only' });
-  t.after(() => dom.window.close());
-  const { window } = dom;
-  let report = BROWSER_GROUPS.map(browser => ({ browser, carts: 2, checkouts: 1, paid: 3 }));
-  window.PureAdminAuth = { authenticated: true, bindForm() {}, async fetch(url) {
-    assert.equal(url, '/api/customer-config?mobile_funnel=report');
-    return { ok: true, async json() { return { rows: report }; } };
-  } };
-  window.eval(readFileSync('admin-marketing.js', 'utf8'));
-  const select = window.document.getElementById('mk-section-select');
-  const refresh = async () => {
-    select.value = 'insights';
-    select.dispatchEvent(new window.Event('change'));
-    for (let i = 0; i < 4; i++) await new Promise(resolve => setImmediate(resolve));
-  };
-  await refresh();
-  const table = window.document.querySelector('#mk-mobile-results table');
-  assert.equal(table.querySelectorAll('thead th').length, 4);
-  assert.equal(table.querySelectorAll('tbody tr').length, 7);
-  assert.deepEqual(Array.from(table.querySelectorAll('tbody tr')[2].children, cell => cell.textContent), ['Instagram in-app', '2', '1', '3']);
-  assert.doesNotMatch(table.textContent, /%|conversion|Cart to checkout|Checkout to paid/i);
-  assert.match(table.closest('.mk-card').textContent, /not unique people, sessions or session conversion rates/);
-  assert.match(table.closest('.mk-card').textContent, /All countries · last 30 UTC days/);
-  assert.match(table.closest('.mk-card').textContent, /including orders later refunded/);
-  assert.match(table.closest('.mk-card').textContent, /earlier activity was not recorded/);
-  report = report.slice(0, 2);
-  await refresh();
-  assert.deepEqual(Array.from(table.querySelectorAll('tbody tr')[2].children, cell => cell.textContent), ['Instagram in-app', '—', '—', '—']);
-  assert.match(window.document.getElementById('mk-mobile-status').textContent, /Some browser groups are not available/);
-});

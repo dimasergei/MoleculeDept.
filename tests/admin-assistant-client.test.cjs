@@ -12,7 +12,7 @@ const settle = async (ms = 450) => { await new Promise(resolve => setTimeout(res
 const now = Date.now(), at = ago => new Date(now - ago).toISOString(), HOUR = 3600000;
 const person = (id, extra) => ({ participant_id: id, username: 'user' + id, name: '', stage: 'qualifying', mode: 'auto', source: 'keyword', note: '', draft: '', nudges: 0, followups: 0, created_at: at(HOUR), updated_at: at(HOUR), answers: [], ...extra });
 const ready = { username: 'dept', login: true, reads_messages: true, subscribed: ['messages', 'message_reactions'], permissions: ['instagram_manage_messages'] };
-async function page(t, { people = [], chats = {}, answers = {}, settings = {}, contacts = [], leads = [], hash = '' } = {}) {
+async function page(t, { people = [], chats = {}, answers = {}, settings = {}, contacts = [], leads = [], hash = '', health = {} } = {}) {
   const calls = [], errors = [], dom = new JSDOM(read('admin-marketing.html'), { url: 'https://www.moleculedept.com/admin-marketing.html' + hash, runScripts: 'outside-only' }), { window } = dom;
   let workspace = { leads: clone(leads), messages: [], style: 'Short.', outreach: { must: 'US based', ...settings } }, revision = 0;
   window.structuredClone = clone; window.confirm = () => true; window.open = url => { calls.push({ action: 'open', url }); return null; }; window.fetch = async (url, options) => { calls.push({ action: 'put', url, type: options.headers['Content-Type'] }); return { ok: true }; };
@@ -20,12 +20,12 @@ async function page(t, { people = [], chats = {}, answers = {}, settings = {}, c
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; }; window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   window.addEventListener('error', event => errors.push(event.message));
   const handle = body => {
-    if (!body) return { authenticated: true, workspace, revision, engine: { available: true, search_available: true }, email: { connected: false }, instagram: { connected: true, username: 'dept' }, instagram_messages: [],
+    if (!body) return { authenticated: true, workspace, revision, engine: { available: true, search_available: true }, email: { connected: false }, instagram: { connected: true, username: 'dept', callback_url: 'https://altapurelabs.com/api/instagram/callback', webhook_url: 'https://www.moleculedept.com/api/instagram/webhook' },
       outreach: { offer: outreach.offer(), audiences: [], sent_today: 0, daily_limit: 20, company: 'XYZ Holdings LLC', questions: [], visibility: null, assistant: { questions: brain.QUESTIONS }, autopilot: { answered: 1, waiting: [], contacts } } };
     if (answers[body.action]) return answers[body.action](body);
     if (body.action === 'save_workspace') { workspace = clone(body.payload); return { revision: ++revision }; }
     if (body.action === 'affiliate_joined') return { partners: [] };
-    if (body.action === 'assistant_board') return { on: workspace.outreach.autopilot === true, connected: true, username: 'dept', stages: brain.STAGES, people, health: { error: '', last_sync_at: at(60000), last_message_at: at(HOUR), token_expires_at: at(-40 * 24 * HOUR), webhook: true },
+    if (body.action === 'assistant_board') return { on: workspace.outreach.autopilot === true, connected: true, username: 'dept', stages: brain.STAGES, people, health: { error: '', last_sync_at: at(60000), last_message_at: at(HOUR), token_expires_at: at(-40 * 24 * HOUR), webhook: true, ...health },
       funnel: { answered: 4, wrote_back: 3, qualified: 2, link_sent: 2, link_opened: 1, joined: 1, median_seconds: 95, questions: [{ question: 'Who follows you?', asked: 4, answered: 3 }], sources: [{ source: 'keyword', people: 4, joined: 1 }] } };
     if (body.action === 'assistant_chat') return { person: people.find(row => row.participant_id === body.participant_id), messages: [], events: [], can_reply_until: null, ...chats[body.participant_id] };
     if (body.action === 'assistant_change') return { person: {} };
@@ -48,7 +48,7 @@ async function page(t, { people = [], chats = {}, answers = {}, settings = {}, c
 
 test('The owner turns it on after Instagram says it is ready, and off again', async t => {
   let state = { ...ready, subscribed: [] }; const h = await page(t, { answers: { assistant_connection: () => state } });
-  assert.match(h.root.textContent, /Off/); await h.press('Turn on'); assert.match(h.status(), /not ready/); assert.match(h.root.textContent, /do not arrive right away/); assert.notEqual(h.saved().outreach.autopilot, true);
+  assert.match(h.root.textContent, /Off/); await h.press('Turn on'); assert.match(h.status(), /not ready/); assert.match(h.root.textContent, /do not arrive right away/); assert.equal(h.find('Connect again').hidden, false); assert.notEqual(h.saved().outreach.autopilot, true);
   state = ready; await h.press('Turn on'); assert.equal(h.saved().outreach.autopilot, true); assert.equal(h.saved().outreach.must, 'US based'); assert.match(h.root.querySelector('.mk-dm-state').textContent, /On for @dept/);
   await h.press('Turn off'); assert.equal(h.saved().outreach.autopilot, false);
 });
@@ -83,4 +83,25 @@ test('The email link opens the assistant, and answers on Instagram update the ou
   const h = await page(t, { hash: '#assistant', leads: [lead('Ana'), lead('kim'), lead('leo'), lead('max')], contacts: [{ username: 'ana', stage: 'qualifying', at: at(HOUR) }, { username: 'kim', stage: 'stopped', at: at(HOUR) }, { username: 'leo', stage: 'joined', at: at(HOUR), joined: true }] });
   assert.equal(h.root.closest('section').hidden, false); assert.equal(h.window.location.hash, ''); await settle();
   const by = Object.fromEntries(h.saved().leads.map(row => [row.id, row])); assert.deepEqual([by.Ana.stage, by.Ana.followup, by.kim.do_not_contact, by.leo.stage, by.max.stage], ['Replied', '', true, 'Partner', 'Contacted']);
+});
+test('Instagram is connected from here, and connected again without deleting anything', async t => {
+  const signIn = { instagram_connect: () => ({ authorization_url: 'https://www.facebook.com/dialog/oauth?state=x' }) };
+  const off = await page(t, { answers: { ...signIn, assistant_board: () => ({ on: false, connected: false, people: [], funnel: null }) } });
+  assert.match(off.root.textContent, /Instagram is not connected/); assert.equal(off.find('Turn on').disabled, true); assert.equal(off.find('Check connection').disabled, true); assert.equal(off.find('Disconnect').hidden, true);
+  await off.press('Connect Instagram'); assert.equal(off.of('open')[0].url, 'https://www.facebook.com/dialog/oauth?state=x');
+  const fine = await page(t); assert.equal(fine.find('Connect again').hidden, true); assert.match(fine.root.textContent, /altapurelabs\.com\/api\/instagram\/callback/);
+  const refused = await page(t, { answers: signIn, health: { error: 'Meta no longer accepts the login.', reconnect: true } });
+  assert.match(refused.root.querySelector('.mk-dm-state').textContent, /no longer accepts/); assert.equal(refused.find('Connect again').hidden, false); await refused.press('Connect again');
+  assert.equal(refused.of('open').length, 1); assert.equal(refused.of('instagram_disconnect').length, 0);
+});
+test('Coming back from Meta says what happened, and a connection is checked at once', async t => {
+  for (const [result, text] of [['denied', /sent you back without connecting/], ['expired', /no longer valid/], ['wrong_account', /was not shared/], ['connection_failed&code=200', /its code is 200/], ['connection_failed&code=<b>', /did not complete the connection\. Try again/]]) {
+    const h = await page(t, { hash: '?instagram=' + result }); assert.equal(h.root.closest('section').hidden, false); assert.match(h.status(), text); assert.equal(h.window.location.search, ''); assert.equal(h.of('assistant_connection').length, 0);
+  }
+  const good = await page(t, { hash: '?instagram=connected' }); await settle(); assert.match(good.status(), /Instagram is connected\./); assert.equal(good.of('assistant_connection').length, 1); assert.match(good.root.querySelector('.mk-dm-checks').textContent, /Can read messages/);
+});
+test('Disconnecting asks first and says that the messages go too', async t => {
+  let connected = true, asked = ''; const h = await page(t, { answers: { instagram_disconnect: () => { connected = false; return { disconnected: true }; }, assistant_board: () => ({ on: false, connected, username: 'dept', stages: brain.STAGES, people: [], health: {}, funnel: null }) } });
+  h.window.confirm = text => { asked = text; return false; }; await h.press('Disconnect'); assert.match(asked, /messages saved from this account are deleted/); assert.equal(h.of('instagram_disconnect').length, 0);
+  h.window.confirm = () => true; await h.press('Disconnect'); assert.equal(h.of('instagram_disconnect').length, 1); assert.match(h.root.textContent, /Instagram is not connected/);
 });

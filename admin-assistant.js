@@ -7,7 +7,7 @@ window.MoleculeAssistant = {mount(ctx) {
   const SOURCE = {message: 'Asked about the program', invitation: 'Answered an invitation', keyword: 'Start word', comment: 'Comment', story: 'Story reply', ad: 'Ad', link: 'Start link', owner: 'Started by you'};
   const EVENT = {started: 'Chat started', answered: 'Answered', nudged: 'Reminder sent', followed_up: 'You sent a follow-up', asked: 'Asked a question', link_sent: 'Join link sent', link_opened: 'Opened the join link', joined: 'Joined', media_sent: 'File sent', handed_over: 'Left for you', taken_over: 'You took over', resumed: 'Assistant took over', not_a_fit: 'Not a fit', stopped: 'Stopped', failed: 'Message failed'};
   const TYPES = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', pdf: 'application/pdf'};
-  let board = null, chat = null, chosen = '', shown = 'needs_you', busy = false, server = {}, timer = 0, rehearsal = {messages: [], person: {}}, files = [], typed = {};
+  let board = null, chat = null, chosen = '', shown = 'needs_you', busy = false, faulty = false, server = {}, timer = 0, rehearsal = {messages: [], person: {}}, files = [], typed = {};
   const rules = () => ({keywords: ['affiliate', 'partner', 'collab'], start_invited: true, start_ads: false, start_comments: false, qualify: [], link_after: 1, objections: '', nudges: [3, 20], followups: [3, 6], files: [], alerts: true, autopilot: false, ...(ctx.data().outreach || {})});
   const add = (parent, ...children) => { parent.append(...children); return parent; };
   const button = (label, action, outline = true) => { const el = elem('button', label, 'mk-button' + (outline ? ' mk-outline' : '')); el.type = 'button'; el.addEventListener('click', action); return el; };
@@ -22,11 +22,14 @@ window.MoleculeAssistant = {mount(ctx) {
   const on = () => rules().autopilot === true;
 
   // The page, built once.
-  const state = elem('p', undefined, 'mk-dm-state'), toggle = button('Turn on', () => void run(switchOn), false), test = button('Check connection', () => void run(connection)), status = elem('p', undefined, 'mk-out-status'), checks = elem('ul', undefined, 'mk-dm-checks');
+  const state = elem('p', undefined, 'mk-dm-state'), toggle = button('Turn on', () => void run(switchOn), false), test = button('Check connection', () => void run(connection)), link = button('Connect Instagram', () => void run(connect), false), status = elem('p', undefined, 'mk-out-status'), checks = elem('ul', undefined, 'mk-dm-checks');
   status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite'); checks.hidden = true;
   const numbers = elem('dl', undefined, 'mk-out-numbers mk-dm-numbers'), filters = elem('div', undefined, 'mk-dm-filters'), list = elem('div', undefined, 'mk-email-threads'), detail = elem('div', undefined, 'mk-dm-chat');
   filters.setAttribute('role', 'group'); filters.setAttribute('aria-label', 'Show chats');
   const chats = add(card('Chats'), filters, add(elem('div', undefined, 'mk-email-layout'), list, detail));
+  const account = more('Instagram account'), accountName = elem('p'), callback = elem('code', '', 'mk-ig-code'), webhook = elem('code', '', 'mk-ig-code'), leave = button('Disconnect', () => void run(disconnect)), metaApp = elem('a', 'Open the Meta app');
+  metaApp.href = 'https://developers.facebook.com/apps/2526228261196996/dashboard/'; metaApp.target = '_blank'; metaApp.rel = 'noopener noreferrer';
+  account.append(accountName, elem('p', 'If Meta says that a web address is not allowed, add this one to the Meta app, under Facebook Login, as a valid OAuth redirect:', 'mk-muted'), callback, elem('p', 'Meta reports new messages to:', 'mk-muted'), webhook, add(elem('div', undefined, 'mk-out-actions'), leave, metaApp));
   const results = more('Where people stop'), resultBody = elem('div'); results.append(resultBody);
   const trial = more('Try it yourself'), trialLog = elem('div', undefined, 'mk-dm-log'), trialText = input('textarea', {rows: 2, maxLength: LIMIT, placeholder: 'Write as someone who messages you…'}), trialNote = elem('p', undefined, 'mk-muted'), trialForm = elem('form');
   const trialSend = input('button', {type: 'submit', textContent: 'Send as them', className: 'mk-button'});
@@ -47,7 +50,7 @@ window.MoleculeAssistant = {mount(ctx) {
     add(elem('div', undefined, 'mk-out-actions'), button('Add file', () => void run(addFile))), fileNote, elem('p', 'Files are public to anyone who has the link. Pictures can be 8 MB, everything else 25 MB.', 'mk-muted'),
     add(elem('div', undefined, 'mk-out-actions'), input('button', {type: 'submit', textContent: 'Save', className: 'mk-button'}), saved));
   set.append(form);
-  root.append(add(elem('div', undefined, 'mk-card mk-dm-top'), state, add(elem('div', undefined, 'mk-out-actions'), toggle, test)), status, checks, numbers, chats, results, trial, set);
+  root.append(add(elem('div', undefined, 'mk-card mk-dm-top'), state, add(elem('div', undefined, 'mk-out-actions'), link, toggle, test)), status, checks, numbers, chats, results, trial, set, account);
 
   const say = (text, error = false) => { status.textContent = text || ''; status.classList.toggle('is-error', error); };
   const visible = () => !$('mk-panel-assistant').hidden && !document.hidden;
@@ -55,7 +58,7 @@ window.MoleculeAssistant = {mount(ctx) {
     if (busy) return; busy = true; controls();
     try { await task(); } catch (error) { say(error.message, true); } finally { busy = false; controls(); }
   }
-  function controls() { for (const el of [toggle, test, trialSend]) el.disabled = busy; for (const el of detail.querySelectorAll('button,select')) el.disabled = busy || el.dataset.off === 'yes'; toggle.disabled = busy || !on() && !board?.connected; }
+  function controls() { for (const el of [toggle, test, link, leave, trialSend]) el.disabled = busy; for (const el of detail.querySelectorAll('button,select')) el.disabled = busy || el.dataset.off === 'yes'; toggle.disabled = busy || !on() && !board?.connected; test.disabled = leave.disabled = busy || !board?.connected; }
 
   async function load() {
     const epoch = ctx.epoch(), next = await endpoint({action: 'assistant_board'}); if (epoch !== ctx.epoch()) return;
@@ -67,25 +70,35 @@ window.MoleculeAssistant = {mount(ctx) {
   async function switchOn() {
     if (on()) { await store({autopilot: false}); say('The assistant is off. It answers nobody.'); return draw(); }
     if (ctx.engine().available !== true) throw Error(ctx.engine().reason || 'Connect Venice AI in Studio first.');
-    const result = await endpoint({action: 'assistant_connection'}); drawChecks(result);
+    const result = await endpoint({action: 'assistant_connection'}); drawChecks(result); draw();
     if (!result.login || !result.reads_messages || !result.subscribed.includes('messages')) throw Error('Instagram is not ready yet. See the list below.');
     if (!confirm('Turn it on? From now on it answers people who write to @' + result.username + ' about the affiliate program. It says that it is automated, and stops in a chat when you write there.')) return;
     await store({autopilot: true}); say('The assistant is on. It answers one to two minutes after a message.'); await load();
   }
+  // Meta's own page asks for the sign-in, then sends the owner back here.
+  async function connect() { const result = await endpoint({action: 'instagram_connect'}); if (!result.authorization_url) throw Error('Meta’s sign-in page could not be opened. Try again.'); say('Opening Meta…'); window.open(result.authorization_url, '_self'); }
+  async function disconnect() {
+    if (!confirm('Disconnect @' + board.username + '? The messages saved from this account are deleted, and the assistant answers nobody.')) return;
+    await endpoint({action: 'instagram_disconnect'}); checks.hidden = true; faulty = false; chosen = ''; chat = null; say('Instagram is disconnected.'); await load();
+  }
+  const BACK = {connected_webhook_pending: 'Instagram is connected, but Meta does not report new messages yet. The list below shows what is missing.', denied: 'Meta sent you back without connecting. Start again and allow everything it asks for.', expired: 'That sign-in is no longer valid. Choose “Connect again” and finish within ten minutes.',
+    wrong_account: 'You signed in, but the store’s Instagram account was not shared. Start again and tick the business that owns it, then the Instagram account itself.'};
   async function connection() { say('Asking Instagram…'); drawChecks(await endpoint({action: 'assistant_connection'})); say(''); await load(); }
   function drawChecks(result) {
     const needed = ['instagram_manage_messages', ...(rules().start_comments ? ['instagram_manage_comments'] : [])], missing = result.permissions?.length ? needed.filter(row => !result.permissions.includes(row)) : [];
-    const rows = [[result.login, 'Signed in' + (result.username ? ' as @' + result.username : ''), result.error || 'Instagram signed us out. Connect it again in Settings.'], [result.reads_messages, 'Can read messages', 'Cannot read messages. In the Instagram app, allow access to messages for connected tools, then connect again.'],
-      [result.subscribed.includes('messages'), 'New messages arrive right away', 'New messages do not arrive right away. Connect Instagram again in Settings.'],
+    const rows = [[result.login, 'Signed in' + (result.username ? ' as @' + result.username : ''), result.error || 'Instagram signed us out. Choose “Connect again”.'], [result.reads_messages, 'Can read messages', 'Cannot read messages. In the Instagram app, allow access to messages for connected tools, then connect again.'],
+      [result.subscribed.includes('messages'), 'New messages arrive right away', 'New messages do not arrive right away. Choose “Connect again”.'],
       ...(rules().start_comments ? [[result.subscribed.includes('comments'), 'New comments arrive', 'Comments do not arrive. Meta has not given this app the comment permission.']] : []), ...(missing.length ? [[false, '', 'Not allowed by Meta: ' + missing.join(', ')]] : [])];
-    checks.hidden = false; checks.replaceChildren(...rows.map(([fine, yes, no]) => elem('li', fine ? yes : no, fine ? 'is-ok' : 'is-bad')));
+    faulty = !result.login || !result.reads_messages || !result.subscribed.includes('messages'); checks.hidden = false; checks.replaceChildren(...rows.map(([fine, yes, no]) => elem('li', fine ? yes : no, fine ? 'is-ok' : 'is-bad')));
   }
 
   function draw() {
     const helper = board?.health || {}, days = Math.ceil((Date.parse(helper.token_expires_at || '') - Date.now()) / 86400000);
+    const lost = Boolean(board?.connected && (helper.reconnect || faulty || days <= 10)); link.hidden = !board || board.connected && !lost; link.textContent = board?.connected ? 'Connect again' : 'Connect Instagram';
+    const known = ctx.instagram?.() || {}; accountName.textContent = board?.connected ? 'Connected as @' + board.username + '.' : 'No account is connected.'; callback.textContent = known.callback_url || 'Not known'; webhook.textContent = known.webhook_url || 'Not known'; leave.hidden = !board?.connected;
     state.replaceChildren(elem('strong', !board ? 'Checking…' : !board.connected ? 'Instagram is not connected' : on() ? 'On for @' + board.username : 'Off'),
-      elem('span', !board ? '' : !board.connected ? 'Connect it in Settings first.' : helper.error ? helper.error : !on() ? 'It answers nobody until you turn it on.' : helper.last_run_at || helper.last_sync_at ? 'Last checked ' + when(helper.last_sync_at || helper.last_run_at) + '. Last message ' + when(helper.last_message_at) + '.' : 'It starts within a minute.'));
-    if (board?.connected && days <= 10) state.append(elem('span', days > 0 ? 'The Instagram login ends in ' + days + (days === 1 ? ' day' : ' days') + '.' : 'The Instagram login has ended. Connect it again in Settings.'));
+      elem('span', !board ? '' : !board.connected ? 'Connect the store’s account to let the assistant read and answer messages.' : helper.error ? helper.error : !on() ? 'It answers nobody until you turn it on.' : helper.last_run_at || helper.last_sync_at ? 'Last checked ' + when(helper.last_sync_at || helper.last_run_at) + '. Last message ' + when(helper.last_message_at) + '.' : 'It starts within a minute.'));
+    if (board?.connected && days <= 10) state.append(elem('span', days > 0 ? 'The Instagram login ends in ' + days + (days === 1 ? ' day' : ' days') + '.' : 'The Instagram login has ended. Choose “Connect again”.'));
     state.classList.toggle('is-bad', Boolean(helper.error)); toggle.textContent = on() ? 'Turn off' : 'Turn on'; toggle.classList.toggle('mk-outline', on());
     const f = board?.funnel, share = value => f?.answered ? ' (' + Math.round(value / f.answered * 100) + '%)' : '';
     numbers.replaceChildren(...[['Answered, 30 days', f ? fmt(f.answered) : '0', ''], ['Wrote back', fmt(f?.wrote_back || 0), share(f?.wrote_back || 0)], ['Got the link', fmt(f?.link_sent || 0), share(f?.link_sent || 0)], ['Opened it', fmt(f?.link_opened || 0), share(f?.link_opened || 0)], ['Joined', fmt(f?.joined || 0), share(f?.joined || 0)]].map(([label, value, part]) => { const dd = elem('dd', value); if (part) dd.append(elem('small', part)); return add(elem('div'), elem('dt', label), dd); }));
@@ -207,7 +220,13 @@ window.MoleculeAssistant = {mount(ctx) {
   drawTrial(); drawFiles();
   return {
     status(value) { server = value || {}; },
-    reset() { clearTimeout(timer); board = chat = null; chosen = ''; typed = {}; rehearsal = {messages: [], person: {}}; shown = 'needs_you'; filled = ''; checks.hidden = true; list.replaceChildren(); detail.replaceChildren(); drawTrial(); say(''); },
-    open() { draw(); void load().catch(error => say(error.message, true)); soon(); }
+    reset() { clearTimeout(timer); board = chat = null; chosen = ''; typed = {}; rehearsal = {messages: [], person: {}}; shown = 'needs_you'; filled = ''; faulty = false; checks.hidden = true; list.replaceChildren(); detail.replaceChildren(); drawTrial(); say(''); },
+    open() { draw(); void load().catch(error => say(error.message, true)); soon(); },
+    // Back from Meta's sign-in page. After a connection, ask Meta at once what works.
+    connected(result, code) {
+      const good = result.startsWith('connected'), text = result === 'connected' ? 'Instagram is connected.' : BACK[result] || 'Meta did not complete the connection' + (/^\d{1,6}$/.test(code || '') ? ' (its code is ' + code + ')' : '') + '. Try again in a few minutes.';
+      if (!good) { say(text, true); return; }
+      void run(async () => { await connection(); say(text, result !== 'connected'); });
+    }
   };
 }};

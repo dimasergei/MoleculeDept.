@@ -581,7 +581,6 @@ test('all five dashboards load shared authentication before their clients withou
   assert.match(orders, /else if \(ordersView\.hidden\) openAdminWorkspace/);
   assert.match(marketing, /else if\(!loggedIn\)login\(\)/);
   assert.match(orders, /Contact: support@moleculedept\.com/);
-  assert.match(marketing, /Molecule Dept\.\\nsupport@moleculedept\.com/);
 });
 
 test('username is required for login and reset, normalized, and never stored in browser storage', async () => {

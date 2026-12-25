@@ -1,35 +1,37 @@
 'use strict';
+// The Marketing page itself: signing in, keeping the list, the mailbox and the people on it.
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {JSDOM,VirtualConsole}=require('jsdom');
-const root=path.join(__dirname,'..');
-const html=fs.readFileSync(path.join(root,'admin-marketing.html'),'utf8');
-const source=fs.readFileSync(path.join(root,'admin-marketing.js'),'utf8');
+const outreach=require('../lib/affiliate-outreach');
+const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
 const clone=value=>JSON.parse(JSON.stringify(value));
-const settle=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
-const prospect={name:'Evidence Skin Studio',email:'partnerships@example.test',url:'https://example.test/contact',source_url:'https://example.test/contact',source_title:'Business contact',source_excerpt:'Skin studio in Waterloo. Business enquiries: partnerships@example.test.',contact_verified:true,discovered_at:'2026-12-08T06:00:00Z',platform:'Other'};
-function fixture(){
+const settle=async(ms=60)=>{await new Promise(resolve=>setTimeout(resolve,ms));};
+const KEY='altapure_marketing_workspace_v1';
+const ana={id:'ana',name:'Evidence Skin Studio',email:'partnerships@example.test',platform:'Other',stage:'Replied',affiliate:true,step:1,reply_pending:true,reply_thread:'thread-1',reply_snippet:'Please send your terms.',source_url:'https://example.test/contact',source_excerpt:'Business enquiries: partnerships@example.test.',contact_verified:true,created:'',updated:''};
+const incoming={id:'message-1',from:'Evidence Skin Studio <partnerships@example.test>',to:'support@moleculedept.com',date:'2026-12-08T06:00:00Z',body:'Please send your terms.',outgoing:false};
+function fixture(leads=[ana]){
   return {
-    calls:[],revision:0,workspace:{leads:[],messages:[],style:'Direct and professional.'},
-    engine:{available:true,routing:'automatic',providers:[{id:'venice',name:'Venice',configured:true}],search_available:true,search_name:'Web search'},
-    email:{connected:true,account:'support@getpurelabs.com',sending_enabled:true},
+    calls:[],revision:0,workspace:{leads:clone(leads),messages:[],style:'Direct and professional.',outreach:{address:'1 Example Street, Albuquerque, NM 87101'}},
+    engine:{available:true,search_available:true},email:{connected:true,account:'support@moleculedept.com',sending_enabled:true},messages:[incoming],
     async handle(body){
-      if(!body)return {authenticated:true,ai_enabled:this.engine.available,engine:this.engine,email:this.email,workspace:this.workspace,revision:this.revision,instagram:{connected:false},instagram_messages:[]};
+      if(!body)return {authenticated:true,ai_enabled:true,engine:this.engine,email:this.email,workspace:this.workspace,revision:this.revision,instagram:{connected:false},outreach:{offer:outreach.offer(),audiences:[],sent_today:0,questions:[],visibility:null}};
       if(body.action==='save_workspace'){this.workspace=clone(body.payload);return {revision:++this.revision};}
-      if(body.action==='discover')return {leads:[prospect],provider:'venice',model:'configured-model',notes:[]};
-      if(body.action==='draft')return {draft:'Hello, would you be open to discussing a skincare retail partnership with PURE?',subject:'Skincare retail partnership',provider:'venice',model:'configured-model',sent:false};
-      if(body.action==='email_inbox')return {threads:[{id:'thread-1',subject:'Re: PURE retail partnership',from:'Evidence Skin Studio <partnerships@example.test>',snippet:'Please send your catalogue.',date:'2026-12-08T06:00:00Z',unread:true}]};
-      if(body.action==='email_thread')return {thread:{id:body.thread_id,subject:'Re: PURE retail partnership',messages:[{id:'message-1',from:'Evidence Skin Studio <partnerships@example.test>',to:'support@getpurelabs.com',date:'2026-12-08T06:00:00Z',body:'Please send your catalogue.',outgoing:false}]}};
+      if(body.action==='affiliate_write')return {message:'We pay every month.',subject:'',intent:'question',summary:'Asks about terms.',problems:[]};
+      if(body.action==='affiliate_joined')return {partners:[]};
+      if(body.action==='email_inbox')return {threads:[]};
+      if(body.action==='email_thread')return {thread:{id:body.thread_id,subject:'Re: Affiliate program',messages:this.messages}};
       if(body.action==='email_send')return {sent:true,receipt:{id:'receipt-1'}};
       throw Error('Unexpected action '+body.action);
     }
   };
 }
-async function harness(t,api=fixture()){
+async function harness(t,api=fixture(),stored){
   const errors=[],virtualConsole=new VirtualConsole();virtualConsole.on('jsdomError',error=>errors.push(error.message));
-  const dom=new JSDOM(html,{url:'https://getpurelabs.com/admin-marketing.html',runScripts:'outside-only',virtualConsole}),{window}=dom;
+  const dom=new JSDOM(read('admin-marketing.html'),{url:'https://www.moleculedept.com/admin-marketing.html',runScripts:'outside-only',virtualConsole}),{window}=dom;
+  for(const [name,value] of Object.entries(stored||{}))window.localStorage.setItem(name,value);
   window.structuredClone=clone;
   window.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   window.HTMLDialogElement.prototype.close=function(){this.open=false;};
@@ -39,43 +41,18 @@ async function harness(t,api=fixture()){
     try{return new Response(JSON.stringify(await api.handle(body)),{status:200,headers:{'Content-Type':'application/json'}});}
     catch(error){return new Response(JSON.stringify({error:error.message}),{status:502,headers:{'Content-Type':'application/json'}});}
   }};
-  window.eval(source);await settle();
+  for(const file of ['admin-outreach.js','admin-assistant.js','admin-visibility.js','admin-marketing.js'])window.eval(read(file));
+  await settle();
   t.after(()=>{window.close();assert.deepEqual(errors,[]);});
   const $=id=>window.document.getElementById('mk-'+id);
-  const submit=id=>$(id).dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
-  const input=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new window.Event('input',{bubbles:true}));};
-  const cache=()=>JSON.parse(window.localStorage.getItem('altapure_marketing_workspace_v1'));
-  return {window,$,api,submit,input,cache,async discover(){input('discovery-business','Skincare retailers');submit('discovery-form');await settle();},async saveAndDraft(){await this.discover();$('discovery-results').querySelector('.mk-button:not(.mk-outline)').click();submit('draft-form');await settle();}};
+  const field=(label,root='out-queue')=>[...$(root).querySelectorAll('label')].find(row=>row.textContent.startsWith(label)).querySelector('input,textarea');
+  const input=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}));};
+  const press=async(label,root='out-queue')=>{const el=[...$(root).querySelectorAll('button')].find(item=>item.textContent===label);assert.ok(el,label);assert.equal(el.disabled,false,label);el.click();await settle();};
+  const submit=async form=>{form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));await settle();};
+  const cache=()=>JSON.parse(window.localStorage.getItem(KEY));
+  return {window,$,api,field,input,press,submit,cache,status:()=>$('out-status').textContent};
 }
 const calls=(api,action)=>api.calls.filter(call=>call.body?.action===action);
-
-test('discovery retains public sources, saves chosen leads, and drafts without sending',async t=>{
-  const h=await harness(t);assert.equal(h.$('app').hidden,false);assert.equal(h.$('find-leads').disabled,false);
-  await h.saveAndDraft();
-  assert.equal(calls(h.api,'discover').length,1);
-  assert.equal(calls(h.api,'discover')[0].body.location,'Waterloo, Ontario');
-  assert.equal(calls(h.api,'discover')[0].body.business_type,'Skincare retailers');
-  assert.equal(h.$('draft-dialog').open,true);assert.equal(h.$('draft-recipient').value,prospect.email);
-  assert.equal(h.$('draft-subject').value,'Skincare retail partnership');
-  assert.equal(calls(h.api,'draft')[0].body.source_url,prospect.source_url);
-  assert.equal(calls(h.api,'email_send').length,0);
-  h.$('mark-drafted').click();
-  const saved=h.cache().leads[0];assert.equal(saved.source_url,prospect.source_url);assert.equal(saved.contact_verified,true);assert.equal(saved.draft_subject,'Skincare retail partnership');assert.equal(saved.stage,'Drafted');
-  await h.discover();assert.equal(h.$('discovery-results').querySelector('.mk-outline').textContent,'Saved');assert.equal(h.cache().leads.length,1);
-});
-
-test('missing integrations show their real state and do not offer unusable sending',async t=>{
-  const api=fixture();api.engine={available:false,search_available:false,reason:'No provider configured.'};api.email={connected:false,sending_enabled:false,reason:'No mailbox connected.'};
-  const h=await harness(t,api);assert.equal(h.$('find-leads').disabled,true);assert.equal(h.$('email-refresh').disabled,true);assert.equal(h.$('send-email').disabled,true);assert.match(h.$('discovery-help').textContent,/No provider configured/);
-  h.$('add-button').click();h.input('name','Manual prospect');h.submit('lead-form');assert.equal(h.cache().leads[0].name,'Manual prospect');
-  assert.equal(calls(api,'discover').length,0);assert.equal(calls(api,'email_send').length,0);
-});
-
-test('untrusted search content is text-only and results without safe sources are excluded',async t=>{
-  const api=fixture(),normal=api.handle;api.handle=async function(body){if(body?.action==='discover')return {leads:[{...prospect,name:'<img src=x onerror=alert(1)>',source_excerpt:'<script>bad()</script>'},{name:'Unsafe',source_url:'javascript:alert(1)'}]};return normal.call(this,body);};
-  const h=await harness(t,api);await h.discover();
-  assert.equal(h.$('discovery-results').querySelectorAll('article').length,1);assert.equal(h.$('discovery-results').querySelector('img,script'),null);assert.match(h.$('discovery-results').textContent,/<img src=x/);assert.match(h.$('discovery-status').textContent,/1 sourced result/);
-});
 
 test('email retries keep their request ID and provider confirmation requires an explicit supplied choice',async t=>{
   const api=fixture(),normal=api.handle;let attempts=0;
@@ -87,65 +64,83 @@ test('email retries keep their request ID and provider confirmation requires an 
     if(body?.action==='email_confirm')return {sent:true,receipt:{id:'confirmed-send'}};
     return normal.call(this,body);
   };
-  const h=await harness(t,api);await h.saveAndDraft();h.$('send-email').click();await settle();h.$('send-email').click();await settle();
+  const h=await harness(t,api);await h.press('Read and answer');await h.press('Send answer');assert.match(h.status(),/temporarily unavailable/);await h.press('Send answer');
   const sends=calls(api,'email_send');assert.equal(sends.length,2);assert.equal(sends[0].body.request_id,sends[1].body.request_id);assert.equal(sends[0].body.reviewed,true);
   const dialog=h.$('mail-confirmation'),select=dialog.querySelector('select');assert.equal(dialog.open,true);assert.equal(select.value,'');
-  dialog.querySelector('form').dispatchEvent(new h.window.Event('submit',{bubbles:true,cancelable:true}));await settle();assert.equal(calls(api,'email_confirm').length,0);
-  select.value='0';dialog.querySelector('form').dispatchEvent(new h.window.Event('submit',{bubbles:true,cancelable:true}));await settle();
+  await h.submit(dialog.querySelector('form'));assert.equal(calls(api,'email_confirm').length,0);
+  select.value='0';await h.submit(dialog.querySelector('form'));
   assert.deepEqual(calls(api,'email_confirm')[0].body.responses,{'approval-1':{action:'accept',content:{decision:'allow'}}});
-  assert.equal(calls(api,'email_send').length,2);assert.equal(h.cache().leads[0].stage,'Contacted');assert.equal(h.cache().messages[0].confirmed,true);assert.match(h.$('alert').textContent,/confirmed email sent/);
+  assert.equal(calls(api,'email_send').length,2);assert.equal(dialog.open,false);
+  const [lead]=h.cache().leads;assert.equal(lead.stage,'Negotiating');assert.equal(lead.reply_pending,undefined);assert.equal(h.cache().messages[0].confirmed,true);assert.equal(h.cache().messages[0].provider_receipt,'confirmed-send');assert.match(h.status(),/is sent/);
 });
 
-test('provider cancellation uses the supplied form IDs and does not mark a prospect contacted',async t=>{
-  const api=fixture(),normal=api.handle;
-  api.handle=async function(body){
-    if(body?.action==='email_send')return {pending:true,request_id:body.request_id,provider_confirmation:{provider:'Gmail',forms:[{id:'cancel-me',message:'Approve email?',schema:{properties:{answer:{enum:[true,false]}},required:['answer']}}]}};
-    if(body?.action==='email_confirm')return {cancelled:true};return normal.call(this,body);
-  };
-  const h=await harness(t,api);await h.saveAndDraft();h.$('send-email').click();await settle();h.$('mail-confirmation').querySelector('button[type=button]').click();await settle();
-  assert.deepEqual(calls(api,'email_confirm')[0].body.responses,{'cancel-me':{action:'cancel'}});assert.equal(h.cache().leads[0].stage,'New');assert.equal(h.cache().messages.length,0);assert.match(h.$('draft-status').textContent,/cancelled/);
-});
-
-test('choosing the provider denial option reports cancellation without a send error',async t=>{
+test('cancelling or denying at the provider sends nothing and leaves the reply waiting',async t=>{
   const api=fixture(),normal=api.handle;
   api.handle=async function(body){
     if(body?.action==='email_send')return {pending:true,request_id:body.request_id,provider_confirmation:{provider:'Gmail',expires_at:'2026-12-08T07:00:00Z',forms:[{id:'decision',message:'Allow sending?',schema:{properties:{answer:{enum:['ALLOW_ONCE','DENY_ONCE'],enumNames:['Allow once','Deny once']}},required:['answer']}}]}};
     if(body?.action==='email_confirm')return {cancelled:true,sent:false};return normal.call(this,body);
   };
-  const h=await harness(t,api);await h.saveAndDraft();h.$('send-email').click();await settle();const dialog=h.$('mail-confirmation');
-  assert.match(dialog.textContent,/Request expires/);dialog.querySelector('select').value='1';dialog.querySelector('form').dispatchEvent(new h.window.Event('submit',{bubbles:true,cancelable:true}));await settle();
-  assert.equal(calls(api,'email_confirm')[0].body.responses.decision.content.answer,'DENY_ONCE');assert.equal(dialog.open,false);assert.match(h.$('draft-status').textContent,/cancelled/);assert.equal(h.cache().messages.length,0);
+  const h=await harness(t,api);await h.press('Read and answer');await h.press('Send answer');const dialog=h.$('mail-confirmation');
+  assert.match(dialog.textContent,/Request expires/);dialog.querySelector('button[type=button]').click();await settle();
+  assert.deepEqual(calls(api,'email_confirm')[0].body.responses,{decision:{action:'cancel'}});assert.match(h.status(),/Cancelled\. Nothing was sent/);
+  await h.press('Send answer');dialog.querySelector('select').value='1';await h.submit(dialog.querySelector('form'));
+  assert.equal(calls(api,'email_confirm')[1].body.responses.decision.content.answer,'DENY_ONCE');assert.equal(dialog.open,false);assert.match(h.status(),/Cancelled/);
+  const sends=calls(api,'email_send');assert.notEqual(sends[0].body.request_id,sends[1].body.request_id,'a cancelled request is never used again');
+  assert.equal(h.cache().leads[0].reply_pending,true);assert.equal(h.cache().messages.length,0);
 });
 
-test('connected inbox reads genuine messages and sends only an explicitly reviewed reply',async t=>{
-  const h=await harness(t);h.$('section-select').value='email';h.$('section-select').dispatchEvent(new h.window.Event('change'));await settle();
-  assert.equal(h.$('panel-email').hidden,false);h.$('email-threads').querySelector('button').click();await settle();
-  assert.match(h.$('email-detail').textContent,/Please send your catalogue/);assert.equal(h.$('email-reply-to').value,prospect.email);
-  h.$('email-draft').click();await settle();assert.equal(calls(h.api,'email_send').length,0);assert.ok(h.$('email-reply').value);
-  h.input('email-reply','Thanks for your interest. Which skincare categories do you currently stock?');h.$('email-send').click();await settle();
-  const sent=calls(h.api,'email_send')[0].body;assert.equal(sent.thread_id,'thread-1');assert.equal(sent.to,prospect.email);assert.equal(sent.reviewed,true);assert.match(h.$('email-reply-status').textContent,/confirmed your reply was sent/);
+test('a reply goes to whoever wrote last, shows their words as text and is sent in full',async t=>{
+  const api=fixture();api.email.account='Business Gmail';
+  api.messages=[{...incoming,from:'New Person <new@example.test>',body:'<img src=x onerror=alert(1)>Write to me instead.'},{id:'sent-1',from:'Molecule Dept. <support@moleculedept.com>',to:ana.email,body:'Thank you.',outgoing:true}];
+  const h=await harness(t,api);await h.press('Read and answer');
+  assert.equal(h.field('To').value,'new@example.test');assert.match(h.$('out-queue').textContent,/<img src=x onerror/);assert.equal(h.$('out-queue').querySelector('img'),null);
+  assert.equal(h.field('Your answer').value,'We pay every month.');assert.equal(calls(api,'email_send').length,0);
+  h.input(h.field('Your answer'),'A'.repeat(5500));await h.press('Send answer');
+  const sent=calls(api,'email_send')[0].body;assert.equal(sent.body.length,5500);assert.equal(sent.thread_id,'thread-1');assert.equal(sent.to,'new@example.test');assert.equal(sent.subject,'Re: Affiliate program');
+  const [lead]=h.cache().leads;assert.equal(h.cache().messages[0].text.length,4000);assert.equal(lead.email,'new@example.test');assert.equal(lead.contact_verified,false,'a new address is not verified');
 });
 
-test('reply recipient comes from an incoming message even when the connection name is only a label',async t=>{
-  const api=fixture(),normal=api.handle;api.email.account='Business Gmail';
-  api.handle=async function(body){const result=await normal.call(this,body);if(body?.action==='email_thread')result.thread.messages.push({id:'sent-1',from:'PURE <support@getpurelabs.com>',to:prospect.email,body:'Thank you.',outgoing:true});return result;};
-  const h=await harness(t,api);h.$('email-refresh').click();await settle();h.$('email-threads').querySelector('button').click();await settle();assert.equal(h.$('email-reply-to').value,prospect.email);
+test('missing connections show their real state and offer nothing that cannot work',async t=>{
+  const api=fixture();api.engine={available:false,search_available:false,reason:'No provider configured.'};api.email={connected:true,sending_enabled:false,reason:'Sending is not allowed.'};
+  const h=await harness(t,api);assert.equal(h.$('out-find').disabled,true);assert.match(h.$('out-find-help').textContent,/No provider configured/);
+  await h.press('Read and answer');const send=[...h.$('out-queue').querySelectorAll('button')].find(el=>el.textContent==='Send answer');
+  assert.equal(send.disabled,true);assert.match(h.$('out-queue').textContent,/Sending is not allowed/);assert.equal(calls(api,'affiliate_write').length,0);assert.equal(calls(api,'email_send').length,0);
 });
 
-test('reviewed long email is sent in full while bounded history and the full draft both save',async t=>{
-  const h=await harness(t);await h.saveAndDraft();const message='A'.repeat(5500);h.input('draft-output',message);h.$('send-email').click();await settle();
-  assert.equal(calls(h.api,'email_send')[0].body.body.length,5500);assert.equal(h.cache().messages[0].text.length,4000);assert.equal(h.cache().leads[0].draft.length,5500);
-});
-
-test('late discovery results cannot repopulate a signed-out workspace',async t=>{
+test('late answers cannot bring a signed-out page back, and signing out empties it',async t=>{
   const api=fixture(),normal=api.handle;let release;
-  api.handle=async function(body){if(body?.action==='discover')return new Promise(resolve=>{release=()=>resolve({leads:[prospect]});});return normal.call(this,body);};
-  const h=await harness(t,api);h.input('discovery-business','Skincare retailers');h.submit('discovery-form');await settle();assert.ok(release);
+  api.handle=async function(body){if(body?.action==='email_thread')return new Promise(resolve=>{release=()=>resolve(normal.call(api,body));});return normal.call(this,body);};
+  const h=await harness(t,api);await h.press('Read and answer');assert.ok(release);
   h.window.PureAdminAuth.authenticated=false;h.window.dispatchEvent(new h.window.CustomEvent('pure-admin-auth-change',{detail:{authenticated:false}}));release();await settle();
-  assert.equal(h.$('app').hidden,true);assert.equal(h.$('discovery-results').childElementCount,0);assert.equal(calls(api,'email_send').length,0);
+  assert.equal(h.$('app').hidden,true);assert.equal(h.$('out-queue').childElementCount,0);assert.equal(calls(api,'affiliate_write').length,0);assert.equal(calls(api,'email_send').length,0);
 });
 
-test('editing a sourced prospect preserves provenance and invalidates a changed contact',async t=>{
-  const h=await harness(t);await h.discover();h.$('discovery-results').querySelector('.mk-outline').click();h.$('leads').querySelector('button').click();h.input('email','different@example.test');h.submit('lead-form');
-  const saved=h.cache().leads[0];assert.equal(saved.source_url,prospect.source_url);assert.equal(saved.source_excerpt,prospect.source_excerpt);assert.equal(saved.contact_verified,false);
+test('a contact is added in place, keeps the source and has to be checked again',async t=>{
+  const person=(id,extra)=>({...ana,id,name:id,stage:'New',step:0,reply_pending:false,reply_thread:'',email:'',contact_verified:true,source_url:'https://'+id+'.example.test/',...extra});
+  const h=await harness(t,fixture([person('kim'),person('leo')]));assert.match(h.$('out-aside').textContent,/kim.*leo/s);
+  const add=async(value,at=0)=>{const button=[...h.$('out-aside').querySelectorAll('button')].filter(el=>el.textContent==='Add contact')[at];button.click();await settle();const form=h.$('out-aside').querySelector('form');h.input(form.querySelector('input'),value);await h.submit(form);};
+  await add('javascript:alert(1)');assert.match(h.status(),/Enter an email address or the full link/);
+  for(const bad of ['https://www.instagram.com/','someone at example']){h.input(h.$('out-aside').querySelector('form input'),bad);await h.submit(h.$('out-aside').querySelector('form'));assert.match(h.status(),/Enter an email address/);}
+  h.input(h.$('out-aside').querySelector('form input'),'kim@example.test');await h.submit(h.$('out-aside').querySelector('form'));
+  await add('instagram.com/leo.labs/?hl=en');
+  const by=Object.fromEntries(h.cache().leads.map(row=>[row.id,row]));
+  assert.equal(by.kim.email,'kim@example.test');assert.equal(by.kim.contact_verified,false);assert.equal(by.kim.source_url,'https://kim.example.test/');assert.equal(by.kim.source_excerpt,ana.source_excerpt);
+  assert.equal(by.leo.platform,'Instagram');assert.equal(by.leo.handle,'@leo.labs');assert.match(by.leo.profile_url,/^https:\/\/instagram\.com\/leo\.labs\//);
+});
+
+test('everyone on the list can be found, put back or removed, except people who asked us to stop',async t=>{
+  const row=(id,extra)=>({...ana,id,name:id,email:id+'@example.test',reply_pending:false,...extra});
+  const h=await harness(t,fixture([row('open',{stage:'Contacted'}),row('closed',{stage:'Dormant',step:3,channel:'email'}),row('stopped',{stage:'Dormant',do_not_contact:true})]));
+  h.$('out-everyone').open=true;await settle();const root=()=>h.$('out-everyone-rows');
+  assert.match(h.$('out-everyone-title').textContent,/\(3\)/);assert.match(root().textContent,/Do not contact/);
+  h.input(h.$('out-search'),'STOPPED');assert.equal(root().querySelectorAll('.mk-out-row').length,1);assert.equal(root().querySelectorAll('button').length,0);
+  h.input(h.$('out-search'),'closed');await h.press('Put back','out-everyone-rows');assert.equal(h.cache().leads.find(lead=>lead.id==='closed').stage,'Contacted');
+  await h.press('Remove','out-everyone-rows');assert.deepEqual(h.cache().leads.map(lead=>lead.id),['open','stopped']);
+});
+
+test('work this browser could not save comes back once, and a removed person stays removed',async t=>{
+  const kept=JSON.stringify({leads:[ana,{...ana,id:'bob',name:'Bob',email:'bob@example.test'}],messages:[],style:'Short.'});
+  const before=await harness(t,fixture(),{[KEY]:kept});assert.deepEqual(before.cache().leads.map(lead=>lead.id),['ana','bob']);assert.match(before.$('alert').textContent,/only this browser had: people 1, messages 0/);
+  await settle(500);assert.deepEqual(before.api.workspace.leads.map(lead=>lead.id),['ana','bob']);assert.equal(before.$('sync-status').textContent,'Saved');assert.equal(before.window.localStorage.getItem(KEY+'_unsaved'),'no');
+  const after=await harness(t,fixture(),{[KEY]:kept,[KEY+'_unsaved']:'no'});assert.deepEqual(after.cache().leads.map(lead=>lead.id),['ana']);assert.equal(calls(after.api,'save_workspace').length,0);
 });

@@ -51,7 +51,7 @@ test('Orders has Orders, Marketing, Inventory and Studio navigation, sidebar, ma
   assert.equal(d.querySelector('#admin-batches-section').hidden,true);
   dom.window.close();
 });
-test('Marketing has a real 2-level workbench and retained interactive prospect and Instagram controls',()=>{
+test('Marketing has the three sections that were built for it and nothing older',()=>{
   const dom=render('admin-marketing.html'),d=dom.window.document;
   assert.ok(d.querySelector('#mk-login.ap-auth-layout'));
   const app=d.querySelector('#mk-app.ap-workspace');
@@ -61,15 +61,13 @@ test('Marketing has a real 2-level workbench and retained interactive prospect a
   const sectionPicker=app.querySelector('.ap-marketing-workarea > .mk-section-picker select');
   assert.equal(sectionPicker.value,'outreach');
   assert.deepEqual([...sectionPicker.options].map(option=>option.label),[
-    'Affiliate outreach','Instagram assistant','AI visibility','Prospects','Conversations','Email Inbox','Instagram Inbox','Analytics','Settings'
+    'Affiliate outreach','Instagram assistant','AI visibility'
   ]);
   const panels=[...app.querySelectorAll('.ap-marketing-panel-container > .mk-panel')].map(e=>e.id);
-  assert.deepEqual(panels,['mk-panel-outreach','mk-panel-assistant','mk-panel-visibility','mk-panel-pipeline','mk-panel-email','mk-panel-conversations','mk-panel-instagram','mk-panel-insights','mk-panel-settings']);
-  assert.ok(d.querySelector('#mk-panel-pipeline .workspace-filters #mk-filter'));
-  assert.equal(d.querySelector('#mk-panel-instagram').hidden,true);
-  for(const id of ['mk-lead-form','mk-import-button','mk-add-button','mk-ig-connect','mk-ig-send','mk-draft-dialog']){
-    assert.ok(d.getElementById(id),id+' must be preserved');
-  }
+  assert.deepEqual(panels,['mk-panel-outreach','mk-panel-assistant','mk-panel-visibility']);
+  assert.equal(d.querySelector('#mk-panel-outreach').hidden,false);
+  assert.equal(d.querySelector('#mk-panel-assistant').hidden,true);
+  assert.equal(d.querySelectorAll('dialog').length,0);
   dom.window.close();
 });
 test('all admin routes use the same mobile drawer with focus and dismissal',()=>{
