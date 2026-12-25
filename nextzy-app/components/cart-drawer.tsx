@@ -245,7 +245,7 @@ export default function CartDrawer({open:controlledOpen,onOpenChange,initiallyOp
      <p>Contact support with questions.</p>
      <a className="pure-button" href="/support">Contact support</a></>:
     lab?<><h2>Order with a lab account</h2>
-     <p>We sell to approved US laboratories and businesses only. It takes one form, and with an email at your organization you can be approved on the spot. Your bag stays saved on this device.</p>
+     <p>We sell to approved US laboratories and businesses only. It takes one form, and you are approved on the spot. Your bag stays saved on this device.</p>
      <a className="pure-button" href="/lab-accounts?returnTo=%2Fcheckout#apply">Apply for a lab account</a>
      {lab.status==="signed_out"&&<p>Already approved? <a href="/account/login?returnTo=%2Fcheckout">Sign in</a></p>}</>:
     labError?<><h2>Checkout did not open</h2><p role="alert">{labError}</p><button type="button" className="pure-button" onClick={()=>setRefresh(n=>n+1)}>Try again</button></>:

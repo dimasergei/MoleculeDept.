@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {guard,allow,labStatus,productIds}=require('../lib/storefront-scope');
-const {handle,doubts}=require('../lib/lab-accounts');
+const {handle}=require('../lib/lab-accounts');
 const uid='11111111-1111-4111-8111-111111111111',order='22222222-2222-4222-8222-222222222222';
 const token='Bearer '+'a'.repeat(40);
 const user=(status,extra={})=>({id:uid,email:'lab@example.edu',email_confirmed_at:'2026-01-01',app_metadata:status?{provider:'email',lab_account:{status,organization:'Lab',request_id:order}}:{provider:'email'},...extra});
@@ -76,38 +76,33 @@ const headers={authorization:token,origin:'https://www.moleculedept.com','conten
 const form={name:'A. Chemist',role:'Lab manager',organization:'Example Lab',organization_type:'Contract research laboratory',website:'',address:'1 Main St, Austin, TX 78701',
  research:'Chromatography method development with reference peptides.',adult:true,laboratory_use:true,no_resale_for_use:true};
 const send=(mode,body,deps,method='POST')=>{const res=response();return handle({method,url:'/',headers,body},res,new URLSearchParams(mode),{env,rateLimit:async()=>{},...deps}).then(()=>res);};
-test('an application with a doubt waits for a person and never approves itself',async()=>{
- const database=db(user(null,{email:'lab@gmail.com'})),saved=[];
- const res=await send('lab_account=apply',{...form,status:'approved'},{db:database,operations:{storeRequest:async(_,x)=>saved.push(x),deliverRequest:async()=>{}}});
- assert.equal(res.code,200);assert.equal(res.body.status,'pending');
- assert.equal(saved[0].topic,'Lab account application');
- assert.equal(database.calls[0][1].app_metadata.lab_account.status,'pending');
- assert.equal(database.calls[0][1].app_metadata.provider,'email');
- assert.doesNotMatch(saved[0].message,/Came from/);assert.match(saved[0].message,/^Needs your decision: the email is not at an organization\.$/m);
- await send('lab_account=apply',{...form,source:'google / labs <b>gclid:abc</b>'},{db:db(user(null)),operations:{storeRequest:async(_,x)=>saved.push(x),deliverRequest:async()=>{}}});
- assert.match(saved[1].message,/^Came from: google \/ labs bgclid:abc\/b$/m);
+const inbox=()=>{const saved=[],closed=[];return {saved,closed,storeRequest:async(_,x)=>saved.push(x),deliverRequest:async()=>{},requestDetail:async()=>({request:{status:'new',version:1}}),updateRequest:async(_,x)=>closed.push(x)};};
+test('a complete application is approved on the spot and the owner is told what to look at',async()=>{
+ const database=db(user(null)),operations=inbox();
+ const res=await send('lab_account=apply',{...form,status:'declined'},{db:database,operations});
+ assert.deepEqual([res.code,res.body.status],[200,'approved']);
+ const {app_metadata}=database.calls[0][1];
+ assert.deepEqual([app_metadata.lab_account.status,app_metadata.lab_account.automatic,app_metadata.provider],['approved',true,'email']);
+ const [first]=operations.saved;
+ assert.equal(first.topic,'Lab account application');assert.equal(operations.closed[0].status,'resolved');
+ assert.match(first.message,/Approved on the spot\. You can revoke it/);assert.doesNotMatch(first.message,/Came from|Worth a look/);
+ // A free mailbox or an odd address is approved too. The owner's email says so.
+ const odd=await send('lab_account=apply',{...form,website:'other.com',address:'10 King Street',organization:'Glow Med Spa',source:'google / labs <b>gclid:abc</b>'},{db:db(user(null,{email:'a@examplelab.com'})),operations});
+ assert.equal(odd.body.status,'approved');
+ assert.match(operations.saved[1].message,/Worth a look: the email and the website do not match; the address has no US state and ZIP code; the organization may supply people/);
+ assert.match(operations.saved[1].message,/^Came from: google \/ labs bgclid:abc\/b$/m);
  for(const patch of [{adult:false},{laboratory_use:undefined},{no_resale_for_use:'yes'},{organization_type:'Personal'},{research:'short'}])
   assert.equal((await send('lab_account=apply',{...form,...patch},{db:db(user(null))})).code,400);
 });
-test('an application is approved on the spot only when nothing in it needs a person',async()=>{
- const good={...form,website:'www.examplelab.com'},at='buyer@examplelab.com';
- assert.deepEqual(doubts(good,at),[]);
- assert.deepEqual(doubts(good,'buyer@bio.examplelab.com'),[]);
- assert.deepEqual(doubts(form,'chem@example.edu'),[],'a school address needs no website');
- for(const [patch,email] of [[{},'buyer@gmail.com'],[{website:''},at],[{website:'other.com'},at],[{website:'::'},at],[{organization_type:'Other business'},at],
-  [{address:'10 King St, Toronto ON M5V 1A1'},at],[{address:'PO Box 5, Reno, NV 89501'},at],[{organization:'Glow Med Spa'},at],
-  [{research:'I want to inject it myself for fat loss and healing.'},at],[{research:'We resell vials to athletes who ask about them.'},at],[{research:'a'.repeat(40)},at]])
-  assert(doubts({...good,...patch},email).length,JSON.stringify([patch,email]));
- const database=db(user(null)),saved=[],closed=[];
- const operations={storeRequest:async(_,x)=>saved.push(x),deliverRequest:async()=>{},requestDetail:async()=>({request:{status:'new',version:1}}),updateRequest:async(_,x)=>closed.push(x)};
- const res=await send('lab_account=apply',form,{db:database,operations});
- assert.equal(res.body.status,'approved');
- const lab=database.calls[0][1].app_metadata.lab_account;
- assert.deepEqual([lab.status,lab.automatic],['approved',true]);
- assert.match(saved[0].message,/Approved on the spot/);assert.equal(closed[0].status,'resolved');
- // The owner's no stands until a person changes it.
- const again=await send('lab_account=apply',form,{db:db(user('declined')),operations});
- assert.equal(again.body.status,'pending');assert.match(saved[1].message,/declined before/);
+test('stated use on a person, or an earlier no from the owner, still waits for a person',async()=>{
+ for(const [research,person] of [['I want to inject it for fat loss and healing.',user(null)],['For personal use at home, to help with recovery.',user(null)],[form.research,user('declined')]]){
+  const database=db(person),operations=inbox();
+  assert.equal((await send('lab_account=apply',{...form,research},{db:database,operations})).body.status,'pending',research);
+  assert.equal(database.calls[0][1].app_metadata.lab_account.automatic,undefined);
+  assert.match(operations.saved[0].message,/Needs your decision/);assert.equal(operations.closed.length,0);
+ }
+ for(const research of ['HPLC method work: injection volume, column load and recovery.','Binding assays in human cell lines and patient-derived samples.'])
+  assert.equal((await send('lab_account=apply',{...form,research},{db:db(user(null)),operations:inbox()})).body.status,'approved',research);
 });
 test('a buyer without a login applies in one form and gets one email',async()=>{
  const apply=async(body,person,created=false)=>{
@@ -128,7 +123,9 @@ test('a buyer without a login applies in one form and gets one email',async()=>{
  assert.equal(approved.mail.length,1);assert.match(approved.mail[0].subject,/is approved$/);
  assert.match(approved.mail[0].text,/token_hash=token&next=%2Fcheckout/);
  assert.doesNotMatch(approved.mail[0].text+approved.mail[0].html,/Example Lab/,'the email repeats nothing typed into the form');
- const waiting=await apply({...first,email:'chem@gmail.com'},fresh(null,'chem@gmail.com'),true);
+ const free=await apply({...first,email:'chem@gmail.com'},fresh(null,'chem@gmail.com'),true);
+ assert.equal(free.set[0][1].app_metadata.lab_account.status,'approved','no organization address is needed');
+ const waiting=await apply({...first,research:'I will inject it myself, for my own health.'},fresh(null),true);
  assert.deepEqual(waiting.res.body,{status:'sent'});
  assert.equal(waiting.set[0][1].app_metadata.lab_account.status,'pending');assert.match(waiting.mail[0].subject,/application$/);
  // Same answer for an address with a login, and nothing on that login changes.
@@ -155,6 +152,10 @@ test('only an administrator can review accounts',async()=>{
  await review({requestDetail:async()=>({request:message}),updateRequest:async(_,change)=>closed.push(change)});
  assert.deepEqual(closed,[{request_id:uid,version:2,status:'resolved',note:'Lab account declined.',assigned_to:'Sam',public_reply:'Thanks'}]);
  assert.equal((await review({requestDetail:async()=>{throw Error('offline');}})).code,200,'the decision stands when the inbox is unavailable');
+ // Taking access away from an approved account says so.
+ const gone=[],closing=db(user('approved'));
+ await send('lab_account=admin',{id:uid,status:'declined'},{db:closing,assertAdmin:async()=>{},sendEmail:async m=>gone.push(m),operations:inbox()});
+ assert.equal(closing.calls[0][1].app_metadata.lab_account.status,'declined');assert.match(gone[0].subject,/is closed$/);
  const list=await send('lab_account=admin&status=pending',undefined,{db:db(user('pending')),assertAdmin:async()=>{}},'GET');
  assert.equal(list.body.accounts.length,1);assert.equal(list.body.complete,true);
 });

@@ -4,15 +4,15 @@
   const {make, date, call, start} = window.OwnerPage, accounts = '/api/customer-config?lab_account=admin';
   let view = 'pending', load = 0;
   function decide(card, account, status) {
-    const approve = status === 'approved';
-    const button = make('button', approve ? 'Approve' : 'Decline', {type: 'button', className: approve ? 'primary' : ''});
+    const approve = status === 'approved', revoke = !approve && view === 'approved';
+    const button = make('button', approve ? 'Approve' : revoke ? 'Revoke access' : 'Decline', {type: 'button', className: approve ? 'primary' : ''});
     button.onclick = async () => {
-      if (!confirm((approve ? 'Approve ' : 'Decline ') + account.email + '? They will be emailed.')) return;
+      if (!confirm((approve ? 'Approve ' : revoke ? 'Revoke access for ' : 'Decline ') + account.email + '? They will be emailed.')) return;
       for (const other of card.querySelectorAll('button')) other.disabled = true;
       try {
         const result = await call(accounts, {id: account.id, status});
         card.remove();
-        note.textContent = account.email + (approve ? ' approved.' : ' declined.') + (result.email_sent ? ' Email sent.' : ' The email was not sent, so contact them yourself.');
+        note.textContent = account.email + (approve ? ' approved.' : revoke ? ' can no longer order.' : ' declined.') + (result.email_sent ? ' Email sent.' : ' The email was not sent, so contact them yourself.');
       } catch (error) {note.textContent = error.message; for (const other of card.querySelectorAll('button')) other.disabled = false;}
     };
     return button;
