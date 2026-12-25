@@ -216,7 +216,9 @@ async function lab() {
 const states = {accepted: 'Awaiting payment', paid: 'Paid', processing: 'Being prepared', shipped: 'Shipped', delivered: 'Delivered', refunded: 'Refunded', void: 'Canceled', issued: 'Payment pending', requested: 'Under review'};
 const orderNumber = order => order.public_order_number || 'AP' + String(order.id).replace(/-/g, '').slice(0, 10).toUpperCase();
 const unsure = order => order.status === 'accepted' && !order.cancellation_status && order.card_payment_unconfirmed === true;
-const state = order => order.cancellation_status === 'pending' ? 'Cancellation pending' : order.cancellation_status === 'review' ? 'Payment being checked' : unsure(order) ? 'Payment not confirmed' : states[order.status] || 'Pending';
+const returns = {requested: 'Return requested', approved: 'Return approved', received: 'Return received'};
+const returning = order => order.status !== 'refunded' && Object.hasOwn(returns, order.return_status) ? order.return_status : '';
+const state = order => returning(order) ? returns[order.return_status] : order.cancellation_status === 'pending' ? 'Cancellation pending' : order.cancellation_status === 'review' ? 'Payment being checked' : unsure(order) ? 'Payment not confirmed' : states[order.status] || 'Pending';
 const payable = order => order.payable && order.status === 'accepted' && !order.cancellation_status && !unsure(order) && Date.parse(order.expires_at) > Date.now();
 const linesOf = order => order.pricing?.lines || order.request_data?.items || [];
 const load = (id = '') => signedRequest('/api/customer-config?commerce=customer' + (id && '&id=' + encodeURIComponent(id)), null, 'Your orders could not be loaded. Please try again.').then(data => data.invoices || []);
@@ -255,6 +257,9 @@ const sentences = {
   issued: 'This order is waiting for payment.', requested: 'We are reviewing this order.'
 };
 function sentence(order) {
+  if (returning(order) === 'requested') return 'We are reviewing your return. Please do not send anything back until we give you the address.';
+  if (returning(order) === 'approved') return 'Send the product back to the address below, and write ' + orderNumber(order) + ' on the outside of the parcel.';
+  if (returning(order) === 'received') return 'Your return has arrived. We will check it, then refund you or add store credit.';
   if (order.cancellation_status === 'pending') return 'You asked to cancel this order. It is on hold while we check that no payment arrived. Do not send payment.';
   if (order.cancellation_status === 'review') return 'A payment arrived after you asked to cancel. The order is on hold while we review it. Write to ' + SUPPORT + ' with the order number if you need help.';
   if (unsure(order)) return 'We could not confirm your card payment. Do not pay again. We will email you when it is settled. If you have not paid, you can cancel.';
@@ -298,6 +303,12 @@ async function showOrder(id, message = '') {
   const rows = [['Order', orderNumber(order)], ['Placed', day(order.created_at)]];
   const address = order.request_data?.address;
   if (address?.line1) rows.push(['Ships to', [order.request_data.name, address.line1, address.line2, [address.city, [address.region, address.postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join('\n')]);
+  const back = returning(order) && order.return_details;
+  if (back?.address) rows.push(['Return to', [back.address.name, back.address.line1, back.address.line2, [back.address.city, [back.address.region, back.address.postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', ')].filter(Boolean).join('\n')]);
+  if (back?.tracking_number) {
+    const href = carrierLink(back.carrier, back.tracking_number), label = back.carrier + ' ' + back.tracking_number;
+    rows.push(['Return parcel', href ? outside(label, href) : label]);
+  }
   const parcels = new Map();
   for (const {tracking_carrier: carrier, tracking_number: number} of [order, ...(order.shipments || [])]) if (number) parcels.set(number, carrier || '');
   for (const [number, carrier] of parcels) {

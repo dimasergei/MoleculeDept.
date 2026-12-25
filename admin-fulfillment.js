@@ -6,6 +6,8 @@ const ref=o=>o.order_number||'AP'+String(o.id).replace(/-/g,'').slice(0,10).toUp
 const type=o=>o.source==='research_subscription'?'Research subscription':o.kind==='membership'?'Membership purchase':o.kind==='bulk'?'Bulk order':o.origin==='research_builder'?'Research Builder product order':o.source==='store'?'Earlier store order':'Product order';
 const state=s=>({queued:'Queued',retry:'Retry scheduled',working:'Processing',submitted:'Submitted',blocked:'Needs attention',ordered:'Fulfillment started',accepted:'Awaiting payment',requested:'Pending review',issued:'Payment pending',paid:'Paid',processing:'Processing',awaiting_supplier:'Awaiting fulfillment',unfulfilled:'Unfulfilled',pending:'Pending payment',pending_payment:'Pending payment',active:'Active',past_due:'Past due',cancel_pending:'Cancellation pending',canceled:'Canceled',shipped:'Shipped',delivered:'Delivered',refunded:'Refunded',void:'Canceled'}[s]||String(s||'Pending'));
 const orderState=(o,fallback)=>o.cancellation_status==='pending'?'Cancellation pending':o.cancellation_status==='review'?'Cancellation needs payment review':state(fallback||o.status);
+const returnText={requested:'Return requested',approved:'Return approved',received:'Return received',declined:'Return declined',closed:'Return closed'};
+const returning=o=>['requested','approved','received'].includes(o.return_status)&&(o.commerce_status||o.status)!=='refunded'?returnText[o.return_status]:'';
 const statusBadge=(tag,text,cls)=>el(tag,text,[cls,{Delivered:'uc-status-delivered',Canceled:'uc-status-canceled',Refunded:'uc-status-refunded'}[text]].filter(Boolean).join(' '));
 const interacRequest=o=>(o.status||o.commerce_status)==='requested'&&o.request_data?.preferred_payment?.provider_key==='interac';
 const requestEstimate=o=>o.request_data?.checkout?.usd_estimate;
@@ -177,7 +179,7 @@ function rows() {
   const amount = pendingCad ? 'CAD quote pending' : cash(order.total_cents, order.currency) + (subscription ? '/mo' : '');
   const summary = pendingCad && Number.isSafeInteger(estimate?.total_cents)
    ? cash(estimate.total_cents, 'USD') + ' USD estimate'
-   : orderState(order, status);
+   : returning(order) || orderState(order, status);
   sum.append(el('strong', amount), statusBadge('small', summary, 'uc-row-status'));
 
   const slot = el(selectable(order) ? 'label' : 'span', undefined, 'uc-order-select');
@@ -269,7 +271,7 @@ function mountQueue() {
  }
  filterControl('Sort by', 'Sort orders', [['fulfillment_priority','Fulfillment priority'],['newest','Newest first'],['oldest','Oldest first'],['highest_total','Highest total']], sort, value => {sort = value;});
  filterControl('Order type', 'Filter order type', [['all','All types'],['goods','Product orders'],['bulk','Bulk orders'],['membership','Membership purchases'],['research_subscription','Research subscriptions']], filter, value => {filter = value;});
- filterControl('View', 'Order archive view', [['current','Active orders'],['archived','Archived orders']], archiveView, value => {archiveView = value; chosen.clear();});
+ filterControl('View', 'Order archive view', [['current','Active orders'],['returns','Returns under way'],['archived','Archived orders']], archiveView, value => {archiveView = value; chosen.clear();});
  updateFilters();
  const refresh = btn('Refresh',load);
  refresh.className = 'uc-refresh-orders';
@@ -459,7 +461,7 @@ async function detail(record,origin=null){
  dialog.replaceChildren();
  const head=el('header',undefined,'uc-dialog-head'),title=el('div');
  const label=el('div',undefined,'uc-editor-meta');
- label.append(el('span',type(row)),statusBadge('span',orderState(o,o.status||row.research_status||row.fulfillment_status),'uc-editor-status'));
+ label.append(el('span',type(row)),statusBadge('span',returning(o)||orderState(o,o.status||row.research_status||row.fulfillment_status),'uc-editor-status'));
  const heading=el('h2',ref(row));heading.id='uc-editor-title';
  title.append(label,heading);
  if(priorityOrder({...row,...o,commerce_status:o.status||row.commerce_status}))title.append(priorityBadge());
@@ -793,6 +795,50 @@ function cardActions(pay,row,data){
   },'uc-danger'));
 }
 
+// A return runs beside the order status. Approving it emails the customer the address below,
+// so the address is only filled in when we know where this order was packed.
+function returnTasks(host,o,data){
+ const session=orderSession,status=o.return_status,info=o.return_details||{},open=['requested','approved','received'].includes(status);
+ if(!status&&!['shipped','delivered'].includes(o.status))return;
+ const group=shippingTask(host,'return','Return',status?returnText[status]:'');
+ const step=(title,name,text,done,build)=>{
+  const f=form(title,group);f.classList.add('uc-shipping-form');f.setAttribute('aria-label',title);
+  const extra=build?.(f),note=input(f,'Audit note','note','',true);note.minLength=8;note.maxLength=1000;
+  submit(f,text,async()=>{
+   const result=await write({action:'order_return',step:name,id:o.id,version:o.version,note:note.value,...extra?.()});
+   await session.refresh();
+   session.notice(done+(result.notification==='queued'?' The email to the customer is waiting to be sent.':''));
+  });
+ };
+ if(status){
+  if(info.address)group.append(field('Return address',[info.address.name,address(info.address)].join(' · ')));
+  if(info.tracking_number)group.append(field('Return parcel',info.carrier+' '+info.tracking_number));
+  if(info.received_at)group.append(field('Arrived',when(info.received_at)));
+ }
+ const live=['shipped','delivered'].includes(o.status);
+ if(!open&&live){
+  group.append(el('p','The policy allows a return within 7 days of delivery, unused, unopened and in its original packaging.','uc-hint'));
+  step('Log a return request','request','Save request','Return request saved.');
+ }
+ if(!isTeam()&&live&&status!=='received')step(status==='approved'?'Correct the return address':'Approve the return','approve',status==='approved'?'Send the corrected address':'Approve and email the address','Return approved.',f=>{
+  const from=data.packed_at||{},known=info.address||{name:from.company||from.name,line1:from.street1,line2:from.street2,city:from.city,region:from.state,postal_code:from.zip,country:from.country||'US'};
+  f.append(el('p',info.address?'The customer gets a new email with this address.':data.packed_at?'This is where the shipping label for this order was made. Check it before you send it.':'No shipping label was bought here for this order. Enter the address of the warehouse that packed it.','uc-hint'));
+  const fields={};
+  for(const [title,key]of [['Recipient','name'],['Street','line1'],['Address line 2','line2'],['City','city'],['State','region'],['ZIP code','postal_code'],['Country code','country']])fields[key]=input(f,title,key,known[key]||'',key!=='line2');
+  return()=>({address:Object.fromEntries(Object.entries(fields).map(([key,control])=>[key,control.value]))});
+ });
+ if(!isTeam()&&status==='requested')step('Decline the return','decline','Decline','Return declined. No email was sent: tell the customer why.');
+ if(status==='approved'){
+  step('Add the return tracking','tracking','Save tracking','Return tracking saved.',f=>{
+   const carrier=input(f,'Carrier','carrier',info.carrier,true),tracking=input(f,'Tracking number','tracking',info.tracking_number,true);
+   return()=>({carrier:carrier.value,tracking_number:tracking.value});
+  });
+  step('The parcel arrived','receive','Mark as received','Return received.');
+ }
+ if(status==='received'&&o.status!=='refunded')group.append(el('p','Check the product, then refund the order or give store credit. After store credit, or if you refuse a refund, close the return.','uc-hint'));
+ if(!isTeam()&&['approved','received'].includes(status))step('Close the return','close','Close return','Return closed.');
+}
+
 function commerceActions(host,row,data,shippingPane){const session=orderSession,o=data.order,id=o.id,allocations=data.allocations||[],job=data.jobs?.[0];
  const pay=el('section',undefined,'uc-payment');pay.append(el('h3','Payment'));
  if(interacRequest(o)){
@@ -876,6 +922,7 @@ function commerceActions(host,row,data,shippingPane){const session=orderSession,
    submit(f,'Link packed lot',async()=>{await write({action:'record_packed_lot',id,variant_key:variant.value,lot_number:lot.value});await session.refresh();session.notice('Packed lot linked. Verified reports appear in the customer account after shipping.');});
    f.append(btn('Remove packed lot link',async()=>{if(!lot.value.trim())throw Error('Enter the exact lot number to remove.');await write({action:'record_packed_lot',id,variant_key:variant.value,lot_number:lot.value,remove:true});await session.refresh();session.notice('Packed lot link removed.');}));
   }
+  returnTasks(shipment,o,data);
   if(['paid','processing','shipped','delivered'].includes(o.status)&&!o.cancellation_status)fulfillmentQuote(shipment,id);
   shippingPane.append(shipment);window.PureShippingLabels?.mount({host:shippingPane,row,api});exportSection(shippingPane,row,o)}
  if(!isTeam()&&!data.card_reversals&&['paid','processing','shipped','delivered'].includes(o.status)){const advanced=el('details',undefined,'uc-history');advanced.append(el('summary','Refund management'));host.append(advanced);const f=form('Record a completed full refund',advanced);f.append(el('p','Complete and verify the refund with the provider first. This records it; it does not return funds.','uc-hint'));

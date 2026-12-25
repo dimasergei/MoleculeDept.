@@ -190,6 +190,8 @@ test('TEAM may update fulfillment, tracking, packed lots and shipping labels', a
     assert.equal((await request(orders, '/api/admin-orders', { method: 'PATCH', body: { action, id } })).statusCode, 200, action);
   }
   assert.deepEqual(calls.fulfillment, ['update_order', 'update_tracking', 'edit_shipping']);
+  for (const [step, status] of [['request', 200], ['tracking', 200], ['receive', 200], ['approve', 403], ['decline', 403], ['close', 403]])
+    assert.equal((await request(config, '/api/customer-config?lotus=admin', { method: 'POST', body: { action: 'order_return', step, id } })).statusCode, status, step);
   assert.equal(calls.commands.filter(call => call.name === 'commerce_fulfillment_admin').length, 2);
   assert.equal(calls.labels.length, 6);
 });
