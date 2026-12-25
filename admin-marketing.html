@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <meta name="referrer" content="no-referrer">
-  <title>Marketing — PURE Admin</title>
+  <title>Marketing — Molecule Dept. Admin</title>
   <link rel="stylesheet" href="/admin-dashboard.css?v=20261117c">
-  <link rel="stylesheet" href="/admin-marketing.css?v=20261208-discovery">
+  <link rel="stylesheet" href="/admin-marketing.css?v=20261225-outreach">
 
 
   <link rel="stylesheet" href="/admin-ui-polish.css?v=20261117b">
@@ -69,13 +69,14 @@
       </div>
 
       <header class="mk-title">
-        <div><h1>Marketing</h1><p>Find prospects, prepare outreach, and follow the replies.</p></div>
+        <div><h1>Marketing</h1><p>Recruit affiliates, find prospects and follow the replies.</p></div>
       </header>
       <p id="mk-alert" class="mk-alert" role="status" aria-live="polite"></p>
 
 
       <div class="mk-section-picker">
         <select id="mk-section-select" aria-label="Marketing section">
+          <option value="outreach">Affiliate outreach</option>
           <option value="pipeline">Prospects</option>
           <option value="conversations">Conversations</option>
           <option value="email">Email Inbox</option>
@@ -83,7 +84,7 @@
           <option value="insights">Analytics</option>
           <option value="settings">Settings</option>
         </select>
-        <details id="mk-pipeline-overview" class="ap-disclosure">
+        <details id="mk-pipeline-overview" class="ap-disclosure" hidden>
           <summary>Overview</summary>
           <div class="mk-metrics" aria-label="Marketing snapshot">
             <article><span>Prospects</span><strong id="mk-total">0</strong><small>Tracked profiles</small></article>
@@ -94,7 +95,48 @@
         </details>
       </div>
 
-      <section id="mk-panel-pipeline" class="mk-panel" aria-label="Prospects">
+      <section id="mk-panel-outreach" class="mk-panel" aria-label="Affiliate outreach">
+        <div id="mk-out-root" class="mk-out">
+          <dl id="mk-out-numbers" class="mk-out-numbers"></dl>
+          <div class="mk-out-bar"><p id="mk-out-today" class="mk-muted"></p><button id="mk-out-refresh" class="mk-button mk-outline" type="button">Check replies</button></div>
+          <p id="mk-out-status" class="mk-out-status" role="status" aria-live="polite"></p>
+          <div class="mk-card">
+            <div class="mk-out-title"><h2>Next up</h2><span id="mk-out-position" class="mk-muted"></span></div>
+            <div id="mk-out-queue"></div>
+            <div id="mk-out-write-box" class="mk-out-row" hidden><p id="mk-out-write-text"></p><button id="mk-out-write" class="mk-button mk-outline" type="button">Write messages</button></div>
+          </div>
+          <div class="mk-card">
+            <h2>Find affiliates</h2>
+            <form id="mk-out-find-form">
+              <div class="mk-form-grid">
+                <label>Who<select id="mk-out-audience"><option value="custom">Someone else</option></select></label>
+                <label><span id="mk-out-query-label">Anything to add? (optional)</span><input id="mk-out-query" maxlength="300" placeholder="e.g. chromatography, US based, takes sponsors"></label>
+              </div>
+              <div class="mk-out-row"><p id="mk-out-find-help" class="mk-muted"></p><button id="mk-out-find" class="mk-button" type="submit" disabled>Find and write</button></div>
+            </form>
+          </div>
+          <details id="mk-out-aside-box" class="mk-card mk-out-more" hidden><summary id="mk-out-aside-title">Set aside</summary><div id="mk-out-aside"></div></details>
+          <details id="mk-out-rules" class="mk-card mk-out-more"><summary>Offer and sending rules</summary>
+            <p id="mk-out-offer"></p>
+            <form id="mk-out-rules-form">
+              <div class="mk-form-grid">
+                <label class="mk-wide">Mailing address<input id="mk-out-address" maxlength="240" autocomplete="off" placeholder="Street or PO box, city, state, ZIP, country"></label>
+                <label>Sign as (optional)<input id="mk-out-sender" maxlength="80" autocomplete="off" placeholder="First name"></label>
+                <label>Outreach emails in 24 hours<input id="mk-out-limit" type="number" min="1" max="50" value="20"></label>
+              </div>
+              <label class="mk-out-check"><input id="mk-out-samples" type="checkbox"><span>Offer a free sample vial to affiliates that have their own approved lab account</span></label>
+              <p class="mk-muted">The address goes under every outreach email, with a way to opt out. Up to three emails or two direct messages go to one person, and they stop when someone answers.</p>
+              <div class="mk-out-actions"><button class="mk-button" type="submit">Save rules</button><span id="mk-out-rules-status" class="mk-muted" role="status"></span></div>
+            </form>
+          </details>
+          <details class="mk-card mk-out-more"><summary>Results</summary>
+            <div class="mk-mobile-table-wrap"><table class="mk-mobile-table"><thead><tr><th scope="col">Channel</th><th scope="col">Contacted</th><th scope="col">Replied</th><th scope="col">Joined</th></tr></thead><tbody id="mk-out-results"></tbody></table></div>
+            <p class="mk-muted">Joined means their email address now has an affiliate account.</p>
+          </details>
+        </div>
+      </section>
+
+      <section id="mk-panel-pipeline" class="mk-panel" aria-label="Prospects" hidden>
         <div class="mk-card mk-discovery">
           <div class="mk-ig-heading"><div><h2>Find new prospects</h2><p class="mk-muted">Search public business information and keep the source with every prospect.</p></div><span id="mk-engine-status" class="mk-status" role="status">Checking AI connection…</span></div>
           <form id="mk-discovery-form">
@@ -158,8 +200,9 @@
             <select id="mk-ig-thread" aria-label="Instagram conversations"><option value="">Connect an account to load conversations</option></select>
             <div id="mk-ig-messages" class="mk-timeline mk-ig-timeline" aria-live="polite"><p class="mk-muted">Incoming direct messages appear after Meta authorization and webhook configuration.</p></div>
             <label for="mk-ig-reply">Reply to the selected conversation</label>
-            <textarea id="mk-ig-reply" rows="4" maxlength="1000" placeholder="Write a response to someone who already messaged PURE…" disabled></textarea>
-            <div class="mk-dialog-actions"><button id="mk-ig-send" type="button" class="mk-button" disabled>Send Instagram reply</button></div>
+            <textarea id="mk-ig-reply" rows="4" maxlength="1000" placeholder="Write a response to someone who already messaged us…" disabled></textarea>
+            <div class="mk-dialog-actions"><button id="mk-ig-draft" type="button" class="mk-button mk-outline" disabled>Draft with AI</button><button id="mk-ig-send" type="button" class="mk-button" disabled>Send Instagram reply</button></div>
+            <p id="mk-ig-draft-status" class="mk-muted" role="status"></p>
             <p class="mk-muted">Replies require a recent inbound message. No bulk DMs, scraping or automated cold outreach. Messages are sent only when you click Send.</p>
           </div>
 
@@ -234,7 +277,8 @@
   </form>
 </dialog>
 <script src="/admin-auth.js?v=20261128-account-menu" defer></script>
-<script src="/admin-marketing.js?v=20261208-browser-coverage" defer></script>
+<script src="/admin-outreach.js?v=20261225" defer></script>
+<script src="/admin-marketing.js?v=20261225-outreach" defer></script>
   <script src="/admin-experience.js?v=20261225-menu" defer></script>
 </body>
 </html>

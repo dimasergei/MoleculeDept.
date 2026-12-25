@@ -42,7 +42,8 @@
       return {
         leads:Array.isArray(raw.leads)?raw.leads.slice(0,5000).map(normalize):[],
         messages:Array.isArray(raw.messages)?raw.messages.slice(-10000).filter(m=>m && typeof m==='object'):[],
-        style:clean(raw.style,2000)||original.style
+        style:clean(raw.style,2000)||original.style,
+        ...(raw.outreach&&typeof raw.outreach==='object'?{outreach:raw.outreach}:{})
       };
     }catch{return {leads:[],messages:[],style:original.style};}
   }
@@ -61,6 +62,12 @@
     v.source_excerpt=clean(input.source_excerpt,1500);
     v.discovered_at=clean(input.discovered_at,40);
     v.contact_verified=input.contact_verified===true;
+    // Affiliate outreach: fit, place in the sequence, replies and joining.
+    for(const [name,max] of [['channel',10],['fit_notes',300],['risk',20],['last_sent_at',40],['reply_thread',200],['reply_snippet',500],['reply_intent',30],['reply_note',300],['replied_at',40],['joined_at',40],['partner_code',40]])if(input[name])v[name]=clean(input[name],max);
+    for(const name of ['affiliate','risk_ok','do_not_contact','reply_pending','contact_confirmed'])if(input[name]===true)v[name]=true;
+    if(input.profile_url)v.profile_url=safeURL(input.profile_url);
+    if(Number.isFinite(Number(input.fit_score))&&input.fit_score!==''&&input.fit_score!=null)v.fit_score=Math.max(0,Math.min(100,Math.round(Number(input.fit_score))));
+    if(Number(input.step)>0)v.step=Math.min(3,Math.floor(Number(input.step)));
     return v;
   }
   function save(){
@@ -95,6 +102,13 @@
     }finally{
       syncRunning=false;
     }
+  }
+  // Send only from records the server already holds.
+  async function flush(){
+    clearTimeout(syncTimer);
+    while(syncRunning)await new Promise(resolve=>setTimeout(resolve,60));
+    await persistCloud();
+    if(syncQueued||$('mk-sync-status').textContent!=='Cloud saved'&&$('mk-sync-status').textContent!=='Connected to Supabase')throw Error('The prospect list is not saved yet. Check the connection and try again.');
   }
   function notice(message,error=false){const el=$('mk-alert');el.textContent=message||'';el.style.color='#111111';el.style.fontWeight=error?'800':'600';}
   function elem(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e;}
@@ -207,6 +221,7 @@
     await onResult(result);
   }
   function clearCancelledSend(requestId){
+    outreach?.cancelled(requestId);
     if(draftSendRequest?.payload.request_id===requestId)draftSendRequest=null;
     if(replySendRequest?.payload.request_id===requestId)replySendRequest=null;
   }
@@ -334,10 +349,10 @@
     const contact=$('mk-email-reply-to').value,lead=data.leads.find(item=>item.email.toLowerCase()===contact.toLowerCase());
     const context=(emailThread.truncated?'Partial conversation: earlier or longer messages were omitted.\n\n':'')+emailThread.messages.slice(-4).map(message=>clean(message.from,250)+': '+clean(message.body,1500)).join('\n\n').slice(-5800);
     try{
-      const result=await endpoint({action:'draft',name:lead?.name||contact||'Correspondent',email:contact,type:'reply',context,style:data.style,notes:lead?.notes||'',source_url:lead?.source_url||'',subject:$('mk-email-reply-subject').value});
+      const result=lead?.affiliate&&outreach?await outreach.answer(lead,context):await endpoint({action:'draft',name:lead?.name||contact||'Correspondent',email:contact,type:'reply',context,style:data.style,notes:lead?.notes||'',source_url:lead?.source_url||'',subject:$('mk-email-reply-subject').value});
       if(epoch!==workspaceEpoch||emailThread?.id!==id)return;
       $('mk-email-reply').value=result.draft||'';if(result.subject)$('mk-email-reply-subject').value=clean(result.subject,200);
-      replySendRequest=null;$('mk-email-reply-status').textContent='Reply draft ready for your review. It has not been sent.';
+      replySendRequest=null;$('mk-email-reply-status').textContent=result.status_text||'Reply draft ready for your review. It has not been sent.';
     }catch(error){if(epoch===workspaceEpoch&&emailThread?.id===id)$('mk-email-reply-status').textContent=error.message;}
     finally{if(epoch===workspaceEpoch)updateEmailActions();}
   }
@@ -377,7 +392,9 @@
       await mailRequest(request.payload,result=>{
         if(epoch!==workspaceEpoch)return;
         if(result.sent!==true)throw Error('The mailbox has not confirmed this reply was sent.');
-        const lead=data.leads.find(item=>item.email.toLowerCase()===request.payload.to.toLowerCase());recordEmailSend(lead,request.payload,result);
+        const lead=data.leads.find(item=>item.email.toLowerCase()===request.payload.to.toLowerCase());
+        if(lead?.reply_pending){delete lead.reply_pending;if(lead.stage==='Replied')lead.stage='Negotiating';}
+        recordEmailSend(lead,request.payload,result);
         replySendRequest=null;
         if(emailThread?.id===id){$('mk-email-reply').value='';$('mk-email-reply-status').textContent='Mailbox confirmed your reply was sent. Refresh the inbox to read new messages.';}
         notice('Mailbox confirmed reply sent to '+request.payload.to+'.');
@@ -402,10 +419,11 @@
       const status=await endpoint();
       if(ticket!==workspaceEpoch||!window.PureAdminAuth.authenticated)return;
       applyEngineStatus(status);
+      outreach?.status(status.outreach);
       const cached=data;
       const remote=status.workspace;
       if(remote&&Array.isArray(remote.leads)&&Array.isArray(remote.messages)){
-        data={leads:remote.leads.map(normalize),messages:remote.messages,style:remote.style||original.style};
+        data={leads:remote.leads.map(normalize),messages:remote.messages,style:remote.style||original.style,...(remote.outreach?{outreach:remote.outreach}:{})};
       }
       revision=Number(status.revision)||0;
       instagram=status.instagram||{connected:false};
@@ -413,6 +431,7 @@
       remoteReady=true;
       try{localStorage.setItem(key,JSON.stringify(data));}catch{}
       $('mk-login-error').hidden=true;showApp();
+      if(!$('mk-panel-outreach').hidden)outreach?.open();
       $('mk-sync-status').textContent='Connected to Supabase';
       $('mk-crm-state').textContent='Synced';
       const existingIds=new Set(data.leads.map(x=>x.id));
@@ -444,7 +463,7 @@
     $('mk-contacted').textContent=fmt(data.leads.filter(x=>['Contacted','Replied','Negotiating','Partner'].includes(x.stage)).length);
     $('mk-replied').textContent=fmt(data.leads.filter(x=>['Replied','Negotiating','Partner'].includes(x.stage)).length);
     $('mk-due').textContent=fmt(due.length);
-    renderLeads();renderConversations();renderStages();renderInstagram();
+    renderLeads();renderConversations();renderStages();renderInstagram();outreach?.render();
   }
   function renderLeads(){
     const q=$('mk-search').value.trim().toLowerCase(),stage=$('mk-filter').value;
@@ -565,7 +584,7 @@
     const id=$('mk-id').value,existing=find(id);
     const input={...existing,id:id||uid(),created:existing?.created||new Date().toISOString(),updated:new Date().toISOString(),draft:existing?.draft||''};
     for(const f of fields)input[f]=$('mk-'+f).value;
-    if(existing&&existing.email.toLowerCase()!==input.email.toLowerCase())input.contact_verified=false;
+    if(existing&&existing.email.toLowerCase()!==input.email.toLowerCase()){input.contact_verified=false;delete existing.contact_confirmed;input.contact_confirmed=false;}
     const row=normalize(input);if(!row.name){notice('Creator name is required.',true);return;}
     if(existing){Object.assign(existing,row);}else data.leads.push(row);
     if(save()){render();$('mk-editor').close();notice('Prospect saved.');}
@@ -574,15 +593,16 @@
     const greet=lead.name?('Hi '+lead.name.split(' ')[0]+','):'Hi,';
     const reference=context?'\n\n'+context.trim()+'\n':'';
     const outro='\n\nBest,\nMolecule Dept.\nsupport@moleculedept.com';
-    if(type==='followup')return greet+'\n\nFollowing up on my note about a potential PURE creator partnership. Would you be open to sharing your media kit or the best contact for collaboration inquiries?'+reference+outro;
+    if(type==='followup')return greet+'\n\nFollowing up on my note about a possible partnership with Molecule Dept. Would you be open to sharing your media kit or the best contact for collaboration inquiries?'+reference+outro;
     if(type==='reply')return greet+'\n\nThanks for getting back to us. I would be glad to discuss a possible collaboration and learn what placements work best for your audience. Could you share your media kit, audience geography and standard deliverables?'+reference+outro;
-    return greet+'\n\nI’m reaching out from PURE. We’re exploring a small number of ongoing creator collaborations, and I’d like to see whether there could be a fit with your content.'+reference+'\n\nAre you currently considering brand partnerships? If so, could you share your media kit or business contact?'+outro;
+    return greet+'\n\nI’m reaching out from Molecule Dept. We’re exploring a small number of ongoing creator collaborations, and I’d like to see whether there could be a fit with your content.'+reference+'\n\nAre you currently considering brand partnerships? If so, could you share your media kit or business contact?'+outro;
   }
   function draft(id){
     const lead=find(id);if(!lead)return;
+    if(outreach?.focus(lead))return;
     draftId=id;draftSendRequest=null;
     $('mk-draft-target').textContent=[lead.name,lead.handle,lead.platform].filter(Boolean).join(' · ');
-    $('mk-draft-recipient').value=lead.email||'';$('mk-draft-subject').value=lead.draft_subject||'PURE partnership inquiry';renderDraftEvidence(lead);
+    $('mk-draft-recipient').value=lead.email||'';$('mk-draft-subject').value=lead.draft_subject||'Molecule Dept. partnership inquiry';renderDraftEvidence(lead);
     $('mk-draft-type').value='intro';$('mk-draft-context').value='';$('mk-draft-output').value=lead.draft||'';
     $('mk-generate').disabled=!aiAvailable;
     $('mk-generate').textContent=aiAvailable?'Generate AI draft':'AI draft unavailable';
@@ -692,7 +712,7 @@
     if(!events.length)root.append(elem('p','No conversation selected. Sync the Instagram inbox or wait for a new incoming DM.','mk-muted'));
     for(const item of events){
       const el=elem('article',undefined,'mk-entry'),
-        title=elem('strong',item.direction==='incoming'?participantLabel(item.participant_id):'PURE'),
+        title=elem('strong',item.direction==='incoming'?participantLabel(item.participant_id):'Molecule Dept.'),
         date=elem('small',new Date(item.message_at).toLocaleString()),
         body=elem('p',item.body||'[Media message]'),
         id=item.provider_message_id,
@@ -733,6 +753,7 @@
     const canReply=connected&&Boolean(latest)&&Date.now()-Date.parse(latest.message_at)<24*3600000;
     $('mk-ig-reply').disabled=!canReply;
     $('mk-ig-send').disabled=!canReply;
+    $('mk-ig-draft').disabled=!canReply||!aiAvailable;
     $('mk-ig-reply').placeholder=canReply?'Write a manual reply…':'Reply available only during the standard messaging window after an inbound DM';
     if(connected)void loadSelectedMedia(events);
   }
@@ -805,11 +826,14 @@
   function switchPanel(name){
     $('mk-section-select').value=name;
     $('mk-pipeline-overview').hidden=name!=='pipeline';
-    for(const panel of ['pipeline','conversations','email','instagram','insights','settings'])$('mk-panel-'+panel).hidden=panel!==name;
+    for(const panel of ['outreach','pipeline','conversations','email','instagram','insights','settings'])$('mk-panel-'+panel).hidden=panel!==name;
+    if(name==='outreach')outreach?.open();
     if(name==='insights')void loadMobileFunnel();
     if(name==='email'&&!emailThreads.length)void loadEmailInbox();
   }
 
+  const outreach=window.MoleculeOutreach?.mount({$,elem,clean,fmt,uid,today,safeURL,normalize,notice,endpoint,flush,save,render,find,edit,switchPanel,openEmailThread,mailRequest,emailAddress,sourceLink,displayTime,
+    discoveredMatch,draftReply:draftEmailReply,data:()=>data,engine:()=>engine,mailbox:()=>mailbox,epoch:()=>workspaceEpoch,thread:()=>emailThread});
   window.PureAdminAuth.bindForm({
     form:$('mk-login-form'), heading:$('mk-login-heading'), description:$('mk-login-description'),
     status:$('mk-login-status'), error:$('mk-login-error'),
@@ -873,7 +897,7 @@
       const raw=JSON.parse(await fileText(e.target.files?.[0]));
       if(!Array.isArray(raw.leads))throw Error('Backup must contain a leads array.');
       if(!confirm('Restore this backup? It will replace all browser-local marketing data.'))return;
-      data={leads:raw.leads.slice(0,5000).map(normalize),messages:Array.isArray(raw.messages)?raw.messages.slice(-10000):[],style:clean(raw.style,2000)||original.style};
+      data={leads:raw.leads.slice(0,5000).map(normalize),messages:Array.isArray(raw.messages)?raw.messages.slice(-10000):[],style:clean(raw.style,2000)||original.style,...(raw.outreach&&typeof raw.outreach==='object'?{outreach:raw.outreach}:{})};
       if(save()){render();notice('Backup restored.');}
     }catch(err){notice(err.message,true);}finally{e.target.value='';}
   });
@@ -889,6 +913,19 @@
   $('mk-ig-disconnect').addEventListener('click',async()=>{
     if(!confirm('Disconnect this Instagram account and delete its stored inbox history?'))return;
     try{await endpoint({action:'instagram_disconnect'});await refreshInstagram();notice('Instagram disconnected.');}catch(err){notice(err.message,true);}
+  });
+  $('mk-ig-draft').addEventListener('click',async()=>{
+    const id=$('mk-ig-thread').value,button=$('mk-ig-draft'),status=$('mk-ig-draft-status');if(!id||button.disabled)return;
+    const events=igMessages.filter(x=>x.participant_id===id).sort((a,b)=>new Date(a.message_at)-new Date(b.message_at)).slice(-10);
+    const context=events.map(item=>(item.direction==='incoming'?'Them: ':'Us: ')+clean(item.body,500)).join('\n').slice(-5800);
+    button.disabled=true;status.textContent='Writing a reply from this conversation…';
+    try{
+      const result=await endpoint({action:'affiliate_write',step:'reply',channel:'dm',name:participantLabel(id),platform:'Instagram',context,style:data.style,settings:data.outreach});
+      if($('mk-ig-thread').value!==id)return;
+      $('mk-ig-reply').value=clean(result.message,1000);
+      status.textContent=outreach?outreach.explain(result):'Draft ready. Nothing was sent.';
+    }catch(error){status.textContent=error.message;}
+    finally{button.disabled=$('mk-ig-reply').disabled||!aiAvailable;}
   });
   $('mk-ig-send').addEventListener('click',async()=>{
     const recipient_id=$('mk-ig-thread').value,message=$('mk-ig-reply').value.trim();
