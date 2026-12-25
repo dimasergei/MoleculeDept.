@@ -1,5 +1,16 @@
 # Public search and referral measurement
 
+## Molecule Dept. store (current)
+
+`scripts/lab-store/client/measure.js` loads Google Analytics on the public pages with the stream id in `config/measurement.json`. An empty id removes the tag and its wording in the privacy policy together.
+
+- It follows the same choice as the rest of visit measurement: on unless the visitor turns it off on /privacy-choices or the browser sends Global Privacy Control or Do Not Track. Turning it off deletes the `_ga` cookies.
+- Consent mode denies analytics storage in the European Economic Area, the United Kingdom, Switzerland and Quebec, so no cookies are set there. Those visits are largely missing from the reports.
+- Google receives the page address with campaign tags only. Lot searches are removed. Advertising features are off.
+- Events: `add_to_cart`, `view_cart`, `lab_application_start` and `generate_lead`. Account and payment pages carry no tag, so Google Analytics shows no revenue.
+
+The sections below describe the earlier PURE storefront.
+
 The public GA4 loader keeps a consented page view on a canonical public path. Account, checkout, order, payment and invoice routes remain excluded. The Merchant Center data layer is separate.
 
 ## Source attribution

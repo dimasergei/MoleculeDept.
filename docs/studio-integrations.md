@@ -13,6 +13,12 @@ property) need approval for each action; Auto approval answers it when it is on.
 Search Console only works on the current store address, so the signed-in Google
 account must have that site verified.
 
+## Neon
+
+Neon is a plugin under **Development** and uses the owner's Neon sign-in. With
+changes allowed, each change needs approval. A task takes at most 20 accounts;
+when more are on, extra accounts of one plugin are left out first.
+
 ## Stripe
 
 Studio prefers the official `https://mcp.stripe.com` OAuth connection when it is

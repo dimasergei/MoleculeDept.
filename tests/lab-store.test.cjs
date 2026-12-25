@@ -188,13 +188,16 @@ test('the privacy policy describes the measurement that runs', () => {
   assert.match(privacy, /Vercel Web Analytics/);
   assert.match(privacy, /up to 30 days/);
   assert.match(privacy, /Global Privacy Control/);
-  assert.doesNotMatch(privacy, /Merchant Center|Google Analytics|targeted content/);
+  assert.doesNotMatch(privacy, /Merchant Center|targeted content/);
   assert.equal(/Google Ads/.test(privacy), Boolean(require('../config/measurement.json').googleAdsId));
+  const analytics = Boolean(require('../config/measurement.json').googleAnalyticsId);
+  assert.equal(/Google Analytics uses cookies|cookies named _ga/.test(privacy), analytics);
+  assert.equal(/Google Analytics/.test(policies['privacy-choices'].body), analytics);
 });
 
-async function visit(address, {gpc = false, choice, stored} = {}) {
-  const code = (await esbuild.build({entryPoints: [path.join(root, 'scripts/lab-store/client/measure.js')], bundle: true, write: false, format: 'iife', define: {GOOGLE_ADS_ID: '""', GOOGLE_ADS_LABEL: '""'}})).outputFiles[0].text;
-  const {window} = new JSDOM('<input type="checkbox" data-measure-choice><p data-measure-status></p>', {url: address, runScripts: 'outside-only'});
+async function visit(address, {gpc = false, choice, stored, analytics = '', referrer} = {}) {
+  const code = (await esbuild.build({entryPoints: [path.join(root, 'scripts/lab-store/client/measure.js')], bundle: true, write: false, format: 'iife', define: {GOOGLE_ANALYTICS_ID: JSON.stringify(analytics), GOOGLE_ADS_ID: '""', GOOGLE_ADS_LABEL: '""'}})).outputFiles[0].text;
+  const {window} = new JSDOM('<input type="checkbox" data-measure-choice><p data-measure-status></p>', {url: address, referrer, runScripts: 'outside-only'});
   Object.defineProperty(window.navigator, 'globalPrivacyControl', {value: gpc});
   if (choice) window.localStorage.setItem('lab-measure', choice);
   if (stored) window.localStorage.setItem('lab-source', stored);
@@ -214,6 +217,32 @@ test('visit measurement keeps campaign names, drops the rest and reports store e
   assert(Date.now() - at < 60000);
   window.dispatchEvent(new window.CustomEvent('lab:event', {detail: {name: 'Bag opened'}}));
   assert.equal(window.vaq.at(-1)[1].name, 'Bag opened');
+});
+
+test('Google Analytics gets a clean address, the four actions and no cookies where consent is needed', async () => {
+  const analytics = 'G-TEST123', window = await visit(tagged, {analytics, referrer: brand.origin + '/lab-reports?lot=SECRET'}), sent = () => window.dataLayer.map(row => [...row]);
+  assert.equal(window.document.querySelectorAll('script[src="https://www.googletagmanager.com/gtag/js?id=G-TEST123"]').length, 1);
+  const [strict, normal] = sent().filter(row => row[0] === 'consent').map(row => row[2]);
+  assert(['FR', 'GB', 'CH', 'CA-QC'].every(place => strict.region.includes(place)));
+  assert.equal(strict.analytics_storage, 'denied');
+  assert.equal(normal.analytics_storage, 'granted');
+  for (const rule of [strict, normal]) for (const name of ['ad_storage', 'ad_user_data', 'ad_personalization']) assert.equal(rule[name], 'denied');
+  assert.deepEqual({...sent().find(row => row[0] === 'set')[1]}, {page_location: brand.origin + '/product/kpv?utm_source=google&utm_medium=cpc', page_referrer: brand.origin + '/lab-reports'});
+  for (const [name, data] of [['Added to bag', {product: 'KPV', size: '10mg'}], ['Bag opened'], ['Lab application started'], ['Lab application sent'], ['Other']]) window.dispatchEvent(new window.CustomEvent('lab:event', {detail: {name, data}}));
+  const events = Array.from(sent()).filter(row => row[0] === 'event');
+  assert.deepEqual([...events.map(row => row[1])], ['add_to_cart', 'view_cart', 'lab_application_start', 'generate_lead']);
+  assert.equal(JSON.stringify(events[0][2]), JSON.stringify({send_to: analytics, items: [{item_name: 'KPV', item_variant: '10mg'}]}));
+  assert.doesNotMatch(JSON.stringify(sent()), /SECRET/);
+  for (const options of [{gpc: true}, {choice: 'no'}]) assert.equal((await visit(tagged, {analytics, ...options})).document.querySelectorAll('script').length, 0);
+  // Turning measurement off stops this page too and deletes the cookies.
+  const box = window.document.querySelector('[data-measure-choice]');
+  window.document.cookie = '_ga=GA1.1.1; Path=/';
+  window.document.cookie = '_ga_TEST123=GS1; Path=/; Domain=moleculedept.com';
+  window.document.cookie = 'bag=1; Path=/';
+  box.checked = false;
+  box.dispatchEvent(new window.Event('change'));
+  assert.equal(window.document.cookie, 'bag=1');
+  assert.equal(window['ga-disable-' + analytics], true);
 });
 
 test('an opt-out or a privacy signal stops measurement and forgets the source', async () => {

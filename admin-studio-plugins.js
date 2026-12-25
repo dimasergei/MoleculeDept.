@@ -5,6 +5,7 @@
       ["GitHub", "Review code, issues and pull requests", "https://github.com/github/github-mcp-server", "https://api.githubcopilot.com/mcp/"],
       ["Vercel", "Check deployments, build logs and project settings", "https://vercel.com/docs/agent-resources/vercel-mcp", "https://mcp.vercel.com/"],
       ["Supabase", "Explore databases, migrations and Edge Functions", "https://supabase.com/docs/guides/ai-tools/mcp", "https://mcp.supabase.com/mcp"],
+      ["Neon", "Manage Postgres projects, branches, queries and migrations", "https://neon.com/docs/ai/neon-mcp-server", "https://mcp.neon.tech/mcp"],
     ]],
     ["Control", [
       ["PURE Studio Admin","Manage Studio connections and activity","/api/customer-config?studio_admin_mcp=1","",{"id":"pure-studio-admin","built_in":true}],

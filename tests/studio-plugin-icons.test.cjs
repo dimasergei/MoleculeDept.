@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {JSDOM}=require('jsdom');
-for (const theme of ['light','dark']) test('all 20 Studio plugins render distinct, local SVG marks in '+theme, t=>{
+for (const theme of ['light','dark']) test('all 21 Studio plugins render distinct, local SVG marks in '+theme, t=>{
   const dom=new JSDOM('<main></main>',{runScripts:'outside-only'});
   t.after(()=>dom.window.close());
   const {window}=dom,{document}=window,root=document.querySelector('main');
@@ -13,7 +13,7 @@ for (const theme of ['light','dark']) test('all 20 Studio plugins render distinc
   const node=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
   plugins.mount({root,node,button:label=>node('button',null,label),runPod:icon=>icon,
     connectedAccounts:()=>[], renderAccount:()=>node('div'),workState:()=>({}),openComputer(){}});
-  assert.equal(plugins.catalog.length,20);
+  assert.equal(plugins.catalog.length,21);
   assert.equal(root.querySelector('.st-plugin-monogram, img, image, use, script, [href], [src]'),null);
   const shapes=new Set();
   for(const plugin of plugins.catalog){
@@ -24,7 +24,7 @@ for (const theme of ['light','dark']) test('all 20 Studio plugins render distinc
     assert.ok(paths.length && paths.every(path=>/^[Mm]/.test(path.getAttribute('d')) && path.hasAttribute('fill')),plugin.id);
     shapes.add(paths.map(path=>path.getAttribute('d')).join('|'));
   }
-  assert.equal(shapes.size,20);
+  assert.equal(shapes.size,21);
   assert.ok(root.querySelector('[data-plugin="higgsfield"] path[fill="#D1FE17"]'));
   assert.ok(root.querySelector('[data-plugin="supermetrics"] path[fill="#f6252f"]'));
   assert.equal(apps.identify('https://mcp.higgsfield.ai/mcp'),'higgsfield');

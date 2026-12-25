@@ -85,12 +85,17 @@
       const ids = enabledConnections();
       if (ids.length <= 20) return ids;
       const words = String(message || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      const scores = new Map(connections.map(item => {
+      // A task takes 20 accounts. Second and third accounts of one plugin give
+      // way first, so every plugin that is on still reaches the task.
+      const accounts = new Map();
+      const scores = new Map(connections.filter(item => ids.includes(item.id)).map(item => {
+        const plugin = modules.plugins.matchConnection(item), extra = accounts.get(plugin) || 0;
+        accounts.set(plugin, extra + 1);
         const match = [item.name, item.provider_id].some(value => {
           const term = String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
           return term.length >= 2 && words.includes(term);
         });
-        return [item.id, officialStripeOAuth(item) ? 2 : Number(match)];
+        return [item.id, officialStripeOAuth(item) ? 2 : match ? 1 : -extra];
       }));
       return ids.sort((a,b) => scores.get(b) - scores.get(a)).slice(0,20);
     }
