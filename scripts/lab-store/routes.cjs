@@ -72,6 +72,9 @@ function transform(legacy, {pages, products}) {
     if (row.has || /[:(*]/.test(row.source) || kept.has(row.source) || row.source === '/' || /^\/(?:ca\/)?product\//.test(row.source)) continue;
     add(row.source, resolve(row.destination));
   }
+  // Owner pages of the earlier invoice desk. The build still makes them, but nothing links there.
+  add('/admin-payments.html', '/admin-gateways.html');
+  add('/admin-operations-overview.html', '/admin-home.html');
   for (const [source, destination] of [['/my-account', '/account'], ['/my-account/:path*', '/account/:path*'], ['/ca', '/'], ['/ca/', '/'], ['/fr', '/'], ['/fr/:path*', '/'], ['/fr/:path*/', '/']]) add(source, destination);
   for (const ending of ['', '/', '.html']) for (const [destination, names] of Object.entries(answered)) add(`/:folder(guides|research-documentation|learn)/:name(${names.join('|')})${ending}`, destination);
   for (const [folders, destination] of [['ca|shop|series|collections|catalog|assortment|lab-catalog', '/peptides'], ['guides|research-documentation|research-library|research-glossary|learn|blog|journal', '/reference'],

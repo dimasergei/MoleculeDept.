@@ -83,3 +83,18 @@ test('admin overview refreshes before parallel reads, bounds concurrency, and pr
  assert.equal(res.statusCode,200);assert.deepEqual(res.body.partners.map(p=>p.customer_id),partners.map(p=>p.customer_id));
  assert.ok(maxActive>=12,'reads should run concurrently');assert.ok(maxActive<=24,'only eight partners, with three reads each, may run at once');
 });
+
+test('the admin overview names each partner and still opens when names cannot be read',async()=>{
+ const rows=[{customer_id:'p1',code:'ONE',status:'active'},{customer_id:'p2',code:'TWO',status:'active'}];
+ const load=async users=>{
+  const db={auth:{admin:{getUserById:users}},rpc:async name=>({data:name==='commerce_partner_payout_overview'?{preference:null,batches:[]}:{}}),
+   from(name){return{select(){return this;},eq(){return this;},in(){return this;},order(){return name==='commerce_partner_codes'?Promise.resolve({data:[{partner_id:'p1',code:'ONE'},{partner_id:'p1',code:'EXTRA'}]}):this;},limit:async()=>({data:rows}),maybeSingle:async()=>({data:null})};}};
+  const password='test-admin-password-not-a-secret',res={setHeader(){},status(n){this.statusCode=n;return this;},json(value){this.body=value;return this;}};
+  await program.handle({method:'GET',headers:{'x-admin-password':password}},res,new URLSearchParams('partner=admin'),{db,env:{ADMIN_ORDERS_PASSWORD:password}});
+  assert.equal(res.statusCode,200);return res.body.partners;
+ };
+ const [one]=await load(async id=>({data:{user:{id,email:id+'@example.test',user_metadata:{full_name:' Sample Name ',secret:'kept back'}}}}));
+ assert.equal(one.name,'Sample Name');assert.equal(one.email,'p1@example.test');assert.deepEqual(one.codes,['ONE','EXTRA']);assert.equal(JSON.stringify(one).includes('kept back'),false);
+ const without=await load(async()=>{throw Error('down');});
+ assert.equal(without.length,2);assert.equal(without[0].email,undefined);
+});

@@ -1726,6 +1726,16 @@
       "statusCode": 301
     },
     {
+      "source": "/admin-payments.html",
+      "destination": "/admin-gateways.html",
+      "statusCode": 301
+    },
+    {
+      "source": "/admin-operations-overview.html",
+      "destination": "/admin-home.html",
+      "statusCode": 301
+    },
+    {
       "source": "/my-account",
       "destination": "/account",
       "statusCode": 301

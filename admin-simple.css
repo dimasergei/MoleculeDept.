@@ -16,11 +16,6 @@ pre {margin: 14px 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhe
 ul, ol {margin: 10px 0; padding-left: 20px}
 li {margin: 6px 0}
 
-.owner-nav {display: flex; flex-wrap: wrap; gap: 4px; margin: 0 -12px}
-.owner-nav a {display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px; font-size: 15px; font-weight: 550; text-decoration: none}
-.owner-nav a:hover {background: #e6e6e6}
-.owner-nav a[aria-current] {background: #ffd21f}
-
 button, .button {display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 1px solid #111; border-radius: 6px; background: #fff; color: #111; font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer}
 button:hover:enabled, .button:hover {background: #ededed}
 button[aria-pressed=true], button.primary, .button.primary {background: #111; color: #fff}
