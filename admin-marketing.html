@@ -110,7 +110,7 @@
             <form id="mk-out-find-form">
               <div class="mk-form-grid">
                 <label>Who<select id="mk-out-audience"><option value="custom">Someone else</option></select></label>
-                <label><span id="mk-out-query-label">Anything to add? (optional)</span><input id="mk-out-query" maxlength="300" placeholder="e.g. chromatography, US based, takes sponsors"></label>
+                <label><span id="mk-out-query-label">Anything to add? (optional)</span><input id="mk-out-query" maxlength="300" placeholder="e.g. US based, 10k to 200k followers, takes sponsors"></label>
               </div>
               <div class="mk-out-row"><p id="mk-out-find-help" class="mk-muted"></p><button id="mk-out-find" class="mk-button" type="submit" disabled>Find and write</button></div>
             </form>
@@ -120,12 +120,12 @@
             <p id="mk-out-offer"></p>
             <form id="mk-out-rules-form">
               <div class="mk-form-grid">
-                <label class="mk-wide">Mailing address<input id="mk-out-address" maxlength="240" autocomplete="off" placeholder="Street or PO box, city, state, ZIP, country"></label>
+                <label class="mk-wide">Mailing address (optional, turns cold email on)<input id="mk-out-address" maxlength="240" autocomplete="off" placeholder="Street or PO box, city, state, ZIP, country"></label>
                 <label>Sign as (optional)<input id="mk-out-sender" maxlength="80" autocomplete="off" placeholder="First name"></label>
                 <label>Outreach emails in 24 hours<input id="mk-out-limit" type="number" min="1" max="50" value="20"></label>
               </div>
               <label class="mk-out-check"><input id="mk-out-samples" type="checkbox"><span>Offer a free sample vial to affiliates that have their own approved lab account</span></label>
-              <p class="mk-muted">The address goes under every outreach email, with a way to opt out. Up to three emails or two direct messages go to one person, and they stop when someone answers.</p>
+              <p class="mk-muted">Email law requires a mailing address under every outreach email. A PO box or virtual mailbox works. Without one, the engine uses direct messages only. Up to three emails or two direct messages go to one person, and they stop when someone answers.</p>
               <div class="mk-out-actions"><button class="mk-button" type="submit">Save rules</button><span id="mk-out-rules-status" class="mk-muted" role="status"></span></div>
             </form>
           </details>
@@ -277,7 +277,7 @@
   </form>
 </dialog>
 <script src="/admin-auth.js?v=20261128-account-menu" defer></script>
-<script src="/admin-outreach.js?v=20261225" defer></script>
+<script src="/admin-outreach.js?v=20261225b" defer></script>
 <script src="/admin-marketing.js?v=20261225-outreach" defer></script>
   <script src="/admin-experience.js?v=20261225-menu" defer></script>
 </body>

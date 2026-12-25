@@ -58,6 +58,14 @@ test('The AI message is rewritten once when it breaks a rule, then the template 
   assert.equal(replaced.source, 'template'); assert.equal(broken.calls.length, 2); assert.equal(replaced.message, message.message);
   assert.equal((await outreach.compose(body, { env, provider: ai(Error('down')).provider })).source, 'template');
 });
+test('Fitness influencers and creators with a rival code are target groups of their own', async () => {
+  const searches = [], model = ai({ leads: [{ name: 'Lift With Sam', source_url: 'https://www.instagram.com/liftwithsam/', fit_score: 82, risk: 'none', fit_notes: 'Fitness creator with a sponsor code.' }] });
+  const deps = { env, provider: model.provider, webFetch: async () => { throw Error('Login wall'); }, fetchImpl: async (url, options) => { searches.push(JSON.parse(options.body).query); return { ok: true, json: async () => ({ results: [{ url: 'https://www.instagram.com/liftwithsam/', title: 'Lift With Sam (@liftwithsam)', content: 'Lift With Sam. Fitness coach. Code SAM10' }] }) }; } };
+  const { leads } = await outreach.find({ audience: 'fitness' }, deps);
+  assert.equal(searches.length, 3); assert.equal(leads[0].handle, '@liftwithsam'); assert.equal(leads[0].profile_url, 'https://www.instagram.com/liftwithsam/'); assert.equal(leads[0].fit_score, 82);
+  assert.match(model.calls[0].messages[0].content, /Fitness, bodybuilding and coaching creators are welcome/);
+  await outreach.find({ audience: 'rivals' }, deps); assert.match(searches.slice(3).join(' '), /Neurolabs.*Amino Club/);
+});
 test('A personal-use page scores low, and samples are offered only when the owner turned them on', async () => {
   const model = ai({ subject: 's', message: 'Hello.', fit_score: 95, risk: 'human_use', fit_notes: 'Personal use.' });
   const result = await outreach.compose({ ...lead, step: 'intro' }, { env, provider: model.provider });

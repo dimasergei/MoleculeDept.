@@ -61,11 +61,12 @@ test('A reviewed email is saved first, sent once and followed by the next step',
   const [lead] = h.saved(); assert.equal(lead.step, 1); assert.equal(lead.stage, 'Contacted'); assert.equal(lead.followup, day(4)); assert.equal(lead.draft, ''); assert.equal(h.messages()[0].confirmed, true);
   assert.match(h.$('today').textContent, /1 of 20/);
 });
-test('Nothing is sent without a mailing address or an unchecked contact', async t => {
-  const h = await page(t, [base('ana', { ...draft, email: 'a@ana.example.org' })], {}, { address: '' });
-  await h.press('Send email'); assert.match(h.$('status').textContent, /Tick the box/);
-  h.$('queue').querySelector('input[type=checkbox]').checked = true; await h.press('Send email'); assert.match(h.$('status').textContent, /mailing address/); assert.equal(h.$('rules').open, true);
-  h.$('address').value = '1 Example Street, Albuquerque, NM 87101'; h.window.document.activeElement.blur(); h.$('rules-form').dispatchEvent(new h.window.Event('submit', { cancelable: true })); await settle();
+test('Without a mailing address the queue uses direct messages, and adding one turns email on', async t => {
+  const h = await page(t, [base('ana', { ...draft, email: 'a@ana.example.org' }), base('both', { ...draft, email: 'b@both.example.org', platform: 'Instagram', profile_url: 'https://www.instagram.com/both/' })], {}, { address: '' });
+  assert.equal(h.$('position').textContent, '1 of 1'); assert.match(h.text(), /both.*Copy and open profile/s); assert.doesNotMatch(h.text(), /Send email/);
+  assert.match(h.$('aside').textContent, /ana.*cold email is off/s); assert.match(h.$('today').textContent, /Cold email is off/);
+  h.$('address').value = '1 Example Street, Albuquerque, NM 87101'; h.$('rules-form').dispatchEvent(new h.window.Event('submit', { cancelable: true })); await settle();
+  assert.match(h.$('position').textContent, /of 2/); await h.press('Send email'); assert.match(h.$('status').textContent, /Tick the box/);
   h.$('queue').querySelector('input[type=checkbox]').checked = true; await h.press('Send email'); assert.equal(h.of('affiliate_send')[0].contact_confirmed, true);
 });
 test('A direct message is copied for the owner to send by hand', async t => {

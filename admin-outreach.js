@@ -14,13 +14,15 @@ window.MoleculeOutreach = {mount(ctx) {
   const day = add => { const date = new Date(); date.setDate(date.getDate() + add); return date.toLocaleDateString('en-CA'); };
   const say = (text, error = false) => { const el = o('status'); el.textContent = text || ''; el.classList.toggle('is-error', error); };
   const profile = lead => safeURL(lead.profile_url) || (lead.platform !== 'Other' ? safeURL(lead.url) : '');
-  const channel = lead => lead.channel === 'dm' && profile(lead) ? 'dm' : lead.email ? 'email' : 'dm';
+  // Without a mailing address cold email is not lawful, so everything goes by direct message.
+  const mailOn = () => rules().address.trim().length >= 12;
+  const channel = lead => lead.step > 0 && lead.channel ? lead.channel : profile(lead) && (lead.channel === 'dm' || !lead.email || !mailOn()) ? 'dm' : lead.email ? 'email' : 'dm';
   const step = lead => STEP[lead.step || 0];
   const open = lead => !lead.do_not_contact && !['Dormant', 'Partner'].includes(lead.stage);
   const held = lead => lead.risk === 'human_use' && !lead.risk_ok;
   const unsent = lead => open(lead) && !lead.step && ['New', 'Qualified', 'Drafted'].includes(lead.stage);
-  const reachable = lead => Boolean(lead.email || profile(lead));
-  const due = lead => open(lead) && lead.step > 0 && lead.step < DAYS[channel(lead)].length && lead.stage === 'Contacted' && lead.followup && lead.followup <= today();
+  const reachable = lead => Boolean(profile(lead) || lead.email && mailOn());
+  const due = lead => open(lead) && lead.step > 0 && lead.step < DAYS[channel(lead)].length && lead.stage === 'Contacted' && lead.followup && lead.followup <= today() && (channel(lead) === 'dm' || mailOn());
   const written = lead => Boolean(lead.draft) && lead.affiliate === true;
 
   function groups() {
@@ -70,7 +72,7 @@ window.MoleculeOutreach = {mount(ctx) {
     if (ctx.epoch() !== epoch) return;
     persist();
     const out = work.filter(held).length;
-    say(done + (done === 1 ? ' message is' : ' messages are') + ' ready to review.' + (out ? ' ' + out + ' held back: the page looks like personal use.' : '') + (failed ? ' ' + failed : ''), Boolean(failed && !done));
+    say(done + (done === 1 ? ' message is' : ' messages are') + ' ready to review.' + (out ? ' ' + out + ' held back: the page tells people how to take peptides.' : '') + (failed ? ' ' + failed : ''), Boolean(failed && !done));
   }
   async function run(task) {
     if (busy) return; busy = true; buttons();
@@ -167,7 +169,6 @@ window.MoleculeOutreach = {mount(ctx) {
   async function sendEmail(lead, view) {
     const now = step(lead), content = {lead_id: lead.id, step: now, subject: view.subject.value.trim(), message: view.text.value.trim(), contact_confirmed: lead.contact_verified === true || view.confirm?.checked === true};
     if (!content.contact_confirmed) { say('Tick the box to confirm that this is their published business address.', true); view.confirm.focus(); return; }
-    if (rules().address.trim().length < 12) { o('rules').open = true; o('address').focus(); say('Add your mailing address first. Email law requires one in every outreach email.', true); return; }
     if (content.contact_confirmed) lead.contact_confirmed = true;
     say('Sending…'); ctx.save(); await ctx.flush();
     // The same words keep the same request, so a retry can never send twice.
@@ -218,8 +219,8 @@ window.MoleculeOutreach = {mount(ctx) {
     const via = channel(lead), now = step(lead), card = elem('article', undefined, 'mk-out-card'), kept = drafts[lead.id] || {};
     card.append(heading(lead, STEP_NAME[now]));
     if (lead.fit_notes && !lead.step) card.append(elem('p', lead.fit_notes, 'mk-out-why'));
-    if (lead.risk === 'unclear' && !lead.step) card.append(elem('p', 'It is not clear that their audience works in laboratories. Look at the page before you send.', 'mk-out-warning'));
-    if (lead.email && profile(lead) && !lead.step) {
+    if (lead.risk === 'unclear' && !lead.step) card.append(elem('p', 'Their page says too little to judge the fit. Look at it before you send.', 'mk-out-warning'));
+    if (lead.email && mailOn() && profile(lead) && !lead.step) {
       const label = elem('label', 'Send by'), select = elem('select');
       select.append(new Option('Email', 'email'), new Option(lead.platform + ' message', 'dm')); select.value = via;
       select.addEventListener('change', () => { lead.channel = select.value; delete drafts[lead.id]; persist(); void run(() => writeMany([lead])); });
@@ -271,7 +272,7 @@ window.MoleculeOutreach = {mount(ctx) {
   }
   function renderAside(kept) {
     const root = o('aside'); root.replaceChildren();
-    const rows = [...kept.held.map(lead => [lead, lead.fit_notes || 'Their page looks like personal use, not laboratory work.', true]), ...kept.missing.map(lead => [lead, 'No email or profile found.', false])];
+    const rows = [...kept.held.map(lead => [lead, lead.fit_notes || 'Their page tells people how to take peptides. Working with them could tie the store to human use.', true]), ...kept.missing.map(lead => [lead, lead.email ? 'Only an email address was found, and cold email is off without a mailing address.' : 'No email or profile found.', false])];
     o('aside-box').hidden = !rows.length; o('aside-title').textContent = 'Set aside (' + rows.length + ')';
     for (const [lead, why, risky] of rows.slice(0, 50)) {
       const row = elem('div', undefined, 'mk-out-row'), text = elem('div'); text.append(elem('strong', lead.name), elem('p', why, 'mk-muted')); row.append(text);
@@ -284,7 +285,7 @@ window.MoleculeOutreach = {mount(ctx) {
   function renderNumbers(kept) {
     const all = leads().filter(lead => lead.affiliate), rows = [['To send', kept.fresh.length], ['Follow-ups due', kept.follow.length], ['Replies to answer', kept.reply.length], ['Joined', all.filter(lead => lead.stage === 'Partner').length]];
     o('numbers').replaceChildren(...rows.map(([name, value]) => { const box = elem('div'); box.append(elem('dt', name), elem('dd', fmt(value))); return box; }));
-    o('today').textContent = fmt(server.sent_today) + ' of ' + rules().daily_limit + ' emails sent in the last 24 hours';
+    o('today').textContent = mailOn() ? fmt(server.sent_today) + ' of ' + rules().daily_limit + ' emails sent in the last 24 hours' : 'Cold email is off, so messages go out as direct messages';
     const body = o('results'); body.replaceChildren();
     for (const [name, via] of [['Email', 'email'], ['Direct message', 'dm']]) {
       const some = all.filter(lead => lead.step > 0 && channel(lead) === via), replied = some.filter(lead => lead.replied_at || ['Replied', 'Negotiating', 'Partner'].includes(lead.stage)).length, joined = some.filter(lead => lead.stage === 'Partner').length;
