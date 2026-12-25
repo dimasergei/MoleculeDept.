@@ -157,6 +157,8 @@ test('A refused, lost or limited send is never repeated blindly', async () => {
   // A refused sync has to say what Instagram answered, or nobody can fix it.
   const d = await f.reset(); await d.they(ASK); d.onSync = () => { throw Object.assign(Error('x'), { upstream: 400, meta_code: 100, meta_message: 'Tried accessing nonexisting field' }); };
   await go(d); assert.match((await autopilot.board(d.deps)).health.error, /HTTP 400, code 100\). Tried accessing nonexisting field/);
+  const e = await f.reset(); await e.they(ASK); e.onSync = () => { throw Object.assign(Error('Stored Instagram connection is invalid.'), { status: 503 }); };
+  await go(e); assert.match((await autopilot.board(e.deps)).health.error, /could not be reached\. Stored Instagram connection is invalid\./);
 });
 test('Two workers at once send one message', async () => {
   const b = await f.reset(); await b.they(ASK); b.message = async () => { await new Promise(done => setTimeout(done, 60)); return 'You earn 40%. Who follows you?'; };
