@@ -35,16 +35,16 @@ function harness(t, url = 'https://www.moleculedept.com/admin-mobile-home.html')
 test('native document keeps its light canvas before and after the installed-app stylesheet loads', t => {
   const h = harness(t);
   assert.equal(h.document.documentElement.dataset.pureNative, 'ios');
-  assert.equal(h.window.getComputedStyle(h.document.documentElement).backgroundColor, 'rgb(245, 246, 252)');
-  assert.equal(h.window.getComputedStyle(h.document.body).backgroundColor, 'rgb(245, 246, 252)');
+  assert.equal(h.window.getComputedStyle(h.document.documentElement).backgroundColor, 'rgb(246, 246, 246)');
+  assert.equal(h.window.getComputedStyle(h.document.body).backgroundColor, 'rgb(246, 246, 246)');
   assert.equal(h.document.querySelector('#pure-native-style').getAttribute('href'), '/admin-mobile-app.css');
   assert.equal(h.document.querySelectorAll('#pure-native-canvas').length, 1);
   assert.equal(h.window.getComputedStyle(h.document.documentElement).colorScheme, 'light');
   const installedStyle = h.document.createElement('style');
   installedStyle.textContent = fs.readFileSync(path.join(root, 'admin-mobile-app.css'), 'utf8');
   h.document.head.appendChild(installedStyle);
-  assert.equal(h.window.getComputedStyle(h.document.documentElement).backgroundColor, 'rgb(245, 246, 252)');
-  assert.equal(h.window.getComputedStyle(h.document.body).backgroundColor, 'rgb(245, 246, 252)');
+  assert.equal(h.window.getComputedStyle(h.document.documentElement).backgroundColor, 'rgb(246, 246, 246)');
+  assert.equal(h.window.getComputedStyle(h.document.body).backgroundColor, 'rgb(246, 246, 246)');
 });
 
 test('native foreground coalesces session validation and emits one checked event after it completes', async t => {
@@ -315,4 +315,24 @@ test('a page restored from browser history can notify native readiness again', t
   h.window.dispatchEvent(restored);
   h.flushFrames();
   assert.equal(h.messages.filter(message => message.type === 'content-ready').length, 2);
+});
+
+test('publishing keeps the stylesheet that only the installed app asks for', t => {
+  const { sweep } = require('../scripts/lab-store/sweep.cjs');
+  const out = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'app-style-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(out, 'images/journal'), { recursive: true });
+  for (const file of ['admin-mobile-app.css', 'images/journal/prism.svg', 'studio-assets-manifest.json', 'unused-earlier-file.css']) fs.writeFileSync(path.join(out, file), 'a{}');
+  sweep(out);
+  assert.deepEqual(fs.readdirSync(out).sort(), ['admin-mobile-app.css', 'images', 'studio-assets-manifest.json']);
+  assert.deepEqual(fs.readdirSync(path.join(out, 'images/journal')), ['prism.svg']);
+});
+
+test('the app opens plugin sign-in at the address the server returns it to', () => {
+  const scheme = /static let signInScheme = "([a-z-]+)"/.exec(source)[1];
+  const server = fs.readFileSync(path.join(root, 'lib/studio-connections.js'), 'utf8');
+  assert.ok(server.includes(`const APP_CALLBACK = '${scheme}://oauth'`));
+  const project = fs.readFileSync(path.join(root, 'ios/PureStudio.xcodeproj/project.pbxproj'), 'utf8');
+  for (const [, major, minor] of project.matchAll(/MARKETING_VERSION = (\d+)\.(\d+)/g)) assert.ok(Number(major) > 1 || Number(minor) >= 1);
+  assert.match(source, /applicationNameForUserAgent = "PURE-iOS\/" \+ Self\.version/);
 });

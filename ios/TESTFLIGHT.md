@@ -8,7 +8,7 @@ The manual **Upload PURE to internal TestFlight** GitHub workflow builds on a ho
 | App Store Connect ID | `6841474194` |
 | Bundle identifier | `com.getpurelabs.Pure` |
 | Apple team | `JXGK75QJKF` |
-| Current source version | `1.0.4`, archive build seed `5` |
+| Current source version | `1.1.0`, archive build seed `10` |
 | Internal group | PURE Owner, automatic distribution enabled |
 | GitHub environment | `testflight` |
 | Build host | `macos-15`, Xcode `26.3` |
@@ -32,7 +32,7 @@ API access, the Team key, and the `testflight` environment secrets are configure
 ## Run a release from the phone
 
 1. Open the repository in a browser, choose **Actions → Upload PURE to internal TestFlight → Run workflow**, and select the **default branch**. Wait for that revision's **Build PURE iOS** checks to pass first.
-2. Leave **Archive build number** at `5` for the first upload. This is an archive seed. The export enables Xcode's **Manage version and build number** option, which advances a reused or nonincreasing number against App Store Connect. The workflow serializes uploads and never cancels an upload to make room for a newer one. Check TestFlight for the final number; it may be higher than the input. The marketing version comes from the native project. [Apple build-number management](https://developer.apple.com/videos/play/wwdc2021/10204/?time=638)
+2. Leave **Archive build number** at its default, `10` for version 1.1.0. This is an archive seed. The export enables Xcode's **Manage version and build number** option, which advances a reused or nonincreasing number against App Store Connect. The workflow serializes uploads and never cancels an upload to make room for a newer one. Check TestFlight for the final number; it may be higher than the input. The marketing version comes from the native project. [Apple build-number management](https://developer.apple.com/videos/play/wwdc2021/10204/?time=638)
 3. Run the workflow. It validates Xcode and the iOS SDK are version 26 or later, verifies the app identity, prepares and verifies the archive, then exports with `method=app-store-connect`, `destination=upload`, automatic signing, and `testFlightInternalTestingOnly=true`.
 4. Open [PURE in App Store Connect](https://appstoreconnect.apple.com/apps/6841474194/distribution) and select **TestFlight**. Upload success means Apple accepted the transfer, not that processing and testing are complete. Resolve any processing/export-compliance items. The existing **PURE Owner** group is configured for automatic distribution with the account owner as its sole tester; verify the processed build is available there. Open the **TestFlight** app on the iPhone and install/update PURE. [Processing states](https://developer.apple.com/help/app-store-connect/manage-builds/view-builds-and-metadata), [internal groups](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers)
 

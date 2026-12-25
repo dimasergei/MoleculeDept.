@@ -222,7 +222,7 @@ test('Installed Inventory keeps light controls and shows keyboard focus with a s
   toggle.focus();
   assert.match(inventory.property(toggle, 'outline'), /^2px solid/);
   assert.equal(inventory.property(inventory.get('status'), 'color-scheme'), 'light');
-  assert.equal(inventory.background(toggle.ownerDocument.body), '#f5f6fc');
+  assert.equal(inventory.background(toggle.ownerDocument.body), '#f6f6f6');
   checkText(inventory, ['status']);
   inventory.close();
 });

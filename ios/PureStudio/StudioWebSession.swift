@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import WebKit
+import AuthenticationServices
 import SafariServices
 import UniformTypeIdentifiers
 import AVFoundation
@@ -36,8 +37,14 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
     }
 }
 
-@MainActor final class StudioWebSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
+@MainActor final class StudioWebSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, ASWebAuthenticationPresentationContextProviding {
     static let origin = URL(string: "https://www.moleculedept.com")!
+    static let brand = "Molecule Dept."
+    // The server returns a plugin sign-in started by this app to this address.
+    // Only the active authentication session receives it, so it is not
+    // registered as an address other apps can open.
+    static let signInScheme = "moleculedept-studio"
+    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
     private static let pool = WKProcessPool()
     private static var webViewsCreated = 0
     @Published private(set) var hasStarted = false
@@ -45,6 +52,7 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
     @Published var errorMessage: String?
     @Published var download: SharedDownload?
     @Published var externalLink: ExternalLink?
+    @Published var notice: String?
     @Published var canGoBack = false
     @Published private(set) var studioHeaderReady = false
     var onCloseStudio: (() -> Void)?
@@ -89,6 +97,8 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
     private var fileIdentity = ""
     private weak var dialogController: UIAlertController?
     private var cancelDialog: (() -> Void)?
+    private var signIn: ASWebAuthenticationSession?
+    private var signInID: UUID?
 
     init(path: String) {
         initialURL = URL(string: path, relativeTo: Self.origin)!.absoluteURL
@@ -101,7 +111,8 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
         configuration.processPool = Self.pool
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
-        configuration.applicationNameForUserAgent = "PURE-iOS/1.0.8"
+        // Studio recognizes the installed app by this name. It is not shown.
+        configuration.applicationNameForUserAgent = "PURE-iOS/" + Self.version
         let script = """
         (() => {
           if (location.origin !== 'https://www.moleculedept.com' || window.top !== window) return;
@@ -279,7 +290,7 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
             // Match the launch background before any remote stylesheet arrives.
             if (!document.getElementById('pure-native-canvas')) {
               const canvas = document.createElement('style'); canvas.id = 'pure-native-canvas';
-              canvas.textContent = 'html[data-pure-native="ios"],html[data-pure-native="ios"] body{background:#f5f6fc!important;color:#16171b!important;color-scheme:light!important}';
+              canvas.textContent = 'html[data-pure-native="ios"],html[data-pure-native="ios"] body{background:#f6f6f6!important;color:#171717!important;color-scheme:light!important}';
               parent.appendChild(canvas);
             }
             if (!document.getElementById('pure-native-style')) {
@@ -516,10 +527,11 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
             return
         } else if body["type"] as? String == "identity-transition" {
             nativeFiles?.invalidate(); nativeSpeech?.invalidate(); fileIdentity = ""
+            cancelSignIn()
             return
         } else if body["type"] as? String == "identity" {
             let nextIdentity = "\(body["authenticated"] as? Bool == true):\(body["username"] as? String ?? ""):\(body["role"] as? String ?? ""):\((body["workspaces"] as? [String] ?? []).sorted().joined(separator: ","))"
-            if nextIdentity != fileIdentity { nativeFiles?.invalidate(); nativeSpeech?.invalidate(); fileIdentity = nextIdentity }
+            if nextIdentity != fileIdentity { nativeFiles?.invalidate(); nativeSpeech?.invalidate(); cancelSignIn(); fileIdentity = nextIdentity }
             onIdentity?(body["authenticated"] as? Bool == true, body["username"] as? String ?? "", body["role"] as? String ?? "", body["workspaces"] as? [String] ?? [])
         } else if body["type"] as? String == "haptic", isForeground, webView.url?.path == "/admin-studio.html" {
             guard Date().timeIntervalSince(lastHaptic) >= 0.08 else { return }
@@ -571,7 +583,7 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
             renderer.prepare(forDrawingPages: NSRange(location: 0, length: count))
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let url = directory.appendingPathComponent("PURE-fulfillment-report.pdf")
+            let url = directory.appendingPathComponent("Molecule-Dept-fulfillment-report.pdf")
             try UIGraphicsPDFRenderer(bounds: renderer.paperRect).writePDF(to: url) { context in
                 for page in 0..<count { context.beginPage(); renderer.drawPage(at: page, in: context.pdfContextBounds) }
             }
@@ -590,7 +602,7 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
             if navigationAction.targetFrame?.isMainFrame != false { requestedURL = url }
             decisionHandler(.allow); return
         }
-        if navigationAction.targetFrame?.isMainFrame != false, ["https", "http"].contains(url.scheme ?? ""), Self.trusted(webView.url ?? initialURL) { externalLink = ExternalLink(url: url) }
+        if navigationAction.targetFrame?.isMainFrame != false, ["https", "http"].contains(url.scheme ?? ""), Self.trusted(webView.url ?? initialURL) { openExternal(url) }
         decisionHandler(.cancel)
     }
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
@@ -635,7 +647,7 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
     private func failed(_ error: Error) {
         if (error as NSError).code == NSURLErrorCancelled { return }
         contentDeadline?.cancel(); contentDeadline = nil; loading = false; navigationStage = "failed"
-        errorMessage = "PURE could not connect. Check your internet connection, then try again."
+        errorMessage = "Could not connect. Check your internet connection, then try again."
         recordSmoke("navigation-failed", errorCode: (error as NSError).code)
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -647,9 +659,73 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard let url = navigationAction.request.url else { return nil }
         if Self.trusted(url) { if onNavigation?(url) != true { webView.load(navigationAction.request) } }
-        else if ["https", "http"].contains(url.scheme ?? "") { externalLink = ExternalLink(url: url) }
+        else if ["https", "http"].contains(url.scheme ?? "") { openExternal(url) }
         return nil
     }
+    private func openExternal(_ url: URL) {
+        if let state = signInState(url) { startSignIn(url, state: state) } else { externalLink = ExternalLink(url: url) }
+    }
+    // A plugin sign-in from Studio that returns to this store.
+    private func signInState(_ url: URL) -> String? {
+        guard url.scheme == "https", let page = webView.url, Self.trusted(page), page.path == "/admin-studio.html",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: true)?.queryItems,
+              items.first(where: { $0.name == "response_type" })?.value == "code",
+              let target = items.first(where: { $0.name == "redirect_uri" })?.value.flatMap(URL.init(string:)), Self.trusted(target),
+              let state = items.first(where: { $0.name == "state" })?.value, state.count == 43,
+              state.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) else { return nil }
+        return state
+    }
+    // Services such as Google refuse to sign in inside an app's own web view,
+    // and a separate Safari sheet has none of this app's cookies. The system
+    // session signs in, then this web view, which holds the cookie that proves
+    // it started the request, finishes the connection.
+    private func startSignIn(_ url: URL, state: String) {
+        cancelSignIn()
+        let id = UUID()
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: Self.signInScheme) { [weak self] callback, error in
+            let cancelled = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+            Task { @MainActor in
+                // A replaced or cancelled session must not finish a newer one.
+                guard let self, self.signInID == id else { return }
+                self.signIn = nil
+                if let callback { await self.finishSignIn(callback, state: state, id: id); return }
+                self.signInID = nil
+                if !cancelled { self.notice = "The sign-in page could not open. Please try again." }
+            }
+        }
+        signIn = session; signInID = id
+        session.presentationContextProvider = self
+        if !session.start() { signIn = nil; signInID = nil; notice = "The sign-in page could not open. Please try again." }
+    }
+    private func cancelSignIn() { let session = signIn; signIn = nil; signInID = nil; session?.cancel() }
+    private func finishSignIn(_ callback: URL, state: String, id: UUID) async {
+        defer { if signInID == id { signInID = nil } }
+        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard callback.scheme == Self.signInScheme, items.first(where: { $0.name == "state" })?.value == state,
+              let view = createdWebView, let page = view.url, Self.trusted(page), page.path == "/admin-studio.html" else {
+            notice = "The sign-in did not match this request. Start again from Plugins."; return
+        }
+        var query = ["studio": "oauth_callback", "state": state]
+        for name in ["code", "error"] { if let value = items.first(where: { $0.name == name })?.value { query[name] = value } }
+        // Finishing in place keeps the open conversation and its draft.
+        let finish = """
+        const reply = await fetch('/api/customer-config?' + new URLSearchParams(query), {credentials:'same-origin', redirect:'manual', cache:'no-store'});
+        if (reply.type === 'opaqueredirect') return '';
+        const body = await reply.json().catch(() => null);
+        return typeof body?.error === 'string' && body.error ? body.error : 'The plugin could not connect. Please try again.';
+        """
+        var problem = ""
+        do {
+            problem = try await view.callAsyncJavaScript(finish, arguments: ["query": query], in: nil, contentWorld: .defaultClient) as? String ?? ""
+        } catch { problem = "The connection dropped before the plugin finished connecting. Check Plugins, then try again if needed." }
+        // The account may have changed, or another sign-in started, meanwhile.
+        guard signInID == id else { return }
+        if !problem.isEmpty { notice = String(problem.prefix(300)) }
+        guard let plugins = URL(string: "/admin-studio.html#connections", relativeTo: Self.origin)?.absoluteURL else { return }
+        // If Studio was closed meanwhile, show Plugins when it next opens.
+        if isForeground { open(plugins) } else { pendingRoute = plugins }
+    }
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { createdWebView?.window ?? ASPresentationAnchor() }
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         decisionHandler(origin.protocol == "https" && origin.host == "www.moleculedept.com" && frame.isMainFrame ? .prompt : .deny)
     }
@@ -671,20 +747,20 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
     }
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let reply = JavaScriptReply<Void> { _ in completionHandler() }
-        let alert = UIAlertController(title: "PURE", message: message, preferredStyle: .alert)
+        let alert = UIAlertController(title: Self.brand, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self] _ in self?.finishDialog(); reply.finish(()) })
         if !presentDialog(alert, frame: frame, cancel: { reply.finish(()) }) { reply.finish(()) }
     }
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         let reply = JavaScriptReply(completionHandler)
-        let alert = UIAlertController(title: "PURE", message: message, preferredStyle: .alert)
+        let alert = UIAlertController(title: Self.brand, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.finishDialog(); reply.finish(false) })
         alert.addAction(UIAlertAction(title: "Confirm", style: .default) { [weak self] _ in self?.finishDialog(); reply.finish(true) })
         if !presentDialog(alert, frame: frame, cancel: { reply.finish(false) }) { reply.finish(false) }
     }
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
         let reply = JavaScriptReply(completionHandler)
-        let alert = UIAlertController(title: "PURE", message: prompt, preferredStyle: .alert)
+        let alert = UIAlertController(title: Self.brand, message: prompt, preferredStyle: .alert)
         alert.addTextField { $0.text = defaultText; $0.autocapitalizationType = .none }
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.finishDialog(); reply.finish(nil) })
         alert.addAction(UIAlertAction(title: "OK", style: .default) { [weak self, weak alert] _ in self?.finishDialog(); reply.finish(alert?.textFields?.first?.text ?? "") })
@@ -697,7 +773,7 @@ struct ExternalLink: Identifiable { let id = UUID(); let url: URL }
             let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let safeName = URL(fileURLWithPath: suggestedFilename).lastPathComponent
-            let target = directory.appendingPathComponent(safeName.isEmpty ? "PURE-document" : safeName)
+            let target = directory.appendingPathComponent(safeName.isEmpty ? "Document" : safeName)
             downloadPaths[ObjectIdentifier(download)] = target; completionHandler(target)
         } catch { completionHandler(nil); errorMessage = "The file could not be saved. Please try again." }
     }
@@ -759,6 +835,9 @@ struct StudioPage: View {
             if fallback && !showBar { closeStudioButton.padding(.trailing, 8).tint(.black) }
         }
         .onAppear { if active { session.foreground() } }
+        .alert(StudioWebSession.brand, isPresented: Binding(get: { session.notice != nil }, set: { if !$0 { session.notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(session.notice ?? "") }
         .sheet(item: $session.download) { item in ShareFile(url: item.url) }
         .sheet(item: $session.externalLink, onDismiss: { session.foreground(revalidate: true) }) { item in LinkedPage(url: item.url) }
     }

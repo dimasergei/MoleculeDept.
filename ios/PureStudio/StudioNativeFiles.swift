@@ -194,7 +194,7 @@ import UniformTypeIdentifiers
         let clean = name.unicodeScalars.map { scalar -> String in
             CharacterSet.controlCharacters.contains(scalar) || scalar == "/" || scalar == "\\" ? "-" : String(scalar)
         }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
-        return clean.isEmpty || clean == "." || clean == ".." ? "PURE-document" : String(clean.prefix(240))
+        return clean.isEmpty || clean == "." || clean == ".." ? "Document" : String(clean.prefix(240))
     }
     private static func jpeg(_ image: UIImage, name: String) async throws -> PickedFile {
         try await withCheckedThrowingContinuation { continuation in
@@ -258,7 +258,7 @@ import UniformTypeIdentifiers
                     guard let data = Data(base64Encoded: base64), !data.isEmpty, data.count <= Self.maxFileBytes else {
                         throw FileFailure(message: "The file data could not be read. Try downloading it again.")
                     }
-                    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("PURE-" + UUID().uuidString, isDirectory: true)
+                    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Studio-" + UUID().uuidString, isDirectory: true)
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                     let url = directory.appendingPathComponent(Self.safeName(name))
                     do { try data.write(to: url, options: .atomic) }

@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       build_number:
-        description: 'Archive build number. Start at 8; Xcode advances reused or lower numbers during upload.'
+        description: 'Archive build number. Start at 10; Xcode advances reused or lower numbers during upload.'
         required: true
-        default: '8'
+        default: '10'
         type: string
 
 permissions:
