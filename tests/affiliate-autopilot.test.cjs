@@ -154,6 +154,9 @@ test('A refused, lost or limited send is never repeated blindly', async () => {
   const b = await f.reset(); await b.they(ASK); b.refuse = fail({ upstream: 400, meta_code: 613 }); await go(b); b.refuse = null; assert.equal(await go(b), null); assert.match((await autopilot.board(b.deps)).health.error, /slow down/);
   const row = await f.store.recordGet({ namespace: 'job', key: 'ig-assistant' }); await f.store.recordPut({ namespace: 'job', key: 'ig-assistant', version: row.version, value: { ...row.value, retry_at: ago(MINUTE) } }); await go(b); assert.equal(b.sent.length, 1);
   const c = await f.reset(); await c.they(ASK); c.onSync = () => { throw Object.assign(Error('x'), { meta_code: 190 }); }; assert.equal((await go(c)).error, 'INSTAGRAM_UNAVAILABLE'); assert.equal(await go(c), null); assert.equal(c.syncs, 1); assert.match((await autopilot.board(c.deps)).health.error, /signed us out/);
+  // A refused sync has to say what Instagram answered, or nobody can fix it.
+  const d = await f.reset(); await d.they(ASK); d.onSync = () => { throw Object.assign(Error('x'), { upstream: 400, meta_code: 100, meta_message: 'Tried accessing nonexisting field' }); };
+  await go(d); assert.match((await autopilot.board(d.deps)).health.error, /HTTP 400, code 100\). Tried accessing nonexisting field/);
 });
 test('Two workers at once send one message', async () => {
   const b = await f.reset(); await b.they(ASK); b.message = async () => { await new Promise(done => setTimeout(done, 60)); return 'You earn 40%. Who follows you?'; };
