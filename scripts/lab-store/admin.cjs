@@ -10,9 +10,9 @@ const {icons} = require('../../lib/lab-shell.cjs');
 const {brand, colors, rename, run, icon} = require('./brand.cjs');
 
 const digest = value => createHash('sha256').update(value).digest('hex');
-// The installed app and the Chrome extension still carry the earlier name on the
-// owner's devices, so instructions about them must keep it.
-const installed = [/PURE app\b/g, /Reload for PURE Studio/g];
+// The Chrome extension still carries the earlier name on the owner's devices, so
+// instructions about it must keep it.
+const installed = [/Reload for PURE Studio/g];
 function name(text) {
   const kept = [];
   for (const pattern of installed) text = text.replace(pattern, match => `\u0001${kept.push(match) - 1}\u0001`);

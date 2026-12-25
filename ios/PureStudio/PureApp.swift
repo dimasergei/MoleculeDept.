@@ -90,7 +90,7 @@ struct PureRootView: View {
                         if model.studioAllowed {
                             Button { model.studioPresented = true } label: {
                                 HStack(spacing: 11) {
-                                    Image(systemName: "bubble.left").font(.system(size: 18))
+                                    Image("PureMark").resizable().scaledToFit().frame(width: 24, height: 24).accessibilityHidden(true)
                                     Text("Ask Studio").font(.subheadline.weight(.medium))
                                     Spacer()
                                     Image(systemName: "chevron.right").font(.footnote.weight(.medium))

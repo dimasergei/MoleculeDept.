@@ -15,7 +15,7 @@ const root = path.resolve(__dirname, '..');
 const servedRoot = path.resolve(root, process.env.PURE_UI_ROOT || 'public-build');
 const engine = process.env.PURE_UI_BROWSER || 'chromium';
 const output = path.resolve(process.env.PURE_UI_OUTPUT || path.join(root, 'build', 'mobile-review'));
-const origin = 'https://getpurelabs.com';
+const origin = 'https://www.moleculedept.com';
 const orders = [
   { id: '00000000-0000-4000-8000-000000000001', order_number: 'P00001024', source: 'store', kind: 'goods', customer_name: 'Sample Customer', customer_email: 'sample@example.test', created_at: '2026-11-29T19:15:00Z', payment_status: 'paid', fulfillment_status: 'unfulfilled', total_cents: 12900, currency: 'USD', archive_eligible: true, store_order_items: [{ product_name: 'Example item', variant_size: '10 mg', quantity: 2 }] },
   { id: '00000000-0000-4000-8000-000000000002', order_number: 'P00001023', source: 'store', kind: 'goods', customer_name: 'Another Customer', customer_email: 'another@example.test', created_at: '2026-11-29T14:00:00Z', payment_status: 'pending', fulfillment_status: 'unfulfilled', total_cents: 7995, currency: 'CAD', archive_eligible: false, store_order_items: [] },
@@ -317,7 +317,7 @@ async function reviewPhonePolish(page, result) {
   };
   if (result.name === 'home') {
     const brand = page.locator('.pm-workspace-brand .pm-wordmark');
-    assert.equal(await brand.innerText(), 'Pure');
+    assert.equal(await brand.innerText(), 'Molecule Dept.');
     assert.deepEqual(await brand.evaluate(element => {
       const style = getComputedStyle(element);
       return [style.fontSize, style.fontWeight];
@@ -650,7 +650,7 @@ async function runCase(browser, nativeBootstrap, name, filename, role, savedThem
     if (missingAssets.length) result.failures.push('Missing production assets: ' + missingAssets.join(', '));
     if (result.metrics.documentWidth > result.metrics.viewport + 1) result.failures.push('The mobile page overflows its viewport.');
     if (name === 'home' && !(result.metrics.reportPeriodHeight >= 44)) result.failures.push('The report-period selector is too short for the phone interface.');
-    if (result.metrics.canvas.colorScheme !== 'light' || result.metrics.canvas.root !== 'rgb(245, 246, 252)' || result.metrics.canvas.body !== 'rgb(245, 246, 252)') result.failures.push('The installed-app canvas did not stay light.');
+    if (result.metrics.canvas.colorScheme !== 'light' || result.metrics.canvas.root !== 'rgb(246, 246, 246)' || result.metrics.canvas.body !== 'rgb(246, 246, 246)') result.failures.push('The installed-app canvas did not stay light.');
     if (detailKind === 'interac' && result.requests.filter(request => request.syntheticPreviewOnly).length !== 1) result.failures.push('The actual invoice preview calculation was not exercised exactly once.');
     const png = path.join(output, name + '.png');
     await page.screenshot({ path: png, fullPage: false });

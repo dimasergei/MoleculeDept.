@@ -437,7 +437,7 @@
     const connect = button('', () => {
       if (disposed || pending) return;
       if (phone && !linkSession) {
-        if (!canPair) { notice.textContent = 'Open the latest Studio in the PURE app to pair your Mac.'; return; }
+        if (!canPair) { notice.textContent = 'Open the latest Studio in the iPhone app to pair your Mac.'; return; }
         if (resumeCode && !pairing) {
           linkSession = bridge.join({api,code:resumeCode,models:rows,onStatus:status});
           void check(); return;
@@ -577,7 +577,7 @@
       setupInfo();
       if (hosting) {
         page.append(node('strong', '', 'Share with iPhone'),
-          node('p', 'st-local-hint', 'In the PURE app, choose Free → Mac models → Pair Mac. Paste this private code there. Keep this tab open and your Mac awake.'),
+          node('p', 'st-local-hint', 'In the iPhone app, choose Free → Mac models → Pair Mac. Paste this private code there. Keep this tab open and your Mac awake.'),
           command('Pairing code', linkSession.code),
           node('p', 'st-local-hint', 'A signed-in device with this code can use installed models while sharing is active. Messages are encrypted. Public search terms can go to Tavily. You can close this panel. Keep Studio open on the Mac. Stop sharing removes this Mac’s saved pairing.'),
           button('Stop sharing', () => endLink('Sharing stopped.')));

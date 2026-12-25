@@ -1,6 +1,15 @@
-# PURE for iPhone
+# Molecule Dept. for iPhone
 
-An installed private iPhone app with native Home, Orders, Products and Menu navigation, PURE branding, and a retained Studio assistant panel. Existing business screens and authorization use the live PURE backend. There is no public sign-up or embedded credential. It is not a Safari shortcut.
+An installed private iPhone app with native Home, Orders, Inventory and Menu navigation, Molecule Dept. branding, and a retained Studio assistant panel. Existing business screens and authorization use the live store backend at www.moleculedept.com. There is no public sign-up or embedded credential. It is not a Safari shortcut.
+
+The app shows as **Molecule** on the Home Screen. These internal names stay as they were, because changing them would break the installed app or its release setup: the `PureStudio` project and scheme, the bundle ID `com.getpurelabs.Pure`, the `PURE-iOS` user agent and the `PureNative*` page interfaces.
+
+## Version 1.1.0 (build 10)
+
+- The name, icon, launch color and Ask Studio button use the Molecule Dept. brand. After a brand change, run `node scripts/ios-brand-assets.cjs` from the repository root to redraw the icons.
+- Plugins can be connected from the phone. **Continue authorization** opens the system sign-in sheet, which keeps your Safari sign-ins. The server returns the reply to the app at `moleculedept-studio://oauth`, and the app finishes the connection in its own web view, which holds the cookie that proves it started the request. The conversation and draft stay open. Earlier versions always ended with “belongs to another browser”. This needs the server change released with this version.
+- Home & analytics, Messages, Lab accounts, Partners and Card payments use the app's tabs and Back button in place of the web menu.
+- The published site includes `admin-mobile-app.css` again. A cleanup step had removed it, so installed apps lost their phone layout. This fix reaches earlier versions too.
 
 ## Upload without GitHub Actions
 

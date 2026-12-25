@@ -4,6 +4,8 @@ on:
     paths:
       - 'ios/**'
       - 'admin-mobile*'
+      - 'admin-nav.*'
+      - 'scripts/lab-store/**'
       - 'admin-orders.html'
       - 'admin-order*.css'
       - 'admin-fulfillment.*'
@@ -21,6 +23,8 @@ on:
     paths:
       - 'ios/**'
       - 'admin-mobile*'
+      - 'admin-nav.*'
+      - 'scripts/lab-store/**'
       - 'admin-orders.html'
       - 'admin-order*.css'
       - 'admin-fulfillment.*'
