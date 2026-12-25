@@ -163,6 +163,15 @@
       ]
     },
     {
+      "source": "/(.*)\\.md",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        }
+      ]
+    },
+    {
       "source": "/:page(partner-terms)",
       "headers": [
         {

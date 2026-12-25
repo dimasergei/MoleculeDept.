@@ -340,13 +340,42 @@ test('the search files list every public page once, let crawlers in and carry cu
   finally {if (before === undefined) delete process.env.VERCEL; else process.env.VERCEL = before;}
   const read = name => fs.readFileSync(path.join(out, name), 'utf8');
   assert.deepEqual([...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc><lastmod>\d{4}-\d\d-\d\d</g)].map(row => row[1]), listed.map(route => brand.origin + route));
-  assert.deepEqual(read('robots.txt').split('\n').filter(line => /^(?:User-agent|Disallow)/.test(line)), ['User-agent: *', 'Disallow: /api/']);
+  const crawl = read('robots.txt'), groups = crawl.split(/\n\n+/).filter(block => /^User-agent:/m.test(block));
+  assert.deepEqual(groups[0].split('\n'), ['User-agent: *', 'Disallow: /api/']);
+  // The assistants are named, allowed, and kept out of the same one place.
+  for (const reader of ['GPTBot', 'ClaudeBot', 'PerplexityBot', 'OAI-SearchBot', 'Google-Extended']) assert.match(groups[1], new RegExp('^User-agent: ' + reader + '$', 'm'), reader);
+  assert.match(groups[1], /\nAllow: \/\nDisallow: \/api\/$/);
+  assert.match(crawl, new RegExp('Sitemap: ' + brand.origin + '/sitemap.xml\\n' + 'Sitemap: ' + brand.origin + '/sitemap-images.xml'));
+  // Pictures are listed apart from the pages, each against the page that shows it.
+  const pictures = [...read('sitemap-images.xml').matchAll(/<loc>([^<]+)<\/loc><image:image><image:loc>([^<]+)</g)];
+  assert.deepEqual(pictures.map(row => row[1]), listed.filter(route => route.startsWith('/product/')).map(route => brand.origin + route));
+  for (const [, page, picture] of pictures) assert.equal(picture, brand.origin + '/assets/lab-store/square/' + page.split('/').pop() + '.jpg');
+  assert.doesNotMatch(read('sitemap.xml'), /image:/);
   assert.equal(read(brand.indexNowKey + '.txt'), brand.indexNowKey);
   for (const product of products) assert(read('llms.txt').includes(`${brand.origin}/product/${product.id})`), product.id);
   assert.doesNotMatch(read('llms-full.txt'), /undefined|NaN|\[object|<\/?[a-z]/i);
   // Publish the site once and commit page-dates.json when the words of a page change.
   for (const [route, [hash]] of Object.entries(dates.seen)) assert.equal(dates.known[route]?.[0], hash, route);
   fs.rmSync(out, {recursive: true});
+});
+
+test('every page has a plain text copy that says the same thing', () => {
+  const {markdown} = require('../scripts/lab-store/markdown.cjs');
+  for (const page of all) {
+    const text = markdown({path: page.path, html: page.html});
+    assert(text, page.path);
+    // An assistant reads this instead of the markup, so it carries no markup.
+    assert.doesNotMatch(text, /<\/?[a-z][^>]*>|&[a-z]+;|&#\d+;/i, page.path);
+    assert.match(text, /^# .+\n\n.+\n\nSource: https:\/\//, page.path);
+    assert(text.includes('Source: ' + brand.origin + page.path.replace(/^\/$/, '/')), page.path);
+    // And the page points at it, so a reader that wants the words can find them.
+    assert(page.html.includes(`<link rel="alternate" type="text/markdown" href="${page.path === '/' ? '/index.md' : page.path + '.md'}"`), page.path);
+  }
+  const refund = markdown({path: '/refund-policy', html: all.find(page => page.path === '/refund-policy').html});
+  assert.match(refund, /We give you the return address when we approve a return/);
+  const guide = markdown({path: '/reference/peptide-counterion', html: all.find(page => page.path === '/reference/peptide-counterion').html});
+  assert.match(guide, /\n\| Material \| Salt \| CAS number of the salt \|\n\| --- \| --- \| --- \|\n/);
+  assert.match(guide, /\[BPC-157\]\(https:\/\/www\.moleculedept\.com\/product\/bpc-157\)/);
 });
 
 test('titles and descriptions are unique and short enough to show in full', () => {

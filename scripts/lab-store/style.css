@@ -142,6 +142,7 @@ body.lab{margin:0;overflow-x:clip;background:#fff;color:var(--lab-ink);font:400 
 .lab-card a>span{color:var(--lab-muted)}
 .lab-card a>.lab-card-name{grid-column:1/-1;color:var(--lab-ink);font-size:23px;font-weight:650;line-height:1.2;letter-spacing:-.035em}
 .lab-card a>.lab-card-price{color:var(--lab-ink)}
+.lab-card-price small{display:block;font-size:12px;font-weight:400;color:#6b6862;letter-spacing:0}
 .lab-wide{margin:0;padding:0;list-style:none}
 .lab-wide .lab-stage{grid-auto-flow:column;justify-content:center;gap:2%;aspect-ratio:3/1}
 .lab-card img{transition:transform .35s cubic-bezier(.2,.7,.2,1)}

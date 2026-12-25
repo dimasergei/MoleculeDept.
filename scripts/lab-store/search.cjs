@@ -14,19 +14,36 @@ const dates = require('./dates.cjs');
 
 const xml = value => value.replace(/[&<>]/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[char]));
 const sitemap = listed => `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${listed.map(route => `  <url><loc>${xml(origin + route)}</loc><lastmod>${dates.seen[route][1]}</lastmod></url>`).join('\n')}
+</urlset>
+`;
+
+// The pictures live in their own sitemap. A crawler that wants the pages reads
+// a shorter file, and one that wants the images is told where they are.
+const imageMap = listed => `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
-${listed.map(route => {
-    const id = /^\/product\/(.+)$/.exec(route)?.[1];
-    return `  <url><loc>${xml(origin + route)}</loc><lastmod>${dates.seen[route][1]}</lastmod>${id ? `<image:image><image:loc>${origin}/assets/lab-store/square/${id}.jpg</image:loc></image:image>` : ''}</url>`;
-  }).join('\n')}
+${listed.map(route => /^\/product\/(.+)$/.exec(route)?.[1]).map((id, index) => [id, listed[index]])
+    .filter(([id]) => id)
+    .map(([id, route]) => `  <url><loc>${xml(origin + route)}</loc><image:image><image:loc>${origin}/assets/lab-store/square/${id}.jpg</image:loc></image:image></url>`).join('\n')}
 </urlset>
 `;
 
 // Pages for one customer say "noindex" themselves, and a crawler has to open them to read that.
+// The assistants are named as well. The rule above already allows them, but a
+// reader that looks for its own name should find it, and the plain text copy
+// of every page is at the same address with .md on the end.
+const READERS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-User', 'Claude-SearchBot', 'PerplexityBot', 'Perplexity-User',
+  'Google-Extended', 'Applebot-Extended', 'Amazonbot', 'DuckAssistBot', 'CCBot', 'meta-externalagent', 'cohere-ai', 'YouBot'];
 const robots = `User-agent: *
 Disallow: /api/
 
+${READERS.map(reader => `User-agent: ${reader}`).join('\n')}
+Allow: /
+Disallow: /api/
+
 Sitemap: ${origin}/sitemap.xml
+Sitemap: ${origin}/sitemap-images.xml
 `;
 
 const found = report => [report.purity.length ? 'purity ' + report.purity.join('% and ') + '%' : '', report.content.length ? 'amount found ' + report.content.join(' mg and ') + ' mg' : ''].filter(Boolean).join(', ');
@@ -69,7 +86,7 @@ ${guides.map(guide => `- [${guide.title}](${origin}${guide.path}): ${guide.descr
 function searchFiles(out, {products, reports, listed}) {
   const short = summary({products, reports});
   const files = {
-    'sitemap.xml': sitemap(listed), 'robots.txt': robots, 'llms.txt': short, [indexNowKey + '.txt']: indexNowKey,
+    'sitemap.xml': sitemap(listed), 'sitemap-images.xml': imageMap(listed), 'robots.txt': robots, 'llms.txt': short, [indexNowKey + '.txt']: indexNowKey,
     'llms-full.txt': [short, '## Lab reports\n', reports.map(report => `- ${report.name} ${report.size}: ${report.lab}, report ${report.report}, lot ${report.lot || 'not printed'}, ${report.date}, ${found(report)}. ${report.url}`).join('\n') + '\n',
       ...guides.map(guide => `## ${guide.title}\n\n${guide.text({products, reports})}\n`)].join('\n')
   };

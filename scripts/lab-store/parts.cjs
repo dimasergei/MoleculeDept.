@@ -23,6 +23,19 @@ const opening = item => {const name = inText(item); return name[0].toUpperCase()
 const labels = item => item.variants.map(variant => variant.sizeLabel);
 const sizes = item => item.variants.length > 3 ? `${labels(item)[0]} to ${labels(item).at(-1)}` : labels(item).join(', ');
 const from = product => (product.variants.length > 1 ? 'From ' : '') + money(Math.min(...product.variants.map(variant => variant.priceUSD)));
+// What a milligram costs at the best size. It is the figure a buyer compares
+// across stores, and the one an assistant is asked for; the vials differ in
+// size, so the sticker price alone says nothing about value.
+const perMg = product => {
+  const rates = product.variants.map(variant => {
+    const mg = /^([\d.]+) mg$/.exec(variant.sizeLabel);
+    return mg && variant.priceUSD > 0 ? {rate: variant.priceUSD / Number(mg[1]), size: variant.sizeLabel} : null;
+  }).filter(row => row && isFinite(row.rate));
+  if (!rates.length) return '';
+  const best = rates.reduce((low, row) => (row.rate < low.rate ? row : low));
+  const price = best.rate < 0.1 ? '$' + best.rate.toFixed(3) : money(best.rate);
+  return price + ' per mg' + (rates.length > 1 ? ' at ' + best.size : '');
+};
 
 // The browser takes the smallest copy that is sharp enough for the width given.
 const copies = image => `${image.replace('.webp', '-s.webp')} 160w, ${image.replace('.webp', '-m.webp')} 400w, ${image} 600w`;
@@ -30,7 +43,7 @@ const vial = (item, {variant = item.variants[0], width = '', attrs = '', moves =
   `<img src="${variant.image}"${width && ` srcset="${copies(variant.image)}" sizes="${width}"`} alt="${esc(fullName(item))} vial, ${esc(variant.sizeLabel)}" width="600" height="1200"${moves ? ` style="view-transition-name:vial-${item.id}"` : ''}${attrs}>`;
 const card = (item, eager, every) => `<li class="lab-card"><a href="/product/${item.id}"><span class="lab-stage">${(every ? item.variants : [item.variants[0]]).map((variant, index) => vial(item, {variant, moves: !index, attrs: eager ? '' : ' loading="lazy"',
   width: '(max-width:560px) 28vw,(max-width:1100px) 20vw,190px'})).join('')}</span>
-<span class="lab-card-name">${esc(item.name)}</span><span>${esc(sizes(item))}</span><span class="lab-card-price">${from(item)}</span></a></li>`;
+<span class="lab-card-name">${esc(item.name)}</span><span>${esc(sizes(item))}</span><span class="lab-card-price">${from(item)}${perMg(item) ? `<small>${perMg(item)}</small>` : ''}</span></a></li>`;
 const lookup = heading => `<form class="lab-lookup" action="/lab-reports" method="get" role="search">
 <${heading}>Look up a lot</${heading}><p>Enter the lot or report number printed on a certificate.</p>
 <div><label class="lab-sr" for="lot">Lot or report number</label><input id="lot" name="lot" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="80" required placeholder="Lot or report number"><button class="lab-button">Find report</button></div></form>`;
@@ -53,4 +66,4 @@ function reportTable(reports, named) {
 // Every place that names the savings uses these words.
 const volumeText = list(volume.map(tier => `${percent(tier.bps)} on ${tier.units} or more`));
 const savingsText = `Buyers save ${volumeText} units of one product, or ${percent(monthly.bps)} on a monthly order they can skip or cancel at any time.`;
-module.exports = {money, shipping, percent, isFormula, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText};
+module.exports = {perMg, money, shipping, percent, isFormula, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText};

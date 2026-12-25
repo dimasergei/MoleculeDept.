@@ -17,6 +17,7 @@ const {policies} = require('./policies.cjs');
 const {accountPages} = require('./account-pages.cjs');
 const {sweep, walk} = require('./sweep.cjs');
 const routes = require('./routes.cjs');
+const {markdown} = require('./markdown.cjs');
 const root = path.resolve(__dirname, '../..');
 const tsconfig = path.join(root, 'nextzy-app/tsconfig.json');
 
@@ -62,6 +63,9 @@ function write(out, route, html) {
   const file = path.join(out, route === '/' ? 'index.html' : route + '.html');
   fs.mkdirSync(path.dirname(file), {recursive: true});
   fs.writeFileSync(file, html);
+  // The same page as plain text, for assistants that read the site badly in HTML.
+  const text = markdown({path: route, html});
+  if (text) fs.writeFileSync(path.join(out, route === '/' ? 'index.md' : route + '.md'), text);
 }
 function hashed(out, name, extension, content) {
   const file = `/assets/lab-store/${name}.${createHash('sha256').update(content).digest('hex').slice(0, 12)}.${extension}`;
@@ -97,7 +101,7 @@ async function publish(out) {
   const assets = {head: common + script('measure'), calculator: script('calculator')};
 
   // Every public page of the earlier build goes. Only the admin and Studio pages stay.
-  for (const file of walk(out)) if (file.endsWith('.html') && !documents.test(file)) fs.rmSync(path.join(out, file));
+  for (const file of walk(out)) if ((file.endsWith('.html') || file.endsWith('.md')) && !documents.test(file)) fs.rmSync(path.join(out, file));
   require('./admin.cjs').admin(out);
   const built = site({products, reports: files, assets, own});
   for (const page of built) write(out, page.path, page.html);

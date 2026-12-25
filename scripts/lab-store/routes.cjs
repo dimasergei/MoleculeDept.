@@ -96,6 +96,8 @@ function transform(legacy, {pages, products}) {
     header('/assets/lab-store/:folder(vials|share|square)/:file*', {'Cache-Control': 'public, max-age=86400, stale-while-revalidate=2592000'}),
     // Card, order and account pages: never stored, never framed, even by this site.
     ...['/pay', '/account', '/account/:path*'].map(source => header(source, {'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'none'; object-src 'none'", 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})),
+    // The plain text copy of a page is read in place, not downloaded.
+    header('/(.*)\\.md', {'Content-Type': 'text/markdown; charset=utf-8'}),
     header('/:page(partner-terms)', {'X-Robots-Tag': 'noindex, follow'}),
     header('/:page((?:admin|studio)-[a-z-]+\\.html)', {'X-Robots-Tag': 'noindex, nofollow'})
   ];
