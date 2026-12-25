@@ -99,7 +99,7 @@ function about({products, reports}) {
 <h2>What our lab reports show</h2><p>We publish ${reports.length} supplier reports, including the ones where the amount found is far from the label. They describe samples a supplier sent for testing. None are matched to a ${store} inventory lot yet, and we say so beside each table. <a href="/lab-reports">Browse the reports</a>.</p>
 <h2>Facts at a glance</h2>${table('Facts about ' + store, ['Question', 'Answer'], [['What it sells', `${products.length} research materials in vials, from $${Math.min(...products.flatMap(item => item.variants.map(row => row.priceUSD))).toFixed(2)}`], ['Who can order', 'Approved US laboratories and businesses, 21 or older'], ['Ships to', 'United States addresses only'], ['Shipping', `${shipping.price}, or free from ${shipping.freeFrom}`], ['Payment', 'Card, Apple Pay or Google Pay'],
   ['Volume discount', volumeText + ' vials of one product'], ['Published lab reports', `${reports.length} supplier reports, not matched to our own lots yet`], ['Use', 'Laboratory research only'], ['Operated by', `${company.legalName}, ${postal}`], ['Contact', support]])}
-<h2>Who runs this store</h2><p>${operator}, a ${company.regionName} limited liability company. Letters reach us at ${postal}. Email is faster.</p>
+<h2>Who runs this store</h2><p>${operator}, a ${company.regionName} limited liability company. Letters reach us at ${postal}, though email is faster. Products come back to the warehouse that packed them, so ask for a return address before you send one.</p>
 <h2>Contact</h2><p>Email <a href="mailto:${support}">${support}</a> or use the <a href="/support">contact form</a>.</p>`);
 }
 const rate = percent(partner.first_order_bps), later = percent(partner.repeat_order_bps), minimum = '$' + partner.minimum_payout_cents / 100;
@@ -152,11 +152,11 @@ const questions = [
   ['Are these products for human use?', 'No. Everything we sell is for laboratory research only, not for human or animal use. We do not give advice on human use, dosing or preparation.'],
   ['Do you have a report for my lot?', 'Search the lot number on the Lab Reports page. If it is not there, we have no published report for it. Email us the lot number and we will tell you what documentation exists.'],
   ['How do I track an order?', 'Use Track an order with your order number and checkout email, or sign in and open your account.'],
-  ['Can I return something?', 'Unopened products can be reviewed for a refund within 7 days of delivery. Report damaged or incorrect orders within 48 hours. See the refund policy.']
+  ['Can I return something?', 'Unopened products can be reviewed for a refund within 7 days of delivery. Report damaged or incorrect orders within 48 hours. Ask before you send anything back: we give you the return address when we approve a return, because it depends on the warehouse that packed your order. See the refund policy.']
 ];
 function supportPage() {
   return `<section class="lab-intro"><h1>Support</h1><p>Email <a href="mailto:${support}">${support}</a> or use the form. Include your order number or lot number if you have one.</p>
-<p>${operator}. Post: ${postal}.</p></section>
+<p>${operator}. Letters: ${postal}. That address is not for returns: we send you one when we approve a return.</p></section>
 <section class="lab-section lab-split"><form class="lab-form" action="/api/customer-config?commerce_form=contact" method="post"><h2>Send a message</h2>${field('Your name', 'name', 'autocomplete="name" required maxlength="120"')}${field('Email', 'email', 'type="email" autocomplete="email" required maxlength="254"')}${field('Organization (optional)', 'organization', 'autocomplete="organization" maxlength="180"')}
 <input type="hidden" name="country" value="United States"><label>Topic<select name="topic" required><option>Order help</option><option>Lab account</option><option>Lab report or lot</option><option>Product question</option><option>Privacy request</option></select></label>
 <label>Message<textarea name="message" rows="6" required minlength="10" maxlength="3000"></textarea></label><label class="lab-trap" aria-hidden="true">Leave blank<input name="website" tabindex="-1" autocomplete="off"></label>

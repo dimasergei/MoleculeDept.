@@ -10,6 +10,12 @@ const {about, care} = require('./facts.cjs');
 const {signal, figures} = require('./reference.cjs');
 const {money, shipping, percent, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, answerGrid, reportTable} = require('./parts.cjs');
 
+// What a buyer may send back, written for search engines and assistants:
+// seven days, unopened, by post, and the buyer pays the postage unless we
+// sent the wrong thing. The address itself is given when a return is approved.
+const returnTerms = () => ({'@type': 'MerchantReturnPolicy', applicableCountry: 'US', returnPolicyCountry: 'US', returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
+  merchantReturnDays: 7, returnMethod: 'https://schema.org/ReturnByMail', returnFees: 'https://schema.org/ReturnFeesCustomerResponsibility', merchantReturnLink: origin + '/refund-policy'});
+
 const quantities = item => {
   const cents = Math.round(item.variants[0].priceUSD * 100);
   return `<fieldset class="lab-counts"><legend>Quantity and price each</legend>${[1, ...volume.map(tier => tier.units)].map(units => `<label><input type="radio" name="qty" value="${units}"${units === 1 ? ' checked' : ''}><span>${units}</span><span data-each>${money(unitCents(cents, volumeBps(units)) / 100)}</span><em data-save${units === 1 ? ' hidden' : ''}>Save ${percent(volumeBps(units))}</em></label>`).join('')}</fieldset>
@@ -90,7 +96,7 @@ function graph(item, path) {
     additionalProperty: water ? property('Contents', 'Water with 0.9% benzyl alcohol') : [...property('CAS number', facts.cas), ...property('Molecular formula', facts.formula), ...property('Average mass', facts.mass && mass(facts.mass, 2) + ' g/mol'), ...property('Sequence', facts.sequence), ...property('UNII', facts.unii)],
     hasVariant: item.variants.map(variant => ({'@type': 'Product', name: name + ' ' + variant.sizeLabel, sku: variant.id + '-' + variant.sizeLabel.replace(/\s+/g, '').toLowerCase(), size: variant.sizeLabel, image,
       description: item.description + ' For laboratory research only.', offers: {'@type': 'Offer', url: origin + path, price: variant.priceUSD.toFixed(2), priceCurrency: 'USD', seller: {'@id': origin + '/#organization'},
-        eligibleRegion: {'@type': 'Country', name: 'US'}, eligibleCustomerType: 'http://purl.org/goodrelations/v1#Business'}}))}, crumbs(path, name, ['Peptides', '/peptides'])];
+        eligibleRegion: {'@type': 'Country', name: 'US'}, eligibleCustomerType: 'http://purl.org/goodrelations/v1#Business', hasMerchantReturnPolicy: returnTerms()}}))}, crumbs(path, name, ['Peptides', '/peptides'])];
 }
 
 const short = item => {

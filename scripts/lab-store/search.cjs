@@ -43,7 +43,7 @@ function summary({products, reports}) {
 
 > ${store} (${new URL(origin).host}) sells research peptides and laboratory solutions in vials to approved laboratories and businesses in the United States. Laboratory research only. Not for human or animal use.
 
-Buyers need an approved lab account and must be 21 or older. Orders ship to US addresses only. Payment is by card, Apple Pay or Google Pay. ${savingsText} Published lab reports describe supplier samples and are not matched to a ${store} inventory lot. ${operator}, ${postal}. Contact: ${support}.
+Buyers need an approved lab account and must be 21 or older. Orders ship to US addresses only. Payment is by card, Apple Pay or Google Pay. ${savingsText} Published lab reports describe supplier samples and are not matched to a ${store} inventory lot. ${operator}, ${postal}. That is the company address, not a returns address: a return address is given when a return is approved. Contact: ${support}.
 
 ## Products
 
@@ -59,6 +59,7 @@ ${guides.map(guide => `- [${guide.title}](${origin}${guide.path}): ${guide.descr
 - [Lab reports](${origin}/lab-reports): ${reports.length} supplier reports with the laboratory, lot, purity and amount found.
 - [Lab accounts](${origin}/lab-accounts): who can buy and how to apply.
 - [Support](${origin}/support): contact form and common questions.
+- [Refund policy](${origin}/refund-policy): when a refund or replacement is available, and how a return is sent back.
 - [Shipping policy](${origin}/shipping-policy): US shipping price, dispatch and tracking.
 - [Research use policy](${origin}/research-use-policy): what the materials may be used for.
 - [Affiliate program](${origin}/affiliates): commission, customer discount, payouts and promotion rules.

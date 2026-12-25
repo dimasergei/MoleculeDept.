@@ -72,7 +72,7 @@ const privacy = page('Privacy policy', measured,
     ['Changes', 'We may update this policy. Changes appear on this page with a new date.']
   ]);
 
-const refunds = page('Refund policy', updated,
+const refunds = page('Refund policy', 'Updated December 25, 2026',
   'This policy covers product orders. It does not limit any rights the law gives you. The <a href="/commercial-terms">checkout terms</a> cover payment and cancellations.', [
     ['When you can return something', list('The product is unused, unopened and in its original packaging.', 'You ask within 7 calendar days of receiving it.', 'You give us your order number and proof of purchase.'), 'We cannot take back opened or partly used products, because research peptides are sensitive and perishable.'],
     ['Damaged or incorrect orders', `Email ${mail} within 48 hours of delivery. We will arrange a replacement or a refund at no extra cost.`],
