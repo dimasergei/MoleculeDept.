@@ -18,6 +18,15 @@ function route(id = MODEL) {
 }
 const reply = { role: 'tool', tool_call_id: 'call_lookup', content: 'Verified record.' };
 const detail = (index, data = 'opaque+/=') => ({ type: 'reasoning.encrypted', index, id: 'detail_' + index, data, format: 'google-gemini-v1' });
+// A reply whose private data could not be kept exactly: every bit of that data
+// is gone, the reply itself is whole and can be sent back in the next request.
+function withoutPrivateData(result, code) {
+  const { provider: source, model, ...assistant } = result.assistant;
+  assert.equal(result.continuation_omitted, code);
+  assert.deepEqual(assistant, { role: 'assistant', content: null, tool_calls: [{ id: 'call_lookup', type: 'function', function: { name: 'lookup', arguments: '{}' } }] });
+  const body = provider.requestBody({ route: route(), messages: [{ ...result.assistant, model: MODEL }, reply] });
+  assert.deepEqual(body.messages, [assistant, reply]);
+}
 const native = extra => ({ role: 'assistant', provider: 'venice', model: MODEL, content: null, tool_calls: [{ id: 'call_lookup', type: 'function', function: { name: 'lookup', arguments: '{}' } }], ...extra });
 
 test('native message and call continuations survive streaming, durable model stamping, and an exact-model tool round trip', async () => {
@@ -33,6 +42,7 @@ test('native message and call continuations survive streaming, durable model sta
   assert.equal(result.assistant.reasoning_content, 'Private continuation'); assert.equal(result.assistant.thought_signature, messageSignature);
   assert.deepEqual(result.assistant.reasoning_details, [detail(3, 'encrypted+/=')]);
   assert.deepEqual(result.assistant.extra_content, { google: { thought_signature: messageSignature } });
+  assert.equal(Object.hasOwn(result, 'continuation_omitted'), false);
   const tool = result.assistant.tool_calls[0]; assert.equal(tool.function.name, 'lookup'); assert.equal(tool.function.arguments, '{"id":"a"}'); assert.equal(tool.thought_signature, callSignature); assert.deepEqual(tool.reasoning_details, [detail(0)]);
   assert.deepEqual(events, [], 'continuation fields are never public text deltas');
   const before = structuredClone(result.assistant), body = provider.requestBody({ route: route(), messages: [result.assistant, reply] });
@@ -61,7 +71,7 @@ test('indexed reasoning fragments merge only complementary fields and retain fir
   assert.deepEqual(result.assistant.reasoning_details, [{ index: 9, id: 'nine', type: 'reasoning.encrypted', data: 'complete-signature', format: 'fixture' }, { type: 'reasoning.text', text: 'Unindexed complete entry.' }]);
 });
 
-test('ambiguous signature changes and reasoning fragment conflicts stop before any tool execution', async () => {
+test('ambiguous signature changes and reasoning fragment conflicts leave out all private data and keep the reply', async () => {
   const conflicting = [
     [{ thought_signature: 'first' }, { thought_signature: 'second' }],
     [{ extra_content: { google: { thought_signature: 'first' } } }, { extra_content: { google: { thought_signature: 'second' } } }],
@@ -70,13 +80,31 @@ test('ambiguous signature changes and reasoning fragment conflicts stop before a
     [{ reasoning_details: [detail(0), detail(1)] }, { reasoning_details: [{ index: 0, id: 'detail_1' }] }]
   ];
   for (const [first, second] of conflicting) for (const placement of ['message', 'call']) {
-    let executed = 0;
     const values = placement === 'message'
       ? [delta({ ...first, tool_calls: [call()] }), delta(second, 'tool_calls')]
       : [delta({ tool_calls: [call(first)] }), delta({ tool_calls: [{ index: 0, ...second }] }, 'tool_calls')];
-    await assert.rejects(async () => { const result = await provider.consumeTurn(stream(values)); executed += result.assistant.tool_calls.length; }, caught => caught.code === 'INVALID_CONTINUATION' && !/first|second|detail_1/.test(caught.message));
-    assert.equal(executed, 0);
+    withoutPrivateData(await provider.consumeTurn(stream(values)), 'INVALID_CONTINUATION');
   }
+});
+
+test('a reply with unusable private data still streams its text, books its real cost and collects no more private data', async () => {
+  const events = [], result = await provider.streamTurn({ route: route(), messages: [{ role: 'user', content: 'Look up a record.' }], onEvent: event => events.push(event) }, {
+    env: { VENICE_API_KEY: 'synthetic-key' }, fetchImpl: async () => stream([
+      delta({ reasoning_details: [detail(0, 'first')], content: 'Looking ' }),
+      delta({ reasoning_details: [detail(0, 'second')], content: 'it up.' }),
+      delta({ reasoning_content: 'Later private text', thought_signature: 'later-signature', reasoning_details: [detail(1)], tool_calls: [call({ thought_signature: 'later-signature' })] }, 'tool_calls'),
+      { choices: [], usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 }, cost: { usd: .08, diem: 0 } }
+    ]) });
+  assert.deepEqual(result.assistant, { role: 'assistant', provider: 'venice', model: MODEL, content: 'Looking it up.', tool_calls: [{ id: 'call_lookup', type: 'function', function: { name: 'lookup', arguments: '{}' } }] });
+  assert.equal(result.usage.cost, .08); assert.equal(result.finish_reason, 'tool_calls'); assert.equal(result.continuation_omitted, 'INVALID_CONTINUATION');
+  assert.equal(events.map(event => event.text).join(''), 'Looking it up.');
+  assert.doesNotMatch(JSON.stringify([result, events]), /private text|signature|opaque|first|second/i);
+});
+
+test('unusable private data never excuses a broken tool request or a reply that says nothing', async () => {
+  const clash = [delta({ thought_signature: 'first' }), delta({ thought_signature: 'second' })];
+  await assert.rejects(provider.consumeTurn(stream([...clash, delta({ tool_calls: [call({ function: { name: 'lookup', arguments: '{"id":' } })] }, 'tool_calls')])), { code: 'INVALID_TOOL_CALL' });
+  await assert.rejects(provider.consumeTurn(stream([...clash, delta({}, 'stop')])), { code: 'EMPTY_RESPONSE' });
 });
 
 test('combined message and tool continuations enforce the exact byte ceiling without truncation', async () => {
@@ -84,9 +112,7 @@ test('combined message and tool continuations enforce the exact byte ceiling wit
   const signature = 's'.repeat(131072 - overhead);
   const accepted = await provider.consumeTurn(stream([delta({ reasoning_content: reasoning, tool_calls: [call({ thought_signature: signature })] }, 'tool_calls')]));
   assert.equal(accepted.assistant.reasoning_content, reasoning); assert.equal(accepted.assistant.tool_calls[0].thought_signature, signature);
-  let executed = false;
-  await assert.rejects(async () => { await provider.consumeTurn(stream([delta({ reasoning_content: reasoning, tool_calls: [call({ thought_signature: signature + 'x' })] }, 'tool_calls')])); executed = true; }, { code: 'OUTPUT_LIMIT' });
-  assert.equal(executed, false);
+  withoutPrivateData(await provider.consumeTurn(stream([delta({ reasoning_content: reasoning, tool_calls: [call({ thought_signature: signature + 'x' })] }, 'tool_calls')])), 'OUTPUT_LIMIT');
   const source = native({ reasoning_content: reasoning }); source.tool_calls[0].thought_signature = signature + 'x';
   const before = structuredClone(source); assert.throws(() => provider.requestBody({ route: route(), messages: [source, reply] }), { code: 'OUTPUT_LIMIT' }); assert.deepEqual(source, before);
 });
@@ -96,11 +122,14 @@ test('the 64-entry ceiling is shared across message and tool reasoning details',
   const toolDetails = Array.from({ length: 32 }, (_, index) => detail(index));
   const accepted = await provider.consumeTurn(stream([delta({ reasoning_details: messageDetails, tool_calls: [call({ reasoning_details: toolDetails })] }, 'tool_calls')]));
   assert.equal(accepted.assistant.reasoning_details.length + accepted.assistant.tool_calls[0].reasoning_details.length, 64);
-  await assert.rejects(provider.consumeTurn(stream([delta({ reasoning_details: messageDetails, tool_calls: [call({ reasoning_details: [...toolDetails, detail(32)] })] }, 'tool_calls')])), { code: 'OUTPUT_LIMIT' });
-  await assert.rejects(provider.consumeTurn(stream([delta({ reasoning_details: Array.from({ length: 65 }, (_, index) => detail(index)), tool_calls: [call()] }, 'tool_calls')])), { code: 'OUTPUT_LIMIT' });
+  withoutPrivateData(await provider.consumeTurn(stream([delta({ reasoning_details: messageDetails, tool_calls: [call({ reasoning_details: [...toolDetails, detail(32)] })] }, 'tool_calls')])), 'OUTPUT_LIMIT');
+  withoutPrivateData(await provider.consumeTurn(stream([delta({ reasoning_details: Array.from({ length: 65 }, (_, index) => detail(index)), tool_calls: [call()] }, 'tool_calls')])), 'OUTPUT_LIMIT');
+  // One entry for every small fragment is how some gateways send reasoning.
+  const fragments = Array.from({ length: 200 }, () => delta({ reasoning_details: [{ type: 'reasoning.summary', summary: 'word ' }] }));
+  withoutPrivateData(await provider.consumeTurn(stream([...fragments, delta({ tool_calls: [call()] }, 'tool_calls')])), 'OUTPUT_LIMIT');
 });
 
-test('malformed or incomplete native metadata fails instead of silently changing signed continuation', async () => {
+test('malformed or incomplete native metadata is left out whole, and never sent back altered from a saved message', async () => {
   for (const metadata of [
     { thought_signature: { value: 'invalid' } },
     { extra_content: { google: { thought_signature: 1 } } },
@@ -111,7 +140,7 @@ test('malformed or incomplete native metadata fails instead of silently changing
     { reasoning_details: [{ type: 'reasoning.encrypted', index: 1.5 }] },
     { reasoning_details: [{ type: 'reasoning.encrypted', unexpected: 'undocumented' }] }
   ]) {
-    await assert.rejects(provider.consumeTurn(stream([delta({ ...metadata, tool_calls: [call()] }, 'tool_calls')])), { code: 'INVALID_CONTINUATION' });
+    withoutPrivateData(await provider.consumeTurn(stream([delta({ ...metadata, tool_calls: [call()] }, 'tool_calls')])), 'INVALID_CONTINUATION');
     const message = native(metadata), before = structuredClone(message);
     assert.throws(() => provider.requestBody({ route: route(), messages: [message, reply] }), { code: 'INVALID_CONTINUATION' }); assert.deepEqual(message, before);
     assert.doesNotThrow(() => provider.requestBody({ route: route('another-model'), messages: [message, reply] }), 'foreign continuations are stripped before validation');
