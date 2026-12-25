@@ -44,7 +44,7 @@ async function client(out, products, font) {
   }};
   const built = await esbuild.build({absWorkingDir: root, entryPoints: scripts.map(name => `scripts/lab-store/client/${name}.js`), outdir: path.join(out, 'assets/lab-store'),
     entryNames: '[name].[hash]', chunkNames: '[name].[hash]', bundle: true, splitting: true, format: 'esm', tsconfig, jsx: 'automatic', platform: 'browser', target: 'es2020',
-    metafile: true, minify: true, define: {'process.env.NODE_ENV': '"production"', SUPPORT: JSON.stringify(brand.support), FONT: JSON.stringify(font), GOOGLE_ADS_ID: JSON.stringify(measurement.googleAdsId), GOOGLE_ADS_LABEL: JSON.stringify(measurement.googleAdsApplicationLabel)}, alias: {'next/image': path.join(root, 'scripts/home/photo.jsx')}, plugins: [stub]});
+    metafile: true, minify: true, define: {'process.env.NODE_ENV': '"production"', SUPPORT: JSON.stringify(brand.support), FONT: JSON.stringify(font), GOOGLE_ANALYTICS_ID: JSON.stringify(measurement.googleAnalyticsId), GOOGLE_ADS_ID: JSON.stringify(measurement.googleAdsId), GOOGLE_ADS_LABEL: JSON.stringify(measurement.googleAdsApplicationLabel)}, alias: {'next/image': path.join(root, 'scripts/home/photo.jsx')}, plugins: [stub]});
   const outputs = built.metafile.outputs;
   const entry = name => Object.keys(outputs).find(file => outputs[file].entryPoint === `scripts/lab-store/client/${name}.js`);
   // Everything a script needs before it runs, itself first. The page asks for all of it at once.

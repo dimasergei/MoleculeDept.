@@ -7,6 +7,7 @@ const measurement = require('../../config/measurement.json');
 const partner = require('../../config/conversion.json').partner;
 
 const updated = 'Updated December 24, 2026';
+const measured = 'Updated December 25, 2026';
 const mail = `<a href="mailto:${support}">${support}</a>`;
 const list = (...rows) => `<ul>${rows.map(row => `<li>${row}</li>`).join('')}</ul>`;
 const steps = (...rows) => `<ol>${rows.map(row => `<li>${row}</li>`).join('')}</ol>`;
@@ -40,12 +41,13 @@ const terms = page('Terms and conditions', updated,
   ]);
 
 // What the pages measure, described as they do it. The privacy test reads this text.
-const visits = [`On our public pages we use Vercel Web Analytics to count page views and four actions: adding to the bag, opening the bag, starting a lab account application and sending one. It uses no cookies. Vercel processes technical request information to produce totals by page, referrer, approximate location and device. For something added to the bag we record the product and size. We never send form contents, names, emails or order details, and we remove everything from the page address except campaign tags.`,
+const visits = [`On our public pages we use Vercel Web Analytics${measurement.googleAnalyticsId ? ' and Google Analytics' : ''} to count page views and four actions: adding to the bag, opening the bag, starting a lab account application and sending one. Vercel’s tool uses no cookies. Vercel processes technical request information to produce totals by page, referrer, approximate location and device. For something added to the bag we record the product and size. We never send form contents, names, emails or order details, and we remove everything from the page address except campaign tags.`,
+  ...(measurement.googleAnalyticsId ? [`Google Analytics also records scrolling, file downloads, links to other websites, and that a form was started or sent. It uses cookies named _ga, kept for up to two years, to tell visits by the same browser apart. In the European Economic Area, the United Kingdom, Switzerland and Quebec it sets no cookies and sends Google only signals without them. Google receives your IP address and browser details, uses them to work out an approximate location, and may process this information outside your country. We turn off Google’s advertising features for it. Read ${outside('how Google uses this information', 'https://policies.google.com/technologies/partner-sites')}.`] : []),
   'If an ad or a tagged link brought you here, your browser stores the source, campaign, ad click identifier and first page for up to 30 days. If you apply for a lab account in that time, we save them with your application so we know which ads reach laboratories.',
   measurement.googleAdsId ? `We advertise with Google Ads. Its tag tells Google that a visit from an ad led to a lab account application. It may set cookies for this. We turn off ad personalization and ask Google to restrict its use of the data. Read ${outside('Google’s Privacy Policy', 'https://policies.google.com/privacy')}.` : 'We do not load advertising tags from other companies.',
   `None of this runs on account, payment or order pages, or when your browser sends Global Privacy Control or Do Not Track. You can also turn it off on the <a href="/privacy-choices">privacy choices</a> page. Read ${outside('Vercel’s analytics privacy information', 'https://vercel.com/docs/analytics/privacy-policy')}.`];
 
-const privacy = page('Privacy policy', updated,
+const privacy = page('Privacy policy', measured,
   'This policy explains what we collect when you use this website, why we collect it, who sees it and what you can ask us to do with it. By using the website you consent to the practices described here.', [
     ['What we collect', list('<strong>Contact details:</strong> your name, email address, phone number, and billing and shipping addresses.',
       '<strong>Account details:</strong> your login, order history, preferences and lab account application, including your organization, role, address and research description.',
@@ -109,10 +111,10 @@ const corrections = page('Corrections policy', updated,
     ['How to report an error', `Email ${mail} with:`, list('the address of the page', 'the figure or claim you believe is wrong', 'a link or citation for the correct one, if you have it', 'how to reach you if we have a question'), 'We would rather be told and fix it.']
   ]);
 
-const choices = page('Do Not Sell or Share My Personal Information', updated,
+const choices = page('Do Not Sell or Share My Personal Information', measured,
   `${store} does not sell personal information for money. We share it with service providers that run payments, hosting, communications, fraud prevention, shipping and support, within their service obligations and the law.`, [
-    ['Visit measurement', `On public pages we count page views and four actions: adding to the bag, opening it, starting a lab account application and sending one. ${measurement.googleAdsId ? '' : 'We use no cookies for this. '}We never record what you type in a form. The <a href="/privacy-policy">privacy policy</a> has the details.`,
-      'Your choice is saved in this browser. Turning measurement off also deletes any ad source saved here.',
+    ['Visit measurement', `On public pages we count page views and four actions: adding to the bag, opening it, starting a lab account application and sending one. ${measurement.googleAnalyticsId ? 'Google Analytics uses cookies for this in most places. ' : measurement.googleAdsId ? '' : 'We use no cookies for this. '}We never record what you type in a form. The <a href="/privacy-policy">privacy policy</a> has the details.`,
+      'Your choice is saved in this browser. Turning measurement off also deletes any ad source saved here and the Google Analytics cookies.',
       '<label class="lab-check"><input type="checkbox" data-measure-choice checked><span>Allow visit measurement</span></label><p role="status" data-measure-status></p>'],
     ['Browser signals', 'If your browser sends Global Privacy Control or Do Not Track, we do not measure your visits. The processing needed to run the store, secure accounts and complete your orders stays on.'],
     ['Make a request', `Email ${mail} with the subject “Privacy Request.” Say where you live and what you want us to do: show, correct or delete your information, or stop sharing it. Do not send passwords or payment details.`],
