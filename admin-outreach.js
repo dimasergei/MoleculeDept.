@@ -5,7 +5,7 @@
 window.MoleculeOutreach = {
 // First words of a link that lead to a post or to a page of the site itself, never to a person. The server keeps the
 // same list (NOT_A_NAME in lib/affiliate-outreach.js), and a test holds the two together.
-NOT_A_NAME: ['p', 'reel', 'reels', 'explore', 'watch', 'channel', 'c', 'user', 'tag', 'shorts', 'playlist', 'results', 'home', 'i', 'search', 'intent', 'hashtag', 'settings', 'messages', 'notifications', 'r', 'comments', 'submit', 'login', 'signup', 'share', 'compose', 'stories', 'tv', 'accounts', 'direct', 'about', 'tos', 'privacy', 'jobs', 'download', 'premium', 'account', 'logout', 'legal', 'help', 'live', 'feed', 'hashtags', 'developer', 'press', 'terms', 'web', 'n', 's'],
+NOT_A_NAME: ['p', 'popular', 'reel', 'reels', 'explore', 'watch', 'channel', 'c', 'user', 'tag', 'shorts', 'playlist', 'results', 'home', 'i', 'search', 'intent', 'hashtag', 'settings', 'messages', 'notifications', 'r', 'comments', 'submit', 'login', 'signup', 'share', 'compose', 'stories', 'tv', 'accounts', 'direct', 'about', 'tos', 'privacy', 'jobs', 'download', 'premium', 'account', 'logout', 'legal', 'help', 'live', 'feed', 'hashtags', 'developer', 'press', 'terms', 'web', 'n', 's'],
 // Whose profile a link on X or Reddit is, or null for any other site. The handle is empty when the link leads
 // to a community, a search or a page of the site itself.
 whose(link) {
@@ -75,6 +75,9 @@ mount(ctx) {
   const undoable = lead => lead.affiliate && lead.step > 0 && lead.do_not_contact === true && ['owner', 'no'].includes(lead.stopped_by) && lately(lead);
   const answerable = lead => lead.affiliate && lead.step > 0 && !lead.do_not_contact && (open(lead) || lately(lead));
 
+  // YouTube and plain websites have no chat, so nobody can send those by hand. The daily run looks for an address of theirs instead.
+  const chats = lead => !['YouTube', 'Other'].includes(lead.platform) || lead.step > 0;
+
   function groups() {
     const all = leads();
     const reply = all.filter(lead => lead.reply_pending && !lead.do_not_contact), follow = all.filter(due);
@@ -88,7 +91,7 @@ mount(ctx) {
     const {reply, follow, fresh} = groups(); if (!auto()) return [...reply, ...follow, ...fresh];
     const run = ctx.daily(), sent = new Set(going().map(row => row.lead_id)), asked = new Set((run.needs_you || []).map(row => row.lead_id)), more = (run.counts?.waiting || 0) > sent.size || !run.day;
     // An answer by email is read and answered by the daily run, unless it says that it needs the owner.
-    const left = [...reply.filter(lead => direct(lead) || asked.has(lead.id)), ...[...follow, ...fresh].filter(lead => channel(lead) === 'dm' || asked.has(lead.id) || !sent.has(lead.id) && !more)];
+    const left = [...reply.filter(lead => direct(lead) || asked.has(lead.id)), ...[...follow, ...fresh].filter(lead => channel(lead) === 'dm' ? chats(lead) : asked.has(lead.id) || !sent.has(lead.id) && !more)];
     return [...left.filter(lead => asked.has(lead.id)), ...left.filter(lead => !asked.has(lead.id))];
   }
   function queue() {
@@ -442,7 +445,27 @@ mount(ctx) {
   const copyOpen = (lead, field) => button('Copy and open profile', () => {
     const link = profile(lead), tab = link ? window.open(link, '_blank') : null; if (tab) tab.opener = null;
     navigator.clipboard.writeText(field.value).then(() => say('Copied. Paste it, send it, then choose “Mark as sent”.'), () => { field.focus(); field.select(); say('Select and copy the text by hand.', true); });
-  }, false);
+  }, sendable(lead));
+  // One press sends one message. The small extension in companion/sender does it in the owner's own signed-in Chrome,
+  // and marks here only what really left. It works on the two platforms that have a chat on the web for everyone.
+  const SENDS = {Instagram: /^[\w.]{1,30}$/, X: /^\w{1,15}$/};
+  const who = lead => { let name = String(lead.handle || '').replace(/^@/, ''); if (!name) try { name = new URL(profile(lead)).pathname.split('/')[1]; } catch { /* No name, no button. */ } return name; };
+  const sendable = lead => { const name = who(lead); return Boolean(SENDS[lead.platform]?.test(name)) && !NOT_A_NAME.includes(name.toLowerCase()); }, hasSender = () => document.documentElement.dataset.sender === '1';
+  function hand(lead, text) {
+    return new Promise(resolve => {
+      const id = ctx.uid(), end = result => { clearTimeout(timer); window.removeEventListener('message', heard); resolve(result); };
+      const heard = event => { if (event.source === window && event.data?.sender === 'done' && event.data.id === id) end(event.data); };
+      const timer = setTimeout(() => end({ok: false, why: 'Chrome did not say whether the message left. Look at the chat before you try again.'}), 90000);
+      window.addEventListener('message', heard); window.postMessage({sender: 'send', id, platform: lead.platform, handle: who(lead), text}, location.origin);
+    });
+  }
+  const sendButton = (lead, field, sent) => {
+    const go = button('Send on ' + lead.platform, () => {
+      const text = field.value.trim(); if (!text) return;
+      if (!hasSender()) { say('Add the Send button to Chrome once: open chrome://extensions, turn on Developer mode, choose “Load unpacked” and pick the folder “Molecule Send button” on your Desktop. Then reload this page.', true); return; }
+      say('Sending to ' + lead.name + '…'); void run(async () => { const result = await hand(lead, text); if (result.ok) await sent(text); else say(result.why, true); });
+    }, false); return go;
+  };
   // “They answered” opens a box for what the person wrote. Nothing about them changes until it is saved.
   const heardButton = (lead, at) => button('They answered', () => {
     // One box at a time: a box that was open for someone else closes, wherever the keyboard was.
@@ -467,9 +490,10 @@ mount(ctx) {
     if (direct(lead)) {
       // The answer goes out the way the first message did: written here, sent by the owner.
       const kept = drafts[lead.id]?.message ?? (auto() ? lead.draft : ''), [box, text] = entry('Your answer', kept, value => { drafts[lead.id] = {message: value}; }, 'textarea');
-      text.rows = 8; text.maxLength = DM_LIMIT; card.append(box, elem('p', 'Copy this, paste it in your chat with them, then mark it as sent.', 'mk-muted'));
+      text.rows = 8; text.maxLength = DM_LIMIT; card.append(box, elem('p', sendable(lead) ? 'Send puts this in your chat with them, from your own account.' : 'Copy this, paste it in your chat with them, then mark it as sent.', 'mk-muted'));
+      const gone = async message => { answered(lead, 'dm', '', message); say('Sent to ' + lead.name + '.' + await endNo(lead)); };
       const again = button(kept ? 'Write it again' : 'Write the answer', () => void run(() => writeReply(lead))); again.disabled = !canWrite();
-      actions.append(copyOpen(lead, text), button('Mark as sent', () => void run(async () => { const message = text.value.trim(); if (message) { answered(lead, 'dm', '', message); say('Marked as sent to ' + lead.name + '.' + await endNo(lead)); } })), again);
+      actions.append(...(sendable(lead) ? [sendButton(lead, text, gone)] : []), copyOpen(lead, text), button('Mark as sent', () => void run(async () => { const message = text.value.trim(); if (message) { answered(lead, 'dm', '', message); say('Marked as sent to ' + lead.name + '.' + await endNo(lead)); } })), again);
     } else if (open) {
       const log = elem('div', undefined, 'mk-dm-log'); log.tabIndex = 0; log.setAttribute('role', 'log'); log.setAttribute('aria-label', 'Emails with ' + lead.name);
       for (const row of open.thread.messages) {
@@ -539,15 +563,15 @@ mount(ctx) {
       actions.append(go);
       if (!canSend()) card.append(elem('p', ctx.mailbox().reason || 'Connect Gmail in Studio, with sending allowed, to send from here.', 'mk-out-warning'));
     } else {
-      const hint = elem('p', undefined, 'mk-muted'), warning = elem('p', undefined, 'mk-out-warning'), copy = copyOpen(lead, view.text);
+      const hint = elem('p', undefined, 'mk-muted'), warning = elem('p', undefined, 'mk-out-warning'), copy = copyOpen(lead, view.text), go = sendable(lead) ? sendButton(lead, view.text, text => { sentStep(lead, '', text, 'dm'); say('Sent to ' + lead.name + '.'); }) : null;
       const sent = button('Mark as sent', () => { const text = view.text.value.trim(); if (text && !misfit(lead, text)) { sentStep(lead, '', text, 'dm'); say('Marked as sent to ' + lead.name + '.'); } });
       // It can be used only once it fits the platform, whether the owner changes it or has it written again.
       const check = () => {
-        const text = view.text.value.trim(), wrong = text && misfit(lead, text); copy.disabled = sent.disabled = !text || Boolean(wrong); warning.hidden = !wrong; hint.hidden = Boolean(wrong);
+        const text = view.text.value.trim(), wrong = text && misfit(lead, text); copy.disabled = sent.disabled = !text || Boolean(wrong); if (go) go.disabled = copy.disabled; warning.hidden = !wrong; hint.hidden = Boolean(wrong);
         warning.textContent = wrong ? 'This message does not fit ' + (lead.platform === 'Other' ? 'a direct message' : lead.platform) + ' yet. ' + wrong + ' Choose “Rewrite” or change it before you copy it.' : '';
-        hint.textContent = wrong ? '' : law.notice + (law.link ? '' : ' It has no link, because the link goes in your answer once they reply.') + ' Copy this, paste it in their inbox, then mark it as sent.';
+        hint.textContent = wrong ? '' : law.notice + (law.link ? '' : ' It has no link, because the link goes in your answer once they reply.') + (go ? ' Send opens their page in Chrome and sends this one from your own account.' : ' Copy this, paste it in their inbox, then mark it as sent.');
       };
-      warning.setAttribute('role', 'status'); view.text.addEventListener('input', check); check(); card.append(warning, hint); actions.append(copy, sent);
+      warning.setAttribute('role', 'status'); view.text.addEventListener('input', check); check(); card.append(warning, hint); actions.append(...(go ? [go] : []), copy, sent);
     }
     const again = button('Rewrite', () => void run(() => writeMany([lead]))); again.disabled = !canWrite(); actions.append(again, ...theirs, ...common(lead));
     card.append(actions); pasting(); return card;
@@ -666,7 +690,7 @@ mount(ctx) {
     const all = leads().filter(lead => lead.affiliate), hand = mine().length;
     o('position').closest('.mk-card').querySelector('h2').textContent = auto() ? 'Next up, by your own hand' : 'Next up';
     $('mk-people-title').textContent = 'People (' + fmt(leads().length) + ')' + (hand ? ', ' + fmt(hand) + (auto() ? ' for your own hand' : ' next up') : '');
-    o('today').textContent = !mailOn() ? 'Cold email is off until your mailing address is saved' : auto() ? 'Emails go out by themselves. Direct messages are sent by your own hand, because apps may not send them to strangers.' : fmt(server.sent_today) + ' of ' + limit() + ' emails sent in the last 24 hours';
+    o('today').textContent = !mailOn() ? 'Cold email is off until your mailing address is saved' : auto() ? 'Emails go out by themselves. A direct message on Instagram or X leaves when you press Send.' : fmt(server.sent_today) + ' of ' + limit() + ' emails sent in the last 24 hours';
     const body = o('results'); body.replaceChildren();
     // One row for email and one for each platform, so the owner sees which channel brings answers.
     for (const name of ['Email', ...PLACES]) {
