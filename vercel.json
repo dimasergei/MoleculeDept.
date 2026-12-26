@@ -808,6 +808,281 @@
       "destination": "/reference/semax-vs-n-acetyl-semax-amidate.md"
     },
     {
+      "source": "/reference/fda-approved-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/fda-approved-peptides.md"
+    },
+    {
+      "source": "/reference/peptide-bond",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-bond.md"
+    },
+    {
+      "source": "/reference/amino-acid-codes",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/amino-acid-codes.md"
+    },
+    {
+      "source": "/reference/is-hgh-a-peptide",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/is-hgh-a-peptide.md"
+    },
+    {
+      "source": "/reference/ipamorelin",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/ipamorelin.md"
+    },
+    {
+      "source": "/reference/sermorelin",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/sermorelin.md"
+    },
+    {
+      "source": "/reference/tesamorelin",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/tesamorelin.md"
+    },
+    {
+      "source": "/reference/cjc-1295",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/cjc-1295.md"
+    },
+    {
+      "source": "/reference/pt-141",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/pt-141.md"
+    },
+    {
+      "source": "/reference/melanotan-ii",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/melanotan-ii.md"
+    },
+    {
+      "source": "/reference/melanotan-1",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/melanotan-1.md"
+    },
+    {
+      "source": "/reference/dsip",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/dsip.md"
+    },
+    {
+      "source": "/reference/thymosin-alpha-1",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/thymosin-alpha-1.md"
+    },
+    {
+      "source": "/reference/kisspeptin-10",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/kisspeptin-10.md"
+    },
+    {
+      "source": "/reference/oxytocin",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/oxytocin.md"
+    },
+    {
+      "source": "/reference/aod-9604",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/aod-9604.md"
+    },
+    {
+      "source": "/reference/ss-31",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/ss-31.md"
+    },
+    {
+      "source": "/reference/hexarelin",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/hexarelin.md"
+    },
+    {
+      "source": "/reference/ghrp-2",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/ghrp-2.md"
+    },
+    {
+      "source": "/reference/ghrp-6",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/ghrp-6.md"
+    },
+    {
+      "source": "/reference/vip",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/vip.md"
+    },
+    {
+      "source": "/reference/ara-290",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/ara-290.md"
+    },
+    {
+      "source": "/reference/snap-8",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/snap-8.md"
+    },
+    {
+      "source": "/reference/gonadorelin",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/gonadorelin.md"
+    },
+    {
+      "source": "/reference/5-amino-1mq",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/5-amino-1mq.md"
+    },
+    {
       "source": "/reference/peptide-calculator",
       "has": [
         {
@@ -1359,6 +1634,106 @@
     {
       "source": "/reference/semax-vs-n-acetyl-semax-amidate",
       "destination": "/reference/semax-vs-n-acetyl-semax-amidate.html"
+    },
+    {
+      "source": "/reference/fda-approved-peptides",
+      "destination": "/reference/fda-approved-peptides.html"
+    },
+    {
+      "source": "/reference/peptide-bond",
+      "destination": "/reference/peptide-bond.html"
+    },
+    {
+      "source": "/reference/amino-acid-codes",
+      "destination": "/reference/amino-acid-codes.html"
+    },
+    {
+      "source": "/reference/is-hgh-a-peptide",
+      "destination": "/reference/is-hgh-a-peptide.html"
+    },
+    {
+      "source": "/reference/ipamorelin",
+      "destination": "/reference/ipamorelin.html"
+    },
+    {
+      "source": "/reference/sermorelin",
+      "destination": "/reference/sermorelin.html"
+    },
+    {
+      "source": "/reference/tesamorelin",
+      "destination": "/reference/tesamorelin.html"
+    },
+    {
+      "source": "/reference/cjc-1295",
+      "destination": "/reference/cjc-1295.html"
+    },
+    {
+      "source": "/reference/pt-141",
+      "destination": "/reference/pt-141.html"
+    },
+    {
+      "source": "/reference/melanotan-ii",
+      "destination": "/reference/melanotan-ii.html"
+    },
+    {
+      "source": "/reference/melanotan-1",
+      "destination": "/reference/melanotan-1.html"
+    },
+    {
+      "source": "/reference/dsip",
+      "destination": "/reference/dsip.html"
+    },
+    {
+      "source": "/reference/thymosin-alpha-1",
+      "destination": "/reference/thymosin-alpha-1.html"
+    },
+    {
+      "source": "/reference/kisspeptin-10",
+      "destination": "/reference/kisspeptin-10.html"
+    },
+    {
+      "source": "/reference/oxytocin",
+      "destination": "/reference/oxytocin.html"
+    },
+    {
+      "source": "/reference/aod-9604",
+      "destination": "/reference/aod-9604.html"
+    },
+    {
+      "source": "/reference/ss-31",
+      "destination": "/reference/ss-31.html"
+    },
+    {
+      "source": "/reference/hexarelin",
+      "destination": "/reference/hexarelin.html"
+    },
+    {
+      "source": "/reference/ghrp-2",
+      "destination": "/reference/ghrp-2.html"
+    },
+    {
+      "source": "/reference/ghrp-6",
+      "destination": "/reference/ghrp-6.html"
+    },
+    {
+      "source": "/reference/vip",
+      "destination": "/reference/vip.html"
+    },
+    {
+      "source": "/reference/ara-290",
+      "destination": "/reference/ara-290.html"
+    },
+    {
+      "source": "/reference/snap-8",
+      "destination": "/reference/snap-8.html"
+    },
+    {
+      "source": "/reference/gonadorelin",
+      "destination": "/reference/gonadorelin.html"
+    },
+    {
+      "source": "/reference/5-amino-1mq",
+      "destination": "/reference/5-amino-1mq.html"
     },
     {
       "source": "/reference/peptide-calculator",
@@ -3277,7 +3652,7 @@
       "statusCode": 301
     },
     {
-      "source": "/reference/:page(what-is-a-peptide|is-it-a-peptide|are-peptides-legal|peptide-prices|bpc-157-vs-tb-500|wolverine-stack|glow-peptide|klow-peptide|glow-vs-klow|peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|how-long-does-bacteriostatic-water-last|how-long-do-peptides-last|peptide-companies|where-to-buy-research-peptides|wholesale-peptides|pinealon-vs-epitalon|peptides-vs-steroids|glp-1-vs-peptides|is-nad-a-peptide|peptide-vs-protein|semax-vs-n-acetyl-semax-amidate|peptide-calculator)/",
+      "source": "/reference/:page(what-is-a-peptide|is-it-a-peptide|are-peptides-legal|peptide-prices|bpc-157-vs-tb-500|wolverine-stack|glow-peptide|klow-peptide|glow-vs-klow|peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|how-long-does-bacteriostatic-water-last|how-long-do-peptides-last|peptide-companies|where-to-buy-research-peptides|wholesale-peptides|pinealon-vs-epitalon|peptides-vs-steroids|glp-1-vs-peptides|is-nad-a-peptide|peptide-vs-protein|semax-vs-n-acetyl-semax-amidate|fda-approved-peptides|peptide-bond|amino-acid-codes|is-hgh-a-peptide|ipamorelin|sermorelin|tesamorelin|cjc-1295|pt-141|melanotan-ii|melanotan-1|dsip|thymosin-alpha-1|kisspeptin-10|oxytocin|aod-9604|ss-31|hexarelin|ghrp-2|ghrp-6|vip|ara-290|snap-8|gonadorelin|5-amino-1mq|peptide-calculator)/",
       "destination": "/reference/:page",
       "statusCode": 301
     },
@@ -3302,7 +3677,7 @@
       "statusCode": 301
     },
     {
-      "source": "/reference/:page(what-is-a-peptide|is-it-a-peptide|are-peptides-legal|peptide-prices|bpc-157-vs-tb-500|wolverine-stack|glow-peptide|klow-peptide|glow-vs-klow|peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|how-long-does-bacteriostatic-water-last|how-long-do-peptides-last|peptide-companies|where-to-buy-research-peptides|wholesale-peptides|pinealon-vs-epitalon|peptides-vs-steroids|glp-1-vs-peptides|is-nad-a-peptide|peptide-vs-protein|semax-vs-n-acetyl-semax-amidate|peptide-calculator).html",
+      "source": "/reference/:page(what-is-a-peptide|is-it-a-peptide|are-peptides-legal|peptide-prices|bpc-157-vs-tb-500|wolverine-stack|glow-peptide|klow-peptide|glow-vs-klow|peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|how-long-does-bacteriostatic-water-last|how-long-do-peptides-last|peptide-companies|where-to-buy-research-peptides|wholesale-peptides|pinealon-vs-epitalon|peptides-vs-steroids|glp-1-vs-peptides|is-nad-a-peptide|peptide-vs-protein|semax-vs-n-acetyl-semax-amidate|fda-approved-peptides|peptide-bond|amino-acid-codes|is-hgh-a-peptide|ipamorelin|sermorelin|tesamorelin|cjc-1295|pt-141|melanotan-ii|melanotan-1|dsip|thymosin-alpha-1|kisspeptin-10|oxytocin|aod-9604|ss-31|hexarelin|ghrp-2|ghrp-6|vip|ara-290|snap-8|gonadorelin|5-amino-1mq|peptide-calculator).html",
       "destination": "/reference/:page",
       "statusCode": 301
     },

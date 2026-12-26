@@ -600,6 +600,10 @@ const guides = [
 const demand = require('./demand.cjs')({paragraph, bullets, numbered, signal, figures, netCharge});
 Object.assign(sources, demand.sources);
 guides.splice(guides.findIndex(guide => guide.path === '/reference/peptide-calculator'), 0, ...demand.guides);
+// Compounds people look up by name, most of which we do not sell, and the guides that link them.
+const library = require('./library.cjs')({paragraph, bullets, numbered, signal});
+Object.assign(sources, library.sources);
+guides.splice(guides.findIndex(guide => guide.path === '/reference/peptide-calculator'), 0, ...library.guides);
 const priced = ({products}) => {
   const rates = products.flatMap(item => item.variants.filter(variant => / mg$/.test(variant.sizeLabel)).map(variant => variant.priceUSD / parseFloat(variant.sizeLabel))).sort((a, b) => a - b), usd = value => '$' + value.toFixed(2);
   const vials = products.flatMap(item => item.variants).map(variant => variant.priceUSD);
@@ -640,7 +644,8 @@ function hub({products}) {
   const body = `<section class="lab-intro"><h1>Peptide reference</h1><p>CAS number, formula, mass and sequence for every material we sell, checked against a published source. Below the table are short guides to reading, storing and measuring them.</p></section>
 <section class="lab-section lab-first">${table('Identity data for every material', ['Material', 'CAS number', 'Formula', 'Average mass, g/mol', 'Residues', 'Sequence'], rows, 'lab-identity')}
 <p class="lab-fine">Masses are calculated from the formula and leave out salts and water. The source for each line is on its product page. This table describes the named compound, not a lot or a vial.</p></section>
-<section class="lab-section lab-soft"><h2>Guides</h2><ul class="lab-guides">${guides.map(card).join('')}</ul></section>`;
+<section class="lab-section lab-soft"><h2>Guides</h2><ul class="lab-guides">${guides.filter(guide => !guide.group).map(card).join('')}</ul></section>
+<section class="lab-section"><h2>Compound library</h2><p>Reference entries for compounds people look up by name. We do not sell these: each page gives the CAS number, formula, mass and sequence from a named source, and what the FDA’s records say.</p><ul class="lab-guides">${guides.filter(guide => guide.group).map(card).join('')}</ul></section>`;
   return {path: '/reference', title: 'Peptide Reference: CAS Numbers, Formulas, Sequences', description: `CAS number, molecular formula, mass and sequence for ${products.length} research materials, with guides to COAs, purity, storage and concentration.`, body,
     graph: [crumbs('/reference', 'Reference'), {'@type': 'ItemList', name: 'Guides', itemListElement: guides.map((guide, index) => ({'@type': 'ListItem', position: index + 1, name: guide.heading, url: origin + guide.path}))}]};
 }
