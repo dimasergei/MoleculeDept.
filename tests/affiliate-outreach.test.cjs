@@ -240,6 +240,12 @@ test('Finding people keeps only names, addresses and profiles that the pages con
   assert.equal(leads[0].profile_url, 'https://www.youtube.com/@benchnotes'); assert.equal(leads[0].platform, 'YouTube'); assert.equal(leads[0].fit_score, 90);
   await assert.rejects(outreach.find({ audience: 'custom' }, deps), { code: 'OUTREACH_INPUT' });
 });
+test('A wide search reads up to thirty-six pages in parts of twelve and keeps the fitting people of every part', async () => {
+  const names = Array.from({ length: 20 }, (_, i) => 'Show Number' + i), asked = [], model = ai({ leads: names.map((name, i) => ({ name, source_url: 'https://s' + i + '.example.org/', email: 'ads@s' + i + '.example.org', fit_score: 60, risk: 'none' })) });
+  const deps = { env, provider: model.provider, webFetch: async url => { const i = Number(/s(\d+)/.exec(url)[1]); return { url, title: names[i], text: names[i] + ' writes. ads@s' + i + '.example.org', contacts: { emails: ['ads@s' + i + '.example.org'], profiles: [], pages: [] } }; },
+    fetchImpl: async (url, options) => { asked.push(JSON.parse(options.body).max_results); return { ok: true, json: async () => ({ results: names.map((name, i) => ({ url: 'https://s' + i + '.example.org/', title: name, content: name })) }) }; } };
+  const { leads } = await outreach.find({ audience: 'science', wide: true }, deps); assert.deepEqual(asked, [20, 20]); assert.equal(model.calls.length, 2); assert.equal(new Set(leads.map(lead => lead.email)).size, 20); assert.equal(leads.length, 20);
+});
 test('Page contacts come from footers and mailto links, and Studio pages stay unchanged', async () => {
   const text = Array.from({ length: 45 }, (_, i) => `<a href="/p${i}">p</a>`).join('') + '<a href="mailto:Hi@Site.example.org?subject=x"><svg></svg></a><a href="https://www.instagram.com/site.name/">IG</a><a href="https://x.com/intent/post">Share</a><a href="/contact">Contact</a>';
   const request = async () => ({ status: 200, headers: { 'content-type': 'text/html' }, text });
