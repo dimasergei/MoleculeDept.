@@ -376,6 +376,17 @@ test('A site without an address on its first page is asked for one, when it is t
   // Somebody else’s site that only names a person says nothing about how to reach them.
   assert.equal((await b.lead('named')).email, ''); assert.ok(!opened.some(url => url.includes('roundups')));
 });
+test('Without credit the Mac writes instead, one at a time, and while it sleeps nothing is given up and no search is paid for', async () => {
+  const b = await box({ state: { steps: { joined: 'done', post_X: 'done', post_TikTok: 'done', post_Reddit: 'done' } } }), real = b.deps.provider, broke = code => async () => { throw Object.assign(new Error('no credit'), { status: 403, code, studioSafe: true }); };
+  b.deps.provider = { ...real, catalog: broke('PROVIDER_ACCESS') }; b.deps.localModel = broke('LOCAL_MODEL_OFFLINE'); b.searches = [];
+  await b.page(work => { work.leads = Array.from({ length: 3 }, (_, i) => person({ id: 'p' + i, email: 'p' + i + '@s' + i + '.example.org', url: 'https://s' + i + '.example.org/', source_url: 'https://s' + i + '.example.org/' })); });
+  await pass(b, 3); let state = await b.state(); assert.equal(b.sent.length, 0); assert.equal(b.searches.length, 0); assert.equal(Object.values(state.steps).includes('skipped'), false); assert.ok(Object.values(state.tries).length && Object.values(state.tries).every(row => row.n === 0));
+  assert.equal((await b.view()).needs_you[0].kind, 'credit');
+  // The Mac wakes up. One person it cannot write to does not hold up the others.
+  b.deps.localAwake = async () => {}; b.deps.localModel = async messages => { if (/P-stuck/.test(messages[1].content)) return broke('LOCAL_MODEL_FAILED')(); const { assistant } = await real.streamTurn({ messages, route: {} }); return { text: assistant.content, model: 'mac' }; };
+  await b.page(work => { work.leads[0].name = 'P-stuck'; });
+  await pass(b, 3); state = await b.state(); assert.deepEqual(b.sent.map(row => row.to[0]).sort(), ['p1@s1.example.org', 'p2@s2.example.org']); assert.ok(state.local_at); assert.ok(b.searches.length > 0); assert.ok(state.log.filter(row => /^Wrote/.test(row.text)).every(row => row.text === 'Wrote 1 message.'));
+});
 test('Nothing in this file can write to anybody on a social platform', () => {
   const source = fs.readFileSync(path.join(__dirname, '../lib/marketing-daily.js'), 'utf8'); assert.doesNotMatch(source, /sendReply|privateReply|sendFile|instagram_send|browser_|puppeteer|playwright|graph\.(?:facebook|instagram)/i); assert.doesNotMatch(source, /connection_approval/);
 });
