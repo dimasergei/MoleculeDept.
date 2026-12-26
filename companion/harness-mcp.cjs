@@ -367,6 +367,13 @@ function createHttpConnection(name, server, { fetchImpl, timeoutMs }) {
       );
       const issued = readHeader(response, 'mcp-session-id');
       if (issued) sessionId = issued;
+      // A server that restarted or let the session run out answers 404 to its id. The session is over and
+      // only a new initialize brings it back, so this is a stopped server, not one failed request.
+      if (response.status === 404 && headers['Mcp-Session-Id']) {
+        discardBody(response);
+        closed = true;
+        throw new HarnessError('MCP_CLOSED', `MCP server "${name}" ended the session (HTTP 404 to ${method}).`);
+      }
       if (response.status < 200 || response.status >= 300) {
         discardBody(response);
         throw new HarnessError('MCP_HTTP', `MCP server "${name}" answered HTTP ${response.status} to ${method}.`);
@@ -554,6 +561,10 @@ function createMcpClient(options = {}) {
   const logger = options.logger;
 
   const connections = new Map(); // name -> connection
+  // Connections whose start has not finished. close() has to reach these too, or a server that was
+  // still starting would be left running with nothing holding on to it.
+  const opening = new Set();
+  let closes = 0;
   let toolDefs = [];
   let connecting = null;
 
@@ -574,6 +585,7 @@ function createMcpClient(options = {}) {
     else if (server.url) connection = createHttpConnection(name, server, { fetchImpl, timeoutMs });
     else throw new HarnessError('MCP_CONFIG', `MCP server "${name}" needs either "command" or "url".`);
 
+    opening.add(connection);
     try {
       connection.start();
       const init = await connection.request('initialize', {
@@ -586,6 +598,7 @@ function createMcpClient(options = {}) {
       const tools = await listAllTools(connection);
       return { connection, tools };
     } catch (error) {
+      opening.delete(connection);
       await connection.close().catch(() => {});
       throw error;
     }
@@ -593,6 +606,7 @@ function createMcpClient(options = {}) {
 
   async function connectAll() {
     const names = Object.keys(servers);
+    const closesAtStart = closes;
     const outcomes = await Promise.all(
       names.map(async (name) => {
         try {
@@ -608,6 +622,12 @@ function createMcpClient(options = {}) {
     const used = new Set();
     toolDefs = [];
     for (const outcome of outcomes) {
+      if (outcome.connection) opening.delete(outcome.connection);
+      // close() ran while this server was starting: nobody will use it, so it is stopped and not kept.
+      if (outcome.error === undefined && closes !== closesAtStart) {
+        await Promise.resolve(outcome.connection.close()).catch(() => {});
+        outcome.error = `MCP server "${outcome.name}" was closed.`;
+      }
       if (outcome.error !== undefined) {
         failed.push({ name: outcome.name, error: outcome.error });
         log('mcp_connect', { server: outcome.name, ok: false, error: outcome.error });
@@ -639,8 +659,10 @@ function createMcpClient(options = {}) {
   }
 
   async function close() {
-    const open = [...connections.values()];
+    closes += 1;
+    const open = [...connections.values(), ...opening];
     connections.clear();
+    opening.clear();
     toolDefs = [];
     connecting = null;
     await Promise.all(open.map((connection) => Promise.resolve(connection.close()).catch(() => {})));

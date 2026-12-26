@@ -130,8 +130,11 @@ in Studio to revoke access. Re-pair after revocation or device token expiry.
 
 ## Server (SSH) and code tools
 
-Update the companion to get these operations. Studio sends them only to a
-companion that reports it supports them, so an older copy is never asked.
+Update the companion to get these operations: download it again from Studio,
+put the files where the old ones were and start it. The pairing is kept. Studio
+sends these operations only to a companion that reports it supports them, so an
+older copy is never asked. While an older copy is online, Studio's list of
+computers says that an update would add the code tools.
 
 **Code tools** need the Files permission and stay inside the paired work
 folders, including through symlinks:
@@ -195,23 +198,36 @@ when this companion is online; nothing has to be switched on:
 | Operation | Needs | What it does |
 |---|---|---|
 | `code_batch {operations}` | Files | Up to 8 reads (`read_lines`, `grep_files`, `glob_files`, `list_files`, `git_status`, `git_diff`, `checkpoint_list`) in one round trip |
-| `checkpoint_list`, `checkpoint_rollback {id?}` | Files | Every `edit_file` and `write_file` is copied first; a rollback restores those files. With an `id` it also undoes every newer checkpoint of the same conversation |
+| `checkpoint_list`, `checkpoint_rollback {id?, force?}` | Files | Every `edit_file` and `write_file` is copied first; a rollback restores those files. With an `id` it also undoes every newer checkpoint of the same conversation. A file that something else changed since is left alone unless `force` is true |
 | `read_image {path}` | Files | Saves a PNG or JPEG (up to 1.5 MB) in Studio and returns its `file_id`, which `inspect_image` takes |
 | `git_status`, `git_diff`, `git_branch`, `git_commit`, `git_push` | Commands | Git in a work folder (`cwd` optional). Push never forces and refuses `main`/`master` |
 | `run_tests`, `run_lint` | Commands | The project's detected test or lint command, stopped after 85 seconds |
 | `web_search`, `web_fetch` | Commands | Search the web and read a page from this computer, with the search settings in `~/.studio/.env` (DuckDuckGo when none are set). Private and local addresses are refused unless `STUDIO_ALLOW_PRIVATE_FETCH=1` |
-| `mcp_tools`, `mcp_call` | Commands | List and call the MCP servers under `mcpServers` in `~/.studio/config.json` (the ones the Studio CLI uses). They start on first use and stop with the companion. Each server runs on its own: one that stopped is started again on the next call, and one that could not start is tried again after a minute, then less often, without disturbing the others |
+| `mcp_tools`, `mcp_call` | Commands | List and call the MCP servers under `mcpServers` in `~/.studio/config.json` (the ones the Studio CLI uses). They start on first use and stop with the companion. Each server runs on its own: one that stopped (or, for a `url` server, ended its session) is started again on the next call, and one that could not start is tried again after a minute, then less often, without disturbing the others. Two servers whose names differ only in punctuation get the same tool names; rename one |
 
 Checkpoints are copies of the files as they were, kept in
 `~/.pure-studio/checkpoints` with owner-only permissions. Each conversation
-has its own list (the last 100, for the 24 conversations used most
-recently), so a rollback in one task never undoes the edits of another. A
-rollback puts the files back as they were at that checkpoint, including any
-change made to them since by you or by a command; it does not undo the
-effects of commands. The copies are deleted when a checkpoint is rolled
-back, when the companion stops or is disconnected, and by
-`node companion.cjs forget`; any left by a companion that was killed are
-removed the next time it starts.
+has its own list (the last 100, for the 24 conversations that wrote most
+recently), and a checkpoint id is never used twice.
+
+A rollback puts the files back as they were at that checkpoint. It does not
+undo the effects of commands. It changes nothing at all when it cannot be
+whole:
+
+- If a file was changed after the conversation last wrote it (by another
+  task, by a command or by you), the rollback is refused and says so. Asked
+  again with `force: true`, it puts the old content back over that change.
+- If a folder or a link now stands where the file was, or the file is no
+  longer inside a paired work folder, the rollback is refused. Move it out
+  of the way first.
+
+`write_file` is never refused because its copy could not be taken (a full
+disk, for example); the result then says that the write cannot be undone.
+`edit_file` is not made without its copy.
+
+The copies are deleted when a checkpoint is rolled back, when the companion
+stops or is disconnected, and by `node companion.cjs forget`; any left by a
+companion that was killed are removed the next time it starts.
 
 On Windows the git, test and lint operations are not available yet (they
 run through `sh`); Studio does not offer them for a Windows computer. Use

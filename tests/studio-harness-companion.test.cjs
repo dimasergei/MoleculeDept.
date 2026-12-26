@@ -601,19 +601,21 @@ test('every edit and write is a checkpoint that checkpoint_rollback undoes', asy
   await fs.writeFile(file, 'one\ntwo\n');
   const first = await space.run('edit_file', { path: 'notes.txt', edits: [{ old_string: 'one', new_string: 'ONE' }] });
   const second = await space.run('edit_file', { path: 'notes.txt', edits: [{ old_string: 'two', new_string: 'TWO' }] });
-  assert.deepEqual([first.checkpoint_id, second.checkpoint_id], [1, 2]);
   const created = await space.run('write_file', { path: 'fresh.txt', content: 'new\n', expected_sha256: null });
-  assert.equal(created.checkpoint_id, 3);
+  // Ids are whole numbers that only ever go up.
+  const ids = [first.checkpoint_id, second.checkpoint_id, created.checkpoint_id];
+  for (const id of ids) assert.ok(Number.isSafeInteger(id) && id > 0);
+  assert.ok(ids[0] < ids[1] && ids[1] < ids[2]);
   const listed = (await space.run('checkpoint_list')).checkpoints;
-  assert.deepEqual(listed.map(row => [row.id, row.files.map(item => [path.basename(item.path), item.existed])]), [[1, [['notes.txt', true]]], [2, [['notes.txt', true]]], [3, [['fresh.txt', false]]]]);
+  assert.deepEqual(listed.map(row => [row.id, row.files.map(item => [path.basename(item.path), item.existed])]), [[ids[0], [['notes.txt', true]]], [ids[1], [['notes.txt', true]]], [ids[2], [['fresh.txt', false]]]]);
 
   // The latest checkpoint first: the new file goes away and nothing else changes.
   const undone = await space.run('checkpoint_rollback');
-  assert.equal(undone.id, 3); assert.deepEqual(undone.deleted.map(item => path.basename(item)), ['fresh.txt']);
+  assert.equal(undone.id, ids[2]); assert.deepEqual(undone.deleted.map(item => path.basename(item)), ['fresh.txt']);
   await assert.rejects(fs.access(path.join(space.root, 'fresh.txt')));
   assert.equal(await fs.readFile(file, 'utf8'), 'ONE\nTWO\n');
   // Back to before the first edit undoes the second one too.
-  assert.equal((await space.run('checkpoint_rollback', { id: 1 })).id, 1);
+  assert.equal((await space.run('checkpoint_rollback', { id: ids[0] })).id, ids[0]);
   assert.equal(await fs.readFile(file, 'utf8'), 'one\ntwo\n');
   assert.deepEqual((await space.run('checkpoint_list')).checkpoints, []);
   await assert.rejects(space.run('checkpoint_rollback'), /nothing to roll back/);
@@ -692,7 +694,7 @@ test('checkpoints are kept only where the caller names a folder, never in the re
   await assert.rejects(companion.execute(space.config, 'checkpoint_list', {}), /Checkpoints are not available here/);
   // A home folder (as the tests pass) or an explicit folder (as the worker passes) turns them on.
   const viaHome = (await companion.execute(space.config, 'edit_file', { path: 'a.txt', edits: [{ old_string: 'two', new_string: 'three' }] }, undefined, undefined, space.deps)).result;
-  assert.equal(viaHome.checkpoint_id, 1);
+  assert.ok(Number.isSafeInteger(viaHome.checkpoint_id));
   assert.deepEqual(await fs.readdir(path.join(space.home, '.pure-studio', 'checkpoints')), ['companion-' + process.pid]);
   const source = await fs.readFile(path.join(__dirname, '..', 'companion', 'companion.cjs'), 'utf8');
   // The worker is what turns checkpoints on, one list per conversation.
@@ -703,13 +705,23 @@ test('old checkpoints are dropped past the limit and stale ones are cleared when
   const space = await codeSpace(t, ['files']);
   const file = path.join(space.root, 'n.txt');
   await fs.writeFile(file, 'v0\n');
-  for (let index = 1; index <= 103; index++) await space.run('edit_file', { path: 'n.txt', edits: [{ old_string: 'v' + (index - 1), new_string: 'v' + index }] });
+  const made = [];
+  for (let index = 1; index <= 103; index++) made.push((await space.run('edit_file', { path: 'n.txt', edits: [{ old_string: 'v' + (index - 1), new_string: 'v' + index }] })).checkpoint_id);
   const listed = (await space.run('checkpoint_list')).checkpoints;
-  assert.equal(listed.length, 100); assert.deepEqual([listed[0].id, listed.at(-1).id], [4, 103]);
+  assert.equal(listed.length, 100); assert.deepEqual(listed.map(row => row.id), made.slice(3));
   const session = path.join(space.deps.checkpointDir, 'companion-' + process.pid), scopes = await fs.readdir(session);
   assert.equal(scopes.length, 1);
   assert.deepEqual((await fs.readdir(path.join(session, scopes[0]))).map(Number).sort((a, b) => a - b), listed.map(row => row.id));
-  await assert.rejects(space.run('checkpoint_rollback', { id: 2 }), /No checkpoint with id 2/);
+  await assert.rejects(space.run('checkpoint_rollback', { id: made[1] }), new RegExp('No checkpoint with id ' + made[1]));
+  // A write that fails after its copy was taken must not cost the oldest checkpoint.
+  if (process.getuid?.() !== 0) {
+    await fs.chmod(file, 0o444); await fs.chmod(space.root, 0o555);
+    try { await assert.rejects(space.run('edit_file', { path: 'n.txt', edits: [{ old_string: 'v103', new_string: 'v104' }] })); }
+    finally { await fs.chmod(space.root, 0o755); await fs.chmod(file, 0o644); }
+    assert.equal(await fs.readFile(file, 'utf8'), 'v103\n');
+    assert.deepEqual((await space.run('checkpoint_list')).checkpoints.map(row => row.id), made.slice(3));
+    assert.deepEqual((await fs.readdir(path.join(session, scopes[0]))).map(Number).sort((a, b) => a - b), made.slice(3));
+  }
 
   await fs.mkdir(path.join(space.deps.checkpointDir, 'companion-1'), { recursive: true });
   await fs.writeFile(path.join(space.deps.checkpointDir, 'keep.txt'), 'not a checkpoint folder');
@@ -736,6 +748,12 @@ test('ssh_exec never sends a command that would wipe the server', async (t) => {
   const fake = fakeSpawn();
   await assert.rejects(companion.execute(config, 'ssh_exec', { command: 'rm -rf *' }, undefined, undefined, { ...deps, env: { ...deps.env, STUDIO_SSH_HOST: 'root@synthetic.example' }, spawnImpl: fake.spawnImpl }), /was not sent to the server/);
   assert.equal(fake.calls.length, 0);
+  // A clean-up meant for one folder is refused when it starts in the home folder; the refusal says how to send it.
+  const sweep = fakeSpawn({ stdout: 'swept\n' });
+  await assert.rejects(companion.execute(config, 'ssh_exec', { command: 'find . -name "*.pyc" -delete' }, undefined, undefined, { ...deps, env, spawnImpl: sweep.spawnImpl }),
+    /was not sent to the server.*starts in the home folder of the account.*change into that folder or name it in the command/);
+  assert.equal(sweep.calls.length, 0);
+  assert.equal((await companion.execute(config, 'ssh_exec', { command: 'cd /srv/app && find . -name "*.pyc" -delete' }, undefined, undefined, { ...deps, env, spawnImpl: sweep.spawnImpl })).result.stdout, 'swept\n');
 });
 
 test('web_search and web_fetch run from the computer with command access and return shortened, redacted text', async (t) => {
@@ -831,8 +849,11 @@ test('each conversation has its own checkpoints, and one can never undo the edit
   const run = (scope, operation, args = {}) => companion.execute(space.config, operation, args, undefined, undefined, { ...space.deps, checkpointScope: scope }).then(out => out.result);
   await fs.writeFile(path.join(space.root, 'x.txt'), 'x0\n'); await fs.writeFile(path.join(space.root, 'y.txt'), 'y0\n');
   const first = randomUUID(), second = randomUUID();
-  assert.equal((await run(first, 'edit_file', { path: 'x.txt', edits: [{ old_string: 'x0', new_string: 'x1' }] })).checkpoint_id, 1);
-  assert.equal((await run(second, 'edit_file', { path: 'y.txt', edits: [{ old_string: 'y0', new_string: 'y1' }] })).checkpoint_id, 1);
+  const mine = (await run(first, 'edit_file', { path: 'x.txt', edits: [{ old_string: 'x0', new_string: 'x1' }] })).checkpoint_id;
+  const theirs = (await run(second, 'edit_file', { path: 'y.txt', edits: [{ old_string: 'y0', new_string: 'y1' }] })).checkpoint_id;
+  // An id belongs to one conversation: the other cannot use it.
+  assert.notEqual(mine, theirs);
+  await assert.rejects(run(first, 'checkpoint_rollback', { id: theirs }), /No checkpoint with id/);
   assert.deepEqual((await run(first, 'checkpoint_list')).checkpoints.map(row => row.files.map(item => path.basename(item.path))), [['x.txt']]);
   // The first conversation undoes its last edit; the newer edit of the other one stays.
   assert.deepEqual((await run(first, 'checkpoint_rollback')).restored.map(item => path.basename(item)), ['x.txt']);
@@ -862,12 +883,138 @@ test('a rollback puts a file back into a folder that was removed, and refuses a 
   await fs.writeFile(linked, 'd-old\n');
   await space.run('edit_file', { path: 'd.txt', edits: [{ old_string: 'd-old', new_string: 'd-new' }] });
   await fs.rm(linked); await fs.symlink(planted, linked);
-  await assert.rejects(space.run('checkpoint_rollback'), /behind a link\. Nothing was restored/);
+  await assert.rejects(space.run('checkpoint_rollback'), /which is now a folder, a link or outside the paired work folders\. Nothing was restored/);
+  await assert.rejects(space.run('checkpoint_rollback', { force: true }), /Nothing was restored/);
   await assert.rejects(fs.access(planted));
   // The same for a link to a real file outside.
   await fs.writeFile(planted, 'outside\n');
   await assert.rejects(space.run('checkpoint_rollback'), /Nothing was restored/);
   assert.equal(await fs.readFile(planted, 'utf8'), 'outside\n');
+});
+
+test('a rollback leaves alone a file that something else changed since, unless it is forced', async (t) => {
+  const space = await codeSpace(t, ['files']);
+  const run = (scope, operation, args = {}) => companion.execute(space.config, operation, args, undefined, undefined, { ...space.deps, checkpointScope: scope }).then(out => out.result);
+  const sha = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
+  const file = path.join(space.root, 'app.js');
+  await fs.writeFile(file, 'line A0\nline B0\n');
+  const first = randomUUID(), second = randomUUID();
+  await run(first, 'edit_file', { path: 'app.js', edits: [{ old_string: 'A0', new_string: 'A1' }] });
+  await run(second, 'edit_file', { path: 'app.js', edits: [{ old_string: 'B0', new_string: 'B1' }] });
+  // The first conversation's copy is the file from before both edits: putting it back would erase the other one's work.
+  await assert.rejects(run(first, 'checkpoint_rollback'), /app\.js was changed after the last edit this conversation made to it.*Nothing was restored.*force: true/);
+  assert.equal(await fs.readFile(file, 'utf8'), 'line A1\nline B1\n');
+  assert.equal((await run(first, 'checkpoint_list')).checkpoints.length, 1);
+  // The newest edit of the file is undone as usual, and after it the file is as the first conversation left it.
+  assert.deepEqual((await run(second, 'checkpoint_rollback')).restored, [file]);
+  assert.equal(await fs.readFile(file, 'utf8'), 'line A1\nline B0\n');
+  assert.deepEqual((await run(first, 'checkpoint_rollback')).restored, [file]);
+  assert.equal(await fs.readFile(file, 'utf8'), 'line A0\nline B0\n');
+
+  // A change by hand or by a command counts the same, for write_file too; force puts the old content back anyway.
+  await run(first, 'write_file', { path: 'app.js', content: 'written\n', expected_sha256: sha('line A0\nline B0\n') });
+  await fs.writeFile(file, 'changed by hand\n');
+  await assert.rejects(run(first, 'checkpoint_rollback'), /was changed after the last edit/);
+  assert.equal(await fs.readFile(file, 'utf8'), 'changed by hand\n');
+  assert.deepEqual((await run(first, 'checkpoint_rollback', { force: true })).restored, [file]);
+  assert.equal(await fs.readFile(file, 'utf8'), 'line A0\nline B0\n');
+
+  // The comparison is byte for byte, so a mark at the start, Windows line ends and other scripts never read as a change.
+  const mixed = path.join(space.root, 'mixed.txt'), original = '\ufeffpremi\u00e8re\r\nzweite \ud83d\ude00\r\n';
+  await fs.writeFile(mixed, original);
+  await run(first, 'edit_file', { path: 'mixed.txt', edits: [{ old_string: 'zweite', new_string: 'second' }] });
+  assert.deepEqual((await run(first, 'checkpoint_rollback')).restored, [mixed]);
+  assert.equal(await fs.readFile(mixed, 'utf8'), original);
+});
+
+test('a checkpoint id is never given out twice, and only writing takes a place among the kept conversations', async (t) => {
+  const space = await codeSpace(t, ['files']);
+  const run = (scope, operation, args = {}) => companion.execute(space.config, operation, args, undefined, undefined, { ...space.deps, checkpointScope: scope }).then(out => out.result);
+  const mine = randomUUID();
+  await fs.writeFile(path.join(space.root, 'a.txt'), 'a0\n'); await fs.writeFile(path.join(space.root, 'b.txt'), 'b0\n');
+  const one = (await run(mine, 'edit_file', { path: 'a.txt', edits: [{ old_string: 'a0', new_string: 'a1' }] })).checkpoint_id;
+  const two = (await run(mine, 'edit_file', { path: 'a.txt', edits: [{ old_string: 'a1', new_string: 'a2' }] })).checkpoint_id;
+  // Thirty other conversations only look. None of them takes a place, so nothing of this one is dropped.
+  for (let index = 0; index < 30; index++) {
+    const other = randomUUID();
+    assert.deepEqual((await run(other, 'checkpoint_list')).checkpoints, []);
+    await assert.rejects(run(other, 'checkpoint_rollback'), /nothing to roll back/);
+    const batch = await run(other, 'code_batch', { operations: [{ operation: 'checkpoint_list' }, { operation: 'read_lines', args: { path: 'a.txt' } }] });
+    assert.deepEqual(batch.results[0].result, { checkpoints: [] });
+  }
+  assert.deepEqual((await run(mine, 'checkpoint_list')).checkpoints.map(row => row.id), [one, two]);
+  // Twenty-four other conversations write. This one was used longest ago, so its copies go.
+  for (let index = 0; index < 24; index++) await run(randomUUID(), 'write_file', { path: 'other-' + index + '.txt', content: 'x', expected_sha256: null });
+  assert.deepEqual((await run(mine, 'checkpoint_list')).checkpoints, []);
+  // Later edits get new ids. The old ones are unknown now: they can never point at a different edit.
+  const three = (await run(mine, 'edit_file', { path: 'b.txt', edits: [{ old_string: 'b0', new_string: 'b1' }] })).checkpoint_id;
+  const four = (await run(mine, 'edit_file', { path: 'b.txt', edits: [{ old_string: 'b1', new_string: 'b2' }] })).checkpoint_id;
+  assert.equal(new Set([one, two, three, four]).size, 4); assert.ok(three > two && four > three);
+  await assert.rejects(run(mine, 'checkpoint_rollback', { id: two }), new RegExp('No checkpoint with id ' + two));
+  assert.equal(await fs.readFile(path.join(space.root, 'b.txt'), 'utf8'), 'b2\n');
+  assert.equal(await fs.readFile(path.join(space.root, 'a.txt'), 'utf8'), 'a2\n');
+});
+
+test('a rollback that cannot be whole changes nothing: a folder or a link where the file was', async (t) => {
+  const space = await codeSpace(t, ['files']);
+  const keep = path.join(space.root, 'keep.txt'), out = path.join(space.root, 'out');
+  await fs.writeFile(keep, 'k0\n');
+  const made = await space.run('write_file', { path: 'out', content: 'built\n', expected_sha256: null });
+  await space.run('edit_file', { path: 'keep.txt', edits: [{ old_string: 'k0', new_string: 'k1' }] });
+  // A build put a folder where the file was.
+  await fs.rm(out); await fs.mkdir(out); await fs.writeFile(path.join(out, 'index.js'), 'x');
+  await assert.rejects(space.run('checkpoint_rollback', { id: made.checkpoint_id }), /out, which is now a folder, a link or outside the paired work folders\. Nothing was restored/);
+  assert.equal(await fs.readFile(keep, 'utf8'), 'k1\n');
+  assert.equal((await space.run('checkpoint_list')).checkpoints.length, 2);
+  // The newer checkpoint is still undone on its own, and the older one once the folder is out of the way.
+  assert.deepEqual((await space.run('checkpoint_rollback')).restored, [keep]);
+  await fs.rm(out, { recursive: true });
+  assert.deepEqual((await space.run('checkpoint_rollback')).deleted, [out]);
+
+  // The file was replaced by a link to another file in the work folder: the old content must not land in that file.
+  const linked = path.join(space.root, 'in.txt'), other = path.join(space.root, 'other.txt');
+  await fs.writeFile(linked, 'old\n'); await fs.writeFile(other, 'other\n');
+  await space.run('edit_file', { path: 'in.txt', edits: [{ old_string: 'old', new_string: 'new' }] });
+  await fs.rm(linked); await fs.symlink(other, linked);
+  await assert.rejects(space.run('checkpoint_rollback'), /Nothing was restored/);
+  await assert.rejects(space.run('checkpoint_rollback', { force: true }), /Nothing was restored/);
+  assert.equal(await fs.readFile(other, 'utf8'), 'other\n');
+  assert.equal((await space.run('checkpoint_list')).checkpoints.length, 1);
+});
+
+test('a rollback that fails part of the way says what it already put back', async (t) => {
+  const space = await codeSpace(t, ['files']);
+  const first = path.join(space.root, 'first.txt'), second = path.join(space.root, 'second.txt');
+  await fs.writeFile(first, 'f0\n'); await fs.writeFile(second, 's0\n');
+  const older = await space.run('edit_file', { path: 'first.txt', edits: [{ old_string: 'f0', new_string: 'f1' }] });
+  await space.run('edit_file', { path: 'second.txt', edits: [{ old_string: 's0', new_string: 's1' }] });
+  // The stored copy of the older checkpoint is lost, which no check before the rollback can see.
+  const session = path.join(space.deps.checkpointDir, 'companion-' + process.pid), scope = (await fs.readdir(session))[0];
+  await fs.rm(path.join(session, scope, String(older.checkpoint_id)), { recursive: true });
+  await assert.rejects(space.run('checkpoint_rollback', { id: older.checkpoint_id }), /The rollback stopped there\. Already put back before that: .*second\.txt \(restored\)\./);
+  assert.equal(await fs.readFile(second, 'utf8'), 's0\n');
+  assert.equal(await fs.readFile(first, 'utf8'), 'f1\n');
+  assert.deepEqual((await space.run('checkpoint_list')).checkpoints.map(row => row.id), [older.checkpoint_id]);
+});
+
+test('a write whose copy could not be taken leaves no empty checkpoint and says it cannot be undone', async (t) => {
+  const space = await codeSpace(t, ['files']);
+  const sha = text => require('node:crypto').createHash('sha256').update(text).digest('hex');
+  // Nothing can be stored where the checkpoints should go, as on a full disk.
+  const blocked = path.join(space.directory, 'blocked-' + randomUUID());
+  await fs.writeFile(blocked, 'not a folder');
+  const run = (operation, args = {}) => companion.execute(space.config, operation, args, undefined, undefined, { ...space.deps, checkpointDir: blocked }).then(out => out.result);
+  await fs.writeFile(path.join(space.root, 'a.txt'), 'a0\n');
+  const written = await run('write_file', { path: 'a.txt', content: 'a1\n', expected_sha256: sha('a0\n') });
+  assert.equal(written.written, true); assert.equal(Object.hasOwn(written, 'checkpoint_id'), false);
+  assert.match(written.note, /No checkpoint could be taken for this write, so checkpoint_rollback will not undo it/);
+  assert.equal(await fs.readFile(path.join(space.root, 'a.txt'), 'utf8'), 'a1\n');
+  assert.deepEqual((await run('checkpoint_list')).checkpoints, []);
+  await assert.rejects(run('checkpoint_rollback'), /nothing to roll back/);
+  // An edit is not made without its copy.
+  await assert.rejects(run('edit_file', { path: 'a.txt', edits: [{ old_string: 'a1', new_string: 'a2' }] }));
+  assert.equal(await fs.readFile(path.join(space.root, 'a.txt'), 'utf8'), 'a1\n');
+  assert.deepEqual((await run('checkpoint_list')).checkpoints, []);
 });
 
 test('a shortened result says what was shortened in words that fit the operation', () => {
@@ -882,7 +1029,23 @@ test('a shortened result says what was shortened in words that fit the operation
   assert.ok(listed.checkpoints.length > 5 && listed.checkpoints.length < 100); assert.equal(listed.checkpoints.at(-1).id, 100); assert.match(listed.note, /newest checkpoints/);
   const branches = companion.fitHarnessResult({ current: 'trunk', branches: Array.from({ length: 5000 }, (_, index) => 'feature/branch-' + index) }, 4000);
   assert.ok(branches.branches.length > 10); assert.equal(branches.truncated, true); assert.equal(branches.current, 'trunk');
-  for (const [out, limit] of [[diff, companion.HARNESS_RESULT_BYTES], [tests, companion.HARNESS_RESULT_BYTES], [listed, 4000], [branches, 4000]]) assert.ok(bytes(out) <= limit, bytes(out) + ' bytes');
+  // git_status takes no pattern or path, so its note points at what does narrow the list.
+  const status = companion.fitHarnessResult({ branch: 'trunk', tracking: null, clean: false, files: Array.from({ length: 900 }, (_, index) => ({ status: '??', path: 'src/file-number-' + index + '.txt' })) });
+  assert.equal(status.truncated, true); assert.ok(status.files.length > 100 && status.files.length < 900);
+  assert.match(status.note, /git_diff with a path, or run a narrower git status with run_command/); assert.doesNotMatch(status.note, /pattern/);
+  const globbed = companion.fitHarnessResult({ pattern: '**/*', files: Array.from({ length: 2000 }, (_, index) => 'src/file-number-' + index + '.txt') });
+  assert.match(globbed.note, /Narrow the pattern or path/);
+  // stderr is cut, and marked as cut, only when it is too long itself.
+  const quiet = companion.fitHarnessResult({ exit_code: 1, stdout: '\u00e9'.repeat(20000), stderr: 'warning: one line\n' });
+  assert.equal(quiet.stderr, 'warning: one line\n'); assert.match(quiet.stdout, /\[shortened\]$/);
+  assert.equal(companion.fitHarnessResult({ exit_code: 1, stdout: '\u00e9'.repeat(20000), stderr: '' }).stderr, '');
+  // Alone, it may use the room stdout leaves free; next to a long stdout it keeps a quarter.
+  const loud = companion.fitHarnessResult({ exit_code: 1, stdout: '', stderr: '\u00e9'.repeat(20000) });
+  assert.ok(loud.stderr.length > 12000, String(loud.stderr.length)); assert.match(loud.stderr, /\[shortened\]$/);
+  const noisy = companion.fitHarnessResult({ exit_code: 1, stdout: '\u00e9'.repeat(20000), stderr: '\u00e9'.repeat(20000) });
+  assert.ok(bytes(noisy.stderr) <= companion.HARNESS_RESULT_BYTES / 4); assert.match(noisy.stderr, /\[shortened\]$/); assert.match(noisy.stdout, /\[shortened\]$/);
+  for (const [out, limit] of [[diff, companion.HARNESS_RESULT_BYTES], [tests, companion.HARNESS_RESULT_BYTES], [listed, 4000], [branches, 4000],
+    [status, companion.HARNESS_RESULT_BYTES], [quiet, companion.HARNESS_RESULT_BYTES], [loud, companion.HARNESS_RESULT_BYTES], [noisy, companion.HARNESS_RESULT_BYTES]]) assert.ok(bytes(out) <= limit, bytes(out) + ' bytes');
 });
 
 test('a full batch of large reads still reaches the model whole', async (t) => {
@@ -904,7 +1067,7 @@ test('git_status over the output limit says so and never lists a cut-off name as
   git(space.root, 'init', '-q', '-b', 'trunk');
   await Promise.all(Array.from({ length: 1500 }, (_, index) => fs.writeFile(path.join(space.root, 'untracked-file-number-' + String(index).padStart(4, '0') + '.txt'), '')));
   const status = await space.run('git_status');
-  assert.equal(status.truncated, true); assert.ok(status.note);
+  assert.equal(status.truncated, true); assert.match(status.note, /git_diff with a path/); assert.doesNotMatch(status.note, /pattern/);
   assert.ok(status.files.length > 100 && status.files.length < 1500);
   for (const file of status.files) assert.match(file.path, /^untracked-file-number-\d{4}\.txt$/);
   assert.ok(Buffer.byteLength(JSON.stringify(status)) <= companion.HARNESS_RESULT_BYTES);
@@ -1019,6 +1182,103 @@ test('Stop during the start of an MCP server ends the job at once', async (t) =>
   assert.ok(Date.now() - started < 5000);
 });
 
+test('an MCP server stopped while it is still starting is really stopped', async (t) => {
+  const silent = s => ({ command: process.execPath, args: [path.join(s.directory, 'silent.cjs')] });
+  const space = await mcpSpace(t, s => ({ silent: silent(s) }));
+  await fs.writeFile(path.join(space.directory, 'silent.cjs'), "process.stdin.resume(); setInterval(() => {}, 1000);\n");
+  await fs.writeFile(path.join(space.directory, 'fragile.cjs'), FRAGILE_MCP_SERVER);
+  const children = [], realSpawn = require('node:child_process').spawn;
+  const deps = { mcpConnectMs: 300, spawnImpl: (...args) => { const child = realSpawn(...args); children.push(child); return child; } };
+  const gone = child => child.exitCode !== null || child.signalCode !== null ? Promise.resolve(true)
+    : new Promise(resolve => { const timer = setTimeout(() => resolve(false), 5000); child.once('exit', () => { clearTimeout(timer); resolve(true); }); });
+  const starting = [{ name: 'silent', error: 'Still starting. Try again in a moment.' }];
+
+  // Taken out of the settings while it is starting.
+  assert.deepEqual((await space.run('mcp_tools', {}, deps)).unavailable_servers, starting);
+  assert.equal(children.length, 1);
+  await space.configure(s => ({ fragile: { command: process.execPath, args: [path.join(s.directory, 'fragile.cjs')] } }));
+  assert.equal(Object.hasOwn(await space.run('mcp_tools', {}, deps), 'unavailable_servers'), false);
+  assert.equal(await gone(children[0]), true, 'removed from the settings');
+  // Its settings change while it is starting: the old process goes and a new one is started.
+  await space.configure(s => ({ silent: silent(s) }));
+  assert.deepEqual((await space.run('mcp_tools', {}, deps)).unavailable_servers, starting);
+  assert.equal(children.length, 3);
+  assert.equal(await gone(children[1]), true, 'a running server that was removed');
+  await space.configure(s => ({ silent: { ...silent(s), env: { CHANGED: '1' } } }));
+  assert.deepEqual((await space.run('mcp_tools', {}, deps)).unavailable_servers, starting);
+  assert.equal(children.length, 4);
+  assert.equal(await gone(children[2]), true, 'settings changed');
+  // The worker stops while a server is starting: nothing is left behind to keep the process alive.
+  await companion.closeHarnessMcp();
+  assert.equal(await gone(children[3]), true, 'worker stopped');
+});
+
+test('a remote MCP server whose session ended is connected again on the next call', async (t) => {
+  const space = await mcpSpace(t, () => ({ remote: { url: 'https://mcp.synthetic.example/mcp' } }));
+  let session = 0, initialized = 0;
+  const reply = (body, headers = {}) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json', ...headers } });
+  const fetchImpl = async (url, init) => {
+    if (init.method === 'DELETE') return new Response(null, { status: 204 });
+    const message = JSON.parse(init.body);
+    if (message.method === 'initialize') {
+      session += 1; initialized += 1;
+      return reply({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'remote', version: '1' } } }, { 'mcp-session-id': 'session-' + session });
+    }
+    // A server that restarted no longer knows the id it gave out before.
+    if (init.headers['Mcp-Session-Id'] !== 'session-' + session) return new Response('Session not found', { status: 404 });
+    if (message.method === 'notifications/initialized') return new Response(null, { status: 202 });
+    if (message.method === 'tools/list') return reply({ jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'echo', description: 'Echo text back', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } }] } });
+    return reply({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: 'echo: ' + message.params.arguments.text }] } });
+  };
+  assert.match((await space.run('mcp_call', { tool: 'mcp__remote__echo', arguments: { text: 'one' } }, { fetchImpl })).content, /echo: one/);
+  session += 1;
+  await assert.rejects(space.run('mcp_call', { tool: 'mcp__remote__echo', arguments: { text: 'two' } }, { fetchImpl }), /ended the session \(HTTP 404 to tools\/call\)\. It will be started again on the next call/);
+  assert.match((await space.run('mcp_call', { tool: 'mcp__remote__echo', arguments: { text: 'three' } }, { fetchImpl })).content, /echo: three/);
+  assert.equal(initialized, 2);
+});
+
+test('an MCP server that used up its starting time is not waited for again when another one starts', async (t) => {
+  const silent = s => ({ command: process.execPath, args: [path.join(s.directory, 'silent.cjs')] });
+  const space = await mcpSpace(t, s => ({ silent: silent(s) }));
+  await fs.writeFile(path.join(space.directory, 'silent.cjs'), "process.stdin.resume(); setInterval(() => {}, 1000);\n");
+  await fs.writeFile(path.join(space.directory, 'fragile.cjs'), FRAGILE_MCP_SERVER);
+  let now = 9000000;
+  const deps = { now: () => now, mcpConnectMs: 4000 };
+  // The first job is stopped early; the silent server goes on starting.
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 100);
+  await assert.rejects(space.run('mcp_tools', {}, deps, stop.signal), /Task cancelled/);
+  now += 10000;
+  // A second server is added. Only it is waited for, and it answers long before four seconds are over.
+  await space.configure(s => ({ silent: silent(s), quick: { command: process.execPath, args: [path.join(s.directory, 'fragile.cjs')] } }));
+  const started = Date.now();
+  const listed = await space.run('mcp_tools', {}, deps);
+  assert.ok(Date.now() - started < 3000, 'waited ' + (Date.now() - started) + ' ms');
+  assert.ok(listed.tools.some(tool => tool.name === 'mcp__quick__echo'));
+  assert.deepEqual(listed.unavailable_servers, [{ name: 'silent', error: 'Still starting. Try again in a moment.' }]);
+});
+
+test('two MCP servers whose names read the same are not mixed up, and many unavailable ones stay inside one result', async (t) => {
+  const fragile = s => ({ command: process.execPath, args: [path.join(s.directory, 'fragile.cjs')] });
+  const space = await mcpSpace(t, s => ({ 'docs.internal': fragile(s), 'docs internal': fragile(s) }));
+  await fs.writeFile(path.join(space.directory, 'fragile.cjs'), FRAGILE_MCP_SERVER);
+  const listed = await space.run('mcp_tools');
+  // One server's tools are listed; the other is named with the reason, not dropped without a word.
+  assert.equal(listed.total, 3);
+  assert.equal(listed.unavailable_servers.length, 1);
+  assert.ok(['docs.internal', 'docs internal'].includes(listed.unavailable_servers[0].name));
+  assert.match(listed.unavailable_servers[0].error, /same as another server's\. Rename one of the two servers/);
+
+  // Forty servers that cannot start: the ones that do not fit are counted, and the page of tools is not cut for them.
+  await space.configure(s => Object.fromEntries(Array.from({ length: 40 }, (_, index) => ['unreachable-server-number-' + index, { command: path.join(s.directory, 'absent-' + index) }])));
+  const many = await space.run('mcp_tools');
+  assert.ok(many.unavailable_servers.length >= 1 && many.unavailable_servers.length < 40);
+  assert.equal(many.unavailable_servers.length + many.unavailable_more, 40);
+  assert.ok(Buffer.byteLength(JSON.stringify(many.unavailable_servers)) <= 3100);
+  assert.equal(Object.hasOwn(many, 'truncated'), false);
+  assert.ok(Buffer.byteLength(JSON.stringify(many)) <= companion.HARNESS_RESULT_BYTES);
+});
+
 test('ssh-disable survives pairing again, and status shows whether the server tool is really on', async (t) => {
   if (process.platform === 'win32') return t.skip('The test home folder is set through HOME.');
   const { directory, root } = await workspace(t);
@@ -1131,6 +1391,45 @@ test('a companion that has not reported harness support is never queued a harnes
   assert.equal(queued.content.status, 'queued');
   const listed = devices.publicDevice(await f.store.recordGet({ namespace: 'device', key: device.key }));
   assert.equal(Object.hasOwn(listed, 'harness_ready'), false);
+});
+
+test('the computer list says when an online companion is too old for the code tools, and only then', async () => {
+  const f = await server();
+  const listed = async device => devices.publicDevice(await f.store.recordGet({ namespace: 'device', key: device.key }));
+
+  const device = await pairedDevice(['files', 'shell']);
+  // An older copy answers its polls without naming a protocol.
+  await devices.poll(device, serverDeps, {});
+  const old = await listed(device);
+  assert.equal(old.state, 'online');
+  assert.match(old.code_tools_update, /older companion/);
+  assert.match(old.code_tools_update, /\/downloads\/pure-studio-companion\.zip/);
+  assert.match(old.code_tools_update, /pairing is kept/);
+  assert.equal(Object.hasOwn(old, 'code_operations'), false);
+  // The model reads this through list_computers, so it must stay one plain sentence group with no line breaks.
+  assert.equal(/[\r\n]/.test(old.code_tools_update), false);
+
+  // The first harness level has only part of the tools.
+  await devices.poll(device, serverDeps, { harness_protocol: 1 });
+  assert.match((await listed(device)).code_tools_update, /older companion/);
+  // The current copy has nothing to update.
+  await devices.poll(device, serverDeps, { harness_protocol: 2 });
+  const current = await listed(device);
+  assert.equal(Object.hasOwn(current, 'code_tools_update'), false);
+  assert.equal(current.code_operations.length, Object.keys(devices.HARNESS_OPERATIONS).length);
+
+  // A computer that is not answering right now says nothing about its copy.
+  const row = await f.store.recordGet({ namespace: 'device', key: device.key });
+  const away = devices.publicDevice({ ...row, value: { ...row.value, harness_protocol: null, last_seen_at: new Date(Date.now() - 10 * 60000).toISOString() } });
+  assert.equal(away.state, 'offline');
+  assert.equal(Object.hasOwn(away, 'code_tools_update'), false);
+
+  // A computer paired for the browser only, and the Chrome extension, have no code tools to gain.
+  const browser = await pairedDevice(['browser']);
+  await devices.poll(browser, serverDeps, {});
+  assert.equal(Object.hasOwn(await listed(browser), 'code_tools_update'), false);
+  const chromeRow = await f.store.recordGet({ namespace: 'device', key: device.key });
+  assert.equal(Object.hasOwn(devices.publicDevice({ ...chromeRow, value: { ...chromeRow.value, platform: 'Chrome MV3', harness_protocol: null } }), 'code_tools_update'), false);
 });
 
 test('harness support is recorded from the poll and its jobs reach only a worker that reports it', async () => {
@@ -1371,7 +1670,7 @@ test('the newer operations are checked before anything is queued', async () => {
     ['git_status', { cwd: '' }], ['git_status', { path: 'x' }], ['git_diff', { ref: '--output=/tmp/x' }], ['git_diff', { staged: 'yes' }],
     ['git_branch', { name: '-D' }], ['git_commit', {}], ['git_commit', { message: '   ' }], ['git_commit', { message: 'x', paths: 'a.js' }],
     ['git_push', { remote: '--force' }], ['git_push', { force: true }], ['run_tests', { args: 'one' }], ['run_lint', { command: 'rm -rf .' }],
-    ['checkpoint_list', { id: 1 }], ['checkpoint_rollback', { id: 0 }], ['read_image', {}], ['read_image', { path: 'a.png', extra: 1 }],
+    ['checkpoint_list', { id: 1 }], ['checkpoint_rollback', { id: 0 }], ['checkpoint_rollback', { id: 1.5 }], ['checkpoint_rollback', { force: 'yes' }], ['checkpoint_rollback', { id: 5, all: true }], ['read_image', {}], ['read_image', { path: 'a.png', extra: 1 }],
     ['web_fetch', {}], ['web_fetch', { url: 'file:///etc/passwd' }], ['web_fetch', { url: 'https://user:pass@docs.example/' }], ['web_fetch', { url: 'https://docs.example/', max_chars: 5 }],
     ['web_search', {}], ['web_search', { query: '  ' }], ['web_search', { query: 'x', max_results: 500 }], ['mcp_tools', { offset: -1 }], ['mcp_tools', { server: 'x' }],
     ['mcp_call', {}], ['mcp_call', { tool: 'echo' }], ['mcp_call', { tool: 'mcp__fixture__echo', arguments: 'text' }], ['mcp_call', { tool: 'mcp__fixture__echo', args: {} }],
@@ -1386,6 +1685,8 @@ test('the newer operations are checked before anything is queued', async () => {
     });
   }
   assert.equal((await f.store.recordList({ namespace: 'job' })).length, 0);
+  // Checkpoint ids come from the companion's clock, and a rollback over a later change has to be asked for.
+  assert.equal((await devices.queue(request(device, work, 'checkpoint_rollback', { id: 1798278703128, force: true }), serverDeps)).pending, true);
 });
 
 test('a batch is refused when one of its reads needs a permission the computer has not granted', async () => {
@@ -1433,6 +1734,11 @@ test('the guidance keeps real folder names whole and lists every computer when s
   const named = devices.codeGuidance([row({ name: 'Büro\u2028Mac', roots: ['/Users/new/Документы/Проект', '/Users/new/café/app', '/synthetic/' + 'x'.repeat(400)] })]);
   assert.ok(named.includes('/Users/new/Документы/Проект')); assert.ok(named.includes('/Users/new/café/app'));
   assert.ok(named.includes('Büro Mac')); assert.doesNotMatch(named, /xxxxxxxxxx|\u2028/);
+  // Folders that are not shown are counted, so part of the list is never read as all of it.
+  assert.match(named, /\] and 1 more not listed here\)/);
+  const wide = devices.codeGuidance([row({ roots: Array.from({ length: 12 }, (_, index) => '/synthetic/project' + index) })]);
+  assert.ok(wide.includes('work folders ["/synthetic/project0","/synthetic/project1","/synthetic/project2","/synthetic/project3"] and 8 more not listed here)'));
+  assert.doesNotMatch(devices.codeGuidance([row()]), /more not listed/);
 
   const laptop = row({ name: 'Laptop', roots: ['/Users/me/projA'] }), desktop = row({ name: 'Desktop', roots: ['/home/me/projB'], capabilities: ['files'] });
   const both = devices.codeGuidance([desktop, laptop]);
@@ -1474,13 +1780,27 @@ test('end to end: Studio queues code operations, the companion runs them and the
 
   const read = await step('code_batch', { operations: [{ operation: 'read_lines', args: { path: 'app.js' } }, { operation: 'glob_files', args: { pattern: '*.js' } }] });
   assert.match(read.results[0].result.content, /const mode = "draft";/);
+
+  // Text cut in the middle of an emoji, or command output with a NUL in it, cannot be stored as it is.
+  // The result is kept with those characters replaced, so the step ends instead of hanging until it times out.
+  const odd = request(device, work, 'read_lines', { path: 'app.js' });
+  await devices.queue(odd, serverDeps);
+  const oddJob = (await devices.poll(device, serverDeps, { harness_protocol: companion.HARNESS_PROTOCOL })).job;
+  const oddResult = { job_id: oddJob.id, claim_token: oddJob.claim_token, status: 'completed', result: { content: 'cut \ud83d', tail: '\ude00 end', nul: 'a\u0000b', whole: 'ok \ud83d\ude00', path: 'C:\\u0000\\ud83d' } };
+  assert.equal((await devices.result(device, oddResult, serverDeps)).accepted, true);
+  const kept = (await devices.queue(odd, serverDeps)).content;
+  assert.equal(kept.content, 'cut \ufffd'); assert.equal(kept.tail, '\ufffd end'); assert.equal(kept.nul, 'a\ufffdb');
+  // A whole emoji and text that only looks like an escape are left as they are.
+  assert.equal(kept.whole, 'ok \ud83d\ude00'); assert.equal(kept.path, 'C:\\u0000\\ud83d');
+  // The companion repeating its answer after a lost reply is recognised as the same answer.
+  assert.equal((await devices.result(device, oddResult, serverDeps)).replayed, true);
   const edited = await step('edit_file', { path: 'app.js', edits: [{ old_string: '"draft"', new_string: '"live"' }] });
-  assert.equal(edited.checkpoint_id, 1);
+  assert.ok(Number.isSafeInteger(edited.checkpoint_id));
   assert.equal(await fs.readFile(path.join(space.root, 'app.js'), 'utf8'), 'const mode = "live";\n');
   const failed = await step('edit_file', { path: 'app.js', edits: [{ old_string: 'absent text', new_string: 'x' }] });
   assert.equal(failed.status, 'failed'); assert.match(JSON.stringify(failed.error), /absent text|not found|NO_MATCH/i);
   const undone = await step('checkpoint_rollback', {});
-  assert.equal(undone.id, 1);
+  assert.equal(undone.id, edited.checkpoint_id);
   assert.equal(await fs.readFile(path.join(space.root, 'app.js'), 'utf8'), 'const mode = "draft";\n');
 
   // An image arrives as a saved file, and the result carries the id inspect_image needs.

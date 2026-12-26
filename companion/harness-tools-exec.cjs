@@ -93,7 +93,7 @@ function checkpointDirName(sessionId) {
  * owns the files. That is the local home for a local session and the SERVER account's home for
  * an ssh session; a shared directory such as /tmp is never used.
  */
-function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove, now = Date.now } = {}) {
+function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove, nextId, now = Date.now } = {}) {
   const sessionName = checkpointDirName(sessionId);
 
   /**
@@ -117,8 +117,19 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove,
   }
   const checkpoints = [];
   let counter = 0;
+  let opened = false;
   let current = null;
   let rootLookup = null;
+
+  /**
+   * Ids count up from 1. A process that outlives its sessions (the paired companion) hands them out itself
+   * through `nextId`, so that an id is never given to two different checkpoints.
+   */
+  function takeId() {
+    if (typeof nextId === 'function') return nextId();
+    counter += 1;
+    return counter;
+  }
 
   async function findRoot() {
     if (dir) return dir;
@@ -149,10 +160,12 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove,
   async function before(target) {
     const file = transport.resolve(target);
     if (!current) {
-      counter += 1;
-      current = { id: counter, created: now(), files: new Map() };
-      checkpoints.push(current);
+      // Cut before the new one is added, never after: the write this checkpoint is for may still fail,
+      // and a write that did not happen must not cost an older checkpoint. written() cuts after it.
       await dropOldest();
+      current = { id: takeId(), created: now(), files: new Map() };
+      checkpoints.push(current);
+      opened = true;
     }
     // Only the FIRST state seen in a turn is the one to go back to.
     if (current.files.has(file)) return;
@@ -179,6 +192,35 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove,
   /** The id of the checkpoint opened since the last beginTurn(), or null when nothing was written yet. */
   function currentId() {
     return current ? current.id : null;
+  }
+
+  /**
+   * The write the open checkpoint was taken for has happened. `sha256` is what it left in `target`, so a
+   * later rollback can tell whether something else changed the file since. Only now is the list cut to
+   * its limit.
+   */
+  async function written(target, sha256) {
+    if (current && typeof target === 'string' && typeof sha256 === 'string') {
+      const entry = current.files.get(transport.resolve(target));
+      if (entry) entry.left = sha256;
+    }
+    await dropOldest();
+  }
+
+  /**
+   * For a rollback to `id` (the newest checkpoint when omitted): each file it would put back, with the
+   * sha256 this session's last write left in it, or null when that was not recorded.
+   */
+  function left(id) {
+    const files = new Map();
+    let index = checkpoints.length - 1;
+    if (id !== undefined && id !== null) index = checkpoints.findIndex((checkpoint) => checkpoint.id === Number(id));
+    if (index < 0) return files;
+    // Oldest first, so the newest write of a file is the one that stays.
+    for (const checkpoint of checkpoints.slice(index)) {
+      for (const [file, entry] of checkpoint.files) files.set(file, entry.left || null);
+    }
+    return files;
   }
 
   /**
@@ -235,18 +277,27 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove,
     // the oldest checkpoint touched is applied last, so its state is the one that sticks.
     const outcome = new Map();
     const targetId = checkpoints[index].id;
-    while (checkpoints.length > index) {
-      await restoreOne(checkpoints[checkpoints.length - 1], outcome);
-      await dropCopies(checkpoints.pop());
+    const pathsWith = (state) => [...outcome].filter(([, value]) => value === state).map(([file]) => file);
+    try {
+      while (checkpoints.length > index) {
+        await restoreOne(checkpoints[checkpoints.length - 1], outcome);
+        await dropCopies(checkpoints.pop());
+      }
+    } catch (error) {
+      current = null;
+      // Some files may already be back in their old state: the caller has to hear about those too.
+      const done = [...pathsWith('restored').map((file) => `${file} (restored)`), ...pathsWith('deleted').map((file) => `${file} (removed)`)];
+      if (done.length === 0) throw error;
+      throw new HarnessError((error && error.code) || 'ROLLBACK_FAILED',
+        `${String((error && error.message) || error).trim()} The rollback stopped there. Already put back before that: ${done.join(', ')}.`);
     }
     current = null;
-    const pathsWith = (state) => [...outcome].filter(([, value]) => value === state).map(([file]) => file);
     return { id: targetId, restored: pathsWith('restored'), deleted: pathsWith('deleted') };
   }
 
   /** Delete this session's stored copies. Call it when the session ends: they are of no use afterwards. */
   async function dispose() {
-    const hadBlobs = counter > 0;
+    const hadBlobs = opened;
     checkpoints.length = 0;
     current = null;
     if (!hadBlobs) return;
@@ -258,7 +309,7 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove,
     }
   }
 
-  return { before, beginTurn, currentId, discard, list, rollback, dispose };
+  return { before, beginTurn, currentId, discard, written, left, list, rollback, dispose };
 }
 
 // ---------------------------------------------------------------------------------------------

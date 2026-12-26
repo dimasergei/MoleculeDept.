@@ -202,7 +202,7 @@ async function harnessSsh(config, args, signal, deps = {}) {
   const account = /^([^@\s]+)@/.exec(String(loaded.settings.ssh?.host || ''))?.[1] || 'root';
   // A command sent over ssh starts in the account's home folder, so "rm -rf *" there is a home wipe.
   const fatal = harnessPermissions.catastrophicReason(args.command, { cwd: '~', homeDir: account === 'root' ? '/root' : '/home/' + account });
-  if (fatal) throw Error('This command was not sent to the server: ' + fatal + '. If the owner really wants it, they can run it themselves.');
+  if (fatal) throw Error('This command was not sent to the server: ' + fatal + '. A command sent over ssh starts in the home folder of the account: if it is meant for one folder, change into that folder or name it in the command. Otherwise the owner can run it themselves.');
   // A job is abandoned after 95 seconds, so the command must time out (and report it) before that.
   const result = await harnessExec.sshExec({
     command: args.command,
@@ -327,13 +327,19 @@ function fitHarnessResult(result, limit = HARNESS_RESULT_BYTES) {
   } else if (Array.isArray(out.files) || Array.isArray(out.entries)) {
     const key = Array.isArray(out.files) ? 'files' : 'entries';
     out[key] = [...out[key]];
-    out.note = 'The list was shortened to fit. Narrow the pattern or path to see the rest.';
+    // git_status takes no pattern or path, so its list is narrowed in another way.
+    out.note = Object.hasOwn(out, 'clean') ? 'There are more changed files than fit in one result. Use git_diff with a path, or run a narrower git status with run_command, to see the rest.'
+      : 'The list was shortened to fit. Narrow the pattern or path to see the rest.';
     while (out[key].length > 0 && !fits(out)) out[key].pop();
   } else if (typeof out.stdout === 'string' || typeof out.stderr === 'string') {
     // A note that is already there (the 85 second stop of run_tests) still matters; add to it.
     out.note = (typeof out.note === 'string' && out.note ? out.note + ' ' : '') + 'The output was shortened to fit one result. Send it to a file and read that in parts.';
-    // stderr may use a quarter of the room; stdout gets everything that is left.
-    if (typeof out.stderr === 'string') shorten(out, 'stderr', '\n...[shortened]', () => bytes(out.stderr) <= limit / 4);
+    // stderr keeps a quarter of the room, or all that stdout leaves free when that is more; it is cut,
+    // and marked as cut, only when it is over that. stdout gets everything that is left.
+    if (typeof out.stderr === 'string') {
+      const share = Math.max(limit / 4, limit - bytes({ ...out, stderr: '' }));
+      if (bytes(out.stderr) > share) shorten(out, 'stderr', '\n...[shortened]', () => bytes(out.stderr) <= share);
+    }
     if (typeof out.stdout === 'string' && !fits(out)) shorten(out, 'stdout', '\n...[shortened]');
   } else {
     // Any other list (branches, MCP tools): drop entries from the end of the largest one.
@@ -363,6 +369,8 @@ async function harnessFiles(config, operation, args, signal, deps = {}) {
     try { result = await harnessFileTool(config, operation, target, args, signal, deps.searchTimeoutMs, checkpoint); }
     catch (error) { if (checkpoint) await checkpoint.discard().catch(() => {}); throw error; }
     const checkpointId = checkpoint ? checkpoint.currentId() : null;
+    // The write happened: note what it left in the file, so a rollback can see a later change by somebody else.
+    if (checkpointId !== null) await checkpoint.written(result.path, result.sha256).catch(() => {});
     return fitHarnessResult(redact.deep(checkpointId === null ? result : { ...result, checkpoint_id: checkpointId }));
   } catch (error) {
     if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
@@ -380,19 +388,34 @@ const HARNESS_CHECKPOINT_LIMIT = 100;
 // A companion runs for weeks: only the conversations used most recently keep their copies.
 const HARNESS_CHECKPOINT_SCOPES = 24;
 const harnessCheckpointers = new Map();
+// One id sequence for the whole process, taken from the clock. An id is never given out twice: not after a
+// conversation's list was dropped, and not by a companion started later. So an id the model kept from
+// earlier in a conversation either still means the same edit or is unknown.
+let harnessCheckpointLast = 0;
+function harnessCheckpointId() {
+  harnessCheckpointLast = Math.max(harnessCheckpointLast + 1, Date.now());
+  return harnessCheckpointLast;
+}
 function harnessCheckpointDir(deps) {
   if (typeof deps?.checkpointDir === 'string' && deps.checkpointDir) return deps.checkpointDir;
   return typeof deps?.homeDir === 'string' && deps.homeDir ? path.join(deps.homeDir, '.pure-studio', 'checkpoints') : null;
 }
-function harnessCheckpointer(deps) {
+/**
+ * The checkpoint list of the job's conversation, or null when no folder is named for checkpoints.
+ * Only a write makes a list: with `create` false a conversation that never wrote gets null too, so
+ * that looking (checkpoint_list, git, tests) can never push another conversation's copies out.
+ */
+function harnessCheckpointer(deps, { create = true } = {}) {
   const dir = harnessCheckpointDir(deps);
   if (!dir) return null;
   const scope = hash(String(deps.checkpointScope || 'shared')).slice(0, 32), key = dir + '\n' + scope;
   let checkpointer = harnessCheckpointers.get(key);
+  if (!checkpointer && !create) return null;
   // Taken out and put back, so the map stays ordered from least to most recently used.
   if (checkpointer) harnessCheckpointers.delete(key);
   else checkpointer = harnessExec.createCheckpointer({
     transport: harnessTransport.createLocalTransport({ cwd: os.homedir() }), dir: path.join(dir, 'companion-' + process.pid), sessionId: scope, limit: HARNESS_CHECKPOINT_LIMIT,
+    nextId: harnessCheckpointId,
     // Removed with Node, not a shell command, so it works the same on Windows.
     remove: (target, { recursive = false } = {}) => fs.rm(target, { recursive, force: true }),
   });
@@ -415,17 +438,20 @@ async function removeOwnCheckpoints(dir = path.join(STATE, 'checkpoints')) {
 }
 /**
  * Whether a checkpointed path may be written or removed now. Work folders can change after a checkpoint
- * was taken, and a file can have been replaced by a link: the place the restore would really reach must
- * be inside a work folder. A missing file is judged by the nearest folder that still exists.
+ * was taken, and a file can have been replaced by a folder or a link. A folder cannot be written as a
+ * file, and writing through a link would change another file, so only a regular file inside a work
+ * folder is written over. A missing file is judged by the nearest folder that still exists.
  */
 async function restorable(config, target) {
   const inside = real => config.roots.some(root => within(root, real));
   const missing = error => ['ENOENT', 'ENOTDIR'].includes(error.code);
-  try {
-    await fs.lstat(target);
-    // The write follows a link, so a link that leads nowhere or outside is refused.
+  let info = null;
+  try { info = await fs.lstat(target); } catch (error) { if (!missing(error)) throw error; }
+  if (info) {
+    if (!info.isFile()) return false;
+    // A folder on the way may itself be a link that leads outside.
     try { return inside(await fs.realpath(target)); } catch { return false; }
-  } catch (error) { if (!missing(error)) throw error; }
+  }
   for (let folder = path.dirname(target); ; folder = path.dirname(folder)) {
     let real;
     try { real = await fs.realpath(folder); }
@@ -459,18 +485,34 @@ async function harnessExecTool(config, operation, args, signal, deps = {}) {
   const local = harnessTransport.createLocalTransport({ cwd, spawnImpl: deps.spawnImpl });
   const limit = Number(deps.execTimeoutMs) > 0 ? Math.min(Number(deps.execTimeoutMs), HARNESS_EXEC_TIMEOUT_MS) : HARNESS_EXEC_TIMEOUT_MS;
   const transport = { ...local, exec: (command, options = {}) => local.exec(command, { ...options, timeoutMs: Math.min(Number(options.timeoutMs) || limit, limit) }) };
-  const checkpoint = harnessCheckpointer(deps) || undefined;
-  if (!checkpoint && operation.startsWith('checkpoint_')) throw Error('Checkpoints are not available here.');
+  // Only the two checkpoint operations use the conversation's list, and they never start one.
+  let checkpoint;
+  if (operation.startsWith('checkpoint_')) {
+    if (!harnessCheckpointDir(deps)) throw Error('Checkpoints are not available here.');
+    checkpoint = harnessCheckpointer(deps, { create: false }) || undefined;
+    if (!checkpoint && operation === 'checkpoint_list') return { checkpoints: [] };
+    if (!checkpoint) throw Error('There is nothing to roll back: no files have been written in this session.');
+  }
+  const { force, ...toolInput } = input;
   const tool = harnessExec.tools({ transport, config: {}, deps: {}, checkpoint }).find(item => item.name === operation);
   const redact = harnessRedactor(deps);
   try {
     if (operation === 'checkpoint_rollback') {
-      // Checked before anything is restored, so a rollback is all or nothing here.
-      const all = checkpoint.list(), from = input.id === undefined || input.id === null ? all.at(-1)?.id : Number(input.id);
-      for (const row of all) if (row.id >= from) for (const file of row.files)
-        if (!(await restorable(config, file.path))) throw Error('Checkpoint ' + row.id + ' holds ' + file.path + ', which is now outside the paired work folders or behind a link. Nothing was restored.');
+      // Checked before anything is restored, so that a rollback which cannot be whole changes nothing.
+      const all = checkpoint.list(), first = toolInput.id === undefined || toolInput.id === null ? all.length - 1 : all.findIndex(row => row.id === Number(toolInput.id));
+      const undone = first < 0 ? [] : all.slice(first);
+      for (const row of undone) for (const file of row.files)
+        if (!(await restorable(config, file.path))) throw Error('Checkpoint ' + row.id + ' holds ' + file.path + ', which is now a folder, a link or outside the paired work folders. Nothing was restored.');
+      // Another conversation, a command or the owner may have changed a file since this conversation last
+      // wrote it. Putting the old copy back would erase that change without a word, so it has to be asked for.
+      if (force !== true && undone.length) for (const [file, left] of checkpoint.left(undone[0].id)) {
+        if (!left) continue;
+        let now;
+        try { now = hash(await fs.readFile(file)); } catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) continue; throw error; }
+        if (now !== left) throw Error(file + ' was changed after the last edit this conversation made to it (by another task, a command or by hand). Nothing was restored. To put the checkpointed content back anyway, call checkpoint_rollback again with force: true.');
+      }
     }
-    const result = await tool.run(input, { signal, toolCallId: 'companion', emit() {} });
+    const result = await tool.run(toolInput, { signal, toolCallId: 'companion', emit() {} });
     if (signal?.aborted) throw Error('Task cancelled.');
     const noted = (operation === 'run_tests' || operation === 'run_lint') && result.timed_out
       ? { ...result, note: 'Stopped at the 85 second limit. Start it with command_start and read it with command_check.' } : result;
@@ -552,21 +594,23 @@ async function harnessMcpEntries(signal, deps = {}) {
     const entry = { key, client, started: clock(), settled: null, failed: null, connecting: null };
     entry.connecting = client.connect().then(outcome => outcome.failed[0]?.error || null, error => String(error?.message || error)).then(failure => {
       entry.failed = failure; entry.settled = clock();
+      // Stopped while it was starting (removed, changed, or the worker is closing): that is not a failed start.
+      if (harnessMcpServers.get(name) !== entry) return;
       if (failure) harnessMcpFailures.set(key, (harnessMcpFailures.get(key) || 0) + 1); else harnessMcpFailures.delete(key);
     });
     harnessMcpServers.set(name, entry);
   }
   // A server can take a while to start. A job waits for the ones that began a moment ago, never long
   // enough to run into its own limit, and the start goes on after it; Stop is answered at once.
-  const starting = [...harnessMcpServers.values()].filter(entry => entry.settled === null);
-  const wait = Math.max(0, ...starting.map(entry => entry.started + connectMs - clock()));
-  if (wait > 0) {
-    let timer, onAbort;
+  // Each server has its own limit, counted from its own start: one that used its time up is not waited for again.
+  const waited = [...harnessMcpServers.values()].filter(entry => entry.settled === null)
+    .map(entry => ({ entry, left: entry.started + connectMs - clock() })).filter(row => row.left > 0);
+  if (waited.length) {
+    const timers = []; let onAbort;
     const outcome = await Promise.race([
-      Promise.all(starting.map(entry => entry.connecting)).then(() => 'ready'),
-      new Promise(resolve => { timer = setTimeout(() => resolve('slow'), wait); }),
+      Promise.all(waited.map(row => Promise.race([row.entry.connecting, new Promise(resolve => { timers.push(setTimeout(resolve, row.left)); })]))).then(() => 'ready'),
       new Promise(resolve => { onAbort = () => resolve('stopped'); if (signal?.aborted) onAbort(); else signal?.addEventListener('abort', onAbort, { once: true }); }),
-    ]).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); });
+    ]).finally(() => { timers.forEach(clearTimeout); signal?.removeEventListener('abort', onAbort); });
     if (outcome === 'stopped') throw Error('Task cancelled.');
   }
   return [...harnessMcpServers.entries()].sort(([first], [second]) => first.localeCompare(second));
@@ -582,7 +626,12 @@ async function harnessMcpTool(config, operation, args, signal, deps = {}) {
     for (const [name, entry] of entries) {
       if (entry.settled === null) unavailable.push({ name, error: 'Still starting. Try again in a moment.' });
       else if (entry.failed) unavailable.push({ name, error: String(entry.failed).slice(0, 300) });
-      else for (const tool of entry.client.tools()) if (!names.has(tool.name)) { names.add(tool.name); tools.push({ server: name, tool }); }
+      else {
+        // Tool names carry the server's name; two servers can only clash when their names read the same.
+        const own = entry.client.tools(), taken = own.find(tool => names.has(tool.name));
+        if (taken) unavailable.push({ name, error: 'Its tool names (' + taken.name + ') are the same as another server\'s. Rename one of the two servers in ~/.studio/config.json.' });
+        else for (const tool of own) { names.add(tool.name); tools.push({ server: name, tool }); }
+      }
     }
     if (operation === 'mcp_tools') {
       const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
@@ -595,8 +644,18 @@ async function harnessMcpTool(config, operation, args, signal, deps = {}) {
         if (page.length && size > HARNESS_RESULT_BYTES - 4000) break;
         page.push(Buffer.byteLength(JSON.stringify(row)) > HARNESS_RESULT_BYTES - 4000 ? { name: row.name, description: row.description, note: 'The input schema is too large to list.' } : row);
       }
+      // The page leaves 4,000 bytes free; the servers that are not available must fit in there, or the
+      // result would be cut afterwards and next_offset would skip the tools that were dropped.
+      const listed = [];
+      let spent = 0;
+      for (const row of unavailable) {
+        const item = { name: String(row.name).slice(0, 80), error: row.error };
+        spent += Buffer.byteLength(JSON.stringify(item)) + 1;
+        if (spent > 3000) break;
+        listed.push(item);
+      }
       return fitHarnessResult(redact.deep({ tools: page, total: matching.length, next_offset: offset + page.length < matching.length ? offset + page.length : null,
-        ...(unavailable.length ? { unavailable_servers: unavailable } : {}) }));
+        ...(unavailable.length ? { unavailable_servers: listed, ...(listed.length < unavailable.length ? { unavailable_more: unavailable.length - listed.length } : {}) } : {}) }));
     }
     const found = tools.find(row => row.tool.name === args.tool);
     if (!found) throw Error('There is no MCP tool named ' + JSON.stringify(String(args.tool).slice(0, 200)) + ' on this computer. List them with mcp_tools.' +
@@ -697,8 +756,13 @@ async function execute(config, operation, args, signal, hostedApproval, deps) {
     if ((previous && args.expected_sha256 !== hash(previous)) || (!previous && args.expected_sha256)) throw Error('The file changed. Read it first and supply its current SHA-256, or null for a new file.');
     // Kept so checkpoint_rollback can undo this write; a write is never refused because the copy failed.
     // It is taken only after the check above and dropped when the write fails, so every checkpoint is a real write.
-    let checkpoint = null, checkpointId = null;
-    try { checkpoint = harnessCheckpointer(deps); if (checkpoint) { checkpoint.beginTurn(); await checkpoint.before(filename); checkpointId = checkpoint.currentId(); } } catch { checkpointId = null; }
+    let checkpoint = null, checkpointId = null, uncovered = false;
+    try { checkpoint = harnessCheckpointer(deps); if (checkpoint) { checkpoint.beginTurn(); await checkpoint.before(filename); checkpointId = checkpoint.currentId(); } }
+    catch {
+      // No copy, so no checkpoint: an empty one would let a later rollback report success and undo nothing.
+      if (checkpoint) await checkpoint.discard().catch(() => {});
+      checkpoint = null; checkpointId = null; uncovered = true;
+    }
     const temporary = filename + '.studio-' + randomUUID();
     try {
       await fs.writeFile(temporary, args.content, { flag:'wx',mode:0o600 });
@@ -706,7 +770,9 @@ async function execute(config, operation, args, signal, hostedApproval, deps) {
       else { if (hash(await fs.readFile(filename))!==args.expected_sha256) throw Error('The file changed while this write was prepared. Read it again.'); await fs.rename(temporary,filename); }
     } catch (error) { if (checkpoint) await checkpoint.discard().catch(() => {}); throw error; }
     finally { await fs.rm(temporary,{force:true}); }
-    return { result: { path: filename, bytes: Buffer.byteLength(args.content), sha256: hash(args.content), written: true, ...(checkpointId ? { checkpoint_id: checkpointId } : {}) } };
+    if (checkpoint) await checkpoint.written(filename, hash(args.content)).catch(() => {});
+    return { result: { path: filename, bytes: Buffer.byteLength(args.content), sha256: hash(args.content), written: true, ...(checkpointId ? { checkpoint_id: checkpointId } : {}),
+      ...(uncovered ? { note: 'No checkpoint could be taken for this write, so checkpoint_rollback will not undo it.' } : {}) } };
   }
   throw Error('Unsupported computer operation.');
 }
