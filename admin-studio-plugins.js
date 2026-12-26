@@ -19,6 +19,7 @@
       ["Semrush", "Compare search visibility, keywords and competing domains", "https://developer.semrush.com/api/v4/semrush-mcp/server-setup/", "https://mcp.semrush.com/v2/mcp", {setup_note:'Semrush requires an eligible subscription with included MCP units. For a token connection, create a read-only Semrush API key and use API token authentication. Queries consume subscription units; do not buy additional units.'}],
       ["Ahrefs", "Check the Domain Rating and top-ranked domains using zero-unit API requests", "https://docs.ahrefs.com/en/api/reference/public/get-domain-rating-free", "https://api.ahrefs.com/v3/public/domain-rating-free", {native_provider:'ahrefs-free', auth_type:'bearer', cost_kind:'free', required_credentials:['Ahrefs APIv3 key'], setup_note:'On your existing free Ahrefs account, generate an APIv3 key under Account settings → API keys. This adapter only offers the two free Domain Rating reads. No API units are consumed.'}],
       ["Supermetrics","Read marketing performance","https://docs.supermetrics.com/docs/supermetrics-mcp-server","https://mcp.supermetrics.com/mcp"],
+      ["Typefully", "Draft, schedule and publish posts on your social accounts", "https://support.typefully.com/", "https://mcp.typefully.com/mcp", {cost_kind:'free'}],
     ]],
     ["Creative", [
       ["Figma", "Inspect pages, frames and layers with a personal access token.", "https://developers.figma.com/docs/rest-api/personal-access-tokens/", "https://api.figma.com/v1/me", {
@@ -34,7 +35,7 @@
       ["Stripe", "Review payments, subscriptions and customer invoices", "https://docs.stripe.com/mcp", "https://mcp.stripe.com"],
     ]],
     ["Productivity", [
-      ["Gmail", "Find email, read threads and draft replies", "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server", "https://gmailmcp.googleapis.com/mcp/v1"],
+      ["Gmail", "Find email, read threads and draft replies", "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server", "https://gmailmcp.googleapis.com/mcp/v1", {several:true}],
       ["Google Calendar", "Check availability and manage events", "https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server", "https://calendarmcp.googleapis.com/mcp/v1"],
       ["Google Drive", "Find files and organize shared folders", "https://developers.google.com/workspace/drive/api/guides/configure-mcp-server", "https://drivemcp.googleapis.com/mcp/v1"],
     ]],
@@ -157,6 +158,9 @@
           }
         } else if (linked.length) {
           pane.append(...linked.map(renderAccount));
+          // A mailbox for one purpose stands beside the first one and never replaces it.
+          if (plugin.several) pane.append(button('Connect another account','st-text-button',
+            () => edit({...preset(plugin), name:'', setup_note:'Use the mailbox address as the name. It tells your accounts apart, and Google offers that account first when you sign in.'})));
         } else {
           pane.append(node('p','st-form-help',plugin.purpose));
           if (plugin.id === 'browser') pane.append(button('Manage devices','st-text-button', openComputer));

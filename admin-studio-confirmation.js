@@ -91,6 +91,9 @@
     const heading = node('h3', 'st-confirmation-title', provider === 'The connected app' ? 'Confirmation requested' : provider + ' needs your confirmation');
     const message = node('p', 'st-confirmation-status'); message.setAttribute('role', 'status'); message.setAttribute('aria-live', 'polite'); message.hidden = true;
     root.append(heading);
+    // The name the owner gave this connection. With two mailboxes it says which one is meant.
+    const account = own(approval, 'account');
+    if (boundedText(account, 100) && account.trim()) root.append(node('p', 'st-form-help', 'Connection: ' + plain(account)));
     let unsupported = !forms || !validExpiry, expired = validExpiry && expiry <= Date.now(), sending = busy;
     const controls = [], entries = [];
     const state = () => ticket === revision && current === cache;

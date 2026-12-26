@@ -89,6 +89,31 @@ const denied=response();await scheduler.worker({method:'POST',headers:{authoriza
 const res=response();await scheduler.worker({method:'POST',headers:{authorization:'Bearer '+env.STUDIO_WORKER_SECRET}},res,{...deps,executeSlice});assert.equal(res.statusCode,200);assert.equal(res.body.processed,1);assert.equal(executed,1);assert.equal((await api('schedules')).body.background_ready,true);
 await f.pg.query('update pure_admin.accounts set active=false where owner_hash=$1',[f.owner]);const disabled=response();await scheduler.worker({method:'POST',headers:{authorization:'Bearer '+env.STUDIO_WORKER_SECRET}},disabled,{...deps,executeSlice});assert.equal(disabled.statusCode,503);assert.equal(disabled.body.error,'ACCESS_DENIED');assert.equal(executed,1);
 });
+test('the daily marketing work beside the worker can fail or hang without harming anything',async()=>{
+const call=async extra=>{const res=response();await scheduler.worker({method:'POST',headers:{authorization:'Bearer '+env.STUDIO_WORKER_SECRET}},res,{...deps,instagram:async()=>({answered:1}),posts:async()=>null,...extra});assert.equal(res.statusCode,200);assert.equal(res.body.ok,true);if(!extra.instagram)assert.deepEqual(res.body.instagram,{answered:1});return extra.whole?res.body:res.body.daily;};
+let seen;assert.deepEqual(await call({marketing:async context=>{seen=context;return{step:'look',ok:true};}}),{step:'look',ok:true});assert.equal(seen.actor.method,'worker');assert.ok(seen.store&&seen.db);
+assert.deepEqual(await call({marketing:()=>{throw Error('Synthetic');}}),{error:'MARKETING_UNAVAILABLE'});
+assert.deepEqual(await call({marketing:()=>new Promise(()=>{}),marketingMs:20}),{error:'MARKETING_SLOW'});
+assert.equal(await call({marketing:async()=>null}),undefined);
+// The daily posts are a third branch. Each of the three may break or hang while the other two finish.
+const good={marketing:async()=>({step:'look'}),posts:async()=>({step:'posted'}),whole:true},hang=()=>new Promise(()=>{});
+for(const [broken,key,name] of [['marketing','daily','MARKETING'],['posts','posts','POSTS'],['instagram','instagram','ASSISTANT']])for(const [work,word] of [[()=>{throw Error('Synthetic');},'UNAVAILABLE'],[hang,'SLOW']]){
+const body=await call({...good,[broken]:work,[broken+'Ms']:20});assert.deepEqual(body[key],{error:name+'_'+word});
+for(const [other,value] of Object.entries({daily:{step:'look'},posts:{step:'posted'},instagram:{answered:1}}))if(other!==key)assert.deepEqual(body[other],value);}
+// Its own record is never removed with the finished ones, however old it is.
+await f.store.recordPut({namespace:'job',key:'marketing-daily',version:null,value:{kind:'marketing_daily',on:true}});await f.store.recordPut({namespace:'job',key:'old',version:null,value:{status:'completed'}});await f.pg.query("reset role");await f.pg.query("update pure_admin.studio_records set updated_at=now()-interval '9 days' where namespace='job'");
+await call({marketing:async()=>null});assert.ok(await f.store.recordGet({namespace:'job',key:'marketing-daily'}));assert.equal(await f.store.recordGet({namespace:'job',key:'old'}),null);
+});
+test('old finished mailbox requests and computer jobs are cleaned away even behind two hundred newer records, and a sent email stays as proof',async()=>{
+await f.pg.query('reset role');const put=(key,value,days)=>f.pg.query("insert into pure_admin.studio_records(owner_hash,namespace,key,value,updated_at) values($1,'job',$2,$3,now()-make_interval(days=>$4))",[f.owner,key,value,days]);
+const uuid=()=>randomUUID().slice(2),device=randomUUID();await f.pg.query("insert into pure_admin.studio_records(owner_hash,namespace,key,value) values($1,'device',$2,$3)",[f.owner,device,{name:'Synthetic'}]);
+for(let i=0;i<210;i++)await put('outreach-contact:'+i,{kind:'outreach_contact',sends:[]},0);
+const old='marketing-mail:0a'+uuid(),sent='marketing-mail:0a'+uuid(),ancient='marketing-mail:0a'+uuid(),open='marketing-mail:0a'+uuid(),young='marketing-mail:0a'+uuid(),job=device+':a'+'1'.repeat(63);
+await put(old,{status:'completed',result:{threads:[]}},9);await put(sent,{status:'completed',result:{sent:true}},40);await put(ancient,{status:'completed',result:{sent:true}},91);await put(open,{status:'uncertain'},40);await put(young,{status:'cancelled'},6);await put(job,{status:'completed'},9);
+await f.pg.query('set role service_role');const listed=(await f.store.recordList({namespace:'job',prefix:'',limit:200})).map(row=>row.key);assert.equal(listed.includes(old),false);
+const devices=(await f.store.recordList({namespace:'device',prefix:'',limit:50})).length,start=Math.floor(Date.now()/60000)*60000;for(let i=0;i<Math.max(256,16*devices);i++)await scheduler.clean({recordList:args=>args.prefix===''&&args.namespace==='job'?[]:f.store.recordList(args),recordDelete:f.store.recordDelete},start+i*60000);
+const left=async key=>Boolean(await f.store.recordGet({namespace:'job',key}));assert.deepEqual(await Promise.all([old,sent,ancient,open,young,job].map(left)),[false,true,false,true,true,false]);
+});
 test('third-party Free models require interactive selection and cannot run as a schedule',async()=>{
 const routing={mode:'fixed_free',model_id:'free/apisfreellm/free-ai'};
 await assert.rejects(scheduler.save(input({routing}),deps),{code:'INVALID_SCHEDULE'});

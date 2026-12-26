@@ -6,11 +6,11 @@ const vm = require('node:vm');
 const plugins = require('../admin-studio-plugins');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('Studio lists the requested 21 integrations and trusts provider endpoints only', () => {
+test('Studio lists the requested 22 integrations and trusts provider endpoints only', () => {
   assert.deepEqual(plugins.catalog.map(p => p.name), [
     'GitHub','Vercel','Supabase','Neon','PURE Studio Admin','Browser','RunPod','TinyFish',
     'Google Analytics','Google Search Console','Semrush','Ahrefs',
-    'Supermetrics','Figma','Framer','Higgsfield','Shopify','Stripe','Gmail','Google Calendar','Google Drive'
+    'Supermetrics','Typefully','Figma','Framer','Higgsfield','Shopify','Stripe','Gmail','Google Calendar','Google Drive'
   ]);
   assert.equal(plugins.matchConnection({name:'GitHub', endpoint:'https://fake.example/mcp'}), null);
   assert.equal(plugins.matchConnection({endpoint:'https://mcp.vercel.com/mcp'}), null);
@@ -77,7 +77,7 @@ test('legacy connections cannot crowd out selected plugins, toggling retains unr
   workspace.open('connections');
   await tick();
   const rows = root.querySelectorAll('details');
-  assert.equal(rows.length,20); // The RunPod switch is the one non-disclosure row.
+  assert.equal(rows.length,21); // The RunPod switch is the one non-disclosure row.
   assert.equal(root.all().filter(el=>el.dataset.plugin==='runpod').length,1);
   assert.ok(rows.every(row=>!row.open));
   const git = rows.find(row=>row.dataset.plugin==='github');
@@ -104,7 +104,7 @@ test('a task over the account limit drops extra accounts of one plugin before an
   const accounts = [row('shop-a','https://a.myshopify.com/api/mcp'),row('shop-b','https://b.myshopify.com/api/mcp'),row('shop-c','https://c.myshopify.com/api/mcp'),
     row('sb-1','https://mcp.supabase.com/mcp'),row('sb-2','https://mcp.supabase.com/mcp?project_ref=x'),
     ...plugins.catalog.filter(p=>p.endpoint&&p.id!=='supabase').map(p=>row(p.id,p.endpoint))];
-  assert.equal(accounts.length,21);
+  assert.equal(accounts.length,22);
   const root = node('main'), workspace = window.PureStudioModules.workspace({
     node, button:(text,cls,click)=>Object.assign(node('button',cls,text),{click}), openDialog:()=>root, projectSelect:node('select'), projectId:()=>null, thread:()=>({}),
     api:async action=>action==='connections'?{connections:accounts}:action==='projects'?{projects:[]}:{settings:{version:1,value:{enabled_connection_ids:accounts.map(a=>a.id)}}},
@@ -112,10 +112,9 @@ test('a task over the account limit drops extra accounts of one plugin before an
   });
   const picked = async text => [...(await workspace.prepareRun(text)).enabled_connection_ids];
   const dropped = async text => {const ids=await picked(text);assert.equal(ids.length,20);return accounts.map(a=>a.id).filter(id=>!ids.includes(id));};
-  assert.deepEqual(await dropped('Do everything'),['shop-c']);
+  assert.deepEqual(await dropped('Do everything'),['shop-c','sb-2']);
   const other = await dropped('Read the policies of shop c');
-  assert.equal(other.length,1);
-  assert.ok(['shop-b','sb-2'].includes(other[0]));
+  assert.deepEqual(other,['shop-b','sb-2']);
 });
 
 test('an unused Ahrefs subscription login does not mask a verified free connection',()=>{
@@ -190,4 +189,78 @@ test('Plugins only submits enabled, eligible accounts after explicit opt-in and 
   await tick();
   assert.deepEqual(changes[1],['connection_automation',{enable:false,settings_version:7,accounts:[{id:'gh',version:3}]}]);
   assert.match(toggle().textContent,/1 of 2 accounts/);
+});
+
+test('a second Gmail account can use the saved Google app without its client secret',async t=>{
+  const {JSDOM} = require('jsdom');
+  const {window} = new JSDOM('<main></main>',{runScripts:'outside-only',url:'https://www.moleculedept.com/admin-studio.html'});
+  t.after(()=>window.close());
+  for (const file of ['apps','plugins','workspace'])
+    window.eval(fs.readFileSync(require.resolve('../admin-studio-'+file+'.js'),'utf8'));
+  const root = window.document.querySelector('main');
+  const element = (tag,cls,text) => {const el=window.document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
+  const first = {id:'one',version:4,name:'Gmail',endpoint:'https://gmailmcp.googleapis.com/mcp/v1',auth_type:'oauth',
+    state:'connected',cost_kind:'free',allow_writes:true,oauth_client_configured:true};
+  let accounts = [];
+  const saves = [], signIns = [], api = async (action,body) => {
+    if (action==='connections') return {connections:accounts};
+    if (action==='settings') return {settings:{version:1,value:{}}};
+    if (action==='projects') return {projects:[]};
+    if (action==='connection_authorize') {signIns.push(JSON.parse(JSON.stringify(body)));return {authorization_url:'https://accounts.example.test/authorize'};}
+    assert.equal(action,'connection_save');
+    saves.push(JSON.parse(JSON.stringify(body)));
+    const saved = {...first,...body,id:'two',version:1,state:'needs_authorization'};
+    accounts = [first,saved];
+    return {connection:saved};
+  };
+  const workspace = window.PureStudioModules.workspace({
+    node:element, button:(text,cls,click)=>Object.assign(element('button',cls,text),{onclick:click}),
+    api, openDialog:()=>{root.replaceChildren();return root;}, projectSelect:element('select'), projectId:()=>null, thread:()=>({}),
+    epoch:()=>1, alive:()=>true, controls(){}, setDialogCleanup(){}, notice(){}
+  });
+  const start = async text => {
+    workspace.open('connections');await tick();await tick();
+    [...root.querySelectorAll('[data-plugin="gmail"] button')].find(el=>el.textContent===text).click();
+    const form=root.querySelector('form'),reuse=[...form.querySelectorAll('.st-toggle-row')].find(row=>/already saved with Gmail/.test(row.textContent));
+    return {form,offered:!reuse.parentElement.hidden,use:reuse.querySelector('input')};
+  };
+  // Nothing is saved yet, so there is nothing to use again.
+  let view = await start('Connect');
+  assert.equal(view.offered,false);
+  assert.equal(view.form.elements.oauth_client_secret.required,true);
+  accounts = [first];
+  view = await start('Connect another account');
+  const {form,use} = view, submit = () => form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  assert.equal(view.offered,true);
+  // Only the name tells two Gmail accounts apart, so none is made up here.
+  assert.equal(form.elements.name.value,'');
+  assert.match(form.textContent,/Use the mailbox address as the name/);
+  assert.equal(use.checked,false);
+  use.checked=true;use.dispatchEvent(new window.Event('change'));
+  assert.equal(form.elements.oauth_client_secret.disabled,true);
+  submit();
+  assert.equal(saves.length,0);
+  form.elements.name.value='partners@example.test';
+  use.checked=false;use.dispatchEvent(new window.Event('change'));
+  submit();
+  assert.equal(saves.length,0);
+  use.checked=true;use.dispatchEvent(new window.Event('change'));
+  submit();for (let i=0;i<8;i++) await tick();
+  assert.equal(saves.length,1);
+  assert.equal(saves[0].id,null);
+  assert.equal(saves[0].reuse_google_oauth_client,true);
+  assert.equal(saves[0].allow_writes,true);assert.equal(saves[0].confirm_writes,true);assert.equal(saves[0].cost_kind,'free');
+  assert.ok(!('oauth_client_id' in saves[0])&&!('oauth_client_secret' in saves[0]));
+  // Google is told which mailbox is meant. A name that is no address says nothing.
+  assert.deepEqual(signIns,[{id:'two',version:1,login_hint:'partners@example.test'}]);
+  const press = async id => {[...root.querySelector('[data-connection-id="'+id+'"]').querySelectorAll('button')].find(el=>/^(?:Authorize|Reconnect)$/.test(el.textContent)).click();await tick();};
+  await press('one');
+  assert.deepEqual(signIns[1],{id:'one',version:4});
+  // Another service never gets the address, whatever the account is called.
+  accounts = [{...first,id:'three',name:'partners@example.test',endpoint:'https://mcp.framer.com/mcp'}];
+  workspace.open('connections');await tick();await tick();await press('three');
+  assert.deepEqual(signIns[2],{id:'three',version:4});
+  accounts = [first];
+  // The first account keeps its own saved app and is never offered a replacement.
+  assert.equal((await start('Edit')).offered,false);
 });

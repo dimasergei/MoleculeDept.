@@ -12,7 +12,7 @@
     venice: ['Venice AI'], openai: ['OpenAI', true],
     'google-drive':['Google Drive'], 'google-calendar':['Google Calendar'],
     'google-analytics-4':['Google Analytics'], 'google-search-console':['Google Search Console'],
-    figma:['Figma'], framer:['Framer'], shopify:['Shopify']
+    figma:['Figma'], framer:['Framer'], shopify:['Shopify'], typefully:['Typefully']
   };
   // Local vector marks are part of the fingerprinted Studio bundle. No image
   // fetch, remote markup, account-provided URL or external font is involved.
@@ -138,6 +138,8 @@
       ['#1abcfe','M12 12a3.67 3.67 0 1 0 7.34 0 3.67 3.67 0 1 0-7.34 0'],
       ['#0acf83','M12 15.66H8.33A3.67 3.67 0 1 0 12 19.33Z']
     ],
+    // A plain quill drawn for Studio, not Typefully's own artwork.
+    typefully:[['#3b82f6','M21 3C12.5 3 6.6 7.4 5.2 14.6L3 20.7l1.7.6 1.8-4.6c1.6.2 3.1.1 4.5-.3l-.6-1.6 3.4.3c1.3-.8 2.4-1.8 3.3-3l-1.7-.9 2.8-.9C19.6 8.2 20.5 5.8 21 3Z']],
     framer:[['currentColor','M4.5 1h15v7.4Zm0 7.4h15v7.3H12V23l-7.5-7.3Z']],
     shopify:[
       ['#95bf47','M6.8 7C7 .2 13-1 13.8 5l-1 .3c-.6-4.2-4.5-3.4-5 1.6Zm3-1c.5-5.5 5-5 5.7-.9l-1 .3c-.7-3.3-3.3-2.8-3.7.6Z'],
@@ -158,7 +160,8 @@
     'mcp.neon.tech':'neon', 'analyticsdata.googleapis.com':'google-analytics-4', 'searchconsole.googleapis.com':'google-search-console',
     'agent.tinyfish.ai':'tinyfish', 'mcp.semrush.com':'semrush', 'api.ahrefs.com':'ahrefs',
     'mcp.supermetrics.com':'supermetrics', 'mcp.higgsfield.ai':'higgsfield',
-    'mcp.figma.com':'figma', 'api.figma.com':'figma', 'mcp.framer.com':'framer'
+    'mcp.figma.com':'figma', 'api.figma.com':'figma', 'mcp.framer.com':'framer',
+    'mcp.typefully.com':'typefully'
   });
   function get(id) { return typeof id === 'string' && Object.hasOwn(apps, id) ? apps[id] : null; }
   function identify(endpoint) {
