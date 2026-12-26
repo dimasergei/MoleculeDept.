@@ -199,7 +199,7 @@ const views = {
 };
 
 const steps = {
-  none: ['Apply for a lab account', 'Every order needs an approved account. It takes one form, and you are approved on the spot.', 'Apply now', '/lab-accounts#apply'],
+  none: ['Apply for a lab account', 'Every order needs an approved account. It takes one form. An answer that describes laboratory work is approved on the spot, and a person reads any other first.', 'Apply now', '/lab-accounts#apply'],
   pending: ['Your application is in review', 'We will email you when it is decided. You can fill your bag in the meantime.', 'See all peptides', '/peptides'],
   approved: ['Your lab account is approved', 'You can order now.', 'See all peptides', '/peptides'],
   declined: ['Your application was not approved', 'Contact support with questions.', 'Contact support', '/support']

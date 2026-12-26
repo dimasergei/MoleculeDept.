@@ -96,7 +96,7 @@ function transform(legacy, {pages, products}) {
     // The canonical link already joins a filtered address to its page, so the earlier noindex rules go.
     ...legacy.headers.filter(row => !row.has && !/^\/(?:__pure_|product\/:productSlug\/view|merchant-landing)/.test(row.source)),
     header('/assets/lab-store/:file([a-zA-Z0-9_-]+\\.[a-f0-9A-Z]{8,16}\\.(?:css|js|woff2))', {'Cache-Control': cache}),
-    header('/assets/lab-store/:folder(vials|share|square)/:file*', {'Cache-Control': 'public, max-age=86400, stale-while-revalidate=2592000'}),
+    header('/assets/lab-store/:folder(vials|share|square|cards)/:file*', {'Cache-Control': 'public, max-age=86400, stale-while-revalidate=2592000'}),
     // Card, order and account pages: never stored, never framed, even by this site.
     ...['/pay', '/account', '/account/:path*'].map(source => header(source, {'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'none'; object-src 'none'", 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})),
     // The plain text copy of a page is read in place, not downloaded.

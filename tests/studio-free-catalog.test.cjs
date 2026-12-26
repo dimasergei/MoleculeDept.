@@ -65,11 +65,23 @@ test('OpenAI models stay out even when a host offers one at a zero price, in the
   const deps=fixture({STUDIO_FREE_CROWLLM_API_KEY:'test-key',STUDIO_FREE_GROQ_API_KEY:'test-key',STUDIO_FREE_ELECTRONHUB_API_KEY:'test-key'});
   // This alias also once reported a cost while its price said zero. It is gone with the rest.
   const suspect='gpt-oss-120b-uncensored:free', id='free/crowllm/'+suspect;
-  deps.inventories['https://crowllm.com/api/pricing']=[{...crow,model_name:suspect},{...crow,model_name:'gpt-oss-safeguard-120b-uncensored:free'},crow];
+  // Other spellings a host could use for the same models. Crow and the Horde, whose lists are read live, offer them all here.
+  const spelled=['free/aihorde/koboldcpp/Huihui-GPT_OSS-20b-abliterated','free/aihorde/koboldcpp/gpt.oss.20b.uncensored','free/aihorde/koboldcpp/OpenAI-20B-NEO-uncensored',
+    'free/crowllm/gpt_oss_120b-uncensored:free','free/crowllm/gptoss-120b-uncensored:free','free/crowllm/openai-oss-120b-uncensored:free','free/crowllm/gpt-5-nano-uncensored:free'];
+  const offered=host=>spelled.filter(gone=>gone.startsWith('free/'+host+'/')).map(gone=>gone.slice(6+host.length));
+  deps.inventories['https://crowllm.com/api/pricing']=[{...crow,model_name:suspect},{...crow,model_name:'gpt-oss-safeguard-120b-uncensored:free'},...offered('crowllm').map(model_name=>({...crow,model_name})),crow];
+  deps.inventories['https://oai.aihorde.net/v1/models']=[horde,...offered('aihorde').map(name=>({...horde,id:name}))];
   const rows=await list(deps);
-  assert.ok(!rows.some(m=>/gpt-oss|openai\//i.test(m.id)));
+  assert.ok(!rows.some(m=>/gpt|open-?ai/i.test(m.id.replace(/^free\/[^/]+\//,''))),rows.map(m=>m.id).filter(name=>/gpt|open-?ai/i.test(name)).join(' '));
   assert.equal(rows.find(m=>m.id==='free/crowllm/'+crow.model_name).available,true);
-  for(const gone of [id,'free/groq/openai/gpt-oss-120b','free/electronhub/gpt-oss-20b:free'])await assert.rejects(resolveForRun(gone,deps),{code:'MODEL_UNAVAILABLE'},gone);
+  assert.equal(rows.find(m=>m.id==='free/aihorde/'+horde.id).available,true);
+  for(const gone of [id,'free/groq/openai/gpt-oss-120b','free/electronhub/gpt-oss-20b:free',...spelled]){
+    assert.equal(provider.removed(gone),true,gone);
+    assert.throws(()=>provider.normalizeRouting({mode:'fixed_free',model_id:gone}),{status:410,code:'MODEL_REMOVED'},gone);
+    await assert.rejects(resolveForRun(gone,deps),{code:'MODEL_UNAVAILABLE'},gone);
+  }
+  // A host whose own name holds "gpt" keeps its rows, and so do the other models and the automatic choices.
+  for(const kept of ['free/abusegpt/qwen3-32b-uncensored','free/groq/qwen/qwen3.8-27b','free/auto/all','free/crowllm/'+crow.model_name,'free/aihorde/'+horde.id])assert.equal(provider.removed(kept),false,kept);
   assert.ok(deps.calls.every(([,options])=>options.method==='GET'));
 });
 test('Crow rechecks price and group on every run and never calls a paid alias',async()=>{
