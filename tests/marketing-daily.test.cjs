@@ -732,6 +732,11 @@ test('A post for X goes to every other network connected in Typefully too', asyn
   const detail = { name: 'typefully_get_social_set_details', read_only: true, input_schema: props({ social_set_id: { type: 'integer' } }, ['social_set_id']) }, b = await xbox({ tools: [...FORM, detail] }), other = b.other; b.other = (name, args) => name === detail.name ? { content: { structuredContent: { id: 7, platforms: { x: { username: 'm' }, threads: { username: 'm' }, linkedin: null, bluesky: { username: 'm' }, mastodon: null } } } } : other(name, args);
   for (let i = 0; i < 60 && !b.posted.length; i++) { await b.rest(); go(5 * MINUTE); } const { platforms } = b.posted[0].requestBody; assert.deepEqual(Object.keys(platforms), ['x', 'threads', 'bluesky']); assert.deepEqual(platforms.threads, platforms.x); assert.deepEqual((await b.view()).posting.also, ['Threads', 'Bluesky']);
 });
+test('A post the service refuses is not sent again, and the page shows the service’s own words', async () => {
+  const b = await xbox(), other = b.other; b.other = (name, args) => name.endsWith('sets') ? other(name, args) : (b.posted.push(args), { content: { isError: true, content: [{ type: 'text', text: 'Your X account is disconnected.\nReconnect it in Typefully.' }] } });
+  for (let i = 0; i < 60 && !b.posted.length; i++) { await b.rest(); go(5 * MINUTE); } await pass(b, 1, 15 * MINUTE); const view = await b.view();
+  assert.equal(b.posted.length, 1); assert.equal(view.posting.today, 0); assert.match(view.posting.why, /The posting service refused it: Your X account is disconnected\. Reconnect it in Typefully\. Look at your X account/);
+});
 test('A post the service is still busy with is looked up later, and one that was cut off half way is not called posted', async () => {
   const look = { name: 'typefully_get_draft', read_only: true, input_schema: props({ social_set_id: { type: 'integer' }, draft_id: { type: 'integer' } }, ['social_set_id', 'draft_id']) };
   for (const [later, count] of [[{ id: 9, status: 'published', x_published_url: 'https://x.com/moleculedept/status/9' }, 1], [{ id: 9, status: 'publishing' }, 0]]) {
