@@ -52,7 +52,8 @@ test('page text has no human-use guidance, retired product or old name', () => {
     const text = doc.title + ' ' + doc.querySelector('meta[name="description"]').content + ' ' + doc.body.textContent.replace('We do not give advice on human use, dosing or preparation.', '');
     // The policies have to name what they forbid.
     if (catalogPages.has(page.path)) assert.doesNotMatch(text, guidance, page.path);
-    assert.doesNotMatch(text, retired, page.path);
+    // One store we compare with has the retired name inside its own full name.
+    assert.doesNotMatch(text.replaceAll('Pure Health Peptides', 'another store'), retired, page.path);
     // Two sets of terms still explain what happens to memberships already paid for.
     if (!['/commercial-terms', '/partner-terms'].includes(page.path)) assert.doesNotMatch(text, /membership/i, page.path);
     assert.match(text, /Not for human or animal use/, page.path);
@@ -405,7 +406,7 @@ test('every listed page has a plain text copy that says the same thing', () => {
 test('a comparison page claims nothing about the other store and stays unlisted until its owner fills it in', () => {
   const {comparisons, rows} = require('../scripts/lab-store/compare.cjs');
   const saved = require('../config/comparisons.json'), drafts = all.filter(page => page.path.startsWith('/compare/'));
-  assert.equal(drafts.length, 4);
+  assert.equal(drafts.length, 12);
   for (const page of saved) {
     const [draft] = comparisons({products, reports: files}, [{...page, checked: '', words: [], theirs: {}}]);
     assert.equal(draft.index, false);
