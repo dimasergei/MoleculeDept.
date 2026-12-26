@@ -54,6 +54,15 @@ const index = products => `<ul class="lab-index" data-index>${[...products].sort
 <span class="lab-index-number">${String(item.number).padStart(2, '0')}</span><img src="${item.variants[0].image.replace('.webp', '-s.webp')}" alt="" width="160" height="320" loading="lazy"><span class="lab-index-name">${esc(item.name)}</span><span class="lab-index-code">${isNamed(item) ? 'Thymosin beta-4 fragment' : code(item)}</span><span class="lab-index-price">${from(item)}</span></a></li>`).join('')}</ul>`;
 const steps = `<ol class="lab-steps"><li><h3>Fill in one form</h3><p>Your work email, your organization and the research the materials are for. You do not need a login first.</p></li><li><h3>Get approved</h3><p>You are approved as soon as you send the form.</p></li><li><h3>Open the email</h3><p>Choose a password from the link we send, and order right away.</p></li></ol>`;
 
+// What people ask before they buy peptides from any store, answered for this one.
+const buying = ({products, reports}) => [
+  ['Where can a laboratory buy peptides online?', `From a supplier that names its company, shows its prices and publishes lab reports. ${store} sells ${products.length} research materials to approved US laboratories, from ${money(Math.min(...products.flatMap(item => item.variants.map(variant => variant.priceUSD))))} a vial. Compare us with others on our <a href="/reference/choose-peptide-supplier">supplier checklist</a>.`],
+  ['How much do research peptides cost?', 'It depends on the length of the peptide and the size of the vial. Our <a href="/reference/peptide-prices">peptide price table</a> lists the cost per milligram for everything we sell, and for two peptides at other stores.'],
+  ['Are the peptides tested?', `We publish ${reports.length} reports from named laboratories, weak results included. They describe supplier samples and are not matched to our own lots yet. Our guide shows <a href="/reference/peptide-coa">how to check a report</a> with the laboratory.`],
+  ['Is it legal to buy research peptides?', 'A laboratory can buy them as research chemicals. Selling them for use in people is a different matter, and we do not. See <a href="/reference/are-peptides-legal">what US law says about peptides</a>.'],
+  ['How do I order?', `Apply for a <a href="/lab-accounts">lab account</a>, and you are approved as soon as a complete form is sent. Pay by card, Apple Pay or Google Pay. US shipping is ${shipping.price}, and free from ${shipping.freeFrom}.`],
+  ['Which discount can I use?', 'Volume prices apply by themselves, monthly orders cost less, and a first order can use an affiliate’s code. All of them are on the <a href="/discounts">discounts page</a>.']
+];
 function home({products, reports}) {
   const get = id => products.find(product => product.id === id), front = get('bpc-157'), covered = new Set(reports.map(report => report.product)).size;
   return `<section class="lab-hero"><div class="lab-hero-text"><h1>Research peptides, filed by sequence.</h1>
@@ -66,7 +75,8 @@ function home({products, reports}) {
 <section class="lab-section lab-proof"><h2>${reports.length} lab reports, all public.</h2><div><p>Each names the testing laboratory, the sample and the date, and most name the lot. They cover ${covered} of our ${products.length} products.</p>
 <p>They describe samples a supplier sent for testing. None are matched to a ${store} inventory lot yet, so ask support which lot is in stock before you order.</p><p><a class="lab-button" href="/lab-reports">Browse lab reports</a></p></div></section>
 <section class="lab-section"><div class="lab-heading"><h2>Check the chemistry.</h2><a href="/reference">All reference pages</a></div>
-${guideList([{path: '/reference', heading: 'Every material in one table', card: 'CAS number, formula, mass and sequence.'}, ...['peptide-coa', 'peptide-storage', 'peptide-calculator'].map(name => guides.find(guide => guide.path === '/reference/' + name))])}</section>
+${guideList([{path: '/reference', heading: 'Every material in one table', card: 'CAS number, formula, mass and sequence.'}, ...['what-is-a-peptide', 'peptide-prices', 'peptide-calculator'].map(name => guides.find(guide => guide.path === '/reference/' + name))])}</section>
+<section class="lab-section"><div class="lab-heading"><h2>Buying research peptides online</h2><a href="/is-molecule-dept-legit">Check us first</a></div>${answerGrid(buying({products, reports}))}</section>
 ${trustpilot.widget()}<section class="lab-section lab-soft lab-join"><div class="lab-heading"><h2>Orders are for approved labs only.</h2><a class="lab-button" href="/lab-accounts">Apply for a lab account</a></div>${steps}</section>`;
 }
 function peptides({products}) {
@@ -239,7 +249,7 @@ const subscriptionsPage = () => `<section class="lab-intro"><h1>Subscriptions</h
 function build({products, reports, assets}) {
   const data = {products, reports};
   const pages = [
-    {path: '/', title: 'Research Peptides for US Laboratories | ' + store, description: `${products.length} research peptides and lab solutions in single vials, with published prices and lab reports. For approved US labs. Research use only.`, body: home(data)},
+    {path: '/', title: 'Buy Research Peptides Online for US Labs | ' + store, description: `Buy research peptides online: ${products.length} materials in single vials, with public US prices and ${reports.length} lab reports. For approved US labs. Research use only.`, body: home(data)},
     {path: '/peptides', title: 'Research Peptide Vials: Sizes and US Prices', description: `All ${products.length} research peptide vials with sizes and US prices, including BPC-157, GHK-Cu, TB-500, MOTS-c and semaglutide. For approved labs.`, body: peptides(data), type: 'CollectionPage',
       graph: [crumbs('/peptides', 'Peptides'), {'@type': 'ItemList', itemListElement: products.map((item, index) => ({'@type': 'ListItem', position: index + 1, name: item.name, url: origin + '/product/' + item.id}))}]},
     ...products.map(item => productPage(item, reports, products)),

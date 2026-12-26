@@ -336,6 +336,11 @@ test('the calculator dilutes a stock and converts mass units, and repeats the ex
 });
 test('product headings name peptides as peptides, and only those', () => {
   const heading = id => new JSDOM(pages.find(page => page.path === '/product/' + id).html).window.document.querySelector('h1').textContent;
+  // Google reads the shipping charge of one vial from the page data.
+  for (const product of products) {
+    const graph = JSON.parse(new JSDOM(pages.find(page => page.path === '/product/' + product.id).html).window.document.querySelector('script[type="application/ld+json"]').textContent)['@graph'];
+    graph.find(node => node['@type'] === 'ProductGroup').hasVariant.forEach(({offers}, index) => assert.equal(offers.shippingDetails.shippingRate.value, product.variants[index].priceUSD >= 100 ? '0.00' : '7.95'));
+  }
   assert.deepEqual(['bpc-157', 'ghk-cu', 'nad', 'bacteriostatic-water'].map(heading), ['BPC-157 peptide', 'GHK-Cu peptide', 'NAD+', 'Bacteriostatic Water']);
 });
 
