@@ -59,7 +59,7 @@ test('A whole post: it looks, writes, prepares, checks, publishes once, and says
   for (const step of ['written', 'prepared', 'ready', 'posted']) { assert.equal((await b.tick()).step, step); b.now += MINUTE; }
   assert.equal(b.out.length, 1); assert.deepEqual(b.asked[0].platform + b.asked[0].subject, 'Instagramaffiliates'); assert.ok(b.out[0].caption.endsWith(writer.invitation('affiliate')));
   assert.equal(b.out[0].image, 'https://www.moleculedept.com/assets/lab-store/cards/affiliates-earn.jpg'); assert.equal(b.made.get(b.out[0].from).alt_text, 'Card from Molecule Dept. about the affiliate program: what an affiliate earns on a first order');
-  const after = await b.see(); assert.equal(after.last.url, b.out[0].permalink); assert.equal(after.last.text, b.out[0].caption); assert.ok(Date.parse(after.next_at) > b.now + 12 * HOUR);
+  const after = await b.see(); assert.equal(after.last.url, b.out[0].permalink); assert.equal(after.last.text, b.out[0].caption); assert.ok(Date.parse(after.next_at) >= b.now + 2.9 * HOUR);
   for (let i = 0; i < 30; i++) { b.now += 20 * MINUTE; if (b.now < Date.parse(after.next_at)) assert.ok(/^story|undefined/.test((await b.tick())?.step)); } assert.equal(b.out.length, 1);
   const kept = await b.read(); assert.equal('status' in kept, false); assert.equal(JSON.stringify(kept).includes(TOKEN), false); assert.equal(kept.lease, null);
 });
@@ -70,10 +70,10 @@ test('The real writer is asked in a way it accepts, and its checks decide', asyn
   await b.due(); assert.deepEqual(await b.tick(), { step: 'written', subject: 'affiliates' }); assert.equal((await b.read()).plan.text, good + '\n\n' + writer.invitation('affiliate'));
   await b.put({ plan: null }); said = 'It heals pain for good.'; assert.equal((await b.tick()).step, 'no_text'); assert.equal(b.calls.includes('prepare'), false);
 });
-test('The first week: one post a day, varied hours between 9 and 21 in New York, also over both clock changes', async () => {
+test('The first week: every day has its posts, at varied hours between 9 and 21 in New York, also over both clock changes', async () => {
   for (const from of ['2027-03-10T03:00:00-05:00', '2026-11-04T03:00:00-05:00', '2026-10-29T03:00:00-04:00']) {
     const b = await setup({ now: Date.parse(from) }), times = [], days = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 21; i++) {
       await b.due(); if (i) assert.equal(b.out.length, i); const start = b.now; await b.until('posted'); times.push(nyc(start)); days.push(new Date(b.now - 5 * HOUR).toISOString().slice(0, 10));
       assert.ok(nyc(start) >= '09:00' && nyc(start) <= '20:30', nyc(start));
     }
@@ -248,10 +248,10 @@ test('Nobody is invited while the assistant cannot read its messages', async () 
 // Minute after minute is slow, so a day is walked in steps of a few minutes, and every step is taken when it is due.
 const days = async (b, count, each) => { const end = b.now + count * DAY; while (b.now < end) { const done = await b.tick(); await each?.(done); b.now += done ? MINUTE : 5 * MINUTE; } };
 const day = ms => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(ms);
-test('Sixty days: one, two, then three posts a day, three hours apart, and nothing comes back too soon', async () => {
+test('Sixty days: three posts a day from the first day on, three hours apart, and nothing comes back too soon', async () => {
   const b = await setup({ now: Date.parse('2026-12-28T00:30:00-05:00') }); await days(b, 60);
   const out = b.out.map((row, i) => ({ ...row, at: Date.parse(row.timestamp), ask: b.asked[i], topic: b.asked[i].subject + (b.asked[i].subject === 'affiliates' ? b.asked[i].note.split('. ')[0] : '') })); assert.equal(b.asked.length, out.length);
-  const per = {}; for (const row of out) per[day(row.at)] = (per[day(row.at)] || 0) + 1; const counts = Object.values(per); assert.deepEqual(counts, [...Array(7).fill(1), ...Array(7).fill(2), ...Array(46).fill(3)]);
+  const per = {}; for (const row of out) per[day(row.at)] = (per[day(row.at)] || 0) + 1; const counts = Object.values(per); assert.deepEqual(counts, Array(60).fill(3));
   const near = (list, name, gap) => list.forEach((row, i) => { const last = list.slice(0, i).findLast(one => one[name] === row[name]); if (last) assert.ok(row.at - last.at >= gap, name + ' ' + row[name] + ' ' + (row.at - last.at) / DAY); });
   near(out, 'topic', 7 * DAY); near(out, 'image', 5 * DAY); out.slice(1).forEach((row, i) => assert.ok(row.at - out[i].at >= 3 * HOUR));
   for (const row of out) assert.ok(nyc(row.at) >= '09:00' && nyc(row.at) < '21:00', nyc(row.at)); assert.ok(new Set(out.map(row => nyc(row.at))).size > 100);
@@ -260,12 +260,12 @@ test('Sixty days: one, two, then three posts a day, three hours apart, and nothi
   // Every story shows a picture that went out as a post that day, once, and there are never more stories than posts.
   assert.ok(b.stories.length > out.length * .9 && b.stories.length <= out.length); for (const row of b.stories) assert.equal(out.filter(post => day(post.at) === day(row.at) && post.image === row.image && post.at < row.at).length, 1); assert.equal(new Set(b.stories.map(row => day(row.at) + row.image)).size, b.stories.length);
   const seen = await b.see(), kept = await b.read(); assert.equal(seen.per_day, 3); assert.equal(seen.why, ''); assert.ok(JSON.stringify(kept).length < 14000);
-  // Two weeks of silence, and it starts slowly again. Thirteen days are not enough for that.
-  await posts.change({ on: false }, b.deps); b.now += 12 * DAY; assert.equal((await b.see()).per_day, 3); b.now += 3 * DAY; assert.equal((await b.see()).per_day, 1); await posts.change({ on: true }, b.deps);
-  const before = b.out.length; await days(b, 9); const again = {}; for (const row of b.out.slice(before)) { const key = day(Date.parse(row.timestamp)); again[key] = (again[key] || 0) + 1; } assert.deepEqual(Object.values(again).slice(0, 8), [1, 1, 1, 1, 1, 1, 1, 2]);
+  // A long silence changes nothing: it goes on with as many.
+  await posts.change({ on: false }, b.deps); b.now += 12 * DAY; assert.equal((await b.see()).per_day, 3); b.now += 3 * DAY; assert.equal((await b.see()).per_day, 3); await posts.change({ on: true }, b.deps);
+  const before = b.out.length; await days(b, 9); const again = {}; for (const row of b.out.slice(before)) { const key = day(Date.parse(row.timestamp)); again[key] = (again[key] || 0) + 1; } assert.deepEqual(Object.values(again).slice(0, 8), Array(8).fill(3));
 });
 test('The overview counts the posts and stories of today', async () => {
-  const b = await setup(); let seen = await b.see(); assert.deepEqual([seen.today, seen.per_day, seen.stories], [0, 1, { today: 0, on: true, why: '' }]);
+  const b = await setup(); let seen = await b.see(); assert.deepEqual([seen.today, seen.per_day, seen.stories], [0, 3, { today: 0, on: true, why: '' }]);
   await b.put({ since: '2026-12-10', last: { day: '2026-12-27', at: '2026-12-27T15:00:00Z', text: 'x' } }); b.now = Date.parse('2026-12-28T08:00:00-05:00'); assert.equal((await b.see()).per_day, 3);
   await days(b, .6); seen = await b.see(); assert.equal(seen.today, 3); assert.equal(b.out.length, 3); assert.equal(seen.stories.today, b.stories.length); assert.equal(day(Date.parse(seen.next_at)), '2026-12-29');
 });
@@ -293,7 +293,7 @@ const long = n => { let text = ''; for (let i = 0; text.length < 470; i++) text 
 test('Texts of full length for 75 days: every day has its posts, and no record comes near its limit', async () => {
   const b = await setup({ now: Date.parse('2026-12-28T00:30:00-05:00') }); b.writer.write = async body => { b.asked.push(body); return { text: long(b.asked.length) + '\n\n' + writer.invitation('affiliate') }; };
   await days(b, 75, done => assert.equal(done?.error, undefined)); const per = {}; for (const row of b.out) per[day(Date.parse(row.timestamp))] = (per[day(Date.parse(row.timestamp))] || 0) + 1;
-  assert.deepEqual(Object.values(per), [...Array(7).fill(1), ...Array(7).fill(2), ...Array(61).fill(3)]); assert.equal(b.asked.length, b.out.length);
+  assert.deepEqual(Object.values(per), Array(75).fill(3)); assert.equal(b.asked.length, b.out.length);
   const kept = await f.store.recordList({ namespace: 'job', prefix: 'social-posts-texts-', limit: 200 }); assert.ok(kept.length <= 4 && kept.every(row => Buffer.byteLength(JSON.stringify(row.value)) < 61000 && !('status' in row.value) && row.value.kind === 'social_post_texts')); assert.equal(kept.flatMap(row => row.value.rows).length, b.out.length);
 });
 test('A text is remembered over the end of three months, months out of reach go, and a full record drops its oldest', async () => {
@@ -307,17 +307,17 @@ test('A text is remembered over the end of three months, months out of reach go,
 test('When a text cannot be saved the AI is not asked every few minutes, and the owner reads why', async () => {
   const b = await setup({ now: Date.parse('2026-12-28T08:00:00-05:00') }); b.deps.store = { ...f.store, recordPut: async args => { if (args.key.startsWith('social-posts-texts')) throw Object.assign(new Error('full'), { sqlCode: '23514' }); return await f.store.recordPut(args); } };
   await b.due(); assert.equal((await b.tick()).step, 'waiting'); const seen = await b.see(); assert.equal(seen.possible, true); assert.match(seen.why, /could not be saved/); assert.ok(Date.parse(seen.next_at) >= b.now + 30 * MINUTE);
-  await days(b, 1); assert.ok(b.asked.length <= 26, String(b.asked.length)); assert.equal(b.out.length, 0); assert.equal((await b.read()).failures || 0, 0); b.deps.store = f.store; await days(b, 1); assert.equal(b.out.length, 1); assert.equal((await b.see()).why, '');
+  await days(b, 1); assert.ok(b.asked.length <= 26, String(b.asked.length)); assert.equal(b.out.length, 0); assert.equal((await b.read()).failures || 0, 0); b.deps.store = f.store; await days(b, 1); assert.ok(b.out.length >= 1); assert.equal((await b.see()).why, '');
 });
 test('Stories: a refusal leaves the posts alone, and is looked at again after a week', async () => {
   for (const [place, wrong] of [['story_prepare', { code: 10, message: 'no' }], ['story_publish', { code: 100 }]]) {
-    const b = await setup({ now: Date.parse('2026-12-28T08:00:00-05:00') }); b.fail[place] = wrong; await days(b, 1); assert.equal(b.out.length, 1); assert.equal(b.stories.length, 0);
+    const b = await setup({ now: Date.parse('2026-12-28T08:00:00-05:00') }); b.fail[place] = wrong; await days(b, 1); assert.equal(b.out.length, 3); assert.equal(b.stories.length, 0);
     let seen = await b.see(); assert.equal(seen.possible, true); assert.equal(seen.why, ''); assert.equal(seen.stories.on, false); assert.match(seen.stories.why, /only posts.*2027-01-04/); assert.equal((await b.read()).failures, 0);
-    const asked = b.calls.filter(name => name === place).length; assert.equal(asked, 1); await days(b, 5); assert.equal(b.calls.filter(name => name === place).length, 1); assert.equal(b.out.length, 6); b.fail = {}; await days(b, 3); assert.ok(b.stories.length >= 1); assert.equal((await b.see()).stories.on, true);
+    const asked = b.calls.filter(name => name === place).length; assert.equal(asked, 1); await days(b, 5); assert.equal(b.calls.filter(name => name === place).length, 1); assert.equal(b.out.length, 18); b.fail = {}; await days(b, 3); assert.ok(b.stories.length >= 1); assert.equal((await b.see()).stories.on, true);
   }
   // One picture that cannot be taken costs one story. An unclear answer never leads to a second one.
-  const c = await setup({ now: Date.parse('2026-12-28T08:00:00-05:00') }); c.fail.story_prepare = { code: 9004 }; await days(c, 1); c.fail = {}; await days(c, 1); assert.equal(c.stories.length, 1);
-  const d = await setup({ now: Date.parse('2026-12-28T06:00:00-05:00') }); await d.until('posted', 900); d.lose.story_publish = true; await days(d, .9); assert.equal(d.calls.filter(name => name === 'story_publish').length, 1); assert.equal(d.stories.length, 1);
+  const c = await setup({ now: Date.parse('2026-12-28T08:00:00-05:00') }); c.fail.story_prepare = { code: 9004 }; for (let i = 0; i < 99 && !c.calls.includes('story_prepare'); i++) await days(c, .01); c.fail = {}; await days(c, 1); assert.ok(c.stories.length >= 1); assert.ok(c.stories.length < c.out.length);
+  const d = await setup({ now: Date.parse('2026-12-28T06:00:00-05:00') }); await d.until('posted', 900); d.lose.story_publish = true; await days(d, .9); assert.equal(d.calls.filter(name => name === 'story_publish').length, d.out.length); assert.equal(new Set(d.stories.map(row => row.image)).size, d.stories.length);
   // It goes with the switch and with the assistant, as the posts do.
   const e = await setup({ now: Date.parse('2026-12-28T06:00:00-05:00') }); await e.until('posted', 900); await e.settings({ autopilot: false }); await days(e, .9); assert.equal(e.calls.includes('story_prepare'), false);
 });

@@ -315,7 +315,7 @@ test('Workspace saves keep the outreach rules within their limits', () => {
   const { validWorkspace } = require('../lib/admin-marketing-platform');
   assert.equal('outreach' in validWorkspace({ leads: [], messages: [] }), false);
   const assistant = { keywords: ['affiliate', 'partner', 'collab'], start_invited: true, start_ads: false, start_comments: false, qualify: [], link_after: 1, objections: '', nudges: [3, 20], followups: [3, 6], files: [], alerts: true };
-  assert.deepEqual(validWorkspace({ leads: [], messages: [], outreach: { address: 'A\nB', daily_limit: 900, samples: 'yes', extra: 1 } }).outreach, { address: 'A, B', sender_name: '', daily_limit: 50, samples: false, must: '', avoid: '', answers: '', autopilot: false, questions: [], ...assistant });
+  assert.deepEqual(validWorkspace({ leads: [], messages: [], outreach: { address: 'A\nB', daily_limit: 900, samples: 'yes', extra: 1 } }).outreach, { address: 'A, B', sender_name: '', daily_limit: 400, samples: false, must: '', avoid: '', answers: '', autopilot: false, questions: [], ...assistant });
   const file = { id: 'pay-1', name: 'Pay', when: 'They ask', url: 'https://files.example.org/pay.pdf' };
   const set = validWorkspace({ leads: [], messages: [], outreach: { keywords: [' Lab ', 'Lab', ''], nudges: [30, 5, 5, 'x'], followups: [], link_after: 9, alerts: false, files: [file, { ...file, id: 'no', url: 'https://files.example.org/x.exe' }, { ...file, id: 'plain-1', url: 'http://files.example.org/a.pdf' }] } }).outreach;
   assert.deepEqual([set.keywords, set.nudges, set.followups, set.link_after, set.alerts, set.files], [['Lab'], [5], [], 5, false, [{ ...file, type: 'file' }]]);

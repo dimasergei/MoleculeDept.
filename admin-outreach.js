@@ -35,9 +35,9 @@ mount(ctx) {
   let heard = {id: '', value: '', at: ''}; // The answer someone gave on a channel no app can read, being pasted in.
   const requests = new Map(); // What was sent, and under which request.
   const leads = () => ctx.data().leads;
-  const rules = () => ({address: '', sender_name: '', daily_limit: 50, samples: false, must: '', avoid: '', answers: '', autopilot: false, questions: [], ...(ctx.data().outreach || {})});
-  // 20 was the start value of this page once, so a saved 20 means 50 unless the owner chose it since. The server reads it the same way.
-  const limit = () => rules().daily_limit === 20 && rules().limit_set !== true ? 50 : rules().daily_limit;
+  const rules = () => ({address: '', sender_name: '', daily_limit: 400, samples: false, must: '', avoid: '', answers: '', autopilot: false, questions: [], ...(ctx.data().outreach || {})});
+  // 20 was the start value of this page once, so a saved 20 means 400 unless the owner chose it since. The server reads it the same way.
+  const limit = () => rules().daily_limit === 20 && rules().limit_set !== true ? 400 : rules().daily_limit;
   const auto = () => ctx.automatic();
   const day = add => { const date = new Date(); date.setDate(date.getDate() + add); return date.toLocaleDateString('en-CA'); };
   const say = (text, error = false) => { const el = o('status'); el.textContent = text || ''; el.classList.toggle('is-error', error); };
@@ -702,7 +702,7 @@ mount(ctx) {
   o('refresh').addEventListener('click', () => void run(refresh));
   o('rules-form').addEventListener('submit', event => {
     event.preventDefault();
-    ctx.data().outreach = {...rules(), address: clean(o('address').value, 240), sender_name: clean(o('sender').value, 80), daily_limit: Math.min(50, Math.max(1, Math.floor(Number(o('limit').value)) || 50)), limit_set: true, samples: o('samples').checked,
+    ctx.data().outreach = {...rules(), address: clean(o('address').value, 240), sender_name: clean(o('sender').value, 80), daily_limit: Math.min(400, Math.max(1, Math.floor(Number(o('limit').value)) || 400)), limit_set: true, samples: o('samples').checked,
       must: clean(o('must').value, 400), avoid: clean(o('avoid').value, 400), answers: clean(o('answers').value, 2500)};
     ctx.data().style = clean(o('voice').value, 2000);
     if (ctx.save()) { fillRules(true); render(); o('rules-status').textContent = 'Saved. New messages use these rules.'; }

@@ -106,8 +106,8 @@ test('A whole day runs by itself: it finds, writes, posts and stays inside its l
   assert.deepEqual([work.leads.length, lead.name, lead.contact_verified, lead.stage, lead.affiliate], [1, 'Lea Roth', true, 'Contacted', true]);
   assert.ok(b.sent[0].body.includes(outreach.JOIN)); assert.ok(lead.id && lead.updated);
   assert.deepEqual(work.posts.map(row => row.platform).sort(), [...Array(3).fill('Reddit'), ...Array(3).fill('TikTok'), ...Array(3).fill('X')]); assert.deepEqual(writer.saved(work.posts), work.posts);
-  // One search for people is due every forty-five minutes from six on, so six by ten o’clock.
-  assert.equal(steps.filter(step => step === 'find').length, 6); assert.equal(steps.filter(step => / failed/.test(step)).length, 0, steps.join());
+  // One search for people is due every twenty-five minutes from six on, so ten by ten o’clock.
+  assert.equal(steps.filter(step => step === 'find').length, 10); assert.equal(steps.filter(step => / failed/.test(step)).length, 0, steps.join());
   // Nobody pressed anything: the mailbox was recognised by its own address.
   assert.equal(b.sent.length, 1); const view = await b.view(); assert.deepEqual(view.from, { connected: ME, accepted: ME });
   assert.deepEqual([view.on, view.counts.found, view.counts.written, view.counts.posts, view.counts.sent, view.counts.waiting], [true, 1, 1, 9, 1, 0]);
@@ -148,18 +148,18 @@ test('Emails leave every day at any hour, as soon as they are ready, at most the
   clock.setTime(Date.parse('2027-01-15T23:00:00Z')); const b = await box({ leads: many, set: { daily_limit: 4 } });
   await pass(b, 1, 2 * MINUTE); assert.equal(b.sent.length, 4, 'a Friday evening is no reason to wait'); await pass(b, 4, 10 * MINUTE); assert.equal(b.sent.length, 4, 'not more than the number of the day');
   await pass(b, 6, 5 * MINUTE); assert.equal(b.sent.length, 8); for (const row of b.sent.slice(4)) assert.equal(daily.clock(row.at).weekday, 'Sat');
-  const times = b.sent.map(row => row.at); for (let i = 1; i < 4; i++) assert.ok(times[i] - times[i - 1] >= 8 * MINUTE);
+  const times = b.sent.map(row => row.at); for (let i = 1; i < 4; i++) assert.ok(times[i] - times[i - 1] >= 3 * MINUTE);
 });
-test('A new sender starts slowly: twenty-five a day in the first week of sending, then fifty', async () => {
-  const many = Array.from({ length: 120 }, (_, i) => ready({ id: 'p' + i, email: 'p' + i + '@s' + i + '.example.org', url: 'https://s' + i + '.example.org/', source_url: 'https://s' + i + '.example.org/' }));
+test('A new sender starts with two hundred a day in the first week of sending, and then sends four hundred', async () => {
+  const many = Array.from({ length: 640 }, (_, i) => ready({ id: 'p' + i, email: 'p' + i + '@s' + i + '.example.org', url: 'https://s' + i + '.example.org/', source_url: 'https://s' + i + '.example.org/' }));
   // The saved 20 is the start value of the page, from before the owner asked for more. It holds nothing back.
-  clock.setTime(TEN - 3 * HOUR); const b = await box({ leads: many, set: { daily_limit: 20 }, state: { warm: {} } }), days = []; assert.equal((await b.view()).limits.today, 25);
-  for (const [day, worked] of [[0, 0], [1, 5]]) { clock.setTime(TEN - 3 * HOUR + day * DAY); await b.put(state => { state.warm = worked ? { address: ME, days: worked, last: daily.clock(Date.now() - DAY).date } : {}; }); const before = b.sent.length, most = (await b.view()).limits.today; await pass(b, 11.2, 4 * MINUTE); assert.equal(b.sent.length - before, Math.min(most, 120 - before)); assert.equal((await b.state()).warm.days, worked + 1); days.push(most); }
-  assert.deepEqual(days, [25, 50]);
-  const times = b.sent.map(row => row.at); for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= 8 * MINUTE);
+  clock.setTime(TEN - 9.9 * HOUR); const b = await box({ leads: many, set: { daily_limit: 20 }, state: { warm: {} } }), days = []; assert.equal((await b.view()).limits.today, 200);
+  for (const [day, worked] of [[0, 0], [1, 5]]) { clock.setTime(TEN - 9.9 * HOUR + day * DAY); await b.put(state => { state.warm = worked ? { address: ME, days: worked, last: daily.clock(Date.now() - DAY).date } : {}; }); const before = b.sent.length, most = (await b.view()).limits.today; await pass(b, most / 20 + 1, 3 * MINUTE); assert.equal(b.sent.length - before, most); assert.equal((await b.state()).warm.days, worked + 1); days.push(most); }
+  assert.deepEqual(days, [200, 400]);
+  const times = b.sent.map(row => row.at); for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= 3 * MINUTE);
   // After a pause of more than two weeks, and with another address, it starts again.
-  await daily.change({ on: false }, b.deps); clock.setTime(Date.now() + 16 * DAY); await daily.change({ on: true }, b.deps); assert.equal((await b.view()).limits.today, 25);
-  await b.put(state => { state.warm = { address: 'other@dept.example.org', days: 30, last: daily.clock(Date.now()).date }; }); assert.equal((await b.view()).limits.today, 25);
+  await daily.change({ on: false }, b.deps); clock.setTime(Date.now() + 16 * DAY); await daily.change({ on: true }, b.deps); assert.equal((await b.view()).limits.today, 200);
+  await b.put(state => { state.warm = { address: 'other@dept.example.org', days: 30, last: daily.clock(Date.now()).date }; }); assert.equal((await b.view()).limits.today, 200);
 });
 test('A limit the owner chose below that is kept', async () => {
   const b = await box({ leads: [ready()], set: { daily_limit: 4 }, state: { warm: { address: ME, days: 30, last: '2027-01-11' } } }); assert.equal((await b.view()).limits.today, 4);
@@ -386,12 +386,12 @@ async function xbox({ service = SERVICE, tools = FORM, sets = [{ id: 7 }], ...mo
   const real = b.deps.provider.streamTurn; b.deps.provider = { ...b.deps.provider, streamTurn: async input => input.messages[0].content.startsWith('You write social') ? { assistant: { content: JSON.stringify({ title: 'Notes', text: b.same || LINES[n++ % LINES.length] + '.', outline: ['One line about it.', 'Another line about it.', 'Read the page before you order.'] }) }, usage: {} } : real(input) };
   return b;
 }
-test('Posts on X go out by themselves through Typefully: at most five a day at changing hours, no subject twice in a week', async () => {
+test('Posts on X go out by themselves through Typefully: at most ten a day at changing hours, no subject twice within two days', async () => {
   const b = await xbox(); assert.equal((await b.view()).posting.on, true, 'on without a click'); const hours = [];
   for (let day = 0; day < 4; day++) { clock.setTime(TEN - 2.5 * HOUR + day * DAY); const before = b.posted.length; await pass(b, 14, 15 * MINUTE); const now = b.posted.slice(before); assert.ok(now.length <= daily.LIMITS.x_posts); hours.push(now.map(row => daily.clock(row.at).hour).join()); }
   assert.ok(b.posted.length >= 5, String(b.posted.length)); assert.ok(new Set(hours).size > 1); for (const row of b.posted) { assert.equal(row.requestBody.publish_at, 'now'); assert.equal(row.social_set_id, 7); assert.match(row.requestBody.platforms.x.posts[0].text, /moleculedept\.com/); }
-  const { published } = await b.state(); assert.equal(new Set(published.map(row => row.subject)).size, published.length); assert.ok(published.every(row => row.subject !== 'affiliates')); const texts = published.map(row => row.text); assert.equal(new Set(texts).size, texts.length);
-  const { posting } = await b.view(); assert.deepEqual([posting.possible, posting.per_day], [true, 5]); assert.match(posting.last.url, /^https:\/\/x\.com\//); assert.ok(b.calls.filter(row => row.key !== b.mail).every(row => /^typefully_(?:list_social_sets|create_draft)$/.test(row.name)));
+  const { published } = await b.state(); published.forEach((row, i) => { const last = published.slice(0, i).findLast(one => one.subject === row.subject); if (last) assert.ok(Date.parse(row.at) - Date.parse(last.at) >= 2 * DAY); }); assert.ok(published.every(row => row.subject !== 'affiliates')); const texts = published.map(row => row.text); assert.equal(new Set(texts).size, texts.length);
+  const { posting } = await b.view(); assert.deepEqual([posting.possible, posting.per_day], [true, 10]); assert.match(posting.last.url, /^https:\/\/x\.com\//); assert.ok(b.calls.filter(row => row.key !== b.mail).every(row => /^typefully_(?:list_social_sets|create_draft)$/.test(row.name)));
 });
 test('A post nobody confirmed is never sent again, nearly the same words never go out twice, and off means off', async () => {
   const b = await xbox(); b.fail.post = true; await pass(b, 14, 15 * MINUTE); assert.equal(b.posted.length, 1); assert.match((await b.view()).posting.why, /not confirmed/); clock.setTime(TEN + DAY); await pass(b, 8, 15 * MINUTE); const texts = b.posted.map(row => JSON.stringify(row.requestBody)); assert.equal(new Set(texts).size, texts.length);
@@ -694,7 +694,7 @@ test('An answer Google kept because of its limit is given again the next day', a
 test('Only a link to X or a plain “published” makes a post count as posted, and an unsure one stays until the owner saw it', async () => {
   const answers = [[{ id: 9, status: 'error', error: 'X rejected the post' }, 0], [{ id: 9, status: 'draft', x_published_url: null }, 0], [{ id: 9 }, 0], [{ id: 9, status: 'published' }, 1], [{ id: 9, status: 'published', x_published_url: 'https://x.com/moleculedept/status/9' }, 1]];
   for (const [answer, count] of answers) {
-    const b = await xbox(), other = b.other; b.other = (name, args) => { const result = other(name, args); return name.endsWith('sets') ? result : { content: { structuredContent: answer } }; }; await pass(b, 2, 15 * MINUTE); assert.equal(b.posted.length, 1); let view = await b.view(); const texts = Object.values(view.posting.texts);
+    const b = await xbox(), other = b.other; b.other = (name, args) => { const result = other(name, args); return name.endsWith('sets') ? result : { content: { structuredContent: answer } }; }; await pass(b, 1, 15 * MINUTE); assert.equal(b.posted.length, 1); let view = await b.view(); const texts = Object.values(view.posting.texts);
     assert.deepEqual([view.posting.today, Boolean(view.posting.last), texts.includes('posted'), texts.includes('unsure')], [count, count > 0, count > 0, !count], JSON.stringify(answer)); const row = view.needs_you.find(item => item.kind === 'post'); assert.equal(Boolean(row), !count); if (count) continue;
     if (answer.error) assert.match(row.why, /X rejected the post/); clock.setTime(TEN + 2 * DAY); view = await b.view(); assert.ok(view.needs_you.some(item => item.kind === 'post'), 'still there'); view = await daily.change({ seen: row.id }, b.deps); assert.equal(view.needs_you.some(item => item.kind === 'post'), false); assert.equal(view.posting.today, 0); await pass(b, 2, 15 * MINUTE); assert.equal(new Set(b.posted.map(item => JSON.stringify(item.requestBody))).size, b.posted.length);
   }

@@ -253,9 +253,9 @@ test('The list, its filter and the results show every channel, and the search of
   const sam = h.saved().find(lead => lead.name === 'Sam Lab'), asked = h.of('affiliate_write').at(-1);
   assert.equal(h.of('affiliate_find')[0].audience, 'x'); assert.deepEqual([sam.platform, sam.handle, sam.profile_url], ['X', '@sam_lab', 'https://x.com/sam_lab']); assert.deepEqual([asked.name, asked.platform, asked.channel, asked.step], ['Sam Lab', 'X', 'dm', 'intro']);
 });
-test('A saved 20 that nobody chose shows as 50, and a number the owner saves is kept as chosen', async t => {
+test('A saved 20 that nobody chose shows as 400, and a number the owner saves is kept as chosen', async t => {
   const h = await page(t, [], {}, { address: '1 Example Street, Albuquerque, NM 87101', daily_limit: 20 }), kept = () => h.of('save_workspace').at(-1).payload.outreach;
-  assert.equal(h.$('limit').value, '50'); assert.match(h.$('today').textContent, /0 of 50/);
+  assert.equal(h.$('limit').value, '400'); assert.match(h.$('today').textContent, /0 of 400/);
   h.$('limit').value = '20'; h.$('rules-form').dispatchEvent(new h.window.Event('submit', { cancelable: true })); await settle();
   assert.deepEqual([kept().daily_limit, kept().limit_set], [20, true]); assert.equal(h.$('limit').value, '20'); assert.equal(outreach.ceiling(outreach.settings(kept())), 20);
   // The forms wrap on a phone.
