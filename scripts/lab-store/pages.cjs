@@ -131,7 +131,7 @@ function affiliates({products}) {
 <section class="lab-section"><h2>Pages worth linking to</h2><p>A product page earns. Send a reader there once they know what they want, and use a guide to get them there.</p>${guideList([
   {path: '/peptides', heading: 'Every peptide vial', card: `All ${products.length} materials, with sizes, prices and the lab reports behind them.`},
   ...products.slice(0, 3).map(item => ({path: '/product/' + item.id, heading: item.name, card: `${sizes(item)}. ${from(item)}${perMg(item) ? ', ' + perMg(item) : ''}.`})),
-  {path: '/reference/peptide-calculator', heading: 'Peptide mass and molarity calculator', card: 'Free to use, with no login.'}, {path: '/reference/peptide-coa', heading: 'How to read a peptide COA', card: 'What each line on a lab report means.'}, {path: '/lab-reports', heading: 'Lab reports', card: 'Purity, amount found, laboratory and lot.'}, {path: '/peptides', heading: 'All peptides', card: 'Every size and price on one page.'}])}</section>
+  {path: '/reference/peptide-calculator', heading: 'Peptide calculator', card: 'Free to use, with no login.'}, {path: '/reference/peptide-coa', heading: 'How to read a peptide COA', card: 'What each line on a lab report means.'}, {path: '/lab-reports', heading: 'Lab reports', card: 'Purity, amount found, laboratory and lot.'}, {path: '/peptides', heading: 'All peptides', card: 'Every size and price on one page.'}])}</section>
 <section class="lab-section lab-soft"><h2>Questions about the program</h2>${answerGrid(affiliateQuestions)}</section>`;
 }
 const field = (label, name, attrs = '') => `<label>${label}<input name="${name}" ${attrs}></label>`;

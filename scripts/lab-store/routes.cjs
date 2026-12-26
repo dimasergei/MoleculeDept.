@@ -25,14 +25,16 @@ const moved = {
 const tabs = {'/orders': '/account', '/reset-password': '/account/password', '/subscriptions': '/subscriptions', '/stack': '/subscriptions', '/memberships': '/subscriptions', '/wallet': '/account', '/rewards': '/account'};
 // Earlier guides, by the page that answers the same question now. The rest go to the reference page.
 const answered = {
-  '/reference/peptide-coa': ['coa', 'reading-coa', 'reading-a-coa', 'coa-vs-sds', 'batch-numbers', 'batch-numbers-and-lot-labels', 'traceability', 'report-traceability', 'evaluating-independent-laboratory-reports', 'lab-accreditation-and-scope', 'comparing-peptide-lots', 'investigating-mismatched-peptide-records', 'compare-chromatograms', 'reading-a-peptide-mass-spectrum', 'interpreting-lc-uv-and-lc-ms', 'what-confirms-a-peptide-sequence'],
+  '/reference/peptide-coa': ['coa', 'reading-coa', 'reading-a-coa', 'coa-vs-sds', 'batch-numbers', 'batch-numbers-and-lot-labels', 'traceability', 'report-traceability', 'comparing-peptide-lots', 'investigating-mismatched-peptide-records', 'compare-chromatograms', 'reading-a-peptide-mass-spectrum', 'interpreting-lc-uv-and-lc-ms', 'what-confirms-a-peptide-sequence'],
   '/reference/peptide-purity': ['purity', 'purity-identity-and-assay', 'reading-peptide-hplc-area-percent', 'reading-purity-and-potency-results', 'reading-peptide-chromatography-reports', 'measurement-uncertainty-and-detection-limits', 'internal-standards-and-peptide-quantitation'],
   '/reference/peptide-storage': ['cold-chain', 'storage-records-for-research-peptides', 'comparing-peptide-stability-studies', 'evidence-of-peptide-degradation', 'interpreting-peptide-light-exposure-data', 'interpreting-ph-stability-data'],
   '/reference/lyophilized-peptides': ['dry-vial-or-solution-labelling', 'visible-solids-in-peptide-samples', 'reading-peptide-solubility-statements'],
   '/reference/bacteriostatic-water-vs-sterile-water': ['bacteriostatic-water-and-research-diluents'],
   '/reference/tb-500-vs-thymosin-beta-4': ['tb-500-and-thymosin-naming'],
+  '/reference/semax-vs-selank': ['selank-and-semax-research-records'],
+  '/reference/peptide-testing-labs': ['evaluating-independent-laboratory-reports', 'lab-accreditation-and-scope'],
   '/reference/peptide-calculator': ['unit-converter', 'mass-units-on-labels'],
-  '/product/ghk-cu': ['ghk-cu-copper-complex-identity'], '/product/kpv': ['kpv-form-and-sample-identity'], '/product/semax': ['semax-material-identification'], '/product/selank': ['selank-and-tuftsin-material-identity', 'selank-and-semax-research-records'],
+  '/product/ghk-cu': ['ghk-cu-copper-complex-identity'], '/product/kpv': ['kpv-form-and-sample-identity'], '/product/semax': ['semax-material-identification'], '/product/selank': ['selank-and-tuftsin-material-identity'],
   '/product/epithalon': ['epithalon-research-literature-and-labels'], '/product/bpc-157': ['bpc-157-reading-the-original-research'], '/product/semaglutide': ['semaglutide-identity-and-documentation'], '/product/tirzepatide': ['tirzepatide-material-and-study-identifiers'], '/product/retatrutide': ['retatrutide-research-code-and-receptor-profile'],
   '/research-use-policy': ['research-use', 'research-use-only-and-who-can-order']
 };

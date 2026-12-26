@@ -320,6 +320,23 @@ test('the calculator repeats the example on its page and forgets end groups with
   const plain = await type({sequence: 'Gly-His-Lys', amount: '5', volume: '2', target: '1'});
   assert.deepEqual([plain.formula, plain.strength, plain.needed, form.elements.start.value], ['C14H24N6O4', '2.5 mg/mL, 7.345 mM', '14.69 mL for 1 mM', '']);
   assert.equal((await type({sequence: 'GEXP'})).formula, '\u2013');
+  assert.equal((await type({sequence: '', amount: '10', volume: '4'})).strength, '2.5 mg/mL');
+});
+test('the calculator dilutes a stock and converts mass units, and repeats the examples on its page', async () => {
+  const {form} = await calculator(), {document, Event} = form.ownerDocument.defaultView;
+  const read = (...names) => names.map(name => document.querySelector(`[data-out=${name}]`).textContent.replace(/\s+/g, ' '));
+  const type = (tool, values) => {const target = document.querySelector(tool); for (const [name, value] of Object.entries(values)) target.elements[name].value = value; target.dispatchEvent(new Event('input'));};
+  const printed = read('take', 'add', 'factor', 'mg', 'ug', 'ng');
+  type('[data-dilution]', {}); type('[data-units]', {});
+  assert.deepEqual(read('take', 'add', 'factor', 'mg', 'ug', 'ng'), printed);
+  type('[data-dilution]', {stock: '1', goal: '2'});
+  assert.deepEqual(read('add', 'factor'), ['\u2013', '\u2013']);
+  type('[data-units]', {value: '250', unit: '0.001'});
+  assert.deepEqual(read('mg', 'ug', 'ng'), ['0.25 mg', '250 µg', '250,000 ng']);
+});
+test('product headings name peptides as peptides, and only those', () => {
+  const heading = id => new JSDOM(pages.find(page => page.path === '/product/' + id).html).window.document.querySelector('h1').textContent;
+  assert.deepEqual(['bpc-157', 'ghk-cu', 'nad', 'bacteriostatic-water'].map(heading), ['BPC-157 peptide', 'GHK-Cu peptide', 'NAD+', 'Bacteriostatic Water']);
 });
 
 test('the shipping price on the pages is the one checkout charges', () => {

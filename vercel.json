@@ -333,6 +333,14 @@
       "destination": "/reference/tb-500-vs-thymosin-beta-4.html"
     },
     {
+      "source": "/reference/semax-vs-selank",
+      "destination": "/reference/semax-vs-selank.html"
+    },
+    {
+      "source": "/reference/peptide-testing-labs",
+      "destination": "/reference/peptide-testing-labs.html"
+    },
+    {
       "source": "/reference/peptide-solubility",
       "destination": "/reference/peptide-solubility.html"
     },
@@ -1853,7 +1861,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:folder(guides|research-documentation|learn)/:name(coa|reading-coa|reading-a-coa|coa-vs-sds|batch-numbers|batch-numbers-and-lot-labels|traceability|report-traceability|evaluating-independent-laboratory-reports|lab-accreditation-and-scope|comparing-peptide-lots|investigating-mismatched-peptide-records|compare-chromatograms|reading-a-peptide-mass-spectrum|interpreting-lc-uv-and-lc-ms|what-confirms-a-peptide-sequence)",
+      "source": "/:folder(guides|research-documentation|learn)/:name(coa|reading-coa|reading-a-coa|coa-vs-sds|batch-numbers|batch-numbers-and-lot-labels|traceability|report-traceability|comparing-peptide-lots|investigating-mismatched-peptide-records|compare-chromatograms|reading-a-peptide-mass-spectrum|interpreting-lc-uv-and-lc-ms|what-confirms-a-peptide-sequence)",
       "destination": "/reference/peptide-coa",
       "statusCode": 301
     },
@@ -1883,6 +1891,16 @@
       "statusCode": 301
     },
     {
+      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-semax-research-records)",
+      "destination": "/reference/semax-vs-selank",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(evaluating-independent-laboratory-reports|lab-accreditation-and-scope)",
+      "destination": "/reference/peptide-testing-labs",
+      "statusCode": 301
+    },
+    {
       "source": "/:folder(guides|research-documentation|learn)/:name(unit-converter|mass-units-on-labels)",
       "destination": "/reference/peptide-calculator",
       "statusCode": 301
@@ -1903,7 +1921,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-tuftsin-material-identity|selank-and-semax-research-records)",
+      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-tuftsin-material-identity)",
       "destination": "/product/selank",
       "statusCode": 301
     },
@@ -1938,7 +1956,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:folder(guides|research-documentation|learn)/:name(coa|reading-coa|reading-a-coa|coa-vs-sds|batch-numbers|batch-numbers-and-lot-labels|traceability|report-traceability|evaluating-independent-laboratory-reports|lab-accreditation-and-scope|comparing-peptide-lots|investigating-mismatched-peptide-records|compare-chromatograms|reading-a-peptide-mass-spectrum|interpreting-lc-uv-and-lc-ms|what-confirms-a-peptide-sequence)/",
+      "source": "/:folder(guides|research-documentation|learn)/:name(coa|reading-coa|reading-a-coa|coa-vs-sds|batch-numbers|batch-numbers-and-lot-labels|traceability|report-traceability|comparing-peptide-lots|investigating-mismatched-peptide-records|compare-chromatograms|reading-a-peptide-mass-spectrum|interpreting-lc-uv-and-lc-ms|what-confirms-a-peptide-sequence)/",
       "destination": "/reference/peptide-coa",
       "statusCode": 301
     },
@@ -1968,6 +1986,16 @@
       "statusCode": 301
     },
     {
+      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-semax-research-records)/",
+      "destination": "/reference/semax-vs-selank",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(evaluating-independent-laboratory-reports|lab-accreditation-and-scope)/",
+      "destination": "/reference/peptide-testing-labs",
+      "statusCode": 301
+    },
+    {
       "source": "/:folder(guides|research-documentation|learn)/:name(unit-converter|mass-units-on-labels)/",
       "destination": "/reference/peptide-calculator",
       "statusCode": 301
@@ -1988,7 +2016,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-tuftsin-material-identity|selank-and-semax-research-records)/",
+      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-tuftsin-material-identity)/",
       "destination": "/product/selank",
       "statusCode": 301
     },
@@ -2023,7 +2051,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:folder(guides|research-documentation|learn)/:name(coa|reading-coa|reading-a-coa|coa-vs-sds|batch-numbers|batch-numbers-and-lot-labels|traceability|report-traceability|evaluating-independent-laboratory-reports|lab-accreditation-and-scope|comparing-peptide-lots|investigating-mismatched-peptide-records|compare-chromatograms|reading-a-peptide-mass-spectrum|interpreting-lc-uv-and-lc-ms|what-confirms-a-peptide-sequence).html",
+      "source": "/:folder(guides|research-documentation|learn)/:name(coa|reading-coa|reading-a-coa|coa-vs-sds|batch-numbers|batch-numbers-and-lot-labels|traceability|report-traceability|comparing-peptide-lots|investigating-mismatched-peptide-records|compare-chromatograms|reading-a-peptide-mass-spectrum|interpreting-lc-uv-and-lc-ms|what-confirms-a-peptide-sequence).html",
       "destination": "/reference/peptide-coa",
       "statusCode": 301
     },
@@ -2053,6 +2081,16 @@
       "statusCode": 301
     },
     {
+      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-semax-research-records).html",
+      "destination": "/reference/semax-vs-selank",
+      "statusCode": 301
+    },
+    {
+      "source": "/:folder(guides|research-documentation|learn)/:name(evaluating-independent-laboratory-reports|lab-accreditation-and-scope).html",
+      "destination": "/reference/peptide-testing-labs",
+      "statusCode": 301
+    },
+    {
       "source": "/:folder(guides|research-documentation|learn)/:name(unit-converter|mass-units-on-labels).html",
       "destination": "/reference/peptide-calculator",
       "statusCode": 301
@@ -2073,7 +2111,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-tuftsin-material-identity|selank-and-semax-research-records).html",
+      "source": "/:folder(guides|research-documentation|learn)/:name(selank-and-tuftsin-material-identity).html",
       "destination": "/product/selank",
       "statusCode": 301
     },
@@ -2173,7 +2211,7 @@
       "statusCode": 301
     },
     {
-      "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator)/",
+      "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator)/",
       "destination": "/reference/:page",
       "statusCode": 301
     },
@@ -2198,7 +2236,7 @@
       "statusCode": 301
     },
     {
-      "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator).html",
+      "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator).html",
       "destination": "/reference/:page",
       "statusCode": 301
     },
