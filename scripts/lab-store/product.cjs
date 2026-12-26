@@ -2,13 +2,13 @@
 
 // One product page: the vial and its order form, the chemistry on its label,
 // identity data with sources, lab reports, and answers a lab asks for.
-const {store, origin, esc, list, mass, formula, outside, crumbs} = require('./html.cjs');
+const {store, origin, esc, list, mass, formula, outside, table, crumbs} = require('./html.cjs');
 const {support} = require('../../config/brand.json');
 const {config: {volume, monthly}, unitCents, volumeBps} = require('../../lib/savings');
 const {chemistry, average, monoisotopic, ions} = require('./chemistry.cjs');
 const {about, care} = require('./facts.cjs');
-const {signal, figures} = require('./reference.cjs');
-const {money, shipping, percent, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, answerGrid, reportTable} = require('./parts.cjs');
+const {guides, signal, figures} = require('./reference.cjs');
+const {money, shipping, percent, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, guideList, answerGrid, reportTable} = require('./parts.cjs');
 
 // What a buyer may send back, written for search engines and assistants:
 // seven days, unopened, by post, and the buyer pays the postage unless we
@@ -54,6 +54,15 @@ function documents(item, own) {
   return `<section class="lab-section" id="reports">${heading}<p>${own.length === 1 ? 'One supplier sample was tested.' : `${own.length} supplier samples were tested by ${labs} ${labs === 1 ? 'laboratory' : 'laboratories'}.`} HPLC purity ${span(own.flatMap(report => report.purity.map(Number)), 2)}${shares.length ? `, and the amount found ${span(shares, 0)} of the label` : ''}. The reports are not matched to a ${store} inventory lot, so ask support which lot is in stock. <a href="/reference/peptide-coa">How to read a COA</a></p>${reportTable(own)}</section>`;
 }
 
+// Every size and quantity price in one table, worked out the way the bag does it.
+function prices(item) {
+  const steps = [1, ...volume.map(tier => tier.units)], weighed = item.variants.every(variant => / mg$/.test(variant.sizeLabel));
+  const cost = (variant, bps) => money(unitCents(Math.round(variant.priceUSD * 100), bps) / 100);
+  const name = esc(inText(item));
+  return `<section class="lab-section" id="prices"><h2>${esc(opening(item))} prices</h2><p>${opening(item) === name ? name : esc(opening(item))} starts at ${money(Math.min(...item.variants.map(variant => variant.priceUSD)))}${volume.length ? `, and the price each falls as you add more of it. Sizes count together` : ''}. A monthly order saves ${percent(monthly.bps)}. See <a href="/discounts">every discount</a>.</p>
+${table(item.name + ' prices by size and quantity', ['Size', ...(weighed ? ['Per mg'] : []), ...steps.map(units => units === 1 ? '1 vial' : `Each, from ${units}`), 'Monthly'], item.variants.map(variant => [esc(variant.sizeLabel), ...(weighed ? [money(variant.priceUSD / parseFloat(variant.sizeLabel))] : []), ...steps.map(units => cost(variant, volumeBps(units))), cost(variant, monthly.bps)]))}</section>`;
+}
+
 const peaks = values => values.map(ion => `${signal(ion)} at m/z ${ion.mz.toFixed(2)}`);
 function answers(item, facts) {
   const name = esc(inText(item)), first = esc(opening(item)), own = care(item), peptide = facts.free, storage = ' Our <a href="/reference/peptide-storage">storage guide</a> has the details.';
@@ -72,18 +81,26 @@ function answers(item, facts) {
   return [facts.ask, [`What is the CAS number of ${name}?`, cas], [`What mass should LC-MS show for ${name}?`, spectrum], [`How should ${name} be stored?`, keep]];
 }
 
+// Buyers search for "BPC-157 peptide", so the heading says what the material is. NAD+ and water are not peptides.
+const heading = item => ['nad', 'bacteriostatic-water'].includes(item.id) ? fullName(item) : fullName(item) + ' peptide';
+
+// The guides that answer the next question about this material: its comparison first, then the general ones.
+const compared = {'ahk-cu': 'ahk-cu-vs-ghk-cu', 'ghk-cu': 'ahk-cu-vs-ghk-cu', 'tb-500': 'tb-500-vs-thymosin-beta-4', semax: 'semax-vs-selank', selank: 'semax-vs-selank', 'bacteriostatic-water': 'bacteriostatic-water-vs-sterile-water'};
+const reading = item => [compared[item.id], 'peptide-calculator', 'peptide-storage', 'peptide-coa', 'lyophilized-peptides'].filter(Boolean).slice(0, 4).map(name => guides.find(guide => guide.path === '/reference/' + name));
+
 function product(item, reports, products) {
   const own = reports.filter(report => report.product === item.id), first = item.variants[0], facts = about(item);
   const at = products.indexOf(item), more = [1, 2, 3, 4].map(step => products[(at + step) % products.length]);
   return `<section class="lab-product" data-product="${item.id}" data-name="${esc(item.name)}"><div class="lab-stage lab-photo"><nav class="lab-crumbs" aria-label="Breadcrumb"><a href="/peptides">Peptides</a> / <span aria-current="page">${esc(item.name)}</span></nav>${vial(item, {attrs: ' data-photo fetchpriority="high"'})}</div>
-<form data-buy><p class="lab-number">${catalogNumber(item)}</p><h1>${esc(fullName(item))}</h1>${isNamed(item) ? '' : `<p class="lab-code">${code(item)}</p>`}<p>${esc(item.description)}</p>
+<form data-buy><p class="lab-number">${catalogNumber(item)}</p><h1>${esc(heading(item))}</h1>${isNamed(item) ? '' : `<p class="lab-code">${code(item)}</p>`}<p>${esc(item.description)}</p>
 <fieldset class="lab-sizes"><legend>Size</legend>${item.variants.map((variant, index) => `<label><input type="radio" name="size" value="${esc(variant.size)}" data-id="${variant.id}" data-image="${variant.image}" data-cents="${Math.round(variant.priceUSD * 100)}" data-label="${esc(variant.sizeLabel)}"${index ? '' : ' checked'}><span>${esc(variant.sizeLabel)}</span><span>${money(variant.priceUSD)}</span></label>`).join('')}</fieldset>
 ${quantities(item)}
 <button class="lab-button" type="submit" data-add>Add to bag, ${money(first.priceUSD)}</button><p role="status" data-status></p>
 <ul class="lab-notes"><li>Approved US labs only. <a href="/lab-accounts">Apply for an account</a></li><li>${own.length ? `<a href="#reports">${own.length} supplier lab ${own.length === 1 ? 'report' : 'reports'}</a> on file` : 'No lab report on file yet'}</li><li><a href="/shipping-policy">US shipping</a> is ${shipping.price}, and free from ${shipping.freeFrom}</li><li>Need more than 100? <a href="mailto:${support}?subject=${encodeURIComponent('Quote for ' + item.name)}">Ask for a quote</a></li></ul>
 <p class="lab-warning">For laboratory research only. Not for human or animal use. Not a drug, supplement, food or cosmetic.</p></form></section>
-${identityBand(item, chemistry(item))}${identity(item, facts)}${documents(item, own)}
+${identityBand(item, chemistry(item))}${identity(item, facts)}${documents(item, own)}${prices(item)}
 <section class="lab-section lab-soft"><h2>Questions about ${esc(inText(item))}</h2>${answerGrid(answers(item, facts))}</section>
+<section class="lab-section"><div class="lab-heading"><h2>Guides for ${esc(inText(item))}</h2><a href="/reference">All guides</a></div>${guideList(reading(item))}</section>
 <section class="lab-section"><div class="lab-heading"><h2>Next in the catalog</h2><a href="/peptides">All ${products.length} products</a></div><ul class="lab-grid">${more.map(other => card(other)).join('')}</ul></section>`;
 }
 
@@ -107,7 +124,7 @@ function title(item) {
   if (item.id === 'bacteriostatic-water') return `Bacteriostatic Water (Bac Water), ${short(item)}`;
   if (item.group === 'GLP-1 & Metabolic') return `${item.name} Research Peptide Vials, ${short(item)}`;
   if (item.id === 'epithalon') return `Epithalon (Epitalon) Peptide Vials, ${short(item)}`;
-  return `${item.name} ${['nad', 'glutathione'].includes(item.id) ? 'Vials for Research' : 'Peptide Vials'}, ${short(item)}`;
+  return `${item.name} ${item.id === 'nad' ? 'Vials for Research' : 'Peptide Vials'}, ${short(item)}`;
 }
 function description(item, reports) {
   const facts = about(item), own = reports.filter(report => report.product === item.id).length;

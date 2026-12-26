@@ -1,6 +1,6 @@
 'use strict';
 
-// Reference pages: one table of every material, eight guides and a calculator.
+// Reference pages: one table of every material, short guides and a calculator.
 // Every figure is computed here from published data or carries a source below the text.
 const {store, origin, esc, list, day, mass, formula, id, outside, table, crumbs, plain} = require('./html.cjs');
 const {about, care, facts} = require('./facts.cjs');
@@ -36,6 +36,8 @@ const sources = {
   fdaRuo: ['FDA guidance, distribution of in vitro diagnostic products labeled research use only', 'https://www.fda.gov/regulatory-information/search-fda-guidance-documents/distribution-in-vitro-diagnostic-products-labeled-research-use-only-or-investigational-use-only'],
   fdaGlp: ['FDA, concerns with unapproved GLP-1 drugs used for weight management', 'https://www.fda.gov/drugs/postmarket-drug-safety-information-patients-and-providers/fdas-concerns-unapproved-glp-1-drugs-used-weight-loss'],
   gram: ['FDA warning letter to Gram Peptides, 31 March 2026', 'https://www.fda.gov/inspections-compliance-enforcement-and-criminal-investigations/warning-letters/gram-peptides-721806-03312026'],
+  kost: ['Kost et al., Bioorganicheskaia Khimiia, 2001: the sequences of Semax and Selank', 'https://pubmed.ncbi.nlm.nih.gov/11443939/'],
+  kolomin: ['Kolomin et al., Neuroscience and Medicine, 2013', 'https://www.scirp.org/journal/paperinformation.aspx?paperid=40560'],
   reports: ['Our lab reports page, with a link to every original', '/lab-reports']
 };
 
@@ -165,10 +167,11 @@ const guides = [
     sources: ['sigma', 'sigmaTwo'], related: ['/reference/lyophilized-peptides', '/reference/peptide-purity', '/reference/bacteriostatic-water-vs-sterile-water']
   },
   {
-    path: '/reference/lyophilized-peptides', title: 'What Are Lyophilized Peptides?', heading: 'What are lyophilized peptides?', card: 'How freeze-drying works and what the powder is.',
-    description: 'What lyophilized peptides are, how freeze-drying works, why a vial can look almost empty, and how to turn the powder into a known concentration.',
+    path: '/reference/lyophilized-peptides', title: 'Lyophilized Peptides: What Is the Powder?', heading: 'What are lyophilized peptides?', card: 'How freeze-drying works and what the powder is.',
+    description: 'What lyophilized powder and lyophilized peptides are, how freeze-drying works, why a vial can look empty, and how to make a known concentration.',
     answer: 'Lyophilized peptides are peptides dried by freezing them and then removing the ice under vacuum. What stays in the vial is a dry powder, a thin film or a light cake. Dry peptides keep far longer than peptides in solution, which is why most research peptides are sold this way.',
     sections: () => [
+      ['What is lyophilized powder?', 'Lyophilized powder is any material dried by freeze-drying, and lyophilized simply means freeze-dried. Laboratories use it for proteins, enzymes and bacteria as well as peptides, because taking the water out at low temperature leaves fragile molecules intact.'],
       ['How does freeze-drying work?', numbered('<strong>Freezing.</strong> The peptide solution is frozen in its vial, and the water turns to ice.', '<strong>Primary drying.</strong> Under vacuum the ice becomes vapor without melting first. This is the longest step.', '<strong>Secondary drying.</strong> Gentle warmth removes most of the water still bound to the solid.'), 'The vial is then closed. The heat of ordinary drying, which can damage a peptide, is never needed.'],
       ['Why does the vial look almost empty?', 'Because a few milligrams is very little material. Ten milligrams of powder can dry as a film on the glass that is hard to see. Some makers add a filler such as mannitol to give a fuller cake, so the size of the cake tells you nothing about the amount of peptide. The amount found on a <a href="/reference/peptide-coa">lab report</a> does.'],
       ['Does a broken or shrunken cake matter?', 'Usually not. A cake can crack or come loose in transit. A powder that looks wet, sticky or melted is a different matter, because it may have taken up water. Keep that vial aside and ask for a test before you use it.'],
@@ -234,6 +237,58 @@ const guides = [
       ];
     },
     sources: ['tb', 'esposito', 'ho'], related: ['/product/tb-500', '/reference/peptide-coa', '/reference/peptide-calculator']
+  },
+  {
+    path: '/reference/semax-vs-selank', since: '2026-12-25', title: 'Semax vs. Selank: Sequence, Mass and Charge', heading: 'Semax vs. Selank', card: 'Seven residues each, and the same last three.',
+    description: 'Semax and Selank compared: sequence, CAS number, formula, mass, LC-MS signals, charge and storage, with the lab reports we publish for each.',
+    answer: 'Semax and Selank are two different synthetic peptides of seven amino acids. Both end in Pro-Gly-Pro. The first four residues set them apart: Met-Glu-His-Phe in Semax, and Thr-Lys-Pro-Arg in Selank. They differ by about 62 g/mol, so a mass spectrometer tells them apart at once.',
+    sections: ({products, reports}) => {
+      const get = name => products.find(product => product.id === name), semax = get('semax'), selank = get('selank'), pair = [semax, selank], data = pair.map(about);
+      const own = item => reports.filter(report => report.product === item.id), purity = item => own(item).flatMap(report => report.purity.map(Number));
+      const line = (label, value) => [label, ...pair.map((item, index) => value(data[index], item))];
+      return [
+        ['How do they compare?', table('Semax and Selank compared', ['', 'Semax', 'Selank'], [
+          line('Sequence', facts => facts.sequence), line('One-letter code', facts => facts.letters), line('Based on', (facts, item) => item === semax ? 'A fragment of the hormone ACTH' : 'The natural peptide tuftsin'),
+          line('CAS number', facts => facts.cas), line('Acetate salt', facts => 'CAS ' + facts.salt[1]), line('Formula', facts => formula(facts.formula)), line('Average mass', facts => mass(facts.mass) + ' g/mol'),
+          line('Main LC-MS signals', facts => facts.ions.map(ion => `${signal(ion)} ${ion.mz.toFixed(2)}`).join('<br>')), line('Charge', (facts, item) => netCharge(item).kind),
+          line('Fragile residues', (facts, item) => list(care(item).found).replace(/^./, letter => letter.toUpperCase()) || 'None of the five'), line('Sizes here', (facts, item) => list(item.variants.map(variant => variant.sizeLabel))),
+          line('Lab reports here', (facts, item) => own(item).length ? `<a href="/product/${item.id}#reports">${own(item).length} supplier reports</a>` : 'None on file')
+        ])],
+        ['Where do the two sequences come from?', 'A 2013 review describes Semax as an analog of ACTH(4-10), a fragment of the adrenocorticotropic hormone, and Selank as built on tuftsin. Tuftsin is Thr-Lys-Pro-Arg, which is how Selank begins. Semax keeps the four residues Met-Glu-His-Phe from ACTH.', 'Both then carry the same three-residue ending, Pro-Gly-Pro. None of the four residues before it sit in the same place in both.'],
+        ['How can a laboratory tell them apart?', `By mass. In positive mode, look for ${pair.map((item, index) => `${signal(data[index].ions[0])} at m/z ${data[index].ions[0].mz.toFixed(2)} for ${item.name}`).join(' and ')}. HPLC purity alone does not name the compound, so check that the <a href="/reference/peptide-coa">lab report</a> prints a measured mass.`],
+        ['Do they store and dissolve the same way?', 'Not quite. Semax starts with methionine, which oxidizes in air, so close an opened vial under nitrogen or argon. Selank has none of the five residues that cause most storage problems.', 'Selank is basic, with one lysine and one arginine. Semax is close to neutral. Both are short, and buffer near pH 7 is the first thing to try. The <a href="/reference/peptide-solubility">guide to dissolving a peptide</a> explains the next step if a sample stays cloudy.'],
+        ['What do our lab reports show?', `${pair.map(item => `For ${item.name}, ${own(item).length} supplier samples ran from ${Math.min(...purity(item)).toFixed(2)}% to ${Math.max(...purity(item)).toFixed(2)}% by HPLC`).join('. ')}. The reports describe supplier samples and are not matched to a ${store} inventory lot.`]
+      ];
+    },
+    sources: ['kost', 'kolomin', 'reports'], related: ['/product/semax', '/product/selank', '/reference/peptide-solubility']
+  },
+  {
+    path: '/reference/peptide-testing-labs', since: '2026-12-25', title: 'Peptide Testing Labs: Who Tests, and What They Report', heading: 'Peptide testing labs', card: 'Every laboratory behind our reports, side by side.',
+    description: 'Which laboratories test research peptides, what their reports measure, and how to confirm a result, with counts from the supplier reports we publish.',
+    answer: 'A peptide testing lab checks three things: which compound is in the vial, how clean it is and how much is there. Identity comes from mass spectrometry, and purity and amount from HPLC. The table below lists every laboratory behind the reports we publish, with what each one tested.',
+    sections: ({reports}) => {
+      const data = figures(reports), names = [...new Set(reports.map(report => report.lab))], of = name => reports.filter(report => report.lab === name);
+      const month = value => new Date(value + 'T00:00:00Z').toLocaleString('en-US', {month: 'short', year: 'numeric', timeZone: 'UTC'});
+      const rows = names.sort((a, b) => of(b).length - of(a).length || a.localeCompare(b)).map(name => {
+        const own = of(name), dates = own.map(report => report.date).sort();
+        return [esc(name), own.length, `${own.filter(report => report.content.length).length} of ${own.length}`, list([...new Set(own.map(report => report.name))].map(esc)), month(dates.at(-1))];
+      });
+      return [
+        ['Which laboratories test research peptides?', `These ${names.length} names are printed on the ${data.count} supplier reports on our <a href="/lab-reports">lab reports page</a>. Each name stands exactly as the report prints it.`,
+          table('Laboratories on the reports we publish', ['Laboratory', 'Reports', 'State the amount', 'Materials tested', 'Latest'], rows),
+          'The order is by number of reports, not by quality. The samples came from different suppliers, so the figures compare vials and not laboratories.'],
+        ['What does each test tell you?', table('Tests on a peptide report', ['Test', 'Question it answers', 'What it misses'], [
+          ['Mass spectrometry', 'Is this the right compound?', 'Two sequences with the same residues weigh the same'],
+          ['HPLC purity', 'How much of what the detector saw is the main compound?', 'Water, salts and the amount in the vial'],
+          ['HPLC amount', 'How many milligrams are in the vial?', 'Anything the method was not calibrated for'],
+          ['Endotoxin, sterility, metals', 'Is one named impurity present?', 'Everything the report does not name']
+        ])],
+        ['How do you confirm a report with the laboratory?', numbered('Find the laboratory’s own website yourself, not through the seller’s link.', 'Enter the report number or key in its lookup page, or email it.', 'Compare the sample name, size, lot, date and every figure with the copy you were given.', 'Check who sent the sample. A report made for another company describes that company’s vial.')],
+        ['How do you choose a testing laboratory?', bullets('Ask whether it measures the amount as well as the purity.', 'Ask which reference standard it uses for your compound, and whether the report prints the measured mass.', 'Ask for its accreditation certificate and read the scope. ISO/IEC 17025 covers the methods listed there and no others.', 'Ask how a third party can look the report up.', 'Send two vials from the same lot if the result matters. One vial says nothing about the spread.')],
+        ['How much do the results vary?', `Purity barely moves. Every report we publish is above ${Math.floor(data.low)}%, with a median of ${data.median.toFixed(1)}%. The amount found varies far more, from ${Math.round(data.least.share * 100)}% to ${Math.round(data.most.share * 100)}% of the label. You can <a href="${reportFile}" download>download every figure as a CSV</a>.`]
+      ];
+    },
+    sources: ['reports', 'bachem', 'genscript'], related: ['/reference/peptide-coa', '/reference/peptide-purity', '/lab-reports']
   },
   {
     path: '/reference/peptide-solubility', since: '2026-12-25', title: 'How to Dissolve a Peptide: Solvent and Charge', heading: 'How to dissolve a peptide', card: 'Which solvent to try first, and why.',
@@ -314,9 +369,9 @@ const guides = [
     sources: ['cfr312', 'cfr809', 'fdaRuo', 'gram', 'fdaGlp'], related: ['/reference/choose-peptide-supplier', '/reference/peptide-coa', '/lab-reports']
   },
   {
-    path: '/reference/peptide-calculator', title: 'Peptide Molecular Weight and Molarity Calculator', heading: 'Peptide mass and molarity calculator', card: 'Mass, m/z and concentration for any sequence.', script: 'calculator',
-    description: 'Type a peptide sequence to get its molecular weight, exact mass and m/z values. Add an amount and a volume to get mg/mL and molar concentration.',
-    answer: 'Type a sequence in one-letter code to get its molecular weight, exact mass and the m/z values to look for. Add an amount and a volume to get the concentration.',
+    path: '/reference/peptide-calculator', title: 'Peptide Calculator: Concentration, Dilution, Mass', heading: 'Peptide calculator', card: 'Concentration, dilution, molarity and mass.', since: '2026-12-25', script: 'calculator',
+    description: 'Free peptide calculator for the laboratory: mg/mL and mM concentration, stock dilution, mg to µg conversion, molecular weight, exact mass and m/z.',
+    answer: 'Work out the concentration of a peptide solution in mg/mL and mM, dilute a stock, convert mass units, and get the molecular weight, exact mass and m/z of any sequence. Concentration in mg/mL is the milligrams of peptide divided by the milliliters of liquid.',
     before: () => {
       const example = 'GEPPPGKPADDAGLV', whole = chain(example), row = (label, name, value) => `<div><dt>${label}</dt><dd data-out="${name}">${value}</dd></div>`;
       return `<form class="lab-form lab-calculator" data-calculator novalidate><label class="lab-wide-field">Sequence<textarea name="sequence" rows="2" maxlength="600" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="sequence-help">${example}</textarea></label>
@@ -324,10 +379,16 @@ const guides = [
 <label>N-terminus<select name="start"><option value="">Free amine (H-)</option><option value="acetyl">Acetyl (Ac-)</option></select></label><label>C-terminus<select name="end"><option value="">Free acid (-OH)</option><option value="amide">Amide (-NH2)</option></select></label>
 <label>Peptide, mg<input name="amount" inputmode="decimal" autocomplete="off" value="10"></label><label>Volume, mL<input name="volume" inputmode="decimal" autocomplete="off" value="5"></label>
 <label class="lab-wide-field">Target concentration, mM (optional)<input name="target" inputmode="decimal" autocomplete="off"></label></form>
-<div class="lab-results" data-results role="status"><dl class="lab-facts">${row('Residues', 'count', example.length)}${row('Formula', 'formula', formula(whole))}${row('Molecular weight', 'average', mass(average(whole), 2) + ' g/mol')}${row('Exact mass', 'exact', mass(monoisotopic(whole), 4))}${row('Expected m/z', 'ions', ions(monoisotopic(whole)).map(ion => signal(ion) + ' ' + ion.mz.toFixed(3)).join('<br>'))}${row('Concentration', 'strength', '2 mg/mL, 1.409 mM')}<div data-target-row hidden><dt>Volume for the target</dt><dd data-out="needed"></dd></div></dl></div>
+<div class="lab-results" data-results role="status"><dl class="lab-facts">${row('Residues', 'count', example.length)}${row('Formula', 'formula', formula(whole))}${row('Molecular weight', 'average', mass(average(whole), 2) + ' g/mol')}${row('Exact mass', 'exact', mass(monoisotopic(whole), 4))}${row('Expected m/z', 'ions', ions(monoisotopic(whole)).map(ion => signal(ion) + ' ' + ion.mz.toFixed(3)).join('<br>'))}${row('Concentration', 'strength', '2 mg/mL, 1.409 mM')}<div data-target-row hidden><dt>Volume for the target</dt><dd data-out="needed"></dd></div></dl></div></section>
+<section class="lab-section lab-tool" id="dilution"><form class="lab-form lab-calculator" data-dilution novalidate><h2 class="lab-wide-field">Dilute a stock solution</h2><label>Stock, mg/mL<input name="stock" inputmode="decimal" autocomplete="off" value="2"></label><label>Target, mg/mL<input name="goal" inputmode="decimal" autocomplete="off" value="0.5"></label><label class="lab-wide-field">Final volume, mL<input name="final" inputmode="decimal" autocomplete="off" value="10"></label></form>
+<div class="lab-results" role="status"><dl class="lab-facts">${row('Stock to take', 'take', '2.5 mL')}${row('Solvent to add', 'add', '7.5 mL')}${row('Dilution factor', 'factor', '1 in 4')}</dl></div></section>
+<section class="lab-section lab-tool" id="units"><form class="lab-form lab-calculator" data-units novalidate><h2 class="lab-wide-field">Convert mg, µg and ng</h2><label>Mass<input name="value" inputmode="decimal" autocomplete="off" value="5"></label><label>Unit<select name="unit"><option value="1000">g</option><option value="1" selected>mg</option><option value="0.001">µg (mcg)</option><option value="0.000001">ng</option></select></label></form>
+<div class="lab-results" role="status"><dl class="lab-facts">${row('Milligrams', 'mg', '5 mg')}${row('Micrograms', 'ug', '5,000 µg')}${row('Nanograms', 'ng', '5,000,000 ng')}</dl></div>
 <noscript><p>Turn on JavaScript to use the calculator. The method below works by hand.</p></noscript>`;
     },
     sections: () => [
+      ['How do you calculate peptide concentration?', 'Divide the milligrams of peptide by the milliliters of liquid. A vial with 10 mg dissolved in 5 mL holds 10 ÷ 5 = 2 mg/mL, which is the same as 2,000 µg/mL or 2 µg/µL.', table('Concentration by amount and volume, in mg/mL', ['Peptide', '1 mL', '2 mL', '5 mL', '10 mL'], [5, 10, 20, 50].map(amount => [`${amount} mg`, ...[1, 2, 5, 10].map(volume => String(amount / volume))]))],
+      ['How do you dilute a stock solution?', 'Use C1 × V1 = C2 × V2. The stock to take is the target concentration times the final volume, divided by the stock concentration. To make 10 mL at 0.5 mg/mL from a 2 mg/mL stock, take 0.5 × 10 ÷ 2 = 2.5 mL and add 7.5 mL of solvent.'],
       ['How is molecular weight calculated?', 'Add the mass of every residue, then add one water (18.02) for the two ends of the chain. An acetylated N-terminus adds 42.04. A C-terminal amide takes away 0.98.', 'Molecular weight uses the natural mix of isotopes. Use it for weighing and for molar concentrations. Exact mass uses only the lightest isotopes, and it is the one to compare with a high-resolution mass spectrum.'],
       ['How do you convert mg/mL to mM?', 'Divide mg/mL by the molecular weight in g/mol and multiply by 1,000. For BPC-157, 2 mg/mL ÷ 1,419.6 × 1,000 = 1.41 mM.', 'Enter the amount of peptide, not the weight of the powder. If your report gives a <a href="/reference/peptide-purity">net peptide content</a>, multiply the weight by it first.'],
       ['Which m/z values should you expect?', 'In positive mode a peptide picks up protons, and each one adds 1.007 to the mass and one to the charge. Short peptides mostly appear with one or two charges. Peptides of 30 residues or more usually carry three or more.'],

@@ -4,7 +4,7 @@ const {navigation, header, footer, company, postal, operator} = require('../../l
 const {TYPES} = require('../../lib/lab-accounts');
 const {googleSiteVerification, bingSiteVerification} = require('../../lib/public-site-facts.json');
 const {support} = require('../../config/brand.json');
-const {config: {monthly}} = require('../../lib/savings');
+const {config: {monthly, volume}} = require('../../lib/savings');
 const {store, origin, esc, list, id, crumbs, table, tidy, once} = require('./html.cjs');
 const partner = require('../../config/conversion.json').partner;
 const {affiliateMinimum} = require('../../lib/order-thresholds');
@@ -103,6 +103,7 @@ function about({products, reports}) {
   ['Volume discount', volumeText + ' vials of one product'], ['Published lab reports', `${reports.length} supplier reports, not matched to our own lots yet`], ['Use', 'Laboratory research only'], ['Operated by', `${company.legalName}, ${postal}`], ['Contact', support]])}
 ${compared()}
 <h2>Who runs this store</h2><p>${operator}, a ${company.regionName} limited liability company. Letters reach us at ${postal}, though email is faster. Products come back to the warehouse that packed them, so ask for a return address before you send one.</p>
+<p>New here? See <a href="/is-molecule-dept-legit">what you can check about us</a> before you order.</p>
 <h2>Contact</h2><p>Email <a href="mailto:${support}">${support}</a> or use the <a href="/support">contact form</a>.</p>`);
 }
 const rate = percent(partner.first_order_bps), later = percent(partner.repeat_order_bps), minimum = '$' + partner.minimum_payout_cents / 100;
@@ -131,8 +132,37 @@ function affiliates({products}) {
 <section class="lab-section"><h2>Pages worth linking to</h2><p>A product page earns. Send a reader there once they know what they want, and use a guide to get them there.</p>${guideList([
   {path: '/peptides', heading: 'Every peptide vial', card: `All ${products.length} materials, with sizes, prices and the lab reports behind them.`},
   ...products.slice(0, 3).map(item => ({path: '/product/' + item.id, heading: item.name, card: `${sizes(item)}. ${from(item)}${perMg(item) ? ', ' + perMg(item) : ''}.`})),
-  {path: '/reference/peptide-calculator', heading: 'Peptide mass and molarity calculator', card: 'Free to use, with no login.'}, {path: '/reference/peptide-coa', heading: 'How to read a peptide COA', card: 'What each line on a lab report means.'}, {path: '/lab-reports', heading: 'Lab reports', card: 'Purity, amount found, laboratory and lot.'}, {path: '/peptides', heading: 'All peptides', card: 'Every size and price on one page.'}])}</section>
+  {path: '/reference/peptide-calculator', heading: 'Peptide calculator', card: 'Free to use, with no login.'}, {path: '/reference/peptide-coa', heading: 'How to read a peptide COA', card: 'What each line on a lab report means.'}, {path: '/lab-reports', heading: 'Lab reports', card: 'Purity, amount found, laboratory and lot.'}, {path: '/peptides', heading: 'All peptides', card: 'Every size and price on one page.'}])}</section>
 <section class="lab-section lab-soft"><h2>Questions about the program</h2>${answerGrid(affiliateQuestions)}</section>`;
+}
+// People search for a code and for "is it legit" before a first order. These two pages
+// answer with what is true today, gaps included, and change with the data behind them.
+function discounts() {
+  const customer = percent(partner.customer_discount_bps);
+  return prose(`<h1>Discounts and coupon codes</h1><p>${store} has four ways to pay less: ${customer} off a first order with an affiliate’s code, up to ${percent(volume.at(-1).bps)} off for volume, ${percent(monthly.bps)} off monthly orders, and free US shipping from ${shipping.freeFrom}.</p>
+<h2>All current discounts</h2>${table('Current discounts at ' + store, ['Discount', 'You save', 'How to get it'], [
+  ['First order', customer, `Open an affiliate’s link or enter their code at checkout. The order must come to $${affiliateMinimum / 100} or more after the discount`],
+  ...volume.map(tier => [`${tier.units} or more of one product`, percent(tier.bps), 'Automatic in your bag. Sizes count together']),
+  ['Monthly order', percent(monthly.bps), 'Choose “Every month” on a product. Skip or cancel anytime'], ['Shipping', `${shipping.price} saved`, `Free on orders of ${shipping.freeFrom} or more`]])}
+<h2>Where do I find a coupon code?</h2><p>From an affiliate. We do not publish a store-wide code, so a code that belongs to nobody will not work. Anyone who shares one earns a commission and has to say so.</p>
+<h2>Can I combine discounts?</h2><p>No. The ${customer} code cannot be added to volume or monthly prices. Between volume and monthly, the lower price applies by itself. Free shipping works with all of them.</p>
+<h2>Which one saves the most?</h2><p>On a first order of one or two vials, use a code if the order reaches $${affiliateMinimum / 100} after the discount. From ${volume.at(-1).units} vials of one product, the volume price is ${percent(volume.at(-1).bps)} off every time and needs no code. If you order the same materials each month, choose monthly.</p>
+<h2>Want a code of your own?</h2><p>Join the <a href="/affiliates">affiliate program</a>. It is free, and your code works right away.</p>`);
+}
+function legit({products, reports}) {
+  const checked = figures(reports);
+  return prose(`<h1>Is ${store} legit?</h1><p>${store} is a real store run by ${company.legalName}, a registered ${company.regionName} company, and it sells to approved US laboratories only. It is also new, and its lab reports are not yet matched to its own lots. This page shows what you can check for yourself and what is still missing.</p>
+<h2>What you can check today</h2>${table('Facts you can check about ' + store, ['Question', 'Answer', 'Where to check'], [
+  ['Who runs it?', `${company.legalName}, ${postal}`, '<a href="/about">About the store</a>'],
+  ['Are prices public?', 'Yes, every size, without a login', '<a href="/peptides">Price list</a>'],
+  ['Are there lab reports?', `Yes, ${reports.length} supplier reports, each naming its laboratory`, '<a href="/lab-reports">Lab reports</a>'],
+  ['Are poor results shown?', `Yes. ${checked.wide} reports are more than 10% from the label`, '<a href="/reference/peptide-purity">Purity and amount found</a>'],
+  ['How do you pay?', 'Card, Apple Pay or Google Pay, handled by Stripe', '<a href="/commercial-terms">Checkout terms</a>'],
+  ['Can you return an order?', 'Unopened items, within 7 days of delivery', '<a href="/refund-policy">Refund policy</a>'],
+  ['Can you reach a person?', `Yes, at ${support}`, '<a href="/support">Support</a>']])}
+<h2>What is still missing</h2><ul><li><strong>Reports for our own lots.</strong> The reports describe samples that suppliers sent for testing. None is matched to a vial we ship yet.</li><li><strong>A long record.</strong> The store took its current name in December 2026.</li><li><strong>Outside reviews.</strong> There are not enough yet to judge us by. We do not write our own or pay for them.</li></ul>
+<h2>Who can order?</h2><p>Approved US laboratories and businesses, 21 or older. We decline personal use. Nothing here is for human or animal use, and we give no advice on it. <a href="/lab-accounts">See who qualifies</a>.</p>
+<h2>How do I check any peptide store?</h2><p>Look for a named company, reports you can confirm with the laboratory, a lot number that matches the vial, and a payment method that lets you dispute a charge. Our <a href="/reference/choose-peptide-supplier">supplier checklist</a> has nine checks, with our own answers beside each.</p>`);
 }
 const field = (label, name, attrs = '') => `<label>${label}<input name="${name}" ${attrs}></label>`;
 function labAccounts() {
@@ -219,6 +249,8 @@ function build({products, reports, assets}) {
         url: origin + '/lab-reports', creator: {'@id': organization['@id']}, isAccessibleForFree: true, variableMeasured: ['HPLC purity (area percent)', 'Amount found (mg)'], distribution: {'@type': 'DataDownload', encodingFormat: 'text/csv', contentUrl: origin + reportFile}}]},
     {path: '/affiliates', title: 'Peptide Affiliate Program for Lab Suppliers', description: `Earn ${rate} of a first order and ${later} of every later one when you send laboratories to ${store}. ${partner.cookie_days}-day links, monthly payouts and ${percent(partner.customer_discount_bps)} off for new customers.`, body: affiliates(data), graph: [crumbs('/affiliates', 'Affiliate Program')]},
     {path: '/about', title: 'About the Store', description: `${store} supplies research peptides in vials to approved US laboratories. What we sell, who can buy and how we check what we publish.`, body: about(data), type: 'AboutPage', graph: [crumbs('/about', 'About')]},
+    {path: '/discounts', title: 'Coupon Codes and Discounts', description: `Every current ${store} discount: ${percent(partner.customer_discount_bps)} off a first order with a code, volume prices, monthly savings and free US shipping from ${shipping.freeFrom}.`, body: discounts(), graph: [crumbs('/discounts', 'Discounts')]},
+    {path: '/is-molecule-dept-legit', title: 'Is It Legit? What You Can Check', description: `Who runs ${store}, what its lab reports show, how payment and returns work, and what is still missing. Every answer links to its proof.`, body: legit(data), graph: [crumbs('/is-molecule-dept-legit', 'Is it legit?')]},
     {path: '/lab-accounts', title: 'Apply for a Lab Account', description: store + ' sells to approved US laboratories and businesses. See who qualifies, what we decline and how to apply.', body: labAccounts(), graph: [crumbs('/lab-accounts', 'Lab Accounts')]},
     {path: '/support', title: 'Support', description: `Contact ${store} about an order, a lab account, a lot number or a lab report, and read answers to common questions.`, body: supportPage(),
       graph: [crumbs('/support', 'Support'), {'@type': 'FAQPage', mainEntity: questions.map(([name, text]) => ({'@type': 'Question', name, acceptedAnswer: {'@type': 'Answer', text}}))}]},

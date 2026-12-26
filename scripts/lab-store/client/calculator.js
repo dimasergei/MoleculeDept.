@@ -44,8 +44,11 @@ function calculate() {
     else if (marked[end]) fields[end].selectedIndex = 0;
     marked[end] = Boolean(sequence[end]);
   }
+  const amount = number(fields.amount), volume = number(fields.volume), target = number(fields.target);
   if (sequence.unknown || !sequence.letters) {
     for (const name of names) show(name, ['–']);
+    // Milligrams per milliliter needs no sequence. Only the molar figure does.
+    if (amount && volume) show('strength', [`${figures(amount / volume)} mg/mL`]);
     row.hidden = true;
     return;
   }
@@ -59,14 +62,30 @@ function calculate() {
     label.append(`[M+${charge > 1 ? charge : ''}H]`, Object.assign(document.createElement('sup'), {textContent: (charge > 1 ? charge : '') + '+'}), ' ' + mz.toFixed(3));
     return index ? [document.createElement('br'), label] : [label];
   }));
-  const amount = number(fields.amount), volume = number(fields.volume), target = number(fields.target);
   show('strength', [amount && volume ? `${figures(amount / volume)} mg/mL, ${figures(amount / volume / weight * 1000)} mM` : 'Enter an amount and a volume']);
   row.hidden = !(amount && target);
   if (amount && target) show('needed', [`${figures(amount / weight / target * 1000)} mL for ${figures(target)} mM`]);
 }
 
+// A stock can only be made weaker, so a target above it has no answer.
+const dilution = document.querySelector('[data-dilution]'), units = document.querySelector('[data-units]');
+function dilute() {
+  const {stock, goal, final} = dilution.elements, from = number(stock), to = number(goal), volume = number(final);
+  const ready = from && to && volume, take = ready && to * volume / from, strong = ready && to > from;
+  show('take', [strong ? 'The target is stronger than the stock' : ready ? figures(take) + ' mL' : '–']);
+  show('add', [ready && !strong ? figures(volume - take) + ' mL' : '–']);
+  show('factor', [ready && !strong ? '1 in ' + figures(from / to) : '–']);
+}
+function convert() {
+  const value = number(units.elements.value), milligrams = value && value * Number(units.elements.unit.value);
+  for (const [name, times, unit] of [['mg', 1, 'mg'], ['ug', 1e3, 'µg'], ['ng', 1e6, 'ng']]) show(name, [value ? `${figures(milligrams * times)} ${unit}` : '–']);
+}
+dilution.addEventListener('input', dilute);
+units.addEventListener('input', convert);
+for (const extra of [dilution, units]) extra.addEventListener('submit', event => event.preventDefault());
+
 let pause;
 form.addEventListener('input', () => {clearTimeout(pause); pause = setTimeout(calculate, 200);});
 form.addEventListener('submit', event => event.preventDefault());
 // A browser may bring back what was typed before.
-window.addEventListener('pageshow', calculate);
+window.addEventListener('pageshow', () => {calculate(); dilute(); convert();});

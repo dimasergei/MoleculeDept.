@@ -157,7 +157,7 @@ Principal public surfaces are:
 | `/lab-accounts` | Application for a lab account, approved on the spot when complete. The owner decides the few that wait, and revokes accounts, at `/admin-lab-accounts.html`. |
 | `/subscriptions` | Monthly orders: skip, cancel or resume. |
 | `/lab-reports` | Supplier reports, filtered by product or found by lot number. |
-| `/reference` and the pages under it | CAS numbers, formulas, masses and sequences, short guides, and a lab mass calculator. |
+| `/reference` and the pages under it | CAS numbers, formulas, masses and sequences, short guides, and a lab calculator for concentration, dilution and mass. |
 | `/about`, `/support`, `/track-order` and the policy pages | Company, contact, tracking and terms. |
 | `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/llms-full.txt` | Files that search engines and AI assistants read. |
 
