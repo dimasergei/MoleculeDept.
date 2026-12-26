@@ -128,6 +128,134 @@ the normal companion, or uninstall-service to stop both. Disconnect the device
 in Studio to revoke access. Re-pair after revocation or device token expiry.
 
 
+## Server (SSH) and code tools
+
+Update the companion to get these operations: download it again from Studio,
+put the files where the old ones were and start it. The pairing is kept. Studio
+sends these operations only to a companion that reports it supports them, so an
+older copy is never asked. While an older copy is online, Studio's list of
+computers says that an update would add the code tools.
+
+**Code tools** need the Files permission and stay inside the paired work
+folders, including through symlinks:
+
+- `edit_file` replaces exact text in a file. Each piece of text must match
+  once, unless it is told to replace every match. If any edit in a request
+  fails, nothing is written. An edit through a symlink changes the file the
+  link points at (the link stays a link), and only when that file is inside a
+  work folder. The file keeps its permissions and its line endings: in a
+  Windows-style (CRLF) file the new text is written with CRLF. A file that is
+  not valid UTF-8 is refused instead of being damaged.
+- `grep_files` searches file contents with a regular expression.
+- `glob_files` finds files by name pattern, such as `src/**/*.js`.
+- `read_lines` reads a range of numbered lines from a text file.
+
+Searches skip `.git`, `node_modules`, binary files and files over 2 MB. Only
+regular files are read; a pipe or device inside a work folder is refused.
+Patterns for `grep_files` and `glob_files` are matched on a separate thread,
+so Stop works during a search, and a search that runs longer than 60 seconds
+is stopped.
+
+**Server SSH** lets Studio run commands on the Studio server through this
+computer, with the SSH key stored here. It comes with the Commands permission
+and needs no other step: a model that may run commands on this computer can
+already run `ssh` with the same key, so a second switch would not be a
+barrier. To turn the server tool off on this computer run
+`node companion.cjs ssh-disable` and restart the companion;
+`node companion.cjs ssh-enable` turns it back on. The choice is kept when
+you pair this computer again (`forget` followed by pairing resets it to on).
+`node companion.cjs status` and the first lines the companion prints when it
+starts show whether the server tool is on. If a model must not reach
+the server, do not give this computer the Commands permission, or keep the
+server key off it (or protect the key with a passphrase only you can enter).
+
+The server and key come from `~/.studio/.env` or the environment. The
+companion does not read a `.env` or `.studio/config.json` from a work folder:
+
+```sh
+STUDIO_SSH_HOST=user@your-server
+VPS_SSH_KEY=~/.ssh/studio
+```
+
+A command on the server is stopped after 90 seconds. Its output is capped at
+20,000 characters and shortened further if needed to fit one result (30,000
+bytes, so the task always reads a whole result); a shortened result says so. The command is run as
+`ssh -i <key> ... -- <host> <command>`: the `--` before the host stops ssh
+from reading the host or the command as one of its own options. A command
+that starts with `-` is refused as well, and so is a host or key that starts
+with `-`. Enabling SSH gives Studio the same access to the server that this
+key gives you.
+
+Results from these operations pass through a redactor before they leave the
+computer. It replaces API keys, tokens, passwords and private keys it
+recognises with `[redacted]`. This is best-effort pattern matching, not a
+guarantee: it can miss a secret in an unusual format. The older `read_file`
+and `run_command` operations are not redacted.
+
+**More code tools** (companion protocol 2). Studio offers these on its own
+when this companion is online; nothing has to be switched on:
+
+| Operation | Needs | What it does |
+|---|---|---|
+| `code_batch {operations}` | Files | Up to 8 reads (`read_lines`, `grep_files`, `glob_files`, `list_files`, `git_status`, `git_diff`, `checkpoint_list`) in one round trip |
+| `checkpoint_list`, `checkpoint_rollback {id?, force?}` | Files | Every `edit_file` and `write_file` is copied first; a rollback restores those files. With an `id` it also undoes every newer checkpoint of the same conversation. A file that something else changed since is left alone unless `force` is true |
+| `read_image {path}` | Files | Saves a PNG or JPEG (up to 1.5 MB) in Studio and returns its `file_id`, which `inspect_image` takes |
+| `git_status`, `git_diff`, `git_branch`, `git_commit`, `git_push` | Commands | Git in a work folder (`cwd` optional). Push never forces and refuses `main`/`master` |
+| `run_tests`, `run_lint` | Commands | The project's detected test or lint command, stopped after 85 seconds |
+| `web_search`, `web_fetch` | Commands | Search the web and read a page from this computer, with the search settings in `~/.studio/.env` (DuckDuckGo when none are set). Private and local addresses are refused unless `STUDIO_ALLOW_PRIVATE_FETCH=1` |
+| `mcp_tools`, `mcp_call` | Commands | List and call the MCP servers under `mcpServers` in `~/.studio/config.json` (the ones the Studio CLI uses). They start on first use and stop with the companion. Each server runs on its own: one that stopped (or, for a `url` server, ended its session) is started again on the next call, and one that could not start is tried again after a minute, then less often, without disturbing the others. Two servers whose names differ only in punctuation would get the same tool names: the second is left out, with that reason, until one is renamed |
+
+Checkpoints are copies of the files as they were, kept in
+`~/.pure-studio/checkpoints` with owner-only permissions. Each conversation
+has its own list (the last 100, for the 24 conversations that wrote most
+recently), and a checkpoint id is never used twice.
+
+A rollback puts the files back as they were at that checkpoint. It does not
+undo the effects of commands. It changes nothing at all when it cannot be
+whole:
+
+- If a file was changed after the conversation wrote it (by another task,
+  by a command or by you), the rollback is refused and names every such
+  file. That covers a change since its last write and one between two of
+  its writes. Asked again with `force: true`, it puts the old content back
+  over those changes.
+- If a folder or a link now stands where the file was, a file stands where
+  its folder was, or the file is no longer inside a paired work folder, the
+  rollback is refused. Move it out of the way first.
+
+`write_file` is never refused because its copy could not be taken (a full
+disk, for example); the result then says that the write cannot be undone.
+`edit_file` is not made without its copy.
+
+The copies are deleted when a checkpoint is rolled back, when the companion
+stops or is disconnected, and by `node companion.cjs forget`; any left by a
+companion that was killed are removed the next time it starts.
+
+On Windows the git, test and lint operations are not available yet (they
+run through `sh`); Studio does not offer them for a Windows computer. Use
+`run_command` there. Everything else in the table works.
+
+`ssh_exec` refuses a command that would wipe the server (for example
+`rm -rf /`, formatting a disk, or a forced push to `main`), with the same
+check the Studio CLI uses. A command sent over SSH starts in the account's
+home folder, so `rm -rf *` on its own is refused as well. The check reads
+the command text, so it stops plain mistakes and not a command written to
+get round it. `run_command` on this
+computer is unchanged and has no such check.
+
+When a Work task starts and a companion with these tools is online, Studio
+tells the model which computer it is and what it may do there, so the task
+can use the tools from its first step. With several such computers online
+it names each one with its work folders, and the model picks by folder. The agent loop of the Studio web app
+is otherwise unchanged, and its saved MCP connections keep working as
+before. Two things the CLI has are not companion operations: the to-do list
+(hosted Studio keeps its own task notes) and subagents, which would spend
+your model credits from this computer outside the task's own budget.
+
+The same tools, and more, are available in a terminal through the Studio
+CLI; see `docs/studio-cli.md` in the repository, including its "Known
+limits" section.
+
 ### PureStudio Suite (native model tools)
 
 This capability is separate from shell and browser permissions. In Admin Studio's Companion pairing form, enable **Allow PureStudio Suite reports and audit operations**, then pair using the generated `--suite` flag and start the current Companion archive. For an existing paired Mac, use **Allow Suite access** on its device card, update the Companion archive, then run `node companion.cjs suite-enable` and restart the Companion service. This preserves the existing device ID, token, phone pairing and browser data. Revoking Suite access on that device card blocks native requests at the server without unpairing the Mac. The local Suite server must already be running on the same Mac at `127.0.0.1:8000`. It is never exposed on the network.

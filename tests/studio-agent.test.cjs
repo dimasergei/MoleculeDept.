@@ -2217,3 +2217,62 @@ test('private notes a model can no longer take back are left out of the next req
   assert.equal(refused.length, 1); assert.equal(refused[0].result.error.code, 'INVALID_CONTINUATION'); assert.equal(Number(refused[0].actual_usd), 0); assert.ok(Number(refused[0].reserved_usd) > 0.5);
   assert.equal(Number(result.run.spent_usd), 0.1); assert.equal(Number(result.run.reserved_usd), 0);
 });
+
+test('a connected computer with code tools is announced to the model from the first step, and only while it is online', async () => {
+  toolDefinitions = (await nativeTools.list({ actor, env })).filter(row => row.name === 'computer_action');
+  const systemText = () => posts.at(-1).messages.filter(message => message.role === 'system').map(message => message.content).join('\n');
+  const first = await start(); assert.equal((await slice(first.run)).run.status, 'completed');
+  assert.doesNotMatch(systemText(), /code tools is online/);
+
+  const id = randomUUID(), device = { name: 'Fixture Mac', platform: 'darwin 24.6.0', capabilities: ['files'], roots: ['/synthetic/work'], harness_protocol: 2,
+    token_hash: 'a'.repeat(64), expires_at: new Date(Date.now() + 86400000).toISOString(), last_seen_at: new Date().toISOString() };
+  const saved = await publicStore.recordPut({ namespace: 'device', key: id, value: device });
+  const second = await start(); assert.equal((await slice(second.run)).run.status, 'completed');
+  const text = systemText();
+  assert.match(text, new RegExp('device_id ' + id)); assert.match(text, /code_batch \{operations/); assert.match(text, /edit_file \{path,edits/);
+  // Granted file access only: nothing that needs command access is offered.
+  assert.doesNotMatch(text, /git_commit|ssh_exec|run_tests|web_search|mcp_call/);
+
+  await publicStore.recordPut({ namespace: 'device', key: id, version: saved.version, value: { ...device, last_seen_at: new Date(Date.now() - 600000).toISOString() } });
+  const third = await start(); assert.equal((await slice(third.run)).run.status, 'completed');
+  assert.doesNotMatch(systemText(), /code tools is online/);
+});
+
+test('a free Work run still learns from the computer list that the companion needs an update', async () => {
+  const { run } = await start({ p_routing: provider.normalizeRouting({ mode: 'fixed_free', model_id: 'free/inferway/qwen/qwen4-35b-a3b-uncensored' }) });
+  toolDefinitions = (await nativeTools.list({ actor, env })).filter(row => ['list_computers', 'computer_action'].includes(row.name));
+  executeTool = async () => ({ content: [{ id: randomUUID(), name: 'Owner laptop', platform: 'darwin 24.6.0', state: 'online', capabilities: ['files', 'shell'], roots: ['/Users/owner/private-folder'], version: 3,
+    code_tools_update: 'This computer runs an older companion that does not have all of the current code tools.' }] });
+  const requests = [];
+  const result = await slice(run, { env: { ...env, STUDIO_FREE_INFERWAY_API_KEY: 'only-free' }, fetchImpl: async (url, options) => {
+    requests.push(JSON.parse(options.body));
+    return requests.length === 1 ? stream({ calls: [callTool('list_computers', {}, 'list_one')] }) : stream({ content: 'Done' });
+  } });
+  assert.equal(result.run.status, 'completed', JSON.stringify(result.error));
+  const listed = requests.at(-1).messages.filter(row => row.role === 'tool').map(row => row.content).join('\n');
+  assert.match(listed, /older companion/);
+  // What these runs leave out of the list stays out.
+  assert.doesNotMatch(listed, /Owner laptop|private-folder/);
+});
+
+test('a failing test run does not keep the lint check of the same round from running, and still holds back the commit', async () => {
+  toolDefinitions = (await nativeTools.list({ actor, env })).filter(row => row.name === 'computer_action');
+  const device = randomUUID();
+  const calls = [
+    callTool('computer_action', { device_id: device, operation: 'run_tests', args: {} }, 'round_tests'),
+    callTool('computer_action', { device_id: device, operation: 'run_lint', args: {} }, 'round_lint'),
+    callTool('computer_action', { device_id: device, operation: 'git_commit', args: { message: 'Synthetic commit', all: true } }, 'round_commit'),
+  ];
+  executeTool = async ctx => ({ content: { command: ctx.args.operation === 'run_tests' ? 'make test' : 'make lint', passed: false, exit_code: 1, stdout: 'one check failed', stderr: '', timed_out: false } });
+  let toolMessages;
+  generation = async payload => {
+    if (posts.length === 1) return stream({ calls });
+    toolMessages = payload.messages.filter(row => row.role === 'tool').map(row => row.content);
+    return stream({ content: 'The tests and the lint check both fail; nothing was committed.' });
+  };
+  const { run } = await start(), outcome = await slice(run); assert.equal(outcome.run.status, 'completed');
+  // Both checks ran and the model read both outcomes; the commit was held back by the failures before it.
+  assert.deepEqual(toolCalls.map(call => call.args.operation), ['run_tests', 'run_lint']);
+  assert.equal(toolMessages.length, 3);
+  assert.match(toolMessages[0], /make test/); assert.match(toolMessages[1], /make lint/); assert.match(toolMessages[2], /EARLIER_STEP_FAILED|earlier action in the same request/);
+});
