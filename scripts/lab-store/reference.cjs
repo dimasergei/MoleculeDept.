@@ -594,6 +594,12 @@ const titleOf = (path, products) => guides.find(guide => guide.path === path)?.h
   || (product => `${product.heading || product.name}, ${list(product.variants.map(variant => variant.sizeLabel))}`)(products.find(product => '/product/' + product.id === path));
 const source = key => {const [label, href] = sources[key]; return href.startsWith('/') ? `<a href="${href}">${label}</a>` : outside(label, href);};
 
+// The questions a guide answers, in the form search engines and assistants read. Only the words of
+// each answer go in: a table stays on the page.
+function asked(sections, url) {
+  const rows = sections.filter(([heading]) => /\?$/.test(heading)).map(([heading, ...parts]) => [heading, plain(parts.filter(part => !/^<(?:div|table)\b/.test(part)).map(paragraph).join(''))]).filter(([, text]) => text);
+  return rows.length < 2 ? [] : [{'@type': 'FAQPage', '@id': url + '#questions', mainEntity: rows.map(([name, text]) => ({'@type': 'Question', name: plain(name), acceptedAnswer: {'@type': 'Answer', text}}))}];
+}
 function guidePage(guide, data) {
   const sections = guide.sections(data), url = origin + guide.path;
   const body = `<article class="lab-article"><header class="lab-intro"><nav class="lab-crumbs" aria-label="Breadcrumb"><a href="/reference">Reference</a> / <span aria-current="page">${guide.heading}</span></nav><h1>${guide.heading}</h1><p>${lead(guide, data)}</p></header>
@@ -602,7 +608,7 @@ ${guide.before ? `<section class="lab-section lab-tool">${guide.before()}</secti
 <h2 id="sources">Sources</h2><ul>${guide.sources.map(key => `<li>${source(key)}</li>`).join('')}</ul><p class="lab-fine">Updated ${day(guide.since || updated, 'long')}. For laboratory research only. Found a mistake? See our <a href="/corrections-policy">corrections policy</a>.</p></div></div></article>
 <section class="lab-section lab-soft"><h2>Keep reading</h2><ul class="lab-guides">${guide.related.map(path => {const other = guides.find(row => row.path === path); return `<li><a href="${path}"><strong>${esc(titleOf(path, data.products))}</strong><span>${other?.card || (path.startsWith('/product/') ? 'Sizes, prices and lab reports.' : path === '/lab-reports' ? 'Search by lot, laboratory or product.' : path === '/peptides' ? 'Every size and US price.' : path === '/discounts' ? 'Volume, monthly and first-order savings.' : 'CAS number, formula and mass.')}</span></a></li>`;}).join('')}</ul></section>`;
   const graph = [{'@type': 'Article', '@id': url + '#article', headline: guide.title, description: guide.description, image: origin + '/assets/lab-store/share.png', inLanguage: 'en-US', datePublished: guide.since || published, dateModified: guide.since || updated,
-    author: {'@id': origin + '/#organization'}, publisher: {'@id': origin + '/#organization'}, mainEntityOfPage: {'@id': url + '#webpage'}, citation: guide.sources.map(key => sources[key][1]).filter(href => href.startsWith('https'))}, crumbs(guide.path, guide.heading, ['Reference', '/reference'])];
+    author: {'@id': origin + '/#organization'}, publisher: {'@id': origin + '/#organization'}, mainEntityOfPage: {'@id': url + '#webpage'}, citation: guide.sources.map(key => sources[key][1]).filter(href => href.startsWith('https'))}, crumbs(guide.path, guide.heading, ['Reference', '/reference']), ...asked(sections, url)];
   return {path: guide.path, title: guide.title, description: guide.description, body, graph, script: guide.script, kind: 'article'};
 }
 

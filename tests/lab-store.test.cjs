@@ -85,7 +85,7 @@ test('structured data never claims a rating or stock that the site cannot show',
 });
 
 test('the committed route table is the one the build publishes', () => {
-  const expected = routes.transform(legacy, {pages: all.map(page => page.path), products: products.map(product => product.id)});
+  const expected = routes.transform(legacy, {pages: all.map(page => page.path), products: products.map(product => product.id), listed: all.filter(page => page.index).map(page => page.path)});
   assert.deepEqual(vercel, JSON.parse(JSON.stringify(expected)));
 });
 
