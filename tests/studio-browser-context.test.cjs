@@ -5,9 +5,9 @@ const assert = require('node:assert/strict');
 const provider = require('../lib/studio-provider');
 const auto = require('../lib/studio-free-auto');
 
-const id = 'free/groq/openai/gpt-oss-120b';
+const id = 'free/groq/qwen/qwen3.8-27b';
 const groq = {
-  id, name: 'GPT-OSS 120B', provider: 'free', provider_id: 'groq', provider_name: 'Groq', standard: true,
+  id, name: 'Qwen 3.8 27B', provider: 'free', provider_id: 'groq', provider_name: 'Groq', standard: true,
   free_catalog: true, available: true, free: true, dynamic: false, key_required: true, key_saved: true,
   pricing: { prompt: 0, completion: 0 }, pricing_bounds: { prompt: 0, completion: 0 },
   architecture: { input_modalities: ['text'], output_modalities: ['text'] },

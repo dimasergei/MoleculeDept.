@@ -15,7 +15,7 @@ function row(id,paid=false) {
     dynamic:false,optimized_for_code:true,supported_parameters:['tools','reasoning']};
 }
 const catalog={providers:[{id:'venice',connected:true},{id:'free',connected:true}],models:[
-  row('a-zero'),row('b-paid',true),{...row('free/groq/openai/gpt-oss-20b'),provider:'free',provider_id:'groq',
+  row('a-zero'),row('b-paid',true),{...row('free/groq/qwen/qwen3.8-27b'),provider:'free',provider_id:'groq',
     free_catalog:true,standard:true,key_required:true,key_saved:true}]};
 const data={profiles:[],billing:{policy:{...defaults,job_usd:0.5},totals:{}}};
 const text='Write code to reverse a list.';
@@ -53,8 +53,8 @@ test('dry recommendations stay within consent, remaining account budget, provide
   const select=(change={},source=catalog,observed={})=>compare({...plan,...change},{...data,profiles},source,observed).choices.map(c=>c.id);
   assert.deepEqual(select({privacy:'local'}),['local']);
   assert.deepEqual(select({privacy:'workers'}),['local','private']);
-  assert.deepEqual(select(),['local','a-zero','free/groq/openai/gpt-oss-20b','private','b-paid']);
-  assert.deepEqual(select({ceiling_usd:0}),['local','a-zero','free/groq/openai/gpt-oss-20b','private']);
+  assert.deepEqual(select(),['local','a-zero','free/groq/qwen/qwen3.8-27b','private','b-paid']);
+  assert.deepEqual(select({ceiling_usd:0}),['local','a-zero','free/groq/qwen/qwen3.8-27b','private']);
   assert.deepEqual(select({ceiling_usd:0.001}),select({ceiling_usd:0}));
   assert.deepEqual(select({text:'a'.repeat(2000),privacy:'workers'}),[]);
   assert.deepEqual(select({},{...catalog,providers:[]}),['local','private']);

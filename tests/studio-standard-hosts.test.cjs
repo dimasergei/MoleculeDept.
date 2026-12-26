@@ -17,7 +17,7 @@ test('standard Groq models require a dedicated key and can only run by explicit 
     requests.push({url,...options});
     return mockAnswer(JSON.parse(options.body).model);
   };
-  for (const upstream of ['openai/gpt-oss-120b','openai/gpt-oss-20b','qwen/qwen3.8-27b']) {
+  for (const upstream of ['qwen/qwen3.8-27b']) {
     const id = 'free/groq/' + upstream;
     const deps = {env,fetchImpl,catalogProvider:'free',catalogModelId:id};
     await assert.rejects(catalog.resolveForRun(id,{env:{GROQ_API_KEY:'general-key'},fetchImpl}), {code:'PROVIDER_AUTH'});
@@ -42,10 +42,11 @@ test('standard Groq models require a dedicated key and can only run by explicit 
     assert.equal(body.tools,undefined);
     assert.doesNotMatch(post.body,/fallback|service_tier|general-key|groq-only/);
   }
-  for (const id of ['free/groq/groq/compound','free/groq/qwen/qwen3-32b','free/cerebras/gpt-oss-120b']) {
+  // OpenAI's GPT-OSS models were taken out of Studio, so Groq no longer serves them here.
+  for (const id of ['free/groq/groq/compound','free/groq/qwen/qwen3-32b','free/cerebras/gpt-oss-120b','free/groq/openai/gpt-oss-120b','free/groq/openai/gpt-oss-20b']) {
     await assert.rejects(catalog.resolveForRun(id,{env,fetchImpl}),{code:'MODEL_UNAVAILABLE'});
   }
-  assert.equal(requests.length,3);
+  assert.equal(requests.length,1);
 });
 
 test('only standard allowlists broaden eligibility and they still recheck the free plan before each POST', async () => {
@@ -96,7 +97,7 @@ test('standard model metadata is explicit, text-only and does not expand Crow or
     {id:'other',owned_by:'aihorde',x_horde:{workers:1}},
     {model_name:'other:free',model_price:0,model_ratio:0,enable_groups:['free'],supported_endpoint_types:['openai']}
   ]})});
-  for (const [host,n] of Object.entries({groq:3,kyrune:13,malibu:2,electronhub:21,crowllm:0,aihorde:0})) {
+  for (const [host,n] of Object.entries({groq:1,kyrune:13,malibu:2,electronhub:19,crowllm:0,aihorde:0})) {
     const choices = rows.filter(r => r.provider_id === host && r.standard);
     assert.equal(choices.length,n);
     for (const row of choices) {
@@ -107,5 +108,5 @@ test('standard model metadata is explicit, text-only and does not expand Crow or
     }
   }
   assert.ok(rows.every(row=>typeof row.standard==='boolean'));
-  assert.ok(!rows.some(row=>row.id.includes('/other')));
+  assert.ok(!rows.some(row=>row.id.includes('/other')||/gpt-oss|openai\//i.test(row.id)));
 });

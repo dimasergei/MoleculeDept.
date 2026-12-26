@@ -111,6 +111,17 @@ const saved=await execute('schedule_task',args,extra);assert.deepEqual(saved.con
 const changed=await execute('schedule_task',args,{run:{...base.run,routing:{...routing,budget_usd:0.5}}});assert.equal(changed.content.error.code,'REQUEST_CONFLICT');
 const listed=(await execute('list_scheduled_tasks')).content;assert.deepEqual(listed.tasks[0].routing,routing);assert.equal(Object.hasOwn(listed,'routing'),false);assert.equal((await f.store.recordList({namespace:'schedule'})).length,1);
 });
+test('the task list still works when one task was saved with a model that is gone',async()=>{
+const value=(name,routing)=>({name,prompt:'Review synthetic inputs.',next_run_at:new Date(Date.now()+3600000).toISOString(),interval_minutes:null,enabled:true,project_id:null,enabled_connection_ids:[],routing});
+const healthy=randomUUID(),removed=[{mode:'fixed_paid',model_id:'openai/gpt-5.5',allow_paid:true,budget_usd:1},{mode:'fixed_paid',model_id:'openai-gpt-54',allow_paid:true,budget_usd:1},{mode:'auto_paid',provider_scope:'both',allow_paid:true,budget_usd:1}].map(routing=>[randomUUID(),routing]);
+await f.store.recordPut({namespace:'schedule',key:healthy,value:value('Healthy task',{mode:'auto_free',allow_paid:false,budget_usd:0})});
+for(const [key,routing] of removed)await f.store.recordPut({namespace:'schedule',key,value:value('Old task',routing)});
+const tasks=(await execute('list_scheduled_tasks')).content.tasks,find=id=>tasks.find(task=>task.id===id);
+assert.deepEqual(find(healthy).routing,{mode:'auto_free',allow_paid:false,budget_usd:0});
+// The old ones come with their id and version, which is what cancelling one needs, and with the reason.
+for(const [key] of removed){assert.equal(find(key).routing,null);assert.equal(find(key).version,1);assert.ok(find(key).last_error);}
+const old=find(removed[0][0]);assert.equal((await execute('cancel_scheduled_task',{id:old.id,version:old.version})).content.deleted,true);
+});
 test('project memory never silently becomes workspace memory; expected input errors remain actionable',async()=>{
 await assert.rejects(execute('remember',{title:'Fixture',content:'Remember the synthetic preference.',scope:'project'}),{code:'PROJECT_REQUIRED'});
 const preference={title:'Fixture',content:'Remember the synthetic preference.',scope:'workspace'};

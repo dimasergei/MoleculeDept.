@@ -115,7 +115,11 @@ test('OpenAI models are gone from the list and from every way to choose one',asy
     assert.throws(()=>provider.normalizeRouting({mode:'fixed_paid',model_id,allow_paid:true}),{code:'MODEL_REMOVED'});
   assert.throws(()=>provider.normalizeRouting({mode:'auto_paid',provider_scope:'openai',allow_paid:true}),{code:'MODEL_REMOVED'});
   assert.throws(()=>provider.normalizeRouting({mode:'auto_paid',provider_scope:'both',allow_paid:true}),{code:'MODEL_REMOVED'});
-  assert.equal(provider.normalizeRouting({mode:'fixed_free',model_id:'free/groq/openai/gpt-oss-120b'}).mode,'fixed_free');
+  // OpenAI's open GPT-OSS models went too, on every free host and under any spelling. Other free models stay.
+  for(const model_id of ['free/groq/openai/gpt-oss-120b','free/electronhub/gpt-oss-20b:free','free/crowllm/gpt-oss-120b-uncensored:free','free/cerebras/GPT-OSS-120B','free/kilo/openai/o9-mini:free'])
+    assert.throws(()=>provider.normalizeRouting({mode:'fixed_free',model_id}),{code:'MODEL_REMOVED',message:/Choose another Free model\./},model_id);
+  assert.throws(()=>provider.normalizeRouting({mode:'fixed_paid',model_id:'openai/gpt-5.5',allow_paid:true}),{code:'MODEL_REMOVED',message:/Choose a Venice model\./});
+  assert.equal(provider.normalizeRouting({mode:'fixed_free',model_id:'free/groq/qwen/qwen3.8-27b'}).mode,'fixed_free');
 });
 
 test('paid candidate filtering uses the same price ceiling as reservation and only the unspent amount',()=>{

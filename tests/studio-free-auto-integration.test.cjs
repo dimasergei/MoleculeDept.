@@ -100,15 +100,16 @@ test('Free Auto selects for code, switches hosts on a Standard 429 and replays w
     }
     const body = JSON.parse(options.body);
     posts.push({ url, authorization: options.headers.Authorization, body });
-    if (body.model === 'openai/gpt-oss-20b') return Response.json({ error: { message: 'PRIVATE_PROVIDER_DETAIL' } },
-      { status: 429, headers: { 'retry-after': '60' } });
+    // Groq answers its first request and is out of quota on the second.
+    if (posts.filter(post => post.url === 'https://api.groq.com/openai/v1/chat/completions').length === 2 && url.includes('api.groq.com'))
+      return Response.json({ error: { message: 'PRIVATE_PROVIDER_DETAIL' } }, { status: 429, headers: { 'retry-after': '60' } });
     const frame = { model: body.model, choices: [{ delta: { content: 'OK' }, finish_reason: 'stop' }], usage: { cost: 0 } };
     return new Response('data: ' + JSON.stringify(frame) + '\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } });
   });
   const coding = start(await saveThread(api, 'free/auto/all'), 'Refactor this JavaScript code.');
   await verifyRun(api, coding, ['free/groq/qwen/qwen3.8-27b']);
   const body = start(await saveThread(api, 'free/auto/standard'), 'Reply only OK');
-  const groq = 'free/groq/openai/gpt-oss-20b', malibu = 'free/malibu/qwen3-8b';
+  const groq = 'free/groq/qwen/qwen3.8-27b', malibu = 'free/malibu/qwen3-8b';
   const { thread, events } = await verifyRun(api, body, [groq, malibu]);
   assert.ok(events.some(e => e.type === 'waiting' && e.payload.reason === 'trying_another_free_model' && !e.payload.retryable));
   assert.deepEqual(await api('run_start', body), events);
@@ -119,7 +120,7 @@ test('Free Auto selects for code, switches hosts on a Standard 429 and replays w
   const mac = ['https://api.malibu.tech/v1/chat/completions', 'Bearer fixture-malibu', 'qwen3-8b'];
   assert.deepEqual(posts.map(p => [p.url, p.authorization, p.body.model]), [
     ['https://api.groq.com/openai/v1/chat/completions', 'Bearer fixture-groq', 'qwen/qwen3.8-27b'],
-    ['https://api.groq.com/openai/v1/chat/completions', 'Bearer fixture-groq', 'openai/gpt-oss-20b'], mac, mac
+    ['https://api.groq.com/openai/v1/chat/completions', 'Bearer fixture-groq', 'qwen/qwen3.8-27b'], mac, mac
   ]);
   const prompts = [coding, body, body, next];
   for (const [index, { body: payload }] of posts.entries()) {
@@ -160,7 +161,7 @@ test('Free Work remembers the original request across tool calls, then Auto Chat
       ? [{ id: 'qwen3-8b', owned_by: 'macprovider', available: true, provider_count: 1 }] : [] });
     const body = JSON.parse(options.body), last = body.messages.at(-1);
     posts.push(body);
-    if (body.model === 'openai/gpt-oss-20b') return new Response('', { status: 429 });
+    if (body.model === 'qwen/qwen3.8-27b') return new Response('', { status: 429 });
     const call = { id: 'fixture_call', type: 'function', function: { name: 'calculate', arguments: '{}' } };
     const message = last.content === original ? { content: 'WORK_PROGRESS', tool_calls: [call] }
       : { content: last.role === 'tool' ? 'The total is 42.' : last.content === followup ? 'OAK totals 42.' : 'OAK' };
@@ -177,7 +178,7 @@ test('Free Work remembers the original request across tool calls, then Auto Chat
   const switched = await saveThread(api, 'free/auto/standard', continued.thread);
   const chat = start(switched, recall);
   chat.routing.free_context = true;
-  const { events, thread: answered } = await verifyRun(api, chat, ['free/groq/openai/gpt-oss-20b', 'free/malibu/qwen3-8b'], 'OAK');
+  const { events, thread: answered } = await verifyRun(api, chat, ['free/groq/qwen/qwen3.8-27b', 'free/malibu/qwen3-8b'], 'OAK');
   assert.deepEqual(await api('run_start', chat), events);
   assert.equal(posts.length, 5);
   assert.equal(posts[1].messages.at(-1).content, '42 RAW_TOOL_RESULT');

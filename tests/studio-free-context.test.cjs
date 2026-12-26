@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { pairs, fit } = require('../lib/studio-free-context');
 const { normalizeRouting, estimateContextTokens } = require('../lib/studio-provider');
 
-const model = 'free/groq/openai/gpt-oss-20b';
+const model = 'free/groq/qwen/qwen3.8-27b';
 const enabled = { mode: 'fixed_free', model_id: model, allow_paid: false, budget_usd: 0, free_context: true };
 const current = { id: 'now', thread_id: 'a', routing: enabled, text: 'What did I ask for?', last_message_seq: 3 };
 const previous = { ...current, id: 'past', status: 'completed', selected_model: model, text: 'A blue logo', last_message_seq: 2,

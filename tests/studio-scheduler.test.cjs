@@ -53,6 +53,20 @@ assert.equal(await scheduler.enqueue(await f.store.recordGet({namespace:'schedul
 const saved=await f.store.recordGet({namespace:'schedule',key});assert.equal(saved.value.enabled,false,'It does not try again by itself.');assert.match(saved.value.last_error,/Choose a Venice model/);}
 assert.equal((await f.store.listRuns()).length,0);
 });
+test('a task stopped for its removed model can be edited or deleted at once',async()=>{
+const stopped=async routing=>{const key=randomUUID(),{request_id,id,version,...value}=input();await f.store.recordPut({namespace:'schedule',key,value:{...value,routing}});
+assert.equal(await scheduler.enqueue(await f.store.recordGet({namespace:'schedule',key}),deps),null);return f.store.recordGet({namespace:'schedule',key});};
+const first=await stopped({mode:'fixed_paid',model_id:'openai/gpt-5.5',allow_paid:true,budget_usd:null}),second=await stopped({mode:'auto_paid',provider_scope:'both',allow_paid:true,budget_usd:1});
+// A paused task is not starting, so nothing holds it.
+for(const row of [first,second])assert.deepEqual([row.value.enabled,row.value.lease_until],[false,null]);
+const routing={mode:'auto_free',allow_paid:false,budget_usd:0},edited=await scheduler.save(input({id:first.key,version:first.version,next_run_at:new Date(Date.now()+3600000).toISOString(),routing}),deps);
+assert.deepEqual([edited.enabled,edited.routing],[true,routing]);
+assert.equal((await api('schedule_delete',{id:second.key,version:second.version})).body.deleted,true);
+// Any other failure may pass by itself. The task stays on and waits five minutes before the next try.
+const saved=await scheduler.save(input(),deps),row=await f.store.recordGet({namespace:'schedule',key:saved.id});row.value.routing={mode:'fixed_free',model_id:'free/apisfreellm/free-ai'};
+assert.equal(await scheduler.enqueue(row,deps),null);const waiting=await f.store.recordGet({namespace:'schedule',key:saved.id});
+assert.equal(waiting.value.enabled,true);assert.ok(Date.parse(waiting.value.lease_until)>Date.now()+240000);
+});
 test('crash after run creation recovers the same occurrence even after its project is edited',async()=>{
 const project=await f.store.saveProject({name:'Synthetic project',instructions:'Original instructions.'}),saved=await scheduler.save(input({project_id:project.id}),deps);let fail=true;
 const store={...f.store,async recordPut(args){if(args.namespace==='schedule'&&args.value.last_run_id&&fail){fail=false;throw Error('Synthetic interrupted acknowledgement');}return f.store.recordPut(args);}};

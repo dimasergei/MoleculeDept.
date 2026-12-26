@@ -1757,7 +1757,8 @@ test('Free Auto cancels a stalled first reply and accepts only the replacement',
     : stream({ content: 'Replacement' }), { freeAutoTimeoutMs: 100 });
   assert.equal(aborted, 1);
   assert.equal(result.run.status, 'completed', JSON.stringify(result.error));
-  assert.deepEqual(hosts, ['api.groq.com', 'api.inferway.ai']);
+  // Without OpenAI's GPT-OSS, a short chat message goes to Inferway first and to Groq next.
+  assert.deepEqual(hosts, ['api.inferway.ai', 'api.groq.com']);
   assert.equal(result.messages.at(-1).content, 'Replacement');
   assert.doesNotMatch(JSON.stringify(result.messages), /Must not appear/);
   assert.deepEqual(ledger.map(step => step.status), ['failed', 'completed']);
@@ -1774,13 +1775,13 @@ test('Free Auto stops after four distinct unavailable hosts, with no paid or bac
 });
 test('Free Auto never replays a partially streamed reply on a second host', async t => {
   const { result, hosts, ledger } = await runFreeAuto(t, () => stream({ content: 'Partial reply', done: false }));
-  assert.deepEqual([...new Set(hosts)], ['api.groq.com']); assert.equal(hosts.length, 3);
+  assert.deepEqual([...new Set(hosts)], ['api.inferway.ai']); assert.equal(hosts.length, 3);
   assert.equal(ledger[0].result.partial_text, 'Partial reply');
   assert.notEqual(result.run.status, 'completed');
 });
 test('Free Auto stops on a contradictory provider cost and records the step only once', async t => {
   const { result, hosts, ledger } = await runFreeAuto(t, () => stream({ content: 'Stop', usage: { cost: 0.001 } }));
-  assert.deepEqual(hosts, ['api.groq.com']);
+  assert.deepEqual(hosts, ['api.inferway.ai']);
   assert.equal(ledger.length, 1);
   assert.equal(result.error.code, 'UNEXPECTED_PROVIDER_COST');
   assert.equal(Number(ledger[0].actual_usd), 0.001);
