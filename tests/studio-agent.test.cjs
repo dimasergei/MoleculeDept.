@@ -698,8 +698,81 @@ test('explicit service, device and native failure envelopes produce truthful dis
   const results = (await store.events(run.id)).events.filter(event => event.type === 'tool_result');
   assert.deepEqual(results.map(event => event.payload.activity), ['edit_file', 'run_commands', 'update_records']);
   for (const event of results) { assert.equal(event.payload.error.code, 'TOOL_REPORTED_ERROR'); assert.doesNotMatch(event.payload.error.message, /Synthetic|VERSION_CONFLICT/); }
-  assert.ok((await steps(run.id)).filter(row => row.kind === 'tool').every(row => row.status === 'completed'), 'Display metadata does not change the existing durable execution contract');
+  // The computer's own report of a failure is saved as failed; the other tools keep their durable execution contract.
+  assert.deepEqual((await steps(run.id)).filter(row => row.kind === 'tool').map(row => [row.name, row.status]),
+    [['call_connection_tool', 'completed'], ['computer_action', 'failed'], ['inventory_command', 'completed']]);
   assert.equal(toolCalls.length, 3);
+});
+
+test('a computer step that ends with a non-zero exit, or whose operation threw on the computer, is saved as failed', async () => {
+  toolDefinitions = (await nativeTools.list({ actor, env })).filter(row => row.name === 'computer_action');
+  const device = randomUUID(), job = device + ':' + 'b'.repeat(64);
+  // What the device layer hands back: a finished command with its exit code, and a job the companion reported as failed.
+  const answers = {
+    exit: { content: { exit_code: 1, stdout: '', stderr: 'synthetic: no such file', timed_out: false }, artifact_ids: [], receipt: { job_id: job, device_id: device, operation: 'ssh_exec', completed_at: new Date().toISOString() } },
+    thrown: { content: { error: 'Synthetic refusal thrown by the operation.', status: 'failed' }, artifact_ids: [], receipt: { job_id: job, device_id: device } },
+    fine: { content: { exit_code: 0, stdout: 'ok', stderr: '', timed_out: false }, artifact_ids: [], receipt: { job_id: job, device_id: device, operation: 'ssh_exec', completed_at: new Date().toISOString() } },
+  };
+  const order = ['exit', 'thrown', 'fine'];
+  executeTool = async () => answers[order[toolCalls.length - 1]];
+  let seen;
+  generation = async payload => {
+    // One call per model turn: a failed step holds back the later changes of its own turn.
+    if (posts.length <= order.length) return stream({ calls: [callTool('computer_action', { device_id: device, operation: 'ssh_exec', args: { command: 'synthetic ' + order[posts.length - 1] } }, 'step_' + order[posts.length - 1])] });
+    seen = payload.messages.filter(row => row.role === 'tool').map(row => JSON.parse(row.content));
+    return stream({ content: 'Two of the three commands failed.' });
+  };
+  const { run } = await start(), outcome = await slice(run); assert.equal(outcome.run.status, 'completed');
+  const rows = (await steps(run.id)).filter(row => row.kind === 'tool');
+  assert.deepEqual(rows.map(row => row.status), ['failed', 'failed', 'completed']);
+  for (const row of rows.slice(0, 2)) {
+    assert.equal(row.result.error.code, 'TOOL_REPORTED_ERROR'); assert.equal(row.result.reported_failure.code, 'TOOL_REPORTED_ERROR');
+    assert.notEqual(row.result.effect_not_started, true, 'The command did reach the computer');
+  }
+  assert.equal(rows[2].result.error, undefined); assert.equal(rows[2].result.reported_failure, undefined);
+  // The model reads exactly what the computer answered, and the page is told which steps failed.
+  assert.deepEqual(seen, order.map(name => answers[name].content));
+  assert.deepEqual((await types(run.id, 'tool_result')).map(payload => payload.error?.code || null), ['TOOL_REPORTED_ERROR', 'TOOL_REPORTED_ERROR', null]);
+  assert.equal(toolCalls.length, 3);
+});
+
+test('a computer operation that throws before any answer is saved as failed with an unknown outcome and waits for the owner', async () => {
+  toolDefinitions = (await nativeTools.list({ actor, env })).filter(row => row.name === 'computer_action');
+  executeTool = async () => { throw new Error('Synthetic crash while the command was being sent.'); };
+  generation = async () => stream({ calls: [callTool('computer_action', { device_id: randomUUID(), operation: 'ssh_exec', args: { command: 'synthetic' } }, 'step_crash')] });
+  const { run } = await start(), outcome = await slice(run);
+  assert.equal(outcome.run.status, 'waiting');
+  const row = (await steps(run.id)).find(step => step.kind === 'tool');
+  assert.equal(row.status, 'failed'); assert.equal(row.result.outcome_unknown, true); assert.ok(row.result.error.code);
+  assert.equal(toolCalls.length, 1, 'Studio never repeats a command whose outcome it does not know');
+});
+
+test('a failed computer step is handed back after an interrupted transcript checkpoint: not run again and not reported as unknown', async () => {
+  toolDefinitions = (await nativeTools.list({ actor, env })).filter(row => row.name === 'computer_action');
+  const device = randomUUID(), answer = { exit_code: 2, stdout: '', stderr: 'synthetic: permission denied', timed_out: false };
+  executeTool = async () => ({ content: answer, artifact_ids: [], receipt: { job_id: device + ':' + 'c'.repeat(64), device_id: device, operation: 'ssh_exec', completed_at: new Date().toISOString() } });
+  let seen;
+  generation = async payload => {
+    const toolMessages = payload.messages.filter(row => row.role === 'tool');
+    if (!toolMessages.length) return stream({ calls: [callTool('computer_action', { device_id: device, operation: 'ssh_exec', args: { command: 'synthetic' } }, 'step_interrupted')] });
+    seen = toolMessages.map(row => JSON.parse(row.content));
+    return stream({ content: 'The command failed with exit code 2.' });
+  };
+  let failOnce = true;
+  const interrupted = { ...store, checkpoint: async args => {
+    if (failOnce && args.p_messages.some(row => row.role === 'tool' && row.tool_call_id === 'step_interrupted')) {
+      failOnce = false; throw new provider.StudioError(503, 'STORAGE_UNAVAILABLE', 'Synthetic transcript interruption.', true);
+    }
+    return store.checkpoint(args);
+  } };
+  const { run } = await start(), paused = await slice(run, { store: interrupted });
+  assert.equal(paused.run.status, 'queued'); assert.equal(failOnce, false);
+  assert.equal((await steps(run.id)).find(row => row.kind === 'tool').status, 'failed');
+  const outcome = await slice(run);
+  assert.equal(outcome.run.status, 'completed', JSON.stringify(outcome.error || null));
+  assert.equal(toolCalls.length, 1, 'The saved answer is restored; the command is not sent a second time');
+  assert.deepEqual(seen, [answer]);
+  assert.equal((await types(run.id, 'waiting')).filter(payload => payload.code === 'RECONCILIATION_REQUIRED' || payload.reason === 'RECONCILIATION_REQUIRED').length, 0);
 });
 
 test('start idempotency and a detached browser never duplicate or cancel a task', async () => {
