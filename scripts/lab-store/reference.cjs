@@ -6,6 +6,7 @@ const {store, origin, esc, list, day, mass, formula, id, outside, table, crumbs,
 const {about, care, facts} = require('./facts.cjs');
 const {average, chain, monoisotopic, ions, residues} = require('./chemistry.cjs');
 const {reportFile} = require('./parts.cjs');
+const comparisons = require('../../config/comparisons.json');
 
 const published = '2026-12-24', updated = '2026-12-24';
 const paragraph = part => /^<(?:ul|ol|div|table)\b/.test(part) ? part : `<p>${part}</p>`;
@@ -36,6 +37,14 @@ const sources = {
   fdaRuo: ['FDA guidance, distribution of in vitro diagnostic products labeled research use only', 'https://www.fda.gov/regulatory-information/search-fda-guidance-documents/distribution-in-vitro-diagnostic-products-labeled-research-use-only-or-investigational-use-only'],
   fdaGlp: ['FDA, concerns with unapproved GLP-1 drugs used for weight management', 'https://www.fda.gov/drugs/postmarket-drug-safety-information-patients-and-providers/fdas-concerns-unapproved-glp-1-drugs-used-weight-loss'],
   gram: ['FDA warning letter to Gram Peptides, 31 March 2026', 'https://www.fda.gov/inspections-compliance-enforcement-and-criminal-investigations/warning-letters/gram-peptides-721806-03312026'],
+  protein40: ['Federal Register, 21 February 2020: what counts as a protein', 'https://www.govinfo.gov/content/pkg/FR-2020-02-21/html/2020-03505.htm'],
+  synthesis: ['Bachem, Introduction to peptide synthesis methods', 'https://www.bachem.com/knowledge-center/peptide-guide/introduction-to-peptide-synthesis-methods/'],
+  making: ['Bachem, Peptide manufacturing step by step', 'https://www.bachem.com/knowledge-center/peptide-manufacturing-step-by-step-guide/'],
+  hgh: ['KEGG record D02691, somatropin', 'https://www.kegg.jp/entry/D02691'],
+  kegg: ['KEGG record D10025, semaglutide', 'https://www.kegg.jp/entry/D10025'],
+  hklaw: ['Holland & Knight, Peptides at a crossroads, October 2026', 'https://www.hklaw.com/en/insights/publications/2026/10/peptides-at-a-crossroads-what-wellness-providers-need-to-know'],
+  royal: ['FDA warning letter to Royal Peptides, 24 August 2026', 'https://www.fda.gov/inspections-compliance-enforcement-and-criminal-investigations/warning-letters/royal-peptides-llc-734884-08242026'],
+  bpcFda: ['FDA review of BPC-157 (PDF)', 'https://www.fda.gov/media/193343/download'],
   kost: ['Kost et al., Bioorganicheskaia Khimiia, 2001: the sequences of Semax and Selank', 'https://pubmed.ncbi.nlm.nih.gov/11443939/'],
   kolomin: ['Kolomin et al., Neuroscience and Medicine, 2013', 'https://www.scirp.org/journal/paperinformation.aspx?paperid=40560'],
   reports: ['Our lab reports page, with a link to every original', '/lab-reports']
@@ -72,6 +81,104 @@ function byProduct(products, reports) {
 }
 
 const guides = [
+  {
+    path: '/reference/what-is-a-peptide', since: '2026-12-25', title: 'What Is a Peptide? Structure, Size and Synthesis', heading: 'What is a peptide?', card: 'Bonds, size, names and how they are made.',
+    description: 'What a peptide is, how it differs from a protein and an amino acid, how peptides are named and made, and how a laboratory checks one.',
+    answer: 'A peptide is a short chain of amino acids joined by peptide bonds. Chains of two to about 40 amino acids are usually called peptides, and longer ones proteins. The order of the amino acids, called the sequence, is what makes one peptide different from another.',
+    sections: ({products}) => {
+      const sized = products.map(item => [item, about(item)]).filter(([, data]) => data.residues || data.free).map(([item, data]) => [item, data.residues || data.free.name.length]).sort((a, b) => a[1] - b[1]);
+      return [
+        ['What is a peptide bond?', 'It is the link between two amino acids. The acid end of one joins the amine end of the next, and one molecule of water leaves. That is why a chain weighs less than its amino acids added together: 18.02 g/mol less for every bond.', 'What is left of an amino acid inside a chain is called a residue. A peptide with seven residues has six peptide bonds.'],
+        ['What is the difference between a peptide and a protein?', 'Mostly length. US drug law draws the line at 40: the FDA defines a protein as a chain of more than 40 amino acids with a specific sequence. Chemists use the words more loosely, and many reserve “protein” for a chain that folds into a stable shape.',
+          table('Amino acid, peptide and protein compared', ['', 'Amino acid', 'Peptide', 'Protein'], [['Residues', '1', '2 to about 40', 'More than 40'], ['Typical mass', '75 to 204 g/mol', 'About 130 to 5,000 g/mol', 'Above about 5,000 g/mol'], ['How it is usually made', 'Fermentation or synthesis', 'Chemical synthesis', 'Living cells'], ['Example', 'Glycine', 'BPC-157, 15 residues', 'Insulin, 51 residues in two chains']])],
+        ['How long are common research peptides?', 'From three residues to 39 in our catalog. The count comes from the published sequence of each one.', table('Peptides by number of residues', ['Peptide', 'Residues'], sized.map(([item, count]) => [`<a href="/product/${item.id}">${esc(item.name)}</a>`, count]))],
+        ['How are peptides made?', 'Almost all research peptides come from solid-phase synthesis. The chain grows on small beads of resin, one amino acid at a time, starting from its last residue.',
+          numbered('<strong>Anchor.</strong> The last amino acid of the sequence is fixed to the resin.', '<strong>Uncover.</strong> The group that protects its amine end is removed, and the beads are washed.', '<strong>Couple.</strong> The next protected amino acid is activated and joined on, and the beads are washed again. These steps repeat for every residue.', '<strong>Release.</strong> Trifluoroacetic acid cuts the finished chain from the resin and removes the other protecting groups.', '<strong>Purify.</strong> Preparative HPLC separates the right chain from shorter and damaged ones.', '<strong>Dry.</strong> The solution is freeze-dried to the <a href="/reference/lyophilized-peptides">powder</a> that is sold in vials.'),
+          'By-products build up with every step, so long chains are harder to make clean. Bachem puts the practical limit of the method at about 80 residues.'],
+        ['How are peptides named?', 'By sequence, read from the free amine end. Gly-His-Lys, or GHK in one-letter code, is glycine, histidine and lysine. Many also carry a laboratory code or a trade name, and a name can cover more than one molecule. <a href="/reference/tb-500-vs-thymosin-beta-4">TB-500</a> is the best-known example.'],
+        ['How does a laboratory check a peptide?', 'Mass spectrometry shows whether the mass fits the sequence, and HPLC shows how clean the sample is. A third figure, the amount in the vial, has to be measured on its own. Our guide to <a href="/reference/peptide-coa">reading a peptide COA</a> goes through all three.']
+      ];
+    },
+    sources: ['protein40', 'synthesis', 'making', 'bachem'], related: ['/reference/is-it-a-peptide', '/reference/lyophilized-peptides', '/reference/peptide-calculator']
+  },
+  {
+    path: '/reference/is-it-a-peptide', since: '2026-12-25', title: 'Is It a Peptide? GLP-1, Ozempic, NAD+, HGH and More', heading: 'Is it a peptide?', card: 'A yes or no for 13 names people ask about.',
+    description: 'Is Ozempic a peptide? Is NAD+, tirzepatide, HGH, insulin, creatine or a steroid? A yes or no for each, with the reason in its structure.',
+    answer: 'Semaglutide (the active ingredient of Ozempic), tirzepatide, retatrutide, GLP-1, glutathione and BPC-157 are peptides. Insulin and HGH are built the same way but are long enough to count as proteins. NAD+, creatine and steroids are not peptides.',
+    sections: () => [
+      ['The short answers', table('Which compounds are peptides', ['Compound', 'Peptide?', 'Why'], [
+        ['GLP-1', 'Yes', 'A natural hormone chain of 30 or 31 amino acids'], ['Ozempic', 'Yes', 'Its active ingredient is semaglutide'], ['Semaglutide', 'Yes', '31 residues, with a fatty side chain'], ['Tirzepatide', 'Yes', '39 residues, with a fatty side chain'], ['Retatrutide', 'Yes', '39 residues, with a fatty side chain'],
+        ['BPC-157', 'Yes', '15 residues'], ['GHK-Cu', 'Yes', 'Three residues that hold a copper ion'], ['Glutathione', 'Yes', 'Three residues, one joined by an unusual bond'],
+        ['Insulin', 'A small protein', '51 residues in two linked chains'], ['HGH', 'A protein', 'One chain of 191 residues'], ['NAD+', 'No', 'Two nucleotides, not amino acids'], ['Creatine', 'No', 'One small molecule with no peptide bond'], ['Steroids', 'No', 'Four fused carbon rings']
+      ]), 'The test is simple: a peptide is a short chain of amino acids joined by <a href="/reference/what-is-a-peptide">peptide bonds</a>. The FDA counts a chain of more than 40 amino acids as a protein.'],
+      ['Is Ozempic a peptide?', 'Yes. Ozempic is a brand name for semaglutide, a peptide of 31 residues modeled on the hormone GLP-1. Two residues differ from the natural hormone, and one lysine carries a fatty side chain. Ozempic is an approved medicine made by Novo Nordisk. A research vial of <a href="/product/semaglutide">semaglutide</a> is not that medicine and cannot stand in for it.'],
+      ['Is GLP-1 a peptide?', 'Yes. The letters stand for glucagon-like peptide-1. The active hormone has 30 or 31 amino acids. “GLP-1” is also used loosely for the whole group of compounds that act at the same receptor, and most of those are peptides too.'],
+      ['Is tirzepatide a peptide?', 'Yes. <a href="/product/tirzepatide">Tirzepatide</a> has 39 residues, two of them an amino acid that does not occur in natural proteins, and a fatty side chain on one lysine. Its average mass is about 4,814 g/mol.'],
+      ['Is NAD+ a peptide?', 'No. <a href="/product/nad">NAD+</a> is a dinucleotide: two nucleotides joined through their phosphate groups. It has no amino acids and no peptide bond. It is often sold beside peptides because it comes as a freeze-dried powder and is stored in much the same way.'],
+      ['Is glutathione a peptide?', 'Yes. <a href="/product/glutathione">Glutathione</a> is a tripeptide of glutamate, cysteine and glycine. The first bond is unusual, because it uses the side chain of glutamate. That is the “gamma” in its chemical name.'],
+      ['Is HGH a peptide?', 'It is a chain of amino acids, but a long one. Human growth hormone has 191 residues and weighs about 22,000 g/mol, so it is a protein. “Peptide hormone” is still used for it in a wider sense. We do not sell it.'],
+      ['Is insulin a peptide?', 'It sits on the border. Insulin has 51 residues in two linked chains. The FDA adds the two chains together and counts it as a protein.'],
+      ['Are peptides steroids?', 'No. A steroid is built on four fused carbon rings, like cholesterol, and contains no amino acids. A peptide is a chain of amino acids. They differ in structure, in how they are made and in how a laboratory tests them.'],
+      ['Is creatine a peptide?', 'No. Creatine is one small molecule, made in the body from amino acids, but it is not a chain of them.']
+    ],
+    sources: ['protein40', 'hgh', 'kegg'], related: ['/reference/what-is-a-peptide', '/reference/are-peptides-legal', '/peptides']
+  },
+  {
+    path: '/reference/are-peptides-legal', since: '2026-12-25', title: 'Are Peptides Legal in the US? The 2026 Position', heading: 'Are peptides legal in the US?', card: 'Approved medicines, compounding and research sale.',
+    description: 'Are peptides legal in the US? What the law says about approved medicines, compounded peptides and research-only sales, with FDA steps through 2026.',
+    answer: 'It depends on what the peptide is sold for. Approved peptide medicines are legal with a prescription. Selling a peptide as a laboratory chemical, for research only, is a different thing from selling it for use in people, which needs FDA approval. The words “research use only” do not settle it: the FDA looks at everything the seller says and does.',
+    sections: () => [
+      ['What does the law say about each kind of sale?', table('Peptides under US federal law', ['Sold as', 'Position'], [
+        ['An approved medicine', 'Legal with a prescription. Semaglutide and tirzepatide are active ingredients of approved medicines'], ['A pharmacy-made (compounded) peptide', 'Only within strict limits. No peptide had been added to the FDA’s list of bulk substances for compounding by October 2026'],
+        ['A research chemical', 'For laboratory use. It must not be promoted or intended for people'], ['A product for people without approval', 'Not legal. The FDA calls it an unapproved drug, whatever its label says']
+      ]), 'This page covers federal law on sale. It is general information and not legal advice, and state rules and sports rules can be stricter.'],
+      ['What changed in 2026?', bullets('<strong>April 15.</strong> The FDA said that it would take 12 peptides off the list of bulk substances that it considers a significant safety risk. That did not allow anyone to compound them.', '<strong>July 23 and 24.</strong> An FDA advisory committee voted to recommend six for the compounding list: BPC-157, KPV, TB-500, MOTS-c, Epitalon and Semax. The vote is advice, and the FDA still has to decide and write a rule.', '<strong>August 24.</strong> The FDA sent five warning letters to online peptide sellers whose products were labelled for research use.', '<strong>October 14.</strong> A policy on interim access through compounding went to the White House budget office for review. It had not been issued when our source was written.')],
+      ['Does “research use only” make a sale legal?', 'Not by itself. In its letters of August 2026 the FDA wrote that the products were intended as drugs for people despite the label. It pointed to health claims, comparisons of results in people, and tools and supplies that help someone prepare a product for use.', 'Our guide to <a href="/reference/research-use-only">what “research use only” means</a> covers the rules behind the phrase.'],
+      ['Is BPC-157 legal?', 'BPC-157 is not an approved drug, so it cannot be sold as one. The committee vote in July 2026 did not change that. It can be sold to a laboratory as a research chemical, which is how <a href="/product/bpc-157">we sell it</a>.'],
+      ['Is retatrutide legal?', 'It is not approved. The FDA wrote in December 2026 that retatrutide is not part of any approved drug and cannot be used in compounding. It has received reports of harm, including deaths, linked to products sold under that name.'],
+      ['Who can buy research peptides?', `Laboratories and businesses that use them in research. ${store} sells to approved US accounts only, declines personal use, and gives no advice on use in people. <a href="/lab-accounts">See who qualifies</a>.`]
+    ],
+    sources: ['hklaw', 'royal', 'fdaGlp', 'gram'], related: ['/reference/research-use-only', '/reference/choose-peptide-supplier', '/reference/is-it-a-peptide']
+  },
+  {
+    path: '/reference/peptide-prices', since: '2026-12-25', title: 'Peptide Prices: Cost per mg Compared', heading: 'Peptide prices', card: 'Cost per mg for every size, and at other stores.',
+    description: 'How much do peptides cost? US prices per vial and per mg for every research peptide we sell, with BPC-157 and TB-500 compared across stores.',
+    answer: '',
+    sections: ({products}) => {
+      const usd = value => '$' + value.toFixed(2), vials = products.filter(item => item.variants.every(variant => / mg$/.test(variant.sizeLabel)));
+      const rate = variant => variant.priceUSD / parseFloat(variant.sizeLabel), rows = vials.map(item => {const best = [...item.variants].sort((a, b) => rate(a) - rate(b))[0], low = [...item.variants].sort((a, b) => a.priceUSD - b.priceUSD)[0]; return {item, best, low};}).sort((a, b) => a.item.name.localeCompare(b.item.name));
+      const get = name => products.find(item => item.id === name).variants.find(variant => variant.sizeLabel === '10 mg'), shown = comparisons.filter(page => /^\$/.test(page.theirs.bpc) && /^\d{4}/.test(page.checked)), first = text => /^\$[\d.]+/.exec(text)[0] + (/sale price/.test(text) ? ' (sale)' : '');
+      return [
+        ['How much does each peptide cost?', table('Research peptide prices by material', ['Peptide', 'From', 'Lowest price per mg', 'At size'], rows.map(({item, best, low}) => [`<a href="/product/${item.id}#prices">${esc(item.name)}</a>`, `${usd(low.priceUSD)} for ${low.sizeLabel}`, usd(rate(best)), best.sizeLabel])), 'These are our own US prices for one vial. Buying 3, 5 or 10 of the same material lowers them further. Every offer is on our <a href="/discounts">discounts page</a>.'],
+        ['How do prices compare between stores?', `One 10 mg vial, before shipping, as shown on each store’s own site on ${day(shown[0].checked, 'long')}. Sale prices end, so look again before you order.`,
+          table('Price of a 10 mg vial by store', ['Store', 'BPC-157', 'TB-500'], [[store, usd(get('bpc-157').priceUSD), usd(get('tb-500').priceUSD)], ...shown.map(page => [`<a href="/compare/${page.slug}">${esc(page.name)}</a>`, first(page.theirs.bpc), first(page.theirs.tb500)])])],
+        ['How do you compare two peptide prices?', numbered('Divide the price by the milligrams on the label.', 'Adjust for the amount a laboratory found. A 10 mg vial that holds 8 mg costs a quarter more per milligram than it seems.', 'Add shipping, and take off any volume discount.', 'Check that both prices are for the same molecule and the same salt.'), 'The lowest price per milligram is only a bargain if a <a href="/reference/peptide-coa">lab report</a> shows that the milligrams are there.'],
+        ['Why do some peptides cost more?', bullets('<strong>Length.</strong> Every residue is another round of synthesis, and by-products add up. LL-37 has 37 residues and GHK has three.', '<strong>Unusual parts.</strong> Fatty side chains and amino acids that do not occur in nature cost more to buy and to join.', '<strong>Purity.</strong> The last few percent take the most HPLC work and lose the most material.', '<strong>Vial size.</strong> Filling, drying and closing a vial costs about the same for 5 mg as for 50 mg, so small vials cost more per milligram.')]
+      ];
+    },
+    sources: ['reports', 'synthesis'], related: ['/peptides', '/reference/choose-peptide-supplier', '/reference/bpc-157-vs-tb-500']
+  },
+  {
+    path: '/reference/bpc-157-vs-tb-500', since: '2026-12-25', title: 'BPC-157 vs. TB-500: How the Two Compare', heading: 'BPC-157 vs. TB-500', card: 'Fifteen residues against seven, and why they are paired.',
+    description: 'BPC-157 and TB-500 compared: sequence, CAS number, mass, LC-MS signals, charge, storage and lab reports, and what to check in a blend of both.',
+    answer: 'BPC-157 and TB-500 are two unrelated synthetic peptides. BPC-157 has 15 residues and a mass of about 1,420 g/mol. TB-500 has seven, with an acetyl group at one end, and a mass of about 889 g/mol. They share no sequence, so any mass spectrometer tells them apart.',
+    sections: ({products, reports}) => {
+      const pair = ['bpc-157', 'tb-500'].map(name => products.find(item => item.id === name)), data = pair.map(about), own = item => reports.filter(report => report.product === item.id);
+      const line = (label, value) => [label, ...pair.map((item, index) => value(data[index], item))];
+      return [
+        ['How do they compare?', table('BPC-157 and TB-500 compared', ['', 'BPC-157', 'TB-500'], [
+          line('Residues', facts => facts.residues), line('Sequence', facts => facts.sequence), line('CAS number', facts => facts.cas), line('Formula', facts => formula(facts.formula)), line('Average mass', facts => mass(facts.mass) + ' g/mol'),
+          line('Main LC-MS signals', facts => facts.ions.map(ion => `${signal(ion)} ${ion.mz.toFixed(2)}`).join('<br>')), line('Fragile residues', (facts, item) => list(care(item).found).replace(/^./, letter => letter.toUpperCase()) || 'None of the five'),
+          line('Sizes here', (facts, item) => list(item.variants.map(variant => variant.sizeLabel))), line('Lab reports here', (facts, item) => `<a href="/product/${item.id}#reports">${own(item).length} supplier ${own(item).length === 1 ? 'report' : 'reports'}</a>`)
+        ])],
+        ['Where does each one come from?', 'Researchers at the University of Zagreb first described BPC-157 in 1993, as a 15-residue piece of a larger protein found in human gastric juice. What is sold today is made by synthesis. The letters stand for “body protection compound”, which is a name and not a finding. TB-500 is the usual name for a seven-residue piece of thymosin beta-4, positions 17 to 23, with an acetyl group added.', 'The name TB-500 is also used for the full 43-residue peptide. Our guide to <a href="/reference/tb-500-vs-thymosin-beta-4">TB-500 and thymosin beta-4</a> shows how to tell which one a vial holds.'],
+        ['What should you check in a blend of both?', 'A blend of BPC-157 and TB-500 needs two of everything: two measured masses, two amounts and a purity that says how both peaks were counted. One purity figure for a mixture tells you little. Ask for the milligrams of each peptide, not only the total.', 'We sell the two in separate vials, so each has its own reports.'],
+        ['How can a laboratory tell them apart?', `By mass. In positive mode, look for ${pair.map((item, index) => `${signal(data[index].ions[0])} at m/z ${data[index].ions[0].mz.toFixed(2)} for ${item.name}`).join(' and ')}. HPLC separates them too, but a retention time only names a compound when it is compared with a standard.`],
+        ['Do they store the same way?', 'As dry powders, yes: sealed, dark and at −20 °C. In solution TB-500 needs a little more care, because it ends in glutamine, one of the residues that break down in water. BPC-157 has none of the five fragile ones. The <a href="/reference/peptide-storage">storage guide</a> has the temperatures.']
+      ];
+    },
+    sources: ['tb', 'esposito', 'bpcFda', 'reports'], related: ['/product/bpc-157', '/product/tb-500', '/reference/tb-500-vs-thymosin-beta-4']
+  },
   {
     path: '/reference/peptide-coa', title: 'How to Read a Peptide COA, Line by Line', heading: 'How to read a peptide COA', card: 'What each line means and how to check it.',
     description: 'What each line on a peptide certificate of analysis means, how to check it with the laboratory, and what our published reports show.',
@@ -161,6 +268,7 @@ const guides = [
         ['Which peptides need the most care?', 'Five amino acids cause most storage problems. Methionine, tryptophan and cysteine oxidize in air. Asparagine and glutamine break down in solution. This is how the peptides in our catalog compare:',
           table('Fragile residues by product', ['Peptide', 'Contains', 'What it means'], rows)],
         ['How should peptide solutions be stored?', bullets('Make only what you will use, because a dry peptide keeps longer than a dissolved one.', 'Use sterile water or buffer, so that nothing grows in it.', 'Divide the stock into single-use portions before you freeze it.', 'Label each portion with the peptide, lot, concentration and date.', 'Throw away what is left of a thawed portion.')],
+        ['How long do peptides last in the fridge?', 'In solution, plan on days: up to about a week at 4 °C. For longer, freeze the solution in single-use portions. Dry peptide keeps far longer than a solution, but the freezer is still the better place for it, because a fridge is damp and opened often.'],
         ['How long do lyophilized peptides last?', 'No single figure is right for every peptide. It depends on the sequence, on how much moisture is left in the powder and on every hour the vial has spent warm. If a result matters and the vial is old, test the purity again. A <a href="/reference/peptide-coa">COA</a> describes the sample on the day it was tested.']
       ];
     },
@@ -191,6 +299,8 @@ const guides = [
         ['Seen by a UV detector', 'Yes. Benzyl alcohol gives its own peak', 'No'], ['Better for', 'Stocks opened several times', 'Cell culture and other assays that a preservative could affect']
       ])],
       ['How long is bacteriostatic water good for?', '<strong>Opened, 28 days.</strong> The limit comes from USP &lt;797&gt;, the US pharmacy standard, which gives an opened multi-use container with a preservative 28 days unless its maker says otherwise. Write the opening date on the container.', '<strong>Unopened, until the date on its label.</strong> After that date the maker no longer vouches for the preservative or the seal.'],
+      ['Does bacteriostatic water expire or go bad?', 'Yes, in both senses. An unopened container has an expiry date on its label. Once it has been opened, every entry can bring in microbes, and the preservative loses the race in the end, which is why the 28-day limit applies even if the water still looks clear. Throw it away sooner if it is cloudy, has particles in it or has been left uncovered.'],
+      ['Where can a laboratory buy bacteriostatic water?', 'From a laboratory supplier or a scientific distributor. Check the benzyl alcohol content, the container size and the expiry date. Our <a href="/product/bacteriostatic-water">bacteriostatic water</a> comes in 3 mL, 10 mL and 30 mL and is sold to approved US labs for research only. It is not a medical product and cannot replace one.'],
       ['Does bacteriostatic water need to be refrigerated?', 'Not before it is opened. The Hospira label, one of the main US brands, says to store it at 20 to 25 °C (68 to 77 °F). Keep it out of direct light and do not freeze it. Once you have dissolved a peptide in it, follow the <a href="/reference/peptide-storage">storage rules for that peptide</a>.'],
       ['What does benzyl alcohol do?', 'It holds growth back. “Bacteriostatic” means that bacteria stop multiplying, not that they are all killed. The preservative cannot make a contaminated container safe to use, so handle it with the same care as sterile water.'],
       ['When does the preservative matter in an assay?', bullets('<strong>HPLC and UV work.</strong> Benzyl alcohol absorbs UV light and shows up as a separate peak. Run a blank.', '<strong>Cell-based assays.</strong> Benzyl alcohol can affect cells on its own. Use sterile water or buffer, or include a control with the same amount.', '<strong>Enzyme assays.</strong> Check that the preservative does not change the activity you are measuring.')],
@@ -398,7 +508,13 @@ const guides = [
     sources: ['bachem'], related: ['/reference', '/reference/peptide-purity', '/reference/peptide-coa']
   }
 ];
-for (const guide of guides) guide.text = data => plain(`<p>${guide.answer}</p>` + guide.sections(data).map(([heading, ...body]) => `<h2>${heading}</h2>${body.map(paragraph).join('')}`).join(''));
+const priced = ({products}) => {
+  const rates = products.flatMap(item => item.variants.filter(variant => / mg$/.test(variant.sizeLabel)).map(variant => variant.priceUSD / parseFloat(variant.sizeLabel))).sort((a, b) => a - b), usd = value => '$' + value.toFixed(2);
+  const vials = products.flatMap(item => item.variants).map(variant => variant.priceUSD);
+  return `Research peptides cost from ${usd(Math.min(...vials))} to ${usd(Math.max(...vials))} a vial in our catalog. Per milligram, prices run from ${usd(rates[0])} to ${usd(rates.at(-1))}, and the middle price is ${usd(rates[rates.length >> 1])}. Compare by the milligram, because a bigger vial usually costs less for the same amount.`;
+};
+const lead = (guide, data) => guide.answer || priced(data);
+for (const guide of guides) guide.text = data => plain(`<p>${lead(guide, data)}</p>` + guide.sections(data).map(([heading, ...body]) => `<h2>${heading}</h2>${body.map(paragraph).join('')}`).join(''));
 
 const titleOf = (path, products) => guides.find(guide => guide.path === path)?.heading || {'/reference': 'Every material in one table', '/lab-reports': 'Browse the lab reports', '/peptides': 'See all peptides'}[path]
   || (product => `${product.heading || product.name}, ${list(product.variants.map(variant => variant.sizeLabel))}`)(products.find(product => '/product/' + product.id === path));
@@ -406,7 +522,7 @@ const source = key => {const [label, href] = sources[key]; return href.startsWit
 
 function guidePage(guide, data) {
   const sections = guide.sections(data), url = origin + guide.path;
-  const body = `<article class="lab-article"><header class="lab-intro"><nav class="lab-crumbs" aria-label="Breadcrumb"><a href="/reference">Reference</a> / <span aria-current="page">${guide.heading}</span></nav><h1>${guide.heading}</h1><p>${guide.answer}</p></header>
+  const body = `<article class="lab-article"><header class="lab-intro"><nav class="lab-crumbs" aria-label="Breadcrumb"><a href="/reference">Reference</a> / <span aria-current="page">${guide.heading}</span></nav><h1>${guide.heading}</h1><p>${lead(guide, data)}</p></header>
 ${guide.before ? `<section class="lab-section lab-tool">${guide.before()}</section>` : ''}<div class="lab-section lab-read"><nav class="lab-contents" aria-label="On this page"><h2>On this page</h2><ul>${sections.map(([heading]) => `<li><a href="#${id(heading)}">${heading}</a></li>`).join('')}</ul></nav>
 <div class="lab-prose">${sections.map(([heading, ...parts]) => `<h2 id="${id(heading)}">${heading}</h2>${parts.map(paragraph).join('')}`).join('')}
 <h2 id="sources">Sources</h2><ul>${guide.sources.map(key => `<li>${source(key)}</li>`).join('')}</ul><p class="lab-fine">Updated ${day(guide.since || updated, 'long')}. For laboratory research only. Found a mistake? See our <a href="/corrections-policy">corrections policy</a>.</p></div></div></article>
@@ -431,4 +547,4 @@ function hub({products}) {
     graph: [crumbs('/reference', 'Reference'), {'@type': 'ItemList', name: 'Guides', itemListElement: guides.map((guide, index) => ({'@type': 'ListItem', position: index + 1, name: guide.heading, url: origin + guide.path}))}]};
 }
 const referencePages = data => [hub(data), ...guides.map(guide => guidePage(guide, data))];
-module.exports = {guides, referencePages, figures, signal, mz, amount};
+module.exports = {guides, referencePages, figures, signal, mz, amount, netCharge};

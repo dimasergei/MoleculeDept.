@@ -301,6 +301,26 @@
       "destination": "/reference.html"
     },
     {
+      "source": "/reference/what-is-a-peptide",
+      "destination": "/reference/what-is-a-peptide.html"
+    },
+    {
+      "source": "/reference/is-it-a-peptide",
+      "destination": "/reference/is-it-a-peptide.html"
+    },
+    {
+      "source": "/reference/are-peptides-legal",
+      "destination": "/reference/are-peptides-legal.html"
+    },
+    {
+      "source": "/reference/peptide-prices",
+      "destination": "/reference/peptide-prices.html"
+    },
+    {
+      "source": "/reference/bpc-157-vs-tb-500",
+      "destination": "/reference/bpc-157-vs-tb-500.html"
+    },
+    {
       "source": "/reference/peptide-coa",
       "destination": "/reference/peptide-coa.html"
     },
@@ -2219,7 +2239,7 @@
       "statusCode": 301
     },
     {
-      "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator)/",
+      "source": "/reference/:page(what-is-a-peptide|is-it-a-peptide|are-peptides-legal|peptide-prices|bpc-157-vs-tb-500|peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator)/",
       "destination": "/reference/:page",
       "statusCode": 301
     },
@@ -2244,7 +2264,7 @@
       "statusCode": 301
     },
     {
-      "source": "/reference/:page(peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator).html",
+      "source": "/reference/:page(what-is-a-peptide|is-it-a-peptide|are-peptides-legal|peptide-prices|bpc-157-vs-tb-500|peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator).html",
       "destination": "/reference/:page",
       "statusCode": 301
     },

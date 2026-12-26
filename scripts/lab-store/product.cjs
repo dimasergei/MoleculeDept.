@@ -7,7 +7,7 @@ const {support} = require('../../config/brand.json');
 const {config: {volume, monthly}, unitCents, volumeBps} = require('../../lib/savings');
 const {chemistry, average, monoisotopic, ions} = require('./chemistry.cjs');
 const {about, care} = require('./facts.cjs');
-const {guides, signal, figures} = require('./reference.cjs');
+const {guides, signal, figures, netCharge} = require('./reference.cjs');
 const {money, shipping, percent, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, guideList, answerGrid, reportTable} = require('./parts.cjs');
 
 // What a buyer may send back, written for search engines and assistants:
@@ -15,6 +15,9 @@ const {money, shipping, percent, isNamed, code, catalogNumber, fullName, inText,
 // sent the wrong thing. The address itself is given when a return is approved.
 const returnTerms = () => ({'@type': 'MerchantReturnPolicy', applicableCountry: 'US', returnPolicyCountry: 'US', returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
   merchantReturnDays: 7, returnMethod: 'https://schema.org/ReturnByMail', returnFees: 'https://schema.org/ReturnFeesCustomerResponsibility', merchantReturnLink: origin + '/refund-policy'});
+
+// One vial at a time, as Google reads it: free only when that vial alone reaches the threshold.
+const delivery = variant => ({'@type': 'OfferShippingDetails', shippingRate: {'@type': 'MonetaryAmount', value: variant.priceUSD >= parseFloat(shipping.freeFrom.slice(1)) ? '0.00' : shipping.price.slice(1), currency: 'USD'}, shippingDestination: {'@type': 'DefinedRegion', addressCountry: 'US'}});
 
 const quantities = item => {
   const cents = Math.round(item.variants[0].priceUSD * 100);
@@ -54,6 +57,33 @@ function documents(item, own) {
   return `<section class="lab-section" id="reports">${heading}<p>${own.length === 1 ? 'One supplier sample was tested.' : `${own.length} supplier samples were tested by ${labs} ${labs === 1 ? 'laboratory' : 'laboratories'}.`} HPLC purity ${span(own.flatMap(report => report.purity.map(Number)), 2)}${shares.length ? `, and the amount found ${span(shares, 0)} of the label` : ''}. The reports are not matched to a ${store} inventory lot, so ask support which lot is in stock. <a href="/reference/peptide-coa">How to read a COA</a></p>${reportTable(own)}</section>`;
 }
 
+// The three materials the FDA watches most closely. Their pages stay with identity data, reports and prices.
+const studied = ['semaglutide', 'tirzepatide', 'retatrutide'];
+
+// What a bench needs before the vial is opened: how many molecules it holds, and what the
+// sequence says about solvent, detection and shelf life. All of it is worked out from the published formula.
+function bench(item, facts) {
+  const peptide = facts.free, weight = peptide ? average(peptide.formula) : facts.mass, name = esc(inText(item)), first = esc(opening(item));
+  if (['bacteriostatic-water', ...studied].includes(item.id)) return '';
+  const charge = netCharge(item), chain = facts.letters || '', count = letter => [...chain].filter(one => one === letter).length, light = count('W') * 5500 + count('Y') * 1490;
+  const whole = facts.id !== 'tb-500' && chain && !facts.free, sized = item.variants.filter(variant => / mg$/.test(variant.sizeLabel));
+  const micromoles = variant => parseFloat(variant.sizeLabel) / weight * 1000, figure = value => value.toLocaleString('en-US', {maximumSignificantDigits: 3});
+  const notes = [
+    `One milligram of ${peptide ? `the peptide ${peptide.name}` : name} is ${figure(1000 / weight)} µmol, because its average mass is ${mass(weight)} g/mol. Two materials with the same milligrams can differ widely in molecules, so plan an assay in moles and weigh in milligrams.${peptide ? ' The figures below leave out the copper, because the label does not state the ratio.' : ''}`,
+    ...(charge ? [`Counting the ends of the chain, ${name} has ${charge.acid} acidic and ${charge.base} basic ${charge.base === 1 ? 'group' : 'groups'}, so it is ${charge.kind.toLowerCase()}. ${charge.kind === 'Basic' ? 'If it is slow to dissolve in water or buffer, a drop of dilute acetic acid is the usual next step.' : charge.kind === 'Acidic' ? 'If it is slow to dissolve in water or buffer, a drop of 0.1% aqueous ammonia is the usual next step.' : 'Buffer near pH 7 is the first thing to try. If it stays cloudy, a little DMSO or acetic acid comes next.'} The <a href="/reference/peptide-solubility">guide to dissolving a peptide</a> explains why.`] : []),
+    ...(whole ? [light ? `It absorbs at 280 nm, because it contains ${list([...(count('W') ? ['tryptophan'] : []), ...(count('Y') ? ['tyrosine'] : [])])}. The calculated molar absorption is about ${light.toLocaleString('en-US')} M⁻¹cm⁻¹, enough to estimate a concentration by UV.` : `It contains no tryptophan or tyrosine, so it is almost invisible at 280 nm. Read it at 214 or 220 nm, where the peptide bond absorbs, and do not rely on a 280 nm reading for its concentration.`] : [])
+  ];
+  return `<section class="lab-section" id="bench"><h2>Working with ${name} in the lab</h2>${notes.map(note => `<p>${note}</p>`).join('')}
+${table(`Moles of ${item.name} in each vial`, ['Vial', 'Amount of substance', 'Volume for a 1 mM stock'], sized.map(variant => [esc(variant.sizeLabel), figure(micromoles(variant)) + ' µmol', figure(micromoles(variant)) + ' mL']))}
+<p class="lab-fine">Worked out from the milligrams on the label. If a report gives the amount found, use that figure in our <a href="/reference/peptide-calculator">calculator</a>. For laboratory use only.</p></section>`;
+}
+
+// Whether a medicine with this ingredient exists. Our vials are never one, and each answer says so.
+const approved = item => ['semaglutide', 'tirzepatide'].includes(item.id)
+  ? `${esc(item.name)} is the active ingredient of medicines the FDA has approved. This vial is not one of them, has not been reviewed by the FDA and cannot replace one. It is for laboratory research only.`
+  : item.id === 'retatrutide' ? 'No. Retatrutide was still an investigational drug in December 2026, and the FDA says that it is not part of any approved drug. This vial is for laboratory research only.'
+  : `No. ${esc(opening(item))} is not an FDA-approved drug, and we do not offer it as one. It is sold here as a laboratory material, not for human or animal use.`;
+
 // Every size and quantity price in one table, worked out the way the bag does it.
 function prices(item) {
   const steps = [1, ...volume.map(tier => tier.units)], weighed = item.variants.every(variant => / mg$/.test(variant.sizeLabel));
@@ -78,15 +108,17 @@ function answers(item, facts) {
     : `The exact mass is ${mass(facts.exact, 3)}. In positive mode, look for ${list(peaks(facts.ions))}.${facts.ions.length > 2 ? ' Larger peptides carry more charges, so they show up well below their full mass.' : ''}`;
   const keep = facts.keep ? facts.keep + storage : `Keep the dry powder sealed, dark and at −20 °C, or at −80 °C for long storage.${!own ? '' : own.oxidizes ? ` ${first} contains ${list(own.found.filter(residue => /methionine|tryptophan|cysteine/.test(residue)))}, which oxidizes in air, so close an opened vial under nitrogen or argon.`
     : own.found.length ? ` ${first} contains ${list(own.found)}, which ${own.found.length > 1 ? 'break' : 'breaks'} down in solution, so keep solutions for days and not weeks.` : ` ${first} has none of the five residues that cause most storage problems.`}${storage}`;
-  return [facts.ask, [`What is the CAS number of ${name}?`, cas], [`What mass should LC-MS show for ${name}?`, spectrum], [`How should ${name} be stored?`, keep]];
+  return [facts.ask, [`What is the CAS number of ${name}?`, cas], [`What mass should LC-MS show for ${name}?`, spectrum], [`Does ${name} need to be refrigerated?`, keep],
+    [`Is ${name} FDA approved?`, approved(item) + ' See <a href="/reference/are-peptides-legal">what US law says about peptides</a>.'],
+    [`Where can a laboratory buy ${name}?`, `Here, with an approved <a href="/lab-accounts">lab account</a>. We sell ${name} in ${esc(list(labels(item)))}, ${from(item).toLowerCase()}, and ship to US addresses. Compare any other source on the lab report, the lot and the <a href="/reference/peptide-prices">price per milligram</a>.`]];
 }
 
 // Buyers search for "BPC-157 peptide", so the heading says what the material is. NAD+ and water are not peptides.
 const heading = item => ['nad', 'bacteriostatic-water'].includes(item.id) ? fullName(item) : fullName(item) + ' peptide';
 
 // The guides that answer the next question about this material: its comparison first, then the general ones.
-const compared = {'ahk-cu': 'ahk-cu-vs-ghk-cu', 'ghk-cu': 'ahk-cu-vs-ghk-cu', 'tb-500': 'tb-500-vs-thymosin-beta-4', semax: 'semax-vs-selank', selank: 'semax-vs-selank', 'bacteriostatic-water': 'bacteriostatic-water-vs-sterile-water'};
-const reading = item => [compared[item.id], 'peptide-calculator', 'peptide-storage', 'peptide-coa', 'lyophilized-peptides'].filter(Boolean).slice(0, 4).map(name => guides.find(guide => guide.path === '/reference/' + name));
+const compared = {'ahk-cu': 'ahk-cu-vs-ghk-cu', 'ghk-cu': 'ahk-cu-vs-ghk-cu', 'tb-500': 'tb-500-vs-thymosin-beta-4', 'bpc-157': 'bpc-157-vs-tb-500', semax: 'semax-vs-selank', selank: 'semax-vs-selank', 'bacteriostatic-water': 'bacteriostatic-water-vs-sterile-water'};
+const reading = item => [compared[item.id], ...(['nad', 'glutathione', 'semaglutide', 'tirzepatide', 'retatrutide'].includes(item.id) ? ['is-it-a-peptide'] : []), 'peptide-storage', 'peptide-coa', 'peptide-solubility', 'peptide-calculator'].filter(Boolean).slice(0, 4).map(name => guides.find(guide => guide.path === '/reference/' + name));
 
 function product(item, reports, products) {
   const own = reports.filter(report => report.product === item.id), first = item.variants[0], facts = about(item);
@@ -98,7 +130,7 @@ ${quantities(item)}
 <button class="lab-button" type="submit" data-add>Add to bag, ${money(first.priceUSD)}</button><p role="status" data-status></p>
 <ul class="lab-notes"><li>Approved US labs only. <a href="/lab-accounts">Apply for an account</a></li><li>${own.length ? `<a href="#reports">${own.length} supplier lab ${own.length === 1 ? 'report' : 'reports'}</a> on file` : 'No lab report on file yet'}</li><li><a href="/shipping-policy">US shipping</a> is ${shipping.price}, and free from ${shipping.freeFrom}</li><li>Need more than 100? <a href="mailto:${support}?subject=${encodeURIComponent('Quote for ' + item.name)}">Ask for a quote</a></li></ul>
 <p class="lab-warning">For laboratory research only. Not for human or animal use. Not a drug, supplement, food or cosmetic.</p></form></section>
-${identityBand(item, chemistry(item))}${identity(item, facts)}${documents(item, own)}${prices(item)}
+${identityBand(item, chemistry(item))}${identity(item, facts)}${documents(item, own)}${bench(item, facts)}${prices(item)}
 <section class="lab-section lab-soft"><h2>Questions about ${esc(inText(item))}</h2>${answerGrid(answers(item, facts))}</section>
 <section class="lab-section"><div class="lab-heading"><h2>Guides for ${esc(inText(item))}</h2><a href="/reference">All guides</a></div>${guideList(reading(item))}</section>
 <section class="lab-section"><div class="lab-heading"><h2>Next in the catalog</h2><a href="/peptides">All ${products.length} products</a></div><ul class="lab-grid">${more.map(other => card(other)).join('')}</ul></section>`;
@@ -109,11 +141,11 @@ function graph(item, path) {
   const facts = about(item), image = `${origin}/assets/lab-store/square/${item.id}.jpg`, water = item.id === 'bacteriostatic-water', name = fullName(item);
   const property = (label, value) => value ? [{'@type': 'PropertyValue', name: label, value: String(value)}] : [];
   return [{'@type': 'ProductGroup', '@id': origin + path + '#product', name, ...(facts.also.length ? {alternateName: facts.also} : {}), description: item.description, url: origin + path, productGroupID: item.id,
-    image, brand: {'@type': 'Brand', name: store}, variesBy: 'https://schema.org/size', audience: {'@type': 'BusinessAudience', name: 'Approved US laboratories and businesses'},
+    image, brand: {'@type': 'Brand', name: store}, variesBy: 'https://schema.org/size',
     additionalProperty: water ? property('Contents', 'Water with 0.9% benzyl alcohol') : [...property('CAS number', facts.cas), ...property('Molecular formula', facts.formula), ...property('Average mass', facts.mass && mass(facts.mass, 2) + ' g/mol'), ...property('Sequence', facts.sequence), ...property('UNII', facts.unii)],
     hasVariant: item.variants.map(variant => ({'@type': 'Product', name: name + ' ' + variant.sizeLabel, sku: variant.id + '-' + variant.sizeLabel.replace(/\s+/g, '').toLowerCase(), size: variant.sizeLabel, image,
       description: item.description + ' For laboratory research only.', offers: {'@type': 'Offer', url: origin + path, price: variant.priceUSD.toFixed(2), priceCurrency: 'USD', seller: {'@id': origin + '/#organization'},
-        eligibleRegion: {'@type': 'Country', name: 'US'}, eligibleCustomerType: 'http://purl.org/goodrelations/v1#Business', hasMerchantReturnPolicy: returnTerms()}}))}, crumbs(path, name, ['Peptides', '/peptides'])];
+        eligibleRegion: {'@type': 'Country', name: 'US'}, eligibleCustomerType: 'http://purl.org/goodrelations/v1#Business', shippingDetails: delivery(variant), hasMerchantReturnPolicy: returnTerms()}}))}, crumbs(path, name, ['Peptides', '/peptides'])];
 }
 
 const short = item => {
@@ -121,10 +153,12 @@ const short = item => {
   return values.length > 3 ? `${parseFloat(values[0])} to ${values.at(-1)}` : values.length === 3 ? list(values.map((value, index) => index === 2 ? value : value.replace(' ' + unit, ''))) : list(values);
 };
 function title(item) {
-  if (item.id === 'bacteriostatic-water') return `Bacteriostatic Water (Bac Water), ${short(item)}`;
-  if (item.group === 'GLP-1 & Metabolic') return `${item.name} Research Peptide Vials, ${short(item)}`;
-  if (item.id === 'epithalon') return `Epithalon (Epitalon) Peptide Vials, ${short(item)}`;
-  return `${item.name} ${item.id === 'nad' ? 'Vials for Research' : 'Peptide Vials'}, ${short(item)}`;
+  if (item.id === 'bacteriostatic-water') return `Buy Bacteriostatic Water (Bac Water), ${short(item)}`;
+  if (studied.includes(item.id)) return `${item.name} Research Peptide Vials, ${short(item)}`;
+  if (item.id === 'epithalon') return `Epithalon (Epitalon) for Sale, ${short(item)}`;
+  // Search results cut a title near 70 characters, and the store name takes 17 of them.
+  const line = `${item.name} ${item.id === 'nad' ? 'for Sale' : 'Peptide for Sale'}, ${short(item)}`;
+  return line.length > 46 ? line : line + ' Vials';
 }
 function description(item, reports) {
   const facts = about(item), own = reports.filter(report => report.product === item.id).length;
