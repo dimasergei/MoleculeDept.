@@ -450,13 +450,13 @@ mount(ctx) {
   // and marks here only what really left. It works on the two platforms that have a chat on the web for everyone.
   const SENDS = {Instagram: /^[\w.]{1,30}$/, X: /^\w{1,15}$/};
   const who = lead => { let name = String(lead.handle || '').replace(/^@/, ''); if (!name) try { name = new URL(profile(lead)).pathname.split('/')[1]; } catch { /* No name, no button. */ } return name; };
-  const sendable = lead => { const name = who(lead); return Boolean(SENDS[lead.platform]?.test(name)) && !NOT_A_NAME.includes(name.toLowerCase()); }, hasSender = () => document.documentElement.dataset.sender === '1';
-  function hand(lead, text) {
+  const sendable = lead => { const name = who(lead); return Boolean(SENDS[lead.platform]?.test(name)) && !NOT_A_NAME.includes(name.toLowerCase()); }, sender = () => Number(document.documentElement.dataset.sender) || 0, hasSender = () => sender() > 0;
+  function hand(lead, text, sweepId) {
     return new Promise(resolve => {
       const id = ctx.uid(), end = result => { clearTimeout(timer); window.removeEventListener('message', heard); resolve(result); };
       const heard = event => { if (event.source === window && event.data?.sender === 'done' && event.data.id === id) end(event.data); };
       const timer = setTimeout(() => end({ok: false, why: 'Chrome did not say whether the message left. Look at the chat before you try again.'}), 90000);
-      window.addEventListener('message', heard); window.postMessage({sender: 'send', id, platform: lead.platform, handle: who(lead), text}, location.origin);
+      window.addEventListener('message', heard); window.postMessage({sender: 'send', id, platform: lead.platform, handle: who(lead), text, ...(sweepId ? {run: sweepId} : {})}, location.origin);
     });
   }
   const sendButton = (lead, field, sent) => {
@@ -466,6 +466,32 @@ mount(ctx) {
       say('Sending to ' + lead.name + '…'); void run(async () => { const result = await hand(lead, text); if (result.ok) await sent(text); else say(result.why, true); });
     }, false); return go;
   };
+  // One press may also send every ready message, one after the other. The extension sets the pace and ends a run
+  // after 25 messages. A refusal by the platform, or anything unclear, ends it at once; somebody who takes no messages
+  // is left out. Each platform gets at most twenty a day this way, because more gets an account blocked.
+  const MOST_A_DAY = 20, ENDS = /Sign in|unlock Chat|refused|did not show|did not answer|did not say|closed or changed/i, bar = elem('div', undefined, 'mk-out-bar'), skipped = new Set();
+  let sweep = null;
+  const sentToday = site => leads().filter(lead => lead.platform === site && lead.channel === 'dm' && lead.step > 0 && lead.last_sent_at && new Date(lead.last_sent_at).toDateString() === new Date().toDateString()).length;
+  const ready = () => { const room = {}; return queue().filter(lead => !lead.reply_pending && lead.draft?.trim() && !lead.do_not_contact && channel(lead) === 'dm' && sendable(lead) && !skipped.has(lead.id) && !misfit(lead, lead.draft.trim()) && (room[lead.platform] ??= MOST_A_DAY - sentToday(lead.platform)) > 0 && room[lead.platform]-- > 0); };
+  function renderSweep(now) {
+    const list = sweep ? [] : ready(); bar.hidden = !sweep && list.length < 2; bar.replaceChildren(); if (bar.hidden) return;
+    if (sweep) { bar.append(elem('p', sweep.stop ? 'Stopping…' : now ? 'Sending ' + (sweep.done + 1) + ' of ' + sweep.total + ', to ' + now.name + '…' : sweep.sent + ' of ' + sweep.total + ' sent. The next one goes in about a minute. Keep this tab open.'), button('Stop', () => { sweep.stop = true; sweep.wake?.(); renderSweep(); })); return; }
+    bar.append(elem('p', list.length + ' messages are ready for ' + [...new Set(list.map(lead => lead.platform))].join(' and ') + '. One press sends them one after the other, about a minute apart.'), button('Send all ' + list.length, () => void sendAll(), false));
+  }
+  async function sendAll() {
+    if (sweep) return; const ids = ready().map(lead => lead.id), id = uid(); if (!ids.length) return;
+    if (sender() < 2) { say(sender() ? 'Update the Send button once: open chrome://extensions, press the round arrow on “Molecule Dept. Send button”, then reload this page.' : 'Add the Send button to Chrome once: open chrome://extensions, turn on Developer mode, choose “Load unpacked” and pick the folder “Molecule Send button” on your Desktop. Then reload this page.', true); return; }
+    const mine = sweep = {total: ids.length, done: 0, sent: 0, out: [], stop: false, why: ''}; window.postMessage({sender: 'run', id}, location.origin); say('');
+    for (const leadId of ids) {
+      const lead = ctx.find(leadId), text = lead?.draft?.trim(); if (mine.stop) break;
+      if (!text || lead.reply_pending || !sendable(lead)) { mine.done++; continue; }
+      renderSweep(lead); const result = await hand(lead, text, id);
+      if (result.ok) { mine.sent++; sentStep(lead, '', text, 'dm'); } else if (result.halt || ENDS.test(result.why)) { mine.why = result.why; break; } else { mine.out.push(lead.name); skipped.add(lead.id); }
+      if (++mine.done < ids.length && !mine.stop) { renderSweep(); await new Promise(resolve => { mine.wake = resolve; setTimeout(resolve, result.next ?? 60000); }); }
+    }
+    window.postMessage({sender: 'stop'}, location.origin); sweep = null; render();
+    say('Sent ' + mine.sent + ' of ' + mine.total + '.' + (mine.out.length ? ' Not sent to ' + mine.out.join(', ') + ', who cannot be messaged there.' : '') + (mine.why ? ' It stopped: ' + mine.why : mine.stop ? ' You stopped it.' : ''), Boolean(mine.why));
+  }
   // “They answered” opens a box for what the person wrote. Nothing about them changes until it is saved.
   const heardButton = (lead, at) => button('They answered', () => {
     // One box at a time: a box that was open for someone else closes, wherever the keyboard was.
@@ -579,11 +605,11 @@ mount(ctx) {
   function renderQueue() {
     const root = o('queue'), all = queue(), active = document.activeElement, typing = root.contains(active) && ['TEXTAREA', 'INPUT'].includes(active.tagName);
     const lead = all.find(row => row.id === current) || all[0], look = lead && [lead.id, talk?.id === lead.id ? talk.thread.id : '', lead.step || 0, lead.draft, channel(lead), Boolean(lead.reply_pending), lead.contact_verified, rules().address, canSend(), busy, heard.at === 'queue' ? heard.id : '', auto()].join('|');
-    current = lead?.id || '';
+    current = lead?.id || ''; renderSweep();
     o('position').textContent = all.length ? (all.indexOf(lead) + 1) + ' of ' + all.length : '';
     if (typing && root.dataset.look === look) return;
     root.dataset.look = look || '';
-    root.replaceChildren();
+    root.replaceChildren(bar);
     if (!lead) { root.append(elem('p', auto() ? 'Nothing here needs your hand.' : groups().write.length ? 'Nothing is waiting to be sent. Write the messages below to fill the queue.' : 'The queue is empty. Find people below to start.', 'mk-out-empty')); return; }
     const card = lead.reply_pending ? replyCard(lead) : messageCard(lead), log = card.querySelector('.mk-dm-log'); root.append(card); if (log) log.scrollTop = log.scrollHeight;
     if (busy) for (const control of card.querySelectorAll('button,input,textarea,select')) control.disabled = true;

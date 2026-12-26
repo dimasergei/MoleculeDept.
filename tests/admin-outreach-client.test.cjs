@@ -460,3 +460,16 @@ test('The Chrome extension sends only into a chat that names the person, never o
   for (const [setting, why] of [[{ who: 'bea' }, /not certain/], [{ typed: 'Hey' }, /typed/], [{ old: 'Hello Ana.' }, /already/], [{ button: false }, /no Message button/]]) { const result = await run(setting); assert.deepEqual([result.ok, result.sent], [false, 0]); assert.match(result.why, why); }
   const lost = await run({ eats: true }); assert.deepEqual([lost.ok, lost.sent], [false, 1]); assert.match(lost.why, /before you try again/);
 });
+
+test('One press on “Send all” sends every ready message in turn, leaves out who takes none, and stops when the platform refuses', async t => {
+  const lead = (id, extra) => base(id, { ...draft, platform: 'Instagram', handle: '@' + id, profile_url: 'https://www.instagram.com/' + id + '/', ...extra }), people = () => [lead('ana', { fit_score: 90 }), lead('bea', { fit_score: 80 }), lead('cy', { fit_score: 70 }), lead('dee', { fit_score: 60 })];
+  const wire = (h, version, answers) => { const asked = []; h.window.document.documentElement.dataset.sender = version;
+    h.window.postMessage = data => h.window.dispatchEvent(new h.window.MessageEvent('message', { source: h.window, data }));
+    h.window.addEventListener('message', event => { const ask = event.data; if (ask?.sender !== 'send') { if (ask?.sender && ask.sender !== 'done') asked.push(ask.sender); return; } asked.push(ask.handle + (ask.run ? '' : ' alone')); h.window.postMessage({ sender: 'done', id: ask.id, next: 0, ...(answers[ask.handle] || { ok: true }) }); }); return asked; };
+  const old = await page(t, people()); wire(old, '1', {}); await old.press('Send all 4'); assert.match(old.$('status').textContent, /Update the Send button once/); assert.equal(old.saved().filter(row => row.step).length, 0);
+  const h = await page(t, people()), asked = wire(h, '2', { bea: { ok: false, why: '@bea has no Message button on Instagram.' } }); await h.press('Send all 4', 'queue', 400);
+  assert.deepEqual(asked, ['run', 'ana', 'bea', 'cy', 'dee', 'stop']); assert.equal(h.$('status').textContent, 'Sent 3 of 4. Not sent to bea, who cannot be messaged there.');
+  const after = Object.fromEntries(h.saved().map(row => [row.id, row.step || 0])); assert.deepEqual(after, { ana: 1, bea: 0, cy: 1, dee: 1 }); assert.doesNotMatch(h.text(), /Send all/);
+  const c = await page(t, people()), calls = wire(c, '2', { bea: { ok: false, why: 'Instagram refused the message to @bea. Wait a few hours before you send more there.' } }); await c.press('Send all 4', 'queue', 400);
+  assert.deepEqual(calls, ['run', 'ana', 'bea', 'stop']); assert.match(c.$('status').textContent, /^Sent 1 of 4\. It stopped: Instagram refused/); assert.deepEqual(c.saved().filter(row => row.step).map(row => row.id), ['ana']);
+});
