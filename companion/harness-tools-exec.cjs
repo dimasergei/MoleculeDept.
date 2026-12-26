@@ -93,8 +93,28 @@ function checkpointDirName(sessionId) {
  * owns the files. That is the local home for a local session and the SERVER account's home for
  * an ssh session; a shared directory such as /tmp is never used.
  */
-function createCheckpointer({ transport, sessionId, dir, homeDir, now = Date.now } = {}) {
+function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove, now = Date.now } = {}) {
   const sessionName = checkpointDirName(sessionId);
+
+  /**
+   * Delete a file, or a directory with everything in it. A caller on a machine without a POSIX shell
+   * (the paired companion on Windows) passes its own `remove`; otherwise the transport's shell does it.
+   */
+  async function removePath(target, { recursive = false } = {}) {
+    if (typeof remove === 'function') return remove(target, { recursive });
+    const result = await transport.exec(`rm ${recursive ? '-rf' : '-f'} -- ${quote(target)}`, { timeoutMs: 30000 });
+    if (result.exit_code !== 0) throw new Error(String(result.stderr).trim() || `rm exited with code ${result.exit_code}`);
+    return undefined;
+  }
+  /** The stored copies of one checkpoint are of no use once it is gone. Failing to delete them never stops the caller. */
+  async function dropCopies(checkpoint) {
+    if (![...checkpoint.files.values()].some((entry) => entry.blob)) return;
+    try {
+      await removePath(`${await sessionDirectory()}/${checkpoint.id}`, { recursive: true });
+    } catch {
+      // The copy stays on disk until the session's directory is removed.
+    }
+  }
   const checkpoints = [];
   let counter = 0;
   let current = null;
@@ -132,6 +152,7 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, now = Date.now
       counter += 1;
       current = { id: counter, created: now(), files: new Map() };
       checkpoints.push(current);
+      await dropOldest();
     }
     // Only the FIRST state seen in a turn is the one to go back to.
     if (current.files.has(file)) return;
@@ -144,6 +165,33 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, now = Date.now
     const blob = `${await sessionDirectory()}/${current.id}/${current.files.size}.blob`;
     await transport.writeFile(blob, await transport.readFile(file), { private: true });
     current.files.set(file, { existed: true, blob });
+  }
+
+  /**
+   * A long-lived process (the paired companion) sets `limit`: only that many checkpoints are kept, and
+   * the copies of older ones are deleted. Failing to delete a copy never stops a write.
+   */
+  async function dropOldest() {
+    if (!Number.isSafeInteger(limit) || limit < 1) return;
+    while (checkpoints.length > limit) await dropCopies(checkpoints.shift());
+  }
+
+  /** The id of the checkpoint opened since the last beginTurn(), or null when nothing was written yet. */
+  function currentId() {
+    return current ? current.id : null;
+  }
+
+  /**
+   * Forget the checkpoint opened since the last beginTurn(): the write it was taken for did not happen,
+   * so there is nothing to go back to. Without this, a later rollback would "undo" a write that never was.
+   */
+  async function discard() {
+    if (!current) return;
+    const index = checkpoints.indexOf(current);
+    const dropped = current;
+    current = null;
+    if (index >= 0) checkpoints.splice(index, 1);
+    await dropCopies(dropped);
   }
 
   function list() {
@@ -161,9 +209,10 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, now = Date.now
         await transport.writeFile(file, await transport.readFile(entry.blob));
         outcome.set(file, 'restored');
       } else {
-        const result = await transport.exec(`rm -f -- ${quote(file)}`, { timeoutMs: 30000 });
-        if (result.exit_code !== 0) {
-          throw new HarnessError('ROLLBACK_FAILED', `Could not remove ${file}: ${String(result.stderr).trim()}`);
+        try {
+          await removePath(file);
+        } catch (error) {
+          throw new HarnessError('ROLLBACK_FAILED', `Could not remove ${file}: ${String((error && error.message) || error).trim()}`);
         }
         outcome.set(file, 'deleted');
       }
@@ -188,7 +237,7 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, now = Date.now
     const targetId = checkpoints[index].id;
     while (checkpoints.length > index) {
       await restoreOne(checkpoints[checkpoints.length - 1], outcome);
-      checkpoints.pop();
+      await dropCopies(checkpoints.pop());
     }
     current = null;
     const pathsWith = (state) => [...outcome].filter(([, value]) => value === state).map(([file]) => file);
@@ -202,13 +251,14 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, now = Date.now
     current = null;
     if (!hadBlobs) return;
     const directory = await sessionDirectory();
-    const result = await transport.exec(`rm -rf -- ${quote(directory)}`, { timeoutMs: 30000 });
-    if (result.exit_code !== 0) {
-      throw new HarnessError('CHECKPOINT_FAILED', `Could not remove ${directory}: ${String(result.stderr).trim()}`);
+    try {
+      await removePath(directory, { recursive: true });
+    } catch (error) {
+      throw new HarnessError('CHECKPOINT_FAILED', `Could not remove ${directory}: ${String((error && error.message) || error).trim()}`);
     }
   }
 
-  return { before, beginTurn, list, rollback, dispose };
+  return { before, beginTurn, currentId, discard, list, rollback, dispose };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -421,9 +471,22 @@ function tools(ctx) {
     return result.exit_code === 0 ? result.stdout.trim() : null;
   }
 
+  /**
+   * The lines of a listing. When the output was capped, its last line is the cap marker and the line
+   * before it may be cut in the middle: neither is a real entry, so both are left out.
+   */
+  function wholeLines(result) {
+    const lines = String(result.stdout).split('\n').filter((line) => line !== '');
+    // `truncated` is also set when only stderr was capped; the marker says whether stdout was.
+    const marked = lines.length > 0 && /^\.\.\.\[truncated \d+ chars\]$/.test(lines[lines.length - 1].trim());
+    if (!result.truncated || !marked) return { lines, truncated: false };
+    lines.pop();
+    lines.pop();
+    return { lines, truncated: true };
+  }
+
   async function gitStatusTool(_args, call) {
-    const result = await git('status --porcelain=v1 --branch', call);
-    const lines = result.stdout.split('\n').filter((line) => line !== '');
+    const { lines, truncated } = wholeLines(await git('status --porcelain=v1 --branch', call));
     const header = lines[0] && lines[0].startsWith('## ') ? lines.shift().slice(3) : '';
     const files = lines.map((line) => ({ status: line.slice(0, 2), path: line.slice(3) }));
     return {
@@ -431,6 +494,7 @@ function tools(ctx) {
       tracking: header,
       clean: files.length === 0,
       files,
+      ...(truncated ? { truncated: true, note: 'There are more changed files than fit in one result. Use git_diff with a path, or a narrower git status command, to see the rest.' } : {}),
     };
   }
 
@@ -445,10 +509,11 @@ function tools(ctx) {
   }
 
   async function listBranches(call) {
-    const result = await git("branch --list --no-color --format='%(refname:short)'", call);
+    const { lines, truncated } = wholeLines(await git("branch --list --no-color --format='%(refname:short)'", call));
     return {
       current: await currentBranch(call),
-      branches: result.stdout.split('\n').map((line) => line.trim()).filter(Boolean),
+      branches: lines.map((line) => line.trim()).filter(Boolean),
+      ...(truncated ? { truncated: true, note: 'There are more branches than fit in one result.' } : {}),
     };
   }
 

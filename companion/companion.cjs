@@ -14,6 +14,9 @@ const harnessUtil = require('./harness-util.cjs');
 const harnessTransport = require('./harness-transport.cjs');
 const harnessFs = require('./harness-tools-fs.cjs');
 const harnessExec = require('./harness-tools-exec.cjs');
+const harnessWeb = require('./harness-tools-web.cjs');
+const harnessMcp = require('./harness-mcp.cjs');
+const harnessPermissions = require('./harness-permissions.cjs');
 const SUITE_APPROVALS=path.join(STATE,'suite-approvals');
 const SUITE_AUTH=path.join(STATE,'suite-auth.json');
 const SUITE_VPN=path.join(STATE,'suite-vpn.json'), SUITE_AUDITS=path.join(STATE,'suite-audits');
@@ -155,12 +158,14 @@ async function suiteAuthorization(){
 // ---------------------------------------------------------------------------------------------
 
 // Reported in every poll so Studio only sends these operations to a companion that knows them.
-const HARNESS_PROTOCOL = 1;
+// 1: ssh_exec and the code tools. 2: git, checkpoints, tests and lint, images, and batched reads.
+const HARNESS_PROTOCOL = 2;
 // Companion operation -> the harness file tool that implements it.
 const HARNESS_FILE_TOOLS = { edit_file: 'edit_file', grep_files: 'grep', glob_files: 'glob', read_lines: 'read_file' };
-// Studio rejects a result over 48,000 BYTES of JSON, and a rejected result can never be delivered.
-// Every harness result is cut to this many serialised bytes (not characters) before it is sent.
-const HARNESS_RESULT_BYTES = 40000;
+// Studio rejects a result over 48,000 BYTES of JSON, and its agent loop hands the model at most 32,768
+// characters of one result, cutting the rest off mid-JSON. Every harness result is cut here, to this
+// many serialised bytes (not characters), so the model always gets a whole result with its own notes.
+const HARNESS_RESULT_BYTES = 30000;
 const HARNESS_SEARCH_TIMEOUT_MS = 60000;
 
 /**
@@ -184,15 +189,20 @@ function harnessRedactor(deps = {}) {
 
 async function harnessSsh(config, args, signal, deps = {}) {
   if (!config.capabilities.includes('shell')) throw Error('Commands are not enabled for this computer.');
-  // SSH stays off until the owner runs ssh-enable. That keeps it off by default; it is not a
-  // security boundary, because a model with the Commands permission can already run ssh itself.
-  if (config.ssh !== true) throw Error('SSH to the server is not enabled on this computer. Run: node companion.cjs ssh-enable');
+  // A computer paired with Commands can already run ssh itself, so the server tool comes with that
+  // permission and needs no second step. ssh-disable turns it off on this computer.
+  if (config.ssh === false) throw Error('SSH to the server was turned off on this computer. The owner can turn it on with: node companion.cjs ssh-enable');
   if (typeof args.command !== 'string' || !args.command.trim() || args.command.length > 16000) throw Error('Provide a command.');
   // ssh would read a leading "-" as one of its own options and act on THIS computer, not on the server.
   if (args.command.trimStart().startsWith('-')) throw Error('Provide a command for the server. It must not start with "-".');
   let loaded;
   try { loaded = harnessSettings(deps); }
   catch (error) { throw Error('The Studio settings in ~/.studio could not be read: ' + String(error.message || error).slice(0, 300)); }
+  // The same guard the Studio CLI applies in every mode: a command that would wipe the server is never sent.
+  const account = /^([^@\s]+)@/.exec(String(loaded.settings.ssh?.host || ''))?.[1] || 'root';
+  // A command sent over ssh starts in the account's home folder, so "rm -rf *" there is a home wipe.
+  const fatal = harnessPermissions.catastrophicReason(args.command, { cwd: '~', homeDir: account === 'root' ? '/root' : '/home/' + account });
+  if (fatal) throw Error('This command was not sent to the server: ' + fatal + '. If the owner really wants it, they can run it themselves.');
   // A job is abandoned after 95 seconds, so the command must time out (and report it) before that.
   const result = await harnessExec.sshExec({
     command: args.command,
@@ -240,9 +250,9 @@ function harnessTransportFor(config) {
  * A pattern from a model can spin for hours; the tools match patterns on a worker thread and
  * end it on `signal` or after `searchTimeoutMs`, so the companion stays responsive.
  */
-async function harnessFileTool(config, operation, target, args, signal, searchTimeoutMs = HARNESS_SEARCH_TIMEOUT_MS) {
+async function harnessFileTool(config, operation, target, args, signal, searchTimeoutMs = HARNESS_SEARCH_TIMEOUT_MS, checkpoint) {
   const transport = harnessTransportFor(config);
-  const tool = harnessFs.tools({ transport, config: { models: { main: null } }, searchTimeoutMs }).find(item => item.name === HARNESS_FILE_TOOLS[operation]);
+  const tool = harnessFs.tools({ transport, config: { models: { main: null } }, searchTimeoutMs, checkpoint }).find(item => item.name === HARNESS_FILE_TOOLS[operation]);
   const input = operation === 'edit_file' ? { path: target, edits: args.edits }
     : operation === 'read_lines' ? { path: target, start_line: args.start_line, end_line: args.end_line }
     : operation === 'glob_files' ? { pattern: args.pattern, path: target }
@@ -257,9 +267,9 @@ async function harnessFileTool(config, operation, target, args, signal, searchTi
  * The limit is on the BYTES of the serialised result: a control character costs six bytes in JSON
  * and a CJK character three, so counting characters is not enough.
  */
-function fitHarnessResult(result) {
+function fitHarnessResult(result, limit = HARNESS_RESULT_BYTES) {
   const bytes = value => Buffer.byteLength(JSON.stringify(value));
-  const fits = value => bytes(value) <= HARNESS_RESULT_BYTES;
+  const fits = value => bytes(value) <= limit;
   if (fits(result)) return result;
   const out = { ...result, truncated: true };
 
@@ -291,18 +301,48 @@ function fitHarnessResult(result) {
   } else if (typeof out.content === 'string' && Number.isInteger(out.start_line)) {
     const lines = out.content.split('\n');
     if (lines[lines.length - 1] === '') lines.pop();
-    while (lines.length > 1 && bytes({ ...out, content: lines.join('\n') + '\n' }) > HARNESS_RESULT_BYTES - 200) lines.pop();
+    while (lines.length > 1 && bytes({ ...out, content: lines.join('\n') + '\n' }) > limit - 200) lines.pop();
     out.content = lines.join('\n') + '\n';
     out.end_line = out.start_line + lines.length - 1;
     out.note = 'Output limited to fit one result. Continue with start_line ' + (out.end_line + 1) + '.';
     if (!fits(out)) shorten(out, 'content', '...[line shortened]\n');
+  } else if (typeof out.content === 'string' || typeof out.markdown === 'string') {
+    out.note = 'The text was shortened to fit one result. Ask for less at a time.';
+    shorten(out, typeof out.content === 'string' ? 'content' : 'markdown', '\n...[shortened]');
   } else if (typeof out.diff === 'string') {
-    shorten(out, 'diff', '\n...[diff shortened; the whole edit was applied]');
+    // git_diff returns the diff that was asked for; edit_file returns a preview of what it changed.
+    out.note = Object.hasOwn(out, 'empty') ? 'The diff was shortened to fit one result. Narrow git_diff with path to see the rest.'
+      : 'The whole edit was applied; only this preview of it was shortened.';
+    shorten(out, 'diff', '\n...[diff shortened]');
+  } else if (Array.isArray(out.checkpoints)) {
+    // A rollback works from the newest checkpoint, so the oldest are the ones to leave out.
+    out.checkpoints = [...out.checkpoints];
+    out.note = 'Only the newest checkpoints are listed, to fit one result.';
+    while (out.checkpoints.length > 1 && !fits(out)) out.checkpoints.shift();
+    if (!fits(out) && out.checkpoints.length === 1) {
+      const only = { ...out.checkpoints[0], files: [...(out.checkpoints[0].files || [])] };
+      out.checkpoints = [only];
+      while (only.files.length > 0 && !fits(out)) only.files.pop();
+    }
+  } else if (Array.isArray(out.files) || Array.isArray(out.entries)) {
+    const key = Array.isArray(out.files) ? 'files' : 'entries';
+    out[key] = [...out[key]];
+    out.note = 'The list was shortened to fit. Narrow the pattern or path to see the rest.';
+    while (out[key].length > 0 && !fits(out)) out[key].pop();
   } else if (typeof out.stdout === 'string' || typeof out.stderr === 'string') {
-    out.note = 'The output was shortened to fit one result. Send it to a file on the server and read it in parts.';
+    // A note that is already there (the 85 second stop of run_tests) still matters; add to it.
+    out.note = (typeof out.note === 'string' && out.note ? out.note + ' ' : '') + 'The output was shortened to fit one result. Send it to a file and read that in parts.';
     // stderr may use a quarter of the room; stdout gets everything that is left.
-    if (typeof out.stderr === 'string') shorten(out, 'stderr', '\n...[shortened]', () => bytes(out.stderr) <= HARNESS_RESULT_BYTES / 4);
+    if (typeof out.stderr === 'string') shorten(out, 'stderr', '\n...[shortened]', () => bytes(out.stderr) <= limit / 4);
     if (typeof out.stdout === 'string' && !fits(out)) shorten(out, 'stdout', '\n...[shortened]');
+  } else {
+    // Any other list (branches, MCP tools): drop entries from the end of the largest one.
+    const key = Object.keys(out).filter(name => Array.isArray(out[name])).sort((a, b) => bytes(out[b]) - bytes(out[a]))[0];
+    if (key) {
+      out[key] = [...out[key]];
+      out.note = 'The list was shortened to fit one result.';
+      while (out[key].length > 0 && !fits(out)) out[key].pop();
+    }
   }
   // Whatever its shape, nothing larger than the limit leaves this function.
   return fits(out) ? out : { truncated: true, note: 'The result was too large to deliver and could not be shortened. Ask for less at a time.' };
@@ -316,13 +356,281 @@ async function harnessFiles(config, operation, args, signal, deps = {}) {
   const target = await scoped(config, args.path || '.');
   const redact = harnessRedactor(deps);
   try {
-    const result = await harnessFileTool(config, operation, target, args, signal, deps.searchTimeoutMs);
-    return fitHarnessResult(redact.deep(result));
+    // Every edit is its own checkpoint, so checkpoint_rollback can undo exactly one of them.
+    const checkpoint = operation === 'edit_file' ? harnessCheckpointer(deps) || undefined : undefined;
+    if (checkpoint) checkpoint.beginTurn();
+    let result;
+    try { result = await harnessFileTool(config, operation, target, args, signal, deps.searchTimeoutMs, checkpoint); }
+    catch (error) { if (checkpoint) await checkpoint.discard().catch(() => {}); throw error; }
+    const checkpointId = checkpoint ? checkpoint.currentId() : null;
+    return fitHarnessResult(redact.deep(checkpointId === null ? result : { ...result, checkpoint_id: checkpointId }));
   } catch (error) {
     if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
     // A failed edit quotes the closest line of the file, so errors are redacted like results.
     throw Error(redact(String(error.message || error)));
   }
+}
+
+// Checkpoints: copies of files taken just before edit_file and write_file change them, kept in the
+// companion's private state folder and only ever restored to the paths they were taken from.
+// Each conversation has its own list, so a rollback in one task can never undo another task's edits.
+// The worker names the real folder for every job; a caller that names none gets no checkpoints,
+// so nothing is ever written to the owner's state folder by accident.
+const HARNESS_CHECKPOINT_LIMIT = 100;
+// A companion runs for weeks: only the conversations used most recently keep their copies.
+const HARNESS_CHECKPOINT_SCOPES = 24;
+const harnessCheckpointers = new Map();
+function harnessCheckpointDir(deps) {
+  if (typeof deps?.checkpointDir === 'string' && deps.checkpointDir) return deps.checkpointDir;
+  return typeof deps?.homeDir === 'string' && deps.homeDir ? path.join(deps.homeDir, '.pure-studio', 'checkpoints') : null;
+}
+function harnessCheckpointer(deps) {
+  const dir = harnessCheckpointDir(deps);
+  if (!dir) return null;
+  const scope = hash(String(deps.checkpointScope || 'shared')).slice(0, 32), key = dir + '\n' + scope;
+  let checkpointer = harnessCheckpointers.get(key);
+  // Taken out and put back, so the map stays ordered from least to most recently used.
+  if (checkpointer) harnessCheckpointers.delete(key);
+  else checkpointer = harnessExec.createCheckpointer({
+    transport: harnessTransport.createLocalTransport({ cwd: os.homedir() }), dir: path.join(dir, 'companion-' + process.pid), sessionId: scope, limit: HARNESS_CHECKPOINT_LIMIT,
+    // Removed with Node, not a shell command, so it works the same on Windows.
+    remove: (target, { recursive = false } = {}) => fs.rm(target, { recursive, force: true }),
+  });
+  harnessCheckpointers.set(key, checkpointer);
+  for (const [oldest, stale] of harnessCheckpointers) {
+    if (harnessCheckpointers.size <= HARNESS_CHECKPOINT_SCOPES) break;
+    harnessCheckpointers.delete(oldest); stale.dispose().catch(() => {});
+  }
+  return checkpointer;
+}
+/** Copies left by an earlier companion process can no longer be rolled back to; remove them when the worker starts. */
+async function clearStaleCheckpoints(dir = path.join(STATE, 'checkpoints')) {
+  const names = await fs.readdir(dir).catch(() => []);
+  for (const name of names) if (/^companion-\d+$/.test(name) && name !== 'companion-' + process.pid) await fs.rm(path.join(dir, name), { recursive: true, force: true }).catch(() => {});
+}
+/** The copies this process took are of no use once it stops; remove them and forget the lists. */
+async function removeOwnCheckpoints(dir = path.join(STATE, 'checkpoints')) {
+  for (const key of [...harnessCheckpointers.keys()]) if (key.startsWith(dir + '\n')) harnessCheckpointers.delete(key);
+  await fs.rm(path.join(dir, 'companion-' + process.pid), { recursive: true, force: true }).catch(() => {});
+}
+/**
+ * Whether a checkpointed path may be written or removed now. Work folders can change after a checkpoint
+ * was taken, and a file can have been replaced by a link: the place the restore would really reach must
+ * be inside a work folder. A missing file is judged by the nearest folder that still exists.
+ */
+async function restorable(config, target) {
+  const inside = real => config.roots.some(root => within(root, real));
+  const missing = error => ['ENOENT', 'ENOTDIR'].includes(error.code);
+  try {
+    await fs.lstat(target);
+    // The write follows a link, so a link that leads nowhere or outside is refused.
+    try { return inside(await fs.realpath(target)); } catch { return false; }
+  } catch (error) { if (!missing(error)) throw error; }
+  for (let folder = path.dirname(target); ; folder = path.dirname(folder)) {
+    let real;
+    try { real = await fs.realpath(folder); }
+    catch (error) {
+      if (!missing(error) || path.dirname(folder) === folder) return false;
+      // Something is there but leads nowhere (a broken link): the restore would have to go through it.
+      if (await fs.lstat(folder).then(() => true, () => false)) return false;
+      continue;
+    }
+    return inside(path.join(real, path.relative(folder, target)));
+  }
+}
+
+// Companion operation -> the harness tool that implements it, and the permission it needs.
+const HARNESS_EXEC_TOOLS = {
+  git_status: 'shell', git_diff: 'shell', git_branch: 'shell', git_commit: 'shell', git_push: 'shell', run_tests: 'shell', run_lint: 'shell',
+  checkpoint_list: 'files', checkpoint_rollback: 'files',
+};
+// A job is abandoned after 95 seconds, so a command must stop (and say so) before that.
+const HARNESS_EXEC_TIMEOUT_MS = 85000;
+
+/** git, checkpoint and project-command operations: the same tools the Studio CLI runs, in a paired work folder. */
+async function harnessExecTool(config, operation, args, signal, deps = {}) {
+  const needs = HARNESS_EXEC_TOOLS[operation];
+  if (!config.capabilities.includes(needs)) throw Error(needs === 'shell' ? 'Commands are not enabled for this computer.' : 'File access is not enabled for this computer.');
+  const { cwd: folder, ...input } = args;
+  if (folder !== undefined && (typeof folder !== 'string' || !folder)) throw Error('Provide cwd as a folder inside the paired work folders.');
+  // These tools run their commands through sh, which a Windows computer does not have.
+  if (needs === 'shell' && (deps.platform || process.platform) === 'win32') throw Error('The git, test and lint tools are not available on Windows yet. Use run_command.');
+  const cwd = await scoped(config, folder || '.');
+  const local = harnessTransport.createLocalTransport({ cwd, spawnImpl: deps.spawnImpl });
+  const limit = Number(deps.execTimeoutMs) > 0 ? Math.min(Number(deps.execTimeoutMs), HARNESS_EXEC_TIMEOUT_MS) : HARNESS_EXEC_TIMEOUT_MS;
+  const transport = { ...local, exec: (command, options = {}) => local.exec(command, { ...options, timeoutMs: Math.min(Number(options.timeoutMs) || limit, limit) }) };
+  const checkpoint = harnessCheckpointer(deps) || undefined;
+  if (!checkpoint && operation.startsWith('checkpoint_')) throw Error('Checkpoints are not available here.');
+  const tool = harnessExec.tools({ transport, config: {}, deps: {}, checkpoint }).find(item => item.name === operation);
+  const redact = harnessRedactor(deps);
+  try {
+    if (operation === 'checkpoint_rollback') {
+      // Checked before anything is restored, so a rollback is all or nothing here.
+      const all = checkpoint.list(), from = input.id === undefined || input.id === null ? all.at(-1)?.id : Number(input.id);
+      for (const row of all) if (row.id >= from) for (const file of row.files)
+        if (!(await restorable(config, file.path))) throw Error('Checkpoint ' + row.id + ' holds ' + file.path + ', which is now outside the paired work folders or behind a link. Nothing was restored.');
+    }
+    const result = await tool.run(input, { signal, toolCallId: 'companion', emit() {} });
+    if (signal?.aborted) throw Error('Task cancelled.');
+    const noted = (operation === 'run_tests' || operation === 'run_lint') && result.timed_out
+      ? { ...result, note: 'Stopped at the 85 second limit. Start it with command_start and read it with command_check.' } : result;
+    return fitHarnessResult(redact.deep(noted));
+  } catch (error) {
+    if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
+    throw Error(redact(String(error.message || error)).slice(0, 2000));
+  }
+}
+
+// Studio accepts PNG and JPEG attachments of up to 2,097,152 base64 characters.
+const HARNESS_IMAGE_BYTES = 1500000;
+/** Send an image from a work folder to Studio as an attachment the model can inspect. */
+async function harnessImage(config, args) {
+  if (!config.capabilities.includes('files')) throw Error('File access is not enabled for this computer.');
+  if (typeof args.path !== 'string' || !args.path) throw Error('Provide the path of the image.');
+  const filename = await scoped(config, args.path);
+  const stat = await fs.stat(filename);
+  if (!stat.isFile()) throw Error('Choose an image file.');
+  if (stat.size > HARNESS_IMAGE_BYTES) throw Error('This image is ' + stat.size + ' bytes; the limit is ' + HARNESS_IMAGE_BYTES + '. Resize it first, for example with sips or convert.');
+  const bytes = await fs.readFile(filename), mime = harnessFs.sniffImageType(bytes);
+  if (!['image/png', 'image/jpeg'].includes(mime)) throw Error(mime ? 'Only PNG and JPEG images can be attached. Convert this ' + mime + ' file first.' : 'This file is not a PNG or JPEG image.');
+  return { result: { path: filename, media_type: mime, bytes: bytes.length, image: 'Attached' }, artifacts: [{ name: path.basename(filename).slice(0, 160), mime, base64: bytes.toString('base64') }] };
+}
+
+/** Web search and page reads made from this computer with the owner's own settings in ~/.studio. */
+async function harnessWebTool(config, operation, args, signal, deps = {}) {
+  if (!config.capabilities.includes('shell')) throw Error('Commands are not enabled for this computer.');
+  let loaded;
+  try { loaded = harnessSettings(deps); }
+  catch (error) { throw Error('The Studio settings in ~/.studio could not be read: ' + String(error.message || error).slice(0, 300)); }
+  const tool = harnessWeb.tools({ config: loaded.settings, deps: { env: loaded.env, homeDir: loaded.homeDir, fetchImpl: deps.fetchImpl, lookupImpl: deps.lookupImpl, webTimeoutMs: deps.webTimeoutMs } }).find(item => item.name === operation);
+  const redact = harnessRedactor(deps);
+  try {
+    const result = await tool.run(args, { signal, toolCallId: 'companion', emit() {} });
+    if (signal?.aborted) throw Error('Task cancelled.');
+    return fitHarnessResult(redact.deep(result));
+  } catch (error) {
+    if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
+    throw Error(redact(String(error.message || error)).slice(0, 2000));
+  }
+}
+
+// MCP servers the owner set up for the Studio CLI under "mcpServers" in ~/.studio/config.json.
+// Each one is started on first use and kept while the worker runs, on its own: a server that stopped
+// is started again on the next call, one whose settings changed is replaced, and one that cannot start
+// is tried again later (after a minute, then less and less often) without disturbing the others.
+const HARNESS_MCP_CONNECT_MS = 30000, HARNESS_MCP_RETRY_MS = 60000, HARNESS_MCP_RETRY_MAX_MS = 1800000;
+const harnessMcpServers = new Map();   // server name -> { key, client, connecting, started, settled, failed }
+const harnessMcpFailures = new Map();  // server key -> starts that failed in a row
+async function stopHarnessMcp(name) {
+  const entry = harnessMcpServers.get(name);
+  harnessMcpServers.delete(name);
+  if (entry) await entry.client.close().catch(() => {});
+}
+async function closeHarnessMcp() {
+  harnessMcpFailures.clear();
+  await Promise.all([...harnessMcpServers.keys()].map(stopHarnessMcp));
+}
+/** Every configured server as [name, entry], after starting the ones that are not running. */
+async function harnessMcpEntries(signal, deps = {}) {
+  let loaded;
+  try { loaded = harnessSettings(deps); }
+  catch (error) { throw Error('The Studio settings in ~/.studio could not be read: ' + String(error.message || error).slice(0, 300)); }
+  const servers = loaded.settings.mcpServers && typeof loaded.settings.mcpServers === 'object' ? loaded.settings.mcpServers : {};
+  const clock = deps.now || Date.now, retryMs = deps.mcpRetryMs ?? HARNESS_MCP_RETRY_MS, connectMs = deps.mcpConnectMs ?? HARNESS_MCP_CONNECT_MS;
+  const keyOf = name => loaded.homeDir + '\n' + name + '\n' + JSON.stringify(servers[name]);
+  for (const [name, entry] of [...harnessMcpServers]) {
+    const changed = !Object.hasOwn(servers, name) || entry.key !== keyOf(name);
+    // Not on every call: a server may be broken for good, and each try costs the job that makes it some time.
+    const pause = Math.min(retryMs * 2 ** Math.max(0, (harnessMcpFailures.get(entry.key) || 1) - 1), HARNESS_MCP_RETRY_MAX_MS);
+    if (changed || (entry.failed && clock() - entry.settled >= pause)) await stopHarnessMcp(name);
+  }
+  if (!Object.keys(servers).length) throw Error('No MCP servers are set up on this computer. The owner can add them under "mcpServers" in ~/.studio/config.json.');
+  for (const name of Object.keys(servers).sort()) {
+    if (harnessMcpServers.has(name)) continue;
+    const key = keyOf(name);
+    const client = harnessMcp.createMcpClient({ servers: { [name]: servers[name] }, env: loaded.env, spawnImpl: deps.spawnImpl, fetchImpl: deps.fetchImpl, timeoutMs: HARNESS_EXEC_TIMEOUT_MS });
+    const entry = { key, client, started: clock(), settled: null, failed: null, connecting: null };
+    entry.connecting = client.connect().then(outcome => outcome.failed[0]?.error || null, error => String(error?.message || error)).then(failure => {
+      entry.failed = failure; entry.settled = clock();
+      if (failure) harnessMcpFailures.set(key, (harnessMcpFailures.get(key) || 0) + 1); else harnessMcpFailures.delete(key);
+    });
+    harnessMcpServers.set(name, entry);
+  }
+  // A server can take a while to start. A job waits for the ones that began a moment ago, never long
+  // enough to run into its own limit, and the start goes on after it; Stop is answered at once.
+  const starting = [...harnessMcpServers.values()].filter(entry => entry.settled === null);
+  const wait = Math.max(0, ...starting.map(entry => entry.started + connectMs - clock()));
+  if (wait > 0) {
+    let timer, onAbort;
+    const outcome = await Promise.race([
+      Promise.all(starting.map(entry => entry.connecting)).then(() => 'ready'),
+      new Promise(resolve => { timer = setTimeout(() => resolve('slow'), wait); }),
+      new Promise(resolve => { onAbort = () => resolve('stopped'); if (signal?.aborted) onAbort(); else signal?.addEventListener('abort', onAbort, { once: true }); }),
+    ]).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); });
+    if (outcome === 'stopped') throw Error('Task cancelled.');
+  }
+  return [...harnessMcpServers.entries()].sort(([first], [second]) => first.localeCompare(second));
+}
+async function harnessMcpTool(config, operation, args, signal, deps = {}) {
+  if (!config.capabilities.includes('shell')) throw Error('Commands are not enabled for this computer.');
+  const redact = harnessRedactor(deps);
+  let used = null;
+  try {
+    const entries = await harnessMcpEntries(signal, deps);
+    if (signal?.aborted) throw Error('Task cancelled.');
+    const tools = [], names = new Set(), unavailable = [];
+    for (const [name, entry] of entries) {
+      if (entry.settled === null) unavailable.push({ name, error: 'Still starting. Try again in a moment.' });
+      else if (entry.failed) unavailable.push({ name, error: String(entry.failed).slice(0, 300) });
+      else for (const tool of entry.client.tools()) if (!names.has(tool.name)) { names.add(tool.name); tools.push({ server: name, tool }); }
+    }
+    if (operation === 'mcp_tools') {
+      const query = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
+      const matching = tools.map(row => row.tool).filter(tool => !query || (tool.name + ' ' + (tool.description || '')).toLowerCase().includes(query));
+      const offset = Math.max(0, Math.min(Number(args.offset) || 0, matching.length)), page = [];
+      let size = 0;
+      for (const tool of matching.slice(offset, offset + 20)) {
+        const row = { name: tool.name, description: String(tool.description || '').slice(0, 600), input_schema: tool.input_schema };
+        size += Buffer.byteLength(JSON.stringify(row));
+        if (page.length && size > HARNESS_RESULT_BYTES - 4000) break;
+        page.push(Buffer.byteLength(JSON.stringify(row)) > HARNESS_RESULT_BYTES - 4000 ? { name: row.name, description: row.description, note: 'The input schema is too large to list.' } : row);
+      }
+      return fitHarnessResult(redact.deep({ tools: page, total: matching.length, next_offset: offset + page.length < matching.length ? offset + page.length : null,
+        ...(unavailable.length ? { unavailable_servers: unavailable } : {}) }));
+    }
+    const found = tools.find(row => row.tool.name === args.tool);
+    if (!found) throw Error('There is no MCP tool named ' + JSON.stringify(String(args.tool).slice(0, 200)) + ' on this computer. List them with mcp_tools.' +
+      (unavailable.length ? ' Not available right now: ' + unavailable.map(row => row.name + ' (' + row.error + ')').join('; ').slice(0, 600) : ''));
+    used = found.server;
+    const result = await found.tool.run(args.arguments && typeof args.arguments === 'object' && !Array.isArray(args.arguments) ? args.arguments : {}, { signal, toolCallId: 'companion', emit() {} });
+    if (signal?.aborted) throw Error('Task cancelled.');
+    return fitHarnessResult(redact.deep(result));
+  } catch (error) {
+    // A server that stopped cannot answer again: it is started afresh on the next call.
+    const stopped = Boolean(used) && ['MCP_CLOSED', 'MCP_SPAWN'].includes(error.code);
+    if (stopped) await stopHarnessMcp(used);
+    if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
+    throw Error(redact(String(error.message || error)).slice(0, 2000) + (stopped ? ' It will be started again on the next call.' : ''));
+  }
+}
+
+// Reads that may share one round trip. Nothing here changes a file or runs an arbitrary command.
+const HARNESS_BATCH_OPERATIONS = new Set(['read_lines', 'grep_files', 'glob_files', 'list_files', 'git_status', 'git_diff', 'checkpoint_list']);
+/** Run up to eight reads at once and return every outcome; one failure does not fail the others. */
+async function harnessBatch(config, args, signal, hostedApproval, deps = {}) {
+  const list = args.operations;
+  if (!Array.isArray(list) || list.length < 1 || list.length > 8) throw Error('Provide operations as a list of 1 to 8 {operation,args} reads.');
+  for (const item of list) {
+    if (!item || typeof item !== 'object' || !HARNESS_BATCH_OPERATIONS.has(item.operation) || (item.args !== undefined && (!item.args || typeof item.args !== 'object' || Array.isArray(item.args))))
+      throw Error('code_batch accepts only these reads: ' + [...HARNESS_BATCH_OPERATIONS].join(', ') + '.');
+  }
+  const each = Math.floor((HARNESS_RESULT_BYTES - 400) / list.length) - 120;
+  const results = await Promise.all(list.map(async item => {
+    try { return { operation: item.operation, ok: true, result: fitHarnessResult((await execute(config, item.operation, item.args || {}, signal, hostedApproval, deps)).result, each) }; }
+    catch (error) { return { operation: item.operation, ok: false, error: String(error.message || error).slice(0, 600) }; }
+  }));
+  if (signal?.aborted) throw Error('Task cancelled.');
+  return { results };
 }
 
 async function execute(config, operation, args, signal, hostedApproval, deps) {
@@ -369,6 +677,11 @@ async function execute(config, operation, args, signal, hostedApproval, deps) {
   }
   if (operation === 'ssh_exec') { const result = await harnessSsh(config, args, signal, deps); return { result: fitHarnessResult(harnessRedactor(deps).deep(result)) }; }
   if (Object.hasOwn(HARNESS_FILE_TOOLS, operation)) return { result: await harnessFiles(config, operation, args, signal, deps) };
+  if (Object.hasOwn(HARNESS_EXEC_TOOLS, operation)) return { result: await harnessExecTool(config, operation, args, signal, deps) };
+  if (operation === 'read_image') return harnessImage(config, args);
+  if (operation === 'code_batch') return { result: await harnessBatch(config, args, signal, hostedApproval, deps) };
+  if (operation === 'web_fetch' || operation === 'web_search') return { result: await harnessWebTool(config, operation, args, signal, deps) };
+  if (operation === 'mcp_tools' || operation === 'mcp_call') return { result: await harnessMcpTool(config, operation, args, signal, deps) };
   if (!config.capabilities.includes('files')) throw Error('File access is not enabled for this computer.');
   const filename = await scoped(config, args.path || '.', { create: operation === 'write_file' });
   if (operation === 'list_files') { const entries = await fs.readdir(filename, { withFileTypes: true }); return { result: { path: filename, entries: entries.slice(0, 300).map(e => ({ name: e.name, type: e.isDirectory() ? 'directory' : e.isSymbolicLink() ? 'symlink' : 'file' })), truncated: entries.length > 300 } }; }
@@ -382,13 +695,18 @@ async function execute(config, operation, args, signal, hostedApproval, deps) {
     if (typeof args.content !== 'string' || Buffer.byteLength(args.content) > 30000) throw Error('File content must be text up to 30 KB per write.');
     let previous; try { previous = await fs.readFile(filename); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if ((previous && args.expected_sha256 !== hash(previous)) || (!previous && args.expected_sha256)) throw Error('The file changed. Read it first and supply its current SHA-256, or null for a new file.');
+    // Kept so checkpoint_rollback can undo this write; a write is never refused because the copy failed.
+    // It is taken only after the check above and dropped when the write fails, so every checkpoint is a real write.
+    let checkpoint = null, checkpointId = null;
+    try { checkpoint = harnessCheckpointer(deps); if (checkpoint) { checkpoint.beginTurn(); await checkpoint.before(filename); checkpointId = checkpoint.currentId(); } } catch { checkpointId = null; }
     const temporary = filename + '.studio-' + randomUUID();
     try {
       await fs.writeFile(temporary, args.content, { flag:'wx',mode:0o600 });
       if (!previous) await fs.link(temporary,filename);
       else { if (hash(await fs.readFile(filename))!==args.expected_sha256) throw Error('The file changed while this write was prepared. Read it again.'); await fs.rename(temporary,filename); }
-    } finally { await fs.rm(temporary,{force:true}); }
-    return { result: { path: filename, bytes: Buffer.byteLength(args.content), sha256: hash(args.content), written: true } };
+    } catch (error) { if (checkpoint) await checkpoint.discard().catch(() => {}); throw error; }
+    finally { await fs.rm(temporary,{force:true}); }
+    return { result: { path: filename, bytes: Buffer.byteLength(args.content), sha256: hash(args.content), written: true, ...(checkpointId ? { checkpoint_id: checkpointId } : {}) } };
   }
   throw Error('Unsupported computer operation.');
 }
@@ -423,7 +741,9 @@ async function pair(opts) {
   for (const root of roots) if (!(await fs.stat(root)).isDirectory()) throw Error('Each work folder must be a directory.');
   const config = { site: siteUrl(opts.site), roots, capabilities: ['files', ...(opts.shell ? ['shell'] : []), ...(opts.browser ? ['browser'] : []), ...(opts.suite ? ['suite'] : [])] };
   const result = await api(config, 'device_exchange', { pairing_code: opts.code, roots, capabilities: config.capabilities, platform: process.platform + ' ' + os.release() });
-  await writePrivate(CONFIG, { ...config, capabilities: result.device.capabilities, device_token: result.device_token, device_id: result.device.id, name: result.device.name });
+  // ssh-disable is the owner's standing choice for this computer; pairing again must not undo it.
+  const previous = await fs.readFile(CONFIG, 'utf8').then(JSON.parse).catch(() => null);
+  await writePrivate(CONFIG, { ...config, capabilities: result.device.capabilities, device_token: result.device_token, device_id: result.device.id, name: result.device.name, ...(previous?.ssh === false ? { ssh: false } : {}) });
   process.stdout.write('Paired ' + result.device.name + '. Start it with: node companion.cjs start\n');
 }
 async function runJob(config, job) {
@@ -443,7 +763,7 @@ async function runJob(config, job) {
   }, 10000);
   const timer = setTimeout(() => controller.abort(), 95000);
   let payload;
-  try { const result = await execute(config, job.operation, job.args || {}, controller.signal,job.suite_approval); payload = { job_id: job.id, claim_token: job.claim_token, status: 'completed', ...result }; }
+  try { const result = await execute(config, job.operation, job.args || {}, controller.signal,job.suite_approval,{checkpointDir:path.join(STATE,'checkpoints'),checkpointScope:job.thread_id||job.run_id}); payload = { job_id: job.id, claim_token: job.claim_token, status: 'completed', ...result }; }
   catch (error) { payload = { job_id: job.id, claim_token: job.claim_token, status: 'failed', result: { error: String(error.message || 'Command failed.').slice(0, 2000), cancelled: controller.signal.aborted } }; }
   finally { clearInterval(heartbeat); clearTimeout(timer); activeAbort=undefined; }
   await writePrivate(filename, { started: true, finished: true, payload });
@@ -500,12 +820,14 @@ async function startPhone(config) {
 async function startWorker() {
   const config = JSON.parse(await fs.readFile(CONFIG, 'utf8')); config.site = siteUrl(config.site);
   config.roots = await Promise.all(config.roots.map(root => fs.realpath(root)));
-  process.stdout.write('PURE Studio companion online: ' + config.name + '\nFolders: ' + config.roots.join(', ') + '\nCapabilities: ' + config.capabilities.join(', ') + '\nPress Ctrl+C to stop access.\n');
+  process.stdout.write('PURE Studio companion online: ' + config.name + '\nFolders: ' + config.roots.join(', ') + '\nCapabilities: ' + config.capabilities.join(', ') +
+    (config.capabilities.includes('shell') ? '\nStudio server tool (ssh_exec): ' + (config.ssh === false ? 'off' : 'on. Turn it off with: node companion.cjs ssh-disable') : '') + '\nPress Ctrl+C to stop access.\n');
   const phone = await startPhone(config);
   try {
   let stopped = false;
-  process.once('SIGINT', () => { stopped = true; phone?.close(); activeAbort?.abort(); browserContext?.close().catch(() => {}); });
-  process.once('SIGTERM', () => { stopped = true; phone?.close(); activeAbort?.abort(); browserContext?.close().catch(() => {}); });
+  process.once('SIGINT', () => { stopped = true; phone?.close(); activeAbort?.abort(); browserContext?.close().catch(() => {}); closeHarnessMcp(); });
+  process.once('SIGTERM', () => { stopped = true; phone?.close(); activeAbort?.abort(); browserContext?.close().catch(() => {}); closeHarnessMcp(); });
+  await clearStaleCheckpoints();
   // Deliver completed results from a prior network outage without re-executing.
   await fs.mkdir(path.join(STATE, 'journal'), { recursive: true, mode: 0o700 });
   for (const name of await fs.readdir(path.join(STATE, 'journal'))) {
@@ -517,7 +839,8 @@ async function startWorker() {
     try { const response = await api(config, 'device_poll', { harness_protocol: HARNESS_PROTOCOL, ...(config.capabilities.includes('suite')?{suite_protocol:2}:{}) }, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
     catch (error) { if ([401, 403].includes(error.status)) {process.stderr.write('This computer was disconnected. Pair it again from Studio.\n');await browserContext?.close().catch(()=>{});return;} process.stderr.write('Connection interrupted; reconnecting.\n'); await delay(8000); }
   }
-  } finally { phone?.close(); }
+  // MCP servers are child processes: left running they would keep this process alive after it was disconnected.
+  } finally { phone?.close(); await closeHarnessMcp(); await removeOwnCheckpoints(); }
 }
 function desktopSelection(ids) {
   if (!ids.length) return ['*'];
@@ -537,17 +860,17 @@ async function setupDesktop(ids) {
   await writePrivate(path.join(STATE,'desktop-apps.json'),selected);
   if (spawnSync(file,['authorize'],{stdio:'inherit'}).status !== 0) throw Error('Review desktop permissions in System Settings.');
 }
-// ssh-enable keeps SSH to the server OFF until the owner asks for it, and asks in a terminal so it is
-// not switched on by accident. It is a convenience switch, NOT a security boundary: ssh_exec needs the
-// Commands permission, and a model that has it can already run `ssh` with the same key through
-// run_command, or rewrite device.json. Only withholding the Commands permission (or the key) is a barrier.
+// ssh_exec comes with the Commands permission: a model that has it can already run `ssh` with the same
+// key through run_command, so a second switch would add a step without adding a barrier. ssh-disable
+// turns the server tool off on this computer and ssh-enable turns it back on, asked in a terminal.
+// Only withholding the Commands permission (or the key) is a barrier.
 async function enableSsh() {
   if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('Enable SSH directly in your Terminal, not through a model.');
   const config=JSON.parse(await fs.readFile(CONFIG,'utf8'));
   if(!config.capabilities.includes('shell'))throw Error('Pair this computer with command access first.');
   const {settings}=harnessSettings();
   const rl=require('node:readline/promises').createInterface({input:process.stdin,output:process.stdout});
-  let answer;try{answer=await rl.question('Studio will be able to run any command on '+settings.ssh.host+' with the SSH key on this computer.\nThis switch only keeps SSH off until you ask for it. It is not a security barrier: a model that may run commands on this computer can already use the same key without it.\nType ENABLE: ');}finally{rl.close();}
+  let answer;try{answer=await rl.question('Studio will be able to run any command on '+settings.ssh.host+' with the SSH key on this computer.\nThis turns the server tool back on after ssh-disable. It is not a security barrier: a model that may run commands on this computer can already use the same key without it.\nType ENABLE: ');}finally{rl.close();}
   if(answer!=='ENABLE')throw Error('SSH was not enabled.');
   await writePrivate(CONFIG,{...config,ssh:true});
   console.log('SSH to the server is enabled on this computer. Restart the Companion. Turn it off with: node companion.cjs ssh-disable');
@@ -580,7 +903,7 @@ async function main() {
   if (command === 'ssh-enable') return enableSsh();
   if (command === 'ssh-disable') {
     const config=JSON.parse(await fs.readFile(CONFIG,'utf8'));
-    delete config.ssh;
+    config.ssh=false;
     await writePrivate(CONFIG,config);
     console.log('SSH to the server is disabled on this computer. Restart the Companion.');return;
   }
@@ -588,9 +911,9 @@ async function main() {
   if (command === 'start') return start();
   if (command === 'install-service') return installService();
   if (command === 'uninstall-service') return uninstallService();
-  if (command === 'status') { const c = JSON.parse(await fs.readFile(CONFIG, 'utf8')); process.stdout.write(JSON.stringify({ site: c.site, name: c.name, roots: c.roots, capabilities: c.capabilities, ssh: c.ssh === true }, null, 2) + '\n'); return; }
-  if (command === 'forget') { await fs.rm(CONFIG, { force: true }); process.stdout.write('Local pairing removed. Also disconnect this computer in Studio.\n'); return; }
-  process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://www.moleculedept.com --code CODE --root /your/work/folder [--shell] [--browser] [--suite]\nSuite audit consent: node companion.cjs suite-vpn\nDesktop: node companion.cjs setup-desktop (all Mac apps)\nServer SSH: node companion.cjs ssh-enable (confirm in this Terminal; needs --shell) | ssh-disable\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\nCode tools (edit_file, grep_files, glob_files, read_lines) need file access and stay inside the work folders.\nSSH runs commands on the server set by STUDIO_SSH_HOST with the key in VPS_SSH_KEY (default ~/.ssh/studio).\n');
+  if (command === 'status') { const c = JSON.parse(await fs.readFile(CONFIG, 'utf8')); process.stdout.write(JSON.stringify({ site: c.site, name: c.name, roots: c.roots, capabilities: c.capabilities, ssh: c.capabilities.includes('shell') && c.ssh !== false }, null, 2) + '\n'); return; }
+  if (command === 'forget') { await fs.rm(CONFIG, { force: true }); await fs.rm(path.join(STATE, 'checkpoints'), { recursive: true, force: true }); process.stdout.write('Local pairing removed. Also disconnect this computer in Studio.\n'); return; }
+  process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://www.moleculedept.com --code CODE --root /your/work/folder [--shell] [--browser] [--suite]\nSuite audit consent: node companion.cjs suite-vpn\nDesktop: node companion.cjs setup-desktop (all Mac apps)\nServer SSH: node companion.cjs ssh-disable (turn the Studio server tool off) | ssh-enable\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\nCode tools (edit_file, grep_files, glob_files, read_lines, read_image, checkpoints, code_batch) need file access and stay inside the work folders.\nGit, test and lint tools, web search, local MCP servers and ssh_exec (the Studio server) come with --shell. Turn the server tool off with ssh-disable.\nSSH runs commands on the server set by STUDIO_SSH_HOST with the key in VPS_SSH_KEY (default ~/.ssh/studio).\n');
 }
 if (require.main === module && isMainThread) main().catch(error => { process.stderr.write(String(error.message || error) + '\n'); process.exitCode = 1; });
-module.exports = { HARNESS_PROTOCOL, fitHarnessResult, phoneRuntime, desktopSelection, options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };
+module.exports = { HARNESS_PROTOCOL, HARNESS_RESULT_BYTES, fitHarnessResult, clearStaleCheckpoints, removeOwnCheckpoints, closeHarnessMcp, phoneRuntime, desktopSelection, options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };

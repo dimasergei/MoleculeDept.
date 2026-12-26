@@ -628,16 +628,17 @@ A subagent cannot start subagents of its own.
 ## Known limits
 
 - **The hosted Studio web loop was not replaced.** The agent that runs in the Studio web app
-  (`lib/studio-agent.js`) is the same as before. This work gives it five new companion operations
-  (`edit_file`, `grep_files`, `glob_files`, `read_lines` and `ssh_exec`) and nothing else: the loop
-  described in this document (compaction, fallbacks, loop guard, subagents, spend cap) exists only in
-  the CLI.
+  (`lib/studio-agent.js`) keeps its own loop. It reaches the harness tools through the paired
+  companion: file edits, search, line reads, batched reads, checkpoints and rollback, images, git,
+  tests and lint, web search and page reads, local MCP servers, and `ssh_exec` (see
+  `companion/README.md`). The loop described in this document
+  (compaction, fallbacks, loop guard, subagents, spend cap) exists only in the CLI.
 - **Hosted MCP connections are not shared.** MCP connections saved in the Studio web app are not
   visible to the CLI. The CLI uses only the `mcpServers` in its own `config.json` files.
 - **Redaction is best-effort pattern matching, not a guarantee.** See [Secrets](#secrets).
-- **The companion's SSH switch is not a boundary.** `node companion.cjs ssh-enable` keeps `ssh_exec`
-  off until you ask for it. It does not stop a model that already has the companion's Commands
-  (shell) permission, which can run `ssh` itself or change the switch.
+- **`ssh_exec` in the companion comes with the Commands permission.** A model that may run commands
+  on the paired computer can already run `ssh` itself, so there is no separate switch to turn on.
+  `node companion.cjs ssh-disable` turns the server tool off on that computer.
 - **The catastrophic guard and the allowlist read command text.** They stop plain mistakes, not a
   command written to evade them. In `auto` mode they, and any hooks of your own, are the only checks
   on a command.

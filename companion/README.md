@@ -154,27 +154,17 @@ so Stop works during a search, and a search that runs longer than 60 seconds
 is stopped.
 
 **Server SSH** lets Studio run commands on the Studio server through this
-computer, with the SSH key stored here. It needs the Commands permission and
-one more step. In a terminal on this computer run:
-
-```sh
-node companion.cjs ssh-enable
-```
-
-Type `ENABLE` when asked, then restart the companion. Until you do this,
-`ssh_exec` fails with a message telling you to run it. Turn it off again with
-`node companion.cjs ssh-disable`. Pairing the computer again also turns it
-off. `node companion.cjs status` shows the current state.
-
-This switch keeps SSH off by default. **It is not a security boundary.**
-`ssh_exec` needs the Commands permission, and a model that has the Commands
-permission can already run any command as you on this computer, including
-`ssh` with the same key, or a command that edits the companion settings file
-(`~/.pure-studio/device.json`) where the switch is stored. The `ssh-enable`
-command asks in a terminal so SSH is not turned on by accident, not because
-that stops such a model. If a model must not reach the server, do not give
-this computer the Commands permission, or keep the server key off it (or
-protect the key with a passphrase that only you can enter).
+computer, with the SSH key stored here. It comes with the Commands permission
+and needs no other step: a model that may run commands on this computer can
+already run `ssh` with the same key, so a second switch would not be a
+barrier. To turn the server tool off on this computer run
+`node companion.cjs ssh-disable` and restart the companion;
+`node companion.cjs ssh-enable` turns it back on. The choice is kept when
+you pair this computer again (`forget` followed by pairing resets it to on).
+`node companion.cjs status` and the first lines the companion prints when it
+starts show whether the server tool is on. If a model must not reach
+the server, do not give this computer the Commands permission, or keep the
+server key off it (or protect the key with a passphrase only you can enter).
 
 The server and key come from `~/.studio/.env` or the environment. The
 companion does not read a `.env` or `.studio/config.json` from a work folder:
@@ -185,8 +175,8 @@ VPS_SSH_KEY=~/.ssh/studio
 ```
 
 A command on the server is stopped after 90 seconds. Its output is capped at
-20,000 characters and shortened further if needed to fit one result (40,000
-bytes); a shortened result says so. The command is run as
+20,000 characters and shortened further if needed to fit one result (30,000
+bytes, so the task always reads a whole result); a shortened result says so. The command is run as
 `ssh -i <key> ... -- <host> <command>`: the `--` before the host stops ssh
 from reading the host or the command as one of its own options. A command
 that starts with `-` is refused as well, and so is a host or key that starts
@@ -199,10 +189,50 @@ recognises with `[redacted]`. This is best-effort pattern matching, not a
 guarantee: it can miss a secret in an unusual format. The older `read_file`
 and `run_command` operations are not redacted.
 
-These five operations (`edit_file`, `grep_files`, `glob_files`, `read_lines`
-and `ssh_exec`) are all that the hosted Studio gains here. The agent loop of
-the Studio web app is unchanged. MCP connections saved in the Studio web app
-are not shared with the CLI, and the other way round.
+**More code tools** (companion protocol 2). Studio offers these on its own
+when this companion is online; nothing has to be switched on:
+
+| Operation | Needs | What it does |
+|---|---|---|
+| `code_batch {operations}` | Files | Up to 8 reads (`read_lines`, `grep_files`, `glob_files`, `list_files`, `git_status`, `git_diff`, `checkpoint_list`) in one round trip |
+| `checkpoint_list`, `checkpoint_rollback {id?}` | Files | Every `edit_file` and `write_file` is copied first; a rollback restores those files. With an `id` it also undoes every newer checkpoint of the same conversation |
+| `read_image {path}` | Files | Saves a PNG or JPEG (up to 1.5 MB) in Studio and returns its `file_id`, which `inspect_image` takes |
+| `git_status`, `git_diff`, `git_branch`, `git_commit`, `git_push` | Commands | Git in a work folder (`cwd` optional). Push never forces and refuses `main`/`master` |
+| `run_tests`, `run_lint` | Commands | The project's detected test or lint command, stopped after 85 seconds |
+| `web_search`, `web_fetch` | Commands | Search the web and read a page from this computer, with the search settings in `~/.studio/.env` (DuckDuckGo when none are set). Private and local addresses are refused unless `STUDIO_ALLOW_PRIVATE_FETCH=1` |
+| `mcp_tools`, `mcp_call` | Commands | List and call the MCP servers under `mcpServers` in `~/.studio/config.json` (the ones the Studio CLI uses). They start on first use and stop with the companion. Each server runs on its own: one that stopped is started again on the next call, and one that could not start is tried again after a minute, then less often, without disturbing the others |
+
+Checkpoints are copies of the files as they were, kept in
+`~/.pure-studio/checkpoints` with owner-only permissions. Each conversation
+has its own list (the last 100, for the 24 conversations used most
+recently), so a rollback in one task never undoes the edits of another. A
+rollback puts the files back as they were at that checkpoint, including any
+change made to them since by you or by a command; it does not undo the
+effects of commands. The copies are deleted when a checkpoint is rolled
+back, when the companion stops or is disconnected, and by
+`node companion.cjs forget`; any left by a companion that was killed are
+removed the next time it starts.
+
+On Windows the git, test and lint operations are not available yet (they
+run through `sh`); Studio does not offer them for a Windows computer. Use
+`run_command` there. Everything else in the table works.
+
+`ssh_exec` refuses a command that would wipe the server (for example
+`rm -rf /`, formatting a disk, or a forced push to `main`), with the same
+check the Studio CLI uses. A command sent over SSH starts in the account's
+home folder, so `rm -rf *` on its own is refused as well. The check reads
+the command text, so it stops plain mistakes and not a command written to
+get round it. `run_command` on this
+computer is unchanged and has no such check.
+
+When a Work task starts and a companion with these tools is online, Studio
+tells the model which computer it is and what it may do there, so the task
+can use the tools from its first step. With several such computers online
+it names each one with its work folders, and the model picks by folder. The agent loop of the Studio web app
+is otherwise unchanged, and its saved MCP connections keep working as
+before. Two things the CLI has are not companion operations: the to-do list
+(hosted Studio keeps its own task notes) and subagents, which would spend
+your model credits from this computer outside the task's own budget.
 
 The same tools, and more, are available in a terminal through the Studio
 CLI; see `docs/studio-cli.md` in the repository, including its "Known

@@ -101,7 +101,7 @@ const COMMAND_START =
 const COMMAND_END = '(?=$|[\\s;&|)"\'`])';
 const PROTECTED_BRANCHES = new Set(['main', 'master']);
 // Home directories wherever the command runs (ssh_exec targets another machine with another home).
-const ANY_HOME_RE = /^\/(?:root|home|Users)(?:\/[^/]+)?$/;
+const ANY_HOME_RE = /^\/(?:root|(?:home|Users)(?:\/[^/]+)?)$/;
 const TRAILING_GLOB_RE = /(^|\/)(?:\*|\.\*|\.\[!\.\]\*)$/;
 
 function runsCommand(command, nameSource) {
