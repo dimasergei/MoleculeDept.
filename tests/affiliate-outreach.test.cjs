@@ -500,3 +500,8 @@ test('A written email is signed once, and never names our own lists', async () =
     return (await outreach.compose({ name: 'Ana Diaz', channel: 'email', step: 'intro', source_url: 'https://example.org/', settings: { sender_name: 'Sam' }, ...extra }, deps)).message; };
   assert.equal(await write(body), body.replace('STORE', 'store') + '\n\nSam\nMolecule Dept.'); assert.equal((await write(body + '\n\nSam\nMolecule Dept.')).split('Molecule Dept.').length, 2);
 });
+
+test('AI-written text may not sell to athletes, patients or clients, nor say that we earn the commission', () => {
+  for (const text of ['You can recommend research supplies to serious athletes.', 'A plan for your coaching clients?', 'We want to reach a performance-medicine audience.', 'It suits patients, and we sell it for older patients.', 'We earn 40% of a new customer’s first qualifying order.']) assert.equal(outreach.strangers(text).length, 1, text);
+  for (const text of ['I noticed your work as a fitness coach and natural bodybuilder.', 'You earn 40% of a first order.', 'We offer 40% of a new customer’s first order.', 'We sell to approved US laboratories for research only.', 'Your readers get 20% off a first order of $40 or more.']) assert.deepEqual(outreach.strangers(text), [], text);
+});
