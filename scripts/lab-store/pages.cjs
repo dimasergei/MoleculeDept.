@@ -81,7 +81,7 @@ ${guideList([{path: '/reference', heading: 'Every material in one table', card: 
 ${trustpilot.widget()}<section class="lab-section lab-soft lab-join"><div class="lab-heading"><h2>Orders are for approved labs only.</h2><a class="lab-button" href="/lab-accounts">Apply for a lab account</a></div>${steps}</section>`;
 }
 function peptides({products}) {
-  return `<section class="lab-intro"><h1>Research peptide vials</h1><p>${products.length} materials, sold by the vial. Save ${volumeText} vials of one peptide, or ${percent(monthly.bps)} when you order monthly. You need an approved <a href="/lab-accounts">lab account</a> to order.</p></section>
+  return `<section class="lab-intro"><h1>Research peptides for sale</h1><p>${products.length} materials, sold by the vial. Save ${volumeText} vials of one peptide, or ${percent(monthly.bps)} when you order monthly. You need an approved <a href="/lab-accounts">lab account</a> to order.</p></section>
 ${[...new Set(products.map(product => product.shelf))].map(shelf => `<section class="lab-section">${shelf === 'Peptides' ? '<h2 class="lab-sr">Peptide vials</h2>' : `<h2>${shelf}</h2>`}<ul class="${shelf === 'Peptides' ? 'lab-grid' : 'lab-wide'}">${products.filter(product => product.shelf === shelf).map((product, index) => card(product, index < 4 && shelf === 'Peptides', shelf !== 'Peptides')).join('')}</ul></section>`).join('')}
 <section class="lab-section lab-soft"><h2>Questions about peptide vials</h2>${answerGrid(vialQuestions)}</section>`;
 }
@@ -253,7 +253,7 @@ function build({products, reports, assets}) {
   const data = {products, reports};
   const pages = [
     {path: '/', title: 'Buy Research Peptides Online for US Labs | ' + store, description: `Buy research peptides online: ${products.length} materials in single vials, with public US prices and ${reports.length} lab reports. For approved US labs. Research use only.`, body: home(data)},
-    {path: '/peptides', title: 'Research Peptide Vials: Sizes and US Prices', description: `All ${products.length} research peptide vials with sizes and US prices, including BPC-157, GHK-Cu, TB-500, MOTS-c and semaglutide. For approved labs.`, body: peptides(data), type: 'CollectionPage',
+    {path: '/peptides', title: 'Research Peptides for Sale: Vial Sizes and US Prices', description: `All ${products.length} research peptide vials with sizes and US prices, including BPC-157, GHK-Cu, TB-500, MOTS-c and semaglutide. For approved labs.`, body: peptides(data), type: 'CollectionPage',
       graph: [crumbs('/peptides', 'Peptides'), {'@type': 'ItemList', itemListElement: products.map((item, index) => ({'@type': 'ListItem', position: index + 1, name: item.name, url: origin + '/product/' + item.id}))}]},
     ...products.map(item => productPage(item, reports, products)),
     ...referencePages(data),
