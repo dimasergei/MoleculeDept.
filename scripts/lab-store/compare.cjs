@@ -35,8 +35,8 @@ const grid = (label, names, body) => `<div class="lab-scroll lab-compare" tabind
 const asked = (page, data) => {
   const {name, theirs} = page, bpc = data.products.find(item => item.id === 'bpc-157'), end = text => esc(text.trim().replace(/\.$/, '')) + '.';
   return [
-    [`Who runs ${name}?`, `The site names ${end(theirs.company)}`],
-    [`How much is BPC-157 at ${name}?`, `One 10 mg vial: ${end(theirs.bpc)} Ours is ${each(bpc)}.`],
+    [`Who runs ${name}?`, end(theirs.company)],
+    [`How much is BPC-157 at ${name}?`, `${/^\$/.test(theirs.bpc) ? 'One 10 mg vial: ' : ''}${end(theirs.bpc)} Ours is ${each(bpc)}.`],
     [`Does ${name} publish lab reports?`, end(theirs.reports)],
     [`What is the ${name} return policy?`, end(theirs.returns)]
   ].map(([question, answer]) => `<h3>${esc(question)}</h3><p>${answer}</p>`).join('');
@@ -46,11 +46,6 @@ const read = page => {
   const pages = new Map();
   for (const [key, label] of rows) if (page.sources?.[key]) pages.set(page.sources[key], [...(pages.get(page.sources[key]) || []), label]);
   return pages.size ? `<h2>Where we read this</h2><p>Each link opens the page on ${esc(page.name)}’s own site.</p><ul>${[...pages].map(([url, labels]) => `<li>${outside(labels.join('; '), url)}</li>`).join('')}</ul>` : '';
-};
-// The days the finished pages were checked, as one day or a span.
-const checkedOn = saved => {
-  const days = [...new Set(saved.map(page => page.checked))].sort(), first = day(days[0], 'long'), last = day(days.at(-1), 'long');
-  return days.length > 1 ? `between ${first} and ${last}` : `on ${first}`;
 };
 const finished = page => rows.every(([key]) => page.theirs[key]?.trim()) && page.words.some(text => text.trim()) && /^\d{4}-\d\d-\d\d$/.test(page.checked);
 
@@ -73,4 +68,4 @@ function comparisons(data, saved = pages) {
 }
 // What the text file for AI readers lists: the finished pages and the day each was checked.
 const listedPages = (saved = pages) => saved.filter(finished).map(page => ({path: '/compare/' + page.slug, name: `${store} vs ${page.name}`, checked: page.checked}));
-module.exports = {comparisons, compared, checkedOn, listedPages, rows};
+module.exports = {comparisons, compared, listedPages, rows};

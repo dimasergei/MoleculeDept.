@@ -485,6 +485,22 @@
       "destination": "/compare/protide-health.html"
     },
     {
+      "source": "/compare/core-peptides",
+      "destination": "/compare/core-peptides.html"
+    },
+    {
+      "source": "/compare/biotech-peptides",
+      "destination": "/compare/biotech-peptides.html"
+    },
+    {
+      "source": "/compare/swiss-chems",
+      "destination": "/compare/swiss-chems.html"
+    },
+    {
+      "source": "/compare/umbrella-labs",
+      "destination": "/compare/umbrella-labs.html"
+    },
+    {
       "source": "/compare/american-peptides",
       "destination": "/compare/american-peptides.html"
     },
@@ -2326,7 +2342,7 @@
       "statusCode": 301
     },
     {
-      "source": "/compare/:page(neuro-labs|amino-club|limitless-biotech|protide-health|american-peptides|pure-health-peptides|nextgen-peptides|penguin-peptides)/",
+      "source": "/compare/:page(neuro-labs|amino-club|limitless-biotech|protide-health|core-peptides|biotech-peptides|swiss-chems|umbrella-labs|american-peptides|pure-health-peptides|nextgen-peptides|penguin-peptides)/",
       "destination": "/compare/:page",
       "statusCode": 301
     },
@@ -2351,7 +2367,7 @@
       "statusCode": 301
     },
     {
-      "source": "/compare/:page(neuro-labs|amino-club|limitless-biotech|protide-health|american-peptides|pure-health-peptides|nextgen-peptides|penguin-peptides).html",
+      "source": "/compare/:page(neuro-labs|amino-club|limitless-biotech|protide-health|core-peptides|biotech-peptides|swiss-chems|umbrella-labs|american-peptides|pure-health-peptides|nextgen-peptides|penguin-peptides).html",
       "destination": "/compare/:page",
       "statusCode": 301
     }
