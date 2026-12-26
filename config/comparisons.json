@@ -165,5 +165,173 @@
    "affiliates": "https://protidehealth.com/sitemap/",
    "contact": "https://protidehealth.com/contact/"
   }
+ },
+ {
+  "slug": "core-peptides",
+  "name": "Core Peptides",
+  "site": "https://www.corepeptides.com/",
+  "checked": "2026-12-26",
+  "words": [
+   "Both stores sell research peptides in vials for laboratory use. The table sets out what each store says on its own site.",
+   "Core Peptides lists TB-500 as the full 43-residue thymosin beta-4. Ours is the seven-residue fragment, so the two TB-500 prices are for different molecules."
+  ],
+  "theirs": {
+   "buyers": "18 or older; its terms say products are for licensed or qualified research professionals",
+   "company": "Not stated. The site names only “Core Peptides”",
+   "range": "More than 100 research peptides, by its own count",
+   "bpc": "$97.00, or $9.70 per mg",
+   "tb500": "$140.00, or $14.00 per mg. Its page describes the full 43-residue thymosin beta-4",
+   "volume": "5% off 5 to 8 vials of one product, 10% off 9 or more",
+   "shipping": "$12.00 by USPS Priority Mail, free from $200; UPS Overnight $49.00",
+   "reports": "Yes, no account needed: a certificates page with a row for each product and size",
+   "lots": "Yes, by batch. Each certificate names a batch, and the site says to match the batch number on your vial",
+   "identity": "Yes. CAS number, formula and molecular weight",
+   "returns": "A refund can be requested up to 30 days after an order; nothing stated about opened vials",
+   "payment": "Visa, Mastercard and American Express",
+   "affiliates": "None found on the site",
+   "contact": "support@corepeptides.com; contact form"
+  },
+  "sources": {
+   "buyers": "https://www.corepeptides.com/terms/",
+   "company": "https://www.corepeptides.com/terms/",
+   "range": "https://www.corepeptides.com/peptides/",
+   "bpc": "https://www.corepeptides.com/peptides/bpc-157/",
+   "tb500": "https://www.corepeptides.com/peptides/tb-500/",
+   "volume": "https://www.corepeptides.com/peptides/bpc-157/",
+   "shipping": "https://www.corepeptides.com/shipping/",
+   "reports": "https://www.corepeptides.com/coa/",
+   "lots": "https://www.corepeptides.com/coa/",
+   "identity": "https://www.corepeptides.com/peptides/bpc-157/",
+   "returns": "https://www.corepeptides.com/shipping/",
+   "payment": "https://www.corepeptides.com/terms/",
+   "affiliates": "https://www.corepeptides.com/",
+   "contact": "https://www.corepeptides.com/contact-us/"
+  }
+ },
+ {
+  "slug": "biotech-peptides",
+  "name": "Biotech Peptides",
+  "site": "https://biotechpeptides.com/",
+  "checked": "2026-12-26",
+  "words": [
+   "Both stores sell research peptides in vials for laboratory use. The table sets out what each store says on its own site.",
+   "Biotech Peptides listed no TB-500 vial by itself when we looked, only blends that contain it."
+  ],
+  "theirs": {
+   "buyers": "Research professionals 21 or older, buying for research only",
+   "company": "Not stated. The site says it is based in the United States, and its terms name California law",
+   "range": "89 on the shop page",
+   "bpc": "$92.00, or $9.20 per mg",
+   "tb500": "Not sold alone when we looked. A 10 mg blend of BPC-157 and TB-500 was $115.00",
+   "volume": "5% off 5 to 9 units of one product, 10% off 10 or more",
+   "shipping": "No rate shown before checkout; the shop page says “Free same day priority shipping”",
+   "reports": "Certificate images on product pages; we found no separate report library",
+   "lots": "Not stated. The certificate images carry numbers that the page does not call lots",
+   "identity": "Formula and molecular weight on the BPC-157 page, no CAS number",
+   "returns": "No returns accepted; the policy promises a refund within 30 days without giving terms",
+   "payment": "Credit cards",
+   "affiliates": "None found on the site",
+   "contact": "support@biotechpeptides.com"
+  },
+  "sources": {
+   "buyers": "https://biotechpeptides.com/terms-and-conditions/",
+   "company": "https://biotechpeptides.com/about/",
+   "range": "https://biotechpeptides.com/buy-peptides/",
+   "bpc": "https://biotechpeptides.com/product/bpc-157/",
+   "tb500": "https://biotechpeptides.com/buy-peptides/",
+   "volume": "https://biotechpeptides.com/product/bpc-157/",
+   "shipping": "https://biotechpeptides.com/shipping/",
+   "reports": "https://biotechpeptides.com/product/bpc-157/",
+   "lots": "https://biotechpeptides.com/product/bpc-157/",
+   "identity": "https://biotechpeptides.com/product/bpc-157/",
+   "returns": "https://biotechpeptides.com/refunds-and-returns/",
+   "payment": "https://biotechpeptides.com/",
+   "affiliates": "https://biotechpeptides.com/",
+   "contact": "https://biotechpeptides.com/about/"
+  }
+ },
+ {
+  "slug": "swiss-chems",
+  "name": "Swiss Chems",
+  "site": "https://swisschems.is/",
+  "checked": "2026-12-26",
+  "words": [
+   "Both stores sell research peptides in vials for laboratory use. The table sets out what each store says on its own site.",
+   "Swiss Chems lists its BPC-157 with arginine salt and its TB-500 as thymosin beta-4, so check which form each price is for."
+  ],
+  "theirs": {
+   "buyers": "21 or older; ships to US and international addresses",
+   "company": "Not stated. The site names only “Swiss Chems”",
+   "range": "47 in its peptides category, beside other research chemicals",
+   "bpc": "$59.95, or $6.00 per mg, listed as BPC-157 with arginine salt",
+   "tb500": "$42.36, or $4.24 per mg, listed as TB-500 (Thymosin Beta-4)",
+   "volume": "No discount on its 10-vial packs; wholesale rates on request",
+   "shipping": "Free from $100; USPS flat rate and FedEx are priced at checkout",
+   "reports": "An Independent Test Results page lists 205 reports, each with a link to view it",
+   "lots": "Not stated in the list of reports",
+   "identity": "No CAS number, formula or mass on the two product pages we checked",
+   "returns": "Peptides cannot be returned",
+   "payment": "Cards, Apple Pay, ACH bank transfer, Zelle and crypto",
+   "affiliates": "It has an affiliate portal; we found no rates on its public pages",
+   "contact": "support@swisschems.is; +1 (870) 533-5581"
+  },
+  "sources": {
+   "buyers": "https://swisschems.is/term-conditions/",
+   "company": "https://swisschems.is/term-conditions/",
+   "range": "https://swisschems.is/product-category/peptides/",
+   "bpc": "https://swisschems.is/product/bpc157-with-arginine-salt/",
+   "tb500": "https://swisschems.is/product/tb-500-thymosin-beta-4/",
+   "volume": "https://swisschems.is/wholesale/",
+   "shipping": "https://swisschems.is/shipping/",
+   "reports": "https://swisschems.is/independent-test-results/",
+   "lots": "https://swisschems.is/independent-test-results/",
+   "identity": "https://swisschems.is/product/bpc157-with-arginine-salt/",
+   "returns": "https://swisschems.is/refund-and-return-policy/",
+   "payment": "https://swisschems.is/faqs/",
+   "affiliates": "https://partners.swisschems.is/",
+   "contact": "https://swisschems.is/wholesale/"
+  }
+ },
+ {
+  "slug": "umbrella-labs",
+  "name": "Umbrella Labs",
+  "site": "https://umbrellalabs.is/",
+  "checked": "2026-12-26",
+  "words": [
+   "Both stores sell research peptides in vials for laboratory use. The table sets out what each store says on its own site.",
+   "Umbrella Labs lists TB-500 as the full 43-residue thymosin beta-4. Ours is the seven-residue fragment, so the two TB-500 prices are for different molecules."
+  ],
+  "theirs": {
+   "buyers": "US addresses only; we found no age or researcher requirement in its terms of sale",
+   "company": "Umbrella Labs, Inc., Tucson, AZ",
+   "range": "10 pages of peptide vials at 12 to a page, beside other research chemicals",
+   "bpc": "$49.99, or $5.00 per mg",
+   "tb500": "$85.99, or $8.60 per mg. Its page describes the full 43-residue thymosin beta-4",
+   "volume": "By order total: 10% off $100 or more, 20% off $200 or more",
+   "shipping": "Free expedited shipping, US only",
+   "reports": "Yes: certificate pages by category, each entry with a date and the outside laboratory",
+   "lots": "Not stated on the certificates page",
+   "identity": "No CAS number, formula or mass on the BPC-157 page",
+   "returns": "All sales are final; no refund for a package sent back",
+   "payment": "Cards and Zelle",
+   "affiliates": "None found on the site",
+   "contact": "1-866-289-7276, Mon-Fri 9 AM-5 PM Pacific; 3280 E Hemisphere Loop #190, Tucson, AZ"
+  },
+  "sources": {
+   "buyers": "https://umbrellalabs.is/shipping-information/",
+   "company": "https://umbrellalabs.is/terms-of-service/",
+   "range": "https://umbrellalabs.is/peptide-vials-category/",
+   "bpc": "https://umbrellalabs.is/shop/peptides/peptide-vials/bpc-157-peptide-5mg-vial/",
+   "tb500": "https://umbrellalabs.is/shop/peptides/peptide-vials/tb-500-thymosin-beta-4-peptide-vials/",
+   "volume": "https://umbrellalabs.is/peptide-vials-category/",
+   "shipping": "https://umbrellalabs.is/shipping-information/",
+   "reports": "https://umbrellalabs.is/certificate-of-analysis-coa/peptides-coas/",
+   "lots": "https://umbrellalabs.is/certificate-of-analysis-coa/peptides-coas/",
+   "identity": "https://umbrellalabs.is/shop/peptides/peptide-vials/bpc-157-peptide-5mg-vial/",
+   "returns": "https://umbrellalabs.is/terms-of-service/",
+   "payment": "https://umbrellalabs.is/payment-options/",
+   "affiliates": "https://umbrellalabs.is/",
+   "contact": "https://umbrellalabs.is/contactus/"
+  }
  }
 ]

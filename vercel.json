@@ -485,6 +485,22 @@
       "destination": "/compare/protide-health.html"
     },
     {
+      "source": "/compare/core-peptides",
+      "destination": "/compare/core-peptides.html"
+    },
+    {
+      "source": "/compare/biotech-peptides",
+      "destination": "/compare/biotech-peptides.html"
+    },
+    {
+      "source": "/compare/swiss-chems",
+      "destination": "/compare/swiss-chems.html"
+    },
+    {
+      "source": "/compare/umbrella-labs",
+      "destination": "/compare/umbrella-labs.html"
+    },
+    {
       "source": "/track-order",
       "destination": "/track-order.html"
     },
@@ -2310,7 +2326,7 @@
       "statusCode": 301
     },
     {
-      "source": "/compare/:page(neuro-labs|amino-club|limitless-biotech|protide-health)/",
+      "source": "/compare/:page(neuro-labs|amino-club|limitless-biotech|protide-health|core-peptides|biotech-peptides|swiss-chems|umbrella-labs)/",
       "destination": "/compare/:page",
       "statusCode": 301
     },
@@ -2335,7 +2351,7 @@
       "statusCode": 301
     },
     {
-      "source": "/compare/:page(neuro-labs|amino-club|limitless-biotech|protide-health).html",
+      "source": "/compare/:page(neuro-labs|amino-club|limitless-biotech|protide-health|core-peptides|biotech-peptides|swiss-chems|umbrella-labs).html",
       "destination": "/compare/:page",
       "statusCode": 301
     }
