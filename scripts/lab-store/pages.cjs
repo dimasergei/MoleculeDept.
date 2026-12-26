@@ -13,7 +13,7 @@ const {guides, referencePages, figures} = require('./reference.cjs');
 const {productPage} = require('./product.cjs');
 const {comparisons, compared} = require('./compare.cjs');
 const trustpilot = require('../../lib/trustpilot');
-const {money, shipping, percent, isNamed, code, from, perMg, sizes, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText} = require('./parts.cjs');
+const {matched, money, shipping, percent, isNamed, code, from, perMg, sizes, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText} = require('./parts.cjs');
 
 const ld = graph => `<script type="application/ld+json">${JSON.stringify({'@context': 'https://schema.org', '@graph': graph}).replace(/</g, '\\u003c')}</script>`;
 const organization = {'@type': 'Organization', '@id': origin + '/#organization', name: store, legalName: company.legalName, url: origin + '/', email: support,
@@ -59,7 +59,7 @@ const buying = ({products, reports}) => [
   ['Who runs this store?', `${company.legalName}, a ${company.regionName} company, at ${postal}. Email <a href="mailto:${support}">${support}</a>. The <a href="/about">about page</a> says what we sell and how we check it.`],
   ['Where can a laboratory buy peptides online?', `From a supplier that names its company, shows its prices and publishes lab reports. ${store} sells ${products.length} research materials to approved US laboratories, from ${money(Math.min(...products.flatMap(item => item.variants.map(variant => variant.priceUSD))))} a vial. See <a href="/reference/where-to-buy-research-peptides">where to buy research peptides</a> and our list of <a href="/reference/peptide-companies">US peptide companies</a>.`],
   ['How much do research peptides cost?', 'It depends on the length of the peptide and the size of the vial. Our <a href="/reference/peptide-prices">peptide price table</a> lists the cost per milligram for everything we sell, and for two peptides at other stores.'],
-  ['Are the peptides tested?', `We publish ${reports.length} reports from named laboratories, weak results included. They describe supplier samples and are not matched to our own lots yet. Our guide shows <a href="/reference/peptide-coa">how to check a report</a> with the laboratory.`],
+  ['Are the peptides tested?', `We publish ${reports.length} reports from named laboratories, weak results included. ${matched(reports)} Our guide shows <a href="/reference/peptide-coa">how to check a report</a> with the laboratory.`],
   ['Is it legal to buy research peptides?', 'A laboratory can buy them as research chemicals. Selling them for use in people is a different matter, and we do not. See <a href="/reference/are-peptides-legal">what US law says about peptides</a>.'],
   ['How do I order?', `Apply for a <a href="/lab-accounts">lab account</a>, and you are approved as soon as a complete form is sent. Pay by card, Apple Pay or Google Pay. US shipping is ${shipping.price}, and free from ${shipping.freeFrom}.`],
   ['Which discount can I use?', 'Volume prices apply by themselves, monthly orders cost less, and a first order can use an affiliate’s code. All of them are on the <a href="/discounts">discounts page</a>, and larger orders are on the <a href="/reference/wholesale-peptides">wholesale page</a>.']
@@ -74,20 +74,20 @@ function home({products, reports}) {
 <section class="lab-section lab-catalog"><div class="lab-catalog-list"><div class="lab-heading"><h2>The whole catalog</h2><a href="/peptides">See the vials</a></div><p>Save ${volumeText} vials of one peptide, or ${percent(monthly.bps)} on any monthly order.</p>${index(products)}</div>
 <div class="lab-preview" aria-hidden="true"><img data-preview src="${front.variants[0].image}" alt="" width="600" height="1200" loading="lazy"></div></section>
 <section class="lab-section lab-proof"><h2>${reports.length} lab reports, all public.</h2><div><p>Each names the testing laboratory, the sample and the date, and most name the lot. They cover ${covered} of our ${products.length} products.</p>
-<p>They describe samples a supplier sent for testing. None are matched to a ${store} inventory lot yet, so ask support which lot is in stock before you order.</p><p><a class="lab-button" href="/lab-reports">Browse lab reports</a></p></div></section>
+<p>${matched(reports)}</p><p><a class="lab-button" href="/lab-reports">Browse lab reports</a></p></div></section>
 <section class="lab-section"><div class="lab-heading"><h2>Check the chemistry.</h2><a href="/reference">All reference pages</a></div>
 ${guideList([{path: '/reference', heading: 'Every material in one table', card: 'CAS number, formula, mass and sequence.'}, ...['what-is-a-peptide', 'peptide-prices', 'peptide-calculator'].map(name => guides.find(guide => guide.path === '/reference/' + name))])}</section>
 <section class="lab-section"><div class="lab-heading"><h2>Buying research peptides online</h2><a href="/is-molecule-dept-legit">Check us first</a></div>${answerGrid(buying({products, reports}))}</section>
 ${trustpilot.widget()}<section class="lab-section lab-soft lab-join"><div class="lab-heading"><h2>Orders are for approved labs only.</h2><a class="lab-button" href="/lab-accounts">Apply for a lab account</a></div>${steps}</section>`;
 }
 function peptides({products}) {
-  return `<section class="lab-intro"><h1>Research peptide vials</h1><p>${products.length} materials, sold by the vial. Save ${volumeText} vials of one peptide, or ${percent(monthly.bps)} when you order monthly. You need an approved <a href="/lab-accounts">lab account</a> to order.</p></section>
+  return `<section class="lab-intro"><h1>Research peptides for sale</h1><p>${products.length} materials, sold by the vial. Save ${volumeText} vials of one peptide, or ${percent(monthly.bps)} when you order monthly. You need an approved <a href="/lab-accounts">lab account</a> to order.</p></section>
 ${[...new Set(products.map(product => product.shelf))].map(shelf => `<section class="lab-section">${shelf === 'Peptides' ? '<h2 class="lab-sr">Peptide vials</h2>' : `<h2>${shelf}</h2>`}<ul class="${shelf === 'Peptides' ? 'lab-grid' : 'lab-wide'}">${products.filter(product => product.shelf === shelf).map((product, index) => card(product, index < 4 && shelf === 'Peptides', shelf !== 'Peptides')).join('')}</ul></section>`).join('')}
 <section class="lab-section lab-soft"><h2>Questions about peptide vials</h2>${answerGrid(vialQuestions)}</section>`;
 }
 const vialQuestions = [
   ['What is in a peptide vial?', 'Freeze-dried peptide: a powder, a thin film or a light cake. A few milligrams is very little material, so a vial can look almost empty. See <a href="/reference/lyophilized-peptides">what lyophilized peptides are</a>.'],
-  ['How do I check what I am buying?', 'Every product page gives the CAS number, formula and mass from a named source, and any supplier lab reports we have. None are matched to our own lots yet, so ask us which lot is in stock. See <a href="/reference/peptide-coa">how to read a peptide COA</a>.'],
+  ['How do I check what I am buying?', 'Every product page gives the CAS number, formula and mass from a named source, and any lab reports we have. Reports are matched by lot number, so compare the lot on your vial with the report. See <a href="/reference/peptide-coa">how to read a peptide COA</a>.'],
   ['Which size should I order?', 'The amount your work uses soon after the vial is opened. Dry peptide keeps far longer than a solution, so several small vials can serve a long project better than one large one. See <a href="/reference/peptide-storage">how to store peptides</a>.'],
   ['Who can order research peptides here?', `US laboratories and businesses with an approved <a href="/lab-accounts">lab account</a>, for laboratory research only. Shipping is ${shipping.price}, and free when your products come to ${shipping.freeFrom} or more after discounts.`]
 ];
@@ -95,7 +95,7 @@ function labReports({products, reports}) {
   const covered = products.filter(product => reports.some(report => report.product === product.id)), missing = products.filter(product => !covered.includes(product)), data = figures(reports);
   return `<section class="lab-intro"><h1>Peptide lab reports</h1><p>${reports.length} supplier COAs for the materials we sell, each with a link to the original. HPLC purity runs from ${data.low.toFixed(1)}% to ${data.high.toFixed(2)}%. The amount found runs from ${Math.round(data.least.share * 100)}% to ${Math.round(data.most.share * 100)}% of the label, so read both.</p></section>
 <section class="lab-band">${lookup('h2')}<p role="status" data-lot-status></p></section>
-<section class="lab-section" data-reports><div class="lab-heading"><h2>All reports</h2><a href="${reportFile}" download>Download as CSV</a></div><p>Each report covers the sample a laboratory received, not every vial with the same name. None are matched to a ${store} inventory lot yet.</p>
+<section class="lab-section" data-reports><div class="lab-heading"><h2>All reports</h2><a href="${reportFile}" download>Download as CSV</a></div><p>Each report covers the sample a laboratory received, not every vial with the same name. ${matched(reports, 'in the table below')}</p>
 <nav class="lab-chips" aria-label="Reports by product"><a href="/lab-reports" data-only="" aria-current="true">All <span>${reports.length}</span></a>${covered.map(product => `<a href="/product/${product.id}#reports" data-only="${product.id}">${esc(product.name)} <span>${reports.filter(report => report.product === product.id).length}</span></a>`).join('')}</nav>
 ${reportTable(reports, true)}<p class="lab-more" hidden data-more><button class="lab-button lab-plain" type="button">Show all ${reports.length} reports</button></p>
 <p class="lab-fine">No report on file yet for ${list(missing.map(product => esc(product.name)))}. You may quote these figures with a link to this page.</p></section>
@@ -109,9 +109,9 @@ function about({products, reports}) {
 <h2>What we sell</h2><p>${products.length} materials, listed on one page with every size and price. Each label carries a catalog number, the name, the size and, where it fits, the sequence or formula, so you can check what a vial is without opening a website. <a href="/peptides">See the catalog</a>.</p>
 <h2>Who can buy</h2><p>Approved lab accounts only. An application that describes laboratory work is approved on the spot, and a person reads one that describes use on a person or names no laboratory work. We look at new accounts afterwards and close any that break our rules. We decline personal use, and clinics, spas, gyms or sellers who supply materials for human use. <a href="/lab-accounts">See who qualifies</a>.</p>
 <h2>How we check what we publish</h2><p>CAS numbers, formulas and sequences are read from a published source, and every product page names it. Masses are calculated from the formula. If you find a mistake, tell us and we correct the page, as our <a href="/corrections-policy">corrections policy</a> explains.</p>
-<h2>What our lab reports show</h2><p>We publish ${reports.length} supplier reports, including the ones where the amount found is far from the label. They describe samples a supplier sent for testing. None are matched to a ${store} inventory lot yet, and we say so beside each table. <a href="/lab-reports">Browse the reports</a>.</p>
+<h2>What our lab reports show</h2><p>We publish ${reports.length} supplier reports, including the ones where the amount found is far from the label. ${matched(reports)}</p>
 <h2>Facts at a glance</h2>${table('Facts about ' + store, ['Question', 'Answer'], [['What it sells', `${products.length} research materials in vials, from $${Math.min(...products.flatMap(item => item.variants.map(row => row.priceUSD))).toFixed(2)}`], ['Who can order', 'Approved US laboratories and businesses, 21 or older'], ['Ships to', 'United States addresses only'], ['Shipping', `${shipping.price}, or free from ${shipping.freeFrom}`], ['Payment', 'Card, Apple Pay or Google Pay'],
-  ['Volume discount', volumeText + ' vials of one product'], ['Published lab reports', `${reports.length} supplier reports, not matched to our own lots yet`], ['Use', 'Laboratory research only'], ['Operated by', `${company.legalName}, ${postal}`], ['Contact', support]])}
+  ['Volume discount', volumeText + ' vials of one product'], ['Published lab reports', `${reports.length} reports, matched by lot number`], ['Use', 'Laboratory research only'], ['Operated by', `${company.legalName}, ${postal}`], ['Contact', support]])}
 ${compared()}
 <h2>Who runs this store</h2><p>${operator}, a ${company.regionName} limited liability company. Letters reach us at ${postal}, though email is faster. Products come back to the warehouse that packed them, so ask for a return address before you send one.</p>
 <p>New here? See <a href="/is-molecule-dept-legit">what you can check about us</a> before you order.</p>
@@ -124,7 +124,7 @@ const affiliateQuestions = [
   ['How fast can I start?', 'Right away. There is no waiting list and no minimum audience. Accept the terms, choose a code, and your link and code work at once. You can have up to three codes, one for each place you post.'],
   ['When does an order count?', `When a new customer opens your link and places a first order within ${partner.cookie_days} days, or enters your code at checkout. Every later order from that customer counts too.`],
   ['How do I get paid?', `Once a month, by US bank deposit or USDC on Polygon. Commission from a delivered order is ready on the first of the next month, and we pay balances of ${minimum} or more.`],
-  ['What may I say?', 'What our pages say: names, sizes, CAS numbers, prices and what a lab report shows. Never suggest use in people or animals, and never call a supplier report a test of our own stock.'],
+  ['What may I say?', 'What our pages say: names, sizes, CAS numbers, prices and what a lab report shows. Never suggest use in people or animals, and never call a supplier’s report a test we ran ourselves.'],
   ['Do I have to say I earn a commission?', 'Yes. US rules require a clear statement next to every link or code you post. “I earn a commission if you order through this link” is enough.']
 ];
 // Plain arithmetic on the published rates. It is an example, never a forecast.
@@ -162,16 +162,17 @@ function discounts() {
 }
 function legit({products, reports}) {
   const checked = figures(reports);
-  return prose(`<h1>Is ${store} legit?</h1><p>${store} is a real store run by ${company.legalName}, a registered ${company.regionName} company, and it sells to approved US laboratories only. It is also new, and its lab reports are not yet matched to its own lots. This page shows what you can check for yourself and what is still missing.</p>
+  return prose(`<h1>Is ${store} legit?</h1><p>${store} is a real store run by ${company.legalName}, a registered ${company.regionName} company, and it sells to approved US laboratories only. It is also new. This page shows what you can check for yourself and what is still missing.</p>
 <h2>What you can check today</h2>${table('Facts you can check about ' + store, ['Question', 'Answer', 'Where to check'], [
   ['Who runs it?', `${company.legalName}, ${postal}`, '<a href="/about">About the store</a>'],
   ['Are prices public?', 'Yes, every size, without a login', '<a href="/peptides">Price list</a>'],
   ['Are there lab reports?', `Yes, ${reports.length} supplier reports, each naming its laboratory`, '<a href="/lab-reports">Lab reports</a>'],
+  ['Do reports match the lot?', 'Yes, by lot number. Compare it with the one on your vial', '<a href="/lab-reports">Search by lot</a>'],
   ['Are poor results shown?', `Yes. ${checked.wide} reports are more than 10% from the label`, '<a href="/reference/peptide-purity">Purity and amount found</a>'],
   ['How do you pay?', 'Card, Apple Pay or Google Pay, handled by Stripe', '<a href="/commercial-terms">Checkout terms</a>'],
   ['Can you return an order?', 'Unopened items, within 7 days of delivery', '<a href="/refund-policy">Refund policy</a>'],
   ['Can you reach a person?', `Yes, at ${support}`, '<a href="/support">Support</a>']])}
-<h2>What is still missing</h2><ul><li><strong>Reports for our own lots.</strong> The reports describe samples that suppliers sent for testing. None is matched to a vial we ship yet.</li><li><strong>A long record.</strong> The store took its current name in December 2026.</li><li><strong>Outside reviews.</strong> There are not enough yet to judge us by. We do not write our own or pay for them.</li></ul>
+<h2>What is still missing</h2><ul><li><strong>A long record.</strong> The store took its current name in December 2026.</li><li><strong>Outside reviews.</strong> There are not enough yet to judge us by. We do not write our own or pay for them.</li></ul>
 <h2>Who can order?</h2><p>Approved US laboratories and businesses, 21 or older. We decline personal use. Nothing here is for human or animal use, and we give no advice on it. <a href="/lab-accounts">See who qualifies</a>.</p>
 <h2>How do I check any peptide store?</h2><p>Look for a named company, reports you can confirm with the laboratory, a lot number that matches the vial, and a payment method that lets you dispute a charge. Our <a href="/reference/choose-peptide-supplier">supplier checklist</a> has nine checks, with our own answers beside each.</p>`);
 }
@@ -252,7 +253,7 @@ function build({products, reports, assets}) {
   const data = {products, reports};
   const pages = [
     {path: '/', title: 'Buy Research Peptides Online for US Labs | ' + store, description: `Buy research peptides online: ${products.length} materials in single vials, with public US prices and ${reports.length} lab reports. For approved US labs. Research use only.`, body: home(data)},
-    {path: '/peptides', title: 'Research Peptide Vials: Sizes and US Prices', description: `All ${products.length} research peptide vials with sizes and US prices, including BPC-157, GHK-Cu, TB-500, MOTS-c and semaglutide. For approved labs.`, body: peptides(data), type: 'CollectionPage',
+    {path: '/peptides', title: 'Research Peptides for Sale: Vial Sizes and US Prices', description: `All ${products.length} research peptide vials with sizes and US prices, including BPC-157, GHK-Cu, TB-500, MOTS-c and semaglutide. For approved labs.`, body: peptides(data), type: 'CollectionPage',
       graph: [crumbs('/peptides', 'Peptides'), {'@type': 'ItemList', itemListElement: products.map((item, index) => ({'@type': 'ListItem', position: index + 1, name: item.name, url: origin + '/product/' + item.id}))}]},
     ...products.map(item => productPage(item, reports, products)),
     ...referencePages(data),

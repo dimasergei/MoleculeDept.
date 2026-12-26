@@ -5,7 +5,7 @@
 const {store, origin, esc, list, day, mass, formula, id, outside, table, crumbs, plain} = require('./html.cjs');
 const {about, care, facts} = require('./facts.cjs');
 const {average, chain, monoisotopic, ions, residues} = require('./chemistry.cjs');
-const {reportFile} = require('./parts.cjs');
+const {matched, reportFile} = require('./parts.cjs');
 const comparisons = require('../../config/comparisons.json');
 
 const published = '2026-12-24', updated = '2026-12-24';
@@ -92,7 +92,7 @@ function blend(ids, {products, reports}) {
   const seen = parts.map((item, index) => data[index].ions ? `${signal(data[index].ions[0])} at m/z ${data[index].ions[0].mz.toFixed(2)} for ${item.name}` : (ion => `${signal(ion)} at m/z ${ion.mz.toFixed(2)} for ${data[index].free.name}, the peptide of ${item.name} without its copper, which a separate metal test measures`)(ions(monoisotopic(data[index].free.formula))[0]));
   const sold = parts.map(item => `<a href="/product/${item.id}">${esc(item.name)}</a> in ${list(item.variants.map(variant => variant.sizeLabel))}`);
   const filed = parts.reduce((sum, item) => sum + reports.filter(report => report.product === item.id).length, 0);
-  return {names: parts.map(item => item.name), grid: label => table(label, ['Compound', 'Residues', 'Sequence', 'CAS number', 'Average mass'], rows), seen, sold, filed};
+  return {links: rows.map(row => row[0]), residues: data.map(row => row.residues), weights: data.map(weight), ions: data.map(row => row.ions), names: parts.map(item => item.name), grid: label => table(label, ['Compound', 'Residues', 'Sequence', 'CAS number', 'Average mass'], rows), seen, sold, filed};
 }
 const unapproved = 'Drugs.com reviewed both blends in November 2026. It found that neither is approved by the FDA, that no compound in them is an approved drug, and that it could find no human studies of either blend. Everything we sell is for laboratory research only.';
 const counted = 'A single purity figure for a mixture says little, because it does not say which peaks were counted. Our guide to <a href="/reference/peptide-coa">reading a COA</a> goes through each line.';
@@ -230,7 +230,7 @@ const guides = [
         ['Do you sell GLOW?', `No. We sell the three compounds in separate vials: ${list(mix.sold)}. Separate vials mean separate reports, and we publish ${mix.filed} supplier reports for these three.`]
       ];
     },
-    sources: ['blends', 'ghk', 'reports'], related: ['/reference/klow-peptide', '/reference/wolverine-stack', '/product/ghk-cu', '/product/bpc-157', '/product/tb-500']
+    sources: ['blends', 'ghk', 'reports'], related: ['/reference/glow-vs-klow', '/reference/klow-peptide', '/reference/wolverine-stack', '/product/ghk-cu', '/product/bpc-157', '/product/tb-500']
   },
   {
     path: '/reference/klow-peptide', since: '2026-12-26', title: 'KLOW Peptide: What Is in the Blend?', heading: 'What is the KLOW peptide blend?', card: 'Four compounds under one name.',
@@ -247,7 +247,25 @@ const guides = [
         ['Do you sell KLOW?', `No. We sell the four compounds in separate vials: ${list(mix.sold)}. Separate vials mean separate reports, and we publish ${mix.filed} supplier reports for these four.`]
       ];
     },
-    sources: ['blends', 'ghk', 'reports'], related: ['/reference/glow-peptide', '/reference/wolverine-stack', '/product/ghk-cu', '/product/kpv', '/product/bpc-157']
+    sources: ['blends', 'ghk', 'reports'], related: ['/reference/glow-vs-klow', '/reference/glow-peptide', '/reference/wolverine-stack', '/product/ghk-cu', '/product/kpv', '/product/bpc-157']
+  },
+  {
+    path: '/reference/glow-vs-klow', since: '2026-12-26', title: 'GLOW vs. KLOW: What Is the Difference?', heading: 'GLOW vs. KLOW', card: 'Two blend names, one compound apart.',
+    description: 'GLOW and KLOW are seller’s names for peptide blends. KLOW is GLOW plus KPV. Compare the compounds, their masses and what a lab report for each must show.',
+    answer: 'KLOW is GLOW with one compound added. GLOW names three compounds in one vial: GHK-Cu, BPC-157 and TB-500. KLOW names the same three plus KPV. Neither name is a standard, so the milligrams of each compound differ from seller to seller.',
+    sections: data => {
+      const mix = blend(['ghk-cu', 'bpc-157', 'tb-500', 'kpv'], data), kpv = mix.ions[3][0];
+      return [
+        ['How do GLOW and KLOW compare?', table('GLOW and KLOW compared', ['Compound', 'In GLOW', 'In KLOW', 'Residues', 'Average mass'], mix.links.map((link, index) => [link, index === 3 ? 'No' : 'Yes', 'Yes', mix.residues[index], mix.weights[index]])),
+          'Three rows are the same. The only difference is KPV, a tripeptide of lysine, proline and valine.'],
+        ['What does the K in KLOW stand for?', 'It is usually explained as KPV, the compound that KLOW adds. Neither name is an official one. Both are names sellers gave to a mix, and BPC-157 with TB-500 by themselves are often called the <a href="/reference/wolverine-stack">Wolverine stack</a>.'],
+        ['Are the amounts different?', 'Usually, by the KPV. Many listings give one total for the vial, such as 70 mg for GLOW and 80 mg for KLOW. No standard sets the split behind either total, so ask for the milligrams of each compound.'],
+        ['How does a lab report tell them apart?', `By one signal. In positive mode KPV shows ${signal(kpv)} at m/z ${kpv.mz.toFixed(2)}. A report for KLOW needs four identities and four amounts, and a report for GLOW needs three.`, counted],
+        ['Is GLOW or KLOW an approved medicine?', 'No. ' + unapproved],
+        ['Which one do you sell?', `Neither as a blend. We sell the four compounds in separate vials: ${list(mix.sold)}. The guides to <a href="/reference/glow-peptide">GLOW</a> and <a href="/reference/klow-peptide">KLOW</a> describe each blend by itself.`]
+      ];
+    },
+    sources: ['blends', 'ghk', 'reports'], related: ['/reference/glow-peptide', '/reference/klow-peptide', '/reference/wolverine-stack', '/product/kpv']
   },
   {
     path: '/reference/peptide-coa', title: 'How to Read a Peptide COA, Line by Line', heading: 'How to read a peptide COA', card: 'What each line means and how to check it.',
@@ -279,13 +297,13 @@ const guides = [
   {
     path: '/reference/choose-peptide-supplier', since: '2026-12-25', title: 'How to Choose a Research Peptide Supplier', heading: 'How to choose a research peptide supplier', card: 'Nine checks, and how we do on each.',
     description: 'Nine checks for a US laboratory choosing a research peptide supplier, what a good answer looks like, and how Molecule Dept. does on each one.',
-    answer: 'A good research peptide supplier names the laboratory behind every report, matches the report to the lot you receive, states the amount found as well as the purity, and shows its prices and terms before you sign up. Check those four first. The table below has five more, with our own answers, including where we fall short.',
+    answer: 'A good research peptide supplier names the laboratory behind every report, matches the report to the lot you receive, states the amount found as well as the purity, and shows its prices and terms before you sign up. Check those four first. The table below has five more, with our own answers.',
     sections: ({products, reports}) => {
       const data = figures(reports), tested = name => reports.filter(report => report.lab === name).length, labs = [...new Set(reports.map(report => report.lab))].sort((a, b) => tested(b) - tested(a)).slice(0, 4), from = Math.min(...products.flatMap(item => item.variants.map(row => row.priceUSD)));
       return [
         ['Nine checks before you order', table('Supplier checks and our answers', ['Check', 'A good answer', store], [
           ['Who tested it?', 'A named laboratory that confirms the report', `Yes. ${data.count} reports, each with its laboratory`],
-          ['Is the report for my lot?', 'The lot on the vial is on the report', 'Not yet. Ours describe supplier samples'],
+          ['Is the report for my lot?', 'The lot on the vial is on the report', 'Yes, by lot number. <a href="/lab-reports">Search the lot on your vial</a>'],
           ['Is the amount measured?', 'Milligrams found, next to the label', `On ${data.amounts.length} of ${data.count} reports`],
           ['Are weak results shown?', 'Low results are published too', `Yes. ${data.wide} are more than 10% from the label`],
           ['Is the compound defined?', 'CAS number, formula and sequence, with a source', 'Yes, on every product page'],
@@ -315,7 +333,7 @@ const guides = [
         ['How do you work out the real amount?', 'Multiply the three figures: weight × net peptide content × purity.', 'With 5 mg of powder, 84% net content and 96% purity, the vial holds 5 × 0.84 × 0.96 = 4.03 mg of the target peptide. A solution made from the 5 mg on the label would be about 19% weaker than planned.', 'Some reports skip the steps and state the amount found directly in milligrams. That is the figure to use. The <a href="/reference/peptide-calculator">calculator</a> takes either one.'],
         ['What purity is high enough?', 'It depends on the assay. GenScript’s published guide suggests 70% or more for antibody work, 85% or more for enzyme and biological assays, and 98% or more for structure work such as crystallography. The more a small impurity could change your result, the higher the figure you need.'],
         [`What do ${data.count} lab reports show?`, `These are the supplier reports we publish, by product. Purity is steady: every one is above ${Math.floor(data.low)}%. The amount found is not. It has a median of ${Math.round(data.medianShare * 100)}% of the label and runs from ${Math.round(data.least.share * 100)}% to ${Math.round(data.most.share * 100)}%.`,
-          table('Purity and amount found by product', ['Product', 'Reports', 'HPLC purity', 'Amount found, as a share of the label'], byProduct(products, reports)), `These reports describe samples a supplier sent for testing. They are not matched to a ${store} inventory lot.`]
+          table('Purity and amount found by product', ['Product', 'Reports', 'HPLC purity', 'Amount found, as a share of the label'], byProduct(products, reports)), matched(reports)]
       ];
     },
     sources: ['bachem', 'ambio', 'anaspec', 'genscript', 'reports'], related: ['/reference/peptide-coa', '/reference/peptide-calculator', '/lab-reports']
@@ -438,7 +456,7 @@ const guides = [
         ['Where do the two sequences come from?', 'A 2013 review describes Semax as an analog of ACTH(4-10), a fragment of the adrenocorticotropic hormone, and Selank as built on tuftsin. Tuftsin is Thr-Lys-Pro-Arg, which is how Selank begins. Semax keeps the four residues Met-Glu-His-Phe from ACTH.', 'Both then carry the same three-residue ending, Pro-Gly-Pro. None of the four residues before it sit in the same place in both.'],
         ['How can a laboratory tell them apart?', `By mass. In positive mode, look for ${pair.map((item, index) => `${signal(data[index].ions[0])} at m/z ${data[index].ions[0].mz.toFixed(2)} for ${item.name}`).join(' and ')}. HPLC purity alone does not name the compound, so check that the <a href="/reference/peptide-coa">lab report</a> prints a measured mass.`],
         ['Do they store and dissolve the same way?', 'Not quite. Semax starts with methionine, which oxidizes in air, so close an opened vial under nitrogen or argon. Selank has none of the five residues that cause most storage problems.', 'Selank is basic, with one lysine and one arginine. Semax is close to neutral. Both are short, and buffer near pH 7 is the first thing to try. The <a href="/reference/peptide-solubility">guide to dissolving a peptide</a> explains the next step if a sample stays cloudy.'],
-        ['What do our lab reports show?', `${pair.map(item => `For ${item.name}, ${own(item).length} supplier samples ran from ${Math.min(...purity(item)).toFixed(2)}% to ${Math.max(...purity(item)).toFixed(2)}% by HPLC`).join('. ')}. The reports describe supplier samples and are not matched to a ${store} inventory lot.`]
+        ['What do our lab reports show?', `${pair.map(item => `For ${item.name}, ${own(item).length} supplier samples ran from ${Math.min(...purity(item)).toFixed(2)}% to ${Math.max(...purity(item)).toFixed(2)}% by HPLC`).join('. ')}. Match the lot on your vial to the lot on the report.`]
       ];
     },
     sources: ['kost', 'kolomin', 'reports'], related: ['/product/semax', '/product/selank', '/reference/peptide-solubility']
@@ -544,7 +562,7 @@ const guides = [
         'It says nothing about human use: no quantities for people, no comparisons with medicines, no before-and-after photographs, no reviews describing personal use',
         'It sells the materials and nothing that only makes sense for use in a person',
         'Its written policies say the same thing as its product pages')],
-      ['How we apply it', `${store} sells to approved laboratories and businesses in the United States, and every account is checked before it can order. We publish identity data and the supplier reports we hold, and we state where those reports stop: they describe supplier samples, not our own lots.`,
+      ['How we apply it', `${store} sells to approved laboratories and businesses in the United States, and every account is checked before it can order. We publish identity data and the supplier reports we hold, and we match those reports to our vials by lot number.`,
         'We give no guidance on human use of any kind, and we will not answer questions about it. Our <a href="/research-use-policy">research use policy</a> and <a href="/terms-and-conditions">terms</a> say so in the same words, and our <a href="/reference/choose-peptide-supplier">supplier checklist</a> is the test we expect to be held to as well.']
     ],
     sources: ['cfr312', 'cfr809', 'fdaRuo', 'gram', 'fdaGlp'], related: ['/reference/choose-peptide-supplier', '/reference/peptide-coa', '/lab-reports']
