@@ -39,7 +39,7 @@ function fixture({active=true}={}){
   const load=name=>{
     const module={exports:{}};
     const requireLocal=id=>{
-      if(id==='node:crypto')return require(id);
+      if(id==='node:crypto'||id==='node:path')return require(id);
       if(id==='../companion/suite-tools.cjs')return {OPERATIONS:[]};
       if(id==='./admin-auth')return {ownerHash:argument=>argument.syntheticOwner};
       if(id==='./studio-network')return {problem:(code,message,status)=>Object.assign(Error(message),{code,status,studioSafe:true})};

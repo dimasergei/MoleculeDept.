@@ -1453,6 +1453,11 @@ function request(device, work, operation, args) {
   return { device_id: device.key, operation, args, run_id: work.run.id, thread_id: work.thread.id, idempotency_key: randomUUID() };
 }
 
+// ssh_exec, git_commit and git_push become a job only with the owner's answer from the approval card, and only on a
+// companion that reports it can check that answer. These tests are about the queue and the claim, so they bring both.
+const APPROVING = { approval_protocol: 1 };
+const approvedDeps = operation => devices.APPROVAL_COMMANDS.has(operation) ? { ...serverDeps, computerApproval: { fingerprint: 'a'.repeat(64) } } : serverDeps;
+
 const VALID = {
   ssh_exec: { command: 'uptime', timeout_ms: 30000 },
   edit_file: { path: 'src/app.js', edits: [{ old_string: 'a', new_string: 'b', replace_all: true }] },
@@ -1581,18 +1586,18 @@ test('a database without the harness claim migration fails the job with the reas
   try {
     const device = await pairedDevice(['files', 'shell']);
     const work = await workRun();
-    await devices.poll(device, serverDeps, { harness_protocol: 1 });
+    await devices.poll(device, serverDeps, { harness_protocol: 1, ...APPROVING });
     const harness = request(device, work, 'ssh_exec', VALID.ssh_exec);
-    await devices.queue(harness, serverDeps);
+    await devices.queue(harness, approvedDeps('ssh_exec'));
     const ordinary = await devices.queue(request(device, work, 'read_file', { path: 'a.txt' }), serverDeps);
 
     // The poll neither throws nor stalls: the unknown job is closed and the next job is handed over.
     // Waiting jobs come in no fixed order, so the second poll covers the case where the ordinary job went first.
-    const first = (await devices.poll(device, serverDeps, { harness_protocol: 1 })).job;
-    const second = (await devices.poll(device, serverDeps, { harness_protocol: 1 })).job;
+    const first = (await devices.poll(device, serverDeps, { harness_protocol: 1, ...APPROVING })).job;
+    const second = (await devices.poll(device, serverDeps, { harness_protocol: 1, ...APPROVING })).job;
     assert.equal(first.id, ordinary.job_id);
     assert.equal(second, null);
-    const replay = await devices.queue(harness, serverDeps);
+    const replay = await devices.queue(harness, approvedDeps('ssh_exec'));
     assert.equal(replay.content.status, 'failed');
     assert.match(replay.content.error, /ssh_exec[\s\S]*No command was sent to the computer\.$/);
   } finally {
@@ -1622,7 +1627,7 @@ test('valid harness arguments are queued and junk is rejected before any job exi
   const f = await server();
   const device = await pairedDevice(['files', 'shell']);
   const work = await workRun();
-  await devices.poll(device, serverDeps, { harness_protocol: 1 });
+  await devices.poll(device, serverDeps, { harness_protocol: 1, ...APPROVING });
 
   const junk = {
     ssh_exec: [
@@ -1671,12 +1676,12 @@ test('valid harness arguments are queued and junk is rejected before any job exi
   assert.equal((await f.store.recordList({ namespace: 'job' })).length, 0);
 
   for (const [operation, args] of Object.entries(VALID)) {
-    const queued = await devices.queue(request(device, work, operation, args), serverDeps);
+    const queued = await devices.queue(request(device, work, operation, args), approvedDeps(operation));
     assert.deepEqual([queued.pending, queued.content.status, queued.content.operation], [true, 'queued', operation]);
   }
   // Optional arguments really are optional.
   for (const [operation, args] of [['ssh_exec', { command: 'uptime' }], ['grep_files', { pattern: 'x' }], ['glob_files', { pattern: '*.js' }], ['read_lines', { path: 'a.js' }]]) {
-    assert.equal((await devices.queue(request(device, work, operation, args), serverDeps)).content.status, 'queued');
+    assert.equal((await devices.queue(request(device, work, operation, args), approvedDeps(operation))).content.status, 'queued');
   }
   assert.equal((await f.store.recordList({ namespace: 'job' })).length, 9);
 });
@@ -1733,15 +1738,18 @@ test('a companion on the first protocol keeps its five operations and is told to
 test('a current companion is queued and handed every operation through the database claim', async () => {
   const f = await server();
   const device = await pairedDevice(['files', 'shell']);
-  await devices.poll(device, serverDeps, { harness_protocol: 2 });
+  await devices.poll(device, serverDeps, { harness_protocol: 2, ...APPROVING });
   assert.equal((await f.store.recordGet({ namespace: 'device', key: device.key })).value.harness_protocol, 2);
+  assert.equal((await f.store.recordGet({ namespace: 'device', key: device.key })).value.approval_protocol, 1);
   for (const operation of [...Object.keys(VALID), ...Object.keys(VALID_V2)]) {
     const work = await workRun();
-    const queued = await devices.queue(request(device, work, operation, { ...(VALID[operation] || VALID_V2[operation]) }), serverDeps);
+    const queued = await devices.queue(request(device, work, operation, { ...(VALID[operation] || VALID_V2[operation]) }), approvedDeps(operation));
     assert.equal(queued.content.status, 'queued', operation);
-    const claimed = (await devices.poll(device, serverDeps, { harness_protocol: 2 })).job;
+    const claimed = (await devices.poll(device, serverDeps, { harness_protocol: 2, ...APPROVING })).job;
     assert.equal(claimed?.id, queued.job_id, operation);
     assert.equal(claimed.operation, operation);
+    // The owner's answer travels beside the arguments, and only with the three commands that need one.
+    assert.deepEqual(claimed.approval, devices.APPROVAL_COMMANDS.has(operation) ? { fingerprint: 'a'.repeat(64) } : undefined, operation);
     const done = await devices.result(device, { job_id: claimed.id, claim_token: claimed.claim_token, status: 'completed', result: { ok: true } }, serverDeps);
     assert.equal(done.accepted, true, operation);
   }
