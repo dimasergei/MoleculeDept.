@@ -120,6 +120,19 @@ No email is sent by setup, saving, authorization, or a connection test. Work
 uses only tools exposed by Google and allowed by the connection's permissions.
 Outgoing messages require the owner's requested recipients and purpose.
 
+A second mailbox is added with **Connect another account** under Gmail, with the
+client ID and secret of its own Google app. Name the connection after the
+mailbox. The affiliate outreach uses only moleculedept.partners@gmail.com, and
+only once that mailbox has shown this address itself. Every finished Google
+sign-in turns asking before changes on again, so turn it off afterwards for the
+outreach mailbox.
+
+## Typefully
+
+The **Typefully** preset posts to X for Marketing. Before each post the daily
+run reads which tools and fields Typefully offers; if they do not fit, nothing is
+posted and Marketing says why.
+
 When Google asks for a confirmation, Work pauses on the existing tool step and
 shows Google's message and offered choices. Nothing is selected or approved
 automatically. The owner can submit a choice, decline, or cancel; decline and
