@@ -22,6 +22,10 @@
       "source": "/(.*)",
       "headers": [
         {
+          "key": "Vary",
+          "value": "Accept"
+        },
+        {
           "key": "X-Content-Type-Options",
           "value": "nosniff"
         },
@@ -220,6 +224,908 @@
     }
   },
   "rewrites": [
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/index.md"
+    },
+    {
+      "source": "/peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/peptides.md"
+    },
+    {
+      "source": "/product/bpc-157",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/bpc-157.md"
+    },
+    {
+      "source": "/product/tb-500",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/tb-500.md"
+    },
+    {
+      "source": "/product/kpv",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/kpv.md"
+    },
+    {
+      "source": "/product/ll-37",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/ll-37.md"
+    },
+    {
+      "source": "/product/ghk-cu",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/ghk-cu.md"
+    },
+    {
+      "source": "/product/ahk-cu",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/ahk-cu.md"
+    },
+    {
+      "source": "/product/semax",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/semax.md"
+    },
+    {
+      "source": "/product/selank",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/selank.md"
+    },
+    {
+      "source": "/product/pinealon",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/pinealon.md"
+    },
+    {
+      "source": "/product/epithalon",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/epithalon.md"
+    },
+    {
+      "source": "/product/mots-c",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/mots-c.md"
+    },
+    {
+      "source": "/product/nad",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/nad.md"
+    },
+    {
+      "source": "/product/glutathione",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/glutathione.md"
+    },
+    {
+      "source": "/product/semaglutide",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/semaglutide.md"
+    },
+    {
+      "source": "/product/tirzepatide",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/tirzepatide.md"
+    },
+    {
+      "source": "/product/retatrutide",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/retatrutide.md"
+    },
+    {
+      "source": "/product/bacteriostatic-water",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/product/bacteriostatic-water.md"
+    },
+    {
+      "source": "/reference",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference.md"
+    },
+    {
+      "source": "/reference/what-is-a-peptide",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/what-is-a-peptide.md"
+    },
+    {
+      "source": "/reference/is-it-a-peptide",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/is-it-a-peptide.md"
+    },
+    {
+      "source": "/reference/are-peptides-legal",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/are-peptides-legal.md"
+    },
+    {
+      "source": "/reference/peptide-prices",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-prices.md"
+    },
+    {
+      "source": "/reference/bpc-157-vs-tb-500",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/bpc-157-vs-tb-500.md"
+    },
+    {
+      "source": "/reference/wolverine-stack",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/wolverine-stack.md"
+    },
+    {
+      "source": "/reference/glow-peptide",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/glow-peptide.md"
+    },
+    {
+      "source": "/reference/klow-peptide",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/klow-peptide.md"
+    },
+    {
+      "source": "/reference/peptide-coa",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-coa.md"
+    },
+    {
+      "source": "/reference/choose-peptide-supplier",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/choose-peptide-supplier.md"
+    },
+    {
+      "source": "/reference/peptide-purity",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-purity.md"
+    },
+    {
+      "source": "/reference/peptide-storage",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-storage.md"
+    },
+    {
+      "source": "/reference/lyophilized-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/lyophilized-peptides.md"
+    },
+    {
+      "source": "/reference/bacteriostatic-water-vs-sterile-water",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/bacteriostatic-water-vs-sterile-water.md"
+    },
+    {
+      "source": "/reference/ahk-cu-vs-ghk-cu",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/ahk-cu-vs-ghk-cu.md"
+    },
+    {
+      "source": "/reference/tb-500-vs-thymosin-beta-4",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/tb-500-vs-thymosin-beta-4.md"
+    },
+    {
+      "source": "/reference/semax-vs-selank",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/semax-vs-selank.md"
+    },
+    {
+      "source": "/reference/peptide-testing-labs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-testing-labs.md"
+    },
+    {
+      "source": "/reference/peptide-solubility",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-solubility.md"
+    },
+    {
+      "source": "/reference/peptide-counterion",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-counterion.md"
+    },
+    {
+      "source": "/reference/research-use-only",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/research-use-only.md"
+    },
+    {
+      "source": "/reference/how-long-does-bacteriostatic-water-last",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/how-long-does-bacteriostatic-water-last.md"
+    },
+    {
+      "source": "/reference/how-long-do-peptides-last",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/how-long-do-peptides-last.md"
+    },
+    {
+      "source": "/reference/peptide-companies",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-companies.md"
+    },
+    {
+      "source": "/reference/where-to-buy-research-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/where-to-buy-research-peptides.md"
+    },
+    {
+      "source": "/reference/wholesale-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/wholesale-peptides.md"
+    },
+    {
+      "source": "/reference/pinealon-vs-epitalon",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/pinealon-vs-epitalon.md"
+    },
+    {
+      "source": "/reference/peptides-vs-steroids",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptides-vs-steroids.md"
+    },
+    {
+      "source": "/reference/glp-1-vs-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/glp-1-vs-peptides.md"
+    },
+    {
+      "source": "/reference/is-nad-a-peptide",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/is-nad-a-peptide.md"
+    },
+    {
+      "source": "/reference/peptide-vs-protein",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-vs-protein.md"
+    },
+    {
+      "source": "/reference/semax-vs-n-acetyl-semax-amidate",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/semax-vs-n-acetyl-semax-amidate.md"
+    },
+    {
+      "source": "/reference/peptide-calculator",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/reference/peptide-calculator.md"
+    },
+    {
+      "source": "/lab-reports",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/lab-reports.md"
+    },
+    {
+      "source": "/affiliates",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/affiliates.md"
+    },
+    {
+      "source": "/about",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/about.md"
+    },
+    {
+      "source": "/discounts",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/discounts.md"
+    },
+    {
+      "source": "/is-molecule-dept-legit",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/is-molecule-dept-legit.md"
+    },
+    {
+      "source": "/lab-accounts",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/lab-accounts.md"
+    },
+    {
+      "source": "/support",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/support.md"
+    },
+    {
+      "source": "/shipping-policy",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/shipping-policy.md"
+    },
+    {
+      "source": "/commercial-terms",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/commercial-terms.md"
+    },
+    {
+      "source": "/compare/neuro-labs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/neuro-labs.md"
+    },
+    {
+      "source": "/compare/amino-club",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/amino-club.md"
+    },
+    {
+      "source": "/compare/limitless-biotech",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/limitless-biotech.md"
+    },
+    {
+      "source": "/compare/protide-health",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/protide-health.md"
+    },
+    {
+      "source": "/compare/core-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/core-peptides.md"
+    },
+    {
+      "source": "/compare/biotech-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/biotech-peptides.md"
+    },
+    {
+      "source": "/compare/swiss-chems",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/swiss-chems.md"
+    },
+    {
+      "source": "/compare/umbrella-labs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/umbrella-labs.md"
+    },
+    {
+      "source": "/compare/american-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/american-peptides.md"
+    },
+    {
+      "source": "/compare/pure-health-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/pure-health-peptides.md"
+    },
+    {
+      "source": "/compare/nextgen-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/nextgen-peptides.md"
+    },
+    {
+      "source": "/compare/penguin-peptides",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/penguin-peptides.md"
+    },
+    {
+      "source": "/compare/ion-peptide",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare/ion-peptide.md"
+    },
+    {
+      "source": "/terms-and-conditions",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/terms-and-conditions.md"
+    },
+    {
+      "source": "/privacy-policy",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/privacy-policy.md"
+    },
+    {
+      "source": "/refund-policy",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/refund-policy.md"
+    },
+    {
+      "source": "/research-use-policy",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/research-use-policy.md"
+    },
+    {
+      "source": "/medical-disclaimer",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/medical-disclaimer.md"
+    },
+    {
+      "source": "/corrections-policy",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/corrections-policy.md"
+    },
+    {
+      "source": "/privacy-choices",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/privacy-choices.md"
+    },
     {
       "source": "/",
       "destination": "/index.html"
