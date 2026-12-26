@@ -356,6 +356,13 @@ test('Without credit at Venice the model on the paired Mac answers, and with cre
   assert.equal((await engine.modelJSON('Write.', {}, { ...never, provider: paid.provider })).provider, 'venice');
   await assert.rejects(engine.modelJSON('Write.', {}, { ...never, provider: { ...provider, catalog: async () => { throw Object.assign(new Error('x'), { code: 'PROVIDER_AUTH' }); } } }), { code: 'PROVIDER_AUTH' });
 });
+test('The worker says that it is there while it works, and drops a question nobody waits for', async () => {
+  const store = createStudioStore({ db: f.db, ownerHash: f.owner }), key = local.PREFIX + randomUUID(), row = await store.recordPut({ namespace: 'job', key, version: null, value: { kind: 'local_model', status: 'queued', messages: '[]', max_tokens: 9, asked_at: new Date().toISOString() } }), sent = [];
+  const get = async (url, options) => { const body = JSON.parse(options.body), json = value => ({ ok: true, json: async () => value }); if (url.includes('device_model_take')) { sent.push(body.busy || ''); return json(await local.take(mac, body, store)); } if (url.includes('device_model_answer')) assert.fail('It brought an answer');
+    // Ollama works on until it is stopped. Meanwhile whoever asked gives up.
+    const now = await store.recordGet({ namespace: 'job', key }); setTimeout(() => void store.recordDelete({ namespace: 'job', key, version: now.version }), 60); return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason))); };
+  assert.ok(row); assert.equal(await worker.round({ site: 'https://www.example.org', device_token: 'pass' }, get, 30), true); assert.ok(sent.slice(1).every(id => id === key) && sent.length > 1); await local.awake(store);
+});
 test('Only the Mac that took a question may answer it, and a question nobody waits for is thrown away', async () => {
   const store = createStudioStore({ db: f.db, ownerHash: f.owner }), key = local.PREFIX + randomUUID(), put = at => store.recordPut({ namespace: 'job', key, version: null, value: { kind: 'local_model', status: 'queued', messages: '[]', max_tokens: 9, asked_at: new Date(at).toISOString() } });
   await put(Date.now()); const { job } = await local.take(mac, { model: 'm' }, store); assert.equal(job.id, key); assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null });
