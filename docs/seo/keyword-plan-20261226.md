@@ -57,3 +57,13 @@ It did not name the store. It read the store's pages and gave two reasons: repor
 
 ## Check on 9 January, 26 January and 26 February 2027
 Search Console impressions and average position for each page above, then Semrush AI mentions.
+
+## Third batch, 26 December: compare pages for stores people search by name
+Searches a month / difficulty in Semrush: penguin peptides 14.8K/21; nextgen peptides 12.1K/15. American Peptides and Pure Health Peptides are the two stores with the most Google traffic in this set.
+
+New pages: /compare/american-peptides, /compare/pure-health-peptides, /compare/nextgen-peptides, /compare/penguin-peptides. All eight compare pages now have a title that starts with the other store's name, four common questions and links to the pages each answer was read on.
+
+- Two stores list lower prices than ours for both 10 mg vials (Pure Health Peptides $24 and $24, NextGen $30 and $35). The pages say so.
+- Pure Health Peptides and NextGen sell the 43-residue peptide as TB-500. Ours is the seven-residue one. The pages and the price guide say so.
+- Not built: Peptide Crafters, Skye Peptides and Planet Peptide (catalog behind a login). Ion Peptide is half read: policies are open, and prices on shop.ionpeptide.com still have to be checked.
+- Recheck the prices and offers by 26 January 2027. Three of the four stores were running holiday or sign-up offers.
