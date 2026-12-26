@@ -6,7 +6,7 @@ Source: Semrush, US database, read in the owner's session on 26 December 2026. V
 | | Molecule Dept. | American Peptides | Pure Health | Neuro Labs | Amino Club |
 |---|---|---|---|---|---|
 | US organic keywords | 0 | 7,600 | 3,200 | 160 | 2,000 |
-| AI mentions | 0 | 413 | not read | not read | 28 |
+| AI mentions | 0 | 413 | 147 | 6 | 28 |
 
 American Peptides: 93% of AI mentions are Google AI Overviews. 127 pages are cited: the home page 149 times, then product pages. Other sources AI cites beside it: youtube.com (181), riteaid.com (102), purehealthpeptides.co (101).
 
@@ -24,6 +24,30 @@ Search Console, moleculedept.com, first two days: 3 impressions, 0 clicks.
 | /reference/glp-1-vs-peptides | peptides vs glp 1 1.9K/24; glp1 vs peptides 590/17; glp 1 vs peptides 480/3; peptide vs glp 1 480/9 |
 | /reference/pinealon-vs-epitalon | pinealon vs epitalon 140/12; epitalon vs pinealon 90/0 |
 | /reference/lyophilized-peptides (rewritten opening) | lyophilized 6.6K/21; lyophilizer 3.6K/11; lyophilized powder 2.4K/10; lyophilized peptides 1.6K/20 |
+
+## Second batch, same day
+Where the leaders get their Google traffic (Semrush estimates, visits a month):
+
+| Page | American Peptides | Pure Health |
+|---|---|---|
+| Home | 33,300 | 7,300 |
+| GHK-Cu product | 15,700 | 96 |
+| Bacteriostatic water product | 2,300 | 6,500 |
+| TB-500 product | 3,100 | 90 |
+| Selank product | 2,400 | not listed |
+| BPC-157 product | 2,400 | 1,400 |
+| Semax product | 2,200 | not listed |
+| Pinealon product | 1,700 | not listed |
+| MOTS-c product | 1,200 | 560 |
+| Wholesale page | 506 | not listed |
+
+Their product pages rank for price, size, cost, discount-code and spelling searches. So every product page here (except semaglutide, tirzepatide and retatrutide) now answers those from the catalog, titles carry the lowest price, and the bacteriostatic water page has a size guide.
+
+| New page | Main searches (volume / KD) |
+|---|---|
+| /reference/is-nad-a-peptide | is nad a peptide 2.4K/12; is nad+ a peptide 1.3K/9; what is nad peptide 880/18 |
+| /reference/peptide-vs-protein | peptides vs proteins difference 1.0K/10; peptide vs protein 1.3K/33; peptide vs polypeptide 260/20; protein vs peptide 320/21 |
+| /reference/semax-vs-n-acetyl-semax-amidate | n-acetyl semax amidate 880/11; n acetyl semax amidate 590/9; n-acetyl semax 880/25; semax vs n-acetyl semax amidate 170/6 |
 
 ## Left out on purpose
 Searches about dosing, mixing for a person, injections, "reconstitution solution" (12.1K/18) and drug tests are large and easy. The store test suite bans that wording, and FDA letters in August 2026 cited tools and supplies that help someone prepare a product for use. Do not add them.

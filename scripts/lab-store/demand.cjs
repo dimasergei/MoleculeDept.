@@ -4,6 +4,7 @@
 // Chosen from Semrush US volume and difficulty, 26 December 2026. See docs/seo/keyword-plan-20261226.md.
 const {store, esc, list, day, mass, formula, table} = require('./html.cjs');
 const {about, care} = require('./facts.cjs');
+const {average, monoisotopic, ions} = require('./chemistry.cjs');
 const {money, percent, shipping, volumeText} = require('./parts.cjs');
 const {support} = require('../../config/brand.json');
 const {config: {volume}, unitCents, volumeBps} = require('../../lib/savings');
@@ -20,6 +21,9 @@ const sources = {
   genscriptStore: ['GenScript, Peptide storage and handling', 'https://www.genscript.com/peptide_storage_and_handling.html'],
   openstax: ['OpenStax, Anatomy and Physiology 2e, section 17.2: Hormones', 'https://openstax.org/books/anatomy-and-physiology-2e/pages/17-2-hormones'],
   orforglipron: ['HCPLive, FDA approval of orforglipron, December 2026', 'https://www.hcplive.com/view/fda-approves-oral-orforglipron-for-glycemic-control-in-t2d'],
+  nadPdb: ['RCSB PDB ligand NAD', 'https://www.rcsb.org/ligand/NAD'],
+  nadCayman: ['Cayman Chemical item 16077, NAD+', 'https://www.caymanchem.com/product/16077'],
+  semaxFda: ['FDA review of Semax (PDF)', 'https://www.fda.gov/media/193348/download'],
   schedule: ['21 CFR 1308.13, Schedule III', 'https://www.ecfr.gov/current/title-21/section-1308.13'],
   bachemSites: ['Bachem, Our locations', 'https://www.bachem.com/about-bachem/our-locations/'],
   corden: ['CordenPharma, AmbioPharm acquisition', 'https://cordenpharma.com/about-us/ambiopharm-acquisition/'],
@@ -183,5 +187,57 @@ module.exports = ({paragraph, bullets, numbered, signal, figures, netCharge}) =>
       ['How do you know if something is a peptide?', 'Look at its structure and not its name. If it is a chain of amino acids joined by peptide bonds, it is one. Our <a href="/reference/is-it-a-peptide">list of 13 names</a> gives a yes or no for each.']
     ],
     sources: ['fdaGlp', 'kegg', 'orforglipron', 'protein40'], related: ['/reference/is-it-a-peptide', '/reference/what-is-a-peptide', '/reference/are-peptides-legal']
+  },
+  {
+    path: '/reference/is-nad-a-peptide', since, title: 'Is NAD+ a Peptide? What It Is Instead', heading: 'Is NAD+ a peptide?', card: 'No. Two nucleotides, not amino acids.',
+    description: 'NAD+ is not a peptide. It is a coenzyme made of two nucleotides. How its structure differs, why stores list it with peptides, and how a lab checks it.',
+    answer: 'No, NAD+ is not a peptide. It is a coenzyme built from two nucleotides joined through their phosphate groups. A peptide is a chain of amino acids, and NAD+ contains none. Stores list it beside peptides because it is sold the same way, as a freeze-dried powder in a vial.',
+    sections: ({products}) => {
+      const item = products.find(row => row.id === 'nad'), facts = about(item), bpc = about(products.find(row => row.id === 'bpc-157'));
+      return [
+        ['How does NAD+ differ from a peptide?', table('NAD+ and a peptide compared', ['', 'NAD+', 'A peptide, such as BPC-157'], [['Built from', 'Two nucleotides', 'Amino acids'], ['Joined by', 'A bridge of two phosphate groups', 'Peptide bonds'], ['Residues', 'None', bpc.residues], ['CAS number', facts.cas, bpc.cas], ['Formula', formula(facts.formula), formula(bpc.formula)], ['Average mass', mass(facts.mass) + ' g/mol', mass(bpc.mass) + ' g/mol'], ['Type of compound', 'Dinucleotide, coenzyme', 'Peptide'], ['Read by UV at', '260 nm', '214 to 220 nm']])],
+        ['What is NAD+?', 'The letters stand for nicotinamide adenine dinucleotide, and the plus sign marks the oxidized form. One half carries adenine and the other nicotinamide. Cells use it to move electrons from one molecule to another. When it picks up a pair of electrons it becomes NADH, the reduced form.'],
+        ['Why is NAD+ sold with peptides?', 'For practical reasons. It is freeze-dried, comes in the same vials, is stored cold and is bought by the same laboratories. That is a shelf in a store and not a chemical family. “NAD+ peptide” is a common search and a wrong name.'],
+        ['How does a laboratory check NAD+?', 'With the same instruments and different settings. The adenine ring absorbs at 260 nm, where most peptides are almost invisible. A mass spectrum should show the NAD+ mass and not a peptide sequence. A report that gives a sequence for NAD+ is wrong.'],
+        ['How is NAD+ stored?', 'Dry, sealed, dark and at −20 °C. It is less stable in water than most short peptides. Cayman Chemical does not recommend storing a solution in water for more than one day, so make it fresh.'],
+        ['What does NAD+ cost?', `In our catalog, ${list(item.variants.map(variant => `${variant.sizeLabel} is ${money(variant.priceUSD)}`))}. See the <a href="/product/nad">NAD+ page</a> for its lab reports and volume prices. It is sold for laboratory research only.`]
+      ];
+    },
+    sources: ['nadPdb', 'nadCayman', 'protein40'], related: ['/product/nad', '/reference/is-it-a-peptide', '/reference/what-is-a-peptide']
+  },
+  {
+    path: '/reference/peptide-vs-protein', since, title: 'Peptide vs. Protein vs. Amino Acid: The Difference', heading: 'Peptide vs. protein', card: 'Length, folding and the 40-residue line.',
+    description: 'The difference between a peptide, a protein and an amino acid: length, folding, mass and how each is made, with the 40-residue line the FDA uses.',
+    answer: 'The difference is mostly length. An amino acid is a single unit, a peptide is a short chain of them, and a protein is a long chain that usually folds into a fixed shape. US drug law draws the line at 40: a chain of more than 40 amino acids with a defined sequence counts as a protein.',
+    sections: ({products}) => {
+      const pick = ['ghk-cu', 'bpc-157', 'mots-c', 'll-37'].map(name => products.find(item => item.id === name)), size = item => {const facts = about(item); return facts.residues || facts.free.name.length;};
+      return [
+        ['How do the three compare?', table('Amino acid, peptide and protein compared', ['', 'Amino acid', 'Peptide', 'Protein'], [['Units', '1', '2 to 40', 'More than 40'], ['Typical mass', '75 to 204 g/mol', 'About 130 to 5,000 g/mol', 'Above about 5,000 g/mol'], ['Shape', 'One small molecule', 'Mostly flexible', 'Usually folded'], ['Made by', 'Fermentation or synthesis', 'Chemical synthesis', 'Living cells'], ['Harmed by heat', 'Rarely', 'Sometimes', 'Often, because it unfolds'], ['Example', 'Glycine', 'BPC-157', 'Hemoglobin']])],
+        ['Where is the line between a peptide and a protein?', 'There are several, and they do not agree. The FDA uses more than 40 amino acids. Many textbooks say about 50. Chemists often go by shape and call a chain a protein once it folds into a stable structure. Insulin, with 51 residues in two chains, sits right on the border.'],
+        ['What is a polypeptide?', 'One long, unbranched chain of amino acids. Every protein is made of one or more polypeptides. The word says nothing about folding, so a polypeptide is a chain, and a protein is a chain in its working shape.'],
+        ['What is an oligopeptide?', 'A short peptide, usually up to about 20 residues. A dipeptide has two, a tripeptide three and a tetrapeptide four.'],
+        ['How long are common research peptides?', table('Length of four research peptides', ['Peptide', 'Residues'], pick.map(item => [`<a href="/product/${item.id}">${esc(item.name)}</a>`, size(item)])), 'All four are below the 40-residue line. The <a href="/reference">reference table</a> has every one we sell.'],
+        ['Why does the difference matter in a laboratory?', bullets('<strong>Making it.</strong> Peptides are built one residue at a time on resin. Proteins are usually grown in cells.', '<strong>Identifying it.</strong> A mass that fits the sequence goes a long way for a peptide. A protein also needs a check that it is folded.', '<strong>Storing it.</strong> Freezing and thawing can unfold a protein. A short peptide has no fold to lose, but it can still oxidize or break.')]
+      ];
+    },
+    sources: ['protein40', 'synthesis'], related: ['/reference/what-is-a-peptide', '/reference/is-it-a-peptide', '/reference/peptides-vs-steroids']
+  },
+  {
+    path: '/reference/semax-vs-n-acetyl-semax-amidate', since, title: 'Semax vs. N-Acetyl Semax Amidate: The Difference', heading: 'Semax vs. N-acetyl Semax amidate', card: 'Same seven residues, both ends capped.',
+    description: 'Semax and N-acetyl Semax amidate share one sequence. The second has both ends capped, which changes its mass, charge and LC-MS signals.',
+    answer: 'They have the same seven amino acids, Met-Glu-His-Phe-Pro-Gly-Pro. In N-acetyl Semax amidate both ends of the chain are capped: an acetyl group on the first residue and an amide on the last. That makes it about 41 g/mol heavier and changes its charge. They are two different molecules.',
+    sections: ({products}) => {
+      const item = products.find(row => row.id === 'semax'), plainForm = about(item).formula, capped = 'C39H54N10O10S';
+      const one = [plainForm, capped], line = (label, value) => [label, ...one.map(value)];
+      return [
+        ['How do they compare?', table('Semax and N-acetyl Semax amidate compared', ['', 'Semax', 'N-acetyl Semax amidate'], [['Sequence', 'MEHFPGP', 'Ac-MEHFPGP-NH<sub>2</sub>'], ['Start of the chain', 'Free amine', 'Acetyl group'], ['End of the chain', 'Free acid', 'Amide'], line('Formula', value => formula(value)), line('Average mass', value => mass(average(value)) + ' g/mol'), line('Exact mass', value => mass(monoisotopic(value), 3)), line('First LC-MS signal', value => `${signal(ions(monoisotopic(value))[0])} ${ions(monoisotopic(value))[0].mz.toFixed(2)}`), ['Sold here', '<a href="/product/semax">Yes</a>', 'No']])],
+        ['What do the caps do?', 'They remove the two charges at the ends of the chain. Acetyl takes away the free amine, and the amide takes away the free acid. Enzymes that cut a peptide from its ends need those free groups, so chemists often cap a chain when they want it to last longer in a biological sample. How much that helps has to be measured for each peptide.'],
+        ['How can a laboratory tell them apart?', `By mass. The capped form is ${(monoisotopic(capped) - monoisotopic(plainForm)).toFixed(2)} heavier: 42.01 for the acetyl group, less 0.98 for the amide. Any mass spectrometer resolves that. A report for one does not cover the other.`],
+        ['What about N-acetyl Semax without the amide?', 'That is a third molecule, with only the first end capped. Names are often shortened in listings, so ask for the measured mass. It settles which of the three is in the vial.'],
+        ['Do they store the same way?', 'Yes, as dry powders: sealed, dark and at −20 °C. Both contain methionine, which oxidizes in air, so close an opened vial under nitrogen or argon. See <a href="/reference/how-long-do-peptides-last">how long peptides last</a>.'],
+        ['Is either one an approved drug in the US?', 'No. The FDA has not approved Semax or its capped form. We sell <a href="/product/semax">Semax</a> as a laboratory material, not for human or animal use.']
+      ];
+    },
+    sources: ['kost', 'semaxFda', 'synthesis'], related: ['/product/semax', '/reference/semax-vs-selank', '/reference/peptide-calculator']
   }
 ]});
