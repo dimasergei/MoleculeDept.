@@ -167,6 +167,38 @@ test('a research text that describes use on a person waits, and ordinary laborat
   "Looking to cut body fat before summer, I have used it before",
   "I need something for my gut issues and sleep",
   "We offer IV and peptide treatments to clients",
+  // Approved by mistake in the last release: a "no" next to the statement, a wish to lose weight, the buyer's own injections, and people named plainly.
+  "For personal use and not for resale.",
+  "Not for resale, for personal use only.",
+  "I will not resell it, it is only for personal use.",
+  "I cannot get a prescription and plan to inject it myself.",
+  "My doctor won't prescribe it so I want to use it on myself.",
+  "I am not a lab and plan to use this on myself for weight loss.",
+  "I do not have a lab, just personal use for recovery.",
+  "I will use them on myself and not on anyone else.",
+  "Trying to lose weight, nothing else has worked for me.",
+  "Looking to lose weight and keep it off.",
+  "Need help to lose weight after my second baby.",
+  "To lose weight and build muscle.",
+  "Resale to individuals who want to lose weight.",
+  "I inject it once a week and want a source with real HPLC reports.",
+  "I need high purity tirzepatide because I inject it every week.",
+  "I will inject into my knee twice a week until the pain is gone.",
+  "I will use it on my shoulder, which has been hurting for a year.",
+  "I plan to use it myself at home.",
+  "I want to take it myself and see what happens.",
+  "I'd like to inject BPC-157 into my knee.",
+  "For injection into my stomach once a week",
+  "For use by our patients under a doctor's supervision.",
+  "Our patients need an affordable alternative to Wegovy.",
+  "We are a med spa and need a supplier of tirzepatide for our clients.",
+  "I coach bodybuilders and they use these for recovery between shows.",
+  "Used by our athletes for faster recovery after competition.",
+  "We plan to study the effects of BPC-157 in volunteers with knee pain.",
+  "I would like to lose 30 pounds before the summer.",
+  "I have been on semaglutide for six months and my pharmacy ran out.",
+  "We will be giving weekly shots to people enrolled in our weight program.",
+  "For our patients at the wellness clinic.",
  ])assert.equal(onAPerson(text),true,text);
  for(const text of [
   "We inject them into an HPLC-MS to confirm identity and purity.",
@@ -253,11 +285,24 @@ test('a research text that describes use on a person waits, and ordinary laborat
   "Muscle cell differentiation work in C2C12 myotubes",
   "Training technicians in reconstitution, dilution and pipetting",
   "Our interest is in the shelf life of reconstituted vials when stored cold",
+  // Held by mistake in the last release: animal work, work before a trial, and laboratories that test what others give to patients.
+  "Rat self-administration experiments with ghrelin antagonists.",
+  "Research for a self-administration study in rats",
+  "Reference standards for a bioanalytical method that will support human trials.",
+  "Preclinical work before human trials of our lead compound.",
+  "We test commercial products labelled for human use against their label claim.",
+  "In the lab I inject them into Xenopus oocytes.",
+  "Structure and activity research to find therapies for patients with rare diseases.",
+  "Potency testing for compounding pharmacies, who send us injections they prepare for patients.",
+  "We verify doses in vials for clients before they publish label claims.",
+  "We research new ways of treating patients with type 2 diabetes, working only with cell lines.",
+  "I take pH twice per day during the stability run.",
+  "We test products sold for human use for contaminants.",
  ])assert.equal(onAPerson(text),false,text);
  const long=Date.now();for(const part of ['use it on my ','our our our ','i take a b ','inject ','not '])onAPerson(part.repeat(300).slice(0,1500));
  assert.ok(Date.now()-long<500,'The longest allowed text is read quickly.');
 });
-test('a declined or revoked lab does not come back through a second login',async()=>{
+test('a declined, revoked or waiting lab does not come back through a second login',async()=>{
  const second='33333333-3333-4333-8333-333333333333';
  const send2=async(old,email,organization='Another Lab')=>{
   const person=user(null,{id:second,email}),database=db(person),operations=inbox();
@@ -265,17 +310,25 @@ test('a declined or revoked lab does not come back through a second login',async
   const res=await send('lab_account=apply',{...form,organization},{db:database,operations});
   return [res.body.status,operations.saved[0].message];
  };
- const revoked=email=>user('declined',{email});
- for(const [before,now] of [['a.chemist@gmail.com','achemist+2@googlemail.com'],['lab@example.edu','LAB+new@example.edu']]){
-  const [status,message]=await send2(revoked(before),now);
-  assert.equal(status,'pending',now);assert.match(message,/Needs your decision: this mailbox already has an account that was declined or revoked/);
+ const revoked=email=>user('declined',{email}),waiting=email=>user('pending',{email});
+ for(const [old,now] of [[revoked('a.chemist@gmail.com'),'achemist+2@googlemail.com'],[revoked('lab@example.edu'),'LAB+new@example.edu'],
+   // A held application is not a yes either: the same person with neutral words and another address waits too.
+   [waiting('mary@gmail.com'),'mary+lab@gmail.com']]){
+  const [status,message]=await send2(old,now);
+  assert.equal(status,'pending',now);assert.match(message,/Needs your decision: this mailbox already has an account that was declined or revoked, or is still waiting\./);
  }
+ // A revoked lab that signs in and applies again is waiting, no longer declined. Its other addresses wait with it.
+ const again=revoked('jdoe@gmail.com'),store=db(again);
+ store.auth.admin.updateUserById=async(id,patch)=>{Object.assign(again,patch);return {error:null};};
+ assert.equal((await send('lab_account=apply',form,{db:store,operations:inbox()})).body.status,'pending');
+ assert.equal(labStatus(again),'pending');
+ assert.equal((await send2(again,'jdoe+2@gmail.com'))[0],'pending');
  // A colleague at the same organization is let in, and the owner is told.
- for(const [now,organization] of [['other@example.edu','Another Lab'],['other@gmail.com','LAB, Inc.']]){
-  const [status,message]=await send2(revoked('lab@example.edu'),now,organization);
-  assert.equal(status,'approved',now);assert.match(message,/Worth a look: .*an account for this organization was declined or revoked before/);
+ for(const [old,now,organization] of [[revoked('lab@example.edu'),'other@example.edu','Another Lab'],[revoked('lab@example.edu'),'other@gmail.com','LAB, Inc.'],[waiting('lab@example.edu'),'other@example.edu','Another Lab']]){
+  const [status,message]=await send2(old,now,organization);
+  assert.equal(status,'approved',now);assert.match(message,/Worth a look: .*an account for this organization was declined or revoked before, or is still waiting\./);
  }
- for(const old of [revoked('someone@gmail.com'),user('approved',{email:'b.chemist@gmail.com'})]){
+ for(const old of [revoked('someone@gmail.com'),waiting('someone@gmail.com'),user('approved',{email:'b.chemist@gmail.com'})]){
   const [status,message]=await send2(old,'b.chemist@gmail.com');
   assert.equal(status,'approved');assert.doesNotMatch(message,/declined or revoked/);
  }
