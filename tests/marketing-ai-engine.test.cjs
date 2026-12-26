@@ -7,6 +7,7 @@ const provider = require('../lib/studio-provider');
 const elicitation = require('../lib/studio-elicitation');
 const { createStudioStore } = require('../lib/studio-store');
 const { fixture } = require('./helpers/studio-storage-fixture.cjs');
+const { verified } = require('./helpers/assistant-fixture.cjs');
 const env = { VENICE_API_KEY: 'synthetic-marketing-venice-key', TAVILY_API_KEY: 'synthetic-marketing-search-key' };
 let f;
 test.before(async () => { f = await fixture(); });
@@ -31,12 +32,14 @@ function mailBody(overrides = {}) { return { request_id: randomUUID(), to: 'Reci
 function sent(id = 'gmail-message-1') { return { content: { structuredContent: { id, threadId: 'gmail-thread-1', viewUrl: 'https://mail.google.com/mail/u/0/#sent/' + id } } }; }
 async function mailbox(options = {}) {
   const key = randomUUID(), calls = [], catalogCalls = [];
-  await f.store.recordPut({ namespace: 'connection', key, value: { name: 'PURE mailbox', endpoint: 'https://gmailmcp.googleapis.com/mcp/v1', state: 'connected', cost_kind: 'free', allow_writes: true, ...options } });
-  const deps = { env, actor: f.actor, db: f.db, store: f.store, connections: {
+  await f.store.recordPut({ namespace: 'connection', key, value: { name: 'PURE mailbox', endpoint: 'https://gmailmcp.googleapis.com/mcp/v1', state: 'connected', cost_kind: 'free', allow_writes: true, ...options } }); await verified(f.store, key);
+  // The saved list, which is asked before an email that waited may go out.
+  const list = { leads: [] }, from = () => { const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: { workspace_id: 'main', revision: 1, payload: list } }) }; return query; };
+  const deps = { env, actor: f.actor, db: { ...f.db, from }, store: f.store, connections: {
     async toolList(id) { catalogCalls.push(id); return { tools: [sendTool, threadTool, searchTool] }; },
     async invoke(id, name, args, context) { calls.push({ id, name, args, context }); return sent(); }
   } };
-  return { key, calls, catalogCalls, deps };
+  return { key, calls, catalogCalls, deps, list };
 }
 function confirmation() {
   const forms = elicitation.formsFrom({ approval_choice: { method: 'elicitation/create', params: { mode: 'form', message: 'Send the reviewed message to recipient@example.test?',
@@ -65,6 +68,16 @@ test('Prospect verification requires the same retrieved source for a name and co
   assert.equal(leads[1].contact_verified, false);
   assert.ok(leads.every(lead => lead.name === 'Waterloo Studio'));
   assert.equal(engine.normalizeSources({ results: [{ url: 'http://127.0.0.1/private' }, { url: sources[0].url }, { url: sources[0].url }] }, 10).length, 1);
+});
+
+test('A link names its platform, X and Reddit too, and a look-alike address does not', () => {
+  const places = { 'https://www.instagram.com/ana.lifts/': 'Instagram', 'https://m.tiktok.com/@ana': 'TikTok', 'https://www.youtube.com/@ana': 'YouTube', 'https://x.com/ana': 'X', 'https://twitter.com/ana': 'X', 'https://mobile.twitter.com/ana': 'X', 'https://X.com/Ana': 'X',
+    'https://www.reddit.com/user/ana/': 'Reddit', 'https://old.reddit.com/u/ana': 'Reddit', 'https://notx.com/ana': 'Other', 'https://netflix.com/ana': 'Other', 'https://x.com.example.org/ana': 'Other', 'https://example.org/x.com/ana': 'Other',
+    'https://reddit.com.example.org/user/ana': 'Other', 'https://linktr.ee/ana': 'Other', 'x.com/ana': 'Other', '': 'Other' };
+  for (const [url, place] of Object.entries(places)) assert.equal(engine.platformOf(url), place, url);
+  assert.deepEqual([...new Set(Object.values(engine.PLATFORMS))], ['Instagram', 'TikTok', 'YouTube', 'X', 'Reddit']);
+  const sources = ['https://x.com/ana_lab', 'https://www.reddit.com/user/ana_lab/', 'https://ana.example.org/links'].map(url => ({ url, title: 'Ana Lab', text: 'Ana Lab reviews lab suppliers.' }));
+  assert.deepEqual(engine.verifiedLeads({ leads: sources.map(row => ({ name: 'Ana Lab', source_url: row.url })) }, sources, 10).map(lead => lead.platform), ['X', 'Reddit', 'Other']);
 });
 
 test('Marketing asks the preferred Venice model first, moves to the next one once when it fails, and then stops', async () => {
@@ -167,6 +180,21 @@ test('Provider denial cancels without invoking Gmail again or accepting a later 
   assert.equal(m.calls.length, 1);
 });
 
+test('Do-not-contact stops an answer in a conversation, and an email that was waiting for the mailbox', async () => {
+  const contacts = require('../lib/outreach-contacts'), m = await mailbox(), answer = mailBody({ thread_id: 'gmail-thread-1' });
+  assert.equal((await engine.email('email_send', answer, m.deps)).sent, true); assert.equal(m.calls[0].args.replyThreadId, 'gmail-thread-1');
+  // Asked while the mailbox still wanted a confirmation: the email is cancelled, not sent.
+  const waiting = mailBody({ thread_id: 'gmail-thread-1' }); m.deps.connections.invoke = async (id, name, args, context) => { m.calls.push({ id, name, args, context }); return context.provider_continuation ? sent('late') : confirmation(); };
+  assert.equal((await engine.email('email_send', waiting, m.deps)).pending, true); await contacts.block(f.store, 'recipient@example.test', 'Asked in a reply');
+  await assert.rejects(engine.confirmEmail({ request_id: waiting.request_id, responses: allow }, m.deps), { code: 'DO_NOT_CONTACT', status: 409 });
+  await assert.rejects(engine.email('email_send', mailBody({ thread_id: 'gmail-thread-1' }), m.deps), { code: 'DO_NOT_CONTACT' }); await assert.rejects(engine.email('email_send', mailBody(), m.deps), { code: 'DO_NOT_CONTACT' });
+  assert.equal(m.calls.length, 2); assert.equal((await f.store.recordGet({ namespace: 'job', key: 'marketing-mail:' + waiting.request_id })).value.status, 'cancelled');
+  await assert.rejects(engine.confirmEmail({ request_id: waiting.request_id, responses: allow }, m.deps), { code: 'EMAIL_CONFIRMATION' });
+  // The list knows it before the address is blocked: they asked on Instagram, in a second record with the same address.
+  const second = await mailbox(), late = mailBody({ to: 'second@example.test' }); second.deps.connections.invoke = m.deps.connections.invoke; assert.equal((await engine.email('email_send', late, second.deps)).pending, true);
+  second.list.leads = [{ id: 'l1', email: 'Second@example.test', do_not_contact: true }]; await assert.rejects(engine.confirmEmail({ request_id: late.request_id, responses: allow }, second.deps), { code: 'DO_NOT_CONTACT' }); assert.equal(m.calls.length, 3);
+});
+
 test('Read-only Gmail grants cannot send and status reflects actual sending access', async () => {
   const m = await mailbox({ allow_writes: false });
   const status = await engine.status(m.deps);
@@ -224,4 +252,123 @@ test('An empty or interrupted answer from the real Venice client moves on to the
     const result = await engine.modelJSON('Answer in JSON.', { question: 1 }, { env, fetchImpl });
     assert.deepEqual([result.value, asked], [{ ok: true }, ['z-ai-glm-5-4', 'qwen-4-max']], code);
   }
+});
+
+const { MAILBOX, MAILBOX_KEY } = engine;
+const always = { approval_choice: { action: 'accept', content: { decision: 'ALLOW_TOOL_ALWAYS' } } };
+function lasting() { const value = confirmation(), field = value.provider_confirmation.forms[0].schema.properties.decision; field.enum.push('ALLOW_TOOL_ALWAYS'); field.enumNames?.push('Always allow'); return value; }
+test('Email by hand uses the verified outreach mailbox too, never the first or the only other Gmail', async () => {
+  const m = await mailbox(), mark = await f.store.recordGet({ namespace: 'job', key: MAILBOX_KEY }); await f.store.recordDelete({ namespace: 'job', key: MAILBOX_KEY, version: mark.version });
+  for (const [operation, body] of [['email_send', mailBody()], ['email_inbox', {}], ['email_thread', { thread_id: 'abc' }]]) await assert.rejects(engine.email(operation, body, m.deps), { code: 'MAIL_NOT_CONNECTED' }); assert.equal(m.calls.length + m.catalogCalls.length, 0);
+  const { email } = await engine.status(m.deps); assert.deepEqual([email.connected, email.account, email.address], [false, null, MAILBOX]); assert.match(email.reason, /not connected/);
+  // Saying it is the outreach mailbox is not enough. Here nothing in it shows an address.
+  await assert.rejects(engine.chooseMailbox({ id: m.key }, m.deps), { code: 'MAIL_ADDRESS' }); await assert.rejects(engine.chooseMailbox({ id: randomUUID() }, m.deps), { code: 'MAIL_INPUT' });
+  await assert.rejects(engine.email('email_send', mailBody(), m.deps), { code: 'MAIL_NOT_CONNECTED' }); assert.ok(m.calls.every(row => row.name === 'search_threads'));
+});
+test('A chosen connection counts once its own messages show the right address, in any spelling Gmail treats as the same', async () => {
+  for (const [address, fits] of [[MAILBOX, true], ['MoleculeDept.Partners@googlemail.com', true], ['someone@gmail.com', false]]) {
+    await f.reset(); const m = await mailbox(), mark = await f.store.recordGet({ namespace: 'job', key: MAILBOX_KEY }); await f.store.recordDelete({ namespace: 'job', key: MAILBOX_KEY, version: mark.version });
+    m.deps.connections.invoke = async (id, name) => ({ content: { structuredContent: name === 'search_threads' ? { threads: [{ id: 't1' }] } : { thread: { messages: [{ id: 'm1', sender: 'Me <' + address + '>', toRecipients: ['x@example.test'], labelIds: ['SENT'] }] } } } });
+    if (fits) assert.deepEqual(await engine.chooseMailbox({ id: m.key }, m.deps), { connected: true, address: MAILBOX }); else await assert.rejects(engine.chooseMailbox({ id: m.key }, m.deps), { code: 'MAIL_ADDRESS' });
+    assert.equal((await engine.status(m.deps)).email.connected, fits);
+  }
+});
+test('A new sign-in between the question of Google and the answer sends nothing', async () => {
+  const m = await mailbox({ authorization_id: 'one' }), body = mailBody(); m.deps.connections.invoke = async (id, name, args) => { m.calls.push(args); return m.calls.length === 1 ? confirmation() : sent(); }; await engine.email('email_send', body, m.deps);
+  const row = await f.store.recordGet({ namespace: 'connection', key: m.key }); await f.store.recordPut({ namespace: 'connection', key: m.key, version: row.version, value: { ...row.value, authorization_id: 'two' } });
+  await assert.rejects(engine.confirmEmail({ request_id: body.request_id, responses: allow }, m.deps), { code: 'MAIL_CHANGED' }); assert.equal(m.calls.length, 1); assert.equal((await f.store.recordGet({ namespace: 'job', key: 'marketing-mail:' + body.request_id })).value.status, 'failed');
+});
+test('The day Google was allowed for good is kept, and forgotten when Google asks again', async () => {
+  const m = await mailbox(); let asks = lasting(); m.deps.connections.invoke = async () => { const value = asks; asks = null; return value || sent(); }; const first = mailBody(), at = () => engine.outreachMailbox(m.deps).then(box => box.allowed_at);
+  await engine.email('email_send', first, m.deps); assert.equal(await at(), ''); assert.equal((await engine.confirmEmail({ request_id: first.request_id, responses: always }, m.deps)).sent, true); assert.ok(Date.now() - Date.parse(await at()) < 60000);
+  await engine.email('email_send', mailBody(), m.deps); assert.ok(await at()); asks = lasting(); const again = mailBody(); await engine.email('email_send', again, m.deps); assert.equal(await at(), '');
+  // Allowing one email is no lasting permission.
+  await engine.confirmEmail({ request_id: again.request_id, responses: allow }, m.deps); assert.equal(await at(), '');
+});
+test('The page can offer another Gmail as the sender only when there is more than one, and never one named after another address', async () => {
+  const m = await mailbox(), mark = await f.store.recordGet({ namespace: 'job', key: MAILBOX_KEY }), names = async () => (await engine.status(m.deps)).email.choices.map(row => row.name); assert.deepEqual(await names(), [], 'the mailbox is connected');
+  await f.store.recordDelete({ namespace: 'job', key: MAILBOX_KEY, version: mark.version }); assert.deepEqual(await names(), [], 'a single one may be the private one');
+  await f.store.recordPut({ namespace: 'connection', key: randomUUID(), value: { name: 'owner.private@gmail.com', endpoint: 'https://gmailmcp.googleapis.com/mcp/v1', state: 'connected', cost_kind: 'free', allow_writes: true } });
+  assert.deepEqual(await names(), ['PURE mailbox']); assert.equal(m.calls.length, 0, 'nothing is read for this list');
+});
+test('A question from Google that waits can be shown again as it is, and is not answered by that', async () => {
+  const m = await mailbox(), body = mailBody(); m.deps.connections.invoke = async (id, name, args, context) => { m.calls.push(args); return context.provider_continuation ? sent() : confirmation(); };
+  await assert.rejects(engine.pendingEmail({ request_id: 'x' }, m.deps), { code: 'EMAIL_CONFIRMATION' }); const asked = await engine.email('email_send', body, m.deps), again = await engine.pendingEmail({ request_id: body.request_id }, m.deps);
+  assert.deepEqual(again, asked); assert.equal(m.calls.length, 1); assert.doesNotMatch(JSON.stringify(again), /synthetic-provider-continuation/);
+  await engine.confirmEmail({ request_id: body.request_id, responses: allow }, m.deps); await assert.rejects(engine.pendingEmail({ request_id: body.request_id }, m.deps), { code: 'EMAIL_CONFIRMATION' });
+});
+
+test('A new token, another order of the connections or a change to the private one never moves the outreach mailbox', async () => {
+  const m = await mailbox({ authorization_id: 'one', name: 'Partners' }), picked = async () => (await engine.outreachMailbox(m.deps)).row?.key, other = randomUUID();
+  const change = async (key, value) => { const row = await f.store.recordGet({ namespace: 'connection', key }); await f.store.recordPut({ namespace: 'connection', key, version: row?.version || null, value: { ...row?.value, ...value } }); };
+  await change(other, { name: 'Gmail', endpoint: 'https://gmailmcp.googleapis.com/mcp/v1', state: 'connected', cost_kind: 'free', allow_writes: true, authorization_id: 'private', secret: 'sealed-1' }); assert.equal(await picked(), m.key);
+  // Every refresh of a token saves the connection again and makes it the newest.
+  for (const key of [other, m.key, other]) { await new Promise(done => setTimeout(done, 5)); await change(key, { secret: 'sealed-' + randomUUID() }); assert.equal(await picked(), m.key); }
+  await engine.email('email_send', mailBody(), m.deps); assert.deepEqual(m.calls.map(row => row.id), [m.key]);
+  // When the outreach mailbox needs a new sign-in, nothing falls back to the private one.
+  await change(m.key, { state: 'needs_auth' }); assert.equal(await picked(), undefined); await assert.rejects(engine.email('email_send', mailBody(), m.deps), { code: 'MAIL_NOT_CONNECTED' }); assert.equal(m.calls.length, 1);
+});
+test('An outreach email that waited for Google is cancelled when the person answered or joined, an answer in a conversation is not', async () => {
+  const lead = { id: 'l1', email: 'recipient@example.test', stage: 'Drafted' }, now = () => new Date(Date.now() + 1000).toISOString();
+  for (const [change, extra, code] of [[{ reply_pending: true }, {}, 'PERSON_ANSWERED'], [{ replied_at: now() }, {}, 'PERSON_ANSWERED'], [{ stage: 'Partner' }, {}, 'PERSON_JOINED'], [{ partner_code: 'ANA' }, { id: 'twin' }, 'PERSON_JOINED'], [{ replied_at: '2020-01-01T00:00:00Z' }, {}, ''], [{ reply_pending: true }, { answer: true }, '']]) {
+    await f.reset(); const m = await mailbox(), body = mailBody(extra.answer ? { thread_id: 'gmail-thread-1', lead_id: 'l1' } : { outreach_to: 'l1' }); m.list.leads = [lead]; m.deps.connections.invoke = async (id, name, args, context) => { m.calls.push(args); return context.provider_continuation ? sent('late') : confirmation(); };
+    assert.equal((await engine.email('email_send', body, m.deps)).pending, true); m.list.leads = extra.id ? [lead, { ...lead, id: extra.id, ...change }] : [{ ...lead, ...change }]; const send = engine.confirmEmail({ request_id: body.request_id, responses: allow }, m.deps);
+    if (!code) { assert.equal((await send).sent, true); continue; } await assert.rejects(send, { code, status: 409 }); assert.equal(m.calls.length, 1); assert.equal((await f.store.recordGet({ namespace: 'job', key: 'marketing-mail:' + body.request_id })).value.status, 'cancelled');
+  }
+});
+test('A search moves on to the next connected account when one has lost its sign-in or its free limit', async () => {
+  const save = async (name, endpoint) => { const key = randomUUID(); await f.store.recordPut({ namespace: 'connection', key, value: { name, endpoint, state: 'connected', cost_kind: 'free' } }); return key; };
+  const exa = await save('Exa', 'https://mcp.exa.ai/mcp'), fire = await save('Firecrawl', 'https://mcp.firecrawl.dev/v2/mcp'), tavily = await save('Tavily', 'https://mcp.tavily.com/mcp/'), fish = await save('TinyFish', 'https://agent.tinyfish.ai/mcp');
+  const tool = (name, more) => ({ name, read_only: true, input_schema: { properties: { query: { type: 'string' }, ...more } } }), calls = [], down = new Set([tavily, fish]);
+  const deps = { env: { VENICE_API_KEY: env.VENICE_API_KEY }, actor: f.actor, db: f.db, store: f.store, connections: {
+    async toolList(id) { calls.push(id); if (id === tavily && down.has(id)) throw Object.assign(Error('Reconnect'), { status: 409, code: 'CONNECTION_REFRESHING' }); return { tools: [id === fire ? tool('firecrawl_search', { limit: {} }) : id === exa ? tool('web_search_exa', { numResults: {}, objective: {} }) : tool('search')] }; },
+    async invoke(id, name, args) {
+      if (down.has(id)) return { content: { isError: true, content: [{ type: 'text', text: 'You have hit the free limit.' }] } };
+      if (id === fire) { assert.deepEqual(args, { query: 'bench notes', limit: 5 }); return { content: { structuredContent: { success: true, data: { web: [{ url: 'https://bench.example.org/', title: 'Bench', description: 'Notes' }] } } } }; }
+      return { content: { structuredContent: { results: [{ url: 'https://other.example.org/', title: 'Other', snippet: 'Text' }] } } };
+    } } };
+  assert.deepEqual(await engine.searchSources('bench notes', 5, deps), [{ url: 'https://bench.example.org/', title: 'Bench', text: 'Notes' }]);
+  assert.deepEqual(calls, [tavily, fish, fire]);
+  // The two that failed rest for a while, so the next search does not wait for them.
+  calls.length = 0; await engine.searchSources('bench notes', 5, deps); assert.deepEqual(calls, [fire]);
+  // When every account fails, the reason is told and nothing is invented. Then all of them are asked again.
+  down.add(fire); down.add(exa); await assert.rejects(engine.searchSources('bench notes', 5, deps), { code: 'SERVICE_REJECTED' });
+  down.clear(); calls.length = 0; assert.equal((await engine.searchSources('bench notes', 5, deps))[0].url, 'https://other.example.org/'); assert.deepEqual(calls, [tavily]);
+});
+
+const local = require('../lib/studio-local-model'), worker = require('../companion/model-worker.cjs'), { digest: sha } = require('../lib/studio-crypto');
+const mac = { key: '11111111-1111-4111-8111-111111111111', value: { platform: 'darwin arm64' } };
+test('Without credit at Venice the model on the paired Mac answers, and with credit it is not asked', async () => {
+  const store = createStudioStore({ db: f.db, ownerHash: f.owner }), asked = []; let slow = 0;
+  const empty = { ...provider, catalog: async () => { throw Object.assign(new Error('no credit'), { status: 403, code: 'PROVIDER_ACCESS', studioSafe: true }); } };
+  const deps = { env, store, provider: empty, local: () => { slow++; } };
+  // The Mac sleeps: the reason is said, and no question is left behind.
+  await assert.rejects(engine.modelJSON('Write.', { a: 1 }, deps), { code: 'LOCAL_MODEL_OFFLINE' });
+  assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null });
+  // The worker’s own round, with the site and Ollama played by this test.
+  const get = async (url, options) => { const body = JSON.parse(options.body), json = value => ({ ok: true, json: async () => value }); if (url.includes('device_model_take')) { assert.equal(options.headers.Authorization, 'Bearer pass'); return json(await local.take(mac, body, store)); } if (url.includes('device_model_answer')) return json(await local.bring(mac, body, store)); assert.equal(url, 'http://127.0.0.1:11434/api/chat'); asked.push(body); return json({ message: { content: '{"ok":true}' } }); };
+  const answer = engine.modelJSON('Write.', { a: 1 }, deps), config = { site: 'https://www.example.org', device_token: 'pass' };
+  for (let i = 0; i < 40 && !asked.length; i++) { await worker.round(config, get); await new Promise(resolve => setTimeout(resolve, 25)); }
+  const result = await answer; assert.deepEqual([result.value, result.provider, result.model], [{ ok: true }, 'local', worker.MODEL]); assert.equal(asked[0].messages[1].content, '{"a":1}'); assert.equal(slow, 2);
+  assert.equal((await store.recordList({ namespace: 'job', prefix: local.PREFIX, limit: 9 })).length, 0);
+  // Any other trouble at Venice, and an account with credit, never reach the Mac.
+  const never = { ...deps, localModel: async () => assert.fail('The Mac was asked') }, paid = model({ ok: 1 });
+  assert.equal((await engine.modelJSON('Write.', {}, { ...never, provider: paid.provider })).provider, 'venice');
+  await assert.rejects(engine.modelJSON('Write.', {}, { ...never, provider: { ...provider, catalog: async () => { throw Object.assign(new Error('x'), { code: 'PROVIDER_AUTH' }); } } }), { code: 'PROVIDER_AUTH' });
+});
+test('The worker says that it is there while it works, and drops a question nobody waits for', async () => {
+  const store = createStudioStore({ db: f.db, ownerHash: f.owner }), key = local.PREFIX + randomUUID(), row = await store.recordPut({ namespace: 'job', key, version: null, value: { kind: 'local_model', status: 'queued', messages: '[]', max_tokens: 9, asked_at: new Date().toISOString() } }), sent = [];
+  const get = async (url, options) => { const body = JSON.parse(options.body), json = value => ({ ok: true, json: async () => value }); if (url.includes('device_model_take')) { sent.push(body.busy || ''); return json(await local.take(mac, body, store)); } if (url.includes('device_model_answer')) assert.fail('It brought an answer');
+    // Ollama works on until it is stopped. Meanwhile whoever asked gives up.
+    const now = await store.recordGet({ namespace: 'job', key }); setTimeout(() => void store.recordDelete({ namespace: 'job', key, version: now.version }), 60); return new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason))); };
+  assert.ok(row); assert.equal(await worker.round({ site: 'https://www.example.org', device_token: 'pass' }, get, 30), true); assert.ok(sent.slice(1).every(id => id === key) && sent.length > 1); await local.awake(store);
+});
+test('Only the Mac that took a question may answer it, and a question nobody waits for is thrown away', async () => {
+  const store = createStudioStore({ db: f.db, ownerHash: f.owner }), key = local.PREFIX + randomUUID(), put = at => store.recordPut({ namespace: 'job', key, version: null, value: { kind: 'local_model', status: 'queued', messages: '[]', max_tokens: 9, asked_at: new Date(at).toISOString() } });
+  await put(Date.now()); const { job } = await local.take(mac, { model: 'm' }, store); assert.equal(job.id, key); assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null });
+  for (const [device, claim] of [[{ ...mac, key: '22222222-2222-4222-8222-222222222222' }, job.claim], [mac, 'wrong']]) await assert.rejects(local.bring(device, { id: key, claim, text: 'x' }, store), { code: 'DEVICE_FORBIDDEN' });
+  assert.deepEqual(await local.bring(mac, { id: 'marketing-daily', claim: job.claim, text: 'x' }, store), { accepted: false });
+  assert.deepEqual(await local.bring(mac, { id: key, claim: job.claim, text: 'x' }, store), { accepted: true });
+  const row = await store.recordGet({ namespace: 'job', key }); assert.equal(row.value.claim_hash, sha(job.claim)); await store.recordDelete({ namespace: 'job', key, version: row.version });
+  await put(Date.now() - 10 * 60000); assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null }); assert.equal(await store.recordGet({ namespace: 'job', key }), null);
 });

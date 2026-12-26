@@ -6,6 +6,7 @@ const path = require('node:path');
 const autopilot = require('../lib/affiliate-autopilot');
 const brain = require('../lib/affiliate-brain');
 const outreach = require('../lib/affiliate-outreach');
+const knowledge = require('../lib/store-knowledge');
 const invite = require('../lib/affiliate-invite');
 const { assistantFixture, read, ago, MINUTE, HOUR, DAY, IG, THEM } = require('./helpers/assistant-fixture.cjs');
 let f;
@@ -74,6 +75,9 @@ test('It answers people who reply to an invitation the owner pasted by hand', as
     await b.owner(pasted, 5 * HOUR); await b.they('sure, tell me'); await go(b);
     assert.equal(b.sent.length, 1, pasted); assert.equal((await b.person()).source, 'invitation'); assert.equal(b.prompts[0].input.about_them.niche, 'Strength training');
   }
+  // The same words sent on X are no invitation on Instagram, and the assistant leaves that chat alone.
+  const onX = await f.reset({ messages: [{ lead_id: 'l1', type: 'outbound', channel: 'dm', text }], leads: [{ id: 'l1', name: 'Ana', platform: 'X', handle: '@ana' }] });
+  await onX.owner(text, 5 * HOUR); await onX.they('sure, tell me'); await go(onX); assert.equal(onX.sent.length, 0);
   const own = await f.reset(); await own.owner('Hey, we met at the expo', 5 * HOUR); await own.they('affiliate program?'); await go(own); assert.equal(own.sent.length, 0);
   const off = await f.reset({ outreach: { start_invited: false } }); await off.owner('Join: ' + JOIN, 5 * HOUR); await off.they('sure'); await go(off); assert.equal(off.sent.length, 0);
 });
@@ -115,6 +119,54 @@ test('Stops, people, prices, age and use get the fixed answer, whatever the AI m
   await assert.rejects(autopilot.change({ participant_id: THEM, change: 'start' }, b.deps), { code: 'DO_NOT_CONTACT' });
   for (const fine of ['When do you stop paying commission?', 'I don’t message brands often, tell me more', 'Can I contact you by email?']) assert.equal(brain.STOP.test(fine), false, fine);
 });
+test('Someone on the do-not-contact list gets no answer, no reminder, no follow-up and no private message', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: noon });
+  const listed = [{ id: 'l1', name: 'Ana', handle: '@Ana.Lifts', do_not_contact: true, stage: 'Dormant' }], mark = () => f.pg.query('update public.ap_marketing_workspaces set payload=jsonb_set(payload,\'{leads}\',$1::jsonb)', [JSON.stringify(listed)]);
+  const b = await f.reset({ leads: listed }); await b.they(ASK); assert.deepEqual(await go(b), { answered: 0, left: 1 });
+  let p = await b.person(); assert.deepEqual([p.stage, p.mode], ['stopped', 'stopped']); assert.match(p.note, /do-not-contact list/); assert.deepEqual(await b.events(), ['stopped']);
+  // Four hours later a reminder would be due. She did not write again, and nothing goes out.
+  t.mock.timers.setTime(noon + 4 * HOUR); await go(b); assert.equal(b.sent.length + b.reads + b.writes + b.emails.length, 0);
+  await assert.rejects(autopilot.change({ participant_id: THEM, change: 'start' }, b.deps), { code: 'DO_NOT_CONTACT' });
+  // A similar name is somebody else.
+  const other = await f.reset({ leads: [{ ...listed[0], handle: '@ana_lifts' }] }); await other.they(ASK); await go(other); assert.equal(other.sent.length, 1);
+  // Marked after the chat began, with a follow-up waiting for the owner to send: the follow-up goes, and so does the chat.
+  t.mock.timers.setTime(noon); const c = await f.reset(); await c.they(ASK); await go(c); assert.equal(c.sent.length, 1);
+  t.mock.timers.setTime(noon + 3 * DAY + HOUR); c.message = 'A lab manager who reorders keeps paying 10% to you. Worth a look?'; await go(c); assert.match((await c.person()).draft, /keeps paying/);
+  await mark(); t.mock.timers.setTime(noon + 3 * DAY + HOUR + 3 * MINUTE); assert.deepEqual(await go(c), { answered: 0, left: 1 });
+  p = await c.person(); assert.deepEqual([p.stage, p.mode, p.draft], ['stopped', 'stopped', '']); assert.equal(c.sent.length, 1); assert.equal((await autopilot.summary(c.deps)).waiting.length, 0);
+  // A reminder that is due for someone marked in the meantime is not sent either.
+  t.mock.timers.setTime(noon); const d = await f.reset(); await d.they(ASK); await go(d); await mark(); t.mock.timers.setTime(noon + 4 * HOUR); d.message = 'Still curious? Tell me who follows you.'; await go(d);
+  assert.equal(d.sent.length, 1); assert.equal(d.writes, 1); assert.equal((await d.person()).mode, 'stopped');
+  const e = await f.reset({ outreach: { start_comments: true }, leads: [{ id: 'l2', name: 'Kim', handle: 'KIM', do_not_contact: true }] });
+  await f.pg.query('insert into public.ap_marketing_ig_comments(comment_id,ig_user_id,participant_id,username,body,commented_at) values($1,$2,$3,$4,$5,now())', ['90001', IG, '4444444', 'kim', 'PARTNER please']);
+  await go(e); assert.equal(e.privately.length, 0); assert.equal((await f.pg.query('select state from public.ap_marketing_ig_comments')).rows[0].state, 'skipped'); assert.equal(await e.person('4444444'), undefined);
+});
+test('Disconnecting Instagram keeps the people and their notes, and they show again when the same account is connected again', async () => {
+  const b = await f.reset(), count = async table => Number((await f.pg.query('select count(*) from public.' + table)).rows[0].count); await b.they(ASK); await go(b);
+  assert.equal((await autopilot.board(b.deps)).people.length, 1); // The saved messages are left out here: the live table deletes them with the sign-in, and this test copy of it does not.
+  const before = [await count('ap_marketing_dm_people'), await count('ap_marketing_dm_events')];
+  // The test database client has no delete, so this one statement is passed on as it is.
+  const db = { from: table => Object.assign(b.deps.db.from(table), { delete: () => ({ eq: (column, value) => f.pg.query('delete from public.' + table + ' where ' + column + '=$1', [value]).then(() => ({ data: [], error: null }), error => ({ data: null, error })) }) }) };
+  assert.deepEqual(await require('../lib/admin-marketing-platform').disconnect(db), { disconnected: true });
+  const off = await autopilot.board(b.deps); assert.deepEqual([off.connected, off.people.length], [false, 0]); assert.equal(await go(b), null); assert.equal(b.sent.length, 1);
+  assert.deepEqual([await count('ap_marketing_ig_auth'), await count('ap_marketing_dm_people'), await count('ap_marketing_dm_events')], [0, ...before]);
+  await f.pg.query('insert into public.ap_marketing_ig_auth(ig_user_id,username,ciphertext,webhook_subscribed) values($1,$2,$3,true)', [IG, 'dept', 'x']);
+  const again = await autopilot.board(b.deps); assert.deepEqual([again.connected, again.people.map(row => row.username)], [true, ['ana.lifts']]);
+});
+test('The owner cannot answer by hand someone who was stopped or is on the do-not-contact list', async () => {
+  const b = await f.reset(); await b.they(ASK); await go(b);
+  await autopilot.byHand({ recipient_id: THEM, message: 'Hello' }, b.deps); await autopilot.byHand({ recipient_id: '7777777', message: 'Hello' }, b.deps);
+  await autopilot.change({ participant_id: THEM, change: 'stop' }, b.deps);
+  await assert.rejects(autopilot.byHand({ recipient_id: THEM, message: 'Hello' }, b.deps), { status: 409, code: 'DO_NOT_CONTACT', message: 'This person asked us to stop writing.' });
+  // The assistant is off, so nothing sweeps the list. The owner's answer is still refused, and the chat is closed for good.
+  const off = await f.reset({ outreach: { autopilot: false }, leads: [{ id: 'l1', name: 'Ana', handle: '@Ana.Lifts', do_not_contact: true, stage: 'Dormant' }] });
+  await off.they(ASK); await f.pg.query('insert into public.ap_marketing_dm_people(ig_user_id,participant_id,source,username,link_token) values($1,$2,$3,$4,$5)', [IG, THEM, 'owner', 'ana.lifts', 'tokentoken']);
+  await assert.rejects(autopilot.byHand({ recipient_id: THEM, message: 'Hello' }, off.deps), { code: 'DO_NOT_CONTACT' });
+  const p = await off.person(); assert.deepEqual([p.mode, p.stage], ['stopped', 'stopped']); assert.match(p.note, /do-not-contact list/); assert.deepEqual(await off.events(), ['stopped']); assert.equal(off.sent.length, 0);
+  // The route asks before it sends.
+  const route = fs.readFileSync(path.join(__dirname, '../lib/admin-marketing.js'), 'utf8');
+  assert.ok(route.indexOf("if(body.action==='instagram_send')await assistant().byHand(body,context);") > 0 && route.indexOf('assistant().byHand(body,context)') < route.indexOf('platform.sendReply('));
+});
 test('A wrong answer is rewritten, and one that stays wrong goes to the owner', async () => {
   const bad = ['We can do 60% for you. Who follows you?', 'You earn 40%. Who follows you? Where do you post?', 'See https://evil.example.org. Who follows you?', 'Join at {link}. Who follows you?', 'You earn 40%.', 'I am a real person. Who follows you?', 'It helps fat loss. Who follows you?', ''];
   for (const text of bad) {
@@ -124,6 +176,38 @@ test('A wrong answer is rewritten, and one that stays wrong goes to the owner', 
   const b = await f.reset(); await b.they(ASK); b.verdict = { ok: false, problems: ['FACTS do not say that payouts are weekly'] }; await go(b);
   assert.equal(b.writes, 3); assert.ok(b.sent[0].message.endsWith(brain.SAY.unsure)); const p = await b.person(); assert.equal(p.stage, 'needs_you'); assert.match(p.note, /weekly/); assert.match(p.draft, /40%/); assert.match(b.emails[0].subject, /@ana\.lifts needs you/);
   assert.equal(brain.repeats('You earn 40% of a first order and more later', ['Hi. You earn 40% of a first order and more later on.']), true); assert.equal(brain.repeats('Where would you share it?', ['Who follows you?']), false);
+});
+test('A question about a product is answered from the catalogue, and never with a price, a product or a page that is not ours', async () => {
+  const [bpc, tb] = ['bpc-157', 'tb-500'].map(id => knowledge.products.find(row => row.id === id)), usd = size => '$' + size.price.toFixed(2), other = tb.sizes.find(size => !bpc.sizes.some(row => row.price === size.price));
+  const Q = 'Do you have BPC-157 and what does it cost?', then = ' Which platform do you post on most?', good = 'Yes, we carry BPC-157 for approved US laboratories, for research only: ' + bpc.sizes.map(size => size.size + ' is ' + usd(size)).join(' and ') + '.' + then;
+  const chat = async (text = Q, reading = {}) => { const b = await f.reset(); await b.they(ASK); await go(b); await b.wait(3 * MINUTE); await b.they(text, 2.5 * MINUTE); b.reading = read({ about_program: false, about_store: true, questions: [text], ...reading }); return b; };
+  const b = await chat(); b.message = good; await go(b);
+  assert.equal(b.sent[1].message, good); assert.deepEqual([b.writes, b.checks, (await b.person()).stage], [2, 2, 'qualifying']);
+  const [reader, writer, checker] = ['You read', 'You write', 'You check'].map(start => b.prompts.findLast(row => row.system.startsWith(start)));
+  assert.match(reader.system, /about_store is true when LATEST asks what we sell, whether we carry a product, what something costs/); assert.ok(writer.system.includes(outreach.STORE_RULE)); assert.match(writer.system, /using only FACTS and STORE/);
+  assert.match(checker.system, /names a product, a size, a price or a page that STORE and PAGES do not list/); assert.deepEqual(writer.input.PLAN.answer, [Q]);
+  for (const given of [writer.input, checker.input]) { assert.deepEqual(given.STORE, knowledge.lines); assert.ok(given.STORE.includes('BPC-157: ' + bpc.sizes.map(size => size.size + ' ' + usd(size)).join(', ') + '.')); assert.deepEqual(given.PAGES, knowledge.pages.filter(page => page.url !== JOIN)); }
+  // Each of these is refused once and written again: a made-up price, another product’s price, the price of another size, a product, a page and an address that are not ours, and a health claim.
+  const bad = [['Yes, BPC-157 5 mg is $19.99.', /“\$19\.99” is not part of the offer/], ['Yes, BPC-157 5 mg is ' + usd(other) + '.', /not the price of the product named with it/], ['Yes, BPC-157 ' + bpc.sizes[1].size + ' is ' + usd(bpc.sizes[0]) + '.', /not the price of the size named with it/],
+    ['Yes, we have BPC-157 and Ipamorelin.', /“Ipamorelin” is not a product we sell/], ['Yes, we have Ipamorelin. We do not sell it for personal use.', /“Ipamorelin” is not a product we sell/],
+    ['Prices are on https://example.org/bpc-157.', /not in PAGES/], ['Prices are on https://www.moleculedept.com/product/bpc-158.', /not in PAGES/], ['See ' + bpc.url + ' and ' + knowledge.pages[1].url + '.', /more than one page/],
+    ['Write to sales@example.org for prices.', /email address that is not ours/], ['BPC-157 5 mg is ' + usd(bpc.sizes[0]) + ' and it helps healing.', /“healing” reads as a health or sales claim/]];
+  for (const [text, fault] of bad) {
+    const c = await chat(); let tries = 0; c.message = () => (++tries === 1 ? text + then : good); await go(c);
+    assert.equal(c.writes, 3, text); assert.match(c.prompts.find(row => row.input.fix_these).input.fix_these.join(' '), fault, text); assert.equal(c.sent[1].message, good, text);
+  }
+  // What we do not carry is said plainly, and one page of ours may be written out.
+  const none = 'We do not carry Ipamorelin. We do carry BPC-157 for approved US laboratories, for research only, and its sizes and prices are on ' + bpc.url + '.' + then, c = await chat('Do you have Ipamorelin or BPC-157?'); c.message = none; await go(c);
+  assert.equal(c.sent[1].message, none); assert.equal(c.writes, 2);
+  // A question about use still gets the fixed answer, with or without the AI noticing, and nothing is written for it.
+  for (const [text, reading] of [['What dose of BPC-157 should I take?', {}], ['And what is BPC-157 good for?', { use: 'asks' }]]) { const d = await chat(text, reading); await go(d); assert.equal(d.writes, 1, text); assert.equal(d.sent[1].message, brain.SAY.use, text); }
+  // Their own order stays with the owner, and so does anything the AI did not clearly mark as a question about the store.
+  for (const reading of [{ about_store: false }, { about_store: 'yes' }]) { const d = await chat('Where is my order?', reading); await go(d); const p = await d.person(); assert.deepEqual([d.writes, d.sent.length, p.stage, p.mode], [1, 1, 'needs_you', 'paused']); }
+  // A question about a product does not open a chat, with or without a start word in it.
+  const cold = await f.reset(); await cold.they(Q); await go(cold); assert.equal(cold.reads + cold.sent.length, 0);
+  const word = await f.reset(); await word.they('My partner asks: ' + Q); word.reading = read({ about_program: false, about_store: true, questions: [Q] }); await go(word); assert.deepEqual([word.reads, word.writes, word.sent.length, (await word.person()).stage], [1, 0, 0, 'new']);
+  const plan = stage => brain.decide({ questions: [Q], answers: {}, use: 'none', fit: 'unclear', summary: '', intent: 'question', about_program: false, about_store: true }, { rows: [{ from: 'them', text: Q }], person: { facts: {}, stage }, set: outreach.settings({}) }).action;
+  assert.deepEqual(Object.keys(brain.STAGES).filter(stage => plan(stage) === 'say'), ['qualifying', 'qualified', 'link_sent', 'joined']);
 });
 test('A question the facts do not cover stays on the owner’s list while the chat goes on', async () => {
   const b = await f.reset(); await b.they(ASK); b.extra = { cannot_answer: ['Do you ship samples to Guam?'] }; await go(b);
@@ -216,4 +300,96 @@ test('The webhook keeps story replies, ads, comments and what the owner types on
   assert.equal((await post(payload, 'wrong')).status, 403); assert.equal(calls.length, 0); assert.equal((await post(payload)).status, 200);
   const stored = calls.find(call => call.table === 'ap_marketing_ig_messages' && call.method === 'POST').body; assert.deepEqual(stored.map(row => [row.direction, row.context]), [['incoming', { story: true }], ['incoming', { ad: '77', ref: 'affiliate' }], ['outgoing', { echo: true }]]);
   assert.deepEqual(calls.find(call => call.table === 'ap_marketing_ig_comments').body.map(row => row.comment_id), ['90001']); assert.equal(calls.some(call => call.method === 'PATCH' && call.body.context?.echo), false);
+});
+test('The same name on X, TikTok, YouTube or Reddit is somebody else on Instagram', async () => {
+  const mark = extra => [{ id: 'l1', name: 'Ana', handle: '@ana.lifts', do_not_contact: true, stage: 'Dormant', fit_notes: 'Notes about the other Ana', ...extra }];
+  // An older record of an X profile was saved as Other. Its link says where it belongs.
+  for (const extra of [{ platform: 'X' }, { platform: 'TikTok' }, { platform: 'YouTube' }, { platform: 'Reddit' }, { platform: 'Other', profile_url: 'https://x.com/ana.lifts' }]) {
+    const b = await f.reset({ leads: mark(extra) }); await b.they(ASK); await go(b); assert.equal(b.sent.length, 1, JSON.stringify(extra)); assert.equal((await b.person()).mode, 'auto');
+    assert.equal(JSON.stringify(b.prompts).includes('the other Ana'), false, 'their notes stay out of this chat'); await autopilot.byHand({ recipient_id: THEM, message: 'Hello' }, b.deps); assert.equal((await b.person()).mode, 'auto');
+  }
+  for (const extra of [{ platform: 'Instagram' }, { platform: 'Other' }, {}, { platform: 'Instagram', profile_url: 'https://linktr.ee/ana' }]) { const b = await f.reset({ leads: mark(extra) }); await b.they(ASK); await go(b); assert.equal(b.sent.length, 0, JSON.stringify(extra)); assert.equal((await b.person()).mode, 'stopped'); }
+});
+test('The Instagram assistant never sends an address that is not ours, also when the second check says yes', async () => {
+  for (const link of ['moleculedept.com.evil.example/affiliates', 'evil.de', 'moleculedept dot com']) {
+    const b = await f.reset(); await b.they(ASK); b.message = 'Read ' + link + ' first. Who follows you?'; await go(b);
+    assert.equal(b.sent.length, 1); assert.ok(b.sent[0].message.endsWith(brain.SAY.unsure), link); assert.equal(b.checks, 0); assert.equal((await b.person()).stage, 'needs_you');
+  }
+});
+test('The owner can take back a do-not-contact mark, and only the person can take back their own', async () => {
+  const contacts = require('../lib/outreach-contacts'), THEIRS = { status: 409, code: 'THEIR_CHOICE', message: 'This person asked us to stop. Only they can start again, by writing to us.' }, email = 'ana@bench.example.org';
+  const saved = async () => (await f.pg.query('select revision,payload from public.ap_marketing_workspaces')).rows[0], who = extra => ({ id: 'l1', name: 'Ana', email, handle: '@ana.lifts', platform: 'X', do_not_contact: true, stage: 'Dormant', updated: 'then', ...extra });
+  const ready = async (extra, { reason, messages = [], more = [] } = {}) => { const b = await f.reset({ outreach: { autopilot: false }, leads: [who(extra), ...more], messages }); await b.gmail(); if (reason !== undefined) await contacts.block(f.store, email, reason); return b; };
+  const off = (b, body = { email, lead_id: 'l1' }) => outreach.unstop(body, b.deps);
+  // Set by the owner, or by the AI after a plain no: it goes, for the email address and on the saved list.
+  for (const [extra, set] of [[{ stopped_by: 'owner' }, { reason: 'Set by the owner' }], [{ stopped_by: 'no', reply_intent: 'not_interested' }, { reason: 'Said no in a reply' }], [{ reply_intent: 'not_interested' }, {}], [{}, { reason: 'Set by the owner' }], [{ email: '', stopped_by: 'owner' }, {}]]) {
+    const b = await ready(extra, set), before = await saved(); assert.deepEqual(await off(b, { lead_id: 'l1' }), { ok: true }, JSON.stringify(extra)); const after = await saved();
+    assert.equal(await contacts.blocked(f.store, email), false); assert.equal('do_not_contact' in after.payload.leads[0], false); assert.equal('stopped_by' in after.payload.leads[0], false); assert.ok(after.payload.leads[0].unstopped_at); assert.equal(String(after.revision), String(before.revision)); assert.equal(after.payload.leads[0].updated, 'then');
+    assert.deepEqual(await off(b), { ok: true }, 'a second time changes nothing');
+  }
+  // Their own request, wherever it is recorded, and a mark nobody can explain.
+  const cases = [[{ stopped_by: 'them' }, {}], [{ stopped_by: 'owner' }, { reason: 'Asked us to stop in a reply' }], [{ stopped_by: 'owner' }, { reason: '' }], [{}, {}], [{ stopped_by: 'owner', reply_intent: 'unsubscribe' }, {}],
+    [{ stopped_by: 'no', reply_thread: 't1', reply_snippet: 'Please stop emailing me. On Mon, Dec 21, 2026 Molecule Dept. wrote: Hi' }, {}], [{ stopped_by: 'no', reply_thread: 't1', reply_snippet: 'No thanks' }, { reason: 'Said no in a reply' }],
+    [{ stopped_by: 'no' }, { messages: [{ id: 'm1', lead_id: 'l1', type: 'inbound', channel: 'dm', text: 'not for me, don’t message me again' }] }], [{ stopped_by: 'owner' }, { more: [who({ id: 'l2', platform: 'Instagram', handle: '@other', stopped_by: 'them' })] }]];
+  for (const [extra, set] of cases) { const b = await ready(extra, set); await assert.rejects(off(b), THEIRS, JSON.stringify([extra, set])); assert.equal((await saved()).payload.leads[0].do_not_contact, true); if (set.reason !== undefined) assert.equal(await contacts.blocked(f.store, email), true); }
+  // Linked through a third record: the same profile, and that one has the address of somebody who asked.
+  const chain = await ready({ stopped_by: 'owner', email: '' }, { more: [who({ id: 'l2', stopped_by: 'owner' }), who({ id: 'l3', platform: 'Other', handle: '', stopped_by: 'them' })] }); await assert.rejects(off(chain, { lead_id: 'l1' }), THEIRS);
+  // A polite no in a direct message, and our own words under their email, are no request to stop.
+  for (const [extra, set] of [[{ stopped_by: 'no', channel: 'dm', reply_snippet: 'No thanks, not for me' }, {}], [{ stopped_by: 'no', reply_thread: 't1', reply_snippet: 'It is not for us. On Mon, Dec 21, 2026 Molecule Dept. wrote: Reply “no thanks” and we will not email you again.' }, {}]]) assert.deepEqual(await off(await ready(extra, set)), { ok: true });
+  // The same name on another platform is somebody else, so what they asked for does not count here.
+  const twin = await ready({ stopped_by: 'owner' }, { more: [who({ id: 'l2', platform: 'TikTok', email: '', stopped_by: 'them' })] }); await off(twin); assert.deepEqual((await saved()).payload.leads.map(row => row.do_not_contact === true), [false, true]);
+  await assert.rejects(off(twin, { lead_id: 'gone' }), { status: 409, code: 'OUTREACH_INPUT' }); await assert.rejects(off(twin, {}), { status: 400 });
+});
+test('Taking somebody off the list opens their Instagram chat again, paused, unless they asked us there to stop', async () => {
+  const listed = [{ id: 'l1', name: 'Ana', handle: '@Ana.Lifts', platform: 'Instagram', do_not_contact: true, stopped_by: 'owner', stage: 'Dormant' }], off = b => outreach.unstop({ lead_id: 'l1' }, b.deps);
+  const b = await f.reset({ leads: listed }); await b.they(ASK); await go(b); assert.equal((await b.person()).mode, 'stopped');
+  assert.deepEqual(await off(b), { ok: true }); let p = await b.person(); assert.deepEqual([p.mode, p.stage], ['paused', 'qualifying']); assert.deepEqual(await b.events(), ['stopped', 'resumed']);
+  await go(b); assert.equal(b.sent.length, 0, 'nothing goes out by itself'); assert.equal((await b.person()).mode, 'paused'); await autopilot.byHand({ recipient_id: THEM, message: 'Hello' }, b.deps);
+  // Stopped with the owner's own button in the chat.
+  const c = await f.reset(); await c.they(ASK); await go(c); await autopilot.change({ participant_id: THEM, change: 'stop' }, c.deps); await f.pg.query('update public.ap_marketing_workspaces set payload=jsonb_set(payload,\'{leads}\',$1::jsonb)', [JSON.stringify(listed)]); assert.equal((await autopilot.summary(c.deps)).contacts[0].by, 'owner'); assert.deepEqual(await off(c), { ok: true }); assert.equal((await c.person()).mode, 'paused');
+  // The page took that mark over from the chat without saying who set it. The chat still knows.
+  const g = await f.reset({ leads: [{ ...listed[0], stopped_by: undefined }] }); await g.they(ASK); await f.pg.query('insert into public.ap_marketing_dm_people(ig_user_id,participant_id,username,link_token) values($1,$2,$3,$4)', [IG, THEM, 'ana.lifts', 'tokentoken']); await autopilot.change({ participant_id: THEM, change: 'stop' }, g.deps); assert.deepEqual(await off(g), { ok: true });
+  // They wrote “stop”, to the assistant or into a chat that was already closed.
+  const refused = { status: 409, code: 'THEIR_CHOICE' }, d = await f.reset({ leads: [{ ...listed[0], do_not_contact: undefined }] }); await d.they(ASK); await go(d); await d.wait(3 * MINUTE); await d.they('stop', 2.5 * MINUTE); await go(d); assert.equal('by' in (await autopilot.summary(d.deps)).contacts[0], false); await assert.rejects(off(d), refused); assert.equal((await d.person()).mode, 'stopped');
+  const e = await f.reset({ leads: listed }); await e.they(ASK); await go(e); await e.they('Please leave me alone', 0); await assert.rejects(off(e), refused); assert.equal((await e.person()).mode, 'stopped');
+  // A stopped chat whose record does not say why.
+  await f.reset({ leads: listed }); await f.pg.query('insert into public.ap_marketing_dm_people(ig_user_id,participant_id,username,mode,stage,link_token) values($1,$2,$3,$4,$4,$5)', [IG, THEM, 'ana.lifts', 'stopped', 'tokentoken']); await assert.rejects(off(e), refused);
+});
+// How people ask to be left alone, by email, in a pasted message and in a chat.
+const LEAVE = ['Remove us from your list.', 'Please remove my email from your list.', 'Take us off your list.', 'Leave us alone.', 'Do not reach out again.', 'Please do not write again.', 'I do not want to receive any more of these.', 'I do not wish to be contacted.', 'Delete my details.', 'Please stop.', 'Stop this.', 'Lose my number', 'Don’t message again', 'Do not DM again', 'I asked you to stop. Bye', 'Please stop', 'Not interested, do not reach out again', 'I do not want any messages from you', 'I do not want to hear from you again', 'Please remove us from your list', 'Please don&#39;t email me again.', 'Please don&amp;#39;t email me again.', 'Bitte keine weiteren E-Mails.', 'No me escriban más.', 'STOP', 'No more emails please.'];
+const OURS = ' On Mon, Dec 21, 2026 at 3:00 PM Molecule Dept. <p@moleculedept.com> wrote: Hi. Reply “no thanks” and we will not email you again.';
+test('Plain requests to be left alone are seen by code, and an ordinary “on” in them hides nothing', () => {
+  for (const text of LEAVE) { assert.equal(outreach.asked(text + OURS, true), true, text); assert.equal(outreach.asked(text, false), true, text); }
+  for (const text of ['I am on vacation, please stop emailing me.', 'Not on my list of priorities. Please do not contact me again.', 'On second thought, please unsubscribe me.', 'Based on your last email: stop writing to me.', 'On Monday you wrote: join us. Please stop emailing me.', 'On Dec 2 I said no. Stop writing to me.', 'No. Thanks.', 'no thanks'])
+    for (const under of [OURS, OURS.replaceAll('<', '&lt;').replaceAll('>', '&gt;'), '\n\nOn Mon, Dec 21, 2026 at 3:00 PM Molecule Dept.\n<p@moleculedept.com> wrote:\n> Hi', '\n\nFrom: Molecule Dept. <p@moleculedept.com>\nHi']) assert.equal(outreach.asked(text + under, true), true, text + under);
+  assert.equal(outreach.asked('On Mon, Dec 21, 2026 at 3:00 PM Molecule Dept. <p@moleculedept.com> wrote:\n> Hi\n\nPlease stop emailing me.', true), true, 'written under our email');
+  // What people write when they do not ask for that. Our own line about “no thanks” is not theirs either.
+  for (const text of ['It is not for us.', 'Not interested right now.', 'I am on vacation until Monday.', 'Sounds good. Please stop by our booth.', 'Do you write to labs in Canada?', 'I do not want to promote this on Instagram.', 'Can you take 10 minutes off your day?', 'We never contact our followers by email.', 'Yes, on Monday. Is that a no? Thanks.'])
+    assert.equal(outreach.asked(text + OURS, true), false, text);
+  assert.equal(outreach.asked('No thanks', false), false);
+});
+test('Before a mark goes, the mailbox is asked what they wrote since, and the AI reads what code does not know', async () => {
+  const contacts = require('../lib/outreach-contacts'), email = 'ana@bench.example.org', theirs = { status: 409, code: 'THEIR_CHOICE' }, open = { status: 409, code: 'NOT_CHECKED' };
+  const marked = async (extra, ...mails) => { const b = await f.reset({ outreach: { autopilot: false }, leads: [{ id: 'l1', name: 'Ana', email, handle: '@ana', platform: 'X', step: 1, channel: 'email', last_sent_at: ago(3 * DAY), do_not_contact: true, stopped_by: 'owner', stage: 'Dormant', ...extra }], messages: [{ id: 'm0', lead_id: 'l1', type: 'outbound', channel: 'email', text: 'Hello', at: ago(3 * DAY) }] }); await b.gmail(['us', 'Hello', 3 * DAY], ...mails); await contacts.block(f.store, email, 'Set by the owner'); return b; };
+  const off = b => outreach.unstop({ email, lead_id: 'l1' }, b.deps), listed = async () => (await b0()).do_not_contact === true && await contacts.blocked(f.store, email), b0 = async () => (await f.pg.query('select payload from public.ap_marketing_workspaces')).rows[0].payload.leads[0];
+  // They asked after the mark was set, and nobody pressed anything.
+  for (const text of ['Please stop emailing me.' + OURS, 'No thanks', 'A long note. '.repeat(60) + 'Do not write to me again.']) { const b = await marked({}, [email, text, HOUR]); await assert.rejects(off(b), theirs, text.slice(-40)); assert.equal(await listed(), true); assert.match(b.queries[0], /^in:anywhere from:ana@bench\.example\.org after:\d+$/); }
+  // Harmless, by the code and by the AI: it goes. Nothing about the question stays behind.
+  const fine = await marked({ reply_snippet: 'It is not for us.' }, [email, 'I am travelling this week.' + OURS, HOUR], ['other@example.net', 'Stop writing to me.', HOUR, 't2']); assert.deepEqual(await off(fine), { ok: true }); assert.equal(await listed(), false);
+  assert.equal(fine.checks, 1); assert.ok(fine.prompts[0].system.startsWith('You check what one person wrote')); assert.equal(fine.prompts[0].input.THEIRS.length, 2); assert.equal((await f.store.recordList({ namespace: 'job', prefix: 'marketing-mail:', limit: 10 })).length, 0);
+  // Words no list knows. The AI says what they are, and without a clear yes nobody goes.
+  for (const [verdict, error] of [[{ ok: false, problems: ['Asks for no more emails'] }, theirs], [{ ok: true, problems: ['Not sure'] }, open], [{}, open], [Error('Down'), open]]) { const b = await marked({}, [email, 'Lascia perdere, basta scrivermi.', HOUR]); b.verdict = verdict; await assert.rejects(off(b), error); assert.equal(await listed(), true); }
+  // A mailbox that cannot be read keeps the mark, and says so.
+  for (const [change, why] of [[b => { b.offline = true; }, /mailbox could not be read.*stay on your do-not-contact list/], [b => { b.asks = true; }, /wants a confirmation/], [async b => { for (const row of await f.store.recordList({ namespace: 'connection', prefix: '', limit: 10 })) await f.store.recordDelete({ namespace: 'connection', key: row.key, version: row.version }); }, /Gmail is not connected/]]) {
+    const b = await marked({}); await change(b); await assert.rejects(off(b), error => error.code === 'NOT_CHECKED' && why.test(error.message)); assert.equal(await listed(), true);
+  }
+  // Somebody we never emailed is not looked up. A pasted message is read by the AI in the same way.
+  const dm = await f.reset({ leads: [{ id: 'l1', name: 'Ana', email, handle: '@ana', platform: 'X', step: 1, channel: 'dm', do_not_contact: true, stopped_by: 'owner' }], messages: [{ id: 'm1', lead_id: 'l1', type: 'inbound', channel: 'dm', text: 'Basta.' }] }); dm.verdict = { ok: false, problems: [] }; await assert.rejects(off(dm), theirs); dm.verdict = { ok: true, problems: [] }; assert.deepEqual(await off(dm), { ok: true, unseen: ['X'] });
+  // The page found a new email from somebody the owner stopped. Only a request of their own changes who set the mark.
+  for (const [text, asks] of [['Remove us from your list.', true], ['We may look again in spring.', false]]) { const b = await marked({}, [email, text, HOUR]); assert.deepEqual(await outreach.stop({ email, lead_id: 'l1', reason: 'Set by the owner', wrote: true }, b.deps), { do_not_contact: true, theirs: asks }); assert.equal(await contacts.mark(f.store, email), asks ? 'them' : 'owner'); }
+});
+test('Taking somebody off the list reads the words in a closed Instagram chat, and says when there is no chat to read', async () => {
+  const listed = [{ id: 'l1', name: 'Ana', handle: '@Ana.Lifts', platform: 'Instagram', do_not_contact: true, stopped_by: 'owner', stage: 'Dormant' }], off = b => outreach.unstop({ lead_id: 'l1' }, b.deps);
+  for (const text of ['Please remove us from your list', 'I do not want to hear from you again', 'Do not reach out again', 'Basta scrivermi']) { const b = await f.reset({ leads: listed }); await b.they(ASK); await go(b); await b.they(text, 0); b.verdict = { ok: false, problems: [] }; await assert.rejects(off(b), { code: 'THEIR_CHOICE' }, text); assert.equal((await b.person()).mode, 'stopped'); }
+  const none = await f.reset({ leads: listed }); assert.deepEqual(await off(none), { ok: true, unseen: ['Instagram'] });
 });

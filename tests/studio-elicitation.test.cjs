@@ -83,3 +83,6 @@ test('Google denial is recognized without treating an administrative block as ow
   assert.equal(elicitation.providerDenied({ isError: true, _meta: { 'google.com/error': { details: [{ reason: 'UserDeniedAction' }] } } }), true);
   assert.equal(elicitation.providerDenied({ isError: true, _meta: { 'google.com/error': { details: [{ reason: 'AdminPolicyBlock' }] } } }), false);
 });
+test('The question of Google carries the name of the connection it is about', () => {
+  for (const name of ['Private mailbox', 'moleculedept.partners@gmail.com']) assert.equal(elicitation.create(elicitation.parse(inputResult()), { ...record, value: { ...record.value, name } }, 'send_message', { to: 'a@example.test' }, deps).provider_confirmation.account, name);
+});

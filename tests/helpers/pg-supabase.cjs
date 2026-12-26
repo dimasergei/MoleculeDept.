@@ -40,6 +40,7 @@ function supabase(pg, users = new Map()) {
         return query;
       },
       order(column, {ascending = true} = {}) {order += (order ? ',' : ' order by ') + name(column) + (ascending ? '' : ' desc'); return query;},
+      range(from, to) {limit = ' limit ' + (Number(to) - Number(from) + 1) + ' offset ' + Number(from); return query;},
       limit(count) {limit = ' limit ' + Number(count); return query;},
       single() {one = 'single'; return query;},
       maybeSingle() {one = 'maybe'; return query;},

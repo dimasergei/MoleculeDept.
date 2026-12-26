@@ -24,8 +24,8 @@ function fixture(){
   const deps={env,actor,store,json:async(url,options)=>{calls.push({url,options});throw Error('Unexpected network request: '+url);}};
   const open=row=>vault.open(row.value.secret,owner+':connection:'+row.key,env);
   const saveConnection=(endpoint,patch={})=>connections.save({name:'Test',endpoint,auth_type:'oauth',cost_kind:'free',allow_writes:false,...patch},deps);
-  async function gmail(endpoint=GMAIL){
-    const id=randomUUID();await store.recordPut({namespace:'connection',key:id,version:null,value:{name:'Gmail',endpoint,auth_type:'oauth',cost_kind:'free',state:'connected',oauth_client_configured:true,secret:vault.seal(gmailSecret,owner+':connection:'+id,env)}});return id;
+  async function gmail(endpoint=GMAIL,app={}){
+    const id=randomUUID();await store.recordPut({namespace:'connection',key:id,version:null,value:{name:'Gmail',endpoint,auth_type:'oauth',cost_kind:'free',state:'connected',oauth_client_configured:true,secret:vault.seal({...gmailSecret,...app},owner+':connection:'+id,env)}});return id;
   }
   async function call(action,body={},cookie=''){
     const result={headers:{},status(n){this.code=n;return this;},json(data){this.data=data;return this;},setHeader(name,value){this.headers[name.toLowerCase()]=value;},end(){return this;}};
@@ -94,7 +94,15 @@ test('reuse requires explicit owner request and copies only Gmail application re
   assert.deepEqual(f.open(await f.store.recordGet({namespace:'connection',key:gmail})),gmailSecret);
   await assert.rejects(f.saveConnection('https://untrusted.example.com/mcp',{reuse_google_oauth_client:true}),{code:'INVALID_OAUTH_CLIENT'});
   await assert.rejects(f.saveConnection(ANALYTICS,{reuse_google_oauth_client:true,oauth_client_id:'unrelated'}),{code:'INVALID_OAUTH_CLIENT'});
-  await f.gmail();await assert.rejects(f.saveConnection(ANALYTICS,{reuse_google_oauth_client:true}),{code:'INVALID_OAUTH_CLIENT'});
+  // Two mailboxes with one application leave no doubt. A different ID or secret does.
+  await f.gmail(GMAIL,{access_token:'second-mailbox-access'});
+  const analytics=await f.saveConnection(ANALYTICS,{reuse_google_oauth_client:true});
+  assert.deepEqual(f.open(await f.store.recordGet({namespace:'connection',key:analytics.id})),{client_id:gmailSecret.client_id,client_secret:gmailSecret.client_secret});
+  for(const app of [{client_secret:'another-app-secret'},{client_id:'456-other.apps.googleusercontent.com'},{client_secret:undefined}]){
+    const other=await f.gmail(GMAIL,app),before=f.rows.size;
+    await assert.rejects(f.saveConnection(GMAIL,{reuse_google_oauth_client:true}),{code:'INVALID_OAUTH_CLIENT'});
+    assert.equal(f.rows.size,before);f.rows.delete('connection:'+other);
+  }
   assert.equal(f.calls.length,0);
 });
 test('Google authorization and callback bind fixed endpoints and scopes and separate access tokens',async()=>{

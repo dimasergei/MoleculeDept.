@@ -154,7 +154,7 @@ Principal public surfaces are:
 | `/`, `/peptides`, `/product/:slug` | Home, catalog and one page for each product. |
 | `/checkout` | The bag and checkout on one page. An approved lab account is required to order. |
 | `/account` and the pages under it | Sign-in, sign-up, password, orders and lab account status. |
-| `/lab-accounts` | Application for a lab account, approved on the spot when complete. The owner decides the few that wait, and revokes accounts, at `/admin-lab-accounts.html`. |
+| `/lab-accounts` | Application for a lab account, approved on the spot when its answer names laboratory work and describes no use on a person. The owner decides the ones that wait, and revokes accounts, at `/admin-lab-accounts.html`. |
 | `/subscriptions` | Monthly orders: skip, cancel or resume. |
 | `/lab-reports` | Supplier reports, filtered by product or found by lot number. |
 | `/reference` and the pages under it | CAS numbers, formulas, masses and sequences, short guides, and a lab calculator for concentration, dilution and mass. |
@@ -373,7 +373,12 @@ contracts.
 Marketing is an owner-only workspace with three sections: affiliate outreach
 (one queue of people to write to, answer and follow up), the Instagram
 assistant, and AI visibility. The older prospect table, inboxes and analytics
-were removed on 25 December 2026; their records are kept. Workspace revisions prevent silent overwrites between browsers. The Instagram
+were removed on 25 December 2026; their records are kept. Outreach and
+Instagram posts run by themselves from the Studio worker, once a minute, and the
+page shows what ran, what needs the owner and the switches. Affiliate email
+leaves only from the mailbox made for it. The limits are in
+[current product decisions](docs/project-decisions.md).
+Workspace revisions prevent silent overwrites between browsers. The Instagram
 integration includes OAuth, encrypted tokens, inbox synchronization, and a
 signature-checked Supabase Edge Function. It still requires the actual Meta app,
 permissions, account consent, and webhook subscription.

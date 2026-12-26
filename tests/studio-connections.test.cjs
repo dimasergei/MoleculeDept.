@@ -385,7 +385,7 @@ test('Gmail custom OAuth preserves the working grant until endpoint and permissi
   };
   let saved = await connections.save(config({ endpoint: gmail, auth_type: 'oauth', oauth_client_id: 'fixture-client.apps.googleusercontent.com', oauth_client_secret: 'synthetic-google-secret' }), ctx());
   const authorize = await http('connection_authorize', { id: saved.id, version: saved.version }); assert.equal(authorize.statusCode, 200);
-  const url = new URL(authorize.body.authorization_url); assert.equal(url.origin, 'https://accounts.google.com'); assert.equal(url.searchParams.get('scope'), 'https://www.googleapis.com/auth/gmail.readonly'); assert.equal(url.searchParams.get('access_type'), 'offline'); assert.equal(url.searchParams.get('prompt'), 'consent'); assert.equal(url.searchParams.get('code_challenge_method'), 'S256'); assert.ok(!url.href.includes('synthetic-google-secret'));
+  const url = new URL(authorize.body.authorization_url); assert.equal(url.origin, 'https://accounts.google.com'); assert.equal(url.searchParams.get('scope'), 'https://www.googleapis.com/auth/gmail.readonly'); assert.equal(url.searchParams.get('access_type'), 'offline'); assert.equal(url.searchParams.get('prompt'), 'select_account consent'); assert.equal(url.searchParams.get('code_challenge_method'), 'S256'); assert.ok(!url.href.includes('synthetic-google-secret'));
   const done = await http('oauth_callback', undefined, { query: { state: url.searchParams.get('state'), code: 'fixture-code' }, cookie: authorize.headers['set-cookie'].split(';')[0], override: { actor: undefined } }); assert.equal(done.statusCode, 303);
   let row = await store.recordGet({ namespace: 'connection', key: saved.id }); assert.equal(row.value.state, 'connected'); assert.equal(row.value.oauth_client_configured, true);
   const secret = vault.open(row.value.secret, aad(row.key), env); await store.recordPut({ namespace: 'connection', key: row.key, version: row.version, value: { ...row.value, secret: cipher(row.key, { ...secret, expires_at: new Date(Date.now() - 1000).toISOString() }) } });
@@ -405,6 +405,135 @@ test('Gmail custom OAuth preserves the working grant until endpoint and permissi
   assert.equal(row.value.endpoint, fullGmail); assert.equal(row.value.pending_endpoint, undefined);
   assert.deepEqual((await connections.toolList(saved.id, ctx())).tools.map(tool => tool.name), [readTool.name, writeTool.name]);
   assert.equal(state.modelCalls.at(-1).endpoint, fullGmail);
+});
+
+test('a second mailbox borrows only the Google application, and its own consent and the owner decide the rest', async () => {
+  const gmail = 'https://gmailmcp.googleapis.com/mcp/v1', client = { client_id: 'fixture-client.apps.googleusercontent.com', client_secret: 'synthetic-google-secret' }, partners = 'partners@example.test';
+  const scopes = ['gmail.readonly', 'gmail.modify', 'gmail.compose', 'gmail.settings.basic'].map(value => 'https://www.googleapis.com/auth/' + value);
+  state.resource = { resource: gmail, authorization_servers: ['https://accounts.google.com/'], scopes_supported: scopes };
+  state.metadata = { issuer: 'https://accounts.google.com', authorization_endpoint: 'https://accounts.google.com/o/oauth2/v2/auth', token_endpoint: 'https://oauth2.googleapis.com/token', code_challenge_methods_supported: ['S256'] };
+  state.json = async (url, options = {}) => {
+    if (url.includes('/.well-known/oauth-protected-resource')) return { status: 200, data: state.resource };
+    if (url.includes('/.well-known/')) return { status: 200, data: state.metadata };
+    assert.equal(url, state.metadata.token_endpoint); assert.equal(new URLSearchParams(options.body).get('client_secret'), client.client_secret);
+    return { status: 200, data: { access_token: 'synthetic-new-token', refresh_token: 'synthetic-refresh-token', expires_in: 3600, token_type: 'Bearer', scope: scopes.slice(1).join(' ') } };
+  };
+  const first = randomUUID();
+  await store.recordPut({ namespace: 'connection', key: first, version: null, value: { name: 'Gmail', endpoint: gmail, auth_type: 'oauth', allow_writes: true, confirm_writes: false, oauth_client_configured: true, cost_kind: 'free', state: 'connected', tool_count: 2, authorization_id: randomUUID(),
+    secret: cipher(first, { ...client, access_token: 'private-mailbox-access', refresh_token: 'private-mailbox-refresh', granted_scopes: scopes, expires_at: new Date(Date.now() + 3600000).toISOString() }) } });
+  const read = id => store.recordGet({ namespace: 'connection', key: id }), open = row => vault.open(row.value.secret, aad(row.key), env), before = await read(first);
+  const asked = { endpoint: gmail, name: 'Partners', auth_type: 'oauth', allow_writes: true, confirm_writes: true, reuse_google_oauth_client: true };
+  const reply = await http('connection_save', config(asked)); assert.equal(reply.statusCode, 200); safePublic(reply.body);
+  assert.doesNotMatch(JSON.stringify(reply.body), /private-mailbox|synthetic-google-secret|fixture-client/);
+  const saved = reply.body.connection; assert.notEqual(saved.id, first); assert.equal(saved.state, 'needs_authorization'); assert.equal(saved.tool_count, 0);
+  let row = await read(saved.id); assert.deepEqual(open(row), client); assert.equal(row.value.authorization_id, undefined);
+  for (const address of [gmail + 'self', gmail + '?user=x', 'https://gmailmcp.googleapis.com.example.org/mcp/v1']) await assert.rejects(connections.save(config({ ...asked, endpoint: address }), ctx()), { code: 'INVALID_OAUTH_CLIENT' });
+  await assert.rejects(connections.save(config({ ...asked, oauth_client_id: 'other' }), ctx()), { code: 'INVALID_OAUTH_CLIENT' });
+  // The first record cannot borrow from itself, and nothing about it changed.
+  await store.recordDelete({ namespace: 'connection', key: saved.id, version: row.version });
+  await assert.rejects(connections.save(config({ ...asked, id: first, version: before.version }), ctx()), { code: 'INVALID_OAUTH_CLIENT' });
+  const again = await connections.save(config(asked), ctx());
+  // A bad hint is refused before anything is asked or saved.
+  for (const login_hint of ['', null, 42, 'partners', partners + ',' + partners, ' ' + partners, partners + '\n', 'Partners <' + partners + '>', 'a'.repeat(250) + '@example.test', '.@example.test', '.a@example.test', 'a.@example.test', 'a..b@example.test', 'a'.repeat(65) + '@example.test']) assert.equal((await http('connection_authorize', { id: again.id, version: again.version, login_hint })).statusCode, 400, String(login_hint));
+  const plain = await http('connection_authorize', { id: again.id, version: again.version }); const chooser = new URL(plain.body.authorization_url).searchParams; assert.equal(chooser.has('login_hint'), false);
+  // Without an address Google must show its list of accounts, not take the one that is signed in.
+  assert.equal(chooser.get('prompt'), 'select_account consent');
+  for (const login_hint of ['a.b+c_d@example.test', 'a'.repeat(64) + '@example.test']) assert.equal((await http('connection_authorize', { id: again.id, version: again.version, login_hint })).statusCode, 200, login_hint);
+  const started = await http('connection_authorize', { id: again.id, version: again.version, login_hint: partners }); assert.equal(started.statusCode, 200);
+  const url = new URL(started.body.authorization_url); assert.equal(url.origin, 'https://accounts.google.com'); assert.equal(url.searchParams.get('login_hint'), partners); assert.equal(url.searchParams.get('prompt'), 'consent'); assert.equal(url.searchParams.get('scope'), scopes.slice(1).join(' ')); assert.ok(!url.href.includes(client.client_secret));
+  const back = cookie => http('oauth_callback', undefined, { query: { state: url.searchParams.get('state'), code: 'fixture-code' }, cookie, override: { actor: undefined } });
+  assert.equal((await back(undefined)).statusCode, 403);
+  assert.equal((await back(started.headers['set-cookie'].split(';')[0])).statusCode, 303);
+  row = await read(again.id); assert.equal(row.value.state, 'connected'); assert.equal(row.value.allow_writes, true); assert.equal(row.value.confirm_writes, true); assert.equal(open(row).access_token, 'synthetic-new-token');
+  await assert.rejects(connections.invoke(again.id, writeTool.name, { id: 'fixture' }, ctx()), { code: 'PLUGIN_APPROVAL_REQUIRED' });
+  // Writes without asking come from the owner’s next save, with no new sign-in.
+  const grant = row.value.authorization_id, free = await connections.save(config({ id: again.id, version: row.version, name: 'Partners', endpoint: gmail, auth_type: 'oauth', allow_writes: true, confirm_writes: false }), ctx());
+  assert.equal(free.state, 'connected'); assert.equal(free.allow_writes, true); assert.equal(free.confirm_writes, false); assert.equal(free.authorization_pending, false);
+  row = await read(again.id); assert.equal(row.value.authorization_id, grant); assert.equal(open(row).access_token, 'synthetic-new-token');
+  await connections.invoke(again.id, writeTool.name, { id: 'fixture' }, ctx()); assert.equal(state.toolCalls.at(-1).value.access_token, 'synthetic-new-token');
+  // Or from the switch for accounts that are on for Work.
+  const asks = await connections.save(config({ id: again.id, version: row.version, name: 'Partners', endpoint: gmail, auth_type: 'oauth', allow_writes: true, confirm_writes: true }), ctx());
+  const settings = await store.saveSettings({ version: 0, value: { enabled_connection_ids: [again.id] } });
+  const switched = await http('connection_automation', { enable: true, settings_version: settings.version, accounts: [{ id: again.id, version: asks.version }] }); assert.deepEqual(switched.body, { updated: 1, failed: 0 });
+  row = await read(again.id); assert.equal(row.value.allow_writes, true); assert.equal(row.value.confirm_writes, false);
+  assert.deepEqual(await read(first), before);
+});
+
+// One Gmail that is already saved, and Google as it answers every sign-in with the given account.
+async function mailbox(token, extra = {}) {
+  const gmail = 'https://gmailmcp.googleapis.com/mcp/v1', id = randomUUID(), sent = [], scopes = ['gmail.modify', 'gmail.compose', 'gmail.settings.basic'].map(value => 'https://www.googleapis.com/auth/' + value);
+  const google = { token, sent };
+  state.resource = { resource: gmail, authorization_servers: ['https://accounts.google.com/'], scopes_supported: scopes };
+  state.metadata = { issuer: 'https://accounts.google.com', authorization_endpoint: 'https://accounts.google.com/o/oauth2/v2/auth', token_endpoint: 'https://oauth2.googleapis.com/token', code_challenge_methods_supported: ['S256'] };
+  state.json = async (url, options = {}) => {
+    if (url.includes('/.well-known/oauth-protected-resource')) return { status: 200, data: state.resource };
+    if (url.includes('/.well-known/')) return { status: 200, data: state.metadata };
+    sent.push(url); return { status: 200, data: { access_token: google.token, refresh_token: 'synthetic-refresh-token', expires_in: 3600, token_type: 'Bearer', scope: scopes.join(' ') } };
+  };
+  await store.recordPut({ namespace: 'connection', key: id, version: null, value: { name: 'Partners', endpoint: gmail, auth_type: 'oauth', allow_writes: true, confirm_writes: false, oauth_client_configured: true, cost_kind: 'free', state: 'connected', tool_count: 2, authorization_id: randomUUID(),
+    secret: cipher(id, { client_id: 'fixture-client.apps.googleusercontent.com', client_secret: 'synthetic-google-secret', access_token: 'first-access', token_endpoint: 'https://oauth2.googleapis.com/token' }), ...extra } });
+  google.id = id; google.read = () => store.recordGet({ namespace: 'connection', key: id });
+  google.start = async () => { const row = await google.read(); return http('connection_authorize', { id, version: row.version }); };
+  google.signIn = async () => { const started = await google.start(); assert.equal(started.statusCode, 200); return http('oauth_callback', undefined, { query: { state: new URL(started.body.authorization_url).searchParams.get('state'), code: 'fixture-code' }, cookie: started.headers['set-cookie'].split(';')[0], override: { actor: undefined } }); };
+  return google;
+}
+
+test('a new Gmail sign-in may open another mailbox, so it asks before changes until the owner says otherwise', async () => {
+  const google = await mailbox('another-mailbox'); await connections.invoke(google.id, writeTool.name, { id: 'fixture' }, ctx());
+  assert.equal((await google.signIn()).statusCode, 303);
+  let row = await google.read(); assert.equal(row.value.state, 'connected'); assert.equal(row.value.allow_writes, true); assert.equal(row.value.confirm_writes, true);
+  const ran = state.toolCalls.length; await assert.rejects(connections.invoke(google.id, writeTool.name, { id: 'fixture' }, ctx()), { code: 'PLUGIN_APPROVAL_REQUIRED' }); assert.equal(state.toolCalls.length, ran);
+  const edit = { id: google.id, name: 'Partners', endpoint: row.value.endpoint, auth_type: 'oauth', allow_writes: true };
+  await connections.save(config({ ...edit, version: row.version, confirm_writes: false }), ctx()); row = await google.read(); assert.equal(row.value.confirm_writes, false);
+  // A rename keeps that choice. Another Google app does not, because it needs another sign-in.
+  assert.equal((await connections.save(config({ ...edit, version: row.version, name: 'Renamed' }), ctx())).confirm_writes, false); row = await google.read();
+  assert.equal((await connections.save(config({ ...edit, version: row.version, oauth_client_id: 'other.apps.googleusercontent.com', oauth_client_secret: 'other' }), ctx())).confirm_writes, true);
+});
+
+test('the saved Google secret goes only to Google, whatever Gmail discovery names', async () => {
+  const google = await mailbox('unused'), real = state.metadata;
+  for (const wrong of [{ issuer, authorization_endpoint: issuer + '/authorize', token_endpoint: issuer + '/token' }, { token_endpoint: issuer + '/token' }, { authorization_endpoint: issuer + '/authorize' }]) {
+    state.metadata = { ...real, ...wrong }; state.resource.authorization_servers = [wrong.issuer || 'https://accounts.google.com/'];
+    const reply = await google.start(); assert.equal(reply.statusCode, 409); assert.equal(reply.body.code, 'OAUTH_DISCOVERY_UNAVAILABLE'); assert.equal(reply.headers['set-cookie'], undefined);
+  }
+  assert.deepEqual(google.sent, []); assert.equal((await store.recordList({ namespace: 'oauth', prefix: '', limit: 10 })).length, 0);
+  state.metadata = real; state.resource.authorization_servers = ['https://accounts.google.com/'];
+  assert.equal((await google.signIn()).statusCode, 303); assert.deepEqual(google.sent, ['https://oauth2.googleapis.com/token']);
+});
+
+test('a key in the address is kept secret when the service puts its own name before it', async () => {
+  const typefully = 'https://mcp.typefully.com/mcp', secret = 'synthetic-query-secret';
+  for (const name of ['TYPEFULLY_API_KEY', 'typefullyApiKey', 'service-token', 'client_secret', 'MY_KEY']) {
+    const url = typefully + '?' + name + '=' + secret, reply = await http('connection_save', config({ name: 'Typefully', endpoint: url, allow_writes: true }));
+    assert.equal(reply.statusCode, 200); safePublic(reply.body); assert.equal(new URL(reply.body.connection.endpoint).searchParams.get(name), '[saved]');
+    const row = await store.recordGet({ namespace: 'connection', key: reply.body.connection.id }); assert.ok(!JSON.stringify(row).includes(secret), name); assert.equal(vault.open(row.value.secret, aad(row.key), env).endpoint, url);
+  }
+  safePublic((await http('connections')).body);
+  assert.equal((await connections.save(config({ name: 'Typefully', endpoint: typefully + '?monkey=1&team=2' }), ctx())).endpoint, typefully + '?monkey=1&team=2');
+  // A record from before this rule is hidden at once, still works, and is sealed by the next save.
+  const id = randomUUID(), url = typefully + '?TYPEFULLY_API_KEY=' + secret;
+  await store.recordPut({ namespace: 'connection', key: id, version: null, value: { name: 'Old', endpoint: url, auth_type: 'none', allow_writes: false, cost_kind: 'free', state: 'connected', tool_count: 2, secret: null } });
+  let row = await store.recordGet({ namespace: 'connection', key: id }); const shown = connections.publicRecord(row); safePublic(shown);
+  await connections.invoke(id, readTool.name, { id: 'fixture' }, ctx()); assert.equal(state.toolCalls.at(-1).value.endpoint, url);
+  await connections.save(config({ id, version: row.version, name: 'Old', endpoint: shown.endpoint }), ctx());
+  row = await store.recordGet({ namespace: 'connection', key: id }); assert.ok(!JSON.stringify(row).includes(secret)); assert.equal(vault.open(row.value.secret, aad(id), env).endpoint, url);
+  // What a tool answers is not an address, so its page marks stay readable.
+  state.mcp.callTool = async () => ({ content: [], structured: { next_page_token: 'page-2', api_key: 'hidden' } });
+  assert.deepEqual((await connections.invoke(id, readTool.name, { id: 'fixture' }, ctx())).content.structured, { next_page_token: 'page-2' });
+});
+
+test('an email address is suggested only to Google and never sent to another service', async () => {
+  const saved = await connections.save(config({ auth_type: 'oauth', oauth_client_id: 'fixture-client' }), ctx()), asked = state.jsonCalls.length;
+  const reply = await http('connection_authorize', { id: saved.id, version: saved.version, login_hint: 'partners@example.test' });
+  assert.equal(reply.statusCode, 400); assert.equal(reply.body.code, 'INVALID_REQUEST'); assert.equal(state.jsonCalls.length, asked);
+});
+
+test('the saved Typefully connection is recognised with its own settings', async () => {
+  const id = randomUUID();
+  await store.recordPut({ namespace: 'connection', key: id, version: null, value: { name: 'Typefully', endpoint: 'https://mcp.typefully.com/mcp', auth_type: 'bearer', allow_writes: true, confirm_writes: false, cost_kind: 'free', state: 'connected', tool_count: 29, secret: cipher(id, { access_token: 'synthetic-access-token' }) } });
+  const { body } = await http('connections'); safePublic(body);
+  const [row] = body.connections; assert.equal(row.id, id); assert.equal(row.automatic_status, 'allowed'); assert.equal(row.confirm_writes, false); assert.equal(row.tool_count, 29);
+  assert.equal((await connections.toolList(id, { ...ctx() }, { studioWork: true })).tools.length, 2);
 });
 
 test('Stripe permission upgrades keep the original grant read-only until a new consent callback succeeds', async () => {
@@ -660,4 +789,14 @@ test('Semrush keys are added, checked, switched and removed on one encrypted rea
   assert.notEqual(body.connection.state, 'connected'); assert.equal(body.keys.length, 1); assert.equal(body.keys[0].active, false);
   const saved = await store.recordGet({ namespace: 'connection', key: id }); assert.doesNotMatch(JSON.stringify([saved, body]), /synthetic-key/);
   const framer = await connections.save(config({ auth_type: 'bearer', bearer_token: 'synthetic-access-token' }), ctx()); assert.equal((await call({ operation: 'list', id: framer.id })).statusCode >= 400, true);
+});
+
+test('with an own Google application for the outreach mailbox, Calendar and Drive keep the one used before', async () => {
+  const gmail = 'https://gmailmcp.googleapis.com/mcp/v1', drive = 'https://drivemcp.googleapis.com/mcp/v1', calendar = 'https://calendarmcp.googleapis.com/mcp/v1', app = name => ({ client_id: name + '.apps.googleusercontent.com', client_secret: 'synthetic-' + name });
+  const put = async (name, endpoint, client) => { const key = randomUUID(); await store.recordPut({ namespace: 'connection', key, version: null, value: { name, endpoint, auth_type: 'oauth', allow_writes: true, confirm_writes: false, oauth_client_configured: true, cost_kind: 'free', state: 'connected', tool_count: 2, authorization_id: randomUUID(), secret: cipher(key, { ...client, access_token: 'synthetic-access' }) } }); return key; };
+  const used = async endpoint => { const saved = await connections.save(config({ endpoint, name: 'New', auth_type: 'oauth', reuse_google_oauth_client: true }), ctx()), row = await store.recordGet({ namespace: 'connection', key: saved.id }), { client_id } = vault.open(row.value.secret, aad(row.key), env); await store.recordDelete({ namespace: 'connection', key: row.key, version: row.version }); return client_id; };
+  await put('Gmail', gmail, app('private')); await put('moleculedept.partners@gmail.com', gmail, app('outreach')); for (const endpoint of [drive, calendar]) assert.equal(await used(endpoint), app('private').client_id);
+  // A third mailbox with another application: nobody knows, until a saved Google account shows which one is in use.
+  await put('Shop', gmail, app('shop')); await assert.rejects(used(calendar), { code: 'INVALID_OAUTH_CLIENT', status: 409 });
+  await put('Drive', drive, app('private')); assert.equal(await used(calendar), app('private').client_id);
 });

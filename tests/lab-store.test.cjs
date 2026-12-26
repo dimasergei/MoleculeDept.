@@ -516,3 +516,25 @@ test('the affiliate page, join form and partner terms state the rates the store 
   assert(text('/account/partner').includes(`${percent(terms.first_order_bps)} of a customer’s first order and ${percent(terms.repeat_order_bps)}`));
   for (const old of ['/partners', '/partner', '/affiliate', '/partner-program']) assert.equal(land(old), '/affiliates');
 });
+
+test('no page promises approval on the spot without saying which answers a person reads first', () => {
+  // An application is approved at once only when its answer describes laboratory work. Every promise has to say so.
+  const promises = text => text.match(/[^.>]*\bapprove[sd]?\b[^.<]*?(?:on the spot|as soon as you send)[^.<]*\./gi) || [];
+  const told = all.filter(page => promises(new JSDOM(page.html).window.document.body.textContent).length).map(page => page.path);
+  for (const route of ['/', '/about', '/lab-accounts', '/privacy-policy']) assert(told.includes(route), route);
+  for (const page of all) {
+    const text = new JSDOM(page.html).window.document.body.textContent;
+    for (const promise of promises(text)) assert.match(promise, /describes laboratory work/, page.path);
+    if (told.includes(page.path)) assert.match(text, /a person (?:reads|on our team decides)/i, page.path);
+  }
+  // The same holds for the account page's script and the bag, which are not part of these pages.
+  for (const file of ['scripts/lab-store/client/account.js', 'nextzy-app/components/cart-drawer.tsx']) {
+    const found = promises(fs.readFileSync(path.join(root, file), 'utf8'));
+    assert.equal(found.length, 1, file);
+    assert.match(found[0], /describes laboratory work is approved on the spot, and a person reads any other first/, file);
+  }
+  // The form says it where the answer is typed.
+  const form = new JSDOM(all.find(page => page.path === '/lab-accounts').html).window.document;
+  assert.equal(form.querySelector('textarea[name="research"]').getAttribute('aria-describedby'), 'research-help');
+  assert.match(form.getElementById('research-help').textContent, /laboratory work is approved on the spot, and a person reads one that describes use on a person or names no laboratory work/);
+});

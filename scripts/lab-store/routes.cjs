@@ -19,7 +19,7 @@ const moved = {
   '/subscribe-and-save/checkout': '/subscriptions', '/rewards': '/account', '/rewards.html': '/account', '/spin-and-save': '/peptides', '/programmes/partner-enrolment': '/affiliates', '/programmes/partner-terms': '/partner-terms', '/programmes/wholesale-brief': '/peptides', '/programmes/volume-estimate': '/peptides', '/research-builder': '/peptides', '/research-checkout': '/peptides',
   '/products': '/peptides', '/coa': '/lab-reports', '/partners': '/affiliates', '/cart/': '/checkout', '/login': '/account/login', '/signup': '/account/signup', '/about-us': '/about', '/privacy': '/privacy-policy', '/terms': '/terms-and-conditions', '/shipping': '/shipping-policy', '/returns': '/refund-policy', '/refunds': '/refund-policy',
   '/index.html': '/', '/blog': '/reference', '/journal': '/reference', '/guides': '/reference', '/learn': '/reference', '/research-glossary': '/reference', '/research-documentation': '/reference', '/research-tools': '/reference/peptide-calculator', '/peptide-calculator': '/reference/peptide-calculator', '/unit-converter': '/reference/peptide-calculator',
-  '/where-we-ship': '/shipping-policy', '/buying-in-canada': '/shipping-policy', '/locations': '/shipping-policy', '/how-to-buy-research-peptides-in-canada': '/lab-accounts'
+  '/bulk': '/reference/wholesale-peptides', '/wholesale': '/reference/wholesale-peptides', '/bulk-orders': '/reference/wholesale-peptides', '/wholesale-bulk-orders': '/reference/wholesale-peptides', '/peptide-companies': '/reference/peptide-companies', '/where-we-ship': '/shipping-policy', '/buying-in-canada': '/shipping-policy', '/locations': '/shipping-policy', '/how-to-buy-research-peptides-in-canada': '/lab-accounts'
 };
 // The account area was one page with tabs. These tabs went elsewhere.
 const tabs = {'/orders': '/account', '/reset-password': '/account/password', '/subscriptions': '/subscriptions', '/stack': '/subscriptions', '/memberships': '/subscriptions', '/wallet': '/account', '/rewards': '/account'};
@@ -96,7 +96,7 @@ function transform(legacy, {pages, products}) {
     // The canonical link already joins a filtered address to its page, so the earlier noindex rules go.
     ...legacy.headers.filter(row => !row.has && !/^\/(?:__pure_|product\/:productSlug\/view|merchant-landing)/.test(row.source)),
     header('/assets/lab-store/:file([a-zA-Z0-9_-]+\\.[a-f0-9A-Z]{8,16}\\.(?:css|js|woff2))', {'Cache-Control': cache}),
-    header('/assets/lab-store/:folder(vials|share|square)/:file*', {'Cache-Control': 'public, max-age=86400, stale-while-revalidate=2592000'}),
+    header('/assets/lab-store/:folder(vials|share|square|cards)/:file*', {'Cache-Control': 'public, max-age=86400, stale-while-revalidate=2592000'}),
     // Card, order and account pages: never stored, never framed, even by this site.
     ...['/pay', '/account', '/account/:path*'].map(source => header(source, {'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'none'; object-src 'none'", 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'})),
     // The plain text copy of a page is read in place, not downloaded.

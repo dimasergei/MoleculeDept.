@@ -124,7 +124,7 @@ test('one Settings button follows the sidebar and all five sections share a dial
   const beforePlugins = calls.length;
   await click('Plugins');
   active('Plugins');
-  assert.equal(all('#st-dialog [data-plugin]').length,21);
+  assert.equal(all('#st-dialog [data-plugin]').length,22);
   assert.equal(all('#st-dialog [data-plugin="runpod"]').length,1);
   const gpu = one('#st-dialog [data-plugin="runpod"] [role="switch"]');
   assert.ok(gpu && !gpu.disabled);

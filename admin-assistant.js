@@ -19,7 +19,8 @@ window.MoleculeAssistant = {mount(ctx) {
   const when = value => value ? new Date(value).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) : 'never';
   const name = person => person.username ? '@' + person.username : person.name || 'Instagram user';
   const waits = person => person.stage === 'needs_you' || Boolean(person.draft);
-  const on = () => rules().autopilot === true;
+  // The server says whether it is on. Until its first answer, the saved setting stands in.
+  const on = () => board ? board.on === true : rules().autopilot === true;
 
   // The page, built once.
   const state = elem('p', undefined, 'mk-dm-state'), toggle = button('Turn on', () => void run(switchOn), false), test = button('Check connection', () => void run(connection)), link = button('Connect Instagram', () => void run(connect), false), status = elem('p', undefined, 'mk-out-status'), checks = elem('ul', undefined, 'mk-dm-checks');
@@ -53,7 +54,7 @@ window.MoleculeAssistant = {mount(ctx) {
   root.append(add(elem('div', undefined, 'mk-card mk-dm-top'), state, add(elem('div', undefined, 'mk-out-actions'), link, toggle, test)), status, checks, numbers, chats, results, trial, set, account);
 
   const say = (text, error = false) => { status.textContent = text || ''; status.classList.toggle('is-error', error); };
-  const visible = () => !$('mk-panel-assistant').hidden && !document.hidden;
+  const visible = () => $('mk-panel-assistant').open && !document.hidden;
   async function run(task) {
     if (busy) return; busy = true; controls();
     try { await task(); } catch (error) { say(error.message, true); } finally { busy = false; controls(); }
@@ -65,10 +66,24 @@ window.MoleculeAssistant = {mount(ctx) {
     board = next; if (shown === 'needs_you' && !board.people.some(waits)) shown = 'all'; draw();
     if (chosen) await openChat(chosen, true);
   }
-  function soon() { clearTimeout(timer); timer = setTimeout(async () => { if (visible() && !busy) await load().catch(() => {}); if (!$('mk-panel-assistant').hidden) soon(); }, POLL); }
-  async function store(change) { ctx.data().outreach = {...rules(), ...change}; if (!ctx.save()) throw Error('These settings could not be saved.'); await ctx.flush(); }
+  function soon() { clearTimeout(timer); timer = setTimeout(async () => { if (visible() && !busy) await load().catch(() => {}); if ($('mk-panel-assistant').open) soon(); }, POLL); }
+  async function store(change) {
+    const kept = () => Object.entries(change).every(([name, value]) => JSON.stringify(rules()[name]) === JSON.stringify(value));
+    try {
+      // A second round, for when another device's settings came in with the save and took one of these back.
+      for (let round = 0; ; round++) {
+        ctx.data().outreach = {...rules(), ...change}; if (!ctx.save()) throw Error('These settings could not be saved.');
+        await ctx.flush(); if (kept()) return; if (round) throw Error('These settings could not be saved.');
+      }
+    } catch (error) {
+      // Not saved, so the page goes back to what the server still has. A switch that never happened must not show, or happen later.
+      const was = ctx.saved()?.outreach || {}, now = {...ctx.data().outreach};
+      for (const name of Object.keys(change)) if (name in was) now[name] = was[name]; else delete now[name];
+      ctx.data().outreach = now; ctx.save(); throw error;
+    }
+  }
   async function switchOn() {
-    if (on()) { await store({autopilot: false}); say('The assistant is off. It answers nobody.'); return draw(); }
+    if (on()) { await store({autopilot: false}); if (board) board.on = false; say('The assistant is off. It answers nobody.'); return draw(); }
     if (ctx.engine().available !== true) throw Error(ctx.engine().reason || 'Connect Venice AI in Studio first.');
     const result = await endpoint({action: 'assistant_connection'}); drawChecks(result); draw();
     if (!result.login || !result.reads_messages || !result.subscribed.includes('messages')) throw Error('Instagram is not ready yet. See the list below.');
@@ -78,10 +93,11 @@ window.MoleculeAssistant = {mount(ctx) {
   // Meta's own page asks for the sign-in, then sends the owner back here.
   async function connect() { const result = await endpoint({action: 'instagram_connect'}); if (!result.authorization_url) throw Error('Meta’s sign-in page could not be opened. Try again.'); say('Opening Meta…'); window.open(result.authorization_url, '_self'); }
   async function disconnect() {
-    if (!confirm('Disconnect @' + board.username + '? The messages saved from this account are deleted, and the assistant answers nobody.')) return;
+    if (!board?.connected) return;
+    if (!confirm('Disconnect @' + board.username + '? This removes the Instagram sign-in, so the assistant answers nobody, and it deletes the messages saved from this account. The people and notes in the assistant are kept.')) return;
     await endpoint({action: 'instagram_disconnect'}); checks.hidden = true; faulty = false; chosen = ''; chat = null; say('Instagram is disconnected.'); await load();
   }
-  const BACK = {connected_webhook_pending: 'Instagram is connected, but Meta does not report new messages yet. The list below shows what is missing.', denied: 'Meta sent you back without connecting. Start again and allow everything it asks for.', expired: 'That sign-in is no longer valid. Choose “Connect again” and finish within ten minutes.',
+  const BACK = {connected_webhook_pending: 'Instagram is connected, but Meta does not report new messages yet. The list below shows what is missing.', denied: 'Meta sent you back without connecting. Start again and allow everything it asks for.', expired: 'That sign-in is no longer valid. Start again and finish within ten minutes.', unavailable: 'The connection could not be saved just now. Try again in a few minutes.',
     wrong_account: 'You signed in, but no Instagram account was shared. Start again and tick the business that owns it, then the Instagram account itself.',
     choose_one: 'You shared more than one Instagram account. Start again and tick only the store’s account.'};
   async function connection() { say('Asking Instagram…'); drawChecks(await endpoint({action: 'assistant_connection'})); say(''); await load(); }
@@ -90,7 +106,8 @@ window.MoleculeAssistant = {mount(ctx) {
     const rows = [[result.login, 'Signed in' + (result.username ? ' as @' + result.username : ''), result.error || 'Instagram signed us out. Choose “Connect again”.'], [result.reads_messages, 'Can read messages', 'Cannot read messages. In the Instagram app, allow access to messages for connected tools, then connect again.'],
       [result.subscribed.includes('messages'), 'New messages arrive right away', 'New messages do not arrive right away. Choose “Connect again”.'],
       ...(rules().start_comments ? [[result.subscribed.includes('comments'), 'New comments arrive', 'Comments do not arrive. Meta has not given this app the comment permission.']] : []), ...(missing.length ? [[false, '', 'Not allowed by Meta: ' + missing.join(', ')]] : [])];
-    faulty = !result.login || !result.reads_messages || !result.subscribed.includes('messages'); checks.hidden = false; checks.replaceChildren(...rows.map(([fine, yes, no]) => elem('li', fine ? yes : no, fine ? 'is-ok' : 'is-bad')));
+    // Only a new sign-in can add a permission, so a missing one for messages shows “Connect again” too.
+    faulty = !result.login || !result.reads_messages || !result.subscribed.includes('messages') || missing.includes('instagram_manage_messages'); checks.hidden = false; checks.replaceChildren(...rows.map(([fine, yes, no]) => elem('li', fine ? yes : no, fine ? 'is-ok' : 'is-bad')));
   }
 
   function draw() {
@@ -107,15 +124,18 @@ window.MoleculeAssistant = {mount(ctx) {
   }
   function drawList() {
     const people = board?.people || [], stages = board?.stages || {}, groups = [['needs_you', 'Needs you', people.filter(waits)], ['all', 'All', people], ...Object.entries(stages).filter(([id]) => !['new', 'needs_you'].includes(id)).map(([id, label]) => [id, label, people.filter(person => person.stage === id)])];
-    filters.replaceChildren(...groups.filter(([id, , rows]) => rows.length || ['needs_you', 'all'].includes(id)).map(([id, label, rows]) => { const el = button(label + ' ' + rows.length, () => { shown = id; drawList(); }, shown !== id); el.setAttribute('aria-pressed', String(shown === id)); return el; }));
+    // The list is rebuilt at every check. Whoever is on it with the keyboard stays on the same chat or filter.
+    const active = document.activeElement, place = [filters, list].find(box => box.contains(active)), held = place && active.dataset.id;
+    filters.replaceChildren(...groups.filter(([id, , rows]) => rows.length || ['needs_you', 'all'].includes(id)).map(([id, label, rows]) => { const el = button(label + ' ' + rows.length, () => { shown = id; drawList(); }, shown !== id); el.dataset.id = id; el.setAttribute('aria-pressed', String(shown === id)); return el; }));
     const rows = (groups.find(([id]) => id === shown) || groups[1])[2];
     list.replaceChildren(...rows.slice(0, 200).map(person => {
-      const el = elem('button', undefined, 'mk-email-thread'); el.type = 'button'; el.setAttribute('aria-pressed', String(person.participant_id === chosen));
+      const el = elem('button', undefined, 'mk-email-thread'); el.type = 'button'; el.dataset.id = person.participant_id; el.setAttribute('aria-pressed', String(person.participant_id === chosen));
       el.append(elem('strong', name(person)), elem('span', person.note || SOURCE[person.source] || ''), elem('small', (stages[person.stage] || person.stage) + (person.mode === 'paused' ? ', paused' : '') + ' · ' + when(person.updated_at)));
       el.addEventListener('click', () => void openChat(person.participant_id).catch(error => say(error.message, true))); return el;
     }));
     if (!rows.length) list.append(elem('p', shown === 'needs_you' ? 'Nobody needs you.' : 'No chats yet.', 'mk-dm-empty'));
     if (!chosen) detail.replaceChildren(elem('p', people.length ? 'Choose a chat to read it.' : 'Chats about the affiliate program appear here.', 'mk-dm-empty'));
+    if (place) ([...place.querySelectorAll('button')].find(el => el.dataset.id === held) || place.querySelector('button') || filters.querySelector('[aria-pressed="true"]'))?.focus();
   }
   async function openChat(id, quiet = false) {
     chosen = id; if (!quiet) { drawList(); detail.replaceChildren(elem('p', 'Opening…', 'mk-dm-empty')); }
@@ -221,12 +241,13 @@ window.MoleculeAssistant = {mount(ctx) {
   drawTrial(); drawFiles();
   return {
     status(value) { server = value || {}; },
-    reset() { clearTimeout(timer); board = chat = null; chosen = ''; typed = {}; rehearsal = {messages: [], person: {}}; shown = 'needs_you'; filled = ''; faulty = false; checks.hidden = true; list.replaceChildren(); detail.replaceChildren(); drawTrial(); say(''); },
+    reset() { clearTimeout(timer); board = chat = null; chosen = ''; typed = {}; rehearsal = {messages: [], person: {}}; shown = 'needs_you'; filled = ''; faulty = false; checks.hidden = true; list.replaceChildren(); detail.replaceChildren(); drawTrial(); say(''); draw(); },
     open() { draw(); void load().catch(error => say(error.message, true)); soon(); },
     // Back from Meta's sign-in page. After a connection, ask Meta at once what works.
     connected(result, code) {
       const good = result.startsWith('connected'), text = result === 'connected' ? 'Instagram is connected.' : BACK[result] || 'Meta did not complete the connection' + (/^\d{1,6}$/.test(code || '') ? ' (its code is ' + code + ')' : '') + '. Try again in a few minutes.';
-      if (!good) { say(text, true); return; }
+      // The text asks the owner to start again, so the button for it has to be there.
+      if (!good) { faulty = true; say(text, true); draw(); return; }
       void run(async () => { await connection(); say(text, result !== 'connected'); });
     }
   };
