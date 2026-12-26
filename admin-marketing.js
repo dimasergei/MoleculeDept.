@@ -586,7 +586,7 @@
       lines.push(line);
     }
     if(known&&x){
-      const line=elem('p');line.append(elem('strong','X posts: '),fmt(x.today)+' of '+fmt(x.per_day)+' today.');lastPost(line,x.last);
+      const line=elem('p');line.append(elem('strong',(x.also?.length?'X, '+x.also.join(', '):'X')+' posts: '),fmt(x.today)+' of '+fmt(x.per_day)+' today.');lastPost(line,x.last);
       if(!x.on)line.append(' Switched off.');else if(x.why)line.append(' '+x.why);lines.push(line);
     }
     $('mk-posting-lines').replaceChildren(...lines);

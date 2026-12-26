@@ -368,6 +368,14 @@ test('People who only have a profile are never messaged there. Their own site ma
   // Somebody without such a site is looked up once in sixty days.
   const none = await box({ leads: [{ ...social }] }); for (let day = 1; day < 4; day++) { go(DAY); await none.rest(); } assert.equal(none.searches.filter(query => /official site/.test(query)).length, 1);
 });
+test('Somebody from YouTube without an address moves to the one Instagram account their own page links to', async () => {
+  const channel = extra => person({ id: 'yt', name: 'Yt Lab', email: '', platform: 'YouTube', handle: '@ytlab', url: 'https://www.youtube.com/@ytlab', profile_url: 'https://www.youtube.com/@ytlab', source_url: 'https://list.example.org/', contact_verified: false, ...extra });
+  for (const [links, where] of [[['https://www.instagram.com/yt.lab/'], ['Instagram', '@yt.lab', 'https://www.instagram.com/yt.lab/']], [['https://www.instagram.com/yt.lab/', 'https://www.instagram.com/other/'], ['YouTube', '@ytlab', 'https://www.youtube.com/@ytlab']]]) {
+    const b = await box({ leads: [channel()] }); b.sources = [{ url: 'https://ytlab.example.org/', title: 'Yt Lab', content: 'x' }]; b.pages = { 'https://ytlab.example.org/': { text: 'Nothing here.', contacts: { emails: [], profiles: ['https://www.youtube.com/@ytlab', ...links] } } };
+    await b.put(state => { delete state.tries.lookup; state.looked = {}; for (let i = 1; i <= daily.LIMITS.finds; i++) state.steps['find_' + i] = 'done'; }); await pass(b, 7); const lead = await b.lead('yt'); assert.deepEqual([lead.platform, lead.handle, lead.profile_url], where);
+    assert.equal(Boolean(lead.draft), where[0] === 'Instagram', 'nothing is written for a place without a chat'); assert.equal(b.sent.length, 0);
+  }
+});
 test('A site without an address on its first page is asked for one, when it is their own, and then written to before anybody new is looked for', async () => {
   const site = extra => person({ email: '', platform: 'Other', handle: '', profile_url: '', contact_verified: false, ...extra }), b = await box({ leads: [site({ id: 'own', name: 'Peptide Price Lab', url: 'https://www.peptidepricelab.com/list', source_url: 'https://www.peptidepricelab.com/list' }), site({ id: 'named', name: 'Sam Stone', url: 'https://roundups.example.org/top', source_url: 'https://roundups.example.org/top' })] });
   const opened = []; b.deps.webFetch = async url => { opened.push(url); if (url !== 'https://www.peptidepricelab.com/contact') return { url, title: '', text: 'Nothing here.', contacts: { emails: [], profiles: [], pages: [] } }; return { url, title: '', text: 'Write to partners@peptidepricelab.com', contacts: { emails: ['partners@peptidepricelab.com'], profiles: [], pages: [] } }; };
@@ -719,6 +727,10 @@ test('Only a link to X or a plain “published” makes a post count as posted, 
     assert.deepEqual([view.posting.today, Boolean(view.posting.last), texts.includes('posted'), texts.includes('unsure')], [count, count > 0, count > 0, !count], JSON.stringify(answer)); const row = view.needs_you.find(item => item.kind === 'post'); assert.equal(Boolean(row), !count); if (count) continue;
     if (answer.error) assert.match(row.why, /X rejected the post/); clock.setTime(TEN + 2 * DAY); view = await b.view(); assert.ok(view.needs_you.some(item => item.kind === 'post'), 'still there'); view = await daily.change({ seen: row.id }, b.deps); assert.equal(view.needs_you.some(item => item.kind === 'post'), false); assert.equal(view.posting.today, 0); await pass(b, 2, 15 * MINUTE); assert.equal(new Set(b.posted.map(item => JSON.stringify(item.requestBody))).size, b.posted.length);
   }
+});
+test('A post for X goes to every other network connected in Typefully too', async () => {
+  const detail = { name: 'typefully_get_social_set_details', read_only: true, input_schema: props({ social_set_id: { type: 'integer' } }, ['social_set_id']) }, b = await xbox({ tools: [...FORM, detail] }), other = b.other; b.other = (name, args) => name === detail.name ? { content: { structuredContent: { id: 7, platforms: { x: { username: 'm' }, threads: { username: 'm' }, linkedin: null, bluesky: { username: 'm' }, mastodon: null } } } } : other(name, args);
+  for (let i = 0; i < 60 && !b.posted.length; i++) { await b.rest(); go(5 * MINUTE); } const { platforms } = b.posted[0].requestBody; assert.deepEqual(Object.keys(platforms), ['x', 'threads', 'bluesky']); assert.deepEqual(platforms.threads, platforms.x); assert.deepEqual((await b.view()).posting.also, ['Threads', 'Bluesky']);
 });
 test('A post the service is still busy with is looked up later, and one that was cut off half way is not called posted', async () => {
   const look = { name: 'typefully_get_draft', read_only: true, input_schema: props({ social_set_id: { type: 'integer' }, draft_id: { type: 'integer' } }, ['social_set_id', 'draft_id']) };

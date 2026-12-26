@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Molecule Dept. Send button",
+  "version": "1.0",
+  "description": "Sends the one message whose Send button you press in Admin, Marketing, from your own signed-in Instagram or X.",
+  "permissions": ["scripting"],
+  "host_permissions": ["https://www.instagram.com/*", "https://x.com/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{ "matches": ["https://www.moleculedept.com/admin-marketing.html*"], "js": ["page.js"], "run_at": "document_start" }]
+}

@@ -3,8 +3,8 @@
 window.MoleculePosts = {mount(ctx) {
   'use strict';
   const {$, elem, clean, uid, endpoint} = ctx, a = id => $('mk-post-' + id), KEEP = 20;
-  // Where the owner posts it. Only X takes the text along in its address.
-  const OPEN = {X: text => 'https://x.com/intent/post?text=' + encodeURIComponent(text), Instagram: () => 'https://www.instagram.com/', TikTok: () => 'https://www.tiktok.com/tiktokstudio/upload', Reddit: () => 'https://www.reddit.com/submit'};
+  // Where the owner posts it. X and Reddit take the text along in their address.
+  const OPEN = {X: text => 'https://x.com/intent/post?text=' + encodeURIComponent(text), Instagram: () => 'https://www.instagram.com/', TikTok: () => 'https://www.tiktok.com/tiktokstudio/upload', Reddit: (text, title) => 'https://www.reddit.com/submit?type=TEXT&title=' + encodeURIComponent(title || '') + '&text=' + encodeURIComponent(text)};
   const FIELDS = ['title', 'text', 'outline'];
   let server = {platforms: {}, subjects: []}, current = '', busy = false;
   const posts = () => ctx.data().posts || [], open = () => posts().find(row => row.id === current);
@@ -43,7 +43,7 @@ window.MoleculePosts = {mount(ctx) {
   function title() { const wait = posts().filter(post => !itself(post)).length; $('mk-posts-title').textContent = 'Post texts (' + posts().length + ')' + (wait ? ', ' + wait + ' to post by your own hand' : ''); }
   function list() {
     const rows = posts(), at = document.activeElement?.dataset?.openPost || ''; a('saved').hidden = !rows.length; a('none').hidden = rows.length > 0; a('saved-title').textContent = 'Texts (' + rows.length + ')';
-    a('saved-help').textContent = 'Instagram pictures go out by themselves and are not in this list. TikTok and Reddit do not let us post for you, so copy those texts and post them yourself.';
+    a('saved-help').textContent = 'Instagram pictures go out by themselves and are not in this list. Reddit opens with the post filled in, so you only press Post. TikTok needs a video, so those texts are for when you record one.';
     a('rows').replaceChildren(...rows.map(post => {
       const row = elem('div', undefined, 'mk-ai-row mk-out-row'), text = elem('p'), when = new Date(post.at), again = elem('button', post.id === current ? 'Open now' : 'Open', 'mk-button mk-outline');
       text.append(elem('strong', post.platform + ', ' + post.name), elem('br'), elem('span', (Number.isNaN(when.getTime()) ? '' : when.toLocaleDateString() + '. ') + ({waiting: 'Goes out by itself. ', asked: 'On its way to X. ', posted: 'Posted. ', unsure: 'Not confirmed on X. '}[itself(post)] || '') + clean((post.title || post.text).replace(/\s+/g, ' '), 90), 'mk-muted'));
@@ -86,7 +86,7 @@ window.MoleculePosts = {mount(ctx) {
     const field = a(name); navigator.clipboard.writeText(field.value).then(() => say(done()), () => { field.focus(); field.select(); say('Select and copy the text by hand.', true); });
   });
   copy('text', () => 'Copied. Paste it on ' + (open()?.platform || 'the platform') + ' and post it yourself.'); copy('title', () => 'Title copied.'); copy('outline', () => 'Lines for the video copied.');
-  a('open').addEventListener('click', () => { const post = open(); if (!post) return; const tab = window.open(OPEN[post.platform](post.text), '_blank'); if (tab) tab.opener = null; });
+  a('open').addEventListener('click', () => { const post = open(); if (!post) return; const tab = window.open(OPEN[post.platform](post.text, post.title), '_blank'); if (tab) tab.opener = null; });
   return {
     render, title,
     status(value) {

@@ -19,7 +19,7 @@ async function page(t, leads = [], answers = {}, settings = { address: '1 Exampl
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; }; window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   window.addEventListener('error', event => errors.push(event.message));
   const handle = body => {
-    if (!body) return { authenticated: true, workspace, revision, engine: { available: true, search_available: true }, email: answers.mailbox || { connected: true, sending_enabled: true }, instagram: { connected: false }, instagram_messages: [],
+    if (!body) return { authenticated: true, workspace, revision, engine: { available: true, search_available: true }, email: answers.mailbox || { connected: true, sending_enabled: true }, instagram: { connected: false }, instagram_messages: [], ...(answers.daily ? { daily: answers.daily } : {}),
       outreach: { offer: outreach.offer(), audiences: [{ id: 'science', name: 'Educators' }], channels: outreach.CHANNELS, sent_today: 0, daily_limit: 20, company: 'XYZ Holdings LLC', questions: ['Where can a laboratory buy BPC-157?'], visibility: null, ...answers.status } };
     if (answers[body.action]) return answers[body.action](body, calls);
     if (body.action === 'save_workspace') { workspace = clone(body.payload); return { revision: ++revision }; }
@@ -41,6 +41,10 @@ async function page(t, leads = [], answers = {}, settings = { address: '1 Exampl
     press: async (label, root = 'queue', ms) => { const button = [...$(root).querySelectorAll('button')].find(item => item.textContent === label); assert.ok(button, label); assert.equal(button.disabled, false, label); button.click(); await settle(ms); } };
 }
 
+test('A person on YouTube without an address waits for one and never asks for the owner’s hand', async t => {
+  const h = await page(t, [base('yt', { ...draft, platform: 'YouTube', handle: '@yt', profile_url: 'https://www.youtube.com/@yt' }), base('ig', { ...draft, platform: 'Instagram', handle: '@ig', profile_url: 'https://www.instagram.com/ig/' })], { daily: { on: true, day: '2026-12-26', counts: {}, sending: [] } });
+  assert.equal(h.$('position').textContent, '1 of 1'); assert.match(h.text(), /@ig/); assert.doesNotMatch(h.text(), /@yt/);
+});
 test('The queue answers replies first, then follow-ups, then the best new fit', async t => {
   const h = await page(t, [base('low', { ...draft, email: 'l@low.example.org', fit_score: 40 }), base('top', { ...draft, email: 't@top.example.org', fit_score: 90 }),
     base('due', { email: 'd@due.example.org', stage: 'Contacted', step: 1, channel: 'email', followup: day(-1) }), base('soon', { email: 's@soon.example.org', stage: 'Contacted', step: 1, channel: 'email', followup: day(3) }),
@@ -162,16 +166,16 @@ test('An X or Reddit profile is taken from a typed link, and a page of the site 
 });
 test('Each platform shows its own rule beside the message and waits its own time before the follow-up', async t => {
   const profiles = { X: 'https://x.com/ana_lab', Reddit: 'https://www.reddit.com/user/ana_lab/', TikTok: 'https://www.tiktok.com/@ana.lab/', Instagram: 'https://www.instagram.com/ana.lab/', YouTube: 'https://www.youtube.com/@analab', Other: 'https://links.example.org/ana' };
-  const copy = ' Copy this, paste it in their inbox, then mark it as sent.', bare = ' It has no link, because the link goes in your answer once they reply.';
+  const copy = ' Copy this, paste it in their inbox, then mark it as sent.', press = ' Send opens their page in Chrome and sends this one from your own account.', bare = ' It has no link, because the link goes in your answer once they reply.';
   for (const [platform, link] of Object.entries(profiles)) {
     const rule = outreach.CHANNELS[platform], h = await page(t, [base('ana', { ...draft, ...(platform === 'Reddit' ? { draft: 'I run Molecule Dept. Would you like to join?' } : {}), platform, profile_url: link })]), notice = [...h.$('queue').querySelectorAll('p.mk-muted')].at(-1).textContent;
-    assert.equal(h.$('queue').querySelector('textarea').maxLength, rule.limit, platform); assert.equal(notice, rule.notice + (rule.link ? '' : bare) + copy, platform); assert.equal(notice.includes(bare), ['X', 'Reddit', 'TikTok'].includes(platform), platform);
+    assert.equal(h.$('queue').querySelector('textarea').maxLength, rule.limit, platform); assert.equal(notice, rule.notice + (rule.link ? '' : bare) + (['X', 'Instagram'].includes(platform) ? press : copy), platform); assert.equal(notice.includes(bare), ['X', 'Reddit', 'TikTok'].includes(platform), platform);
     await h.press('Mark as sent'); const [lead] = h.saved();
     assert.deepEqual([lead.step, lead.channel, lead.followup, lead.platform], [1, 'dm', day(rule.wait), platform], platform); assert.equal(h.of('affiliate_send').length + h.of('email_send').length, 0);
   }
   // A server that does not send the rules yet leaves the page with the ones it always had.
   const old = await page(t, [base('ana', { ...draft, platform: 'X', profile_url: profiles.X })], { status: { channels: undefined } });
-  assert.equal(old.$('queue').querySelector('textarea').maxLength, 900); assert.match(old.text(), /X does not let apps send the first message\. Copy this, paste it in their inbox/);
+  assert.equal(old.$('queue').querySelector('textarea').maxLength, 900); assert.match(old.text(), /X does not let apps send the first message\. Send opens their page/);
   await old.press('Mark as sent'); assert.equal(old.saved()[0].followup, day(5));
 });
 test('An answer on a channel no app can read is pasted in by the owner, read like an email reply and answered by hand', async t => {
@@ -192,7 +196,7 @@ test('An answer on a channel no app can read is pasted in by the owner, read lik
   assert.deepEqual(h.messages().map(row => [row.type, row.channel, row.lead_id, row.text]), [['outbound', 'dm', 'ana', draft.draft], ['inbound', 'dm', 'ana', asks]]);
   assert.deepEqual([asked.step, asked.channel, asked.platform, asked.handle, asked.context], ['reply', 'dm', 'X', '@ana_lab', 'Us: ' + draft.draft + '\n\nThem: ' + asks]);
   assert.equal(box('everyone-rows'), null); assert.equal(h.$('position').textContent, '1 of 1'); assert.equal(h.$('queue').querySelector('blockquote').textContent, asks); assert.equal(h.$('queue').querySelector('textarea').value, reply);
-  assert.match(h.$('status').textContent, /^They have a question\. Asks how long the link lasts\. Nothing was sent\.$/); assert.match(h.text(), /Copy this, paste it in your chat with them, then mark it as sent\./);
+  assert.match(h.$('status').textContent, /^They have a question\. Asks how long the link lasts\. Nothing was sent\.$/); assert.match(h.text(), /Send puts this in your chat with them, from your own account\./);
   // The answer goes out the way the first message did: copied, and sent by the owner.
   await h.press('Copy and open profile', 'queue', 60); assert.equal(h.of('copy').at(-1).text, reply); assert.equal(h.of('open').at(-1).url, 'https://x.com/ana_lab'); assert.equal(h.saved()[0].reply_pending, true);
   await h.press('Mark as sent'); [lead] = h.saved();
@@ -431,4 +435,28 @@ test('The page and the server agree on which names in a link are nobody', async 
   for (const word of [...outreach.NOT_A_NAME, 'joe_lab']) for (const host of ['x.com', 'twitter.com']) for (const name of [word, word.toUpperCase()]) assert.equal(whose('https://' + host + '/' + name).handle, outreach.handleOf('https://' + host + '/' + name), host + '/' + name);
   await h.press('Add contact', 'aside', 60); const form = h.$('aside').querySelector('form'), input = form.querySelector('input'); input.value = 'https://x.com/premium'; form.dispatchEvent(new h.window.Event('submit', { bubbles: true, cancelable: true })); await settle();
   assert.match(h.$('status').textContent, /does not lead to their profile/); assert.notEqual(h.saved()[0].handle, '@premium');
+});
+
+test('With the Chrome extension one press on Send delivers one direct message and marks it, and a refusal marks nothing', async t => {
+  const lead = (id, extra) => base(id, { ...draft, platform: 'Instagram', handle: '@' + id, profile_url: 'https://www.instagram.com/' + id + '/', ...extra }), h = await page(t, [lead('ana', { fit_score: 90 }), lead('popular', { fit_score: 80 })]), asked = [];
+  await h.press('Send on Instagram'); assert.match(h.$('status').textContent, /Add the Send button to Chrome once/); assert.equal(h.saved()[0].step, undefined);
+  let result = { ok: false, why: 'They do not take messages.' }; h.window.document.documentElement.dataset.sender = '1';
+  h.window.addEventListener('message', event => { if (event.data?.sender === 'send') { asked.push(event.data); h.window.dispatchEvent(new h.window.MessageEvent('message', { source: h.window, data: { sender: 'done', id: event.data.id, ...result } })); } });
+  h.window.postMessage = data => h.window.dispatchEvent(new h.window.MessageEvent('message', { source: h.window, data }));
+  await h.press('Send on Instagram'); assert.match(h.$('status').textContent, /do not take messages/); assert.equal(h.saved()[0].step, undefined);
+  result = { ok: true }; await h.press('Send on Instagram'); assert.deepEqual([asked.length, asked[1].platform, asked[1].handle, asked[1].text], [2, 'Instagram', 'ana', draft.draft]);
+  assert.deepEqual([h.saved()[0].step, h.saved()[0].channel, h.messages().length], [1, 'dm', 1]); assert.doesNotMatch(h.text(), /Send on Instagram/, 'a page that is not a person has no such button');
+});
+test('The Chrome extension sends only into a chat that names the person, never over typed words and never twice', async () => {
+  const { deliver } = require('../companion/sender/deliver'), run = async ({ who = 'ana', typed = '', old = '', button = true, eats = false } = {}) => {
+    const dom = new JSDOM('<main><h2>ana</h2>' + (button ? '<div role="button" id="open">Message</div>' : '') + '</main><section id="chat" hidden><p>' + who + ' · Instagram</p><div id="log">' + old + '</div><textarea placeholder="Message...">' + typed + '</textarea><button id="go">Send</button></section>', { url: 'https://www.instagram.com/ana/' }), { window } = dom, { document } = window, chat = document.getElementById('chat'); let sent = 0;
+    window.HTMLElement.prototype.getBoundingClientRect = function () { return this.closest('[hidden]') ? { width: 0, height: 0 } : { width: 9, height: 9 }; }; Object.defineProperty(window.HTMLElement.prototype, 'innerText', { get() { return [...this.childNodes].map(node => node.nodeType === 3 ? node.data : node.tagName === 'TEXTAREA' ? '' : node.innerText).join(' '); } });
+    if (button) document.getElementById('open').onclick = () => { chat.hidden = false; }; document.getElementById('go').onclick = () => { sent++; if (eats) return; const box = document.querySelector('textarea'); document.getElementById('log').textContent += ' ' + box.value; box.value = ''; };
+    const names = { window, document, location: window.location, HTMLTextAreaElement: window.HTMLTextAreaElement, Event: window.Event }, kept = Object.fromEntries(Object.keys(names).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+    for (const [name, value] of Object.entries(names)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    try { return { ...await deliver('Instagram', 'ana', 'Hello Ana.', { patience: 300 }), sent }; } finally { for (const [name, was] of Object.entries(kept)) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name]; window.close(); }
+  };
+  assert.deepEqual(await run(), { ok: true, sent: 1 });
+  for (const [setting, why] of [[{ who: 'bea' }, /not certain/], [{ typed: 'Hey' }, /typed/], [{ old: 'Hello Ana.' }, /already/], [{ button: false }, /no Message button/]]) { const result = await run(setting); assert.deepEqual([result.ok, result.sent], [false, 0]); assert.match(result.why, why); }
+  const lost = await run({ eats: true }); assert.deepEqual([lost.ok, lost.sent], [false, 1]); assert.match(lost.why, /before you try again/);
 });

@@ -276,7 +276,7 @@ test('a post is written, changed, copied and opened by the owner, and it is kept
   await h.press('Open X','post-editor');assert.deepEqual(h.opened,['https://x.com/intent/post?text=Mine%20%26%20yours']);
   // Reddit takes a title, and TikTok lines to say. Each can be copied on its own.
   answer={platform:'Reddit',subject:'lab-reports',name:'Lab reports',title:'Reading a report',text:'I run Molecule Dept.',outline:''};h.choose('post-platform','Reddit');await h.submit(h.post('form'));
-  await h.press('Copy title','post-editor');await h.press('Open Reddit','post-editor');assert.equal(h.copied.at(-1),'Reading a report');assert.equal(h.opened.at(-1),'https://www.reddit.com/submit');
+  await h.press('Copy title','post-editor');await h.press('Open Reddit','post-editor');assert.equal(h.copied.at(-1),'Reading a report');assert.equal(h.opened.at(-1),'https://www.reddit.com/submit?type=TEXT&title=Reading%20a%20report&text=I%20run%20Molecule%20Dept.');
   answer={platform:'TikTok',subject:'lab-reports',name:'Lab reports',title:'',text:'Caption',outline:'One\nTwo\nThree'};await h.submit(h.post('form'));
   await h.press('Copy video lines','post-editor');await h.press('Open TikTok','post-editor');assert.equal(h.copied.at(-1),'One\nTwo\nThree');assert.equal(h.opened.at(-1),'https://www.tiktok.com/tiktokstudio/upload');assert.equal(h.post('title-box').hidden,true);
   answer={...answer,platform:'Instagram',outline:''};await h.submit(h.post('form'));await h.press('Open Instagram','post-editor');assert.equal(h.opened.at(-1),'https://www.instagram.com/');
