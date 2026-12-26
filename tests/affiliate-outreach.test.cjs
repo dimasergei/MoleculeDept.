@@ -489,3 +489,7 @@ test('Who joined is read page by page, and every record with that address is nam
   const { partners } = await outreach.joined({ db, partnerPeople: async (_, ids) => Object.fromEntries(ids.map(id => [id, { email: id === 'c415' ? 'OLD@example.test' : id + '@x.example.test' }])) });
   assert.deepEqual(partners.map(row => [row.lead_id, row.code]), [['a', 'C415'], ['b', 'C415']]); assert.deepEqual(pages, [0, 200, 400]);
 });
+
+test('The plain template greets a person by name and never a site', () => {
+  for (const [name, hello] of [['Ana Diaz', 'Hi Ana,'], ['Peptide Insider', 'Hi,'], ['Research Peptides Guide', 'Hi,'], ['Chromatography Today', 'Hi,'], ['Fitness Hub', 'Hi,']]) assert.ok(outreach.template({ name }, 'intro', 'email', outreach.settings({})).message.startsWith(hello), name);
+});

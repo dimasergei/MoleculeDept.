@@ -350,11 +350,18 @@ test('Without credit at Venice the model on the paired Mac answers, and with cre
   const answer = engine.modelJSON('Write.', { a: 1 }, deps), config = { site: 'https://www.example.org', device_token: 'pass' };
   for (let i = 0; i < 40 && !asked.length; i++) { await worker.round(config, get); await new Promise(resolve => setTimeout(resolve, 25)); }
   const result = await answer; assert.deepEqual([result.value, result.provider, result.model], [{ ok: true }, 'local', worker.MODEL]); assert.equal(asked[0].messages[1].content, '{"a":1}'); assert.equal(slow, 2);
-  assert.equal((await store.recordList({ namespace: 'job', prefix: local.PREFIX, limit: 9 })).length, 0);
+  // The same question again is not asked again.
+  assert.deepEqual((await engine.modelJSON('Write.', { a: 1 }, deps)).value, { ok: true }); assert.equal(asked.length, 1); slow = 2;
   // Any other trouble at Venice, and an account with credit, never reach the Mac.
   const never = { ...deps, localModel: async () => assert.fail('The Mac was asked') }, paid = model({ ok: 1 });
   assert.equal((await engine.modelJSON('Write.', {}, { ...never, provider: paid.provider })).provider, 'venice');
   await assert.rejects(engine.modelJSON('Write.', {}, { ...never, provider: { ...provider, catalog: async () => { throw Object.assign(new Error('x'), { code: 'PROVIDER_AUTH' }); } } }), { code: 'PROVIDER_AUTH' });
+});
+test('Out of time is not lost: the Mac finishes, and the next try takes the answer', async () => {
+  const store = createStudioStore({ db: f.db, ownerHash: f.owner }), ask = [{ role: 'user', content: 'slow' }]; await local.take(mac, { model: 'm' }, store);
+  await assert.rejects(local.ask(ask, { store, signal: AbortSignal.timeout(40), every: 15 }), { code: 'LOCAL_MODEL_SLOW' });
+  const { job } = await local.take(mac, { model: 'm' }, store); assert.deepEqual(job.messages, ask); await local.bring(mac, { id: job.id, claim: job.claim, model: 'm', text: '{"ok":true}' }, store);
+  assert.deepEqual(await local.ask(ask, { store, signal: AbortSignal.abort() }), { text: '{"ok":true}', model: 'm' });
 });
 test('The worker says that it is there while it works, and drops a question nobody waits for', async () => {
   const store = createStudioStore({ db: f.db, ownerHash: f.owner }), key = local.PREFIX + randomUUID(), row = await store.recordPut({ namespace: 'job', key, version: null, value: { kind: 'local_model', status: 'queued', messages: '[]', max_tokens: 9, asked_at: new Date().toISOString() } }), sent = [];
@@ -365,10 +372,12 @@ test('The worker says that it is there while it works, and drops a question nobo
 });
 test('Only the Mac that took a question may answer it, and a question nobody waits for is thrown away', async () => {
   const store = createStudioStore({ db: f.db, ownerHash: f.owner }), key = local.PREFIX + randomUUID(), put = at => store.recordPut({ namespace: 'job', key, version: null, value: { kind: 'local_model', status: 'queued', messages: '[]', max_tokens: 9, asked_at: new Date(at).toISOString() } });
-  await put(Date.now()); const { job } = await local.take(mac, { model: 'm' }, store); assert.equal(job.id, key); assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null });
-  for (const [device, claim] of [[{ ...mac, key: '22222222-2222-4222-8222-222222222222' }, job.claim], [mac, 'wrong']]) await assert.rejects(local.bring(device, { id: key, claim, text: 'x' }, store), { code: 'DEVICE_FORBIDDEN' });
+  await put(Date.now()); const { job } = await local.take(mac, { model: 'm' }, store); assert.equal(job.id, key); const other = { ...mac, key: '22222222-2222-4222-8222-222222222222' }; assert.deepEqual(await local.take(other, { model: 'm' }, store), { job: null });
+  for (const [device, claim] of [[other, job.claim], [mac, 'wrong']]) await assert.rejects(local.bring(device, { id: key, claim, text: 'x' }, store), { code: 'DEVICE_FORBIDDEN' });
   assert.deepEqual(await local.bring(mac, { id: 'marketing-daily', claim: job.claim, text: 'x' }, store), { accepted: false });
-  assert.deepEqual(await local.bring(mac, { id: key, claim: job.claim, text: 'x' }, store), { accepted: true });
+  // Started again in between, it gets its question once more.
+  const again = (await local.take(mac, { model: 'm' }, store)).job; assert.equal(again.id, key); job.claim = again.claim;
+  assert.deepEqual(await local.bring(mac, { id: key, claim: job.claim, text: '{"a":' }, store), { accepted: true }); assert.equal((await store.recordGet({ namespace: 'job', key })).value.status, 'failed');
   const row = await store.recordGet({ namespace: 'job', key }); assert.equal(row.value.claim_hash, sha(job.claim)); await store.recordDelete({ namespace: 'job', key, version: row.version });
-  await put(Date.now() - 10 * 60000); assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null }); assert.equal(await store.recordGet({ namespace: 'job', key }), null);
+  await put(Date.now() - 40 * 60000); assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null }); assert.equal(await store.recordGet({ namespace: 'job', key }), null);
 });

@@ -382,6 +382,8 @@ test('Without credit the Mac writes instead, one at a time, and while it sleeps 
   await b.page(work => { work.leads = Array.from({ length: 3 }, (_, i) => person({ id: 'p' + i, email: 'p' + i + '@s' + i + '.example.org', url: 'https://s' + i + '.example.org/', source_url: 'https://s' + i + '.example.org/' })); });
   await pass(b, 3); let state = await b.state(); assert.equal(b.sent.length, 0); assert.equal(b.searches.length, 0); assert.equal(Object.values(state.steps).includes('skipped'), false); assert.ok(Object.values(state.tries).length && Object.values(state.tries).every(row => row.n === 0));
   assert.equal((await b.view()).needs_you[0].kind, 'credit');
+  // A slow Mac is not a failure either.
+  b.deps.localAwake = async () => {}; b.deps.localModel = broke('LOCAL_MODEL_SLOW'); go(10 * MINUTE); await b.tick(); await b.tick(); state = await b.state(); assert.equal(state.tries.write.n, 0); assert.equal(Object.keys(state.tries).some(name => /^write /.test(name)), false);
   // The Mac wakes up. One person it cannot write to does not hold up the others.
   b.deps.localAwake = async () => {}; b.deps.localModel = async messages => { if (/P-stuck/.test(messages[1].content)) return broke('LOCAL_MODEL_FAILED')(); const { assistant } = await real.streamTurn({ messages, route: {} }); return { text: assistant.content, model: 'mac' }; };
   await b.page(work => { work.leads[0].name = 'P-stuck'; });

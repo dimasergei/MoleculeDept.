@@ -7,6 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const CONFIG = path.join(os.homedir(), '.pure-studio', 'device.json');
 const OLLAMA = 'http://127.0.0.1:11434', MODEL = process.env.STUDIO_LOCAL_MODEL || 'fredrezones55/Qwen3.5-Uncensored-HauhauCS-Aggressive:9b';
+// Ollama keeps old questions in memory. Every tenth answer it lets go of all of it, or the Mac slows down.
+let answered = 0;
 const IDLE = 10000, BUSY = 1000, WARM = 3 * 60000;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function post(url, body, timeout, headers = {}, get = fetch, stop) {
@@ -23,7 +25,7 @@ async function round(config, get = fetch, check = 8000) {
   let text = '', left = false; const stop = new AbortController(), started = Date.now();
   const watch = setInterval(() => void studio('device_model_take', { model: MODEL, busy: job.id }).then(row => { if (row.cancel) { left = true; stop.abort(); } }, () => {}), check);
   try {
-    const answer = await post(OLLAMA + '/api/chat', { model: MODEL, messages: job.messages, stream: false, think: false, format: 'json', keep_alive: '10m', options: { num_ctx: 16384, num_predict: Math.min(1500, job.max_tokens || 1000), temperature: .4 } }, 170000, {}, get, stop.signal);
+    const answer = await post(OLLAMA + '/api/chat', { model: MODEL, messages: job.messages, stream: false, think: false, format: 'json', keep_alive: ++answered % 10 ? '10m' : 0, options: { num_ctx: 8192, num_predict: Math.min(1500, job.max_tokens || 1000), temperature: .4 } }, 170000, {}, get, stop.signal);
     text = answer.message?.content || '';
     process.stdout.write(new Date().toISOString() + ' answered in ' + Math.round((Date.now() - started) / 1000) + ' s: ' + answer.prompt_eval_count + ' words in, ' + answer.eval_count + ' out\n');
   } catch (error) { process.stderr.write(new Date().toISOString() + (left ? ' Nobody waited any more.' : ' Ollama did not answer: ' + error.message) + '\n'); }
