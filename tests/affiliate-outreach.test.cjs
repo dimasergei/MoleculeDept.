@@ -65,7 +65,7 @@ test('The store knowledge is what the public pages are built from: products, pri
   assert.equal(knowledge.lines.length, knowledge.products.length + 5); assert.ok(knowledge.lines.join(' ').length < 2500, 'the lines stay short');
   for (const line of knowledge.lines) assert.doesNotMatch(line, /\.\.|undefined|null|NaN|  |!| [-–—] /, line);
   const [reports, shipping, returns, buyers] = knowledge.lines.slice(-4), policy = source('policies.cjs');
-  assert.ok(reports.startsWith(built.reports().length + ' lab reports are public.')); assert.match(reports, /not matched to our own stock/);
+  assert.ok(reports.startsWith(built.reports().length + ' lab reports are public.')); assert.match(reports, /matched to our vials by lot number/);
   assert.ok(shipping.includes(parts.shipping.price) && shipping.includes(parts.shipping.freeFrom)); assert.match(shipping, /US addresses only/);
   assert.match(policy, /within 7 calendar days of receiving it/); assert.match(policy, /within 48 hours of delivery/); assert.match(policy, /bought with a promotional or partner code/);
   assert.match(returns, /unused, unopened.*within 7 days of receiving it.*within 48 hours of delivery.*promotional or partner code, cannot be refunded/); assert.ok(returns.includes(support));

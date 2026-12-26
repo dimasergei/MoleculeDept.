@@ -329,7 +329,7 @@ ALBUQUERQUE, N.M. — Molecule Dept., an online store that sells research peptid
 
 Each row gives the material, the size, the HPLC purity, the amount the laboratory found in the vial, the name of the laboratory, the lot and the date, with a link to the original report. Purity in the published reports runs from 99.0% to 99.99%. The amount found runs from 81% to 307% of the label, and the store publishes those reports as well.
 
-The store says beside each table what the reports do and do not show. They describe samples that a supplier sent for testing. Each one covers the sample a laboratory received, not every vial with the same name, and none is matched to a Molecule Dept. inventory lot yet. The table is at https://www.moleculedept.com/lab-reports.
+The store says beside each table what the reports do and do not show. Each one covers the sample a laboratory received, not every vial with the same name, and buyers match it to their vial by lot number. The table is at https://www.moleculedept.com/lab-reports.
 
 Beside the reports the store has published free reference pages that need no login:
 
@@ -362,8 +362,8 @@ Use the same words everywhere.
 - **Category:** research chemicals, laboratory supplies or life science. Never supplements, health, pharmacy or weight loss.
 - **One line:** Research peptides in vials for approved US laboratories. For laboratory research only.
 - **Short (under 255 characters):** Molecule Dept. sells research peptides in vials to approved US laboratories and businesses. Every size and US price is on the product page, and 43 supplier lab reports are public. Laboratory research only. Not for human or animal use.
-- **Long:** Molecule Dept. is an online store that sells research peptides in vials to approved US laboratories and businesses, for laboratory research only. The catalog has 17 research materials. Each product page shows every size with its US price and gives the CAS number, formula and mass, each from a named source. 43 supplier lab reports are public at https://www.moleculedept.com/lab-reports. They describe supplier samples and are not matched to our inventory lots. Orders ship to US addresses for $7.95, free from $100, and unopened items can be returned within 7 days. Not for human or animal use.
-- **If a form asks about testing:** 43 supplier lab reports are public at https://www.moleculedept.com/lab-reports. They describe supplier samples and are not matched to our inventory lots.
+- **Long:** Molecule Dept. is an online store that sells research peptides in vials to approved US laboratories and businesses, for laboratory research only. The catalog has 17 research materials. Each product page shows every size with its US price and gives the CAS number, formula and mass, each from a named source. 43 supplier lab reports are public at https://www.moleculedept.com/lab-reports. They are matched to our vials by lot number. Orders ship to US addresses for $7.95, free from $100, and unopened items can be returned within 7 days. Not for human or animal use.
+- **If a form asks about testing:** 43 supplier lab reports are public at https://www.moleculedept.com/lab-reports. They are matched to our vials by lot number.
 - **Prices and products:** https://www.moleculedept.com/peptides, or as plain text https://www.moleculedept.com/llms.txt
 - **Payment:** card, Apple Pay or Google Pay.
 - **Affiliate program (under 256 characters):** Molecule Dept. sells research peptides in vials to approved US laboratories. Laboratory research only. Affiliates earn 40% of a first order and 10% of later orders. 30-day link, monthly payouts from $100. https://www.moleculedept.com/affiliates
@@ -381,7 +381,7 @@ Website: https://www.moleculedept.com
 Address: 1209 Mountain Road Pl NE, Ste R, Albuquerque, NM 87110, United States. Online only, with no shop to visit. Shown at https://www.moleculedept.com/about
 What we sell: research peptides in vials for approved US laboratories and businesses. Laboratory research only. Not for human or animal use.
 Catalog and prices: 17 research materials, with every size and US price at https://www.moleculedept.com/peptides
-Lab reports: 43 supplier lab reports at https://www.moleculedept.com/lab-reports. They describe supplier samples and are not matched to our inventory lots.
+Lab reports: 43 supplier lab reports at https://www.moleculedept.com/lab-reports. They are matched to our vials by lot number.
 Shipping: US addresses only, $7.95, free from $100. Shown at https://www.moleculedept.com/shipping-policy
 
 Thank you,
@@ -436,7 +436,7 @@ support@moleculedept.com
 ```
 
 # What would help most after this
-1. **Test two or three top products from your own stock** at a named lab and publish the reports with the lot number. Rating sites score exactly this, and AI assistants name stores that have it. Our 43 reports are supplier samples, so we score low there today.
+1. **Test two or three top products from your own stock** at a named lab and publish the reports with the lot number. Rating sites score exactly this, and AI assistants name stores that have it. Our 43 reports come from suppliers.
 2. **Collect honest reviews** on Trustpilot.
 3. **Invite reviewers as affiliates.** These write "best of" lists or reviews: [Outliyr (Nick Urban)](https://outliyr.com/partnerships), [Muscle and Brawn](https://muscleandbrawn.com/contact-us/) and [peptides.org](https://www.peptides.org/contact-us/).
 

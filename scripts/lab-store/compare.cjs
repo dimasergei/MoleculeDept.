@@ -21,7 +21,7 @@ const rows = [
   ['volume', 'Volume discount', () => `${volumeText} vials of one product`],
   ['shipping', 'US shipping', () => `${shipping.price}, or free from ${shipping.freeFrom}`],
   ['reports', 'Lab reports anyone can open', ({reports}) => `<a href="/lab-reports">${reports.length} supplier reports</a>`],
-  ['lots', 'Reports matched to the lot you receive', () => 'Not yet. Ask support which lot is in stock'],
+  ['lots', 'Reports matched to the lot you receive', () => 'Yes, by lot number. <a href="/lab-reports">Search the lot on your vial</a>'],
   ['identity', 'CAS number, formula and mass on the product page', () => 'Yes, each from a named source'],
   ['returns', 'Returns', () => '<a href="/refund-policy">Unopened, within 7 days of delivery</a>'],
   ['payment', 'Payment', () => 'Card, Apple Pay or Google Pay'],

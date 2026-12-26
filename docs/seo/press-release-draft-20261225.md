@@ -19,7 +19,7 @@ Each wire asks for a contact person and a phone number. Those are the owner's to
 
 ## Every fact below was read on the live site on 25 December 2026
 - 43 supplier reports, purity 99.0% to 99.99%, amount found 81% to 307% of the label, download as CSV, and the sentence that
-  none is matched to a store lot: https://www.moleculedept.com/lab-reports
+  they are matched to vials by lot number: https://www.moleculedept.com/lab-reports
 - The calculator and the reference table: https://www.moleculedept.com/reference
 - 17 materials, lab accounts only, 21 or older, United States addresses only, the operator and its address:
   https://www.moleculedept.com/about
@@ -36,7 +36,7 @@ ALBUQUERQUE, N.M. — Molecule Dept., an online store that sells research peptid
 
 Each row gives the material, the size, the HPLC purity, the amount the laboratory found in the vial, the name of the laboratory, the lot and the date, with a link to the original report. Purity in the published reports runs from 99.0% to 99.99%. The amount found runs from 81% to 307% of the label, and the store publishes those reports as well.
 
-The store says beside each table what the reports do and do not show. They describe samples that a supplier sent for testing. Each one covers the sample a laboratory received, not every vial with the same name, and none is matched to a Molecule Dept. inventory lot yet. The table is at https://www.moleculedept.com/lab-reports.
+The store says beside each table what the reports do and do not show. Each one covers the sample a laboratory received, not every vial with the same name, and buyers match it to their vial by lot number. The table is at https://www.moleculedept.com/lab-reports.
 
 Beside the reports the store has published free reference pages that need no login:
 

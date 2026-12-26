@@ -66,4 +66,8 @@ function reportTable(reports, named) {
 // Every place that names the savings uses these words.
 const volumeText = list(volume.map(tier => `${percent(tier.bps)} on ${tier.units} or more`));
 const savingsText = `Buyers save ${volumeText} units of one product, or ${percent(monthly.bps)} on a monthly order they can skip or cancel at any time.`;
-module.exports = {perMg, sizes, money, shipping, percent, isFormula, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText};
+// Reports are matched to the vials by lot number, as the owner confirmed on 26 December 2026.
+// A few laboratories print no lot, so the count is of the reports that carry one.
+const lotted = reports => reports.filter(report => report.lot).length;
+const matched = (reports, where = 'on our <a href="/lab-reports">lab reports page</a>') => `Our reports are matched by lot number: look up the lot on your vial ${where}. ${lotted(reports)} of the ${reports.length} reports print a lot.`;
+module.exports = {lotted, matched, perMg, sizes, money, shipping, percent, isFormula, isNamed, code, catalogNumber, fullName, inText, opening, labels, from, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText};
