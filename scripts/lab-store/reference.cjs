@@ -92,7 +92,7 @@ function blend(ids, {products, reports}) {
   const seen = parts.map((item, index) => data[index].ions ? `${signal(data[index].ions[0])} at m/z ${data[index].ions[0].mz.toFixed(2)} for ${item.name}` : (ion => `${signal(ion)} at m/z ${ion.mz.toFixed(2)} for ${data[index].free.name}, the peptide of ${item.name} without its copper, which a separate metal test measures`)(ions(monoisotopic(data[index].free.formula))[0]));
   const sold = parts.map(item => `<a href="/product/${item.id}">${esc(item.name)}</a> in ${list(item.variants.map(variant => variant.sizeLabel))}`);
   const filed = parts.reduce((sum, item) => sum + reports.filter(report => report.product === item.id).length, 0);
-  return {names: parts.map(item => item.name), grid: label => table(label, ['Compound', 'Residues', 'Sequence', 'CAS number', 'Average mass'], rows), seen, sold, filed};
+  return {links: rows.map(row => row[0]), residues: data.map(row => row.residues), weights: data.map(weight), ions: data.map(row => row.ions), names: parts.map(item => item.name), grid: label => table(label, ['Compound', 'Residues', 'Sequence', 'CAS number', 'Average mass'], rows), seen, sold, filed};
 }
 const unapproved = 'Drugs.com reviewed both blends in November 2026. It found that neither is approved by the FDA, that no compound in them is an approved drug, and that it could find no human studies of either blend. Everything we sell is for laboratory research only.';
 const counted = 'A single purity figure for a mixture says little, because it does not say which peaks were counted. Our guide to <a href="/reference/peptide-coa">reading a COA</a> goes through each line.';
@@ -230,7 +230,7 @@ const guides = [
         ['Do you sell GLOW?', `No. We sell the three compounds in separate vials: ${list(mix.sold)}. Separate vials mean separate reports, and we publish ${mix.filed} supplier reports for these three.`]
       ];
     },
-    sources: ['blends', 'ghk', 'reports'], related: ['/reference/klow-peptide', '/reference/wolverine-stack', '/product/ghk-cu', '/product/bpc-157', '/product/tb-500']
+    sources: ['blends', 'ghk', 'reports'], related: ['/reference/glow-vs-klow', '/reference/klow-peptide', '/reference/wolverine-stack', '/product/ghk-cu', '/product/bpc-157', '/product/tb-500']
   },
   {
     path: '/reference/klow-peptide', since: '2026-12-26', title: 'KLOW Peptide: What Is in the Blend?', heading: 'What is the KLOW peptide blend?', card: 'Four compounds under one name.',
@@ -247,7 +247,25 @@ const guides = [
         ['Do you sell KLOW?', `No. We sell the four compounds in separate vials: ${list(mix.sold)}. Separate vials mean separate reports, and we publish ${mix.filed} supplier reports for these four.`]
       ];
     },
-    sources: ['blends', 'ghk', 'reports'], related: ['/reference/glow-peptide', '/reference/wolverine-stack', '/product/ghk-cu', '/product/kpv', '/product/bpc-157']
+    sources: ['blends', 'ghk', 'reports'], related: ['/reference/glow-vs-klow', '/reference/glow-peptide', '/reference/wolverine-stack', '/product/ghk-cu', '/product/kpv', '/product/bpc-157']
+  },
+  {
+    path: '/reference/glow-vs-klow', since: '2026-12-26', title: 'GLOW vs. KLOW: What Is the Difference?', heading: 'GLOW vs. KLOW', card: 'Two blend names, one compound apart.',
+    description: 'GLOW and KLOW are seller’s names for peptide blends. KLOW is GLOW plus KPV. Compare the compounds, their masses and what a lab report for each must show.',
+    answer: 'KLOW is GLOW with one compound added. GLOW names three compounds in one vial: GHK-Cu, BPC-157 and TB-500. KLOW names the same three plus KPV. Neither name is a standard, so the milligrams of each compound differ from seller to seller.',
+    sections: data => {
+      const mix = blend(['ghk-cu', 'bpc-157', 'tb-500', 'kpv'], data), kpv = mix.ions[3][0];
+      return [
+        ['How do GLOW and KLOW compare?', table('GLOW and KLOW compared', ['Compound', 'In GLOW', 'In KLOW', 'Residues', 'Average mass'], mix.links.map((link, index) => [link, index === 3 ? 'No' : 'Yes', 'Yes', mix.residues[index], mix.weights[index]])),
+          'Three rows are the same. The only difference is KPV, a tripeptide of lysine, proline and valine.'],
+        ['What does the K in KLOW stand for?', 'It is usually explained as KPV, the compound that KLOW adds. Neither name is an official one. Both are names sellers gave to a mix, and BPC-157 with TB-500 by themselves are often called the <a href="/reference/wolverine-stack">Wolverine stack</a>.'],
+        ['Are the amounts different?', 'Usually, by the KPV. Many listings give one total for the vial, such as 70 mg for GLOW and 80 mg for KLOW. No standard sets the split behind either total, so ask for the milligrams of each compound.'],
+        ['How does a lab report tell them apart?', `By one signal. In positive mode KPV shows ${signal(kpv)} at m/z ${kpv.mz.toFixed(2)}. A report for KLOW needs four identities and four amounts, and a report for GLOW needs three.`, counted],
+        ['Is GLOW or KLOW an approved medicine?', 'No. ' + unapproved],
+        ['Which one do you sell?', `Neither as a blend. We sell the four compounds in separate vials: ${list(mix.sold)}. The guides to <a href="/reference/glow-peptide">GLOW</a> and <a href="/reference/klow-peptide">KLOW</a> describe each blend by itself.`]
+      ];
+    },
+    sources: ['blends', 'ghk', 'reports'], related: ['/reference/glow-peptide', '/reference/klow-peptide', '/reference/wolverine-stack', '/product/kpv']
   },
   {
     path: '/reference/peptide-coa', title: 'How to Read a Peptide COA, Line by Line', heading: 'How to read a peptide COA', card: 'What each line means and how to check it.',
