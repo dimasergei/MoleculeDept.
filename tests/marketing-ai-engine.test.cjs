@@ -316,3 +316,22 @@ test('An outreach email that waited for Google is cancelled when the person answ
     if (!code) { assert.equal((await send).sent, true); continue; } await assert.rejects(send, { code, status: 409 }); assert.equal(m.calls.length, 1); assert.equal((await f.store.recordGet({ namespace: 'job', key: 'marketing-mail:' + body.request_id })).value.status, 'cancelled');
   }
 });
+test('A search moves on to the next connected account when one has lost its sign-in or its free limit', async () => {
+  const save = async (name, endpoint) => { const key = randomUUID(); await f.store.recordPut({ namespace: 'connection', key, value: { name, endpoint, state: 'connected', cost_kind: 'free' } }); return key; };
+  const exa = await save('Exa', 'https://mcp.exa.ai/mcp'), fire = await save('Firecrawl', 'https://mcp.firecrawl.dev/v2/mcp'), tavily = await save('Tavily', 'https://mcp.tavily.com/mcp/'), fish = await save('TinyFish', 'https://agent.tinyfish.ai/mcp');
+  const tool = (name, more) => ({ name, read_only: true, input_schema: { properties: { query: { type: 'string' }, ...more } } }), calls = [], down = new Set([tavily, fish]);
+  const deps = { env: { VENICE_API_KEY: env.VENICE_API_KEY }, actor: f.actor, db: f.db, store: f.store, connections: {
+    async toolList(id) { calls.push(id); if (id === tavily && down.has(id)) throw Object.assign(Error('Reconnect'), { status: 409, code: 'CONNECTION_REFRESHING' }); return { tools: [id === fire ? tool('firecrawl_search', { limit: {} }) : id === exa ? tool('web_search_exa', { numResults: {}, objective: {} }) : tool('search')] }; },
+    async invoke(id, name, args) {
+      if (down.has(id)) return { content: { isError: true, content: [{ type: 'text', text: 'You have hit the free limit.' }] } };
+      if (id === fire) { assert.deepEqual(args, { query: 'bench notes', limit: 5 }); return { content: { structuredContent: { success: true, data: { web: [{ url: 'https://bench.example.org/', title: 'Bench', description: 'Notes' }] } } } }; }
+      return { content: { structuredContent: { results: [{ url: 'https://other.example.org/', title: 'Other', snippet: 'Text' }] } } };
+    } } };
+  assert.deepEqual(await engine.searchSources('bench notes', 5, deps), [{ url: 'https://bench.example.org/', title: 'Bench', text: 'Notes' }]);
+  assert.deepEqual(calls, [tavily, fish, fire]);
+  // The two that failed rest for a while, so the next search does not wait for them.
+  calls.length = 0; await engine.searchSources('bench notes', 5, deps); assert.deepEqual(calls, [fire]);
+  // When every account fails, the reason is told and nothing is invented. Then all of them are asked again.
+  down.add(fire); down.add(exa); await assert.rejects(engine.searchSources('bench notes', 5, deps), { code: 'SERVICE_REJECTED' });
+  down.clear(); calls.length = 0; assert.equal((await engine.searchSources('bench notes', 5, deps))[0].url, 'https://other.example.org/'); assert.deepEqual(calls, [tavily]);
+});
