@@ -505,3 +505,9 @@ test('AI-written text may not sell to athletes, patients or clients, nor say tha
   for (const text of ['You can recommend research supplies to serious athletes.', 'A plan for your coaching clients?', 'We want to reach a performance-medicine audience.', 'It suits patients, and we sell it for older patients.', 'We earn 40% of a new customer’s first qualifying order.']) assert.equal(outreach.strangers(text).length, 1, text);
   for (const text of ['I noticed your work as a fitness coach and natural bodybuilder.', 'You earn 40% of a first order.', 'We offer 40% of a new customer’s first order.', 'We sell to approved US laboratories for research only.', 'Your readers get 20% off a first order of $40 or more.']) assert.deepEqual(outreach.strangers(text), [], text);
 });
+
+test('A post that still says the lab reports are not matched to our vials is held back', () => {
+  const subject = posts.subjects.find(row => row.id === 'lab-reports'), wrong = text => posts.wrongWith({ title: '', text, outline: [] }, 'X', subject, { facts: posts.factsFor(subject, {}), room: 240 });
+  assert.match(wrong('43 lab reports are public, and none is matched to our own stock. For laboratory research only.').join(' '), /not matched to our vials/);
+  assert.deepEqual(wrong('43 lab reports are public. They are supplier reports, matched to our vials by lot number. For laboratory research only.'), []);
+});
