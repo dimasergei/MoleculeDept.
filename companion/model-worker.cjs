@@ -25,7 +25,7 @@ async function round(config, get = fetch, check = 8000) {
   let text = '', left = false; const stop = new AbortController(), started = Date.now();
   const watch = setInterval(() => void studio('device_model_take', { model: MODEL, busy: job.id }).then(row => { if (row.cancel) { left = true; stop.abort(); } }, () => {}), check);
   try {
-    const answer = await post(OLLAMA + '/api/chat', { model: MODEL, messages: job.messages, stream: false, think: false, format: 'json', keep_alive: ++answered % 10 ? '10m' : 0, options: { num_ctx: 8192, num_predict: Math.min(1500, job.max_tokens || 1000), temperature: .4 } }, 170000, {}, get, stop.signal);
+    const answer = await post(OLLAMA + '/api/chat', { model: MODEL, messages: job.messages, stream: false, think: false, format: 'json', keep_alive: ++answered % 10 ? '10m' : 0, options: { num_ctx: 8192, num_predict: Math.min(1500, job.max_tokens || 1000), temperature: .4 } }, 290000, {}, get, stop.signal);
     text = answer.message?.content || '';
     process.stdout.write(new Date().toISOString() + ' answered in ' + Math.round((Date.now() - started) / 1000) + ' s: ' + answer.prompt_eval_count + ' words in, ' + answer.eval_count + ' out\n');
   } catch (error) { process.stderr.write(new Date().toISOString() + (left ? ' Nobody waited any more.' : ' Ollama did not answer: ' + error.message) + '\n'); }
