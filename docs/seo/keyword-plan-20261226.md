@@ -65,5 +65,5 @@ New pages: /compare/american-peptides, /compare/pure-health-peptides, /compare/n
 
 - Two stores list lower prices than ours for both 10 mg vials (Pure Health Peptides $24 and $24, NextGen $30 and $35). The pages say so.
 - Pure Health Peptides and NextGen sell the 43-residue peptide as TB-500. Ours is the seven-residue one. The pages and the price guide say so.
-- Not built: Peptide Crafters, Skye Peptides and Planet Peptide (catalog behind a login). Ion Peptide is half read: policies are open, and prices on shop.ionpeptide.com still have to be checked.
+- Not built: Peptide Crafters, Skye Peptides and Planet Peptide (catalog behind a login). Ion Peptide (27.1K/23) has a page built from its open pages; its shop needs a sign-in, so its prices are given as not public.
 - Recheck the prices and offers by 26 January 2027. Three of the four stores were running holiday or sign-up offers.

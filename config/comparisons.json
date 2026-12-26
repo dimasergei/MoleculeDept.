@@ -504,5 +504,47 @@
    "affiliates": "https://penguinpeptides.com/affiliate-login/",
    "contact": "https://penguinpeptides.com/contacts/"
   }
+ },
+ {
+  "slug": "ion-peptide",
+  "name": "Ion Peptide",
+  "site": "https://ionpeptide.com/",
+  "checked": "2026-12-26",
+  "words": [
+   "Both stores sell research peptides for laboratory use. The table sets out what each store says on its own site.",
+   "Ion Peptide’s shop opens on a sign-in screen, so the price rows say that instead of a number. Its policies, questions and lab report library are open to anyone."
+  ],
+  "theirs": {
+   "buyers": "Qualified researchers, scientists or institutional purchasers; the shop opens on a sign-in or register screen",
+   "company": "Wellness Longevity Holdings II, LLC, Sheridan, WY; the terms also name Wellness Longevity Holdings LLC and Research Holding, LLC",
+   "range": "“100+ Compounds” in the shop page title; the catalog itself needs a sign-in",
+   "bpc": "Not public: BPC-157 is in its report library; price shown only after sign-in",
+   "tb500": "Not public: price shown only after sign-in",
+   "volume": "Bulk prices are on a separate wholesale site; 5% off for payment by ACH bank transfer",
+   "shipping": "Free 2-day FedEx or UPS from $250; no rate below that in its shipping policy; US and US territories",
+   "reports": "Yes, a public library that can be searched by product or batch number",
+   "lots": "Yes. Its wholesale page says each lot has an independent report, and the library is searched by batch number",
+   "identity": "Not checked. Product pages need a sign-in",
+   "returns": "Unopened, with seals intact, within 30 days of purchase; refund within 10 business days of receipt",
+   "payment": "Credit and debit cards, and ACH bank transfer",
+   "affiliates": "No program linked from the pages we read",
+   "contact": "support@ionpeptide.com; (470) 228-2482; live chat and contact form"
+  },
+  "sources": {
+   "buyers": "https://ionpeptide.com/terms-of-service/",
+   "company": "https://ionpeptide.com/contact/",
+   "range": "https://shop.ionpeptide.com/",
+   "bpc": "https://shop.ionpeptide.com/",
+   "tb500": "https://shop.ionpeptide.com/",
+   "volume": "https://ionpeptide.com/faq/",
+   "shipping": "https://ionpeptide.com/shipping-policy/",
+   "reports": "https://ionpeptide.com/lab-results/",
+   "lots": "https://ionpeptide.com/wholesale/",
+   "identity": "https://shop.ionpeptide.com/",
+   "returns": "https://ionpeptide.com/refund-policy/",
+   "payment": "https://ionpeptide.com/faq/",
+   "affiliates": "https://ionpeptide.com/contact/",
+   "contact": "https://ionpeptide.com/contact/"
+  }
  }
 ]
