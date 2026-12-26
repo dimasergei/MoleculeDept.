@@ -78,11 +78,13 @@ begin
     archived_at = case when p_step in ('request','approve') then null else archived_at end,
     version = version + 1, updated_at = now() where id = r.id;
   -- An address that is still waiting to be sent must not go out after it was
-  -- replaced, or after the parcel arrived or the return was closed.
+  -- replaced, or after the parcel arrived or the return was closed. A send that
+  -- stopped halfway ('sending') counts too: the worker picks it up again when its
+  -- lease ends, and the old address would then arrive last.
   if p_step in ('approve','receive','close') then
     update public.commerce_notifications set state = 'skipped', last_error = 'return_changed',
       claim_token = null, lease_until = null, updated_at = now()
-    where invoice_id = r.id and event_action = 'return_approved' and state in ('queued','failed');
+    where invoice_id = r.id and event_action = 'return_approved' and state in ('queued','failed','sending');
   end if;
   insert into public.commerce_events(invoice_id, action, actor, details)
   values (r.id, case p_step when 'tracking' then 'return_tracking' else 'return_' || next_status end, 'admin:returns',

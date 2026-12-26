@@ -94,6 +94,18 @@ test('the database walks a return through its steps, keeps staff notes private a
     assert.deepEqual(sent.map(row => [row.state, row.corrected]).sort(), [['accepted', false], ['queued', true], ['skipped', false]]);
     await step(moved, 'receive'); assert.equal((await letters()).filter(row => row.state === 'queued').length, 0, 'No address goes out after the parcel arrived.');
 
+    // A send that stopped halfway still holds the old address. It is skipped too, or the worker would send it last once its lease ends.
+    const halfway = await order('delivered'); await step(halfway, 'approve', address);
+    const claim = (await db.query("update commerce_notifications set state='sending',attempts=1,first_attempt_at=now(),claim_token=gen_random_uuid(),lease_until=now()+interval '90 seconds' where invoice_id=$1 and event_action='return_approved' returning claim_token", [halfway])).rows[0].claim_token;
+    await step(halfway, 'approve', { ...address, line1: '2 Example Way' });
+    const rows = (await db.query("select id,state,last_error,claim_token,lease_until,snapshot->'return_address'->>'line1' line1,snapshot->'return_corrected' corrected from commerce_notifications where invoice_id=$1 and event_action='return_approved'", [halfway])).rows;
+    const stopped = rows.find(row => row.line1 === '1 Example Way'), fresh = rows.find(row => row.line1 === '2 Example Way');
+    assert.deepEqual([rows.length, stopped.state, stopped.last_error, stopped.claim_token, stopped.lease_until], [2, 'skipped', 'return_changed', null, null]);
+    assert.deepEqual([fresh.state, fresh.corrected], ['queued', true], 'The first address may have left, so the next email says that it changed.');
+    assert.deepEqual((await db.query('select commerce_claim_notification($1,null) v', [stopped.id])).rows[0].v, { claimed: false, state: 'skipped' });
+    assert.equal((await db.query("select commerce_finish_notification($1,$2,'failed',null,'timeout') v", [stopped.id, claim])).rows[0].v, false, 'The worker that was halfway cannot put it back in line.');
+    assert.equal((await db.query('select state from commerce_notifications where id=$1', [stopped.id])).rows[0].state, 'skipped');
+
     const again = await order('delivered');
     await step(again, 'request'); await step(again, 'decline'); await step(again, 'request');
     assert.deepEqual(Object.keys((await read(again)).d), ['requested_at'], 'A new request starts clean.');
