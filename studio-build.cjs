@@ -5,7 +5,7 @@ const {createHash}=require('node:crypto');
 const JSZip=require('jszip');
 async function build({root=process.cwd(),out=path.join(root,'public-build')}={}) {
   await require('./scripts/build-studio-assets.cjs').buildStudioAssets({root,out});
-  const zip=new JSZip(),files=['README.md','pure-desktop.swift','companion.cjs','suite-tools.cjs','suite-control.cjs','suite-manifest.cjs','package.json','package-lock.json','admin-studio-local-models.js','admin-studio-ollama.js','admin-studio-local-work.js','admin-studio-mac-link.js'];
+  const zip=new JSZip(),files=['README.md','pure-desktop.swift','companion.cjs','suite-tools.cjs','suite-control.cjs','suite-manifest.cjs','harness-util.cjs','harness-transport.cjs','harness-tools-fs.cjs','harness-tools-exec.cjs','package.json','package-lock.json','admin-studio-local-models.js','admin-studio-ollama.js','admin-studio-local-work.js','admin-studio-mac-link.js'];
   const date=new Date('2026-11-01T00:00:00.000Z'),manifest={version:1,files:{}};
   for(const file of files) {
     const content=await fs.readFile(path.join(root,file.startsWith('admin-studio-')?'':'companion',file));

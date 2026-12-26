@@ -128,6 +128,86 @@ the normal companion, or uninstall-service to stop both. Disconnect the device
 in Studio to revoke access. Re-pair after revocation or device token expiry.
 
 
+## Server (SSH) and code tools
+
+Update the companion to get these operations. Studio sends them only to a
+companion that reports it supports them, so an older copy is never asked.
+
+**Code tools** need the Files permission and stay inside the paired work
+folders, including through symlinks:
+
+- `edit_file` replaces exact text in a file. Each piece of text must match
+  once, unless it is told to replace every match. If any edit in a request
+  fails, nothing is written. An edit through a symlink changes the file the
+  link points at (the link stays a link), and only when that file is inside a
+  work folder. The file keeps its permissions and its line endings: in a
+  Windows-style (CRLF) file the new text is written with CRLF. A file that is
+  not valid UTF-8 is refused instead of being damaged.
+- `grep_files` searches file contents with a regular expression.
+- `glob_files` finds files by name pattern, such as `src/**/*.js`.
+- `read_lines` reads a range of numbered lines from a text file.
+
+Searches skip `.git`, `node_modules`, binary files and files over 2 MB. Only
+regular files are read; a pipe or device inside a work folder is refused.
+Patterns for `grep_files` and `glob_files` are matched on a separate thread,
+so Stop works during a search, and a search that runs longer than 60 seconds
+is stopped.
+
+**Server SSH** lets Studio run commands on the Studio server through this
+computer, with the SSH key stored here. It needs the Commands permission and
+one more step. In a terminal on this computer run:
+
+```sh
+node companion.cjs ssh-enable
+```
+
+Type `ENABLE` when asked, then restart the companion. Until you do this,
+`ssh_exec` fails with a message telling you to run it. Turn it off again with
+`node companion.cjs ssh-disable`. Pairing the computer again also turns it
+off. `node companion.cjs status` shows the current state.
+
+This switch keeps SSH off by default. **It is not a security boundary.**
+`ssh_exec` needs the Commands permission, and a model that has the Commands
+permission can already run any command as you on this computer, including
+`ssh` with the same key, or a command that edits the companion settings file
+(`~/.pure-studio/device.json`) where the switch is stored. The `ssh-enable`
+command asks in a terminal so SSH is not turned on by accident, not because
+that stops such a model. If a model must not reach the server, do not give
+this computer the Commands permission, or keep the server key off it (or
+protect the key with a passphrase that only you can enter).
+
+The server and key come from `~/.studio/.env` or the environment. The
+companion does not read a `.env` or `.studio/config.json` from a work folder:
+
+```sh
+STUDIO_SSH_HOST=user@your-server
+VPS_SSH_KEY=~/.ssh/studio
+```
+
+A command on the server is stopped after 90 seconds. Its output is capped at
+20,000 characters and shortened further if needed to fit one result (40,000
+bytes); a shortened result says so. The command is run as
+`ssh -i <key> ... -- <host> <command>`: the `--` before the host stops ssh
+from reading the host or the command as one of its own options. A command
+that starts with `-` is refused as well, and so is a host or key that starts
+with `-`. Enabling SSH gives Studio the same access to the server that this
+key gives you.
+
+Results from these operations pass through a redactor before they leave the
+computer. It replaces API keys, tokens, passwords and private keys it
+recognises with `[redacted]`. This is best-effort pattern matching, not a
+guarantee: it can miss a secret in an unusual format. The older `read_file`
+and `run_command` operations are not redacted.
+
+These five operations (`edit_file`, `grep_files`, `glob_files`, `read_lines`
+and `ssh_exec`) are all that the hosted Studio gains here. The agent loop of
+the Studio web app is unchanged. MCP connections saved in the Studio web app
+are not shared with the CLI, and the other way round.
+
+The same tools, and more, are available in a terminal through the Studio
+CLI; see `docs/studio-cli.md` in the repository, including its "Known
+limits" section.
+
 ### PureStudio Suite (native model tools)
 
 This capability is separate from shell and browser permissions. In Admin Studio's Companion pairing form, enable **Allow PureStudio Suite reports and audit operations**, then pair using the generated `--suite` flag and start the current Companion archive. For an existing paired Mac, use **Allow Suite access** on its device card, update the Companion archive, then run `node companion.cjs suite-enable` and restart the Companion service. This preserves the existing device ID, token, phone pairing and browser data. Revoking Suite access on that device card blocks native requests at the server without unpairing the Mac. The local Suite server must already be running on the same Mac at `127.0.0.1:8000`. It is never exposed on the network.

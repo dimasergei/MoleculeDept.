@@ -48,7 +48,7 @@ test('download package is deterministic, complete, and its manifest matches ever
   const {build}=require('../studio-build.cjs'),root=path.resolve(__dirname,'..');await build({root,out});
   const bytes=await fs.readFile(path.join(out,'downloads/pure-studio-companion.zip')),manifest=JSON.parse(await fs.readFile(path.join(out,'downloads/pure-studio-companion-manifest.json'),'utf8'));
   assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest.archive_sha256);
-  const zip=await require('jszip').loadAsync(bytes);assert.equal(Object.keys(zip.files).length,12);assert.ok(zip.file('pure-studio-companion/suite-tools.cjs'));
+  const zip=await require('jszip').loadAsync(bytes);assert.equal(Object.keys(zip.files).length,16);assert.ok(zip.file('pure-studio-companion/suite-tools.cjs'));
   for(const [file,info]of Object.entries(manifest.files)){const content=await zip.file('pure-studio-companion/'+file).async('nodebuffer');assert.equal(content.length,info.bytes);assert.equal(createHash('sha256').update(content).digest('hex'),info.sha256);assert.deepEqual(content,await fs.readFile(path.join(root,file.startsWith('admin-studio-')?'':'companion',file)));}
   const iosBytes=await fs.readFile(path.join(out,'downloads/pure-ios.zip')),iosManifest=JSON.parse(await fs.readFile(path.join(out,'downloads/pure-ios-manifest.json'),'utf8'));
   assert.equal(createHash('sha256').update(iosBytes).digest('hex'),iosManifest.archive_sha256);
@@ -56,6 +56,19 @@ test('download package is deterministic, complete, and its manifest matches ever
   for(const [file,info]of Object.entries(iosManifest.files)){const content=await iosZip.file('pure-ios/'+file).async('nodebuffer');assert.equal(content.length,info.bytes);assert.equal(createHash('sha256').update(content).digest('hex'),info.sha256);assert.deepEqual(content,await fs.readFile(path.join(root,'ios',file)));}
   assert.ok(iosZip.file('pure-ios/PureStudio.xcodeproj/project.pbxproj'));assert.ok(iosZip.file('pure-ios/PureStudio.xcodeproj/xcshareddata/xcschemes/PureStudio.xcscheme'));
   await build({root,out});assert.deepEqual(await fs.readFile(path.join(out,'downloads/pure-studio-companion.zip')),bytes);assert.deepEqual(await fs.readFile(path.join(out,'downloads/pure-ios.zip')),iosBytes);
+});
+
+test('the packaged companion loads from its extracted archive and prints help',async t=>{
+  const out=await fs.mkdtemp(path.join(os.tmpdir(),'pure-companion-pack-'));t.after(()=>fs.rm(out,{recursive:true,force:true}));
+  const {build}=require('../studio-build.cjs');await build({root:path.resolve(__dirname,'..'),out:path.join(out,'build')});
+  const zip=await require('jszip').loadAsync(await fs.readFile(path.join(out,'build/downloads/pure-studio-companion.zip'))),directory=path.join(out,'extracted');
+  await fs.mkdir(directory);
+  // The archive is flat: every module the companion requires must sit beside it.
+  for(const [name,entry]of Object.entries(zip.files)){assert.match(name,/^pure-studio-companion\/[^/]+$/);await fs.writeFile(path.join(directory,path.basename(name)),await entry.async('nodebuffer'));}
+  for(const name of await fs.readdir(directory)){if(!name.startsWith('harness-'))continue;const source=await fs.readFile(path.join(directory,name),'utf8');for(const [,required]of source.matchAll(/require\(\s*['"]([^'"]+)['"]\s*\)/g)){if(required.startsWith('node:'))continue;assert.match(required,/^\.\/harness-[a-z-]+\.cjs$/,name+' requires '+required);await fs.access(path.join(directory,required));}}
+  const run=require('node:child_process').spawnSync(process.execPath,['companion.cjs'],{cwd:directory,encoding:'utf8',timeout:20000,env:{PATH:process.env.PATH,HOME:out}});
+  assert.equal(run.status,0,run.stderr);assert.equal(run.stderr,'');
+  assert.match(run.stdout,/^PURE Studio companion\n/);assert.match(run.stdout,/ssh-enable/);assert.match(run.stdout,/edit_file, grep_files, glob_files, read_lines/);
 });
 
 test('desktop setup supports all apps and preserves existing narrower grants',()=>{

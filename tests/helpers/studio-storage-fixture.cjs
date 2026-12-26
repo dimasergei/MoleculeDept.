@@ -12,7 +12,7 @@ async function fixture({ actorOwnerHash = owner } = {}) {
   const pg = new PGlite();
   await pg.exec('create role anon;create role authenticated;create role service_role bypassrls;alter default privileges in schema public grant execute on functions to anon,authenticated;');
   const dir = path.join(__dirname, '../../supabase/migrations');
-  for (const suffix of ['_pure_passwordless_admin_sessions.sql', '_pure_admin_password_setup.sql', '_pure_admin_team_accounts.sql', '_pure_admin_team_management.sql', '_pure_admin_studio.sql', '_pure_studio_workbench.sql', '_pure_studio_run_queue_fairness.sql', '_pure_studio_venice_provider.sql','_studio_pending_device_jobs.sql','_studio_steering.sql','_studio_receipt_wake_stop.sql','_studio_suite_device_claim.sql','_studio_suite_control_claim.sql','_studio_light_task_reads.sql']) {
+  for (const suffix of ['_pure_passwordless_admin_sessions.sql', '_pure_admin_password_setup.sql', '_pure_admin_team_accounts.sql', '_pure_admin_team_management.sql', '_pure_admin_studio.sql', '_pure_studio_workbench.sql', '_pure_studio_run_queue_fairness.sql', '_pure_studio_venice_provider.sql','_studio_pending_device_jobs.sql','_studio_steering.sql','_studio_receipt_wake_stop.sql','_studio_suite_device_claim.sql','_studio_suite_control_claim.sql','_studio_light_task_reads.sql','_studio_harness_device_claim.sql']) {
     const names = fs.readdirSync(dir).filter(name => name.endsWith(suffix)); assert.equal(names.length, 1);
     try { await pg.exec(fs.readFileSync(path.join(dir, names[0]), 'utf8')); } catch (error) { throw new Error(error.code + ': ' + error.message + ' at ' + error.position); }
   }

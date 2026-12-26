@@ -8,6 +8,12 @@ const { spawn, spawnSync } = require('node:child_process');
 const STATE = path.join(os.homedir(), '.pure-studio');
 const CONFIG = path.join(STATE, 'device.json');
 const suite = require('./suite-tools.cjs');
+// Studio harness modules: the same code the Studio CLI uses, so paired-computer operations behave identically.
+const { isMainThread } = require('node:worker_threads');
+const harnessUtil = require('./harness-util.cjs');
+const harnessTransport = require('./harness-transport.cjs');
+const harnessFs = require('./harness-tools-fs.cjs');
+const harnessExec = require('./harness-tools-exec.cjs');
 const SUITE_APPROVALS=path.join(STATE,'suite-approvals');
 const SUITE_AUTH=path.join(STATE,'suite-auth.json');
 const SUITE_VPN=path.join(STATE,'suite-vpn.json'), SUITE_AUDITS=path.join(STATE,'suite-audits');
@@ -144,7 +150,182 @@ async function suiteAuthorization(){
   return 'PureStudioNative '+record.token;
  }finally{await file.close();}
 }
-async function execute(config, operation, args, signal, hostedApproval) {
+// ---------------------------------------------------------------------------------------------
+// Studio harness operations: SSH to the server and the code tools (edit, grep, glob, line reads)
+// ---------------------------------------------------------------------------------------------
+
+// Reported in every poll so Studio only sends these operations to a companion that knows them.
+const HARNESS_PROTOCOL = 1;
+// Companion operation -> the harness file tool that implements it.
+const HARNESS_FILE_TOOLS = { edit_file: 'edit_file', grep_files: 'grep', glob_files: 'glob', read_lines: 'read_file' };
+// Studio rejects a result over 48,000 BYTES of JSON, and a rejected result can never be delivered.
+// Every harness result is cut to this many serialised bytes (not characters) before it is sent.
+const HARNESS_RESULT_BYTES = 40000;
+const HARNESS_SEARCH_TIMEOUT_MS = 60000;
+
+/**
+ * Settings shared with the Studio CLI, read from ~/.studio/.env and the process environment.
+ * Only the home directory is consulted: a work folder must not be able to redirect SSH or add secrets.
+ */
+function harnessSettings(deps = {}) {
+  const env = deps.env || process.env;
+  const homeDir = deps.homeDir || os.homedir();
+  const settings = harnessUtil.loadConfig({ cwd: path.join(homeDir, '.studio'), env, homeDir });
+  return { env, homeDir, settings };
+}
+
+/** Redactor for results leaving this computer. Pattern redaction still applies when settings cannot be read. */
+function harnessRedactor(deps = {}) {
+  let secrets;
+  try { secrets = harnessSettings(deps).settings.envSecrets; }
+  catch { secrets = harnessUtil.secretsFromEnv(deps.env || process.env); }
+  return harnessUtil.createRedactor({ secrets });
+}
+
+async function harnessSsh(config, args, signal, deps = {}) {
+  if (!config.capabilities.includes('shell')) throw Error('Commands are not enabled for this computer.');
+  // SSH stays off until the owner runs ssh-enable. That keeps it off by default; it is not a
+  // security boundary, because a model with the Commands permission can already run ssh itself.
+  if (config.ssh !== true) throw Error('SSH to the server is not enabled on this computer. Run: node companion.cjs ssh-enable');
+  if (typeof args.command !== 'string' || !args.command.trim() || args.command.length > 16000) throw Error('Provide a command.');
+  // ssh would read a leading "-" as one of its own options and act on THIS computer, not on the server.
+  if (args.command.trimStart().startsWith('-')) throw Error('Provide a command for the server. It must not start with "-".');
+  let loaded;
+  try { loaded = harnessSettings(deps); }
+  catch (error) { throw Error('The Studio settings in ~/.studio could not be read: ' + String(error.message || error).slice(0, 300)); }
+  // A job is abandoned after 95 seconds, so the command must time out (and report it) before that.
+  const result = await harnessExec.sshExec({
+    command: args.command,
+    timeoutMs: Math.min(Number(args.timeout_ms) || 90000, 90000),
+    signal,
+    config: loaded.settings,
+    deps: { env: loaded.env, homeDir: loaded.homeDir, spawnImpl: deps.spawnImpl },
+  });
+  if (signal?.aborted) throw Error('Task cancelled.');
+  return { exit_code: result.exit_code, stdout: result.stdout, stderr: result.stderr, timed_out: result.timed_out };
+}
+
+/**
+ * A local transport that only reads and writes inside the paired work folders.
+ * scoped() checks the path the model named; this also covers files a search reaches on its own,
+ * such as a symlink inside a work folder that points somewhere else.
+ */
+function harnessTransportFor(config) {
+  const local = harnessTransport.createLocalTransport({ cwd: config.roots[0] });
+  /** The real location of a path (symlinks resolved), or null when it is missing or outside the work folders. */
+  async function confined(target) {
+    try { const real = await fs.realpath(local.resolve(target)); return config.roots.some(root => within(root, real)) ? real : null; }
+    catch { return null; }
+  }
+  async function guarded(target) {
+    const real = await confined(target);
+    if (!real) throw new harnessUtil.HarnessError('ENOENT', 'This path is outside the paired work folders.');
+    return real;
+  }
+  const unavailable = () => { throw new harnessUtil.HarnessError('UNSUPPORTED', 'Commands are not available to file operations.'); };
+  // Reads and writes use the resolved location that passed the check, never the name that was asked for:
+  // a write through a symlink changes the file it points at, and only when that file is inside a work folder.
+  return {
+    ...local,
+    stat: async target => { const real = await confined(target); return real ? local.stat(real) : null; },
+    readFile: async (target, options) => local.readFile(await guarded(target), options),
+    writeFile: async (target, text, options) => local.writeFile(await guarded(target), text, options),
+    exec: unavailable,
+    start: unavailable,
+  };
+}
+
+/**
+ * Run one harness file tool. `target` is a path that scoped() has already confined.
+ * A pattern from a model can spin for hours; the tools match patterns on a worker thread and
+ * end it on `signal` or after `searchTimeoutMs`, so the companion stays responsive.
+ */
+async function harnessFileTool(config, operation, target, args, signal, searchTimeoutMs = HARNESS_SEARCH_TIMEOUT_MS) {
+  const transport = harnessTransportFor(config);
+  const tool = harnessFs.tools({ transport, config: { models: { main: null } }, searchTimeoutMs }).find(item => item.name === HARNESS_FILE_TOOLS[operation]);
+  const input = operation === 'edit_file' ? { path: target, edits: args.edits }
+    : operation === 'read_lines' ? { path: target, start_line: args.start_line, end_line: args.end_line }
+    : operation === 'glob_files' ? { pattern: args.pattern, path: target }
+    : { pattern: args.pattern, path: target, glob: args.glob, ignore_case: args.ignore_case, context: args.context, max_results: args.max_results };
+  // The tools treat a missing argument and an undefined one differently in places; send only what was given.
+  for (const key of Object.keys(input)) if (input[key] === undefined) delete input[key];
+  return tool.run(input, { signal, toolCallId: 'companion', emit() {} });
+}
+
+/**
+ * Shorten an oversized result instead of failing it, and say where to continue.
+ * The limit is on the BYTES of the serialised result: a control character costs six bytes in JSON
+ * and a CJK character three, so counting characters is not enough.
+ */
+function fitHarnessResult(result) {
+  const bytes = value => Buffer.byteLength(JSON.stringify(value));
+  const fits = value => bytes(value) <= HARNESS_RESULT_BYTES;
+  if (fits(result)) return result;
+  const out = { ...result, truncated: true };
+
+  /** Cut holder[key] to its longest beginning (plus `marker`) for which `ok()` holds. */
+  function shorten(holder, key, marker, ok = () => fits(out)) {
+    const full = holder[key];
+    let keep = 0, tooMany = full.length;
+    while (keep < tooMany) {
+      const middle = Math.ceil((keep + tooMany) / 2);
+      holder[key] = full.slice(0, middle) + marker;
+      if (ok()) keep = middle; else tooMany = middle - 1;
+    }
+    holder[key] = full.slice(0, keep) + marker;
+  }
+
+  if (Array.isArray(out.matches)) {
+    out.matches = [...out.matches];
+    out.note = 'The result was shortened to fit. Narrow the pattern or path to see the rest.';
+    while (out.matches.length > 1 && !fits(out)) out.matches.pop();
+    if (!fits(out) && out.matches.length === 1) {
+      // One match can be too large on its own: give up its context first, farthest lines first, then its text.
+      const only = { ...out.matches[0], before: [...(out.matches[0].before || [])], after: [...(out.matches[0].after || [])] };
+      out.matches = [only];
+      while (!fits(out) && (only.before.length || only.after.length)) {
+        if (only.after.length >= only.before.length) only.after.pop(); else only.before.shift();
+      }
+      if (!fits(out) && typeof only.text === 'string') shorten(only, 'text', '...');
+    }
+  } else if (typeof out.content === 'string' && Number.isInteger(out.start_line)) {
+    const lines = out.content.split('\n');
+    if (lines[lines.length - 1] === '') lines.pop();
+    while (lines.length > 1 && bytes({ ...out, content: lines.join('\n') + '\n' }) > HARNESS_RESULT_BYTES - 200) lines.pop();
+    out.content = lines.join('\n') + '\n';
+    out.end_line = out.start_line + lines.length - 1;
+    out.note = 'Output limited to fit one result. Continue with start_line ' + (out.end_line + 1) + '.';
+    if (!fits(out)) shorten(out, 'content', '...[line shortened]\n');
+  } else if (typeof out.diff === 'string') {
+    shorten(out, 'diff', '\n...[diff shortened; the whole edit was applied]');
+  } else if (typeof out.stdout === 'string' || typeof out.stderr === 'string') {
+    out.note = 'The output was shortened to fit one result. Send it to a file on the server and read it in parts.';
+    // stderr may use a quarter of the room; stdout gets everything that is left.
+    if (typeof out.stderr === 'string') shorten(out, 'stderr', '\n...[shortened]', () => bytes(out.stderr) <= HARNESS_RESULT_BYTES / 4);
+    if (typeof out.stdout === 'string' && !fits(out)) shorten(out, 'stdout', '\n...[shortened]');
+  }
+  // Whatever its shape, nothing larger than the limit leaves this function.
+  return fits(out) ? out : { truncated: true, note: 'The result was too large to deliver and could not be shortened. Ask for less at a time.' };
+}
+
+async function harnessFiles(config, operation, args, signal, deps = {}) {
+  if (!config.capabilities.includes('files')) throw Error('File access is not enabled for this computer.');
+  const needsFile = operation === 'edit_file' || operation === 'read_lines';
+  if (needsFile && (typeof args.path !== 'string' || !args.path)) throw Error('Provide a file path.');
+  // Confinement comes first, exactly as for read_file and write_file; search roots are confined too.
+  const target = await scoped(config, args.path || '.');
+  const redact = harnessRedactor(deps);
+  try {
+    const result = await harnessFileTool(config, operation, target, args, signal, deps.searchTimeoutMs);
+    return fitHarnessResult(redact.deep(result));
+  } catch (error) {
+    if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
+    // A failed edit quotes the closest line of the file, so errors are redacted like results.
+    throw Error(redact(String(error.message || error)));
+  }
+}
+
+async function execute(config, operation, args, signal, hostedApproval, deps) {
   if (signal?.aborted) throw Error('Task cancelled.');
   if (suite.OPERATIONS.includes(operation)) {
     if (!config.capabilities.includes('suite')) throw Error('PureStudio Suite capability is not enabled for this Companion.');
@@ -186,6 +367,8 @@ async function execute(config, operation, args, signal, hostedApproval) {
     if (operation === 'browser_screenshot') { const bytes = await page.screenshot({ type: 'jpeg', quality: 65, fullPage: false }); return { result: { url: page.url(), title: await page.title(), screenshot: 'Attached' }, artifacts: [{ name: 'browser-screenshot.jpg', mime: 'image/jpeg', base64: bytes.toString('base64') }] }; }
     return { result: await snapshot(page) };
   }
+  if (operation === 'ssh_exec') { const result = await harnessSsh(config, args, signal, deps); return { result: fitHarnessResult(harnessRedactor(deps).deep(result)) }; }
+  if (Object.hasOwn(HARNESS_FILE_TOOLS, operation)) return { result: await harnessFiles(config, operation, args, signal, deps) };
   if (!config.capabilities.includes('files')) throw Error('File access is not enabled for this computer.');
   const filename = await scoped(config, args.path || '.', { create: operation === 'write_file' });
   if (operation === 'list_files') { const entries = await fs.readdir(filename, { withFileTypes: true }); return { result: { path: filename, entries: entries.slice(0, 300).map(e => ({ name: e.name, type: e.isDirectory() ? 'directory' : e.isSymbolicLink() ? 'symlink' : 'file' })), truncated: entries.length > 300 } }; }
@@ -254,7 +437,7 @@ async function runJob(config, job) {
   const controller = new AbortController(); activeAbort=controller; let busy = false;
   const heartbeat = setInterval(async () => {
     if (busy) return; busy = true;
-    try { const status = await api(config, 'device_poll', { busy_job_id: job.id, ...(config.capabilities.includes('suite')?{suite_protocol:2}:{}) }, 20000); if (status.cancel_job_id === job.id) controller.abort(); }
+    try { const status = await api(config, 'device_poll', { busy_job_id: job.id, harness_protocol: HARNESS_PROTOCOL, ...(config.capabilities.includes('suite')?{suite_protocol:2}:{}) }, 20000); if (status.cancel_job_id === job.id) controller.abort(); }
     catch (error) { if ([401, 403].includes(error.status)) controller.abort(); }
     finally { busy = false; }
   }, 10000);
@@ -331,7 +514,7 @@ async function startWorker() {
     if (record.finished) { try { await api(config, 'device_result', record.payload); await fs.unlink(file); } catch {} }
   }
   while (!stopped) {
-    try { const response = await api(config, 'device_poll', config.capabilities.includes('suite')?{suite_protocol:2}:{}, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
+    try { const response = await api(config, 'device_poll', { harness_protocol: HARNESS_PROTOCOL, ...(config.capabilities.includes('suite')?{suite_protocol:2}:{}) }, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
     catch (error) { if ([401, 403].includes(error.status)) {process.stderr.write('This computer was disconnected. Pair it again from Studio.\n');await browserContext?.close().catch(()=>{});return;} process.stderr.write('Connection interrupted; reconnecting.\n'); await delay(8000); }
   }
   } finally { phone?.close(); }
@@ -353,6 +536,21 @@ async function setupDesktop(ids) {
   await fs.rename(tmp,file);
   await writePrivate(path.join(STATE,'desktop-apps.json'),selected);
   if (spawnSync(file,['authorize'],{stdio:'inherit'}).status !== 0) throw Error('Review desktop permissions in System Settings.');
+}
+// ssh-enable keeps SSH to the server OFF until the owner asks for it, and asks in a terminal so it is
+// not switched on by accident. It is a convenience switch, NOT a security boundary: ssh_exec needs the
+// Commands permission, and a model that has it can already run `ssh` with the same key through
+// run_command, or rewrite device.json. Only withholding the Commands permission (or the key) is a barrier.
+async function enableSsh() {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw Error('Enable SSH directly in your Terminal, not through a model.');
+  const config=JSON.parse(await fs.readFile(CONFIG,'utf8'));
+  if(!config.capabilities.includes('shell'))throw Error('Pair this computer with command access first.');
+  const {settings}=harnessSettings();
+  const rl=require('node:readline/promises').createInterface({input:process.stdin,output:process.stdout});
+  let answer;try{answer=await rl.question('Studio will be able to run any command on '+settings.ssh.host+' with the SSH key on this computer.\nThis switch only keeps SSH off until you ask for it. It is not a security barrier: a model that may run commands on this computer can already use the same key without it.\nType ENABLE: ');}finally{rl.close();}
+  if(answer!=='ENABLE')throw Error('SSH was not enabled.');
+  await writePrivate(CONFIG,{...config,ssh:true});
+  console.log('SSH to the server is enabled on this computer. Restart the Companion. Turn it off with: node companion.cjs ssh-disable');
 }
 async function main() {
   const opts = options(process.argv.slice(2)), command = opts._[0];
@@ -379,13 +577,20 @@ async function main() {
     console.log('PureStudio public audit permission expires in 15 minutes.');return;
   }
   if (command === 'suite-vpn-revoke') {await fs.rm(SUITE_VPN,{force:true});console.log('PureStudio public audit approval revoked.');return;}
+  if (command === 'ssh-enable') return enableSsh();
+  if (command === 'ssh-disable') {
+    const config=JSON.parse(await fs.readFile(CONFIG,'utf8'));
+    delete config.ssh;
+    await writePrivate(CONFIG,config);
+    console.log('SSH to the server is disabled on this computer. Restart the Companion.');return;
+  }
   if (command === 'pair') return pair(opts);
   if (command === 'start') return start();
   if (command === 'install-service') return installService();
   if (command === 'uninstall-service') return uninstallService();
-  if (command === 'status') { const c = JSON.parse(await fs.readFile(CONFIG, 'utf8')); process.stdout.write(JSON.stringify({ site: c.site, name: c.name, roots: c.roots, capabilities: c.capabilities }, null, 2) + '\n'); return; }
+  if (command === 'status') { const c = JSON.parse(await fs.readFile(CONFIG, 'utf8')); process.stdout.write(JSON.stringify({ site: c.site, name: c.name, roots: c.roots, capabilities: c.capabilities, ssh: c.ssh === true }, null, 2) + '\n'); return; }
   if (command === 'forget') { await fs.rm(CONFIG, { force: true }); process.stdout.write('Local pairing removed. Also disconnect this computer in Studio.\n'); return; }
-  process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://www.moleculedept.com --code CODE --root /your/work/folder [--shell] [--browser] [--suite]\nSuite audit consent: node companion.cjs suite-vpn\nDesktop: node companion.cjs setup-desktop (all Mac apps)\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\n');
+  process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://www.moleculedept.com --code CODE --root /your/work/folder [--shell] [--browser] [--suite]\nSuite audit consent: node companion.cjs suite-vpn\nDesktop: node companion.cjs setup-desktop (all Mac apps)\nServer SSH: node companion.cjs ssh-enable (confirm in this Terminal; needs --shell) | ssh-disable\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\nCode tools (edit_file, grep_files, glob_files, read_lines) need file access and stay inside the work folders.\nSSH runs commands on the server set by STUDIO_SSH_HOST with the key in VPS_SSH_KEY (default ~/.ssh/studio).\n');
 }
-if (require.main === module) main().catch(error => { process.stderr.write(String(error.message || error) + '\n'); process.exitCode = 1; });
-module.exports = { phoneRuntime, desktopSelection, options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };
+if (require.main === module && isMainThread) main().catch(error => { process.stderr.write(String(error.message || error) + '\n'); process.exitCode = 1; });
+module.exports = { HARNESS_PROTOCOL, fitHarnessResult, phoneRuntime, desktopSelection, options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };
