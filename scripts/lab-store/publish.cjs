@@ -89,6 +89,7 @@ async function publish(out) {
   fs.rmSync(path.join(out, 'assets/lab-store'), {recursive: true, force: true});
   fs.mkdirSync(path.join(out, 'assets/lab-store'), {recursive: true});
   await require('./images.cjs')(out, products);
+  await require('./social-cards.cjs')(out, products);
   const font = hashed(out, 'archivo', 'woff2', fs.readFileSync(path.join(__dirname, 'archivo.woff2')));
   const sheet = name => esbuild.transformSync(fs.readFileSync(path.join(__dirname, name), 'utf8').replace('archivo.woff2', path.basename(font)), {loader: 'css', minify: true}).code;
   const style = sheet('style.css');

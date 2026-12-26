@@ -103,7 +103,7 @@
       ]
     },
     {
-      "source": "/assets/lab-store/:folder(vials|share|square)/:file*",
+      "source": "/assets/lab-store/:folder(vials|share|square|cards)/:file*",
       "headers": [
         {
           "key": "Cache-Control",
