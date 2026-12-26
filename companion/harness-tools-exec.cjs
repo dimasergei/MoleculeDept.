@@ -5,6 +5,7 @@
 
 const os = require('node:os');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 
 const { HarnessError } = require('./harness-util.cjs');
 const { quote, buildSshArgv, resolveSshKey, runProcess } = require('./harness-transport.cjs');
@@ -176,8 +177,10 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove,
     }
     if (info.type !== 'file') return; // directories are never overwritten by the file tools
     const blob = `${await sessionDirectory()}/${current.id}/${current.files.size}.blob`;
-    await transport.writeFile(blob, await transport.readFile(file), { private: true });
-    current.files.set(file, { existed: true, blob });
+    const content = await transport.readFile(file);
+    await transport.writeFile(blob, content, { private: true });
+    // `was` is what the file held when the copy was taken; changed() compares it with what the last write left.
+    current.files.set(file, { existed: true, blob, was: createHash('sha256').update(content).digest('hex') });
   }
 
   /**
@@ -221,6 +224,27 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove,
       for (const [file, entry] of checkpoint.files) files.set(file, entry.left || null);
     }
     return files;
+  }
+
+  /**
+   * For a rollback to `id` (the newest checkpoint when omitted): the files that something else changed
+   * BETWEEN two of this session's own writes. What one write left is then not what the next copy found,
+   * and going back past both would erase that change. A file that was missing in between is not listed.
+   */
+  function changedBetween(id) {
+    const changed = new Set();
+    let index = checkpoints.length - 1;
+    if (id !== undefined && id !== null) index = checkpoints.findIndex((checkpoint) => checkpoint.id === Number(id));
+    if (index < 0) return [];
+    const last = new Map();
+    for (const checkpoint of checkpoints.slice(index)) {
+      for (const [file, entry] of checkpoint.files) {
+        const before = last.get(file);
+        if (typeof before === 'string' && typeof entry.was === 'string' && before !== entry.was) changed.add(file);
+        last.set(file, entry.left || null);
+      }
+    }
+    return [...changed];
   }
 
   /**
@@ -309,7 +333,7 @@ function createCheckpointer({ transport, sessionId, dir, homeDir, limit, remove,
     }
   }
 
-  return { before, beginTurn, currentId, discard, written, left, list, rollback, dispose };
+  return { before, beginTurn, currentId, discard, written, left, changedBetween, list, rollback, dispose };
 }
 
 // ---------------------------------------------------------------------------------------------

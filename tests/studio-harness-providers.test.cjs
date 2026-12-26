@@ -891,7 +891,10 @@ test('selfTest never throws: provider errors become a failed report without the 
 
 test('selfTest reports a timeout when the model never answers', async () => {
   const hanging = (url, init) => new Promise((resolve, reject) => {
-    init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    // A real request that hangs keeps the process alive through its socket. This stand-in has to do the same,
+    // or nothing is left running but the limit's own timer, which is not allowed to hold a process open.
+    const held = setInterval(() => {}, 1000);
+    init.signal.addEventListener('abort', () => { clearInterval(held); reject(new DOMException('aborted', 'AbortError')); });
   });
   const { fetchImpl } = fakeFetch([hanging]);
   const report = await selfTest(openaiSpec(), { fetchImpl, timeoutMs: 20 });

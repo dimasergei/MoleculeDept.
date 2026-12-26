@@ -203,7 +203,7 @@ when this companion is online; nothing has to be switched on:
 | `git_status`, `git_diff`, `git_branch`, `git_commit`, `git_push` | Commands | Git in a work folder (`cwd` optional). Push never forces and refuses `main`/`master` |
 | `run_tests`, `run_lint` | Commands | The project's detected test or lint command, stopped after 85 seconds |
 | `web_search`, `web_fetch` | Commands | Search the web and read a page from this computer, with the search settings in `~/.studio/.env` (DuckDuckGo when none are set). Private and local addresses are refused unless `STUDIO_ALLOW_PRIVATE_FETCH=1` |
-| `mcp_tools`, `mcp_call` | Commands | List and call the MCP servers under `mcpServers` in `~/.studio/config.json` (the ones the Studio CLI uses). They start on first use and stop with the companion. Each server runs on its own: one that stopped (or, for a `url` server, ended its session) is started again on the next call, and one that could not start is tried again after a minute, then less often, without disturbing the others. Two servers whose names differ only in punctuation get the same tool names; rename one |
+| `mcp_tools`, `mcp_call` | Commands | List and call the MCP servers under `mcpServers` in `~/.studio/config.json` (the ones the Studio CLI uses). They start on first use and stop with the companion. Each server runs on its own: one that stopped (or, for a `url` server, ended its session) is started again on the next call, and one that could not start is tried again after a minute, then less often, without disturbing the others. Two servers whose names differ only in punctuation would get the same tool names: the second is left out, with that reason, until one is renamed |
 
 Checkpoints are copies of the files as they were, kept in
 `~/.pure-studio/checkpoints` with owner-only permissions. Each conversation
@@ -214,12 +214,14 @@ A rollback puts the files back as they were at that checkpoint. It does not
 undo the effects of commands. It changes nothing at all when it cannot be
 whole:
 
-- If a file was changed after the conversation last wrote it (by another
-  task, by a command or by you), the rollback is refused and says so. Asked
-  again with `force: true`, it puts the old content back over that change.
-- If a folder or a link now stands where the file was, or the file is no
-  longer inside a paired work folder, the rollback is refused. Move it out
-  of the way first.
+- If a file was changed after the conversation wrote it (by another task,
+  by a command or by you), the rollback is refused and names every such
+  file. That covers a change since its last write and one between two of
+  its writes. Asked again with `force: true`, it puts the old content back
+  over those changes.
+- If a folder or a link now stands where the file was, a file stands where
+  its folder was, or the file is no longer inside a paired work folder, the
+  rollback is refused. Move it out of the way first.
 
 `write_file` is never refused because its copy could not be taken (a full
 disk, for example); the result then says that the write cannot be undone.

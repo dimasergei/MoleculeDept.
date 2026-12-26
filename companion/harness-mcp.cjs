@@ -322,6 +322,9 @@ function createHttpConnection(name, server, { fetchImpl, timeoutMs }) {
   let sessionId = '';
   let protocolVersion = '';
   let closed = false;
+  // Aborted by close(): a request still in flight (a server that never answers initialize) ends with it,
+  // instead of holding the process until its own deadline.
+  const life = new AbortController();
 
   // Runs one POST under a deadline and the caller's abort signal. `work` receives the response and a
   // `race` helper so body reads are bounded as well, even when fetchImpl ignores its signal.
@@ -350,8 +353,10 @@ function createHttpConnection(name, server, { fetchImpl, timeoutMs }) {
       return Promise.race([guarded, stopped]);
     };
     const onAbort = () => stop('aborted');
+    const onClose = () => stop('closed');
     const timer = setTimeout(() => stop('timeout'), limit);
     if (outer) outer.addEventListener('abort', onAbort, { once: true });
+    life.signal.addEventListener('abort', onClose, { once: true });
 
     const headers = {
       ...(server.headers || {}),
@@ -368,10 +373,10 @@ function createHttpConnection(name, server, { fetchImpl, timeoutMs }) {
       const issued = readHeader(response, 'mcp-session-id');
       if (issued) sessionId = issued;
       // A server that restarted or let the session run out answers 404 to its id. The session is over and
-      // only a new initialize brings it back, so this is a stopped server, not one failed request.
+      // only a new initialize brings it back, so this is reported as a stopped server. The connection is
+      // not shut here: its owner decides whether to connect again or to go on calling.
       if (response.status === 404 && headers['Mcp-Session-Id']) {
         discardBody(response);
-        closed = true;
         throw new HarnessError('MCP_CLOSED', `MCP server "${name}" ended the session (HTTP 404 to ${method}).`);
       }
       if (response.status < 200 || response.status >= 300) {
@@ -381,6 +386,7 @@ function createHttpConnection(name, server, { fetchImpl, timeoutMs }) {
       return await work(response, race);
     } catch (error) {
       if (error instanceof HarnessError) throw error;
+      if (reason === 'closed') throw new HarnessError('MCP_CLOSED', `MCP server "${name}" was closed.`);
       if (reason === 'timeout') throw timeoutError(name, method, limit);
       if (reason === 'aborted') throw abortedError();
       // Only the failure text is reported; request headers may hold credentials and are never included.
@@ -389,6 +395,7 @@ function createHttpConnection(name, server, { fetchImpl, timeoutMs }) {
     } finally {
       clearTimeout(timer);
       if (outer) outer.removeEventListener('abort', onAbort);
+      life.signal.removeEventListener('abort', onClose);
     }
   }
 
@@ -422,6 +429,7 @@ function createHttpConnection(name, server, { fetchImpl, timeoutMs }) {
   async function close() {
     if (closed) return;
     closed = true;
+    life.abort();
     if (!sessionId) return;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2000);
@@ -462,6 +470,11 @@ function createHttpConnection(name, server, { fetchImpl, timeoutMs }) {
 
 function sanitizeName(text) {
   return String(text).replace(/[^A-Za-z0-9_-]/g, '_');
+}
+
+/** What every tool name of this server starts with. Two servers with the same prefix would share tool names. */
+function toolPrefix(serverName) {
+  return `mcp__${sanitizeName(serverName)}__`.slice(0, MAX_TOOL_NAME);
 }
 
 // Builds `mcp__<server>__<tool>` within the 64 character limit providers impose, keeping names unique
@@ -620,7 +633,7 @@ function createMcpClient(options = {}) {
     const connected = [];
     const failed = [];
     const used = new Set();
-    toolDefs = [];
+    const defs = [];
     for (const outcome of outcomes) {
       if (outcome.connection) opening.delete(outcome.connection);
       // close() ran while this server was starting: nobody will use it, so it is stopped and not kept.
@@ -636,10 +649,12 @@ function createMcpClient(options = {}) {
       connections.set(outcome.name, outcome.connection);
       connected.push(outcome.name);
       for (const tool of outcome.tools) {
-        toolDefs.push(buildToolDef(outcome.name, servers[outcome.name], outcome.connection, tool, used));
+        defs.push(buildToolDef(outcome.name, servers[outcome.name], outcome.connection, tool, used));
       }
       log('mcp_connect', { server: outcome.name, ok: true, tools: outcome.tools.length });
     }
+    // A connect that close() overtook has nothing to offer, and must not wipe the tools of a later connect.
+    if (closes === closesAtStart) toolDefs = defs;
     return { connected, failed };
   }
 
@@ -671,4 +686,4 @@ function createMcpClient(options = {}) {
   return { connect, tools, close };
 }
 
-module.exports = { createMcpClient, PROTOCOL_VERSION };
+module.exports = { createMcpClient, toolPrefix, PROTOCOL_VERSION };

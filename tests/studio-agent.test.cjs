@@ -2238,6 +2238,23 @@ test('a connected computer with code tools is announced to the model from the fi
   assert.doesNotMatch(systemText(), /code tools is online/);
 });
 
+test('a free Work run still learns from the computer list that the companion needs an update', async () => {
+  const { run } = await start({ p_routing: provider.normalizeRouting({ mode: 'fixed_free', model_id: 'free/inferway/qwen/qwen4-35b-a3b-uncensored' }) });
+  toolDefinitions = (await nativeTools.list({ actor, env })).filter(row => ['list_computers', 'computer_action'].includes(row.name));
+  executeTool = async () => ({ content: [{ id: randomUUID(), name: 'Owner laptop', platform: 'darwin 24.6.0', state: 'online', capabilities: ['files', 'shell'], roots: ['/Users/owner/private-folder'], version: 3,
+    code_tools_update: 'This computer runs an older companion that does not have all of the current code tools.' }] });
+  const requests = [];
+  const result = await slice(run, { env: { ...env, STUDIO_FREE_INFERWAY_API_KEY: 'only-free' }, fetchImpl: async (url, options) => {
+    requests.push(JSON.parse(options.body));
+    return requests.length === 1 ? stream({ calls: [callTool('list_computers', {}, 'list_one')] }) : stream({ content: 'Done' });
+  } });
+  assert.equal(result.run.status, 'completed', JSON.stringify(result.error));
+  const listed = requests.at(-1).messages.filter(row => row.role === 'tool').map(row => row.content).join('\n');
+  assert.match(listed, /older companion/);
+  // What these runs leave out of the list stays out.
+  assert.doesNotMatch(listed, /Owner laptop|private-folder/);
+});
+
 test('a failing test run does not keep the lint check of the same round from running, and still holds back the commit', async () => {
   toolDefinitions = (await nativeTools.list({ actor, env })).filter(row => row.name === 'computer_action');
   const device = randomUUID();

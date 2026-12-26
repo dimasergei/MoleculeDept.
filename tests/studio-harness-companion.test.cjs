@@ -883,7 +883,7 @@ test('a rollback puts a file back into a folder that was removed, and refuses a 
   await fs.writeFile(linked, 'd-old\n');
   await space.run('edit_file', { path: 'd.txt', edits: [{ old_string: 'd-old', new_string: 'd-new' }] });
   await fs.rm(linked); await fs.symlink(planted, linked);
-  await assert.rejects(space.run('checkpoint_rollback'), /which is now a folder, a link or outside the paired work folders\. Nothing was restored/);
+  await assert.rejects(space.run('checkpoint_rollback'), /d\.txt, which cannot be put back: a folder or a link is in its place.*Nothing was restored/);
   await assert.rejects(space.run('checkpoint_rollback', { force: true }), /Nothing was restored/);
   await assert.rejects(fs.access(planted));
   // The same for a link to a real file outside.
@@ -919,6 +919,39 @@ test('a rollback leaves alone a file that something else changed since, unless i
   assert.deepEqual((await run(first, 'checkpoint_rollback', { force: true })).restored, [file]);
   assert.equal(await fs.readFile(file, 'utf8'), 'line A0\nline B0\n');
 
+  // A change that falls BETWEEN two of the conversation's own edits is seen as well, whichever way the rollback goes.
+  const sha1 = (await run(first, 'edit_file', { path: 'app.js', edits: [{ old_string: 'A0', new_string: 'A1' }] })).checkpoint_id;
+  await fs.writeFile(file, 'line A1\nline B0\nadded by the owner\n');
+  await run(first, 'edit_file', { path: 'app.js', edits: [{ old_string: 'B0', new_string: 'B1' }] });
+  await assert.rejects(run(first, 'checkpoint_rollback', { id: sha1 }), /app\.js was changed after the last edit this conversation made to it.*Nothing was restored.*force: true/);
+  assert.equal(await fs.readFile(file, 'utf8'), 'line A1\nline B1\nadded by the owner\n');
+  // One step at a time: the newest edit is undone, and the step past the owner's change is refused the same way.
+  assert.deepEqual((await run(first, 'checkpoint_rollback')).restored, [file]);
+  assert.equal(await fs.readFile(file, 'utf8'), 'line A1\nline B0\nadded by the owner\n');
+  await assert.rejects(run(first, 'checkpoint_rollback'), /was changed after the last edit/);
+  assert.deepEqual((await run(first, 'checkpoint_rollback', { force: true })).restored, [file]);
+  assert.equal(await fs.readFile(file, 'utf8'), 'line A0\nline B0\n');
+
+  // Every changed file is named before anything is forced, not only the first one found.
+  const f = path.join(space.root, 'f.txt'), h = path.join(space.root, 'h.txt');
+  await fs.writeFile(f, 'f0\n'); await fs.writeFile(h, 'h0\n');
+  const both = (await run(first, 'edit_file', { path: 'f.txt', edits: [{ old_string: 'f0', new_string: 'f1' }] })).checkpoint_id;
+  await run(first, 'edit_file', { path: 'h.txt', edits: [{ old_string: 'h0', new_string: 'h1' }] });
+  await fs.writeFile(f, 'f by hand\n'); await fs.writeFile(h, 'h by hand\n');
+  await assert.rejects(run(first, 'checkpoint_rollback', { id: both }), (error) => {
+    assert.match(error.message, /f\.txt/); assert.match(error.message, /h\.txt/);
+    assert.match(error.message, /were changed after the last edit this conversation made to them.*Nothing was restored.*force: true/); return true;
+  });
+  assert.equal(await fs.readFile(h, 'utf8'), 'h by hand\n');
+  // A file that cannot be read now is treated the same way, with the same way out.
+  if (process.getuid?.() !== 0) {
+    await fs.writeFile(f, 'f1\n'); await fs.writeFile(h, 'h1\n'); await fs.chmod(h, 0o000);
+    try { await assert.rejects(run(first, 'checkpoint_rollback', { id: both }), /h\.txt was changed after the last edit this conversation made to it, or cannot be read now.*force: true/); }
+    finally { await fs.chmod(h, 0o644); }
+  }
+  assert.equal((await run(first, 'checkpoint_rollback', { id: both, force: true })).restored.length, 2);
+  assert.equal(await fs.readFile(f, 'utf8'), 'f0\n'); assert.equal(await fs.readFile(h, 'utf8'), 'h0\n');
+
   // The comparison is byte for byte, so a mark at the start, Windows line ends and other scripts never read as a change.
   const mixed = path.join(space.root, 'mixed.txt'), original = '\ufeffpremi\u00e8re\r\nzweite \ud83d\ude00\r\n';
   await fs.writeFile(mixed, original);
@@ -942,6 +975,8 @@ test('a checkpoint id is never given out twice, and only writing takes a place a
     const batch = await run(other, 'code_batch', { operations: [{ operation: 'checkpoint_list' }, { operation: 'read_lines', args: { path: 'a.txt' } }] });
     assert.deepEqual(batch.results[0].result, { checkpoints: [] });
   }
+  // Nor does an edit that cannot be made, because its text is not in the file.
+  for (let index = 0; index < 30; index++) await assert.rejects(run(randomUUID(), 'edit_file', { path: 'a.txt', edits: [{ old_string: 'not in the file', new_string: 'x' }] }), /Nothing was written/);
   assert.deepEqual((await run(mine, 'checkpoint_list')).checkpoints.map(row => row.id), [one, two]);
   // Twenty-four other conversations write. This one was used longest ago, so its copies go.
   for (let index = 0; index < 24; index++) await run(randomUUID(), 'write_file', { path: 'other-' + index + '.txt', content: 'x', expected_sha256: null });
@@ -963,7 +998,7 @@ test('a rollback that cannot be whole changes nothing: a folder or a link where 
   await space.run('edit_file', { path: 'keep.txt', edits: [{ old_string: 'k0', new_string: 'k1' }] });
   // A build put a folder where the file was.
   await fs.rm(out); await fs.mkdir(out); await fs.writeFile(path.join(out, 'index.js'), 'x');
-  await assert.rejects(space.run('checkpoint_rollback', { id: made.checkpoint_id }), /out, which is now a folder, a link or outside the paired work folders\. Nothing was restored/);
+  await assert.rejects(space.run('checkpoint_rollback', { id: made.checkpoint_id }), /out, which cannot be put back: a folder or a link is in its place.*Nothing was restored/);
   assert.equal(await fs.readFile(keep, 'utf8'), 'k1\n');
   assert.equal((await space.run('checkpoint_list')).checkpoints.length, 2);
   // The newer checkpoint is still undone on its own, and the older one once the folder is out of the way.
@@ -980,6 +1015,18 @@ test('a rollback that cannot be whole changes nothing: a folder or a link where 
   await assert.rejects(space.run('checkpoint_rollback', { force: true }), /Nothing was restored/);
   assert.equal(await fs.readFile(other, 'utf8'), 'other\n');
   assert.equal((await space.run('checkpoint_list')).checkpoints.length, 1);
+  await fs.rm(linked); await fs.writeFile(linked, 'new\n');
+  await space.run('checkpoint_rollback');
+
+  // A file now stands where the folder of a checkpointed file was: nothing below it can be written.
+  await fs.mkdir(path.join(space.root, 'sub'));
+  await fs.writeFile(path.join(space.root, 'sub', 'a.txt'), 'a0\n'); await fs.writeFile(path.join(space.root, 'b.txt'), 'b0\n');
+  const deep = await space.run('edit_file', { path: 'sub/a.txt', edits: [{ old_string: 'a0', new_string: 'a1' }] });
+  await space.run('edit_file', { path: 'b.txt', edits: [{ old_string: 'b0', new_string: 'b1' }] });
+  await fs.rm(path.join(space.root, 'sub'), { recursive: true }); await fs.writeFile(path.join(space.root, 'sub'), 'now a file');
+  await assert.rejects(space.run('checkpoint_rollback', { id: deep.checkpoint_id }), /a\.txt, which cannot be put back.*a file is in the way of its folder.*Nothing was restored/);
+  assert.equal(await fs.readFile(path.join(space.root, 'b.txt'), 'utf8'), 'b1\n');
+  assert.equal((await space.run('checkpoint_list')).checkpoints.length, 2);
 });
 
 test('a rollback that fails part of the way says what it already put back', async (t) => {
@@ -1189,6 +1236,7 @@ test('an MCP server stopped while it is still starting is really stopped', async
   await fs.writeFile(path.join(space.directory, 'fragile.cjs'), FRAGILE_MCP_SERVER);
   const children = [], realSpawn = require('node:child_process').spawn;
   const deps = { mcpConnectMs: 300, spawnImpl: (...args) => { const child = realSpawn(...args); children.push(child); return child; } };
+  t.after(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); });
   const gone = child => child.exitCode !== null || child.signalCode !== null ? Promise.resolve(true)
     : new Promise(resolve => { const timer = setTimeout(() => resolve(false), 5000); child.once('exit', () => { clearTimeout(timer); resolve(true); }); });
   const starting = [{ name: 'silent', error: 'Still starting. Try again in a moment.' }];
@@ -1197,7 +1245,8 @@ test('an MCP server stopped while it is still starting is really stopped', async
   assert.deepEqual((await space.run('mcp_tools', {}, deps)).unavailable_servers, starting);
   assert.equal(children.length, 1);
   await space.configure(s => ({ fragile: { command: process.execPath, args: [path.join(s.directory, 'fragile.cjs')] } }));
-  assert.equal(Object.hasOwn(await space.run('mcp_tools', {}, deps), 'unavailable_servers'), false);
+  // The server that must be ready here gets the usual time to start; the short limit is only for the silent one.
+  assert.equal(Object.hasOwn(await space.run('mcp_tools', {}, { ...deps, mcpConnectMs: 30000 }), 'unavailable_servers'), false);
   assert.equal(await gone(children[0]), true, 'removed from the settings');
   // Its settings change while it is starting: the old process goes and a new one is started.
   await space.configure(s => ({ silent: silent(s) }));
@@ -1243,17 +1292,18 @@ test('an MCP server that used up its starting time is not waited for again when 
   await fs.writeFile(path.join(space.directory, 'silent.cjs'), "process.stdin.resume(); setInterval(() => {}, 1000);\n");
   await fs.writeFile(path.join(space.directory, 'fragile.cjs'), FRAGILE_MCP_SERVER);
   let now = 9000000;
-  const deps = { now: () => now, mcpConnectMs: 4000 };
+  const deps = { now: () => now, mcpConnectMs: 12000 };
   // The first job is stopped early; the silent server goes on starting.
   const stop = new AbortController();
   setTimeout(() => stop.abort(), 100);
   await assert.rejects(space.run('mcp_tools', {}, deps, stop.signal), /Task cancelled/);
-  now += 10000;
-  // A second server is added. Only it is waited for, and it answers long before four seconds are over.
+  now += 60000;
+  // A second server is added. Only it is waited for, and it answers long before its twelve seconds are over.
   await space.configure(s => ({ silent: silent(s), quick: { command: process.execPath, args: [path.join(s.directory, 'fragile.cjs')] } }));
   const started = Date.now();
   const listed = await space.run('mcp_tools', {}, deps);
-  assert.ok(Date.now() - started < 3000, 'waited ' + (Date.now() - started) + ' ms');
+  // Against the old behaviour (a full wait of the limit) this leaves room for a slow machine.
+  assert.ok(Date.now() - started < 9000, 'waited ' + (Date.now() - started) + ' ms');
   assert.ok(listed.tools.some(tool => tool.name === 'mcp__quick__echo'));
   assert.deepEqual(listed.unavailable_servers, [{ name: 'silent', error: 'Still starting. Try again in a moment.' }]);
 });
@@ -1268,6 +1318,15 @@ test('two MCP servers whose names read the same are not mixed up, and many unava
   assert.equal(listed.unavailable_servers.length, 1);
   assert.ok(['docs.internal', 'docs internal'].includes(listed.unavailable_servers[0].name));
   assert.match(listed.unavailable_servers[0].error, /same as another server's\. Rename one of the two servers/);
+  // Which server a tool name reaches does not depend on which of the two is running: with the first one
+  // unable to start, the name is not handed to the second.
+  const left = listed.unavailable_servers[0].name, kept = left === 'docs.internal' ? 'docs internal' : 'docs.internal';
+  await space.configure(s => ({ [kept]: { command: path.join(s.directory, 'absent-server') }, [left]: fragile(s) }));
+  const down = await space.run('mcp_tools');
+  assert.equal(down.total, 0);
+  assert.deepEqual(down.unavailable_servers.map(row => row.name).sort(), [kept, left].sort());
+  assert.match(down.unavailable_servers.find(row => row.name === left).error, /same as another server's/);
+  await assert.rejects(space.run('mcp_call', { tool: 'mcp__docs_internal__echo', arguments: { text: 'x' } }), /no MCP tool named/);
 
   // Forty servers that cannot start: the ones that do not fit are counted, and the page of tools is not cut for them.
   await space.configure(s => Object.fromEntries(Array.from({ length: 40 }, (_, index) => ['unreachable-server-number-' + index, { command: path.join(s.directory, 'absent-' + index) }])));
@@ -1277,6 +1336,42 @@ test('two MCP servers whose names read the same are not mixed up, and many unava
   assert.ok(Buffer.byteLength(JSON.stringify(many.unavailable_servers)) <= 3100);
   assert.equal(Object.hasOwn(many, 'truncated'), false);
   assert.ok(Buffer.byteLength(JSON.stringify(many)) <= companion.HARNESS_RESULT_BYTES);
+});
+
+test('the MCP client ends a request in flight when it is closed, and a lost session does not shut it for good', async () => {
+  const { createMcpClient } = require('../companion/harness-mcp.cjs');
+  const reply = (body, headers = {}) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json', ...headers } });
+  let hang = true, lost = false, aborted = 0, deleted = 0;
+  const fetchImpl = (url, init) => {
+    if (init.method === 'DELETE') { deleted += 1; return Promise.resolve(new Response(null, { status: 204 })); }
+    const message = JSON.parse(init.body);
+    // The first start meets a server that never answers.
+    if (message.method === 'initialize' && hang) return new Promise((resolve, reject) => init.signal.addEventListener('abort', () => { aborted += 1; reject(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })); }));
+    if (message.method === 'initialize') return Promise.resolve(reply({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: message.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'remote', version: '1' } } }, { 'mcp-session-id': 'kept' }));
+    if (message.method === 'notifications/initialized') return Promise.resolve(new Response(null, { status: 202 }));
+    if (message.method === 'tools/list') return Promise.resolve(reply({ jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'echo', description: 'Echo', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } }] } }));
+    if (lost) { lost = false; return Promise.resolve(new Response('Session not found', { status: 404 })); }
+    return Promise.resolve(reply({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: 'echo: ' + message.params.arguments.text }] } }));
+  };
+  const client = createMcpClient({ servers: { remote: { url: 'https://mcp.synthetic.example/mcp' } }, fetchImpl, timeoutMs: 60000 });
+  const started = Date.now(), first = client.connect();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  await client.close();
+  // The start that was closed is over at once, not after its minute, and reports the server as not connected.
+  assert.deepEqual((await first).connected, []);
+  assert.equal(aborted, 1); assert.ok(Date.now() - started < 5000);
+  // The same client connects again; the earlier, closed start does not wipe its tools.
+  hang = false;
+  assert.deepEqual((await client.connect()).connected, ['remote']);
+  const echo = client.tools().find(tool => tool.name === 'mcp__remote__echo');
+  assert.match(JSON.stringify(await echo.run({ text: 'one' }, { toolCallId: 'synthetic', emit() {} })), /echo: one/);
+  // A lost session is reported as such; the next call goes to the server again instead of being refused here.
+  lost = true;
+  await assert.rejects(echo.run({ text: 'two' }, { toolCallId: 'synthetic', emit() {} }), (error) => { assert.equal(error.code, 'MCP_CLOSED'); assert.match(error.message, /ended the session/); return true; });
+  assert.match(JSON.stringify(await echo.run({ text: 'three' }, { toolCallId: 'synthetic', emit() {} })), /echo: three/);
+  await client.close();
+  assert.equal(deleted, 1);
+  assert.deepEqual(client.tools(), []);
 });
 
 test('ssh-disable survives pairing again, and status shows whether the server tool is really on', async (t) => {
@@ -1398,6 +1493,9 @@ test('the computer list says when an online companion is too old for the code to
   const listed = async device => devices.publicDevice(await f.store.recordGet({ namespace: 'device', key: device.key }));
 
   const device = await pairedDevice(['files', 'shell']);
+  // Paired a moment ago and not started yet: nothing is known about its copy, so nothing is said.
+  const fresh = await listed(device);
+  assert.equal(fresh.state, 'online'); assert.equal(Object.hasOwn(fresh, 'code_tools_update'), false);
   // An older copy answers its polls without naming a protocol.
   await devices.poll(device, serverDeps, {});
   const old = await listed(device);

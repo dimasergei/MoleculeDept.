@@ -207,10 +207,11 @@ test('text parts are joined, other parts become placeholders and long output is 
 });
 
 test('a stdio call that never answers times out and tells the server it was cancelled', async (t) => {
-  const client = await stdioClient(t, { timeoutMs: 120 });
+  // The same limit covers the start of the server, a real process: long enough for a busy machine.
+  const client = await stdioClient(t, { timeoutMs: 2000 });
   await client.connect();
   const tools = byName(client);
-  await rejectsWithCode(tools.mcp__fake__slow.run({}), 'MCP_TIMEOUT', /fake.*tools\/call.*120ms/);
+  await rejectsWithCode(tools.mcp__fake__slow.run({}), 'MCP_TIMEOUT', /fake.*tools\/call.*2000ms/);
 
   // The server is still healthy afterwards and saw the cancellation.
   const state = JSON.parse((await tools.mcp__fake__state.run({})).content);
@@ -267,7 +268,8 @@ test('crashing, missing, silent and misconfigured servers land in failed[] while
       nothing: null,
       badurl: { url: 'ftp://example.com/mcp' },
     },
-    timeoutMs: 150,
+    // The healthy server is a real process that must start inside this limit, also on a busy machine.
+    timeoutMs: 2000,
     logger: { log: (type, data) => logged.push(data) },
   });
   t.after(() => client.close());
@@ -280,7 +282,7 @@ test('crashing, missing, silent and misconfigured servers land in failed[] while
 
   assert.match(failed.crasher, /exited with code 7.*synthetic startup failure/);
   assert.match(failed.missing, /Could not start MCP server "missing".*ENOENT/);
-  assert.match(failed.silent, /did not answer initialize within 150ms/);
+  assert.match(failed.silent, /did not answer initialize within 2000ms/);
   assert.match(failed.garbage, /did not answer initialize/);
   assert.match(failed.refuses, /rejected initialize: unsupported protocol/);
   assert.match(failed.empty, /needs either "command" or "url"/);

@@ -362,11 +362,15 @@ async function harnessFiles(config, operation, args, signal, deps = {}) {
   const target = await scoped(config, args.path || '.');
   const redact = harnessRedactor(deps);
   try {
-    // Every edit is its own checkpoint, so checkpoint_rollback can undo exactly one of them.
-    const checkpoint = operation === 'edit_file' ? harnessCheckpointer(deps) || undefined : undefined;
-    if (checkpoint) checkpoint.beginTurn();
+    // Every edit is its own checkpoint, so checkpoint_rollback can undo exactly one of them. The
+    // conversation's list is made only when the tool is about to write: an edit that cannot be made
+    // (its text is not in the file) must not take the place of another conversation's checkpoints.
+    let checkpoint = null;
+    const onWrite = operation === 'edit_file' && harnessCheckpointDir(deps) ? {
+      before: async file => { if (!checkpoint) { checkpoint = harnessCheckpointer(deps); checkpoint.beginTurn(); } return checkpoint.before(file); },
+    } : undefined;
     let result;
-    try { result = await harnessFileTool(config, operation, target, args, signal, deps.searchTimeoutMs, checkpoint); }
+    try { result = await harnessFileTool(config, operation, target, args, signal, deps.searchTimeoutMs, onWrite); }
     catch (error) { if (checkpoint) await checkpoint.discard().catch(() => {}); throw error; }
     const checkpointId = checkpoint ? checkpoint.currentId() : null;
     // The write happened: note what it left in the file, so a rollback can see a later change by somebody else.
@@ -461,8 +465,18 @@ async function restorable(config, target) {
       if (await fs.lstat(folder).then(() => true, () => false)) return false;
       continue;
     }
+    // A file now stands where one of the folders was: nothing can be written below it.
+    if (!(await fs.stat(real)).isDirectory()) return false;
     return inside(path.join(real, path.relative(folder, target)));
   }
+}
+/** Whether the file holds exactly the bytes with this sha256 now. A missing file has not been changed; one that cannot be read counts as changed. */
+async function unchangedSince(file, sha256) {
+  const sum = createHash('sha256');
+  // Read as a stream: the file may have grown far beyond what fits in memory since the edit.
+  try { for await (const chunk of require('node:fs').createReadStream(file)) sum.update(chunk); }
+  catch (error) { return ['ENOENT', 'ENOTDIR'].includes(error.code); }
+  return sum.digest('hex') === sha256;
 }
 
 // Companion operation -> the harness tool that implements it, and the permission it needs.
@@ -502,14 +516,21 @@ async function harnessExecTool(config, operation, args, signal, deps = {}) {
       const all = checkpoint.list(), first = toolInput.id === undefined || toolInput.id === null ? all.length - 1 : all.findIndex(row => row.id === Number(toolInput.id));
       const undone = first < 0 ? [] : all.slice(first);
       for (const row of undone) for (const file of row.files)
-        if (!(await restorable(config, file.path))) throw Error('Checkpoint ' + row.id + ' holds ' + file.path + ', which is now a folder, a link or outside the paired work folders. Nothing was restored.');
-      // Another conversation, a command or the owner may have changed a file since this conversation last
-      // wrote it. Putting the old copy back would erase that change without a word, so it has to be asked for.
-      if (force !== true && undone.length) for (const [file, left] of checkpoint.left(undone[0].id)) {
-        if (!left) continue;
-        let now;
-        try { now = hash(await fs.readFile(file)); } catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) continue; throw error; }
-        if (now !== left) throw Error(file + ' was changed after the last edit this conversation made to it (by another task, a command or by hand). Nothing was restored. To put the checkpointed content back anyway, call checkpoint_rollback again with force: true.');
+        if (!(await restorable(config, file.path))) throw Error('Checkpoint ' + row.id + ' holds ' + file.path + ', which cannot be put back: a folder or a link is in its place, a file is in the way of its folder, or it is outside the paired work folders. Nothing was restored.');
+      // Another conversation, a command or the owner may have changed a file after this conversation wrote it:
+      // since its last write, or between two of its writes when the rollback goes back past both. Putting the
+      // old copy back would erase that change without a word, so it has to be asked for, with every file named.
+      if (force !== true && undone.length) {
+        const changed = new Set(checkpoint.changedBetween(undone[0].id));
+        for (const [file, left] of checkpoint.left(undone[0].id)) if (left && !changed.has(file) && !(await unchangedSince(file, left))) changed.add(file);
+        if (changed.size) {
+          // The message is cut at 2,000 characters further on, and what to do next must survive that.
+          const shown = []; let room = 1200;
+          for (const file of changed) { const name = file.length > 300 ? '...' + file.slice(-300) : file; if (shown.length && name.length > room) break; shown.push(name); room -= name.length + 2; }
+          const one = changed.size === 1;
+          throw Error(shown.join(', ') + (shown.length < changed.size ? ' and ' + (changed.size - shown.length) + ' more' : '') + (one ? ' was' : ' were') + ' changed after the last edit this conversation made to ' + (one ? 'it' : 'them') +
+            ', or cannot be read now (another task, a command or the owner did that). Nothing was restored. To put the checkpointed content back anyway, call checkpoint_rollback again with force: true.');
+        }
       }
     }
     const result = await tool.run(toolInput, { signal, toolCallId: 'companion', emit() {} });
@@ -622,8 +643,14 @@ async function harnessMcpTool(config, operation, args, signal, deps = {}) {
   try {
     const entries = await harnessMcpEntries(signal, deps);
     if (signal?.aborted) throw Error('Task cancelled.');
-    const tools = [], names = new Set(), unavailable = [];
+    const tools = [], names = new Set(), prefixes = new Set(), unavailable = [];
     for (const [name, entry] of entries) {
+      // A tool is named after its server. Two servers whose names read the same would share tool names, and
+      // which of them answered would depend on which was running. The later one in order is left out, in
+      // whatever state either is, so a tool name always reaches the same server.
+      const prefix = harnessMcp.toolPrefix(name);
+      if (prefixes.has(prefix)) { unavailable.push({ name, error: 'Its tool names (' + prefix + '...) are the same as another server\'s. Rename one of the two servers in ~/.studio/config.json.' }); continue; }
+      prefixes.add(prefix);
       if (entry.settled === null) unavailable.push({ name, error: 'Still starting. Try again in a moment.' });
       else if (entry.failed) unavailable.push({ name, error: String(entry.failed).slice(0, 300) });
       else {
