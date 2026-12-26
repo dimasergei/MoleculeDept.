@@ -70,6 +70,7 @@ body.lab{margin:0;overflow-x:clip;background:#fff;color:var(--lab-ink);font:400 
 .lab>main input[readonly]{background-color:var(--lab-soft)}
 .lab>main .lab-hint,.lab>main .lab-fine{color:var(--lab-muted);font-size:15px}
 .lab>main .lab-fine{margin:18px 0 0}
+.lab>main .lab-compare+h2,.lab>main .lab-fine+h2{margin-top:44px}
 .lab>main .lab-problem{margin:0;color:#b3261e;font-weight:600}
 .lab>main .lab-problem:empty{display:none}
 
