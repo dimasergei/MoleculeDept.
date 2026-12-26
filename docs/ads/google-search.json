@@ -1,0 +1,30 @@
+{
+ "account": "632-636-0341 (new, setup in progress on 26 December 2026). The old account 951-778-6670 has closed billing and cannot run ads.",
+ "rules": [
+  "No ad text or keyword names BPC-157, TB-500, KPV, LL-37, GHK-Cu, AHK-Cu, Semax, Selank, Pinealon, Epithalon, MOTS-c, semaglutide, tirzepatide or retatrutide. Google disapproved the 10 December ad for 'Unapproved substances' when its text named four of them.",
+  "No health, body or use words. The store's own wording test applies to every line.",
+  "Bacteriostatic water stays out, as it does in social posts, unless the owner says otherwise.",
+  "Search only. No remarketing or audience lists: Google bans personalized ads in health categories."
+ ],
+ "settings": {"type": "Search", "networks": "Google Search only, no partners, no Display", "locations": "United States, presence only", "language": "English", "bidding": "Maximize clicks with a $2.50 bid cap until 30 conversions", "dailyBudgetUSD": 30},
+ "descriptions": [
+  "Research materials in vials for US laboratories. Every size and price shown, no login.",
+  "43 public lab reports, matched to vials by lot number. See purity and amount found.",
+  "Shipping $7.95, free from $100. Save 10% on 3, 15% on 5 and 20% on 10 of one product.",
+  "For laboratory research only. Not for human or animal use. Approved lab accounts, 21+."
+ ],
+ "negatives": ["dose", "dosage", "dosing", "inject", "injection", "how to use", "how to take", "side effects", "weight loss", "fat loss", "before and after", "prescription", "pharmacy", "doctor", "clinic", "near me", "pills", "capsules", "oral", "nasal", "spray", "cream", "serum", "for humans", "bodybuilding", "muscle", "tanning", "free", "jobs"],
+ "groups": [
+  {"name": "Brand", "url": "https://www.moleculedept.com/", "keywords": ["[molecule dept]", "[moleculedept]", "\"molecule dept peptides\"", "\"molecule dept reviews\""],
+   "headlines": ["Molecule Dept.", "Official Store", "Research Peptides for Labs", "Lab Reports Matched by Lot", "Prices Public, No Login", "Free US Shipping From $100"]},
+  {"name": "Research peptides", "url": "https://www.moleculedept.com/peptides", "keywords": ["\"research peptides\"", "\"buy research peptides\"", "\"research peptides for sale\"", "\"research peptide supplier\"", "\"peptides for sale\"", "\"buy peptides online\"", "\"peptide companies\"", "\"wholesale peptides\""],
+   "headlines": ["Research Peptides for Labs", "Lab Reports Matched by Lot", "Prices Public, No Login", "43 Lab Reports, All Public", "Free US Shipping From $100", "10% Off 3+ Vials of One Item", "Approved US Lab Accounts", "CAS, Formula & Mass Listed", "For Laboratory Research Only", "Molecule Dept.", "Pay by Card or Apple Pay", "17 Materials, Every Price"]},
+  {"name": "NAD+", "url": "https://www.moleculedept.com/product/nad", "keywords": ["\"nad+ vial\"", "\"buy nad+\"", "\"nad+ 500mg\"", "\"nad+ 1000mg\"", "\"nad+ for research\"", "\"nad+ for sale\""],
+   "headlines": ["NAD+ 500 mg Vial, $84.95", "NAD+ 1000 mg Vial, $106.95", "NAD+ for Laboratories", "Lab Reports Matched by Lot", "Free US Shipping From $100", "For Laboratory Research Only", "Molecule Dept."]},
+  {"name": "Glutathione", "url": "https://www.moleculedept.com/product/glutathione", "keywords": ["\"glutathione vial\"", "\"glutathione 1500mg\"", "\"glutathione 600mg\"", "\"buy glutathione vial\"", "\"glutathione for research\""],
+   "headlines": ["Glutathione 600 mg, $44.95", "Glutathione 1500 mg, $74.95", "Glutathione for Labs", "Lab Reports Matched by Lot", "Free US Shipping From $100", "For Laboratory Research Only", "Molecule Dept."]},
+  {"name": "Stores compared", "url": "https://www.moleculedept.com/compare", "perStore": true,
+   "keywords": ["ion peptide", "ion peptides", "penguin peptides", "nextgen peptides", "ng peptide", "amino club", "pure health peptides", "american peptides", "neuro labs peptides", "core peptides", "biotech peptides", "swiss chems", "umbrella labs", "limitless biotech", "protide health"],
+   "headlines": ["Comparing Peptide Stores?", "Prices Compared Side by Side", "Lab Reports Compared", "See Price per Vial and per mg", "Sources Linked for Each Line", "13 Stores Compared", "Molecule Dept.", "For Laboratory Research Only"]}
+ ]
+}
