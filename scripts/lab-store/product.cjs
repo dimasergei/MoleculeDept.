@@ -2,7 +2,7 @@
 
 // One product page: the vial and its order form, the chemistry on its label,
 // identity data with sources, lab reports, and answers a lab asks for.
-const {store, origin, esc, list, mass, formula, outside, table, crumbs} = require('./html.cjs');
+const {store, origin, esc, list, mass, formula, outside, table, crumbs, plain} = require('./html.cjs');
 const {support} = require('../../config/brand.json');
 const {config: {volume, monthly}, unitCents, volumeBps} = require('../../lib/savings');
 const {chemistry, average, monoisotopic, ions} = require('./chemistry.cjs');
@@ -176,7 +176,9 @@ function graph(item, path) {
     additionalProperty: water ? property('Contents', 'Water with 0.9% benzyl alcohol') : [...property('CAS number', facts.cas), ...property('Molecular formula', facts.formula), ...property('Average mass', facts.mass && mass(facts.mass, 2) + ' g/mol'), ...property('Sequence', facts.sequence), ...property('UNII', facts.unii)],
     hasVariant: item.variants.map(variant => ({'@type': 'Product', name: name + ' ' + variant.sizeLabel, sku: variant.id + '-' + variant.sizeLabel.replace(/\s+/g, '').toLowerCase(), size: variant.sizeLabel, image,
       description: item.description + ' For laboratory research only.', offers: {'@type': 'Offer', url: origin + path, price: variant.priceUSD.toFixed(2), priceCurrency: 'USD', seller: {'@id': origin + '/#organization'},
-        eligibleRegion: {'@type': 'Country', name: 'US'}, eligibleCustomerType: 'http://purl.org/goodrelations/v1#Business', shippingDetails: delivery(variant), hasMerchantReturnPolicy: returnTerms()}}))}, crumbs(path, name, ['Peptides', '/peptides'])];
+        eligibleRegion: {'@type': 'Country', name: 'US'}, eligibleCustomerType: 'http://purl.org/goodrelations/v1#Business', shippingDetails: delivery(variant), hasMerchantReturnPolicy: returnTerms()}}))}, crumbs(path, name, ['Peptides', '/peptides']),
+    // The same questions the page shows, for search engines and assistants.
+    {'@type': 'FAQPage', '@id': origin + path + '#questions', mainEntity: [...(studied.includes(item.id) ? [] : buyingAnswers(item)), ...answers(item, facts)].map(([question, answer]) => ({'@type': 'Question', name: plain(question), acceptedAnswer: {'@type': 'Answer', text: plain(answer)}}))}];
 }
 
 const short = item => {

@@ -44,7 +44,7 @@ const redirect = (source, destination) => ({source, destination, statusCode: 301
 // Sizes of one product that once had pages of their own.
 const water = ['bac-3', 'bac-10'];
 
-function transform(legacy, {pages, products}) {
+function transform(legacy, {pages, products, listed}) {
   const config = structuredClone(legacy);
   const kept = new Set(pages);
   const current = new Set(products);
@@ -87,12 +87,14 @@ function transform(legacy, {pages, products}) {
   for (const ending of ['/', '.html']) for (const folder of ['/', '/account', '/product', '/reference', '/compare']) add(`${folder === '/' ? '' : folder}/:page(${names(folder)})${ending}`, (folder === '/' ? '' : folder) + '/:page');
   config.redirects = [...rows.values()];
   const own = pages.filter(route => route !== '/404').map(route => ({source: route, destination: route === '/' ? '/index.html' : route + '.html'}));
-  config.rewrites = [...own, ...legacy.rewrites.filter(functional)];
+  // An assistant that asks for Markdown gets the plain text copy of a listed page at the page's own address.
+  const text = (listed || []).map(route => ({source: route, has: [{type: 'header', key: 'accept', value: '.*text/markdown.*'}], destination: route === '/' ? '/index.md' : route + '.md'}));
+  config.rewrites = [...text, ...own, ...legacy.rewrites.filter(functional)];
   const header = (source, values) => ({source, headers: Object.entries(values).map(([key, value]) => ({key, value}))});
   const cache = 'public, max-age=31536000, immutable';
   config.headers = [
     // Another website must not show these pages inside its own, and a file is only what its type says.
-    header('/(.*)', {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Content-Security-Policy': "frame-ancestors 'self'"}),
+    header('/(.*)', {Vary: 'Accept', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Content-Security-Policy': "frame-ancestors 'self'"}),
     // The canonical link already joins a filtered address to its page, so the earlier noindex rules go.
     ...legacy.headers.filter(row => !row.has && !/^\/(?:__pure_|product\/:productSlug\/view|merchant-landing)/.test(row.source)),
     header('/assets/lab-store/:file([a-zA-Z0-9_-]+\\.[a-f0-9A-Z]{8,16}\\.(?:css|js|woff2))', {'Cache-Control': cache}),

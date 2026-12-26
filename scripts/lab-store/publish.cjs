@@ -111,7 +111,7 @@ async function publish(out) {
   fs.mkdirSync(path.join(out, path.dirname(pages.reportFile)), {recursive: true});
   fs.writeFileSync(path.join(out, pages.reportFile), pages.reportRows(files));
   require('./search.cjs').searchFiles(out, {products, reports: files, listed: built.filter(page => page.index).map(page => page.path)});
-  const config = routes.transform(legacy, {pages: built.map(page => page.path), products: products.map(product => product.id)});
+  const config = routes.transform(legacy, {pages: built.map(page => page.path), products: products.map(product => product.id), listed: built.filter(page => page.index).map(page => page.path)});
   fs.writeFileSync(routes.configFile, JSON.stringify(config, null, 2) + '\n');
   const freed = sweep(out);
   siteKeys(out);
