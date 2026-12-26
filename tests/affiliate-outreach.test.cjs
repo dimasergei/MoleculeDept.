@@ -437,7 +437,7 @@ test('A second reader checks every message against the facts, and without a clea
   const good = { subject: 'Affiliates', message: 'Hi Ana, you earn 40% of a first order.', fit_score: 80, risk: 'none' }, body = { ...lead, step: 'intro', channel: 'email', settings: {} };
   const run = async (values, checked, extra) => { const model = ai(...values); model.checked.push(...checked); return { model, result: await outreach.compose({ ...body, ...extra }, { env, provider: model.provider }) }; }, no = { ok: false, problems: ['It suggests an effect on the body.'] };
   const fine = await run([good], []); assert.equal(fine.result.source, 'ai'); assert.deepEqual([fine.model.calls.length, fine.model.checks.length], [1, 1]);
-  const given = JSON.parse(fine.model.checks[0].messages[1].content); assert.deepEqual([given.MESSAGE, given.SUBJECT, given.STORE, given.PAGES], [good.message, 'Affiliates', knowledge.lines, knowledge.pages]); assert.ok(given.FACTS.some(line => /Payouts are monthly/.test(line)));
+  const given = JSON.parse(fine.model.checks[0].messages[1].content); assert.deepEqual([given.MESSAGE, given.SUBJECT, given.STORE, given.PAGES], [good.message + '\n\nMolecule Dept.', 'Affiliates', knowledge.lines, knowledge.pages]); assert.ok(given.FACTS.some(line => /Payouts are monthly/.test(line)));
   // The writer is told what was wrong and tries once more. Then the template takes its place.
   const again = await run([good], [no, { ok: true, problems: [] }]); assert.equal(again.result.source, 'ai'); assert.match(again.model.calls[1].messages[1].content, /correct_these.*effect on the body/);
   for (const verdict of [no, { ok: true, problems: ['It is not true.'] }, {}, { ok: 'true' }, Error('down')]) { const { result, model } = await run([good], [verdict]); assert.equal(result.source, 'template'); assert.equal(result.message, outreach.template(lead, 'intro', 'email', outreach.settings({})).message); assert.equal(model.checks.length, 2); }
@@ -492,4 +492,11 @@ test('Who joined is read page by page, and every record with that address is nam
 
 test('The plain template greets a person by name and never a site', () => {
   for (const [name, hello] of [['Ana Diaz', 'Hi Ana,'], ['Peptide Insider', 'Hi,'], ['Research Peptides Guide', 'Hi,'], ['Chromatography Today', 'Hi,'], ['Fitness Hub', 'Hi,']]) assert.ok(outreach.template({ name }, 'intro', 'email', outreach.settings({})).message.startsWith(hello), name);
+});
+
+test('A written email is signed once, and never names our own lists', async () => {
+  const provider = require('../lib/studio-provider'), body = 'Your site lists suppliers. Affiliates earn 40% of a new customer’s first qualifying order. See https://www.moleculedept.com/affiliates and what is in our STORE for laboratory research only. Would that fit?', write = async (message, extra) => {
+    const answers = [{ subject: 'Affiliate program', message, fit_score: 70, fit_notes: '', risk: 'none' }, { ok: true, problems: [] }], deps = { env: {}, store: {}, provider: { ...provider, catalog: async () => { throw Object.assign(new Error('x'), { code: 'PROVIDER_CREDITS' }); } }, localModel: async () => ({ text: JSON.stringify(answers.shift()), model: 'mac' }) };
+    return (await outreach.compose({ name: 'Ana Diaz', channel: 'email', step: 'intro', source_url: 'https://example.org/', settings: { sender_name: 'Sam' }, ...extra }, deps)).message; };
+  assert.equal(await write(body), body.replace('STORE', 'store') + '\n\nSam\nMolecule Dept.'); assert.equal((await write(body + '\n\nSam\nMolecule Dept.')).split('Molecule Dept.').length, 2);
 });

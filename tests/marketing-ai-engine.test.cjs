@@ -381,3 +381,29 @@ test('Only the Mac that took a question may answer it, and a question nobody wai
   const row = await store.recordGet({ namespace: 'job', key }); assert.equal(row.value.claim_hash, sha(job.claim)); await store.recordDelete({ namespace: 'job', key, version: row.version });
   await put(Date.now() - 40 * 60000); assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null }); assert.equal(await store.recordGet({ namespace: 'job', key }), null);
 });
+
+test('Without credit at Venice RunPod answers first, and the Mac only when RunPod does not', async () => {
+  const secret = { ...env, STUDIO_ENCRYPTION_KEY: require('node:crypto').randomBytes(32).toString('base64url') };
+  const external = require('../lib/studio-external-models'), vault = require('../lib/studio-crypto'), store = createStudioStore({ db: f.db, ownerHash: f.owner }), uuid = '764a9453-d3e3-4fd1-8ca0-b98bfbb98816', id = 'external-7b7be8cf-210c-4e8f-85fa-20ed65cfef5f:chat', kimi = 'external-65b0b91b-4bb8-490b-8098-390f2dbc2b6b:chat';
+  const empty = { ...provider, catalog: async () => { throw Object.assign(new Error('no credit'), { status: 403, code: 'PROVIDER_ACCESS', studioSafe: true }); } }, deps = { env: secret, actor: { owner_hash: f.owner }, store, provider: empty, localAwake: async () => {}, localModel: async () => ({ text: '{"by":"mac"}', model: 'mac' }) };
+  const key = 'fixture-runpod-key', value = { kind: 'runpod', enabled: true, model_ids: [id, kimi], secret: vault.seal({ api_key: key }, f.owner + ':runpod-model-key:' + uuid, secret) }, from = async extra => (await engine.modelJSON('Write.', { a: 1 }, { ...deps, ...extra })).provider;
+  // Nothing saved in Studio: the Mac is left.
+  assert.equal(await engine.ready(deps), 'local'); assert.equal(await from(), 'local');
+  let row = await store.recordPut({ namespace: 'job', key: 'external-model:' + uuid, version: null, value });
+  const seen = [], hostedChat = answers => async (model, token) => { assert.equal(token, key); seen.push(model.model); const next = answers.shift(); if (next instanceof Error) throw next; return next; }, oops = code => Object.assign(new Error(code), { code });
+  assert.equal(await engine.ready(deps), 'runpod');
+  const good = await engine.modelJSON('Write.', { a: 1 }, { ...deps, hostedChat: hostedChat(['{"ok":true}']) }); assert.deepEqual([good.value, good.provider, good.model], [{ ok: true }, 'runpod', 'glm-5.3']);
+  // One model fails or answers with something unusable: the other one is asked. Both fail: the Mac.
+  seen.length = 0; assert.equal(await from({ hostedChat: hostedChat(['no json', '{"ok":true}']) }), 'runpod'); assert.deepEqual(seen, ['glm-5.3', 'kimi-k2.6']);
+  assert.equal(await from({ hostedChat: hostedChat([oops('PROVIDER_AUTH'), oops('PROVIDER_AUTH')]) }), 'local');
+  // The daily limit is a limit, not a reason to go on elsewhere.
+  await assert.rejects(from({ hostedChat: hostedChat([oops('DAY_LIMIT')]) }), { code: 'DAY_LIMIT' });
+  // With credit at Venice, RunPod is not asked.
+  assert.equal(await from({ provider: model({ ok: 1 }).provider, hostedChat: async () => assert.fail('RunPod was asked') }), 'venice');
+  // The real call: address, key and model. An account that is refused rests, so the next round knows at once.
+  const { hosted, hostedChat: call } = external, all = { env: secret, store, actor: { owner_hash: f.owner }, now: () => 1000 }, { models } = await hosted(['glm-5.3', 'kimi-k2.6'], all); assert.deepEqual(models.map(row => row.model), ['glm-5.3', 'kimi-k2.6']);
+  for (const row of models) await assert.rejects(call(row, key, { messages: [{ role: 'user', content: 'x' }], max_tokens: 50 }, { ...all, lookup: async () => [{ address: '93.184.216.34', family: 4 }], httpsRequest: (url, options, done) => { const { EventEmitter } = require('node:events'), req = new EventEmitter(); assert.equal(url.href, row.base_url + '/chat/completions'); assert.equal(options.headers.Authorization, 'Bearer ' + key); req.write = body => assert.equal(JSON.parse(body).model, row.model); req.destroy = () => {}; req.end = () => { const res = new EventEmitter(); Object.assign(res, { statusCode: 402, headers: {}, destroy() {} }); done(res); res.emit('data', Buffer.from('{}')); res.emit('end'); }; return req; } }), { code: 'PROVIDER_RESPONSE' });
+  await assert.rejects(hosted(['glm-5.3', 'kimi-k2.6'], all), { code: 'HOSTED_UNAVAILABLE' }); assert.equal((await hosted(['glm-5.3'], { ...all, now: () => 1000 + 6 * 60000 })).models.length, 1);
+  // The owner's switch in Studio holds here as well.
+  await store.recordPut({ namespace: 'job', key: 'external-model:' + uuid, version: row.version, value: { ...value, enabled: false } }); assert.equal(await engine.ready(deps), 'local');
+});

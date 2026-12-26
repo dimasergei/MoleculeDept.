@@ -523,7 +523,7 @@
     const seen=row=>press('Done',()=>void now(async()=>{daily=await endpoint({action:'daily_change',seen:row.id});sayNow('Taken off the list of what needs you.');}));
     const everyone=()=>press('Open the list',()=>{switchPanel('outreach');const all=$('mk-out-everyone');for(let el=all;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;all.querySelector('summary').focus();},false);
     for(const row of daily?.needs_you||[]){
-      if(row.kind==='credit'){const go=elem('a','Add credit at Venice','mk-button mk-outline');go.href='https://venice.ai/settings/api';go.target='_blank';go.rel='noopener noreferrer';add('Venice has no credit left',row.why,go);continue;}
+      if(row.kind==='credit'){const go=elem('a','Add credit at RunPod','mk-button mk-outline');go.href='https://console.runpod.io/user/billing';go.target='_blank';go.rel='noopener noreferrer';add('Venice and RunPod are out',row.why,go);continue;}
       if(row.kind==='full'){add('The list of people is full',row.why,everyone());continue;}
       if(row.kind==='stranger'){add('Somebody asked us to stop',row.why,everyone(),...(row.id?[seen(row)]:[]));continue;}
       if(row.kind==='post'){add('A post on X is not confirmed',row.why,...(row.id?[seen(row)]:[]));continue;}
