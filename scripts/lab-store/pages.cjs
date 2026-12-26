@@ -56,12 +56,13 @@ const steps = `<ol class="lab-steps"><li><h3>Fill in one form</h3><p>Your work e
 
 // What people ask before they buy peptides from any store, answered for this one.
 const buying = ({products, reports}) => [
-  ['Where can a laboratory buy peptides online?', `From a supplier that names its company, shows its prices and publishes lab reports. ${store} sells ${products.length} research materials to approved US laboratories, from ${money(Math.min(...products.flatMap(item => item.variants.map(variant => variant.priceUSD))))} a vial. Compare us with others on our <a href="/reference/choose-peptide-supplier">supplier checklist</a>.`],
+  ['Who runs this store?', `${company.legalName}, a ${company.regionName} company, at ${postal}. Email <a href="mailto:${support}">${support}</a>. The <a href="/about">about page</a> says what we sell and how we check it.`],
+  ['Where can a laboratory buy peptides online?', `From a supplier that names its company, shows its prices and publishes lab reports. ${store} sells ${products.length} research materials to approved US laboratories, from ${money(Math.min(...products.flatMap(item => item.variants.map(variant => variant.priceUSD))))} a vial. See <a href="/reference/where-to-buy-research-peptides">where to buy research peptides</a> and our list of <a href="/reference/peptide-companies">US peptide companies</a>.`],
   ['How much do research peptides cost?', 'It depends on the length of the peptide and the size of the vial. Our <a href="/reference/peptide-prices">peptide price table</a> lists the cost per milligram for everything we sell, and for two peptides at other stores.'],
   ['Are the peptides tested?', `We publish ${reports.length} reports from named laboratories, weak results included. They describe supplier samples and are not matched to our own lots yet. Our guide shows <a href="/reference/peptide-coa">how to check a report</a> with the laboratory.`],
   ['Is it legal to buy research peptides?', 'A laboratory can buy them as research chemicals. Selling them for use in people is a different matter, and we do not. See <a href="/reference/are-peptides-legal">what US law says about peptides</a>.'],
   ['How do I order?', `Apply for a <a href="/lab-accounts">lab account</a>, and you are approved as soon as a complete form is sent. Pay by card, Apple Pay or Google Pay. US shipping is ${shipping.price}, and free from ${shipping.freeFrom}.`],
-  ['Which discount can I use?', 'Volume prices apply by themselves, monthly orders cost less, and a first order can use an affiliate’s code. All of them are on the <a href="/discounts">discounts page</a>.']
+  ['Which discount can I use?', 'Volume prices apply by themselves, monthly orders cost less, and a first order can use an affiliate’s code. All of them are on the <a href="/discounts">discounts page</a>, and larger orders are on the <a href="/reference/wholesale-peptides">wholesale page</a>.']
 ];
 function home({products, reports}) {
   const get = id => products.find(product => product.id === id), front = get('bpc-157'), covered = new Set(reports.map(report => report.product)).size;
