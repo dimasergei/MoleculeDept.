@@ -523,7 +523,6 @@
     const seen=row=>press('Done',()=>void now(async()=>{daily=await endpoint({action:'daily_change',seen:row.id});sayNow('Taken off the list of what needs you.');}));
     const everyone=()=>press('Open the list',()=>{switchPanel('outreach');const all=$('mk-out-everyone');for(let el=all;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;all.querySelector('summary').focus();},false);
     for(const row of daily?.needs_you||[]){
-      if(row.kind==='credit'){const go=elem('a','Add credit at RunPod','mk-button mk-outline');go.href='https://console.runpod.io/user/billing';go.target='_blank';go.rel='noopener noreferrer';add('Venice and RunPod are out',row.why,go);continue;}
       if(row.kind==='full'){add('The list of people is full',row.why,everyone());continue;}
       if(row.kind==='stranger'){add('Somebody asked us to stop',row.why,everyone(),...(row.id?[seen(row)]:[]));continue;}
       if(row.kind==='post'){add('A post on X is not confirmed',row.why,...(row.id?[seen(row)]:[]));continue;}
@@ -553,7 +552,7 @@
     const numbers=[['Found',known?fmt(counts.found):none],['Written',known?fmt(counts.written):none],['Sent',known?fmt(Math.max(0,(counts.sent||0)-(counts.replied||0))):none],['Answered',known?fmt(counts.replied):none],['Joined',known?fmt(daily.joined_today):none,known&&daily.joined?fmt(daily.joined)+' in all':''],['Posts',gram||known?fmt(posted):none]];
     $('mk-now-numbers').replaceChildren(...numbers.map(([name,value,more])=>{const box=elem('div'),dd=elem('dd',value);if(more)dd.append(' ',elem('small',more));box.append(elem('dt',name),dd);return box;}));
     const rows=needs(),list=$('mk-now-needs');
-    if(!rows.length)list.replaceChildren(elem('p',daily?'Nothing needs you.':'Nothing is known yet.','mk-now-none'));
+    if(!rows.length)list.replaceChildren(elem('p',daily?'Nothing needs you.'+(daily.local?' The model on your Mac does the writing for now, because Venice and RunPod did not answer. The engine changes back by itself.':''):'Nothing is known yet.','mk-now-none'));
     else{
       const items=rows.map(({title,why,actions})=>{
         const item=elem('li',undefined,'mk-now-need'),words=elem('div');words.append(elem('h3',title),elem('p',why));item.append(words);

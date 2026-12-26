@@ -389,7 +389,7 @@ test('Without credit the Mac writes instead, one at a time, and while it sleeps 
   b.deps.provider = { ...real, catalog: broke('PROVIDER_ACCESS') }; b.deps.localModel = broke('LOCAL_MODEL_OFFLINE'); b.searches = [];
   await b.page(work => { work.leads = Array.from({ length: 3 }, (_, i) => person({ id: 'p' + i, email: 'p' + i + '@s' + i + '.example.org', url: 'https://s' + i + '.example.org/', source_url: 'https://s' + i + '.example.org/' })); });
   await pass(b, 3); let state = await b.state(); assert.equal(b.sent.length, 0); assert.equal(b.searches.length, 0); assert.equal(Object.values(state.steps).includes('skipped'), false); assert.ok(Object.values(state.tries).length && Object.values(state.tries).every(row => row.n === 0));
-  assert.equal((await b.view()).needs_you[0].kind, 'credit');
+  let seen = await b.view(); assert.equal(seen.local, true); assert.deepEqual(seen.needs_you, [], 'the Mac taking over asks nothing of the owner');
   // A slow Mac is not a failure either.
   b.deps.localAwake = async () => {}; b.deps.localModel = broke('LOCAL_MODEL_SLOW'); go(10 * MINUTE); await b.tick(); await b.tick(); state = await b.state(); assert.equal(state.tries.write.n, 0); assert.equal(Object.keys(state.tries).some(name => /^write /.test(name)), false);
   // The Mac wakes up. One person it cannot write to does not hold up the others.

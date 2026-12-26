@@ -459,9 +459,9 @@ test('an older copy in this browser takes over what the daily run wrote and answ
   const [bo,one]=api.workspace.leads;assert.deepEqual([bo.notes,bo.draft,bo.draft_subject,bo.stage],['mine','Written by the daily run','S','Drafted']);assert.deepEqual([one.notes,one.reply_pending,one.stage],['mine',undefined,'Negotiating']);assert.doesNotMatch(h.$('out-queue').textContent,/Evidence/);
 });
 
-test('without Venice credit the page says who does the work now and links to where credit is added',async t=>{
-  const h=await harness(t,engine_([ana],ran({needs_you:[{lead_id:'',kind:'credit',why:'The model on your Mac does the work.'}]}))),row=h.$('now-needs').querySelector('li');
-  assert.equal(row.querySelector('h3').textContent,'Venice and RunPod are out');assert.match(row.textContent,/on your Mac/);assert.equal(new URL(row.querySelector('a').href).hostname,'console.runpod.io');
+test('while the Mac does the writing the page says so and asks for nothing',async t=>{
+  const h=await harness(t,engine_([ana],ran({local:true})));
+  assert.equal(h.$('now-needs').querySelector('li,a,button'),null);assert.match(h.$('now-needs').textContent,/^Nothing needs you\. The model on your Mac does the writing for now/);
 });
 test('what is about nobody on the list has its own title: a full list, a stop from an unknown address and a post nobody confirmed',async t=>{
   const why='Google has reached its limit.',daily=ran({stopped:{kind:'limit',why},notes:[why],needs_you:[{lead_id:'',kind:'full',why:'The list is too long to save.'},{lead_id:'',kind:'stranger',id:'s1',why:'From <b>x</b>.'},{lead_id:'',kind:'post',id:'p1',why:'This post may not be on X.'}],posting:{...ran().posting,today:0,texts:{p1:'unsure'}}});
