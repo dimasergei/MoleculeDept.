@@ -106,13 +106,13 @@ test('A whole day runs by itself: it finds, writes, posts and stays inside its l
   assert.deepEqual([work.leads.length, lead.name, lead.contact_verified, lead.stage, lead.affiliate], [1, 'Lea Roth', true, 'Contacted', true]);
   assert.ok(b.sent[0].body.includes(outreach.JOIN)); assert.ok(lead.id && lead.updated);
   assert.deepEqual(work.posts.map(row => row.platform).sort(), [...Array(3).fill('Reddit'), ...Array(3).fill('TikTok'), ...Array(3).fill('X')]); assert.deepEqual(writer.saved(work.posts), work.posts);
-  // One search for people is due every ninety minutes from six on, so three by ten o’clock.
-  assert.equal(steps.filter(step => step === 'find').length, 3); assert.equal(steps.filter(step => / failed/.test(step)).length, 0, steps.join());
+  // One search for people is due every twenty-five minutes from six on, so ten by ten o’clock.
+  assert.equal(steps.filter(step => step === 'find').length, 10); assert.equal(steps.filter(step => / failed/.test(step)).length, 0, steps.join());
   // Nobody pressed anything: the mailbox was recognised by its own address.
   assert.equal(b.sent.length, 1); const view = await b.view(); assert.deepEqual(view.from, { connected: ME, accepted: ME });
   assert.deepEqual([view.on, view.counts.found, view.counts.written, view.counts.posts, view.counts.sent, view.counts.waiting], [true, 1, 1, 9, 1, 0]);
   assert.equal((await b.state()).status, undefined); assert.equal(await b.tick(), null);
-  // A whole day takes twelve groups, so every group has its turn, and then the first ones come again with other words.
+  // A whole day takes twenty-four groups, so every group has its turn, and then the first ones come again with other words.
   await pass(b, 19.5, 30 * MINUTE); const before = (await b.state()).turn; await pass(b, 23, 15 * MINUTE); const after = (await b.state()).turn, state = await b.state();
   assert.equal(after.group - before.group, daily.LIMITS.finds); assert.equal(Object.keys(after.words).length, Object.keys(outreach.AUDIENCES).length); assert.ok(state.counts.searches <= daily.LIMITS.searches && state.counts.ai <= daily.LIMITS.ai);
   const names = (await f.store.recordList({ namespace: 'job', prefix: 'marketing-mail:', limit: 200 })); assert.equal(names.length, 1, 'only an email leaves a request behind');
@@ -134,30 +134,32 @@ test('A first message goes out by itself, once, and the person moves on as they 
   const view = await b.view(); assert.deepEqual([view.counts.sent, view.sending], [1, []]);
 });
 test('Only a fitting person with a published address is written to without the owner', async () => {
-  const bad = { unclear: { risk: 'unclear' }, human: { risk: 'human_use' }, low: { fit_score: 49 }, guessed: { contact_verified: false }, stopped: { do_not_contact: true }, joined: { partner_code: 'ANA', stage: 'Partner' }, answered: { reply_pending: true, replied_at: iso(TEN), reply_thread: '' }, byhand: { affiliate: false } };
+  const bad = { human: { risk: 'human_use' }, low: { fit_score: 39 }, guessed: { contact_verified: false }, stopped: { do_not_contact: true }, joined: { partner_code: 'ANA', stage: 'Partner' }, answered: { reply_pending: true, replied_at: iso(TEN), reply_thread: '' }, byhand: { affiliate: false } };
   const b = await box({ leads: Object.entries(bad).map(([id, extra], i) => ready({ id, email: id + '@site' + i + '.example.org', url: 'https://site' + i + '.example.org/', source_url: 'https://site' + i + '.example.org/', ...extra })) });
   await pass(b, 7, 15 * MINUTE); assert.deepEqual(b.sent, []);
-  // The owner lets two of them through. Someone who asked us to stop cannot be let through.
-  const result = await daily.approve({ ids: ['unclear', 'low', 'stopped', 'guessed', 'nobody'] }, b.deps); assert.deepEqual(result.approved, ['unclear', 'low']); assert.deepEqual(result.refused.map(row => row.id), ['stopped', 'guessed', 'nobody']);
-  clock.setTime(TEN + DAY); await pass(b, 7, 10 * MINUTE); assert.deepEqual(b.sent.map(row => row.to[0]).sort(), ['low@site2.example.org', 'unclear@site0.example.org']);
+  // The owner lets one of them through. Someone who asked us to stop cannot be let through.
+  const result = await daily.approve({ ids: ['low', 'stopped', 'guessed', 'nobody'] }, b.deps); assert.deepEqual(result.approved, ['low']); assert.deepEqual(result.refused.map(row => row.id), ['stopped', 'guessed', 'nobody']);
+  clock.setTime(TEN + DAY); await pass(b, 7, 10 * MINUTE); assert.deepEqual(b.sent.map(row => row.to[0]), ['low@site1.example.org']);
+  // Too little evidence to judge stops nobody.
+  clock.setTime(TEN); const c = await box({ leads: [ready({ risk: 'unclear', fit_score: 40 })] }); await pass(c, 7, 15 * MINUTE); assert.equal(c.sent.length, 1);
 });
-test('Emails leave on working days between eight and six only, spread over the day, and never two at once', async () => {
+test('Emails leave every day at any hour, as soon as they are ready, at most the number of the day and never two at once', async () => {
   const many = Array.from({ length: 12 }, (_, i) => ready({ id: 'p' + i, email: 'p' + i + '@s' + i + '.example.org', url: 'https://s' + i + '.example.org/', source_url: 'https://s' + i + '.example.org/' }));
   clock.setTime(Date.parse('2027-01-15T23:00:00Z')); const b = await box({ leads: many, set: { daily_limit: 4 } });
-  await pass(b, 60, 20 * MINUTE); assert.equal(b.sent.length, 0, 'no email on a weekend'); await pass(b, 24, 5 * MINUTE);
-  assert.equal(b.sent.length, 4); for (const row of b.sent) { const now = daily.clock(row.at); assert.ok(now.hour >= 8 && now.hour < 18 && now.weekday === 'Mon'); }
-  const times = b.sent.map(row => row.at); for (let i = 1; i < 4; i++) assert.ok(times[i] - times[i - 1] >= 8 * MINUTE); assert.ok(times[3] - times[0] > 3 * HOUR);
+  await pass(b, 1, 2 * MINUTE); assert.equal(b.sent.length, 4, 'a Friday evening is no reason to wait'); await pass(b, 4, 10 * MINUTE); assert.equal(b.sent.length, 4, 'not more than the number of the day');
+  await pass(b, 6, 5 * MINUTE); assert.equal(b.sent.length, 8); for (const row of b.sent.slice(4)) assert.equal(daily.clock(row.at).weekday, 'Sat');
+  const times = b.sent.map(row => row.at); for (let i = 1; i < 4; i++) assert.ok(times[i] - times[i - 1] >= 3 * MINUTE);
 });
-test('A new sender starts slowly: ten a day in the first week of sending, then twenty, thirty-five and fifty', async () => {
-  const many = Array.from({ length: 120 }, (_, i) => ready({ id: 'p' + i, email: 'p' + i + '@s' + i + '.example.org', url: 'https://s' + i + '.example.org/', source_url: 'https://s' + i + '.example.org/' }));
+test('A new sender starts with two hundred a day in the first week of sending, and then sends four hundred', async () => {
+  const many = Array.from({ length: 640 }, (_, i) => ready({ id: 'p' + i, email: 'p' + i + '@s' + i + '.example.org', url: 'https://s' + i + '.example.org/', source_url: 'https://s' + i + '.example.org/' }));
   // The saved 20 is the start value of the page, from before the owner asked for more. It holds nothing back.
-  clock.setTime(TEN - 3 * HOUR); const b = await box({ leads: many, set: { daily_limit: 20 }, state: { warm: {} } }), days = []; assert.equal((await b.view()).limits.today, 10);
-  for (const [day, worked] of [[0, 0], [1, 9], [2, 14], [3, 15]]) { clock.setTime(TEN - 3 * HOUR + day * DAY); await b.put(state => { state.warm = worked ? { address: ME, days: worked, last: daily.clock(Date.now() - DAY).date } : {}; }); const before = b.sent.length, most = (await b.view()).limits.today; await pass(b, 11.2, 4 * MINUTE); assert.equal(b.sent.length - before, Math.min(most, 120 - before)); assert.equal((await b.state()).warm.days, worked + 1); days.push(most); }
-  assert.deepEqual(days, [10, 20, 35, 50]); for (const row of b.sent) { const { hour } = daily.clock(row.at); assert.ok(hour >= 8 && hour < 18); }
-  const times = b.sent.map(row => row.at); for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= 8 * MINUTE);
+  clock.setTime(TEN - 9.9 * HOUR); const b = await box({ leads: many, set: { daily_limit: 20 }, state: { warm: {} } }), days = []; assert.equal((await b.view()).limits.today, 200);
+  for (const [day, worked] of [[0, 0], [1, 5]]) { clock.setTime(TEN - 9.9 * HOUR + day * DAY); await b.put(state => { state.warm = worked ? { address: ME, days: worked, last: daily.clock(Date.now() - DAY).date } : {}; }); const before = b.sent.length, most = (await b.view()).limits.today; await pass(b, most / 20 + 1, 3 * MINUTE); assert.equal(b.sent.length - before, most); assert.equal((await b.state()).warm.days, worked + 1); days.push(most); }
+  assert.deepEqual(days, [200, 400]);
+  const times = b.sent.map(row => row.at); for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= 3 * MINUTE);
   // After a pause of more than two weeks, and with another address, it starts again.
-  await daily.change({ on: false }, b.deps); clock.setTime(Date.now() + 16 * DAY); await daily.change({ on: true }, b.deps); assert.equal((await b.view()).limits.today, 10);
-  await b.put(state => { state.warm = { address: 'other@dept.example.org', days: 30, last: daily.clock(Date.now()).date }; }); assert.equal((await b.view()).limits.today, 10);
+  await daily.change({ on: false }, b.deps); clock.setTime(Date.now() + 16 * DAY); await daily.change({ on: true }, b.deps); assert.equal((await b.view()).limits.today, 200);
+  await b.put(state => { state.warm = { address: 'other@dept.example.org', days: 30, last: daily.clock(Date.now()).date }; }); assert.equal((await b.view()).limits.today, 200);
 });
 test('A limit the owner chose below that is kept', async () => {
   const b = await box({ leads: [ready()], set: { daily_limit: 4 }, state: { warm: { address: ME, days: 30, last: '2027-01-11' } } }); assert.equal((await b.view()).limits.today, 4);
@@ -361,10 +363,29 @@ test('People who only have a profile are never messaged there. Their own site ma
   b.sources = [{ url: 'https://www.tiktok.com/@tiklab', title: 'x', content: 'x' }, { url: 'https://list.example.org/top', title: 'List', content: 'x' }, { url: 'https://tiklab.example.org/', title: 'Tik Lab', content: 'x' }];
   b.pages = { 'https://www.tiktok.com/@tiklab': { text: 'never@tiktok.example.org' }, 'https://list.example.org/top': { text: 'list@list.example.org', contacts: { emails: ['list@list.example.org'], profiles: ['https://www.tiktok.com/@tiklab', 'https://www.tiktok.com/@other'] } }, 'https://tiklab.example.org/': { text: 'Business: business@tiklab.example.org', contacts: { emails: ['business@tiklab.example.org'], profiles: ['https://www.tiktok.com/@TikLab'] } } };
   const opened = [], fetchPage = b.deps.webFetch; b.deps.webFetch = url => { opened.push(url); return fetchPage(url); };
-  await b.put(state => { delete state.tries.lookup; state.looked = {}; }); await pass(b, 7); const lead = await b.lead('tik'); assert.deepEqual([lead.email, lead.contact_verified], ['business@tiklab.example.org', true]); assert.ok(!opened.some(url => /tiktok/.test(url)));
+  await b.put(state => { delete state.tries.lookup; state.looked = {}; for (let i = 1; i <= daily.LIMITS.finds; i++) state.steps['find_' + i] = 'done'; }); await pass(b, 7); const lead = await b.lead('tik'); assert.deepEqual([lead.email, lead.contact_verified], ['business@tiklab.example.org', true]); assert.ok(!opened.some(url => /tiktok/.test(url)));
   assert.deepEqual(b.sent.map(row => row.to[0]), ['business@tiklab.example.org']); assert.ok(b.calls.every(row => row.key === b.mail));
   // Somebody without such a site is looked up once in sixty days.
   const none = await box({ leads: [{ ...social }] }); for (let day = 1; day < 4; day++) { go(DAY); await none.rest(); } assert.equal(none.searches.filter(query => /official site/.test(query)).length, 1);
+});
+test('A site without an address on its first page is asked for one, when it is their own, and then written to before anybody new is looked for', async () => {
+  const site = extra => person({ email: '', platform: 'Other', handle: '', profile_url: '', contact_verified: false, ...extra }), b = await box({ leads: [site({ id: 'own', name: 'Peptide Price Lab', url: 'https://www.peptidepricelab.com/list', source_url: 'https://www.peptidepricelab.com/list' }), site({ id: 'named', name: 'Sam Stone', url: 'https://roundups.example.org/top', source_url: 'https://roundups.example.org/top' })] });
+  const opened = []; b.deps.webFetch = async url => { opened.push(url); if (url !== 'https://www.peptidepricelab.com/contact') return { url, title: '', text: 'Nothing here.', contacts: { emails: [], profiles: [], pages: [] } }; return { url, title: '', text: 'Write to partners@peptidepricelab.com', contacts: { emails: ['partners@peptidepricelab.com'], profiles: [], pages: [] } }; };
+  await b.put(state => { delete state.tries.lookup; state.looked = {}; for (let i = 1; i <= daily.LIMITS.finds; i++) state.steps['find_' + i] = 'done'; }); await pass(b, 2);
+  const own = await b.lead('own'); assert.deepEqual([own.email, own.contact_verified], ['partners@peptidepricelab.com', true]); assert.deepEqual(b.sent.map(row => row.to[0]), ['partners@peptidepricelab.com']);
+  // Somebody else’s site that only names a person says nothing about how to reach them.
+  assert.equal((await b.lead('named')).email, ''); assert.ok(!opened.some(url => url.includes('roundups')));
+});
+test('Without credit the Mac writes instead, one at a time, and while it sleeps nothing is given up and no search is paid for', async () => {
+  const b = await box({ state: { steps: { joined: 'done', post_X: 'done', post_TikTok: 'done', post_Reddit: 'done' } } }), real = b.deps.provider, broke = code => async () => { throw Object.assign(new Error('no credit'), { status: 403, code, studioSafe: true }); };
+  b.deps.provider = { ...real, catalog: broke('PROVIDER_ACCESS') }; b.deps.localModel = broke('LOCAL_MODEL_OFFLINE'); b.searches = [];
+  await b.page(work => { work.leads = Array.from({ length: 3 }, (_, i) => person({ id: 'p' + i, email: 'p' + i + '@s' + i + '.example.org', url: 'https://s' + i + '.example.org/', source_url: 'https://s' + i + '.example.org/' })); });
+  await pass(b, 3); let state = await b.state(); assert.equal(b.sent.length, 0); assert.equal(b.searches.length, 0); assert.equal(Object.values(state.steps).includes('skipped'), false); assert.ok(Object.values(state.tries).length && Object.values(state.tries).every(row => row.n === 0));
+  assert.equal((await b.view()).needs_you[0].kind, 'credit');
+  // The Mac wakes up. One person it cannot write to does not hold up the others.
+  b.deps.localAwake = async () => {}; b.deps.localModel = async messages => { if (/P-stuck/.test(messages[1].content)) return broke('LOCAL_MODEL_FAILED')(); const { assistant } = await real.streamTurn({ messages, route: {} }); return { text: assistant.content, model: 'mac' }; };
+  await b.page(work => { work.leads[0].name = 'P-stuck'; });
+  await pass(b, 3); state = await b.state(); assert.deepEqual(b.sent.map(row => row.to[0]).sort(), ['p1@s1.example.org', 'p2@s2.example.org']); assert.ok(state.local_at); assert.ok(b.searches.length > 0); assert.ok(state.log.filter(row => /^Wrote/.test(row.text)).every(row => row.text === 'Wrote 1 message.'));
 });
 test('Nothing in this file can write to anybody on a social platform', () => {
   const source = fs.readFileSync(path.join(__dirname, '../lib/marketing-daily.js'), 'utf8'); assert.doesNotMatch(source, /sendReply|privateReply|sendFile|instagram_send|browser_|puppeteer|playwright|graph\.(?:facebook|instagram)/i); assert.doesNotMatch(source, /connection_approval/);
@@ -384,12 +405,12 @@ async function xbox({ service = SERVICE, tools = FORM, sets = [{ id: 7 }], ...mo
   const real = b.deps.provider.streamTurn; b.deps.provider = { ...b.deps.provider, streamTurn: async input => input.messages[0].content.startsWith('You write social') ? { assistant: { content: JSON.stringify({ title: 'Notes', text: b.same || LINES[n++ % LINES.length] + '.', outline: ['One line about it.', 'Another line about it.', 'Read the page before you order.'] }) }, usage: {} } : real(input) };
   return b;
 }
-test('Posts on X go out by themselves through Typefully: at most five a day at changing hours, no subject twice in a week', async () => {
+test('Posts on X go out by themselves through Typefully: at most ten a day at changing hours, no subject twice within two days', async () => {
   const b = await xbox(); assert.equal((await b.view()).posting.on, true, 'on without a click'); const hours = [];
   for (let day = 0; day < 4; day++) { clock.setTime(TEN - 2.5 * HOUR + day * DAY); const before = b.posted.length; await pass(b, 14, 15 * MINUTE); const now = b.posted.slice(before); assert.ok(now.length <= daily.LIMITS.x_posts); hours.push(now.map(row => daily.clock(row.at).hour).join()); }
-  assert.ok(b.posted.length >= 5, String(b.posted.length)); assert.ok(new Set(hours).size > 1); for (const row of b.posted) { assert.equal(row.requestBody.publish_at, 'now'); assert.equal(row.social_set_id, 7); assert.match(row.requestBody.platforms.x.posts[0].text, /moleculedept\.com/); const { hour } = daily.clock(row.at); assert.ok(hour >= 8 && hour < 21); }
-  const { published } = await b.state(); assert.equal(new Set(published.map(row => row.subject)).size, published.length); assert.ok(published.every(row => row.subject !== 'affiliates')); const texts = published.map(row => row.text); assert.equal(new Set(texts).size, texts.length);
-  const { posting } = await b.view(); assert.deepEqual([posting.possible, posting.per_day], [true, 5]); assert.match(posting.last.url, /^https:\/\/x\.com\//); assert.ok(b.calls.filter(row => row.key !== b.mail).every(row => /^typefully_(?:list_social_sets|create_draft)$/.test(row.name)));
+  assert.ok(b.posted.length >= 5, String(b.posted.length)); assert.ok(new Set(hours).size > 1); for (const row of b.posted) { assert.equal(row.requestBody.publish_at, 'now'); assert.equal(row.social_set_id, 7); assert.match(row.requestBody.platforms.x.posts[0].text, /moleculedept\.com/); }
+  const { published } = await b.state(); published.forEach((row, i) => { const last = published.slice(0, i).findLast(one => one.subject === row.subject); if (last) assert.ok(Date.parse(row.at) - Date.parse(last.at) >= 2 * DAY); }); assert.ok(published.every(row => row.subject !== 'affiliates')); const texts = published.map(row => row.text); assert.equal(new Set(texts).size, texts.length);
+  const { posting } = await b.view(); assert.deepEqual([posting.possible, posting.per_day], [true, 10]); assert.match(posting.last.url, /^https:\/\/x\.com\//); assert.ok(b.calls.filter(row => row.key !== b.mail).every(row => /^typefully_(?:list_social_sets|create_draft)$/.test(row.name)));
 });
 test('A post nobody confirmed is never sent again, nearly the same words never go out twice, and off means off', async () => {
   const b = await xbox(); b.fail.post = true; await pass(b, 14, 15 * MINUTE); assert.equal(b.posted.length, 1); assert.match((await b.view()).posting.why, /not confirmed/); clock.setTime(TEN + DAY); await pass(b, 8, 15 * MINUTE); const texts = b.posted.map(row => JSON.stringify(row.requestBody)); assert.equal(new Set(texts).size, texts.length);
@@ -569,7 +590,7 @@ test('Text the owner wrote is never deleted: not when it breaks a rule, and not 
   for (const extra of [{ channel: 'dm' }, { draft: 'My note for Instagram', stage: 'Drafted' }]) { clock.setTime(TEN); const c = await box({ leads: [person({ id: 'tik', name: 'Tik Lab', email: '', platform: 'Instagram', handle: 'tiklab', url: 'https://www.instagram.com/tiklab', profile_url: 'https://www.instagram.com/tiklab', contact_verified: false, ...extra })] }); Object.assign(c, page); await c.put(state => { state.looked = {}; delete state.tries.lookup; }); await c.rest(); const lead = await c.lead('tik'); assert.deepEqual([lead.email, lead.channel, extra.draft ? lead.draft : ''], ['', extra.channel, extra.draft || '']); }
 });
 test('Our own text that breaks a rule is written again once', async () => {
-  clock.setTime(TEN - 3 * HOUR); const b = await box({ leads: [person()] }); await b.rest(); const lead = await b.lead(); assert.ok(lead.draft); assert.equal(b.sent.length, 0, 'before nine it only writes'); const bad = lead.draft + ' https://evil.example.com/'; await b.page(work => { work.leads[0].draft = bad; }); await b.put(state => { state.wrote = Object.fromEntries(Object.keys(state.wrote).map(key => [key, require('node:crypto').createHash('sha256').update(bad).digest('hex').slice(0, 10)])); });
+  clock.setTime(TEN - 3 * HOUR); const b = await box({ leads: [person()], state: { last_cold: iso(TEN - 3 * HOUR) } }); await b.rest(); const lead = await b.lead(); assert.ok(lead.draft); assert.equal(b.sent.length, 0, 'the last email left a moment ago, so it only writes'); const bad = lead.draft + ' https://evil.example.com/'; await b.page(work => { work.leads[0].draft = bad; }); await b.put(state => { state.wrote = Object.fromEntries(Object.keys(state.wrote).map(key => [key, require('node:crypto').createHash('sha256').update(bad).digest('hex').slice(0, 10)])); });
   await pass(b, 10, 10 * MINUTE); assert.equal(b.sent.length, 1); assert.doesNotMatch(b.sent[0].body, /evil/);
 });
 test('What the owner changes while an email is on its way stands', async () => {
@@ -692,7 +713,7 @@ test('An answer Google kept because of its limit is given again the next day', a
 test('Only a link to X or a plain “published” makes a post count as posted, and an unsure one stays until the owner saw it', async () => {
   const answers = [[{ id: 9, status: 'error', error: 'X rejected the post' }, 0], [{ id: 9, status: 'draft', x_published_url: null }, 0], [{ id: 9 }, 0], [{ id: 9, status: 'published' }, 1], [{ id: 9, status: 'published', x_published_url: 'https://x.com/moleculedept/status/9' }, 1]];
   for (const [answer, count] of answers) {
-    const b = await xbox(), other = b.other; b.other = (name, args) => { const result = other(name, args); return name.endsWith('sets') ? result : { content: { structuredContent: answer } }; }; await pass(b, 2, 15 * MINUTE); assert.equal(b.posted.length, 1); let view = await b.view(); const texts = Object.values(view.posting.texts);
+    const b = await xbox(), other = b.other; b.other = (name, args) => { const result = other(name, args); return name.endsWith('sets') ? result : { content: { structuredContent: answer } }; }; await pass(b, 1, 15 * MINUTE); assert.equal(b.posted.length, 1); let view = await b.view(); const texts = Object.values(view.posting.texts);
     assert.deepEqual([view.posting.today, Boolean(view.posting.last), texts.includes('posted'), texts.includes('unsure')], [count, count > 0, count > 0, !count], JSON.stringify(answer)); const row = view.needs_you.find(item => item.kind === 'post'); assert.equal(Boolean(row), !count); if (count) continue;
     if (answer.error) assert.match(row.why, /X rejected the post/); clock.setTime(TEN + 2 * DAY); view = await b.view(); assert.ok(view.needs_you.some(item => item.kind === 'post'), 'still there'); view = await daily.change({ seen: row.id }, b.deps); assert.equal(view.needs_you.some(item => item.kind === 'post'), false); assert.equal(view.posting.today, 0); await pass(b, 2, 15 * MINUTE); assert.equal(new Set(b.posted.map(item => JSON.stringify(item.requestBody))).size, b.posted.length);
   }

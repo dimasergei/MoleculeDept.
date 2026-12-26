@@ -335,3 +335,33 @@ test('A search moves on to the next connected account when one has lost its sign
   down.add(fire); down.add(exa); await assert.rejects(engine.searchSources('bench notes', 5, deps), { code: 'SERVICE_REJECTED' });
   down.clear(); calls.length = 0; assert.equal((await engine.searchSources('bench notes', 5, deps))[0].url, 'https://other.example.org/'); assert.deepEqual(calls, [tavily]);
 });
+
+const local = require('../lib/studio-local-model'), worker = require('../companion/model-worker.cjs'), { digest: sha } = require('../lib/studio-crypto');
+const mac = { key: '11111111-1111-4111-8111-111111111111', value: { platform: 'darwin arm64' } };
+test('Without credit at Venice the model on the paired Mac answers, and with credit it is not asked', async () => {
+  const store = createStudioStore({ db: f.db, ownerHash: f.owner }), asked = []; let slow = 0;
+  const empty = { ...provider, catalog: async () => { throw Object.assign(new Error('no credit'), { status: 403, code: 'PROVIDER_ACCESS', studioSafe: true }); } };
+  const deps = { env, store, provider: empty, local: () => { slow++; } };
+  // The Mac sleeps: the reason is said, and no question is left behind.
+  await assert.rejects(engine.modelJSON('Write.', { a: 1 }, deps), { code: 'LOCAL_MODEL_OFFLINE' });
+  assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null });
+  // The worker’s own round, with the site and Ollama played by this test.
+  const get = async (url, options) => { const body = JSON.parse(options.body), json = value => ({ ok: true, json: async () => value }); if (url.includes('device_model_take')) { assert.equal(options.headers.Authorization, 'Bearer pass'); return json(await local.take(mac, body, store)); } if (url.includes('device_model_answer')) return json(await local.bring(mac, body, store)); assert.equal(url, 'http://127.0.0.1:11434/api/chat'); asked.push(body); return json({ message: { content: '{"ok":true}' } }); };
+  const answer = engine.modelJSON('Write.', { a: 1 }, deps), config = { site: 'https://www.example.org', device_token: 'pass' };
+  for (let i = 0; i < 40 && !asked.length; i++) { await worker.round(config, get); await new Promise(resolve => setTimeout(resolve, 25)); }
+  const result = await answer; assert.deepEqual([result.value, result.provider, result.model], [{ ok: true }, 'local', worker.MODEL]); assert.equal(asked[0].messages[1].content, '{"a":1}'); assert.equal(slow, 2);
+  assert.equal((await store.recordList({ namespace: 'job', prefix: local.PREFIX, limit: 9 })).length, 0);
+  // Any other trouble at Venice, and an account with credit, never reach the Mac.
+  const never = { ...deps, localModel: async () => assert.fail('The Mac was asked') }, paid = model({ ok: 1 });
+  assert.equal((await engine.modelJSON('Write.', {}, { ...never, provider: paid.provider })).provider, 'venice');
+  await assert.rejects(engine.modelJSON('Write.', {}, { ...never, provider: { ...provider, catalog: async () => { throw Object.assign(new Error('x'), { code: 'PROVIDER_AUTH' }); } } }), { code: 'PROVIDER_AUTH' });
+});
+test('Only the Mac that took a question may answer it, and a question nobody waits for is thrown away', async () => {
+  const store = createStudioStore({ db: f.db, ownerHash: f.owner }), key = local.PREFIX + randomUUID(), put = at => store.recordPut({ namespace: 'job', key, version: null, value: { kind: 'local_model', status: 'queued', messages: '[]', max_tokens: 9, asked_at: new Date(at).toISOString() } });
+  await put(Date.now()); const { job } = await local.take(mac, { model: 'm' }, store); assert.equal(job.id, key); assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null });
+  for (const [device, claim] of [[{ ...mac, key: '22222222-2222-4222-8222-222222222222' }, job.claim], [mac, 'wrong']]) await assert.rejects(local.bring(device, { id: key, claim, text: 'x' }, store), { code: 'DEVICE_FORBIDDEN' });
+  assert.deepEqual(await local.bring(mac, { id: 'marketing-daily', claim: job.claim, text: 'x' }, store), { accepted: false });
+  assert.deepEqual(await local.bring(mac, { id: key, claim: job.claim, text: 'x' }, store), { accepted: true });
+  const row = await store.recordGet({ namespace: 'job', key }); assert.equal(row.value.claim_hash, sha(job.claim)); await store.recordDelete({ namespace: 'job', key, version: row.version });
+  await put(Date.now() - 10 * 60000); assert.deepEqual(await local.take(mac, { model: 'm' }, store), { job: null }); assert.equal(await store.recordGet({ namespace: 'job', key }), null);
+});

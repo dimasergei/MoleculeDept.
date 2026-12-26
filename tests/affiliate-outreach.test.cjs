@@ -240,6 +240,12 @@ test('Finding people keeps only names, addresses and profiles that the pages con
   assert.equal(leads[0].profile_url, 'https://www.youtube.com/@benchnotes'); assert.equal(leads[0].platform, 'YouTube'); assert.equal(leads[0].fit_score, 90);
   await assert.rejects(outreach.find({ audience: 'custom' }, deps), { code: 'OUTREACH_INPUT' });
 });
+test('A wide search reads up to thirty-six pages in parts of twelve and keeps the fitting people of every part', async () => {
+  const names = Array.from({ length: 20 }, (_, i) => 'Show Number' + i), asked = [], model = ai({ leads: names.map((name, i) => ({ name, source_url: 'https://s' + i + '.example.org/', email: 'ads@s' + i + '.example.org', fit_score: 60, risk: 'none' })) });
+  const deps = { env, provider: model.provider, webFetch: async url => { const i = Number(/s(\d+)/.exec(url)[1]); return { url, title: names[i], text: names[i] + ' writes. ads@s' + i + '.example.org', contacts: { emails: ['ads@s' + i + '.example.org'], profiles: [], pages: [] } }; },
+    fetchImpl: async (url, options) => { asked.push(JSON.parse(options.body).max_results); return { ok: true, json: async () => ({ results: names.map((name, i) => ({ url: 'https://s' + i + '.example.org/', title: name, content: name })) }) }; } };
+  const { leads } = await outreach.find({ audience: 'science', wide: true }, deps); assert.deepEqual(asked, [20, 20]); assert.equal(model.calls.length, 2); assert.equal(new Set(leads.map(lead => lead.email)).size, 20); assert.equal(leads.length, 20);
+});
 test('Page contacts come from footers and mailto links, and Studio pages stay unchanged', async () => {
   const text = Array.from({ length: 45 }, (_, i) => `<a href="/p${i}">p</a>`).join('') + '<a href="mailto:Hi@Site.example.org?subject=x"><svg></svg></a><a href="https://www.instagram.com/site.name/">IG</a><a href="https://x.com/intent/post">Share</a><a href="/contact">Contact</a>';
   const request = async () => ({ status: 200, headers: { 'content-type': 'text/html' }, text });
@@ -309,7 +315,7 @@ test('Workspace saves keep the outreach rules within their limits', () => {
   const { validWorkspace } = require('../lib/admin-marketing-platform');
   assert.equal('outreach' in validWorkspace({ leads: [], messages: [] }), false);
   const assistant = { keywords: ['affiliate', 'partner', 'collab'], start_invited: true, start_ads: false, start_comments: false, qualify: [], link_after: 1, objections: '', nudges: [3, 20], followups: [3, 6], files: [], alerts: true };
-  assert.deepEqual(validWorkspace({ leads: [], messages: [], outreach: { address: 'A\nB', daily_limit: 900, samples: 'yes', extra: 1 } }).outreach, { address: 'A, B', sender_name: '', daily_limit: 50, samples: false, must: '', avoid: '', answers: '', autopilot: false, questions: [], ...assistant });
+  assert.deepEqual(validWorkspace({ leads: [], messages: [], outreach: { address: 'A\nB', daily_limit: 900, samples: 'yes', extra: 1 } }).outreach, { address: 'A, B', sender_name: '', daily_limit: 400, samples: false, must: '', avoid: '', answers: '', autopilot: false, questions: [], ...assistant });
   const file = { id: 'pay-1', name: 'Pay', when: 'They ask', url: 'https://files.example.org/pay.pdf' };
   const set = validWorkspace({ leads: [], messages: [], outreach: { keywords: [' Lab ', 'Lab', ''], nudges: [30, 5, 5, 'x'], followups: [], link_after: 9, alerts: false, files: [file, { ...file, id: 'no', url: 'https://files.example.org/x.exe' }, { ...file, id: 'plain-1', url: 'http://files.example.org/a.pdf' }] } }).outreach;
   assert.deepEqual([set.keywords, set.nudges, set.followups, set.link_after, set.alerts, set.files], [['Lab'], [5], [], 5, false, [{ ...file, type: 'file' }]]);

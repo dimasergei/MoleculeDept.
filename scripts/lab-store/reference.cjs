@@ -49,6 +49,7 @@ const sources = {
   pinealonPub: ['PubChem record 10273502, Pinealon', 'https://pubchem.ncbi.nlm.nih.gov/compound/10273502'],
   kost: ['Kost et al., Bioorganicheskaia Khimiia, 2001: the sequences of Semax and Selank', 'https://pubmed.ncbi.nlm.nih.gov/11443939/'],
   kolomin: ['Kolomin et al., Neuroscience and Medicine, 2013', 'https://www.scirp.org/journal/paperinformation.aspx?paperid=40560'],
+  blends: ['Drugs.com, What are GLOW and KLOW peptide blends? Updated 9 November 2026', 'https://www.drugs.com/medical-answers/what-glow-klow-peptide-blends-safe-3583313/'],
   reports: ['Our lab reports page, with a link to every original', '/lab-reports']
 };
 
@@ -81,6 +82,20 @@ function byProduct(products, reports) {
     return [`<a href="/product/${product.id}#reports">${esc(product.name)}</a>`, own.length, range(purity, 2), range(shares, 0)];
   });
 }
+
+// A blend is a seller's name for several compounds in one vial. These rows describe each
+// compound from the same data as its product page, so a blend page cannot drift from them.
+function blend(ids, {products, reports}) {
+  const parts = ids.map(name => products.find(item => item.id === name)), data = parts.map(about);
+  const weight = facts => facts.mass ? mass(facts.mass) + ' g/mol' : `${mass(average(facts.free.formula))} g/mol <small>without copper</small>`;
+  const rows = parts.map((item, index) => [`<a href="/product/${item.id}">${esc(item.name)}</a>`, data[index].residues, esc(data[index].sequence), data[index].cas, weight(data[index])]);
+  const seen = parts.map((item, index) => data[index].ions ? `${signal(data[index].ions[0])} at m/z ${data[index].ions[0].mz.toFixed(2)} for ${item.name}` : (ion => `${signal(ion)} at m/z ${ion.mz.toFixed(2)} for ${data[index].free.name}, the peptide of ${item.name} without its copper, which a separate metal test measures`)(ions(monoisotopic(data[index].free.formula))[0]));
+  const sold = parts.map(item => `<a href="/product/${item.id}">${esc(item.name)}</a> in ${list(item.variants.map(variant => variant.sizeLabel))}`);
+  const filed = parts.reduce((sum, item) => sum + reports.filter(report => report.product === item.id).length, 0);
+  return {names: parts.map(item => item.name), grid: label => table(label, ['Compound', 'Residues', 'Sequence', 'CAS number', 'Average mass'], rows), seen, sold, filed};
+}
+const unapproved = 'Drugs.com reviewed both blends in November 2026. It found that neither is approved by the FDA, that no compound in them is an approved drug, and that it could find no human studies of either blend. Everything we sell is for laboratory research only.';
+const counted = 'A single purity figure for a mixture says little, because it does not say which peaks were counted. Our guide to <a href="/reference/peptide-coa">reading a COA</a> goes through each line.';
 
 const guides = [
   {
@@ -179,7 +194,58 @@ const guides = [
         ['Do they store the same way?', 'As dry powders, yes: sealed, dark and at −20 °C. In solution TB-500 needs a little more care, because it ends in glutamine, one of the residues that break down in water. BPC-157 has none of the five fragile ones. The <a href="/reference/peptide-storage">storage guide</a> has the temperatures.']
       ];
     },
-    sources: ['tb', 'esposito', 'bpcFda', 'reports'], related: ['/product/bpc-157', '/product/tb-500', '/reference/tb-500-vs-thymosin-beta-4']
+    sources: ['tb', 'esposito', 'bpcFda', 'reports'], related: ['/product/bpc-157', '/product/tb-500', '/reference/tb-500-vs-thymosin-beta-4', '/reference/wolverine-stack']
+  },
+  {
+    path: '/reference/wolverine-stack', since: '2026-12-26', title: 'Wolverine Stack: BPC-157 and TB-500 Explained', heading: 'What is the Wolverine stack?', card: 'Two peptides behind one nickname.',
+    description: 'The Wolverine stack is a nickname for BPC-157 and TB-500 together. See each peptide’s sequence, CAS number and mass, and what a blend report must show.',
+    answer: 'The Wolverine stack is a nickname for two peptides listed together: BPC-157 and TB-500. It is not a compound, a standard or a medicine. The name is borrowed from a comic-book character and says nothing about what a vial holds.',
+    sections: data => {
+      const pair = blend(['bpc-157', 'tb-500'], data);
+      return [
+        ['What is in the Wolverine stack?', pair.grid('The two peptides in the Wolverine stack'), 'The two share no sequence. BPC-157 has 15 residues and TB-500 has seven, so their masses are far apart. Our <a href="/reference/bpc-157-vs-tb-500">side-by-side comparison</a> has the rest.'],
+        ['Is it one vial or two?', 'Either. Some sellers put both peptides in one vial, and others list two vials as a pair. No standard sets the amounts, so the milligrams of each are the seller’s choice. Ask for the amount of each peptide, not only a total.', `We sell the two in separate vials: ${list(pair.sold)}. Each has its own lab reports.`],
+        ['Which TB-500 is it?', 'Ask, because the name covers two peptides. A published analysis of a preparation labelled TB-500 found a seven-residue fragment, with a mass near 889 g/mol. Some sellers use the name for the full 43-residue thymosin beta-4, near 4,963 g/mol. A listing for the stack rarely says which. Our guide to <a href="/reference/tb-500-vs-thymosin-beta-4">TB-500 and thymosin beta-4</a> shows how to tell.'],
+        ['What should a lab report for a blend show?', `Two identities and two amounts. In positive mode, look for ${list(pair.seen)}.`, counted],
+        ['How is it related to GLOW and KLOW?', 'They build on it. <a href="/reference/glow-peptide">GLOW</a> is a seller’s name for the same pair with GHK-Cu added. <a href="/reference/klow-peptide">KLOW</a> adds GHK-Cu and KPV.'],
+        ['Is the Wolverine stack an approved medicine?', 'No. Neither peptide is an FDA-approved drug, and the FDA has published a review of each. Both are linked below. Everything we sell is for laboratory research only.']
+      ];
+    },
+    sources: ['blends', 'bpcFda', 'tb', 'esposito', 'reports'], related: ['/reference/bpc-157-vs-tb-500', '/reference/glow-peptide', '/reference/klow-peptide', '/product/bpc-157', '/product/tb-500']
+  },
+  {
+    path: '/reference/glow-peptide', since: '2026-12-26', title: 'GLOW Peptide: What Is in the Blend?', heading: 'What is the GLOW peptide blend?', card: 'Three compounds under one name.',
+    description: 'GLOW is a seller’s name for a blend of GHK-Cu, BPC-157 and TB-500. See each compound’s sequence, CAS number and mass, and what a lab report must show.',
+    answer: 'GLOW is not one peptide. It is a seller’s name for three compounds in one vial: GHK-Cu, BPC-157 and TB-500. No standard sets the amounts, so the milligrams of each differ from seller to seller.',
+    sections: data => {
+      const mix = blend(['ghk-cu', 'bpc-157', 'tb-500'], data);
+      return [
+        ['What is in GLOW?', mix.grid('The three compounds in the GLOW blend'), 'GHK-Cu is a copper complex of a tripeptide. BPC-157 and TB-500 are unrelated synthetic peptides of 15 and seven residues. None of the three shares a sequence with another.'],
+        ['How much of each compound is in a vial?', 'There is no standard. Many listings give one total for the vial, such as 70 mg, and the split behind it is the seller’s choice. Ask for the milligrams of each compound, and for a report that measured each one.'],
+        ['What should a lab report for GLOW show?', `Three identities and three amounts. Each compound has its own mass, so a mass spectrometer can find all three. In positive mode, look for ${list(mix.seen)}.`, counted],
+        ['How is GLOW different from KLOW?', 'By one compound. <a href="/reference/klow-peptide">KLOW</a> is the same three with KPV added, a tripeptide of lysine, proline and valine. BPC-157 and TB-500 listed as a pair are often called the <a href="/reference/wolverine-stack">Wolverine stack</a>.'],
+        ['Is GLOW an approved medicine?', 'No. ' + unapproved],
+        ['Do you sell GLOW?', `No. We sell the three compounds in separate vials: ${list(mix.sold)}. Separate vials mean separate reports, and we publish ${mix.filed} supplier reports for these three.`]
+      ];
+    },
+    sources: ['blends', 'ghk', 'reports'], related: ['/reference/klow-peptide', '/reference/wolverine-stack', '/product/ghk-cu', '/product/bpc-157', '/product/tb-500']
+  },
+  {
+    path: '/reference/klow-peptide', since: '2026-12-26', title: 'KLOW Peptide: What Is in the Blend?', heading: 'What is the KLOW peptide blend?', card: 'Four compounds under one name.',
+    description: 'KLOW is a seller’s name for a blend of GHK-Cu, BPC-157, TB-500 and KPV. See each compound’s sequence, CAS number and mass, and what a lab report must show.',
+    answer: 'KLOW is not one peptide. It is a seller’s name for four compounds in one vial: GHK-Cu, BPC-157, TB-500 and KPV. GLOW is the same blend without KPV. No standard sets the amounts, so the milligrams of each differ from seller to seller.',
+    sections: data => {
+      const mix = blend(['ghk-cu', 'bpc-157', 'tb-500', 'kpv'], data);
+      return [
+        ['What is in KLOW?', mix.grid('The four compounds in the KLOW blend'), 'GHK-Cu is a copper complex of a tripeptide. BPC-157 and TB-500 are unrelated synthetic peptides of 15 and seven residues. KPV is a tripeptide of lysine, proline and valine.'],
+        ['How is KLOW different from GLOW?', 'By one compound. <a href="/reference/glow-peptide">GLOW</a> names GHK-Cu, BPC-157 and TB-500. KLOW adds KPV, and the K in the name is usually explained that way. BPC-157 and TB-500 listed as a pair are often called the <a href="/reference/wolverine-stack">Wolverine stack</a>.'],
+        ['How much of each compound is in a vial?', 'There is no standard. Many listings give one total for the vial, such as 80 mg, and the split behind it is the seller’s choice. Ask for the milligrams of each compound, and for a report that measured each one.'],
+        ['What should a lab report for KLOW show?', `Four identities and four amounts. Each compound has its own mass, so a mass spectrometer can find all four. In positive mode, look for ${list(mix.seen)}.`, counted],
+        ['Is KLOW an approved medicine?', 'No. ' + unapproved],
+        ['Do you sell KLOW?', `No. We sell the four compounds in separate vials: ${list(mix.sold)}. Separate vials mean separate reports, and we publish ${mix.filed} supplier reports for these four.`]
+      ];
+    },
+    sources: ['blends', 'ghk', 'reports'], related: ['/reference/glow-peptide', '/reference/wolverine-stack', '/product/ghk-cu', '/product/kpv', '/product/bpc-157']
   },
   {
     path: '/reference/peptide-coa', title: 'How to Read a Peptide COA, Line by Line', heading: 'How to read a peptide COA', card: 'What each line means and how to check it.',
