@@ -492,26 +492,35 @@
             return '';
           };
           const usesGoogleClient = () => auth.value === 'oauth' && (reportingEndpoint() || Boolean(workspaceService()));
+          // Another Gmail account may use the Google app that is already saved.
+          const secondGmail = () => auth.value === 'oauth' && !item?.oauth_client_configured &&
+            endpoint.value.trim() === 'https://gmailmcp.googleapis.com/mcp/v1' &&
+            connections.some(row => row.id !== item?.id && row.auth_type === 'oauth' && row.oauth_client_configured &&
+              modules.plugins.matchConnection(row) === 'gmail');
+          const canReuse = () => usesGoogleClient() || secondGmail();
           const reportingGuide=node('div','st-connection-setup');
           const serviceGuide=node('p','st-form-help');
           reportingGuide.append(serviceGuide);
-          const reuseGoogle=toggle(reportingGuide,'Reuse the saved Gmail Google OAuth application registration (requires fresh Google consent)',false);
-          reportingGuide.append(node('p','st-form-help','This keeps Gmail tokens and permissions separate.'),external('Google Cloud APIs and services','https://console.cloud.google.com/apis/library'));
+          const reuseGoogle=toggle(reportingGuide,'Use the Google app already saved with Gmail. Google still asks you to sign in.',false);
+          reportingGuide.append(node('p','st-form-help','Only the client ID and secret are used again. Each account keeps its own sign-in and permissions.'),external('Google Cloud APIs and services','https://console.cloud.google.com/apis/library'));
           oauth.append(reportingGuide);
           const showSecret = () => { const custom = auth.value === 'oauth', gmail = custom && isGmail(); secret.parentElement.hidden = auth.value !== 'bearer'; secret.disabled = auth.value !== 'bearer'; secret.required = auth.value === 'bearer' && !item?.id; oauth.hidden = !custom; clientId.disabled = clientSecret.disabled = !custom; clientId.required = clientSecret.required = gmail && !item?.oauth_client_configured; google.hidden = !gmail; guidance.textContent = gmail ? 'Enter the client ID and secret from your Google Cloud OAuth client, then authorize Gmail. Studio shows the tools your account actually allows.' : 'Most services handle OAuth automatically. Only add credentials when the service requires your own OAuth client.'; if (gmail) oauth.open = true; };
           const syncReporting = () => {
-            const service=workspaceService(), enabled=usesGoogleClient();
+            const service=workspaceService(), enabled=canReuse();
             reportingGuide.hidden=reuseGoogle.disabled=!enabled;
             if(reuseGoogle.disabled)reuseGoogle.checked=false;
             if(enabled){
               oauth.open=true;
-              serviceGuide.textContent=service
+              serviceGuide.textContent=secondGmail()
+                ? 'Sign in with the other Gmail account when Google asks. If your Google app is still in testing, first add that address as a test user in Google Cloud.'
+                : service
                 ? 'Enable Google '+service+' API and '+service+' MCP API in the same Google Cloud project. Select “Use this client for an AI-powered agent” on your OAuth web client.'
                 : 'Enable the Search Console API, or both Google Analytics Data API and Google Analytics Admin API, in the same Google Cloud project that owns your OAuth web client. Google will request the corresponding permission for the selected read or read/write access. Studio limits write actions to supported PURE resources.';
               guidance.textContent='Choose whether to reuse the saved Gmail application, or enter a Google OAuth web client ID and secret.';
               const savedHere=item?.oauth_client_configured && item.endpoint===endpoint.value.trim();
               clientId.required=clientSecret.required=!reuseGoogle.checked&&!savedHere;
               clientId.disabled=clientSecret.disabled=reuseGoogle.checked;
+              if(reuseGoogle.checked)google.hidden=true;
             }
           };
           reuseGoogle.addEventListener('change',()=>{showSecret();syncReporting();});
@@ -544,7 +553,7 @@
             const payload = { id:item?.id || null, version:item?.version || null, name:name.value.trim(), endpoint:endpoint.value.trim(), auth_type:auth.value, allow_writes:writes.checked, cost_kind:cost.value, ...policy };
             if (secret.value && auth.value === 'bearer') payload.bearer_token = secret.value;
             if (auth.value === 'oauth') {
-              if (usesGoogleClient() && reuseGoogle.checked) payload.reuse_google_oauth_client=true;
+              if (canReuse() && reuseGoogle.checked) payload.reuse_google_oauth_client=true;
               else {
                 if (clientId.value.trim()) payload.oauth_client_id = clientId.value.trim();
                 if (clientSecret.value) payload.oauth_client_secret = clientSecret.value;
@@ -637,8 +646,11 @@
           }
           syncNativeServices();
         }
+        // A Gmail account named after its address lets Google offer the right one.
+        const mailboxHint = item => modules.plugins.matchConnection(item) === 'gmail' &&
+          /^(?=[^@]{1,64}@)[a-z0-9]+(?:[._+-][a-z0-9]+)*@(?:[a-z0-9]+(?:-[a-z0-9]+)*\.)+[a-z]{2,63}$/i.test(item.name) ? { login_hint:item.name } : {};
         async function authorizeConnection(item, row) {
-          const result = await perform('connection_authorize', { id:item.id, version:item.version }, item.authorization_pending ? 'Finish authorization with the service to enable changes. Your existing access remains available.' : 'Continue authorization in the connected service.');
+          const result = await perform('connection_authorize', { id:item.id, version:item.version, ...mailboxHint(item) }, item.authorization_pending ? 'Finish authorization with the service to enable changes. Your existing access remains available.' : 'Continue authorization in the connected service.');
           if (result?.authorization_url) {
             row.actions.querySelector('[data-authorization-link]')?.remove();
             const link = external('Continue authorization',result.authorization_url);

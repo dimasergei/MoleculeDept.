@@ -93,3 +93,8 @@ test('the exact public Google schema produced by the backend renders every permi
   const validated = elicitation.validateResponses(forms, h.responses[0]);
   assert.equal(validated.denied, true); assert.equal(validated.responses.approval_choice.content.approval_choice, 'DENY_ONCE');
 });
+
+test('two mailboxes give two different cards, and a name is only text', async t => {
+  const h = setup(t), text = account => h.render(approval({ account })).textContent; assert.match(text('Private mailbox'), /Connection: Private mailbox/); assert.notEqual(text('Private mailbox'), text('moleculedept.partners@gmail.com'));
+  h.render(approval({ account: '<img src=x>' })); assert.equal(h.document.querySelector('img'), null); assert.doesNotMatch(text(undefined), /Connection:/);
+});

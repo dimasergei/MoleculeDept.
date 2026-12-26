@@ -2,9 +2,11 @@
 // The assistant's real tables in a disposable PostgreSQL, a scripted AI and a fake Instagram.
 const fs = require('node:fs');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const { fixture } = require('./studio-storage-fixture.cjs');
 const { supabase } = require('./pg-supabase.cjs');
 const provider = require('../../lib/studio-provider');
+const engine = require('../../lib/marketing-ai-engine');
 const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR, IG = '1111111', THEM = '2222222';
 const ago = ms => new Date(Date.now() - ms).toISOString();
 const model = { ...provider.normalizeModel({ id: 'fixture', type: 'text', model_spec: { name: 'fixture', availableContextTokens: 131072, maxCompletionTokens: 8192, capabilities: { supportsReasoning: true }, pricing: { input: { usd: 1, diem: 1 }, output: { usd: 2, diem: 2 } } } }), provider: 'venice' };
@@ -45,8 +47,24 @@ async function assistantFixture() {
         sendReply: async (_db, body) => { if (box.refuse) throw box.refuse; box.sent.push(body); const mid = 'out' + box.sent.length; await box.put('outgoing', body.message, 0, { who: body.recipient_id, context: { by: body.by }, id: mid }); return { sent: true, message_id: mid }; },
         sendFile: async (_db, body) => { box.files.push(body); return { sent: true, message_id: 'f1' }; },
         privateReply: async (_db, body) => { if (box.refuse) throw box.refuse; box.privately.push(body); await box.put('outgoing', body.message, 0, { who: body.participant_id, context: { by: 'assistant' } }); return { sent: true, message_id: 'p1', participant_id: body.participant_id }; } } };
+    // A Gmail mailbox that may only be read here. Each email is [from, text, age, thread]. An email of ours starts with “us”.
+    box.gmail = async (...mails) => {
+      const key = randomUUID(), string = { type: 'string' }, tool = (name, names) => ({ name, read_only: true, input_schema: { type: 'object', properties: names, required: [], additionalProperties: false } }), threads = new Map(); box.queries = [];
+      await f.store.recordPut({ namespace: 'connection', key, value: { name: 'Mailbox', endpoint: 'https://gmailmcp.googleapis.com/mcp/v1', state: 'connected', cost_kind: 'free', allow_writes: true } }); await verified(f.store, key);
+      mails.forEach(([from, text, age = MINUTE, id = 't1'], i) => { const own = from === 'us', list = threads.get(id) || []; threads.set(id, [...list, { id: 'g' + i, sender: own ? 'store@example.test' : 'Ana <' + from + '>', subject: 'Hi', plaintextBody: text, snippet: text.slice(0, 200), date: ago(age), labelIds: [own ? 'SENT' : 'INBOX'] }]); });
+      box.deps.connections = { toolList: async () => ({ tools: [tool('search_threads', { query: string, pageSize: { type: 'integer' }, view: string, pageToken: string }), tool('get_thread', { threadId: string, messageFormat: string })] }), invoke: async (_key, name, args) => {
+        if (box.offline) throw Object.assign(Error('Offline'), { status: 502 }); if (box.asks) return { provider_confirmation: { forms: [] }, provider_continuation: {} };
+        if (name === 'get_thread') return { content: { structuredContent: { thread: { id: args.threadId, messages: threads.get(args.threadId) } } } };
+        box.queries.push(args.query); const from = /from:(\S+)/.exec(args.query)[1], after = Number(/after:(\d+)/.exec(args.query)?.[1] || 0) * 1000;
+        return { content: { structuredContent: { threads: [...threads].filter(([, list]) => list.some(row => row.sender.includes(from) && Date.parse(row.date) >= after)).map(([id, messages]) => ({ id, messages })) } } }; } };
+    };
     return box;
   }
   return { ...f, db, reset, close: () => f.pg.close() };
 }
-module.exports = { assistantFixture, read, ago, MINUTE, HOUR, DAY, IG, THEM };
+// Say that this connection is the outreach mailbox and that its address was read, as the engine itself keeps it.
+async function verified(store, key, address = engine.MAILBOX) {
+  const row = await store.recordGet({ namespace: 'connection', key }), old = await store.recordGet({ namespace: 'job', key: engine.MAILBOX_KEY });
+  await store.recordPut({ namespace: 'job', key: engine.MAILBOX_KEY, version: old?.version || null, value: { kind: 'outreach_mailbox', id: key, asked: '', seen: { ...old?.value.seen, [key]: { print: engine.signIn(row), address, why: '', at: new Date().toISOString() } } } });
+}
+module.exports = { verified, assistantFixture, read, ago, MINUTE, HOUR, DAY, IG, THEM };

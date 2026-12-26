@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Marketing — Molecule Dept. Admin</title>
   <link rel="stylesheet" href="/admin-dashboard.css?v=20261117c">
-  <link rel="stylesheet" href="/admin-marketing.css?v=20261225e">
+  <link rel="stylesheet" href="/admin-marketing.css?v=20261225m">
   <link rel="stylesheet" href="/admin-ui-polish.css?v=20261117b">
   <link rel="stylesheet" href="/admin-experience.css?v=20261128-shared-nav">
   <link rel="stylesheet" href="/admin-violet.css?v=20261117b">
@@ -66,22 +66,39 @@
       </div>
 
       <header class="mk-title">
-        <div><h1>Marketing</h1><p>Recruit affiliates, answer them, and see where AI names the store.</p></div>
+        <div><h1>Marketing</h1><p>It runs by itself. Come here only when something needs you.</p></div>
         <span id="mk-sync-status" class="mk-muted" role="status">Loading…</span>
       </header>
       <p id="mk-alert" class="mk-alert" role="status" aria-live="polite"></p>
 
-      <div class="mk-section-picker">
-        <select id="mk-section-select" aria-label="Marketing section">
-          <option value="outreach">Affiliate outreach</option>
-          <option value="assistant">Instagram assistant</option>
-          <option value="visibility">AI visibility</option>
-        </select>
-      </div>
+      <section id="mk-now" class="mk-out" aria-label="Today at a glance">
+        <div class="mk-card">
+          <div class="mk-out-title"><h2>Today</h2><span id="mk-now-when" class="mk-muted"></span></div>
+          <dl id="mk-now-numbers" class="mk-out-numbers mk-now-numbers"></dl>
+        </div>
+        <div class="mk-card">
+          <h2>Needs you</h2>
+          <div id="mk-now-needs" class="mk-now-needs"></div>
+          <p id="mk-now-status" class="mk-out-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="mk-card mk-now-rows">
+          <div class="mk-now-row">
+            <div><h2 id="mk-outreach-name">Affiliate outreach</h2><p id="mk-outreach-text"></p><div id="mk-outreach-notes" class="mk-now-notes"></div></div>
+            <button id="mk-outreach-switch" class="mk-switch" type="button" role="switch" aria-checked="false" aria-labelledby="mk-outreach-name" aria-describedby="mk-outreach-text" disabled><span></span></button>
+          </div>
+          <div class="mk-now-row">
+            <div><h2 id="mk-posting-name">Posts</h2><p id="mk-posting-text"></p><div id="mk-posting-lines" class="mk-now-lines"></div></div>
+            <button id="mk-posting-switch" class="mk-switch" type="button" role="switch" aria-checked="false" aria-labelledby="mk-posting-name" aria-describedby="mk-posting-text" disabled><span></span></button>
+          </div>
+          <div class="mk-now-row">
+            <div><h2>Sender</h2><p id="mk-sender-text"></p><div id="mk-sender-choices" class="mk-now-lines"></div></div>
+          </div>
+        </div>
+      </section>
 
-      <section id="mk-panel-outreach" class="mk-panel" aria-label="Affiliate outreach">
+      <div class="mk-folds">
+      <details id="mk-panel-outreach" class="mk-fold"><summary><span id="mk-people-title">People</span></summary>
         <div id="mk-out-root" class="mk-out">
-          <dl id="mk-out-numbers" class="mk-out-numbers"></dl>
           <div class="mk-out-bar"><p id="mk-out-today" class="mk-muted"></p><button id="mk-out-refresh" class="mk-button mk-outline" type="button">Check replies</button></div>
           <p id="mk-out-status" class="mk-out-status" role="status" aria-live="polite"></p>
           <div class="mk-card">
@@ -89,7 +106,8 @@
             <div id="mk-out-queue"></div>
             <div id="mk-out-write-box" class="mk-out-row" hidden><p id="mk-out-write-text"></p><button id="mk-out-write" class="mk-button mk-outline" type="button">Write messages</button></div>
           </div>
-          <div class="mk-card">
+          <details id="mk-out-soon-box" class="mk-card mk-out-more" hidden><summary id="mk-out-soon-title">Goes out by itself</summary><div id="mk-out-soon"></div></details>
+          <div id="mk-out-find-box" class="mk-card">
             <h2>Find affiliates</h2>
             <form id="mk-out-find-form">
               <div class="mk-form-grid">
@@ -100,27 +118,11 @@
             </form>
           </div>
           <details id="mk-out-aside-box" class="mk-card mk-out-more" hidden><summary id="mk-out-aside-title">Set aside</summary><div id="mk-out-aside"></div></details>
-          <details id="mk-out-rules" class="mk-card mk-out-more"><summary>Offer and sending rules</summary>
-            <p id="mk-out-offer"></p>
-            <form id="mk-out-rules-form">
-              <div class="mk-form-grid">
-                <label class="mk-wide">Mailing address (optional, turns cold email on)<input id="mk-out-address" maxlength="240" autocomplete="off" placeholder="Street or PO box, city, state, ZIP, country"></label>
-                <label>Sign as (optional)<input id="mk-out-sender" maxlength="80" autocomplete="off" placeholder="First name"></label>
-                <label>Outreach emails in 24 hours<input id="mk-out-limit" type="number" min="1" max="50" value="20"></label>
-              </div>
-              <div class="mk-form-grid">
-                <label>Only people who (optional)<textarea id="mk-out-must" rows="3" maxlength="400" placeholder="e.g. are in the US and have 10,000 or more followers"></textarea></label>
-                <label>Never people who (optional)<textarea id="mk-out-avoid" rows="3" maxlength="400" placeholder="e.g. sell their own peptides"></textarea></label>
-                <label class="mk-wide">Answers the AI may give (optional)<textarea id="mk-out-answers" rows="5" maxlength="2500" placeholder="One per line. e.g. If they say 30 days is short: every later order from that customer still pays 10%."></textarea></label>
-                <label class="mk-wide">How it should sound<textarea id="mk-out-voice" rows="4" maxlength="2000" placeholder="Short, direct, professional."></textarea></label>
-              </div>
-              <label class="mk-out-check"><input id="mk-out-samples" type="checkbox"><span>Offer a free sample vial to affiliates that have their own approved lab account</span></label>
-              <p class="mk-muted">Email law requires a mailing address under every outreach email. A PO box or virtual mailbox works. Without one, the engine uses direct messages only. Up to three emails or two direct messages go to one person, and they stop when someone answers.</p>
-              <div class="mk-out-actions"><button class="mk-button" type="submit">Save rules</button><button id="mk-out-learn" class="mk-button mk-outline" type="button">Learn how I write from my Instagram messages</button><span id="mk-out-rules-status" class="mk-muted" role="status"></span></div>
-            </form>
-          </details>
           <details id="mk-out-everyone" class="mk-card mk-out-more"><summary id="mk-out-everyone-title">Everyone on your list</summary>
-            <label>Search<input id="mk-out-search" type="search" maxlength="100" placeholder="Name, handle or email"></label>
+            <div class="mk-form-grid">
+              <label>Search<input id="mk-out-search" type="search" maxlength="100" placeholder="Name, handle or email"></label>
+              <label>Channel<select id="mk-out-channel"><option value="">All channels</option></select></label>
+            </div>
             <div id="mk-out-everyone-rows"></div>
           </details>
           <details class="mk-card mk-out-more"><summary>Results</summary>
@@ -128,11 +130,72 @@
             <p class="mk-muted">Joined means their email address now has an affiliate account.</p>
           </details>
         </div>
-      </section>
+      </details>
 
-      <section id="mk-panel-assistant" class="mk-panel" aria-label="Instagram assistant" hidden><div id="mk-dm-root" class="mk-out"></div></section>
+      <details id="mk-panel-assistant" class="mk-fold"><summary><span id="mk-talks-title">Conversations and Instagram assistant</span></summary>
+        <div class="mk-out">
+          <div class="mk-card"><h2>Email</h2><div id="mk-out-talks"></div></div>
+          <h2 class="mk-fold-title">Instagram assistant</h2>
+          <div id="mk-dm-root" class="mk-out"></div>
+        </div>
+      </details>
 
-      <section id="mk-panel-visibility" class="mk-panel" aria-label="AI visibility" hidden>
+      <details id="mk-panel-posts" class="mk-fold"><summary><span id="mk-posts-title">Post drafts</span></summary>
+        <div class="mk-out">
+          <div id="mk-post-write-box" class="mk-card">
+            <h2>Write a post</h2>
+            <p class="mk-muted">The AI writes about one of our own pages. You read it, change it and post it yourself.</p>
+            <form id="mk-post-form">
+              <div class="mk-form-grid">
+                <label>Platform<select id="mk-post-platform"></select></label>
+                <label>About<select id="mk-post-subject"></select></label>
+                <label class="mk-wide">Anything to add? (optional)<textarea id="mk-post-note" rows="2" maxlength="400" placeholder="e.g. Explain what the purity figure means"></textarea></label>
+              </div>
+              <div class="mk-out-row"><p id="mk-post-rule" class="mk-muted"></p><button id="mk-post-write" class="mk-button" type="submit" disabled>Write the post</button></div>
+              <p id="mk-post-off" class="mk-muted" hidden></p>
+            </form>
+          </div>
+          <p id="mk-post-status" class="mk-out-status" role="status" aria-live="polite"></p>
+          <div id="mk-post-saved" class="mk-card" hidden><h2 id="mk-post-saved-title">Texts</h2><p id="mk-post-saved-help" class="mk-muted"></p><div id="mk-post-rows"></div></div>
+          <p id="mk-post-none" class="mk-muted" hidden>No texts yet.</p>
+          <div id="mk-post-editor" class="mk-card" hidden>
+            <div class="mk-out-title"><h2 id="mk-post-heading">Your post</h2><span id="mk-post-about" class="mk-muted"></span></div>
+            <div class="mk-out-card">
+              <p id="mk-post-itself" class="mk-out-why" hidden></p>
+              <label id="mk-post-title-box">Title<input id="mk-post-title" maxlength="300" autocomplete="off"></label>
+              <label id="mk-post-text-box"><span id="mk-post-text-label">Text</span><textarea id="mk-post-text" rows="9" maxlength="2000" aria-describedby="mk-post-count"></textarea></label>
+              <p id="mk-post-count" class="mk-muted"></p>
+              <label id="mk-post-outline-box">What to say in the video<textarea id="mk-post-outline" rows="6" maxlength="1000"></textarea></label>
+              <div id="mk-post-actions" class="mk-out-actions"><button id="mk-post-copy" class="mk-button" type="button">Copy</button><button id="mk-post-copy-title" class="mk-button mk-outline" type="button">Copy title</button><button id="mk-post-copy-outline" class="mk-button mk-outline" type="button">Copy video lines</button><button id="mk-post-open" class="mk-button mk-outline" type="button">Open</button></div>
+              <p class="mk-muted">The AI text was checked before you saw it. What you change is not checked, so do not add health claims, other prices or use in people.</p>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details id="mk-panel-rules" class="mk-fold"><summary><span>Offer and sending rules</span></summary>
+        <div class="mk-out"><div class="mk-card">
+            <p id="mk-out-offer"></p>
+            <form id="mk-out-rules-form">
+              <div class="mk-form-grid">
+                <label class="mk-wide">Mailing address (no first email leaves without it)<input id="mk-out-address" maxlength="240" autocomplete="off" placeholder="Street or PO box, city, state, ZIP, country"></label>
+                <label>Sign as (optional)<input id="mk-out-sender" maxlength="80" autocomplete="off" placeholder="First name"></label>
+                <label>Most outreach emails a day<input id="mk-out-limit" type="number" min="1" max="50" value="50"></label>
+              </div>
+              <p class="mk-muted">The law asks for a mailing address under every outreach email. A PO box or virtual mailbox works. A new mailbox starts slowly and reaches this number within a few weeks. One person gets three emails or two direct messages at most, and they stop when someone answers.</p>
+              <div class="mk-form-grid">
+                <label>Only people who (optional)<textarea id="mk-out-must" rows="3" maxlength="400" placeholder="e.g. are in the US and have 10,000 or more followers"></textarea></label>
+                <label>Never people who (optional)<textarea id="mk-out-avoid" rows="3" maxlength="400" placeholder="e.g. sell their own peptides"></textarea></label>
+                <label class="mk-wide">Answers the AI may give (optional)<textarea id="mk-out-answers" rows="5" maxlength="2500" placeholder="One per line. e.g. If they say 30 days is short: every later order from that customer still pays 10%."></textarea></label>
+                <label class="mk-wide">How it should sound<textarea id="mk-out-voice" rows="4" maxlength="2000" placeholder="Short, direct, professional."></textarea></label>
+              </div>
+              <label class="mk-out-check"><input id="mk-out-samples" type="checkbox"><span>Offer a free sample vial to affiliates that have their own approved lab account</span></label>
+              <div class="mk-out-actions"><button class="mk-button" type="submit">Save rules</button><button id="mk-out-learn" class="mk-button mk-outline" type="button">Learn how I write from my Instagram messages</button><span id="mk-out-rules-status" class="mk-muted" role="status"></span></div>
+            </form>
+        </div></div>
+      </details>
+
+      <details id="mk-panel-visibility" class="mk-fold"><summary><span>Does AI name the store?</span></summary>
         <div class="mk-out">
           <dl id="mk-ai-numbers" class="mk-out-numbers"></dl>
           <div class="mk-out-bar"><p id="mk-ai-when" class="mk-muted"></p><button id="mk-ai-check" class="mk-button" type="button">Check now</button></div>
@@ -146,16 +209,18 @@
             <form id="mk-ai-form"><label>One per line, 12 at most<textarea id="mk-ai-questions" rows="10" maxlength="2500"></textarea></label><p class="mk-muted">Write what a buyer would ask. A question that contains our own name does not count toward the score.</p><div class="mk-out-actions"><button class="mk-button" type="submit">Save questions</button></div></form>
           </details>
         </div>
-      </section>
+      </details>
+      </div>
     </section>
   </div>
 </main>
 
 <script src="/admin-auth.js?v=20261128-account-menu" defer></script>
-<script src="/admin-outreach.js?v=20261225e" defer></script>
-<script src="/admin-assistant.js?v=20261225e" defer></script>
+<script src="/admin-outreach.js?v=20261225m" defer></script>
+<script src="/admin-assistant.js?v=20261225m" defer></script>
 <script src="/admin-visibility.js?v=20261225c" defer></script>
-<script src="/admin-marketing.js?v=20261225e" defer></script>
+<script src="/admin-posts.js?v=20261225n" defer></script>
+<script src="/admin-marketing.js?v=20261225n" defer></script>
   <script src="/admin-experience.js?v=20261225-menu" defer></script>
 </body>
 </html>

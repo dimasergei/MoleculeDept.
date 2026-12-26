@@ -51,22 +51,19 @@ test('Orders has Orders, Marketing, Inventory and Studio navigation, sidebar, ma
   assert.equal(d.querySelector('#admin-batches-section').hidden,true);
   dom.window.close();
 });
-test('Marketing has the three sections that were built for it and nothing older',()=>{
+test('Marketing is one screen with the rest folded away below it, and nothing older',()=>{
   const dom=render('admin-marketing.html'),d=dom.window.document;
   assert.ok(d.querySelector('#mk-login.ap-auth-layout'));
   const app=d.querySelector('#mk-app.ap-workspace');
   assert.ok(app);
   assert.ok(app.querySelector('.ap-workspace-sidebar .ap-primary-nav'));
   assert.ok(app.querySelector('.ap-workspace-body .ap-workspace-topbar'));
-  const sectionPicker=app.querySelector('.ap-marketing-workarea > .mk-section-picker select');
-  assert.equal(sectionPicker.value,'outreach');
-  assert.deepEqual([...sectionPicker.options].map(option=>option.label),[
-    'Affiliate outreach','Instagram assistant','AI visibility'
-  ]);
-  const panels=[...app.querySelectorAll('.ap-marketing-panel-container > .mk-panel')].map(e=>e.id);
-  assert.deepEqual(panels,['mk-panel-outreach','mk-panel-assistant','mk-panel-visibility']);
-  assert.equal(d.querySelector('#mk-panel-outreach').hidden,false);
-  assert.equal(d.querySelector('#mk-panel-assistant').hidden,true);
+  assert.equal(app.querySelector('.mk-section-picker'),null);
+  assert.deepEqual([...app.querySelectorAll('#mk-now h2')].map(e=>e.textContent),['Today','Needs you','Affiliate outreach','Posts','Sender']);
+  assert.deepEqual([...app.querySelectorAll('#mk-now [role=switch]')].map(e=>d.getElementById(e.getAttribute('aria-labelledby')).textContent),['Affiliate outreach','Posts']);
+  const folds=[...app.querySelectorAll('.mk-folds > details')];
+  assert.deepEqual(folds.map(e=>e.id),['mk-panel-outreach','mk-panel-assistant','mk-panel-posts','mk-panel-rules','mk-panel-visibility']);
+  assert.ok(folds.every(e=>!e.open&&e.querySelector('summary').textContent.trim()));
   assert.equal(d.querySelectorAll('dialog').length,0);
   dom.window.close();
 });

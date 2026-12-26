@@ -23,7 +23,7 @@ async function page(t, { people = [], chats = {}, answers = {}, settings = {}, c
     if (!body) return { authenticated: true, workspace, revision, engine: { available: true, search_available: true }, email: { connected: false }, instagram: { connected: true, username: 'dept', callback_url: 'https://altapurelabs.com/api/instagram/callback', webhook_url: 'https://www.moleculedept.com/api/instagram/webhook' },
       outreach: { offer: outreach.offer(), audiences: [], sent_today: 0, daily_limit: 20, company: 'XYZ Holdings LLC', questions: [], visibility: null, assistant: { questions: brain.QUESTIONS }, autopilot: { answered: 1, waiting: [], contacts } } };
     if (answers[body.action]) return answers[body.action](body);
-    if (body.action === 'save_workspace') { workspace = clone(body.payload); return { revision: ++revision }; }
+    if (body.action === 'save_workspace') { if (body.revision !== revision) throw Error('Workspace changed in another browser. Refresh before overwriting.'); workspace = clone(body.payload); return { revision: ++revision }; }
     if (body.action === 'affiliate_joined') return { partners: [] };
     if (body.action === 'assistant_board') return { on: workspace.outreach.autopilot === true, connected: true, username: 'dept', stages: brain.STAGES, people, health: { error: '', last_sync_at: at(60000), last_message_at: at(HOUR), token_expires_at: at(-40 * 24 * HOUR), webhook: true, ...health },
       funnel: { answered: 4, wrote_back: 3, qualified: 2, link_sent: 2, link_opened: 1, joined: 1, median_seconds: 95, questions: [{ question: 'Who follows you?', asked: 4, answered: 3 }], sources: [{ source: 'keyword', people: 4, joined: 1 }] } };
@@ -37,12 +37,12 @@ async function page(t, { people = [], chats = {}, answers = {}, settings = {}, c
     const body = options.body ? JSON.parse(options.body) : null; if (body) calls.push(body);
     try { return new Response(JSON.stringify(handle(body)), { status: 200 }); } catch (error) { return new Response(JSON.stringify({ error: error.message }), { status: 409 }); }
   } };
-  for (const file of ['admin-outreach.js', 'admin-assistant.js', 'admin-visibility.js', 'admin-marketing.js']) window.eval(read(file)); await settle(60);
-  const root = window.document.getElementById('mk-dm-root'), select = window.document.getElementById('mk-section-select');
-  if (!hash) { select.value = 'assistant'; select.dispatchEvent(new window.Event('change')); await settle(60); }
-  t.after(() => { root.closest('section').hidden = true; window.close(); assert.deepEqual(errors, []); });
+  for (const file of ['admin-outreach.js', 'admin-assistant.js', 'admin-visibility.js', 'admin-posts.js', 'admin-marketing.js']) window.eval(read(file)); await settle(60);
+  const root = window.document.getElementById('mk-dm-root'), fold = window.document.getElementById('mk-panel-assistant'), show = async () => { fold.open = false; await settle(20); fold.open = true; await settle(60); };
+  if (!hash) await show();
+  t.after(() => { fold.open = false; window.close(); assert.deepEqual(errors, []); });
   const find = label => [...root.querySelectorAll('button')].find(item => item.textContent === label);
-  return { window, root, calls, find, saved: () => workspace, of: action => calls.filter(call => call.action === action), label: text => [...root.querySelectorAll('label')].find(row => row.textContent.startsWith(text)).querySelector('input,textarea,select'), status: () => root.querySelector('.mk-out-status').textContent,
+  return { window, root, calls, find, saved: () => workspace, elsewhere: change => { change(workspace); revision++; }, reopen: show, of: action => calls.filter(call => call.action === action), label: text => [...root.querySelectorAll('label')].find(row => row.textContent.startsWith(text)).querySelector('input,textarea,select'), status: () => root.querySelector('.mk-out-status').textContent,
     press: async label => { const el = find(label); assert.ok(el, label); assert.equal(el.disabled, false, label); el.click(); await settle(500); }, open: async who => { [...root.querySelectorAll('.mk-email-thread')].find(row => row.textContent.includes(who)).click(); await settle(60); } };
 }
 
@@ -100,8 +100,49 @@ test('Coming back from Meta says what happened, and a connection is checked at o
   }
   const good = await page(t, { hash: '?instagram=connected' }); await settle(); assert.match(good.status(), /Instagram is connected\./); assert.equal(good.of('assistant_connection').length, 1); assert.match(good.root.querySelector('.mk-dm-checks').textContent, /Can read messages/);
 });
-test('Disconnecting asks first and says that the messages go too', async t => {
+test('Disconnecting asks first and says that the saved messages go and the people stay', async t => {
   let connected = true, asked = ''; const h = await page(t, { answers: { instagram_disconnect: () => { connected = false; return { disconnected: true }; }, assistant_board: () => ({ on: false, connected, username: 'dept', stages: brain.STAGES, people: [], health: {}, funnel: null }) } });
-  h.window.confirm = text => { asked = text; return false; }; await h.press('Disconnect'); assert.match(asked, /messages saved from this account are deleted/); assert.equal(h.of('instagram_disconnect').length, 0);
+  h.window.confirm = text => { asked = text; return false; }; await h.press('Disconnect'); assert.match(asked, /removes the Instagram sign-in, so the assistant answers nobody, and it deletes the messages saved from this account\. The people and notes in the assistant are kept\.$/); assert.doesNotMatch(asked, /chats saved so far are kept/); assert.equal(h.of('instagram_disconnect').length, 0);
   h.window.confirm = () => true; await h.press('Disconnect'); assert.equal(h.of('instagram_disconnect').length, 1); assert.match(h.root.textContent, /Instagram is not connected/);
+});
+test('The switch shows what the server has, also when turning it off could not be saved or it was switched elsewhere', async t => {
+  const h = await page(t, { settings: { autopilot: true } }), state = () => h.root.querySelector('.mk-dm-state').textContent, auth = h.window.PureAdminAuth, real = auth.fetch;
+  assert.match(state(), /On for @dept/);
+  // The connection drops while the owner turns it off. The server still has it on, so the page must say so.
+  auth.fetch = async (url, options = {}) => options.body && JSON.parse(options.body).action === 'save_workspace' ? new Response(JSON.stringify({ error: 'The connection was lost.' }), { status: 502 }) : real.call(auth, url, options);
+  await h.press('Turn off'); assert.match(h.status(), /not saved yet/); assert.match(state(), /On for @dept/); assert.ok(h.find('Turn off')); assert.equal(h.saved().outreach.autopilot, true);
+  await h.reopen(); assert.match(state(), /On for @dept/); assert.equal(h.find('Turn on'), undefined);
+  auth.fetch = real; await settle(); assert.equal(h.saved().outreach.autopilot, true, 'the switch that failed is not made later either');
+  // Turned off on another device: this page follows, and turning it on again from here holds.
+  h.elsewhere(work => { work.outreach.autopilot = false; }); await h.reopen(); assert.match(state(), /^Off/); assert.match(state(), /answers nobody until you turn it on/);
+  await h.press('Turn on'); assert.equal(h.saved().outreach.autopilot, true); assert.match(state(), /On for @dept/); assert.match(h.status(), /The assistant is on/);
+  await h.press('Turn off'); assert.equal(h.saved().outreach.autopilot, false); assert.match(state(), /^Off/);
+});
+test('After Meta sends the owner back without a connection, the button to start again is there', async t => {
+  for (const result of ['denied', 'expired', 'unavailable']) {
+    const h = await page(t, { hash: '?instagram=' + result }); await settle(100);
+    assert.equal(h.find('Connect again').hidden, false, result); assert.doesNotMatch(h.status(), /Connect again|Connect Instagram/, 'no button is named that may read differently');
+    if (result === 'unavailable') assert.match(h.status(), /could not be saved just now\. Try again in a few minutes\./);
+  }
+  // A permission that Meta did not give can only come with a new sign-in.
+  const h = await page(t, { answers: { assistant_connection: () => ({ ...ready, permissions: ['instagram_basic'] }) } }); assert.equal(h.find('Connect again').hidden, true);
+  await h.press('Check connection'); assert.match(h.root.querySelector('.mk-dm-checks').textContent, /Not allowed by Meta: instagram_manage_messages/); assert.equal(h.find('Connect again').hidden, false);
+});
+test('Signing in again while the assistant is open shows its chats again, and nothing of the account in between', async t => {
+  const h = await page(t, { settings: { autopilot: true }, people: [person('2', { stage: 'needs_you', mode: 'paused', note: 'Asks for 60%' })] }), auth = h.window.PureAdminAuth;
+  const sign = async value => { auth.authenticated = value; h.window.dispatchEvent(new h.window.CustomEvent('pure-admin-auth-change', { detail: { authenticated: value } })); await settle(150); };
+  assert.equal(h.root.querySelectorAll('.mk-email-thread').length, 1); const before = h.of('assistant_board').length;
+  await sign(false); assert.equal(h.root.querySelectorAll('.mk-email-thread').length, 0); assert.match(h.root.querySelector('.mk-dm-state').textContent, /Checking/); assert.doesNotMatch(h.root.querySelector('.mk-dm-state').textContent, /@dept/);
+  assert.equal(h.find('Disconnect').hidden, true); assert.equal(h.find('Check connection').disabled, true);
+  await sign(true); assert.equal(h.root.closest('section').hidden, false); assert.ok(h.of('assistant_board').length > before); assert.equal(h.root.querySelectorAll('.mk-email-thread').length, 1); assert.match(h.root.textContent, /Asks for 60%/);
+});
+test('The keyboard keeps its place in the chat list when the list is drawn again', async t => {
+  const h = await page(t, { settings: { autopilot: true }, people: [person('1'), person('2', { stage: 'needs_you', mode: 'paused' })] }), active = () => h.window.document.activeElement;
+  const all = h.find('All 2'); all.focus(); all.click(); assert.equal(active().textContent, 'All 2'); assert.notEqual(active(), all, 'the list was drawn again');
+  const row = [...h.root.querySelectorAll('.mk-email-thread')].find(item => item.textContent.includes('@user2')); row.focus(); row.click(); await settle(60);
+  assert.equal(active().className, 'mk-email-thread'); assert.match(active().textContent, /@user2/);
+  await h.reopen(); assert.equal(active().className, 'mk-email-thread'); assert.match(active().textContent, /@user2/);
+  // Their chat left this view: the keyboard stays in the list.
+  const needs = h.find('Needs you 1'); needs.click(); await settle(60); const first = [...h.root.querySelectorAll('.mk-email-thread')].find(item => item.textContent.includes('@user2')); first.focus();
+  h.find('All 2').click(); await settle(60); assert.match(active().textContent, /@user2/);
 });
