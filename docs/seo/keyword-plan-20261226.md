@@ -1,0 +1,35 @@
+# Keyword and AI visibility plan, 26 December 2026
+
+Source: Semrush, US database, read in the owner's session on 26 December 2026. Volume is monthly searches, KD is keyword difficulty out of 100. These are Semrush estimates.
+
+## Where the store stands
+| | Molecule Dept. | American Peptides | Pure Health | Neuro Labs | Amino Club |
+|---|---|---|---|---|---|
+| US organic keywords | 0 | 7,600 | 3,200 | 160 | 2,000 |
+| AI mentions | 0 | 413 | not read | not read | 28 |
+
+American Peptides: 93% of AI mentions are Google AI Overviews. 127 pages are cited: the home page 149 times, then product pages. Other sources AI cites beside it: youtube.com (181), riteaid.com (102), purehealthpeptides.co (101).
+
+Search Console, moleculedept.com, first two days: 3 impressions, 0 clicks.
+
+## Pages published for this plan
+| Page | Main searches (volume / KD) |
+|---|---|
+| /reference/how-long-does-bacteriostatic-water-last | how long is bacteriostatic water good for 1.6K/3; how long does bac water last 1.3K/12; how long does bacteriostatic water last 1.3K/0; does bac water need to be refrigerated 2.4K/8; does bacteriostatic water need to be refrigerated 1.0K/5; can bac water expire 880/5 |
+| /reference/how-long-do-peptides-last | do peptides need to be refrigerated 1.0K/12; how long do peptides last in the fridge 720/22; in powder form 480/7; before reconstitution 390/12 |
+| /reference/peptide-companies | top 10 peptide companies in usa 1.3K/22; top 10 peptide companies 1.3K/31; top peptide companies 590/27; legit peptide companies 320/14; peptide companies 2.9K/40 |
+| /reference/where-to-buy-research-peptides | where can i buy peptides online 880/12; research peptides for sale 1.3K/19; research peptide suppliers 480/28; where to buy research peptides 320/47 |
+| /reference/wholesale-peptides | bulk peptide wholesale 1.0K/23; peptide wholesale 390/31; peptides wholesale 390/24; wholesale peptide 320/19 |
+| /reference/peptides-vs-steroids | peptides vs steroids 2.4K/21; are peptides steroids 12.1K/29 |
+| /reference/glp-1-vs-peptides | peptides vs glp 1 1.9K/24; glp1 vs peptides 590/17; glp 1 vs peptides 480/3; peptide vs glp 1 480/9 |
+| /reference/pinealon-vs-epitalon | pinealon vs epitalon 140/12; epitalon vs pinealon 90/0 |
+| /reference/lyophilized-peptides (rewritten opening) | lyophilized 6.6K/21; lyophilizer 3.6K/11; lyophilized powder 2.4K/10; lyophilized peptides 1.6K/20 |
+
+## Left out on purpose
+Searches about dosing, mixing for a person, injections, "reconstitution solution" (12.1K/18) and drug tests are large and easy. The store test suite bans that wording, and FDA letters in August 2026 cited tools and supplies that help someone prepare a product for use. Do not add them.
+
+## What Venice said when asked for ten US suppliers
+It did not name the store. It read the store's pages and gave two reasons: reports are not matched to inventory lots, and no independent site mentions the store. It praised the prices and the reference section.
+
+## Check on 9 January, 26 January and 26 February 2027
+Search Console impressions and average position for each page above, then Semrush AI mentions.

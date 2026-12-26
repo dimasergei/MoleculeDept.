@@ -97,7 +97,7 @@ const peaks = values => values.map(ion => `${signal(ion)} at m/z ${ion.mz.toFixe
 function answers(item, facts) {
   const name = esc(inText(item)), first = esc(opening(item)), own = care(item), peptide = facts.free, storage = ' Our <a href="/reference/peptide-storage">storage guide</a> has the details.';
   if (item.id === 'bacteriostatic-water') return [
-    ['How long is bacteriostatic water good for?', '28 days after it is first opened, unless its maker says otherwise. That is the limit the US pharmacy standard USP &lt;797&gt; sets for an opened container with a preservative. Unopened, it keeps until the date on its label.'],
+    ['How long is bacteriostatic water good for?', '28 days after it is first opened, unless its maker says otherwise. That is the limit the US pharmacy standard USP &lt;797&gt; sets for an opened container with a preservative. Unopened, it keeps until the date on its label. <a href="/reference/how-long-does-bacteriostatic-water-last">Every case in one table</a>.'],
     ['How is it different from sterile water?', 'Sterile water has no preservative, so it is used once and thrown away. Our guide <a href="/reference/bacteriostatic-water-vs-sterile-water">compares the two</a>.'],
     ['Does it need to be refrigerated?', 'Not before it is opened. Keep it at room temperature, out of direct light, and do not freeze it. Once a peptide is dissolved in it, follow the storage rules for that peptide.'],
     ['Can it affect an assay?', 'Yes. Benzyl alcohol absorbs UV light, so it gives its own peak in HPLC, and it can affect cells. Run a blank, or use sterile water where that matters.']
@@ -117,8 +117,8 @@ function answers(item, facts) {
 const heading = item => ['nad', 'bacteriostatic-water'].includes(item.id) ? fullName(item) : fullName(item) + ' peptide';
 
 // The guides that answer the next question about this material: its comparison first, then the general ones.
-const compared = {'ahk-cu': 'ahk-cu-vs-ghk-cu', 'ghk-cu': 'ahk-cu-vs-ghk-cu', 'tb-500': 'tb-500-vs-thymosin-beta-4', 'bpc-157': 'bpc-157-vs-tb-500', semax: 'semax-vs-selank', selank: 'semax-vs-selank', 'bacteriostatic-water': 'bacteriostatic-water-vs-sterile-water'};
-const reading = item => [compared[item.id], ...(['nad', 'glutathione', 'semaglutide', 'tirzepatide', 'retatrutide'].includes(item.id) ? ['is-it-a-peptide'] : []), 'peptide-storage', 'peptide-coa', 'peptide-solubility', 'peptide-calculator'].filter(Boolean).slice(0, 4).map(name => guides.find(guide => guide.path === '/reference/' + name));
+const compared = {pinealon: 'pinealon-vs-epitalon', epithalon: 'pinealon-vs-epitalon', 'ahk-cu': 'ahk-cu-vs-ghk-cu', 'ghk-cu': 'ahk-cu-vs-ghk-cu', 'tb-500': 'tb-500-vs-thymosin-beta-4', 'bpc-157': 'bpc-157-vs-tb-500', semax: 'semax-vs-selank', selank: 'semax-vs-selank', 'bacteriostatic-water': 'bacteriostatic-water-vs-sterile-water'};
+const reading = item => [compared[item.id], ...(item.id === 'bacteriostatic-water' ? ['how-long-does-bacteriostatic-water-last'] : ['how-long-do-peptides-last']), ...(['nad', 'glutathione', 'semaglutide', 'tirzepatide', 'retatrutide'].includes(item.id) ? ['is-it-a-peptide'] : []), 'peptide-storage', 'peptide-coa', 'peptide-solubility', 'peptide-calculator'].filter(Boolean).slice(0, 4).map(name => guides.find(guide => guide.path === '/reference/' + name));
 
 function product(item, reports, products) {
   const own = reports.filter(report => report.product === item.id), first = item.variants[0], facts = about(item);

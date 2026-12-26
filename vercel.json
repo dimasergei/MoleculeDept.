@@ -373,6 +373,38 @@
       "destination": "/reference/research-use-only.html"
     },
     {
+      "source": "/reference/how-long-does-bacteriostatic-water-last",
+      "destination": "/reference/how-long-does-bacteriostatic-water-last.html"
+    },
+    {
+      "source": "/reference/how-long-do-peptides-last",
+      "destination": "/reference/how-long-do-peptides-last.html"
+    },
+    {
+      "source": "/reference/peptide-companies",
+      "destination": "/reference/peptide-companies.html"
+    },
+    {
+      "source": "/reference/where-to-buy-research-peptides",
+      "destination": "/reference/where-to-buy-research-peptides.html"
+    },
+    {
+      "source": "/reference/wholesale-peptides",
+      "destination": "/reference/wholesale-peptides.html"
+    },
+    {
+      "source": "/reference/pinealon-vs-epitalon",
+      "destination": "/reference/pinealon-vs-epitalon.html"
+    },
+    {
+      "source": "/reference/peptides-vs-steroids",
+      "destination": "/reference/peptides-vs-steroids.html"
+    },
+    {
+      "source": "/reference/glp-1-vs-peptides",
+      "destination": "/reference/glp-1-vs-peptides.html"
+    },
+    {
       "source": "/reference/peptide-calculator",
       "destination": "/reference/peptide-calculator.html"
     },
@@ -904,6 +936,31 @@
       "statusCode": 301
     },
     {
+      "source": "/bulk",
+      "destination": "/reference/wholesale-peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/wholesale",
+      "destination": "/reference/wholesale-peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/bulk-orders",
+      "destination": "/reference/wholesale-peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/wholesale-bulk-orders",
+      "destination": "/reference/wholesale-peptides",
+      "statusCode": 301
+    },
+    {
+      "source": "/peptide-companies",
+      "destination": "/reference/peptide-companies",
+      "statusCode": 301
+    },
+    {
       "source": "/where-we-ship",
       "destination": "/shipping-policy",
       "statusCode": 301
@@ -1165,11 +1222,6 @@
     },
     {
       "source": "/shop.html",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
-      "source": "/bulk-orders",
       "destination": "/peptides",
       "statusCode": 301
     },
@@ -1744,11 +1796,6 @@
       "statusCode": 301
     },
     {
-      "source": "/wholesale-bulk-orders",
-      "destination": "/peptides",
-      "statusCode": 301
-    },
-    {
       "source": "/help",
       "destination": "/support",
       "statusCode": 301
@@ -1826,11 +1873,6 @@
     {
       "source": "/research-use",
       "destination": "/research-use-policy",
-      "statusCode": 301
-    },
-    {
-      "source": "/wholesale",
-      "destination": "/peptides",
       "statusCode": 301
     },
     {
@@ -2239,7 +2281,7 @@
       "statusCode": 301
     },
     {
-      "source": "/reference/:page(what-is-a-peptide|is-it-a-peptide|are-peptides-legal|peptide-prices|bpc-157-vs-tb-500|peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator)/",
+      "source": "/reference/:page(what-is-a-peptide|is-it-a-peptide|are-peptides-legal|peptide-prices|bpc-157-vs-tb-500|peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|how-long-does-bacteriostatic-water-last|how-long-do-peptides-last|peptide-companies|where-to-buy-research-peptides|wholesale-peptides|pinealon-vs-epitalon|peptides-vs-steroids|glp-1-vs-peptides|peptide-calculator)/",
       "destination": "/reference/:page",
       "statusCode": 301
     },
@@ -2264,7 +2306,7 @@
       "statusCode": 301
     },
     {
-      "source": "/reference/:page(what-is-a-peptide|is-it-a-peptide|are-peptides-legal|peptide-prices|bpc-157-vs-tb-500|peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|peptide-calculator).html",
+      "source": "/reference/:page(what-is-a-peptide|is-it-a-peptide|are-peptides-legal|peptide-prices|bpc-157-vs-tb-500|peptide-coa|choose-peptide-supplier|peptide-purity|peptide-storage|lyophilized-peptides|bacteriostatic-water-vs-sterile-water|ahk-cu-vs-ghk-cu|tb-500-vs-thymosin-beta-4|semax-vs-selank|peptide-testing-labs|peptide-solubility|peptide-counterion|research-use-only|how-long-does-bacteriostatic-water-last|how-long-do-peptides-last|peptide-companies|where-to-buy-research-peptides|wholesale-peptides|pinealon-vs-epitalon|peptides-vs-steroids|glp-1-vs-peptides|peptide-calculator).html",
       "destination": "/reference/:page",
       "statusCode": 301
     },
