@@ -698,7 +698,7 @@ test('checkpoints are kept only where the caller names a folder, never in the re
   assert.deepEqual(await fs.readdir(path.join(space.home, '.pure-studio', 'checkpoints')), ['companion-' + process.pid]);
   const source = await fs.readFile(path.join(__dirname, '..', 'companion', 'companion.cjs'), 'utf8');
   // The worker is what turns checkpoints on, one list per conversation.
-  assert.match(source, /job\.suite_approval,\{checkpointDir:path\.join\(STATE,'checkpoints'\),checkpointScope:job\.thread_id\|\|job\.run_id\}\)/);
+  assert.match(source, /job\.suite_approval,\{checkpointDir:path\.join\(STATE,'checkpoints'\),checkpointScope:job\.thread_id\|\|job\.run_id,approval:job\.approval\}\)/);
 });
 
 test('old checkpoints are dropped past the limit and stale ones are cleared when a worker starts', async (t) => {

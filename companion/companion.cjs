@@ -17,6 +17,8 @@ const harnessExec = require('./harness-tools-exec.cjs');
 const harnessWeb = require('./harness-tools-web.cjs');
 const harnessMcp = require('./harness-mcp.cjs');
 const harnessPermissions = require('./harness-permissions.cjs');
+// The sha256 of a canonical JSON (keys sorted): the fingerprint the Suite approvals already use.
+const { digest: canonicalDigest } = require('./suite-control.cjs');
 const SUITE_APPROVALS=path.join(STATE,'suite-approvals');
 const SUITE_AUTH=path.join(STATE,'suite-auth.json');
 const SUITE_VPN=path.join(STATE,'suite-vpn.json'), SUITE_AUDITS=path.join(STATE,'suite-audits');
@@ -187,7 +189,13 @@ function harnessRedactor(deps = {}) {
   return harnessUtil.createRedactor({ secrets });
 }
 
-async function harnessSsh(config, args, signal, deps = {}) {
+/**
+ * Everything ssh_exec settles before it connects: the permission, ssh-disable, the checks on the
+ * command, the settings and the command line. Nothing is started and nothing is written here.
+ * The approval card shows this plan and ssh_exec makes it again just before it runs, so the two
+ * cannot disagree, and whatever ssh_exec refuses is refused for the card in the same words.
+ */
+function harnessSshPlan(config, args, deps = {}) {
   if (!config.capabilities.includes('shell')) throw Error('Commands are not enabled for this computer.');
   // A computer paired with Commands can already run ssh itself, so the server tool comes with that
   // permission and needs no second step. ssh-disable turns it off on this computer.
@@ -203,6 +211,14 @@ async function harnessSsh(config, args, signal, deps = {}) {
   // A command sent over ssh starts in the account's home folder, so "rm -rf *" there is a home wipe.
   const fatal = harnessPermissions.catastrophicReason(args.command, { cwd: '~', homeDir: account === 'root' ? '/root' : '/home/' + account });
   if (fatal) throw Error('This command was not sent to the server: ' + fatal + '. A command sent over ssh starts in the home folder of the account: if it is meant for one folder, change into that folder or name it in the command. Otherwise the owner can run it themselves.');
+  // The argv comes from the function that also builds it for the run, so it is never written out twice.
+  const { commands } = harnessExec.sshExecPlan({ command: args.command, config: loaded.settings, deps: { env: loaded.env, homeDir: loaded.homeDir } });
+  return { loaded, card: commandCard('ssh_exec', commands) };
+}
+
+async function harnessSsh(config, args, signal, deps = {}) {
+  const { loaded, card } = harnessSshPlan(config, args, deps);
+  requireSameCard(jobApproval(deps), card);
   // A job is abandoned after 95 seconds, so the command must time out (and report it) before that.
   const result = await harnessExec.sshExec({
     command: args.command,
@@ -219,17 +235,19 @@ async function harnessSsh(config, args, signal, deps = {}) {
  * A local transport that only reads and writes inside the paired work folders.
  * scoped() checks the path the model named; this also covers files a search reaches on its own,
  * such as a symlink inside a work folder that points somewhere else.
+ * `alsoFile` is for an edit outside the work folders that the owner approved: the real location of
+ * that one file, which may then be read and written as well. Nothing beside it and nothing below it.
  */
-function harnessTransportFor(config) {
+function harnessTransportFor(config, alsoFile = null) {
   const local = harnessTransport.createLocalTransport({ cwd: config.roots[0] });
   /** The real location of a path (symlinks resolved), or null when it is missing or outside the work folders. */
   async function confined(target) {
-    try { const real = await fs.realpath(local.resolve(target)); return config.roots.some(root => within(root, real)) ? real : null; }
+    try { const real = await fs.realpath(local.resolve(target)); return config.roots.some(root => within(root, real)) || (alsoFile !== null && real === alsoFile) ? real : null; }
     catch { return null; }
   }
   async function guarded(target) {
     const real = await confined(target);
-    if (!real) throw new harnessUtil.HarnessError('ENOENT', 'This path is outside the paired work folders.');
+    if (!real) throw new harnessUtil.HarnessError('ENOENT', OUTSIDE_FOLDERS);
     return real;
   }
   const unavailable = () => { throw new harnessUtil.HarnessError('UNSUPPORTED', 'Commands are not available to file operations.'); };
@@ -262,6 +280,18 @@ async function harnessFileTool(config, operation, target, args, signal, searchTi
   return tool.run(input, { signal, toolCallId: 'companion', emit() {} });
 }
 
+/** Cut holder[key] to its longest beginning (plus `marker`) for which `ok()` holds. */
+function shortenText(holder, key, marker, ok) {
+  const full = holder[key];
+  let keep = 0, tooMany = full.length;
+  while (keep < tooMany) {
+    const middle = Math.ceil((keep + tooMany) / 2);
+    holder[key] = full.slice(0, middle) + marker;
+    if (ok()) keep = middle; else tooMany = middle - 1;
+  }
+  holder[key] = full.slice(0, keep) + marker;
+}
+
 /**
  * Shorten an oversized result instead of failing it, and say where to continue.
  * The limit is on the BYTES of the serialised result: a control character costs six bytes in JSON
@@ -272,18 +302,7 @@ function fitHarnessResult(result, limit = HARNESS_RESULT_BYTES) {
   const fits = value => bytes(value) <= limit;
   if (fits(result)) return result;
   const out = { ...result, truncated: true };
-
-  /** Cut holder[key] to its longest beginning (plus `marker`) for which `ok()` holds. */
-  function shorten(holder, key, marker, ok = () => fits(out)) {
-    const full = holder[key];
-    let keep = 0, tooMany = full.length;
-    while (keep < tooMany) {
-      const middle = Math.ceil((keep + tooMany) / 2);
-      holder[key] = full.slice(0, middle) + marker;
-      if (ok()) keep = middle; else tooMany = middle - 1;
-    }
-    holder[key] = full.slice(0, keep) + marker;
-  }
+  const shorten = (holder, key, marker, ok = () => fits(out)) => shortenText(holder, key, marker, ok);
 
   if (Array.isArray(out.matches)) {
     out.matches = [...out.matches];
@@ -311,8 +330,9 @@ function fitHarnessResult(result, limit = HARNESS_RESULT_BYTES) {
     shorten(out, typeof out.content === 'string' ? 'content' : 'markdown', '\n...[shortened]');
   } else if (typeof out.diff === 'string') {
     // git_diff returns the diff that was asked for; edit_file returns a preview of what it changed.
-    out.note = Object.hasOwn(out, 'empty') ? 'The diff was shortened to fit one result. Narrow git_diff with path to see the rest.'
-      : 'The whole edit was applied; only this preview of it was shortened.';
+    // A note that is already there (an edit outside the work folders has no checkpoint) still matters; add to it.
+    out.note = (typeof out.note === 'string' && out.note ? out.note + ' ' : '') + (Object.hasOwn(out, 'empty') ? 'The diff was shortened to fit one result. Narrow git_diff with path to see the rest.'
+      : 'The whole edit was applied; only this preview of it was shortened.');
     shorten(out, 'diff', '\n...[diff shortened]');
   } else if (Array.isArray(out.checkpoints)) {
     // A rollback works from the newest checkpoint, so the oldest are the ones to leave out.
@@ -359,7 +379,10 @@ async function harnessFiles(config, operation, args, signal, deps = {}) {
   const needsFile = operation === 'edit_file' || operation === 'read_lines';
   if (needsFile && (typeof args.path !== 'string' || !args.path)) throw Error('Provide a file path.');
   // Confinement comes first, exactly as for read_file and write_file; search roots are confined too.
-  const target = await scoped(config, args.path || '.');
+  // Only an edit can go on outside the work folders, and only with the owner's approval on the job.
+  const place = operation === 'edit_file' ? await located(config, args.path) : null;
+  if (place && !place.inside) return harnessOutsideEdit(config, place, args, signal, deps);
+  const target = place ? place.real : await scoped(config, args.path || '.');
   const redact = harnessRedactor(deps);
   try {
     // Every edit is its own checkpoint, so checkpoint_rollback can undo exactly one of them. The
@@ -487,8 +510,12 @@ const HARNESS_EXEC_TOOLS = {
 // A job is abandoned after 95 seconds, so a command must stop (and say so) before that.
 const HARNESS_EXEC_TIMEOUT_MS = 85000;
 
-/** git, checkpoint and project-command operations: the same tools the Studio CLI runs, in a paired work folder. */
-async function harnessExecTool(config, operation, args, signal, deps = {}) {
+/**
+ * git, checkpoint and project-command operations: the same tools the Studio CLI runs, in a paired work folder.
+ * With `cardOnly` (git_commit and git_push) nothing is run: the tool's plan is returned as the owner's
+ * approval card. It takes the same way in as the run, so every refusal and its wording are the same.
+ */
+async function harnessExecTool(config, operation, args, signal, deps = {}, { cardOnly = false } = {}) {
   const needs = HARNESS_EXEC_TOOLS[operation];
   if (!config.capabilities.includes(needs)) throw Error(needs === 'shell' ? 'Commands are not enabled for this computer.' : 'File access is not enabled for this computer.');
   const { cwd: folder, ...input } = args;
@@ -533,6 +560,15 @@ async function harnessExecTool(config, operation, args, signal, deps = {}) {
         }
       }
     }
+    // The owner's card for a commit or a push, or the check that what is about to run is still that card.
+    // The check is made only when one exact card was approved: for these commands Studio is the gate.
+    const approval = operation === 'git_commit' || operation === 'git_push' ? jobApproval(deps) : null;
+    if (cardOnly || (approval && Object.hasOwn(approval, 'fingerprint'))) {
+      const card = await harnessGitCard(operation, tool, toolInput, cwd, signal);
+      if (signal?.aborted) throw Error('Task cancelled.');
+      if (cardOnly) return deliverCard(redact, card);
+      requireSameCard(approval, card);
+    }
     const result = await tool.run(toolInput, { signal, toolCallId: 'companion', emit() {} });
     if (signal?.aborted) throw Error('Task cancelled.');
     const noted = (operation === 'run_tests' || operation === 'run_lint') && result.timed_out
@@ -542,6 +578,281 @@ async function harnessExecTool(config, operation, args, signal, deps = {}) {
     if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
     throw Error(redact(String(error.message || error)).slice(0, 2000));
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The owner's yes: approval cards, and the check that what runs is what the card showed
+// ---------------------------------------------------------------------------------------------
+
+// Studio asks the owner before ssh_exec, git_commit and git_push run, and before write_file or
+// edit_file change a file outside the paired work folders. Studio decides when to ask, keeps the
+// answer and enforces it. This computer makes the card, because only it knows the ssh host and key,
+// the branch a push really names and the file on disk, and it checks at run time that it is about
+// to do exactly what the card showed.
+
+// Reported in every poll so Studio asks for a card only from a companion that can make one.
+const APPROVAL_PROTOCOL = 1;
+const APPROVAL_OPERATIONS = ['ssh_exec', 'git_commit', 'git_push', 'write_file', 'edit_file'];
+const APPROVAL_CHANGED = 'What this would do has changed since the owner approved it, so nothing was run. Ask again to get a fresh approval.';
+const OUTSIDE_FOLDERS = 'This path is outside the paired work folders.';
+const OUTSIDE_NOTE = 'This file is outside the paired work folders, so no checkpoint was taken and checkpoint_rollback will not undo this write.';
+// An existing file larger than this is not turned into a diff for a card; write_file replaces all of it anyway.
+const CARD_DIFF_BYTES = 2 * 1024 * 1024;
+// How much of `git status --short` a card shows. The fingerprint is taken of all of it.
+const CARD_STATUS_CHARS = 4000;
+
+/**
+ * The approval Studio attached to this job, or null. It is read from the job alone: a key named
+ * "approval", "fingerprint" or "grant" among an operation's args comes from a model and is never looked at.
+ * { fingerprint } means the owner approved one exact card; { grant: 'run', folder } means the owner
+ * approved this kind of operation for the rest of the task.
+ */
+function jobApproval(deps) {
+  const approval = deps?.approval;
+  if (!approval || typeof approval !== 'object' || Array.isArray(approval)) return null;
+  // Whatever stands under "fingerprint" is compared with the card; anything but the same text fails.
+  if (Object.hasOwn(approval, 'fingerprint')) return { fingerprint: approval.fingerprint };
+  if (approval.grant === 'run') return { grant: 'run', folder: approval.folder };
+  return null;
+}
+
+/** Stop when the owner approved one exact card and what is about to run is no longer that card. */
+function requireSameCard(approval, card) {
+  if (approval && Object.hasOwn(approval, 'fingerprint') && approval.fingerprint !== card.fingerprint) throw Error(APPROVAL_CHANGED);
+}
+
+/**
+ * The card for commands: each one as the argv that would be started, in order. The fingerprint is the
+ * sha256 of a canonical JSON of everything that defines the effect; `defining` adds what the argv
+ * alone does not say (the status a commit was planned on, the commit a push would send).
+ */
+function commandCard(operation, commands, details = '', defining = {}) {
+  return { operation, kind: 'command', commands, ...(details ? { details } : {}), fingerprint: canonicalDigest({ operation, commands, ...defining }) };
+}
+
+/** The status text for a card: whole lines up to a length that reads well, then how many lines were left out. */
+function cardStatus(status) {
+  const lines = String(status).replace(/\n+$/, '').split('\n'), shown = [];
+  let size = 0;
+  for (const line of lines) {
+    if (shown.length && size + line.length + 1 > CARD_STATUS_CHARS) break;
+    shown.push(line); size += line.length + 1;
+  }
+  const left = lines.length - shown.length;
+  return shown.join('\n') + (left ? '\n...and ' + left + ' more ' + (left === 1 ? 'line' : 'lines') : '');
+}
+
+/**
+ * The card for git_commit or git_push, from the tool's own plan (harness-tools-exec.cjs): nothing is
+ * staged, committed or pushed. `cwd` is the real folder the commands run in.
+ */
+async function harnessGitCard(operation, tool, input, cwd, signal) {
+  const planned = await tool.plan(input, { signal, toolCallId: 'companion', emit() {} });
+  const commands = planned.commands.map(command => ({ argv: command.argv, cwd }));
+  if (operation === 'git_commit') return commandCard(operation, commands, cardStatus(planned.status), { status: planned.status });
+  const subject = planned.subject ? ': ' + planned.subject.slice(0, 300) : ' (the commit has no subject line)';
+  return commandCard(operation, commands, 'Branch ' + planned.branch + ' is at commit ' + planned.commit + subject, { commit: planned.commit });
+}
+
+/**
+ * Where a path really leads (symlinks resolved) and whether that is inside a paired work folder.
+ * It reads a path exactly as scoped() does. scoped() refuses what is outside; a write that the owner
+ * may have approved has to know the real place before it can be refused or let through.
+ */
+async function located(config, value = '.', { create = false } = {}) {
+  if (typeof value !== 'string' || value.length > 4096 || value.includes('\0')) throw Error('Invalid local path.');
+  const candidate = path.resolve(config.roots[0], value);
+  let real;
+  try { real = await fs.realpath(candidate); }
+  catch (error) {
+    if (!create || error.code !== 'ENOENT') throw error;
+    real = path.join(await fs.realpath(path.dirname(candidate)), path.basename(candidate));
+  }
+  return { real, inside: config.roots.some(root => within(root, real)) };
+}
+
+/**
+ * Whether a grant for `folder` and everything below it covers the real target. Both are compared by
+ * their real locations, so a link inside the folder that points elsewhere is not covered. A folder
+ * that is missing, is not a folder, or is not given as an absolute path covers nothing.
+ */
+async function grantCovers(folder, real) {
+  if (typeof folder !== 'string' || !folder || folder.length > 4096 || folder.includes('\0') || !path.isAbsolute(folder)) return false;
+  try {
+    const granted = await fs.realpath(folder);
+    return (await fs.stat(granted)).isDirectory() && within(granted, real);
+  } catch { return false; }
+}
+
+/**
+ * What write_file or edit_file would leave in a file, worked out without writing anything: every
+ * check the operation makes first, the content afterwards and a fingerprint of exactly that change
+ * (the real path, the sha256 of the bytes there now or null, the sha256 of the new content).
+ * `place` comes from located(). The approval card shows this plan, and the write that follows makes
+ * this change and no other.
+ */
+async function harnessWritePlan(config, operation, place, args, signal) {
+  const fingerprint = (before, after) => canonicalDigest({ operation, path: place.real, before, after });
+  if (operation === 'write_file') {
+    if (typeof args.content !== 'string' || Buffer.byteLength(args.content) > 30000) throw Error('File content must be text up to 30 KB per write.');
+    let previous; try { previous = await fs.readFile(place.real); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if ((previous && args.expected_sha256 !== hash(previous)) || (!previous && args.expected_sha256)) throw Error('The file changed. Read it first and supply its current SHA-256, or null for a new file.');
+    return {
+      operation, place, previous, content: args.content, newFile: !previous,
+      fingerprint: fingerprint(previous ? hash(previous) : null, hash(args.content)),
+      diff() {
+        if (previous && previous.length > CARD_DIFF_BYTES) return '(the existing file is ' + previous.length + ' bytes, too large to show as a diff; the write would replace all of it)';
+        if (previous && harnessFs.isBinary(previous)) return '(the existing file is binary, so there is no diff to show; the write would replace all of it)';
+        return harnessUtil.unifiedDiff(previous ? previous.toString('utf8') : '', args.content, place.real);
+      },
+    };
+  }
+  // edit_file is planned by the harness tool that also makes the edit. Its transport reads and writes
+  // inside the work folders and, for a file outside them, that one file at its real location.
+  const transport = harnessTransportFor(config, place.inside ? null : place.real);
+  const tool = harnessFs.tools({ transport, config: { models: { main: null } } }).find(item => item.name === 'edit_file');
+  const planned = await tool.plan({ path: place.real, edits: args.edits }, { signal, toolCallId: 'companion', emit() {} });
+  return {
+    operation, place, content: planned.after, newFile: false,
+    fingerprint: fingerprint(planned.beforeSha256, hash(planned.after)),
+    diff: () => harnessUtil.unifiedDiff(planned.before, planned.after, planned.file),
+    // Writes the plan that was fingerprinted, not a fresh reading of the file.
+    apply: () => tool.apply(planned),
+  };
+}
+
+/** The card for a write: where it really lands, whether that is outside the work folders, and the diff. */
+function writeCard(plan) {
+  return { operation: plan.operation, kind: 'write', path: plan.place.real, outside: !plan.place.inside, new_file: plan.newFile, diff: plan.diff(), bytes: Buffer.byteLength(plan.content), fingerprint: plan.fingerprint };
+}
+
+/**
+ * The gate for a write outside the paired work folders. Without the owner's approval on the job it
+ * is refused in the words it always was. An approval of one card lets through exactly the change that
+ * card showed. A grant lets through files in its folder and below, by their real location.
+ * Returns the plan of the write that may go ahead.
+ */
+async function approvedOutside(deps, place, makePlan) {
+  const approval = jobApproval(deps);
+  if (!approval) throw Error(OUTSIDE_FOLDERS);
+  if (approval.grant === 'run') {
+    if (!(await grantCovers(approval.folder, place.real))) throw Error(OUTSIDE_FOLDERS);
+    return makePlan();
+  }
+  const plan = await makePlan();
+  requireSameCard(approval, plan);
+  return plan;
+}
+
+/**
+ * edit_file on a file outside the paired work folders, which only the owner's approval allows.
+ * Every other rule of an edit stays: all edits or none, the file keeps its permissions and line endings.
+ * No checkpoint is taken, because a rollback only ever restores inside the work folders; the result says so.
+ */
+async function harnessOutsideEdit(config, place, args, signal, deps = {}) {
+  const redact = harnessRedactor(deps);
+  try {
+    const plan = await approvedOutside(deps, place, () => harnessWritePlan(config, 'edit_file', place, args, signal));
+    if (signal?.aborted) throw Error('Task cancelled.');
+    const result = await plan.apply();
+    return fitHarnessResult(redact.deep({ ...result, note: OUTSIDE_NOTE }));
+  } catch (error) {
+    if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
+    // A failed edit quotes the closest line of the file, so errors are redacted like results.
+    throw Error(redact(String(error.message || error)));
+  }
+}
+
+/**
+ * write_file. Inside the paired work folders it does what it always did, and an approval on the job
+ * changes nothing. Outside them it is refused unless the owner approved exactly this write, or
+ * granted the folder for the task; it is then made with the same rules (30 KB, the SHA-256 of the
+ * file being replaced) but without a checkpoint, and the result says so.
+ */
+async function harnessWriteFile(config, args, signal, deps = {}) {
+  const place = await located(config, args.path || '.', { create: true });
+  const makePlan = () => harnessWritePlan(config, 'write_file', place, args, signal);
+  const plan = place.inside ? await makePlan() : await approvedOutside(deps, place, makePlan);
+  const filename = place.real, previous = plan.previous;
+  // Kept so checkpoint_rollback can undo this write; a write is never refused because the copy failed.
+  // It is taken only after the checks above and dropped when the write fails, so every checkpoint is a real write.
+  // A write outside the work folders has none: a rollback only ever restores inside them.
+  let checkpoint = null, checkpointId = null, uncovered = false;
+  if (place.inside) {
+    try { checkpoint = harnessCheckpointer(deps); if (checkpoint) { checkpoint.beginTurn(); await checkpoint.before(filename); checkpointId = checkpoint.currentId(); } }
+    catch {
+      // No copy, so no checkpoint: an empty one would let a later rollback report success and undo nothing.
+      if (checkpoint) await checkpoint.discard().catch(() => {});
+      checkpoint = null; checkpointId = null; uncovered = true;
+    }
+  }
+  const temporary = filename + '.studio-' + randomUUID();
+  try {
+    await fs.writeFile(temporary, args.content, { flag:'wx',mode:0o600 });
+    if (!previous) await fs.link(temporary,filename);
+    else { if (hash(await fs.readFile(filename))!==args.expected_sha256) throw Error('The file changed while this write was prepared. Read it again.'); await fs.rename(temporary,filename); }
+  } catch (error) { if (checkpoint) await checkpoint.discard().catch(() => {}); throw error; }
+  finally { await fs.rm(temporary,{force:true}); }
+  if (checkpoint) await checkpoint.written(filename, hash(args.content)).catch(() => {});
+  return { path: filename, bytes: Buffer.byteLength(args.content), sha256: hash(args.content), written: true, ...(checkpointId ? { checkpoint_id: checkpointId } : {}),
+    ...(uncovered ? { note: 'No checkpoint could be taken for this write, so checkpoint_rollback will not undo it.' } : {}),
+    ...(place.inside ? {} : { note: OUTSIDE_NOTE }) };
+}
+
+/** The card for write_file or edit_file, inside the work folders or outside them. Nothing is written and no checkpoint is taken. */
+async function harnessWriteCard(config, operation, args, signal, deps = {}) {
+  if (!config.capabilities.includes('files')) throw Error('File access is not enabled for this computer.');
+  if (operation === 'edit_file' && (typeof args.path !== 'string' || !args.path)) throw Error('Provide a file path.');
+  const place = await located(config, args.path || '.', { create: operation === 'write_file' });
+  const redact = harnessRedactor(deps);
+  try {
+    const plan = await harnessWritePlan(config, operation, place, args, signal);
+    if (signal?.aborted) throw Error('Task cancelled.');
+    return deliverCard(redact, writeCard(plan));
+  } catch (error) {
+    if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
+    // The same words the operation itself would use: edit_file redacts its errors (a failed edit
+    // quotes a line of the file), write_file's are passed on as they are.
+    throw operation === 'edit_file' ? Error(redact(String(error.message || error))) : error;
+  }
+}
+
+/**
+ * A card as it leaves this computer: redacted like every harness result and cut to one result.
+ * Only its free text (the diff, the details) may be cut. The argv is what the owner says yes to and
+ * the fingerprint is what Studio sends back, so neither is ever trimmed: a card whose commands do not
+ * fit is refused. The fingerprint is taken before redaction and is not passed through it.
+ */
+function deliverCard(redact, card, limit = HARNESS_RESULT_BYTES) {
+  const { fingerprint, ...shown } = card;
+  const out = { ...redact.deep(shown), fingerprint };
+  const fits = () => Buffer.byteLength(JSON.stringify(out)) <= limit;
+  if (fits()) return out;
+  const text = out.kind === 'write' ? 'diff' : 'details';
+  if (typeof out[text] === 'string' && out[text]) {
+    out.truncated = true;
+    out.note = out.kind === 'write' ? 'Only the diff shown here was shortened to fit one result. The write would still make the whole change.'
+      : 'Only the details shown here were shortened to fit one result. The commands are complete.';
+    shortenText(out, text, out.kind === 'write' ? '\n...[diff shortened]' : '\n...[shortened]', fits);
+  }
+  if (!fits()) throw Error('This is too long to show in full on an approval card, so the owner was not asked and nothing was run. Shorten the command or the message, or put the work in a script and run that.');
+  return out;
+}
+
+/**
+ * approval_preview: the card Studio shows the owner before one of the five operations runs.
+ * It only looks. Nothing is written, staged, committed or pushed, no ssh connection is made and no
+ * checkpoint is taken. Whatever the operation itself would refuse before acting is refused here in
+ * the same words, so the owner is never asked about something that would then not run.
+ * It needs the permission the operation needs: Commands for the three commands, Files for the two writes.
+ */
+async function harnessApprovalPreview(config, args, signal, deps = {}) {
+  const operation = args?.operation, inner = args?.args === undefined ? {} : args.args;
+  if (!APPROVAL_OPERATIONS.includes(operation) || !inner || typeof inner !== 'object' || Array.isArray(inner))
+    throw Error('approval_preview needs "operation" (one of ' + APPROVAL_OPERATIONS.join(', ') + ') and the "args" that operation would get.');
+  if (operation === 'ssh_exec') return deliverCard(harnessRedactor(deps), harnessSshPlan(config, inner, deps).card);
+  if (operation === 'git_commit' || operation === 'git_push') return harnessExecTool(config, operation, inner, signal, deps, { cardOnly: true });
+  return harnessWriteCard(config, operation, inner, signal, deps);
 }
 
 // Studio accepts PNG and JPEG attachments of up to 2,097,152 base64 characters.
@@ -761,6 +1072,7 @@ async function execute(config, operation, args, signal, hostedApproval, deps) {
     if (operation === 'browser_screenshot') { const bytes = await page.screenshot({ type: 'jpeg', quality: 65, fullPage: false }); return { result: { url: page.url(), title: await page.title(), screenshot: 'Attached' }, artifacts: [{ name: 'browser-screenshot.jpg', mime: 'image/jpeg', base64: bytes.toString('base64') }] }; }
     return { result: await snapshot(page) };
   }
+  if (operation === 'approval_preview') return { result: await harnessApprovalPreview(config, args, signal, deps) };
   if (operation === 'ssh_exec') { const result = await harnessSsh(config, args, signal, deps); return { result: fitHarnessResult(harnessRedactor(deps).deep(result)) }; }
   if (Object.hasOwn(HARNESS_FILE_TOOLS, operation)) return { result: await harnessFiles(config, operation, args, signal, deps) };
   if (Object.hasOwn(HARNESS_EXEC_TOOLS, operation)) return { result: await harnessExecTool(config, operation, args, signal, deps) };
@@ -769,37 +1081,15 @@ async function execute(config, operation, args, signal, hostedApproval, deps) {
   if (operation === 'web_fetch' || operation === 'web_search') return { result: await harnessWebTool(config, operation, args, signal, deps) };
   if (operation === 'mcp_tools' || operation === 'mcp_call') return { result: await harnessMcpTool(config, operation, args, signal, deps) };
   if (!config.capabilities.includes('files')) throw Error('File access is not enabled for this computer.');
-  const filename = await scoped(config, args.path || '.', { create: operation === 'write_file' });
+  // write_file resolves its own path: it is the one operation here that the owner can approve for a file outside the work folders.
+  if (operation === 'write_file') return { result: await harnessWriteFile(config, args, signal, deps) };
+  const filename = await scoped(config, args.path || '.');
   if (operation === 'list_files') { const entries = await fs.readdir(filename, { withFileTypes: true }); return { result: { path: filename, entries: entries.slice(0, 300).map(e => ({ name: e.name, type: e.isDirectory() ? 'directory' : e.isSymbolicLink() ? 'symlink' : 'file' })), truncated: entries.length > 300 } }; }
   if (operation === 'read_file') {
     const stat = await fs.stat(filename); if (!stat.isFile() || stat.size > 20971520) throw Error('Choose a file up to 20 MB.');
     const bytes = await fs.readFile(filename), offset = Math.max(0, Math.min(Number(args.offset) || 0, bytes.length));
     if (bytes.subarray(0, 8192).includes(0)) throw Error('This file is binary. Use a command to inspect or convert it.');
     return { result: { path: filename, content: bytes.subarray(offset, offset + 28000).toString('utf8'), offset, next_offset: offset + 28000 < bytes.length ? offset + 28000 : null, size: bytes.length, sha256: hash(bytes) } };
-  }
-  if (operation === 'write_file') {
-    if (typeof args.content !== 'string' || Buffer.byteLength(args.content) > 30000) throw Error('File content must be text up to 30 KB per write.');
-    let previous; try { previous = await fs.readFile(filename); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-    if ((previous && args.expected_sha256 !== hash(previous)) || (!previous && args.expected_sha256)) throw Error('The file changed. Read it first and supply its current SHA-256, or null for a new file.');
-    // Kept so checkpoint_rollback can undo this write; a write is never refused because the copy failed.
-    // It is taken only after the check above and dropped when the write fails, so every checkpoint is a real write.
-    let checkpoint = null, checkpointId = null, uncovered = false;
-    try { checkpoint = harnessCheckpointer(deps); if (checkpoint) { checkpoint.beginTurn(); await checkpoint.before(filename); checkpointId = checkpoint.currentId(); } }
-    catch {
-      // No copy, so no checkpoint: an empty one would let a later rollback report success and undo nothing.
-      if (checkpoint) await checkpoint.discard().catch(() => {});
-      checkpoint = null; checkpointId = null; uncovered = true;
-    }
-    const temporary = filename + '.studio-' + randomUUID();
-    try {
-      await fs.writeFile(temporary, args.content, { flag:'wx',mode:0o600 });
-      if (!previous) await fs.link(temporary,filename);
-      else { if (hash(await fs.readFile(filename))!==args.expected_sha256) throw Error('The file changed while this write was prepared. Read it again.'); await fs.rename(temporary,filename); }
-    } catch (error) { if (checkpoint) await checkpoint.discard().catch(() => {}); throw error; }
-    finally { await fs.rm(temporary,{force:true}); }
-    if (checkpoint) await checkpoint.written(filename, hash(args.content)).catch(() => {});
-    return { result: { path: filename, bytes: Buffer.byteLength(args.content), sha256: hash(args.content), written: true, ...(checkpointId ? { checkpoint_id: checkpointId } : {}),
-      ...(uncovered ? { note: 'No checkpoint could be taken for this write, so checkpoint_rollback will not undo it.' } : {}) } };
   }
   throw Error('Unsupported computer operation.');
 }
@@ -850,13 +1140,13 @@ async function runJob(config, job) {
   const controller = new AbortController(); activeAbort=controller; let busy = false;
   const heartbeat = setInterval(async () => {
     if (busy) return; busy = true;
-    try { const status = await api(config, 'device_poll', { busy_job_id: job.id, harness_protocol: HARNESS_PROTOCOL, ...(config.capabilities.includes('suite')?{suite_protocol:2}:{}) }, 20000); if (status.cancel_job_id === job.id) controller.abort(); }
+    try { const status = await api(config, 'device_poll', { busy_job_id: job.id, harness_protocol: HARNESS_PROTOCOL, approval_protocol: APPROVAL_PROTOCOL, ...(config.capabilities.includes('suite')?{suite_protocol:2}:{}) }, 20000); if (status.cancel_job_id === job.id) controller.abort(); }
     catch (error) { if ([401, 403].includes(error.status)) controller.abort(); }
     finally { busy = false; }
   }, 10000);
   const timer = setTimeout(() => controller.abort(), 95000);
   let payload;
-  try { const result = await execute(config, job.operation, job.args || {}, controller.signal,job.suite_approval,{checkpointDir:path.join(STATE,'checkpoints'),checkpointScope:job.thread_id||job.run_id}); payload = { job_id: job.id, claim_token: job.claim_token, status: 'completed', ...result }; }
+  try { const result = await execute(config, job.operation, job.args || {}, controller.signal,job.suite_approval,{checkpointDir:path.join(STATE,'checkpoints'),checkpointScope:job.thread_id||job.run_id,approval:job.approval}); payload = { job_id: job.id, claim_token: job.claim_token, status: 'completed', ...result }; }
   catch (error) { payload = { job_id: job.id, claim_token: job.claim_token, status: 'failed', result: { error: String(error.message || 'Command failed.').slice(0, 2000), cancelled: controller.signal.aborted } }; }
   finally { clearInterval(heartbeat); clearTimeout(timer); activeAbort=undefined; }
   await writePrivate(filename, { started: true, finished: true, payload });
@@ -929,7 +1219,7 @@ async function startWorker() {
     if (record.finished) { try { await api(config, 'device_result', record.payload); await fs.unlink(file); } catch {} }
   }
   while (!stopped) {
-    try { const response = await api(config, 'device_poll', { harness_protocol: HARNESS_PROTOCOL, ...(config.capabilities.includes('suite')?{suite_protocol:2}:{}) }, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
+    try { const response = await api(config, 'device_poll', { harness_protocol: HARNESS_PROTOCOL, approval_protocol: APPROVAL_PROTOCOL, ...(config.capabilities.includes('suite')?{suite_protocol:2}:{}) }, 25000); if (response.job) await runJob(config, response.job); else await delay(response.poll_interval_ms || 4000); }
     catch (error) { if ([401, 403].includes(error.status)) {process.stderr.write('This computer was disconnected. Pair it again from Studio.\n');await browserContext?.close().catch(()=>{});return;} process.stderr.write('Connection interrupted; reconnecting.\n'); await delay(8000); }
   }
   // MCP servers are child processes: left running they would keep this process alive after it was disconnected.
@@ -1009,4 +1299,4 @@ async function main() {
   process.stdout.write('PURE Studio companion\n\nPair: node companion.cjs pair --site https://www.moleculedept.com --code CODE --root /your/work/folder [--shell] [--browser] [--suite]\nSuite audit consent: node companion.cjs suite-vpn\nDesktop: node companion.cjs setup-desktop (all Mac apps)\nServer SSH: node companion.cjs ssh-disable (turn the Studio server tool off) | ssh-enable\nRun:  node companion.cjs start\nInfo: node companion.cjs status\n\nShell access executes commands with your operating-system user permissions.\nBrowser access uses a separate persistent profile; sign into services in that window.\nCode tools (edit_file, grep_files, glob_files, read_lines, read_image, checkpoints, code_batch) need file access and stay inside the work folders.\nGit, test and lint tools, web search, local MCP servers and ssh_exec (the Studio server) come with --shell. Turn the server tool off with ssh-disable.\nSSH runs commands on the server set by STUDIO_SSH_HOST with the key in VPS_SSH_KEY (default ~/.ssh/studio).\n');
 }
 if (require.main === module && isMainThread) main().catch(error => { process.stderr.write(String(error.message || error) + '\n'); process.exitCode = 1; });
-module.exports = { HARNESS_PROTOCOL, HARNESS_RESULT_BYTES, fitHarnessResult, clearStaleCheckpoints, removeOwnCheckpoints, closeHarnessMcp, phoneRuntime, desktopSelection, options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };
+module.exports = { HARNESS_PROTOCOL, APPROVAL_PROTOCOL, HARNESS_RESULT_BYTES, fitHarnessResult, clearStaleCheckpoints, removeOwnCheckpoints, closeHarnessMcp, phoneRuntime, desktopSelection, options, siteUrl, scoped, within, execute, shell, runJob, snapshot, targetFor, makeServicePlist };

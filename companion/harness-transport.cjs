@@ -56,17 +56,25 @@ function expandHome(value, homeDir) {
   return value;
 }
 
+/** Stands in for the key file in a plan of an ssh command when VPS_SSH_KEY holds the key itself. */
+const KEY_CONTENT_LABEL = '(temporary file with the key from VPS_SSH_KEY)';
+
 /**
  * VPS_SSH_KEY is either a path or the key itself (CI secrets hold the content).
  * Key content is written to a private temp file because ssh only accepts a file.
+ * That file gets a new name on every call, so a caller that only plans a command passes
+ * `write: false`: nothing is written then, and the key file is named by a fixed label instead.
  */
-function resolveSshKey({ env = process.env, homeDir = os.homedir() } = {}) {
+function resolveSshKey({ env = process.env, homeDir = os.homedir(), write = true } = {}) {
   const value = String((env && env.VPS_SSH_KEY) || '').trim();
   if (!value) {
     return { keyPath: path.join(homeDir, '.ssh', 'studio'), cleanup() {} };
   }
   if (!value.includes('PRIVATE KEY')) {
     return { keyPath: expandHome(value, homeDir), cleanup() {} };
+  }
+  if (!write) {
+    return { keyPath: KEY_CONTENT_LABEL, cleanup() {} };
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-key-'));
   const keyPath = path.join(dir, 'id');

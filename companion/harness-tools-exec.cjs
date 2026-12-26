@@ -34,10 +34,12 @@ function clampTimeout(value, fallback, max) {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Run one command on the configured VPS. Exported so companion.cjs shares the exact argv,
- * timeout and output cap with the tool the model calls.
+ * Everything ssh_exec settles before it connects: the checks on the command and the host, the key
+ * and the argv. sshExec runs what this returns and sshExecPlan shows it, so the two cannot differ.
+ * With `write: false` a key given as content is not written to disk (see resolveSshKey).
+ * The caller must call `key.cleanup()` when it is done.
  */
-async function sshExec({ command, timeoutMs, signal, config, deps = {} }) {
+function sshInvocation({ command, config, deps = {} }, { write = true } = {}) {
   requireCommand(command, 'ssh_exec');
   // ssh reads a word that starts with "-" as one of ITS options, which would act on this machine.
   // buildSshArgv ends option parsing with "--"; refusing these outright keeps the intent obvious.
@@ -55,9 +57,24 @@ async function sshExec({ command, timeoutMs, signal, config, deps = {} }) {
   const key = resolveSshKey({
     env: { VPS_SSH_KEY: ssh.key || env.VPS_SSH_KEY },
     homeDir: deps.homeDir || os.homedir(),
+    write,
   });
   try {
-    const result = await runProcess('ssh', buildSshArgv({ host: ssh.host, keyPath: key.keyPath, command }), {
+    return { ssh, env, key, argv: buildSshArgv({ host: ssh.host, keyPath: key.keyPath, command }) };
+  } catch (error) {
+    key.cleanup(); // a key written from env content must not linger on disk
+    throw error;
+  }
+}
+
+/**
+ * Run one command on the configured VPS. Exported so companion.cjs shares the exact argv,
+ * timeout and output cap with the tool the model calls.
+ */
+async function sshExec({ command, timeoutMs, signal, config, deps = {} }) {
+  const { ssh, env, key, argv } = sshInvocation({ command, config, deps });
+  try {
+    const result = await runProcess('ssh', argv, {
       env,
       timeoutMs: clampTimeout(timeoutMs, clampTimeout(ssh.timeoutMs, SSH_TIMEOUT_MS, SSH_TIMEOUT_MS), SSH_TIMEOUT_MS),
       signal,
@@ -73,6 +90,16 @@ async function sshExec({ command, timeoutMs, signal, config, deps = {} }) {
   } finally {
     key.cleanup(); // a key written from env content must not linger on disk
   }
+}
+
+/**
+ * What sshExec would start, with nothing started and nothing written: one command as an argv whose
+ * first word is the program. The paired companion shows this to the owner before the command runs,
+ * and compares it again just before running. Every refusal sshExec makes is made here, in the same words.
+ */
+function sshExecPlan({ command, config, deps = {} }) {
+  const { argv } = sshInvocation({ command, config, deps }, { write: false });
+  return { commands: [{ argv: ['ssh', ...argv] }] };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -456,6 +483,18 @@ function refuseProtectedBranch(name) {
   return new HarnessError('PROTECTED_BRANCH', `Refusing to push to "${name}". Push a feature branch instead (git_branch with checkout: true) and open a pull request.`);
 }
 
+/**
+ * One git command that changes something, in the two forms it is needed: the argv a plan shows, and
+ * the shell line the tool runs. Both are built here from the same words, so a plan cannot show one
+ * command while the tool runs another. `own` are git's words; `given` come from the model and are quoted.
+ */
+function gitStep(own, given = []) {
+  return {
+    argv: ['git', ...own, ...given],
+    line: [...own, ...given.map(quote)].join(' '),
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Tool factory
 // ---------------------------------------------------------------------------------------------
@@ -523,9 +562,13 @@ function tools(ctx) {
 
   // ---- git ----
 
-  /** Run a fixed git command line; every model-supplied word in it is already quoted by the caller. */
+  /**
+   * Run a fixed git command line; every model-supplied word in it is already quoted by the caller.
+   * `options.lookOnly` is for a plan: `git status` normally saves the index it refreshed, and a plan
+   * must leave even that file as it was and must not hold the index lock against the owner.
+   */
   async function git(commandLine, call, options = {}) {
-    const result = await transport.exec(`git ${commandLine}`, {
+    const result = await transport.exec(`git ${options.lookOnly ? '--no-optional-locks ' : ''}${commandLine}`, {
       signal: signalOf(call),
       cap: options.cap || OUTPUT_CAP,
       timeoutMs: options.timeoutMs || SSH_TIMEOUT_MS,
@@ -622,25 +665,65 @@ function tools(ctx) {
     return args.paths;
   }
 
-  async function gitCommitTool(args, call) {
+  /**
+   * The commands git_commit runs that change something, in order: the staging that was asked for,
+   * then the commit. Worked out from the arguments alone; git is not asked anything here.
+   */
+  function commitSteps(args) {
     if (typeof args.message !== 'string' || args.message.trim() === '') {
       throw new HarnessError('BAD_ARGS', 'git_commit needs a non-empty "message".');
     }
     const paths = commitPaths(args);
-    if (args.all) await git('add -A', call);
-    else if (paths.length > 0) await git(`add -- ${paths.map(quote).join(' ')}`, call);
+    const steps = [];
+    if (args.all) steps.push(gitStep(['add', '-A']));
+    else if (paths.length > 0) steps.push(gitStep(['add', '--'], paths));
+    steps.push(gitStep(['commit', '-m'], [args.message]));
+    return steps;
+  }
+
+  function nothingToCommit() {
+    return new HarnessError('NOTHING_TO_COMMIT', 'Nothing is staged, so there is nothing to commit. Pass "paths" with the files to add, or all: true to stage every change.');
+  }
+
+  async function gitCommitTool(args, call) {
+    const steps = commitSteps(args);
+    const commit = steps.pop();
+    for (const staging of steps) await git(staging.line, call);
 
     const staged = await git('diff --cached --quiet', call, { allowFailure: true });
-    if (staged.exit_code === 0) {
-      throw new HarnessError('NOTHING_TO_COMMIT', 'Nothing is staged, so there is nothing to commit. Pass "paths" with the files to add, or all: true to stage every change.');
-    }
-    const committed = await git(`commit -m ${quote(args.message)}`, call);
+    if (staged.exit_code === 0) throw nothingToCommit();
+    const committed = await git(commit.line, call);
     const head = await git('rev-parse HEAD', call);
     return {
       commit: head.stdout.trim(),
       branch: await currentBranch(call),
       summary: committed.stdout.trim().split('\n').slice(0, 5).join('\n'),
     };
+  }
+
+  /**
+   * What git_commit would run and what there is to commit, with nothing changed. The tool stages
+   * first (`git add`); a plan must not, so it lists the commands and reads the status instead.
+   * "Nothing to commit" is therefore reported only when it is certain without staging: when the
+   * commit would take what is already staged and nothing is, or when every change would be staged
+   * and there is none. With "paths" it cannot be known here, and the tool itself still checks.
+   * Returns { commands: [{ argv }], status } where status is the output of `git status --short`.
+   */
+  async function gitCommitPlan(args, call) {
+    const steps = commitSteps(args);
+    const status = (await git('status --short', call, { lookOnly: true })).stdout;
+    if (args.all) {
+      // A setting can hide untracked files from the short status, and `git add -A` stages them all
+      // the same. So an empty status is asked about once more with untracked files always listed.
+      if (status.trim() === '') {
+        const everything = await git('status --porcelain=v1 --untracked-files=normal', call, { lookOnly: true });
+        if (everything.stdout.trim() === '') throw nothingToCommit();
+      }
+    } else if (steps.length === 1) {
+      const staged = await git('diff --cached --quiet', call, { allowFailure: true, lookOnly: true });
+      if (staged.exit_code === 0) throw nothingToCommit();
+    }
+    return { commands: steps.map((step) => ({ argv: step.argv })), status };
   }
 
   async function gitCommitPreview(args) {
@@ -694,7 +777,11 @@ function tools(ctx) {
     throw new HarnessError('GIT_FAILED', `git push failed: "${remote}" is not a configured remote. Configured remotes: ${known}.`);
   }
 
-  async function gitPushTool(args, call) {
+  /**
+   * Everything git_push settles before it pushes: every refusal, the branch the request really
+   * names, the remote, and the one push command. The tool runs `step` and the plan shows it.
+   */
+  async function resolvePush(args, call) {
     const target = pushTarget(args);
     // Refuse the obvious spelling before touching git, then again on what git says the name means.
     if (target.branch && PROTECTED_BRANCHES.has(shortBranchName(target.branch)) && !config.allowPushMain) {
@@ -706,13 +793,39 @@ function tools(ctx) {
 
     // An explicit refspec: exactly this local branch goes to the branch of the same name.
     const refspec = `refs/heads/${branch}:refs/heads/${branch}`;
-    const result = await git(`push${args.set_upstream ? ' -u' : ''} ${quote(target.remote)} ${quote(refspec)}`, call, { timeoutMs: SSH_TIMEOUT_MS });
     return {
       remote: target.remote,
+      branch,
+      step: gitStep(args.set_upstream ? ['push', '-u'] : ['push'], [target.remote, refspec]),
+    };
+  }
+
+  async function gitPushTool(args, call) {
+    const { remote, branch, step } = await resolvePush(args, call);
+    const result = await git(step.line, call, { timeoutMs: SSH_TIMEOUT_MS });
+    return {
+      remote,
       branch,
       // git reports push progress on stderr even when it succeeds.
       output: `${result.stdout}${result.stderr}`.trim(),
     };
+  }
+
+  /**
+   * What git_push would run and what it would send, with nothing pushed: the one command, the
+   * resolved branch, and the commit that branch points at now with its subject.
+   * Returns { commands: [{ argv }], remote, branch, commit, subject }.
+   */
+  async function gitPushPlan(args, call) {
+    const { remote, branch, step } = await resolvePush(args, call);
+    // Plumbing, so no setting of the owner's (a pager, signature display, a log format) changes the answer.
+    const tip = await git(`for-each-ref ${quote('--format=%(objectname) %(contents:subject)')} ${quote(`refs/heads/${branch}`)}`, call, { lookOnly: true });
+    const line = tip.stdout.split('\n')[0];
+    const commit = line.split(' ')[0];
+    if (!/^[0-9a-f]{40,64}$/.test(commit)) {
+      throw new HarnessError('GIT_FAILED', `git push failed: branch "${branch}" has no commits yet, so there is nothing to push.`);
+    }
+    return { commands: [{ argv: step.argv }], remote, branch, commit, subject: line.slice(commit.length + 1) };
   }
 
   function gitPushCommandOf(args) {
@@ -956,6 +1069,8 @@ function tools(ctx) {
       kind: 'write',
       run: gitCommitTool,
       preview: gitCommitPreview,
+      // Not for the model: the paired companion builds the owner's approval card from it.
+      plan: gitCommitPlan,
     },
     {
       name: 'git_push',
@@ -973,6 +1088,8 @@ function tools(ctx) {
       kind: 'exec',
       run: gitPushTool,
       commandOf: gitPushCommandOf,
+      // Not for the model: the paired companion builds the owner's approval card from it.
+      plan: gitPushPlan,
     },
     {
       name: 'checkpoint_list',
@@ -1016,4 +1133,4 @@ function tools(ctx) {
   ];
 }
 
-module.exports = { tools, sshExec, createCheckpointer, detectProjectCommands };
+module.exports = { tools, sshExec, sshExecPlan, createCheckpointer, detectProjectCommands };

@@ -55,7 +55,10 @@ If updating, stop the service before replacing its source and reinstall it.
 - **Files:** list/read text files, create or update files, and transfer browser
   uploads/downloads inside the selected folders. Existing text files require
   the SHA-256 returned by a recent read before an update. File paths through
-  symlinks are checked against the selected folders.
+  symlinks are checked against the selected folders. A file outside them is
+  written only after you said yes to that write in Studio (see "What waits
+  for your yes in Studio"). The reading, listing and searching operations
+  never reach outside them.
 - **Commands:** execute shell commands as your operating-system user. This is
   full local command access, not a sandbox restricted to those folders. The
   selected folder determines the starting working directory. Enable it when
@@ -71,6 +74,60 @@ Paired-device tokens and browser sessions stay on this machine. Tool results,
 requested file contents, and screenshots are sent to your private Studio so the
 model can work with them. Do not include a secret in a prompt unless the task
 requires its use.
+
+## What waits for your yes in Studio
+
+Studio holds these operations back until you have said yes to them on a
+card in the Studio page:
+
+- `ssh_exec`, `git_commit` and `git_push`.
+- `write_file` and `edit_file`, when the file is outside the paired work
+  folders. Inside them they run without a card, as before.
+
+The card is made on this computer, and making it changes nothing: no file
+is written, nothing is staged, committed or pushed, no connection to the
+server is made and no checkpoint is taken.
+
+- For a command the card shows every command line in full, word by word,
+  in the order it would run, and the folder it would run in. `git_commit`
+  adds `git status --short`. `git_push` adds the branch the request really
+  names, the commit it points at and that commit's subject.
+- For a write the card shows the real path of the file (links followed),
+  whether that is outside the work folders, whether the file is new, and a
+  diff. To make the diff the companion reads that one file, also when it
+  is outside the work folders, so its lines are sent to Studio before you
+  have answered. The reading, listing and searching operations never
+  reach outside them.
+
+An operation that would be refused anyway (the server tool is turned off, a
+push to `main`, text that is not in the file, a stale SHA-256) is refused
+in the same words and you are shown no card. Secrets appear as `[redacted]`
+on a card and a long diff or status is shortened. A command is never
+shortened: one that does not fit on a card in full is refused.
+
+When you approve one card, the companion works out again, just before it
+runs, what it is about to do. If that is no longer what you saw (the
+command line, the server or key, the status of the repository, the commit
+a push would send, the bytes of the file), nothing is run and the task is
+told to ask again. When you approve a kind of operation for the rest of
+the task, later ones run without this comparison. For writes such an
+approval names a folder and covers only files that really are in it or
+below it: a link in it that points elsewhere is not covered.
+
+A write outside the paired work folders is possible only with that yes.
+Without it the companion itself refuses the write, as it always has. With
+it the usual rules still hold: 30 KB per `write_file`, the SHA-256 of the
+file being replaced, all edits of an `edit_file` or none. No checkpoint is
+taken for such a write, because a rollback only restores files inside the
+work folders; the result says so.
+
+`run_command` is not covered. It runs whatever the shell line says, with
+your user's permissions and without a card, so it can also commit, push,
+connect to the server or write anywhere on this computer. For the three
+commands above it is Studio that waits for your answer: the companion
+checks an approved card, and runs a command that reaches it without one as
+it did before. The cards are a check on these operations, not a barrier on
+a computer that has the Commands permission.
 
 ## Stop, revoke, and recover
 
@@ -137,15 +194,18 @@ older copy is never asked. While an older copy is online, Studio's list of
 computers says that an update would add the code tools.
 
 **Code tools** need the Files permission and stay inside the paired work
-folders, including through symlinks:
+folders, including through symlinks. The one exception is an `edit_file`
+you approved in Studio for a file outside them (see "What waits for your
+yes in Studio"):
 
 - `edit_file` replaces exact text in a file. Each piece of text must match
   once, unless it is told to replace every match. If any edit in a request
   fails, nothing is written. An edit through a symlink changes the file the
   link points at (the link stays a link), and only when that file is inside a
-  work folder. The file keeps its permissions and its line endings: in a
-  Windows-style (CRLF) file the new text is written with CRLF. A file that is
-  not valid UTF-8 is refused instead of being damaged.
+  work folder or you approved that edit. The file keeps its permissions and
+  its line endings: in a Windows-style (CRLF) file the new text is written
+  with CRLF. A file that is not valid UTF-8 is refused instead of being
+  damaged.
 - `grep_files` searches file contents with a regular expression.
 - `glob_files` finds files by name pattern, such as `src/**/*.js`.
 - `read_lines` reads a range of numbered lines from a text file.
@@ -160,7 +220,9 @@ is stopped.
 computer, with the SSH key stored here. It comes with the Commands permission
 and needs no other step: a model that may run commands on this computer can
 already run `ssh` with the same key, so a second switch would not be a
-barrier. To turn the server tool off on this computer run
+barrier. Each command sent through the server tool first waits for your yes
+on a card in Studio (see "What waits for your yes in Studio"). To turn the
+server tool off on this computer run
 `node companion.cjs ssh-disable` and restart the companion;
 `node companion.cjs ssh-enable` turns it back on. The choice is kept when
 you pair this computer again (`forget` followed by pairing resets it to on).
@@ -198,9 +260,9 @@ when this companion is online; nothing has to be switched on:
 | Operation | Needs | What it does |
 |---|---|---|
 | `code_batch {operations}` | Files | Up to 8 reads (`read_lines`, `grep_files`, `glob_files`, `list_files`, `git_status`, `git_diff`, `checkpoint_list`) in one round trip |
-| `checkpoint_list`, `checkpoint_rollback {id?, force?}` | Files | Every `edit_file` and `write_file` is copied first; a rollback restores those files. With an `id` it also undoes every newer checkpoint of the same conversation. A file that something else changed since is left alone unless `force` is true |
+| `checkpoint_list`, `checkpoint_rollback {id?, force?}` | Files | Every `edit_file` and `write_file` inside the work folders is copied first; a rollback restores those files. With an `id` it also undoes every newer checkpoint of the same conversation. A file that something else changed since is left alone unless `force` is true |
 | `read_image {path}` | Files | Saves a PNG or JPEG (up to 1.5 MB) in Studio and returns its `file_id`, which `inspect_image` takes |
-| `git_status`, `git_diff`, `git_branch`, `git_commit`, `git_push` | Commands | Git in a work folder (`cwd` optional). Push never forces and refuses `main`/`master` |
+| `git_status`, `git_diff`, `git_branch`, `git_commit`, `git_push` | Commands | Git in a work folder (`cwd` optional). Push never forces and refuses `main`/`master`. A commit and a push wait for your yes in Studio |
 | `run_tests`, `run_lint` | Commands | The project's detected test or lint command, stopped after 85 seconds |
 | `web_search`, `web_fetch` | Commands | Search the web and read a page from this computer, with the search settings in `~/.studio/.env` (DuckDuckGo when none are set). Private and local addresses are refused unless `STUDIO_ALLOW_PRIVATE_FETCH=1` |
 | `mcp_tools`, `mcp_call` | Commands | List and call the MCP servers under `mcpServers` in `~/.studio/config.json` (the ones the Studio CLI uses). They start on first use and stop with the companion. Each server runs on its own: one that stopped (or, for a `url` server, ended its session) is started again on the next call, and one that could not start is tried again after a minute, then less often, without disturbing the others. Two servers whose names differ only in punctuation would get the same tool names: the second is left out, with that reason, until one is renamed |

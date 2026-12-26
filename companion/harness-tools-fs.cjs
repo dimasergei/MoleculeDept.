@@ -756,15 +756,15 @@ function tools(ctx) {
       throw new HarnessError('NOT_UTF8', `${file} is not valid UTF-8 text (it may be Latin-1, Windows-1252 or another legacy encoding), so editing it here would corrupt its non-ASCII characters. Nothing was written. Convert it to UTF-8 first (for example with iconv), or change it with a shell tool such as sed.`);
     }
     const applied = applyEdits(text, edits, { eol: dominantEol(text) });
-    return { file, edits, before: text, after: applied.text, replacements: applied.replacements };
+    // beforeSha256 is of the bytes on disk, so a caller can tell later whether the file is still the one planned for.
+    return { file, edits, before: text, beforeSha256: sha256(buffer), after: applied.text, replacements: applied.replacements };
   }
 
-  async function editFileTool(args, call) {
-    throwIfAborted(call);
-    // Everything that can fail happens in planEdit, before the checkpoint and the write.
-    const plan = await raceAbort(planEdit(args, call), call);
-    // Past this point the write is not raced against the signal: it either happens whole or not at all.
-    throwIfAborted(call);
+  /**
+   * Write what planEdit worked out and report it. Split from the planning so that a caller which
+   * showed a plan to somebody first (the paired companion's approval card) writes exactly that plan.
+   */
+  async function applyEditPlan(plan) {
     if (ctx.checkpoint) await ctx.checkpoint.before(plan.file);
     await transport.writeFile(plan.file, plan.after);
     if (ctx.fileCache) ctx.fileCache.invalidate(plan.file);
@@ -775,6 +775,15 @@ function tools(ctx) {
       sha256: sha256(plan.after),
       diff: unifiedDiff(plan.before, plan.after, plan.file),
     };
+  }
+
+  async function editFileTool(args, call) {
+    throwIfAborted(call);
+    // Everything that can fail happens in planEdit, before the checkpoint and the write.
+    const plan = await raceAbort(planEdit(args, call), call);
+    // Past this point the write is not raced against the signal: it either happens whole or not at all.
+    throwIfAborted(call);
+    return applyEditPlan(plan);
   }
 
   async function editFilePreview(args) {
@@ -1074,6 +1083,10 @@ function tools(ctx) {
       kind: 'write',
       run: editFileTool,
       preview: editFilePreview,
+      // Not for the model: the paired companion builds the owner's approval card from `plan`, and
+      // once the owner has approved that card it writes the same plan with `apply`.
+      plan: planEdit,
+      apply: applyEditPlan,
     },
     {
       name: 'list_dir',
