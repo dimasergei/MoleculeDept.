@@ -11,7 +11,7 @@ const {affiliateMinimum} = require('../../lib/order-thresholds');
 const {changed} = require('./dates.cjs');
 const {guides, referencePages, figures} = require('./reference.cjs');
 const {productPage} = require('./product.cjs');
-const {comparisons, compared} = require('./compare.cjs');
+const {comparisons, compared, hub} = require('./compare.cjs');
 const trustpilot = require('../../lib/trustpilot');
 const {matched, money, shipping, percent, isNamed, code, from, perMg, sizes, vial, card, lookup, guideList, answerGrid, reportFile, reportTable, volumeText, savingsText} = require('./parts.cjs');
 
@@ -269,6 +269,7 @@ function build({products, reports, assets}) {
       graph: [crumbs('/support', 'Support'), {'@type': 'FAQPage', mainEntity: questions.map(([name, text]) => ({'@type': 'Question', name, acceptedAnswer: {'@type': 'Answer', text}}))}]},
     {path: '/shipping-policy', title: 'Shipping Policy', description: 'What US shipping costs, when it is free, how orders are tracked, and what to do about a damaged or missing order.', body: prose(shippingPolicy())},
     {path: '/commercial-terms', title: 'Checkout Terms', description: 'Who can order, prices, payment, volume prices, monthly orders, cancellations and refunds.', body: prose(checkoutTerms())},
+    ...hub(data),
     ...comparisons(data),
     {path: '/track-order', title: 'Track an Order', description: `Request the current status of a ${store} order by email.`, body: track(), index: false},
     {path: '/subscriptions', title: 'Subscriptions', description: 'Skip or cancel your monthly orders.', body: subscriptionsPage(), index: false},

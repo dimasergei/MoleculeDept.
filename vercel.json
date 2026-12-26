@@ -918,6 +918,17 @@
       "destination": "/commercial-terms.md"
     },
     {
+      "source": "/compare",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/compare.md"
+    },
+    {
       "source": "/compare/neuro-labs",
       "has": [
         {
@@ -1388,6 +1399,10 @@
     {
       "source": "/commercial-terms",
       "destination": "/commercial-terms.html"
+    },
+    {
+      "source": "/compare",
+      "destination": "/compare.html"
     },
     {
       "source": "/compare/neuro-labs",
@@ -3247,7 +3262,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|reference|lab-reports|affiliates|about|discounts|is-molecule-dept-legit|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay)/",
+      "source": "/:page(peptides|reference|lab-reports|affiliates|about|discounts|is-molecule-dept-legit|lab-accounts|support|shipping-policy|commercial-terms|compare|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay)/",
       "destination": "/:page",
       "statusCode": 301
     },
@@ -3272,7 +3287,7 @@
       "statusCode": 301
     },
     {
-      "source": "/:page(peptides|reference|lab-reports|affiliates|about|discounts|is-molecule-dept-legit|lab-accounts|support|shipping-policy|commercial-terms|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay).html",
+      "source": "/:page(peptides|reference|lab-reports|affiliates|about|discounts|is-molecule-dept-legit|lab-accounts|support|shipping-policy|commercial-terms|compare|track-order|subscriptions|checkout|terms-and-conditions|privacy-policy|refund-policy|research-use-policy|medical-disclaimer|corrections-policy|privacy-choices|partner-terms|account|pay).html",
       "destination": "/:page",
       "statusCode": 301
     },
