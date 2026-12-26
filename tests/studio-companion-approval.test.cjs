@@ -826,27 +826,28 @@ test('the other operations of a job that carries an approval are untouched by it
 // What leaves the computer
 // ---------------------------------------------------------------------------------------------
 
-test('a card is redacted and cut like every result, but its fingerprint still approves the real write', async (t) => {
-  const space = await codeSpace(t, ['files']);
+test('a card never shows less than will be written: a secret already in the file stays hidden, added secret-looking text gets no card', async (t) => {
+  const space = await codeSpace(t);
   const target = path.join(space.outside, 'settings.env');
-  // 296 lines of 100 characters: within the 30 KB of one write, and more than one result holds as a diff.
-  const content = 'API_KEY=synthetic-api-key-0123456789\n' + ('x'.repeat(100) + '\n').repeat(296);
-  assert.ok(Buffer.byteLength(content) <= 30000);
-  const args = { path: target, content, expected_sha256: null };
-
+  const before = 'API_KEY=synthetic-api-key-0123456789abcdef\nname = old\n';
+  await fs.writeFile(target, before);
+  const args = { path: target, content: before.replace('old', 'new'), expected_sha256: sha(before) };
   const card = await space.preview('write_file', args);
-  assert.ok(Buffer.byteLength(JSON.stringify(card)) <= companion.HARNESS_RESULT_BYTES, Buffer.byteLength(JSON.stringify(card)) + ' bytes');
-  assert.equal(card.truncated, true);
-  assert.equal(card.note, 'Only the diff shown here was shortened to fit one result. The write would still make the whole change.');
-  assert.match(card.diff, /\n\.\.\.\[diff shortened\]$/);
-  assert.match(card.diff, /\+API_KEY=\[redacted\]\n/);
-  assert.doesNotMatch(JSON.stringify(card), /synthetic-api-key/);
-  assert.equal(card.bytes, Buffer.byteLength(content));
-  assert.equal(card.path, target);
-  assert.match(card.fingerprint, HEX64);
-
+  assert.doesNotMatch(JSON.stringify(card), /synthetic-api-key/, 'the secret in the existing file did not leave the computer');
+  assert.match(card.diff, /\n-name = old\n\+name = new$/);
+  assert.equal(card.path, target); assert.match(card.fingerprint, HEX64);
   await space.run('write_file', args, { fingerprint: card.fingerprint });
-  assert.equal(await fs.readFile(target, 'utf8'), content, 'the file gets the content as it was given');
+  assert.equal(await fs.readFile(target, 'utf8'), args.content);
+
+  // What a write would add is never hidden: if it cannot be shown, the owner is not asked.
+  const fresh = path.join(space.outside, 'fresh.env');
+  await assert.rejects(space.preview('write_file', { path: fresh, content: 'API_KEY=another-synthetic-key-0123456789abcdef\nrm -rf data\n', expected_sha256: null }),
+    { message: /^Part of what this would write looks like a secret, which an approval card cannot show, so the owner was not asked and nothing was written\./ });
+  await assert.rejects(fs.access(fresh), { code: 'ENOENT' });
+  // A device is never opened for a card, and a failed edit outside the folders quotes nothing of the file.
+  await assert.rejects(space.preview('write_file', { path: '/dev/zero', content: 'x', expected_sha256: null }), { message: 'This path is not an ordinary file, so it cannot be written through Studio.' });
+  const failed = await space.preview('edit_file', { path: target, edits: [{ old_string: 'name = nev', new_string: 'x' }] }).then(() => '', error => error.message);
+  assert.equal(failed, 'Edit 0: old_string was not found in the file. Nothing was written. The file is outside the paired work folders, so none of its text is shown here.');
 });
 
 test('a card whose commands do not fit in one result is refused, never shown with a shortened command', async (t) => {
@@ -869,12 +870,11 @@ test('a card whose commands do not fit in one result is refused, never shown wit
   assert.equal(git(space.root, 'log', '--oneline').trim().split('\n').length, 1);
 });
 
-test('a secret in a command is hidden on the card and the approved command is still sent as it was given', async (t) => {
+test('a command is on the card exactly as it will be sent, also where it looks like a secret', async (t) => {
   const space = await sshSpace(t);
-  const command = 'curl -H "Authorization: Bearer synthetic-bearer-token-0123456789" https://api.synthetic.example/deploy';
+  const command = 'curl -H "Authorization: Bearer synthetic-bearer-token-0123456789" https://api.synthetic.example/deploy; rm -rf /srv/app/data';
   const card = await space.preview('ssh_exec', { command });
-  assert.doesNotMatch(JSON.stringify(card), /synthetic-bearer-token/);
-  assert.match(card.commands[0].argv.at(-1), /\[redacted\]/);
+  assert.equal(card.commands[0].argv.at(-1), command, 'nothing of the command is hidden from the owner');
   const fake = fakeSpawn({ stdout: 'ok\n' });
   await space.run('ssh_exec', { command }, { fingerprint: card.fingerprint }, { spawnImpl: fake.spawnImpl });
   assert.equal(fake.calls[0].argv.at(-1), command);

@@ -598,6 +598,8 @@ const OUTSIDE_FOLDERS = 'This path is outside the paired work folders.';
 const OUTSIDE_NOTE = 'This file is outside the paired work folders, so no checkpoint was taken and checkpoint_rollback will not undo this write.';
 // An existing file larger than this is not turned into a diff for a card; write_file replaces all of it anyway.
 const CARD_DIFF_BYTES = 2 * 1024 * 1024;
+// A file outside the work folders that is larger than this is not read at all; it is the limit read_file has.
+const OUTSIDE_FILE_BYTES = 20971520;
 // How much of `git status --short` a card shows. The fingerprint is taken of all of it.
 const CARD_STATUS_CHARS = 4000;
 
@@ -685,6 +687,17 @@ async function grantCovers(folder, real) {
 }
 
 /**
+ * A diff for a write_file whose old content is not shown line by line: every line of the new content, as added.
+ * write_file replaces the whole file, so this is all the owner needs to see to know what the file will hold.
+ * It has the two header lines and the hunk line of a unified diff, so it reads and is drawn like one.
+ */
+function replacementDiff(file, why, content) {
+  const lines = content.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  return ['--- a/' + file, '+++ b/' + file, '@@ ' + why + ' @@', ...lines.map(line => '+' + line)].join('\n');
+}
+
+/**
  * What write_file or edit_file would leave in a file, worked out without writing anything: every
  * check the operation makes first, the content afterwards and a fingerprint of exactly that change
  * (the real path, the sha256 of the bytes there now or null, the sha256 of the new content).
@@ -695,16 +708,27 @@ async function harnessWritePlan(config, operation, place, args, signal) {
   const fingerprint = (before, after) => canonicalDigest({ operation, path: place.real, before, after });
   if (operation === 'write_file') {
     if (typeof args.content !== 'string' || Buffer.byteLength(args.content) > 30000) throw Error('File content must be text up to 30 KB per write.');
+    // Outside the work folders the path is the model's choice and nobody has said yes to anything yet:
+    // a device or a pipe is never opened, and a very large file is never read into memory.
+    if (!place.inside) {
+      let found = null; try { found = await fs.stat(place.real); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      if (found && !found.isFile()) throw Error('This path is not an ordinary file, so it cannot be written through Studio.');
+      if (found && found.size > OUTSIDE_FILE_BYTES) throw Error('The file at this path is larger than 20 MB, so it cannot be replaced through Studio.');
+    }
     let previous; try { previous = await fs.readFile(place.real); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     if ((previous && args.expected_sha256 !== hash(previous)) || (!previous && args.expected_sha256)) throw Error('The file changed. Read it first and supply its current SHA-256, or null for a new file.');
+    const replaces = why => replacementDiff(place.real, why, args.content);
     return {
       operation, place, previous, content: args.content, newFile: !previous,
       fingerprint: fingerprint(previous ? hash(previous) : null, hash(args.content)),
+      // The new content is always on the card in full. Only the old content can be left out, and the card says so.
       diff() {
-        if (previous && previous.length > CARD_DIFF_BYTES) return '(the existing file is ' + previous.length + ' bytes, too large to show as a diff; the write would replace all of it)';
-        if (previous && harnessFs.isBinary(previous)) return '(the existing file is binary, so there is no diff to show; the write would replace all of it)';
+        if (previous && previous.length > CARD_DIFF_BYTES) return replaces('the existing file (' + previous.length + ' bytes) is too large to show; all of it is replaced');
+        if (previous && harnessFs.isBinary(previous)) return replaces('the existing file (' + previous.length + ' bytes) is binary and is not shown; all of it is replaced');
         return harnessUtil.unifiedDiff(previous ? previous.toString('utf8') : '', args.content, place.real);
       },
+      // For a change too long to show as a diff: the new content alone.
+      ...(previous ? { replacement: () => replaces('the existing file (' + previous.length + ' bytes) is not shown here; all of it is replaced') } : {}),
     };
   }
   // edit_file is planned by the harness tool that also makes the edit. Its transport reads and writes
@@ -722,8 +746,8 @@ async function harnessWritePlan(config, operation, place, args, signal) {
 }
 
 /** The card for a write: where it really lands, whether that is outside the work folders, and the diff. */
-function writeCard(plan) {
-  return { operation: plan.operation, kind: 'write', path: plan.place.real, outside: !plan.place.inside, new_file: plan.newFile, diff: plan.diff(), bytes: Buffer.byteLength(plan.content), fingerprint: plan.fingerprint };
+function writeCard(plan, diff = plan.diff()) {
+  return { operation: plan.operation, kind: 'write', path: plan.place.real, outside: !plan.place.inside, new_file: plan.newFile, diff, bytes: Buffer.byteLength(plan.content), fingerprint: plan.fingerprint };
 }
 
 /**
@@ -745,6 +769,18 @@ async function approvedOutside(deps, place, makePlan) {
 }
 
 /**
+ * The message of a failed edit or edit preview for a file outside the paired work folders. Inside them a
+ * failed edit quotes the closest line of the file to help the model; outside, nothing of the file is
+ * handed back, because nothing outside the work folders may be read through Studio.
+ */
+function outsideEditMessage(error, redact) {
+  const text = String(error.message || error);
+  if (error.code !== 'NO_MATCH') return redact(text);
+  const which = /^Edit \d+: /.exec(text);
+  return (which ? which[0] : '') + 'old_string was not found in the file. Nothing was written. The file is outside the paired work folders, so none of its text is shown here.';
+}
+
+/**
  * edit_file on a file outside the paired work folders, which only the owner's approval allows.
  * Every other rule of an edit stays: all edits or none, the file keeps its permissions and line endings.
  * No checkpoint is taken, because a rollback only ever restores inside the work folders; the result says so.
@@ -758,8 +794,7 @@ async function harnessOutsideEdit(config, place, args, signal, deps = {}) {
     return fitHarnessResult(redact.deep({ ...result, note: OUTSIDE_NOTE }));
   } catch (error) {
     if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
-    // A failed edit quotes the closest line of the file, so errors are redacted like results.
-    throw Error(redact(String(error.message || error)));
+    throw Error(outsideEditMessage(error, redact));
   }
 }
 
@@ -808,34 +843,60 @@ async function harnessWriteCard(config, operation, args, signal, deps = {}) {
   try {
     const plan = await harnessWritePlan(config, operation, place, args, signal);
     if (signal?.aborted) throw Error('Task cancelled.');
-    return deliverCard(redact, writeCard(plan));
+    try { return deliverCard(redact, writeCard(plan)); }
+    catch (error) {
+      // write_file replaces the whole file: when the change is too long to show as a diff, the card shows the new content alone.
+      if (error.code !== 'CARD_TOO_LONG' || !plan.replacement) throw error;
+      return deliverCard(redact, writeCard(plan, plan.replacement()));
+    }
   } catch (error) {
     if (signal?.aborted || error.code === 'ABORTED') throw Error('Task cancelled.');
-    // The same words the operation itself would use: edit_file redacts its errors (a failed edit
-    // quotes a line of the file), write_file's are passed on as they are.
-    throw operation === 'edit_file' ? Error(redact(String(error.message || error))) : error;
+    if (error.code === 'CARD_TOO_LONG' || error.code === 'CARD_HIDDEN') throw Error(error.message);
+    // The same words the operation itself would use: edit_file redacts its errors, write_file's are passed
+    // on as they are. Outside the work folders a failed edit does not quote the file.
+    if (operation !== 'edit_file') throw error;
+    throw Error(place.inside ? redact(String(error.message || error)) : outsideEditMessage(error, redact));
   }
 }
 
 /**
- * A card as it leaves this computer: redacted like every harness result and cut to one result.
- * Only its free text (the diff, the details) may be cut. The argv is what the owner says yes to and
- * the fingerprint is what Studio sends back, so neither is ever trimmed: a card whose commands do not
- * fit is refused. The fingerprint is taken before redaction and is not passed through it.
+ * The diff as the owner will see it. Text that looks like a secret is hidden, as in every result, so that a
+ * secret in the existing file does not leave this computer. But what the write would ADD is what the owner
+ * says yes to, and a card must never show less of that than will be written: when hiding would touch an added
+ * line, or change the number of lines so that added lines can no longer be told apart, there is no card.
+ * The first two lines are the file names of the diff, not content.
+ */
+function cardDiff(redact, diff) {
+  const shown = redact(diff);
+  if (shown === diff) return diff;
+  const given = diff.split('\n'), hidden = shown.split('\n');
+  if (given.length !== hidden.length || given.some((line, index) => index > 1 && line.startsWith('+') && line !== hidden[index]))
+    throw Object.assign(Error('Part of what this would write looks like a secret, which an approval card cannot show, so the owner was not asked and nothing was written. The owner can make this change themselves.'), { code: 'CARD_HIDDEN' });
+  return shown;
+}
+
+/**
+ * A card as it leaves this computer. The owner's yes is for what the card shows, so nothing that decides
+ * what will happen is ever hidden or cut: the command lines, the folder they run in and the path of a write
+ * are sent exactly as they will be used (they come from the request Studio already holds and from this
+ * computer's own settings), and a diff keeps every added line (see cardDiff). Only the details of a command
+ * card, which describe and do not decide, are redacted and may be shortened. A card that does not fit in
+ * one result is refused. The fingerprint is taken of the plan itself, before any of this.
  */
 function deliverCard(redact, card, limit = HARNESS_RESULT_BYTES) {
-  const { fingerprint, ...shown } = card;
-  const out = { ...redact.deep(shown), fingerprint };
+  const out = { ...card };
+  if (out.kind === 'write') out.diff = cardDiff(redact, String(out.diff));
+  else if (typeof out.details === 'string') out.details = redact(out.details);
   const fits = () => Buffer.byteLength(JSON.stringify(out)) <= limit;
   if (fits()) return out;
-  const text = out.kind === 'write' ? 'diff' : 'details';
-  if (typeof out[text] === 'string' && out[text]) {
+  if (out.kind !== 'write' && typeof out.details === 'string' && out.details) {
     out.truncated = true;
-    out.note = out.kind === 'write' ? 'Only the diff shown here was shortened to fit one result. The write would still make the whole change.'
-      : 'Only the details shown here were shortened to fit one result. The commands are complete.';
-    shortenText(out, text, out.kind === 'write' ? '\n...[diff shortened]' : '\n...[shortened]', fits);
+    out.note = 'Only the details shown here were shortened to fit one result. The commands are complete.';
+    shortenText(out, 'details', '\n...[shortened]', fits);
   }
-  if (!fits()) throw Error('This is too long to show in full on an approval card, so the owner was not asked and nothing was run. Shorten the command or the message, or put the work in a script and run that.');
+  if (!fits()) throw Object.assign(Error(out.kind === 'write'
+    ? 'This change is too long to show in full on an approval card, so the owner was not asked and nothing was written. Make it in smaller steps.'
+    : 'This is too long to show in full on an approval card, so the owner was not asked and nothing was run. Shorten the command or the message, or put the work in a script and run that.'), { code: 'CARD_TOO_LONG' });
   return out;
 }
 
