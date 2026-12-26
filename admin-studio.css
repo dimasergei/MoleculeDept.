@@ -1247,6 +1247,23 @@ body.st-body #st-app .st-activity-toggle,body.st-body #st-app .st-activity-toggl
 .st-run-confirmation .st-specialist-review summary { font-weight:600; cursor:pointer; }
 .st-run-confirmation .st-specialist-review pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:32vh; overflow:auto; }
 
+/* A command or an outside write that waits for the owner's yes. Long text
+   scrolls inside its block, so the buttons stay within reach. */
+.st-computer-approval > strong { display:block; font-size:14px; line-height:1.5; }
+.st-computer-approval > p { margin:6px 0 0; }
+.st-computer-approval .st-setup-code { max-height:32vh; margin:6px 0 0; color:var(--st-text); tab-size:4; }
+.st-computer-approval .st-approval-details { white-space:pre-wrap; }
+.st-computer-approval .st-approval-diff { max-height:min(46vh,440px); padding:8px 0; }
+.st-computer-approval .st-approval-diff:focus-visible { outline:2px solid var(--st-focus); outline-offset:2px; }
+/* The + and - stay in the text. The tint and the edge only help the eye, and
+   both follow the light and dark values of the dashboard theme. */
+.st-approval-line { display:inline-block; box-sizing:border-box; width:100%; padding:0 12px; border-inline-start:3px solid transparent; vertical-align:top; }
+.st-approval-add { border-inline-start-color:var(--ap-success,#a3d8b8); background:var(--ap-success-bg,#20362b); }
+.st-approval-remove { border-inline-start-color:var(--st-danger); background:var(--ap-danger-bg,#3d2528); }
+.st-approval-hunk, .st-approval-file { color:var(--st-muted); }
+.st-computer-approval .st-dialog-actions { margin-top:10px; }
+.st-body .st-computer-approval .st-dialog-actions .st-button { max-width:100%; white-space:normal; overflow-wrap:anywhere; text-align:start; }
+
 .st-specialist-prompt summary { cursor:pointer; }
 .st-specialist-prompt strong { display:block; margin-top:12px; font-size:14px; }
 .st-specialist-prompt :is(p,pre) { font-size:14px; white-space:pre-wrap; overflow-wrap:anywhere; margin-block:4px; }

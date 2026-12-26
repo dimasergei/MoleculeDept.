@@ -2344,6 +2344,78 @@
     panel.addEventListener('cancel',event=>{event.preventDefault();panel.close();});
     if(open)panel.showModal();
   }
+  // The words on a computer approval card come from a model or a file. Show
+  // what would hide or reorder them; tab and line feed keep their meaning.
+  const hiddenMarks = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufeff\uffa0\ufff9-\ufffb]|[\u{e0000}-\u{e007f}]/gu;
+  const plainMarks = value => value.replace(hiddenMarks, mark => { const code = mark.codePointAt(0).toString(16); return code.length > 4 ? '\\u{' + code + '}' : '\\u' + code.padStart(4, '0'); });
+  // One argument the way a POSIX shell needs it typed.
+  const shellWord = word => /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : "'" + word.replaceAll("'", "'\\''") + "'";
+  // What the card for a command or an outside write needs, or null when the
+  // server sent something else: the generic card then shows the raw request.
+  function computerReview(approval) {
+    const review = approval?.kind === 'computer' && approval.review, text = value => typeof value === 'string' && value.trim() !== '';
+    if (!review || typeof review !== 'object') return null;
+    const device = text(review.device) ? plainMarks(review.device.trim()) : 'your computer';
+    if (['ssh_exec', 'git_commit', 'git_push'].includes(review.operation)) {
+      const rows = review.commands;
+      if (review.gate !== review.operation || !Array.isArray(rows) || !rows.length || !rows.every(row => row && Array.isArray(row.argv) && row.argv.length &&
+          row.argv.every(word => typeof word === 'string') && (row.cwd == null || typeof row.cwd === 'string'))) return null;
+      return { operation: review.operation, device, details: text(review.details) ? plainMarks(review.details) : '',
+        commands: rows.map(row => ({ line: plainMarks(row.argv.map(shellWord).join(' ')), cwd: row.cwd ? plainMarks(row.cwd) : '' })) };
+    }
+    if (!['write_file', 'edit_file'].includes(review.operation) || review.gate !== 'write_outside' || !text(review.path) || !text(review.diff)) return null;
+    return { operation: review.operation, device, path: plainMarks(review.path), folder: text(review.folder) ? plainMarks(review.folder) : '', diff: plainMarks(review.diff),
+      created: typeof review.new_file === 'boolean' ? review.new_file : null, bytes: Number.isSafeInteger(review.bytes) && review.bytes >= 0 ? review.bytes : null };
+  }
+  // Fills the card and returns the words for its two approving buttons. Every
+  // piece goes in as text through node(), never as markup.
+  function computerCard(card, review, approval) {
+    const { operation, device } = review, labels = { approve: '', grant: '' };
+    card.classList.add('st-computer-approval');
+    if (review.commands) {
+      const many = review.commands.length > 1, first = review.commands[0].cwd, folder = first && review.commands.every(row => row.cwd === first) ? first : '';
+      card.append(node('strong', null, operation === 'ssh_exec' ? 'Run ' + (many ? 'these commands' : 'this command') + ' on the Studio server from ' + device + '?' :
+        operation === 'git_commit' ? 'Commit' + (folder ? ' in ' + folder : '') + ' on ' + device + '?' : 'Push from ' + device + '?'));
+      for (const row of review.commands) { if (row.cwd) card.append(node('p', 'st-muted', 'In ' + row.cwd)); card.append(node('pre', 'st-setup-code', row.line)); }
+      if (review.details) card.append(node('p', 'st-approval-details', review.details));
+      labels.approve = operation === 'ssh_exec' ? (many ? 'Approve these commands' : 'Approve this command') : operation === 'git_commit' ? 'Approve this commit' : 'Approve this push';
+      labels.grant = 'Approve every ' + (operation === 'ssh_exec' ? 'server command' : operation === 'git_commit' ? 'commit' : 'push') + ' for the rest of this task';
+    } else {
+      card.append(node('strong', null, (operation === 'edit_file' ? 'Change' : 'Write') + ' a file outside the work folders on ' + device + '?'), node('pre', 'st-setup-code', review.path));
+      const facts = [review.created === null ? '' : review.created ? 'New file' : 'Existing file', review.bytes === null ? '' : review.bytes.toLocaleString('en-US') + (review.bytes === 1 ? ' byte' : ' bytes')].filter(Boolean);
+      if (facts.length) card.append(node('p', 'st-muted', facts.join(' · ')));
+      const diff = node('pre', 'st-setup-code st-approval-diff'), lines = review.diff.split('\n'), ended = lines.at(-1) === '';
+      if (ended) lines.pop();
+      // The block scrolls, so the keyboard has to reach it too.
+      diff.tabIndex = 0; diff.dataset.runAction = 'changes'; diff.dataset.step = String(approval.step_key || ''); diff.setAttribute('role', 'region'); diff.setAttribute('aria-label', 'Changes to the file');
+      // The two file names come before the first hunk. After it a line that
+      // starts with --- is a removed line that itself began with two dashes.
+      // The line feeds stay real text between the lines: the diff reads and
+      // copies as it was sent, also where the stylesheet is missing.
+      let hunks = false;
+      for (const [index, line] of lines.entries()) {
+        const kind = line.startsWith('@@') ? 'hunk' : !hunks && /^(?:---|\+\+\+)/.test(line) ? 'file' : line[0] === '+' ? 'add' : line[0] === '-' ? 'remove' : '';
+        if (kind === 'hunk') hunks = true;
+        diff.append(node('span', 'st-approval-line' + (kind ? ' st-approval-' + kind : ''), line));
+        if (ended || index < lines.length - 1) diff.append(document.createTextNode('\n'));
+      }
+      card.append(diff);
+      labels.approve = operation === 'edit_file' ? 'Approve this change' : 'Approve this write';
+      // Without the folder the lasting choice could not say what it covers.
+      if (review.folder) labels.grant = 'Approve writes in ' + review.folder + ' for the rest of this task';
+    }
+    const limit = window.PureStudioModules.approvalExpiry?.(approval);
+    if (Number.isFinite(limit)) {
+      const when = new Date(limit), today = when.toDateString() === new Date().toDateString();
+      const time = new Intl.DateTimeFormat(undefined, { ...(today ? {} : { month: 'short', day: 'numeric' }), hour: 'numeric', minute: '2-digit' }).format(when);
+      // Some places write the time as 8:47 a.m. and bring the full stop along.
+      const stop = time.endsWith('.') ? '' : '.';
+      card.append(node('p', 'st-muted', limit > Date.now() ? 'Studio skips this step if there is no answer by ' + time + stop + ' The task goes on without it.' :
+        'The time to answer ended at ' + time + stop + ' Studio skips this step and the task goes on.'));
+    }
+    if (autopilot?.on() === true) card.append(node('p', 'st-muted', 'Auto approval does not answer this step. Studio waits for you.'));
+    return labels;
+  }
   function renderRun() {
     if (localSelection) { clearInputDialog();$('run').hidden = true; $('run').replaceChildren(); return; }
     const run = state.preparing || runs?.snapshot(), target = $('run'); if (!run) { for (const review of $('conversation').querySelectorAll(':scope > .st-run-confirmation')) review.remove(); window.PureStudioModules?.confirmation?.clear(); runViewKey = ''; target.hidden = true; target.replaceChildren(); delete target.dataset.runId; clearInputDialog();return; }
@@ -2361,6 +2433,8 @@
     // Keep focus, open results, and animation nodes stable during token streaming and identical polls.
     if (viewKey === runViewKey && target.firstChild) return;
     runViewKey = viewKey;
+    // A dropped connection draws the card again. Keep the place in a long diff.
+    const shownDiff = document.querySelector('.st-approval-diff'), diffPlace = shownDiff && target.dataset.runId === run.id ? [shownDiff.dataset.step, shownDiff.scrollTop] : null;
     for (const review of $('conversation').querySelectorAll(':scope > .st-run-confirmation')) review.remove();
     const timeline = $('timeline'), follow = timeline.scrollHeight - timeline.scrollTop - timeline.clientHeight < 100;
     const sameRun = target.dataset.runId === run.id;
@@ -2466,8 +2540,8 @@
     } else if (run.approval) {
       window.PureStudioModules?.confirmation?.clear();
       const review = node('section', 'st-notice st-run-confirmation'), actions = node('div', 'st-dialog-actions');
-      const consents = {};
-      let approveLabel = 'Approve action';
+      const consents = {}, computer = computerReview(run.approval);
+      let approveLabel = 'Approve action', grantLabel = '';
       if (run.approval.kind === 'compute' && run.approval.route) {
         const route = run.approval.route, paid = route.max_usd > 0;
         const team=route.operation==='specialists'&&Array.isArray(route.nodes);
@@ -2550,6 +2624,8 @@
           const permission=node('label'); permission.append(box, document.createTextNode(route.voice?' I am authorized to clone this particular voice for this exact script and will retain the disclosure.':' I have permission to use this voice and recording for this job.'));
           review.append(permission);
         }
+      } else if (computer) {
+        ({ approve: approveLabel, grant: grantLabel } = computerCard(review, computer, run.approval));
       } else if (run.approval.kind === 'browser' || run.approval.name === 'browser_action') {
         review.classList.add('st-browser-confirmation');
         review.append(node('strong', null, run.approval.review?.label || 'Continue this website action?'));
@@ -2607,11 +2683,12 @@
           node('p', 'st-muted', 'This search term will be sent to the selected public registry. No installation or account access is included.'),
           node('pre','st-setup-code',JSON.stringify(run.approval.args, null, 2)));
       } else review.append(node('strong', null, 'Review action: ' + run.approval.name), node('pre', 'st-setup-code', JSON.stringify(run.approval.args, null, 2)));
-      for (const [decision, label] of [['deny', 'Skip action'], ['approve', approveLabel]]) {
-        const entries=Object.entries(consents);
-        const action = button(label, decision === 'approve' ? 'st-button st-primary' : 'st-button', () => {
+      // A computer step has a third choice: the same yes, kept for the task.
+      for (const [choice, label] of [['deny', 'Skip action'], ['approve', approveLabel], ...(grantLabel ? [['approve-run', grantLabel]] : [])]) {
+        const entries=Object.entries(consents), decision = choice === 'approve-run' ? 'approve' : choice;
+        const action = button(label, choice === 'approve' ? 'st-button st-primary' : 'st-button', () => {
           if(decision==='approve'&&entries.some(([,box])=>!box.checked))return;
-          const confirmations=decision==='approve'&&entries.length?Object.fromEntries(entries.map(([key,box])=>[key,box.checked])):undefined;
+          const confirmations=choice==='approve-run'?{grant:'run'}:decision==='approve'&&entries.length?Object.fromEntries(entries.map(([key,box])=>[key,box.checked])):undefined;
           void runs.approve(decision,confirmations);
         });
         action.disabled = Boolean(run.approving);
@@ -2620,10 +2697,11 @@
           const refresh=()=>{action.disabled=Boolean(run.approving)||entries.some(([,box])=>!box.checked);};
           for(const [,box] of entries)box.onchange=refresh;
         }
-        action.dataset.runAction = decision; actions.append(action);
+        action.dataset.runAction = choice; actions.append(action);
       }
       review.append(actions);
-      if (autopilot && !autopilot.on() && !autopilot.hidden()) review.append(button('Approve everything in this conversation', 'st-text-button', event => autopilot.open(event.currentTarget)));
+      // Auto approval never answers a computer step, so it is not offered there.
+      if (run.approval.kind !== 'computer' && autopilot && !autopilot.on() && !autopilot.hidden()) review.append(button('Approve everything in this conversation', 'st-text-button', event => autopilot.open(event.currentTarget)));
       activity.append(review);
     } else window.PureStudioModules?.confirmation?.clear();
     if (history.length) {
@@ -2677,6 +2755,7 @@
       plan.append(toggle, list); activity.append(plan);
     }
     target.append(activity); positionBrowserActivity();
+    if (diffPlace?.[1]) { const diff = document.querySelector('.st-approval-diff'); if (diff?.dataset.step === diffPlace[0]) diff.scrollTop = diffPlace[1]; }
     if (sameRun && previousScroll) { const steps = target.querySelector('.st-activity-steps'); if (steps) steps.scrollTop = previousScroll; }
     if (focused) [...target.querySelectorAll('[data-run-action]')].find(item => item.dataset.runAction === focused && !item.disabled)?.focus({ preventScroll: true });
     if (follow) timeline.scrollTop = timeline.scrollHeight;
@@ -4608,6 +4687,7 @@
     },
     onArtifact: artifact => files?.addArtifact(artifact),
     onRefused: error => notice(failure(error), true),
+    onExpired: () => notice('That answer came after the time to answer had ended. Studio skipped the step and the task goes on.'),
     onError: error => { voice?.settle?.({ status: 'failed', message: failure(error) }); notice(failure(error), true); void selectThread(state.thread.id, true); },
     onFinished: async (run, savedThread, options = {}) => {
       // A rejected, disconnected or cancelled synthesis must never discard

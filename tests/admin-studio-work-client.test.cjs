@@ -2590,6 +2590,183 @@ for(const [kind,name,args,review,label,details] of [
   assert.ok(!Object.hasOwn(body,'args')&&!Object.hasOwn(body,'review'));
 });
 
+// A step that reaches the owner's computer only after a yes: a command, or a
+// write outside the work folders. The page shows what the server sent, as text.
+const computerStep = 'tool:0:0:' + 'c'.repeat(32), autoLink = 'Approve everything in this conversation';
+const computerApproval = (review, extra = {}) => ({ kind: 'computer', step_key: computerStep, name: 'computer_action',
+  args: { device_id: id(70), operation: review?.operation, args: {} }, expires_at: new Date(Date.now() + 600000).toISOString(), review, ...extra });
+const commandReview = (operation, commands, extra = {}) => ({ operation, gate: operation, device: 'MacBook Air', commands, ...extra });
+// The removed line "-- old dashes" and the added line "++ new pluses" look like file names once the diff marks them.
+const writeDiff = '--- a/notes/todo.md\n+++ b/notes/todo.md\n@@ -1,4 +1,4 @@\n # Todo\n--- old dashes\n-<script>alert(1)</script>\n+++ new pluses\n+<img src=x onerror=alert(2)>\n\tindented\n';
+const writeReview = (extra = {}) => ({ operation: 'edit_file', gate: 'write_outside', device: 'MacBook Air', path: '/Users/owner/notes/todo.md',
+  folder: '/Users/owner/notes', new_file: false, bytes: 1234, diff: writeDiff, ...extra });
+async function computerCard(t, approval, prepare) {
+  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await prepare?.(h, api);
+  await h.send('Work on my computer.'); api.wait(api.runs[0], approval); await paintActivity();
+  const root = h.$('run'); return { api, h, root, run: api.runs[0], card: root.querySelector('.st-run-confirmation') };
+}
+const cardButtons = root => [...root.querySelectorAll('.st-run-confirmation button')].map(item => [item.dataset.runAction || '', item.textContent]);
+const answerTime = approval => new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(approval.expires_at));
+
+for (const [operation, commands, lines, heading, approve, grant] of [
+  ['ssh_exec', [{ argv: ['ssh', 'studio', 'uptime'] }], ['ssh studio uptime'], 'Run this command on the Studio server from MacBook Air?', 'Approve this command', 'Approve every server command for the rest of this task'],
+  ['ssh_exec', [{ argv: ['ssh', 'studio', 'uptime'] }, { argv: ['ssh', 'studio', 'df', '-h'] }], ['ssh studio uptime', 'ssh studio df -h'], 'Run these commands on the Studio server from MacBook Air?', 'Approve these commands', 'Approve every server command for the rest of this task'],
+  ['git_commit', [{ argv: ['git', 'commit', '-m', 'Fix the total'], cwd: '/Users/owner/site' }], ["git commit -m 'Fix the total'"], 'Commit in /Users/owner/site on MacBook Air?', 'Approve this commit', 'Approve every commit for the rest of this task'],
+  ['git_push', [{ argv: ['git', 'push', 'origin', 'main'], cwd: '/Users/owner/site' }], ['git push origin main'], 'Push from MacBook Air?', 'Approve this push', 'Approve every push for the rest of this task']
+]) test('a computer card asks “' + heading + '” and offers three answers in a fixed order', async t => {
+  const approval = computerApproval(commandReview(operation, commands)), { api, root, card } = await computerCard(t, approval);
+  assert.ok(card.classList.contains('st-computer-approval'));
+  assert.equal(card.querySelector('strong').textContent, heading);
+  assert.deepEqual([...card.querySelectorAll('pre')].map(item => item.textContent), lines);
+  assert.deepEqual(cardButtons(root), [['deny', 'Skip action'], ['approve', approve], ['approve-run', grant]]);
+  assert.deepEqual([...card.querySelectorAll('.st-primary')].map(item => item.dataset.runAction), ['approve']);
+  // Auto approval never answers this card, so the card does not offer it and says nothing about it while it is off.
+  assert.doesNotMatch(card.textContent, /Approve everything|Auto approval/);
+  const limit = [...card.querySelectorAll('p')].find(item => item.textContent.startsWith('Studio skips this step'));
+  assert.ok(limit.textContent.startsWith('Studio skips this step if there is no answer by ') && limit.textContent.includes(answerTime(approval)) && limit.textContent.endsWith('. The task goes on without it.'), limit.textContent);
+  // A time written as 8:47 a.m. brings its own full stop.
+  assert.doesNotMatch(limit.textContent, /\.\./);
+  assert.equal(calls(api, 'run_approve').length, 0); assert.equal(calls(api, 'run_continue').length, 0);
+});
+
+test('a computer command card shows each command as one exact shell line with its folder and the details, as text only', async t => {
+  const argv = ['git', 'commit', '-m', 'it\'s a "fix"\nsecond line', 'two words', '', '<script>alert(1)</script>', '$(rm -rf ~)', 'plain_@%+=:,./-word'];
+  const details = 'Commits 2 files.\n<img src=x onerror=alert(3)>';
+  const { root, card } = await computerCard(t, computerApproval(commandReview('git_commit', [{ argv, cwd: '/Users/owner/my site' }, { argv: ['git', 'status'] }], { details })));
+  const [first, second] = card.querySelectorAll('pre');
+  assert.equal(first.textContent, 'git commit -m \'it\'\\\'\'s a "fix"\nsecond line\' \'two words\' \'\' \'<script>alert(1)</script>\' \'$(rm -rf ~)\' plain_@%+=:,./-word');
+  assert.equal(first.previousElementSibling.textContent, 'In /Users/owner/my site');
+  // The second command names no folder, so none is claimed for it or for the heading.
+  assert.equal(second.textContent, 'git status'); assert.equal(second.previousElementSibling, first);
+  assert.equal(card.querySelector('strong').textContent, 'Commit on MacBook Air?');
+  assert.equal(card.querySelector('.st-approval-details').textContent, details);
+  assert.equal(root.querySelector('script, img, b'), null);
+});
+
+test('a computer write card shows the path, whether the file is new and the diff with a class on every changed line', async t => {
+  const { root, card } = await computerCard(t, computerApproval(writeReview()));
+  assert.equal(card.querySelector('strong').textContent, 'Change a file outside the work folders on MacBook Air?');
+  const [file, diff] = card.querySelectorAll('pre');
+  assert.equal(file.textContent, '/Users/owner/notes/todo.md'); assert.equal(file.nextElementSibling.textContent, 'Existing file · 1,234 bytes');
+  // The diff reads exactly as it was sent, line feeds and tab included, and the keyboard can reach the block to scroll it.
+  assert.equal(diff.textContent, writeDiff); assert.ok(diff.classList.contains('st-approval-diff')); assert.equal(diff.tabIndex, 0); assert.equal(diff.getAttribute('aria-label'), 'Changes to the file');
+  const kinds = [...diff.querySelectorAll('.st-approval-line')].map(line => [[...line.classList].filter(name => name !== 'st-approval-line').join(' '), line.textContent]);
+  assert.deepEqual(kinds, [['st-approval-file', '--- a/notes/todo.md'], ['st-approval-file', '+++ b/notes/todo.md'], ['st-approval-hunk', '@@ -1,4 +1,4 @@'], ['', ' # Todo'],
+    ['st-approval-remove', '--- old dashes'], ['st-approval-remove', '-<script>alert(1)</script>'], ['st-approval-add', '+++ new pluses'], ['st-approval-add', '+<img src=x onerror=alert(2)>'], ['', '\tindented']]);
+  assert.equal(root.querySelector('script, img'), null);
+  assert.deepEqual(cardButtons(root), [['deny', 'Skip action'], ['approve', 'Approve this change'], ['approve-run', 'Approve writes in /Users/owner/notes for the rest of this task']]);
+  assert.doesNotMatch(card.textContent, /Approve everything/);
+});
+
+test('a new file is named as new, and a write whose folder is unknown offers no answer for the rest of the task', async t => {
+  const diff = '--- /dev/null\n+++ b/notes/new.md\n@@ -0,0 +1 @@\n+first line';
+  const { root, card } = await computerCard(t, computerApproval(writeReview({ operation: 'write_file', new_file: true, bytes: 1, folder: undefined, path: '/Users/owner/notes/new.md', diff })));
+  assert.equal(card.querySelector('strong').textContent, 'Write a file outside the work folders on MacBook Air?');
+  assert.equal(card.querySelector('pre').nextElementSibling.textContent, 'New file · 1 byte');
+  assert.equal(card.querySelector('.st-approval-diff').textContent, diff, 'a diff without a final line feed gains none');
+  assert.deepEqual(cardButtons(root), [['deny', 'Skip action'], ['approve', 'Approve this write']]);
+});
+
+test('control and direction-changing characters on a computer card are spelled out instead of hiding or reordering text', async t => {
+  const hidden = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]|\udb40[\udc00-\udc7f]/;
+  const commands = [{ argv: ['echo', 'safe\u202egnp.exe', 'bell\u0007', 'tab\there', 'zero\u200bwidth', '\u001b[31mred', 'tag\u{e0041}'], cwd: '/Users/owner/\u202esite' }];
+  const first = await computerCard(t, computerApproval(commandReview('ssh_exec', commands, { device: 'Mac\u202eBook', details: 'Line one\r\nLine\u2066 two' })));
+  assert.equal(first.card.querySelector('pre').textContent, "echo 'safe\\u202egnp.exe' 'bell\\u0007' 'tab\there' 'zero\\u200bwidth' '\\u001b[31mred' 'tag\\u{e0041}'");
+  assert.equal(first.card.querySelector('pre').previousElementSibling.textContent, 'In /Users/owner/\\u202esite');
+  assert.equal(first.card.querySelector('strong').textContent, 'Run this command on the Studio server from Mac\\u202eBook?');
+  assert.equal(first.card.querySelector('.st-approval-details').textContent, 'Line one\\u000d\nLine\\u2066 two');
+  assert.doesNotMatch(first.card.textContent, hidden);
+  const second = await computerCard(t, computerApproval(writeReview({ path: '/Users/owner/notes/\u202etxt.exe', folder: '/Users/owner/\u200fnotes', diff: '@@ -1 +1 @@\n-plain\r\n+\u202ereversed\u0000\n' })));
+  assert.equal(second.card.querySelector('pre').textContent, '/Users/owner/notes/\\u202etxt.exe');
+  assert.equal(second.card.querySelector('.st-approval-diff').textContent, '@@ -1 +1 @@\n-plain\\u000d\n+\\u202ereversed\\u0000\n');
+  assert.equal(cardButtons(second.root)[2][1], 'Approve writes in /Users/owner/\\u200fnotes for the rest of this task');
+  assert.doesNotMatch(second.card.textContent, hidden);
+});
+
+for (const [choice, sent] of [['deny', { decision: 'deny' }], ['approve', { decision: 'approve' }], ['approve-run', { decision: 'approve', grant: 'run' }]])
+test('the ' + choice + ' button of a computer card sends exactly its answer and the task goes on', async t => {
+  const { api, h, root, run } = await computerCard(t, computerApproval(commandReview('git_push', [{ argv: ['git', 'push'], cwd: '/Users/owner/site' }])));
+  root.querySelector('[data-run-action="' + choice + '"]').click(); await settle();
+  const [{ body }] = calls(api, 'run_approve');
+  assert.match(body.request_id, /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/);
+  assert.deepEqual(body, { run_id: run.id, request_id: body.request_id, step_key: computerStep, ...sent });
+  assert.equal(calls(api, 'run_approve').length, 1); assert.equal(calls(api, 'run_continue').length, 1);
+  assert.equal(h.$('run').querySelector('.st-run-confirmation'), null); assert.match(h.$('messages').textContent, /reviewed work is complete/);
+});
+
+test('cards of the other kinds keep two buttons, the auto approval link and an answer without a grant', async t => {
+  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await h.send('Prepare the file.');
+  api.wait(api.runs[0], { step_key: 'tool:0:0', name: 'write_file', args: { path: 'plan.md', content: 'Plan' }, expires_at: new Date(Date.now() - 60000).toISOString() }); await paintActivity();
+  assert.deepEqual(cardButtons(h.$('run')), [['deny', 'Skip action'], ['approve', 'Approve action'], ['', autoLink]]);
+  assert.equal(h.$('run').querySelector('.st-computer-approval, .st-approval-diff'), null);
+  // Only a computer step has a time limit: nothing is asked for this card although its date has passed.
+  await painted(); assert.equal(calls(api, 'run_continue').length, 0);
+  h.$('run').querySelector('[data-run-action=approve]').click(); await settle();
+  const [{ body }] = calls(api, 'run_approve');
+  assert.deepEqual(Object.keys(body).sort(), ['decision', 'request_id', 'run_id', 'step_key']); assert.equal(body.decision, 'approve');
+});
+
+test('a computer card says that auto approval does not answer it, only while auto approval is on', async t => {
+  const { root, card } = await computerCard(t, computerApproval(commandReview('git_push', [{ argv: ['git', 'push'] }])), async h => { h.$('auto').click(); h.click('Turn on'); await settle(); });
+  assert.equal(card.querySelector('.st-dialog-actions').previousElementSibling.textContent, 'Auto approval does not answer this step. Studio waits for you.');
+  assert.deepEqual(cardButtons(root).map(([name]) => name), ['deny', 'approve', 'approve-run']);
+});
+
+test('a step the server refused when its time ran out clears the computer card without an answer from the page', async t => {
+  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await h.send('Push my work.'); const run = api.runs[0];
+  // The connection stays open here, as when another tab or the scheduler made the server look at the time.
+  run.status = 'waiting'; activityEvent(run, 'waiting', { reason: 'approval_required', retryable: false, approval: computerApproval(commandReview('git_push', [{ argv: ['git', 'push'] }])) }); await paintActivity();
+  assert.ok(h.$('run').querySelector('.st-computer-approval [data-run-action=approve]'));
+  activityEvent(run, 'tool_approval', { step_key: computerStep, decision: 'timeout', name: 'computer_action' });
+  activityEvent(run, 'tool_result', { step_id: id(92), name: 'computer_action', activity: 'run_commands', error: { code: 'APPROVAL_TIMEOUT' }, content: 'Nobody answered in time.' }); await paintActivity();
+  assert.equal(h.$('run').querySelector('.st-run-confirmation, [data-run-action=approve], [data-run-action=approve-run]'), null);
+  assert.equal(calls(api, 'run_approve').length, 0); assert.equal(calls(api, 'run_continue').length, 0);
+});
+
+test('once the time to answer a computer card is over the page asks the server to go on exactly once', async t => {
+  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await h.send('Push my work.'); const run = api.runs[0];
+  const approval = computerApproval(commandReview('git_push', [{ argv: ['git', 'push'] }]), { expires_at: new Date(Date.now() - 5000).toISOString() });
+  run.status = 'waiting'; activityEvent(run, 'waiting', { reason: 'approval_required', retryable: false, approval }); await paintActivity();
+  assert.match(h.$('run').querySelector('.st-computer-approval').textContent, /The time to answer ended at [^.]+(?:\.[^.]+)*\. Studio skips this step and the task goes on\./);
+  // The request that brought the card is still open and is the one asking: the page adds none until it has closed.
+  await painted(); assert.equal(calls(api, 'run_continue').length, 0);
+  run.controller.close(); run.emit = null; run.controller = null;
+  await until(() => calls(api, 'run_continue').length === 1); await painted();
+  assert.equal(calls(api, 'run_continue').length, 1); assert.equal(calls(api, 'run_continue')[0].body.run_id, api.runs[0].id);
+  assert.equal(calls(api, 'run_approve').length, 0);
+  assert.equal(h.$('run').querySelector('.st-run-confirmation'), null); assert.match(h.$('messages').textContent, /reviewed work is complete/);
+});
+
+test('a yes that reaches the server after the time limit clears the computer card, says so and lets the task go on', async t => {
+  const { api, h, root } = await computerCard(t, computerApproval(commandReview('git_push', [{ argv: ['git', 'push'] }])), (h, api) => { api.approvalExpired = true; });
+  root.querySelector('[data-run-action=approve]').click(); await settle();
+  assert.equal(calls(api, 'run_approve').length, 1); assert.equal(calls(api, 'run_continue').length, 1);
+  assert.equal(h.$('run').querySelector('.st-run-confirmation'), null);
+  assert.equal(h.$('notice').textContent, 'That answer came after the time to answer had ended. Studio skipped the step and the task goes on.');
+  assert.match(h.$('messages').textContent, /reviewed work is complete/);
+});
+
+test('a computer approval the page cannot read falls back to the generic card instead of failing', async t => {
+  const api = fixture(); api.mode = 'hold'; const h = await harness(t, api); await h.send('Work on my computer.'); const run = api.runs[0];
+  const good = commandReview('ssh_exec', [{ argv: ['ssh', 'studio', 'uptime'] }]);
+  for (const [why, review] of [
+    ['no review', undefined], ['a review that is not an object', 'ssh studio uptime'], ['no commands and no diff', { operation: 'ssh_exec', gate: 'ssh_exec', device: 'MacBook Air' }],
+    ['no command in the list', { ...good, commands: [] }], ['argv as one string', { ...good, commands: [{ argv: 'ssh studio uptime' }] }],
+    ['a number in argv', { ...good, commands: [{ argv: ['ssh', 5] }] }], ['an empty argv', { ...good, commands: [{ argv: [] }] }], ['a missing command', { ...good, commands: [null] }],
+    ['a folder that is not text', { ...good, commands: [{ argv: ['ssh', 'studio'], cwd: { path: '/' } }] }], ['an operation the page does not know', { ...good, operation: 'format_disk', gate: 'format_disk' }],
+    ['a gate for another operation', { ...good, gate: 'git_push' }], ['a write without a diff', writeReview({ diff: undefined })], ['a write with a diff that is not text', writeReview({ diff: ['+a'] })],
+    ['a write without a path', writeReview({ path: '' })], ['a write behind a command gate', writeReview({ gate: 'git_push' })]
+  ]) {
+    run.status = 'waiting'; activityEvent(run, 'waiting', { reason: 'approval_required', retryable: false, approval: computerApproval(review, { args: { device_id: id(70), operation: 'ssh_exec', args: { command: 'uptime' } } }) }); await paintActivity();
+    const card = h.$('run').querySelector('.st-run-confirmation');
+    assert.ok(card, why); assert.equal(card.classList.contains('st-computer-approval'), false, why);
+    assert.equal(card.querySelector('strong').textContent, 'Review action: computer_action', why); assert.match(card.querySelector('pre').textContent, /"command": "uptime"/, why);
+    // Auto approval does not answer this kind even when its card is the generic one.
+    assert.deepEqual(cardButtons(h.$('run')), [['deny', 'Skip action'], ['approve', 'Approve action']], why);
+  }
+  h.$('run').querySelector('[data-run-action=approve]').click(); await settle();
+  assert.deepEqual(Object.keys(calls(api, 'run_approve')[0].body).sort(), ['decision', 'request_id', 'run_id', 'step_key']);
+});
 
 test('structured browser choice pauses and resumes the same run without opening another task', async t => {
   const api = fixture(); api.mode = 'hold'; const fetch = api.fetch;

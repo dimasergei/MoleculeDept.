@@ -15,17 +15,46 @@
   // Work the server put back in its queue can start at once while its owner is
   // here. Provider outages keep the queue's own delay.
   const continuable = new Set([undefined, null, '', 'execution_window', 'SLICE_LIMIT', 'REQUEST_TIMEOUT', 'STORAGE_UNAVAILABLE']);
+  // The moment the server refuses an unanswered computer step by itself. The
+  // card and the request sent at that moment read the same value here. The
+  // time may come straight from the database, with microseconds and an offset.
+  const expiryTime = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:(\.\d{1,3})\d*)?(Z|[+-]\d{2}:\d{2})$/;
+  modules.approvalExpiry = approval => {
+    const time = approval?.kind === 'computer' && typeof approval.expires_at === 'string' && expiryTime.exec(approval.expires_at);
+    return time ? Date.parse(time[1] + (time[2] || '') + time[3]) : NaN;
+  };
   modules.runs = ctx => {
-    let current = null, generation = 0, controller = null, timer = null, pending = false, hydrating = false, observing = null, pollFailures = 0, notificationKey = '', finishedId = null, pendingInputResume = null;
+    let current = null, generation = 0, controller = null, timer = null, expiryTimer = null, expiryKey = '', expiryAsked = '', pending = false, hydrating = false, observing = null, pollFailures = 0, notificationKey = '', finishedId = null, pendingInputResume = null;
     const snapshot = () => current;
     const active = () => Boolean(pending || (current && !terminal(current.status)));
     const live = ticket => ticket === generation && ctx.allowed();
     function detach(clear = true) {
-      generation++; if (controller) controller.abort(); controller = null; if (timer) clearTimeout(timer); timer = null; pending = false; hydrating = false; observing = null; pollFailures = 0; notificationKey = ''; finishedId = null; pendingInputResume = null;
+      generation++; if (controller) controller.abort(); controller = null; if (timer) clearTimeout(timer); timer = null; if (expiryTimer) clearTimeout(expiryTimer); expiryTimer = null; expiryKey = ''; expiryAsked = ''; pending = false; hydrating = false; observing = null; pollFailures = 0; notificationKey = ''; finishedId = null; pendingInputResume = null;
       if (clear) current = null;
+    }
+    // The server refuses an unanswered computer step only when something asks
+    // it to. Ask once when the time to answer is over; the waiting poll shows
+    // what came of it. A card that comes back unchanged is not asked about again.
+    function watchExpiry(due = false) {
+      const limit = modules.approvalExpiry(current?.approval);
+      const key = current?.id && Number.isFinite(limit) && !terminal(current.status) ? current.id + ' ' + current.approval.step_key + ' ' + limit : '';
+      if (key !== expiryKey) { if (expiryTimer) clearTimeout(expiryTimer); expiryTimer = null; expiryKey = key; }
+      if (!key || key === expiryAsked) return;
+      // A second and a half covers a small difference between the two clocks.
+      const left = limit + 1500 - Date.now(), busy = pending || current.approving || current.cancelling || current.cancel_requested;
+      if (due && left <= 0 && !busy) { expiryAsked = key; void resume(); return; }
+      // An answer or a request already on its way reaches the server first.
+      // Whatever ends it comes through notify(), which looks here again.
+      if (expiryTimer || left <= 0 && busy) return;
+      // Looking again every half minute keeps the time right after the
+      // computer slept. Only the look after the limit sends anything, and it
+      // sends from its own turn, never from inside the change being reported.
+      const ticket = generation;
+      expiryTimer = setTimeout(() => { expiryTimer = null; if (live(ticket)) watchExpiry(true); }, Math.max(0, Math.min(left, 30000)));
     }
     function notify() {
       if (hydrating) return;
+      watchExpiry();
       // Saved-run polling may return the same snapshot many times. Event sequence
       // numbers cover progress/tool changes; these scalar fields cover snapshots
       // and local controls without serializing the reply or receipt history.
@@ -285,6 +314,9 @@
       } catch (error) { if (live(ticket)) ctx.onError?.(error); }
       finally { if (live(ticket) && current) { current.cancelling = false; notify(); } }
     }
+    // The second value carries what goes with the answer: the choices of an
+    // account form, the compute consents, or { grant: 'run' } to approve a
+    // computer step for the rest of the task.
     async function approve(decision, inputResponses) {
       if (!current?.approval?.step_key || current.approving || !['approve', 'deny', 'respond'].includes(decision)) return;
       if (current.approval.kind === 'provider' ? decision !== 'respond' : decision === 'respond') return;
@@ -293,9 +325,13 @@
       try {
         const result = await ctx.api('run_approve', { run_id: current.id, request_id: crypto.randomUUID(), step_key: current.approval.step_key, decision, ...(decision === 'respond' ? { input_responses: inputResponses } : {}),
           ...(decision==='approve' && current.approval.kind==='compute' && current.approval.route?.requires_voice_consent && inputResponses?.voice_consent===true ? {voice_consent:true} : {}),
-          ...(decision==='approve' && current.approval.kind==='compute' && current.approval.route?.requires_training_rights && inputResponses?.training_rights===true ? {training_rights:true} : {}) });
+          ...(decision==='approve' && current.approval.kind==='compute' && current.approval.route?.requires_training_rights && inputResponses?.training_rights===true ? {training_rights:true} : {}),
+          ...(decision==='approve' && current.approval.kind==='computer' && inputResponses?.grant==='run' ? {grant:'run'} : {}) });
         if (!live(ticket)) return;
+        // Past its time limit the server has refused the step. The card goes
+        // and the task continues, as after any answer; a late yes is told so.
         current.approval = null; acceptSnapshot(result.run);
+        if (result.expired === true && decision === 'approve') ctx.onExpired?.(current);
         if (terminal(current.status)) finished(result.thread || null);
         else await execute('run_continue', { run_id: current.id, request_id: crypto.randomUUID(), after_seq: current.seq || 0 });
       }
