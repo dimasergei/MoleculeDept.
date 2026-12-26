@@ -45,6 +45,8 @@ const sources = {
   hklaw: ['Holland & Knight, Peptides at a crossroads, October 2026', 'https://www.hklaw.com/en/insights/publications/2026/10/peptides-at-a-crossroads-what-wellness-providers-need-to-know'],
   royal: ['FDA warning letter to Royal Peptides, 24 August 2026', 'https://www.fda.gov/inspections-compliance-enforcement-and-criminal-investigations/warning-letters/royal-peptides-llc-734884-08242026'],
   bpcFda: ['FDA review of BPC-157 (PDF)', 'https://www.fda.gov/media/193343/download'],
+  epitalonFda: ['FDA review of Epitalon (PDF)', 'https://www.fda.gov/media/193345/download'],
+  pinealonPub: ['PubChem record 10273502, Pinealon', 'https://pubchem.ncbi.nlm.nih.gov/compound/10273502'],
   kost: ['Kost et al., Bioorganicheskaia Khimiia, 2001: the sequences of Semax and Selank', 'https://pubmed.ncbi.nlm.nih.gov/11443939/'],
   kolomin: ['Kolomin et al., Neuroscience and Medicine, 2013', 'https://www.scirp.org/journal/paperinformation.aspx?paperid=40560'],
   blends: ['Drugs.com, What are GLOW and KLOW peptide blends? Updated 9 November 2026', 'https://www.drugs.com/medical-answers/what-glow-klow-peptide-blends-safe-3583313/'],
@@ -104,7 +106,7 @@ const guides = [
       const sized = products.map(item => [item, about(item)]).filter(([, data]) => data.residues || data.free).map(([item, data]) => [item, data.residues || data.free.name.length]).sort((a, b) => a[1] - b[1]);
       return [
         ['What is a peptide bond?', 'It is the link between two amino acids. The acid end of one joins the amine end of the next, and one molecule of water leaves. That is why a chain weighs less than its amino acids added together: 18.02 g/mol less for every bond.', 'What is left of an amino acid inside a chain is called a residue. A peptide with seven residues has six peptide bonds.'],
-        ['What is the difference between a peptide and a protein?', 'Mostly length. US drug law draws the line at 40: the FDA defines a protein as a chain of more than 40 amino acids with a specific sequence. Chemists use the words more loosely, and many reserve “protein” for a chain that folds into a stable shape.',
+        ['What is the difference between a peptide and a protein?', 'Mostly length. US drug law draws the line at 40: the FDA defines a protein as a chain of more than 40 amino acids with a specific sequence. Chemists use the words more loosely, and many reserve “protein” for a chain that folds into a stable shape. See <a href="/reference/peptide-vs-protein">peptide vs. protein</a>.',
           table('Amino acid, peptide and protein compared', ['', 'Amino acid', 'Peptide', 'Protein'], [['Residues', '1', '2 to about 40', 'More than 40'], ['Typical mass', '75 to 204 g/mol', 'About 130 to 5,000 g/mol', 'Above about 5,000 g/mol'], ['How it is usually made', 'Fermentation or synthesis', 'Chemical synthesis', 'Living cells'], ['Example', 'Glycine', 'BPC-157, 15 residues', 'Insulin, 51 residues in two chains']])],
         ['How long are common research peptides?', 'From three residues to 39 in our catalog. The count comes from the published sequence of each one.', table('Peptides by number of residues', ['Peptide', 'Residues'], sized.map(([item, count]) => [`<a href="/product/${item.id}">${esc(item.name)}</a>`, count]))],
         ['How are peptides made?', 'Almost all research peptides come from solid-phase synthesis. The chain grows on small beads of resin, one amino acid at a time, starting from its last residue.',
@@ -127,13 +129,13 @@ const guides = [
         ['Insulin', 'A small protein', '51 residues in two linked chains'], ['HGH', 'A protein', 'One chain of 191 residues'], ['NAD+', 'No', 'Two nucleotides, not amino acids'], ['Creatine', 'No', 'One small molecule with no peptide bond'], ['Steroids', 'No', 'Four fused carbon rings']
       ]), 'The test is simple: a peptide is a short chain of amino acids joined by <a href="/reference/what-is-a-peptide">peptide bonds</a>. The FDA counts a chain of more than 40 amino acids as a protein.'],
       ['Is Ozempic a peptide?', 'Yes. Ozempic is a brand name for semaglutide, a peptide of 31 residues modeled on the hormone GLP-1. Two residues differ from the natural hormone, and one lysine carries a fatty side chain. Ozempic is an approved medicine made by Novo Nordisk. A research vial of <a href="/product/semaglutide">semaglutide</a> is not that medicine and cannot stand in for it.'],
-      ['Is GLP-1 a peptide?', 'Yes. The letters stand for glucagon-like peptide-1. The active hormone has 30 or 31 amino acids. “GLP-1” is also used loosely for the whole group of compounds that act at the same receptor, and most of those are peptides too.'],
+      ['Is GLP-1 a peptide?', 'Yes. The letters stand for glucagon-like peptide-1. The active hormone has 30 or 31 amino acids. “GLP-1” is also used loosely for the whole group of compounds that act at the same receptor, and most of those are peptides too. See <a href="/reference/glp-1-vs-peptides">GLP-1 vs. peptides</a>.'],
       ['Is tirzepatide a peptide?', 'Yes. <a href="/product/tirzepatide">Tirzepatide</a> has 39 residues, two of them an amino acid that does not occur in natural proteins, and a fatty side chain on one lysine. Its average mass is about 4,814 g/mol.'],
-      ['Is NAD+ a peptide?', 'No. <a href="/product/nad">NAD+</a> is a dinucleotide: two nucleotides joined through their phosphate groups. It has no amino acids and no peptide bond. It is often sold beside peptides because it comes as a freeze-dried powder and is stored in much the same way.'],
+      ['Is NAD+ a peptide?', 'No. <a href="/product/nad">NAD+</a> is a dinucleotide: two nucleotides joined through their phosphate groups. It has no amino acids and no peptide bond. It is often sold beside peptides because it comes as a freeze-dried powder and is stored in much the same way. See <a href="/reference/is-nad-a-peptide">what NAD+ is instead</a>.'],
       ['Is glutathione a peptide?', 'Yes. <a href="/product/glutathione">Glutathione</a> is a tripeptide of glutamate, cysteine and glycine. The first bond is unusual, because it uses the side chain of glutamate. That is the “gamma” in its chemical name.'],
       ['Is HGH a peptide?', 'It is a chain of amino acids, but a long one. Human growth hormone has 191 residues and weighs about 22,000 g/mol, so it is a protein. “Peptide hormone” is still used for it in a wider sense. We do not sell it.'],
       ['Is insulin a peptide?', 'It sits on the border. Insulin has 51 residues in two linked chains. The FDA adds the two chains together and counts it as a protein.'],
-      ['Are peptides steroids?', 'No. A steroid is built on four fused carbon rings, like cholesterol, and contains no amino acids. A peptide is a chain of amino acids. They differ in structure, in how they are made and in how a laboratory tests them.'],
+      ['Are peptides steroids?', 'No. A steroid is built on four fused carbon rings, like cholesterol, and contains no amino acids. A peptide is a chain of amino acids. They differ in structure, in how they are made and in how a laboratory tests them. See <a href="/reference/peptides-vs-steroids">peptides vs. steroids</a>.'],
       ['Is creatine a peptide?', 'No. Creatine is one small molecule, made in the body from amino acids, but it is not a chain of them.']
     ],
     sources: ['protein40', 'hgh', 'kegg'], related: ['/reference/what-is-a-peptide', '/reference/are-peptides-legal', '/peptides']
@@ -171,7 +173,7 @@ const guides = [
         ['Why do some peptides cost more?', bullets('<strong>Length.</strong> Every residue is another round of synthesis, and by-products add up. LL-37 has 37 residues and GHK has three.', '<strong>Unusual parts.</strong> Fatty side chains and amino acids that do not occur in nature cost more to buy and to join.', '<strong>Purity.</strong> The last few percent take the most HPLC work and lose the most material.', '<strong>Vial size.</strong> Filling, drying and closing a vial costs about the same for 5 mg as for 50 mg, so small vials cost more per milligram.')]
       ];
     },
-    sources: ['reports', 'synthesis'], related: ['/peptides', '/reference/choose-peptide-supplier', '/reference/bpc-157-vs-tb-500']
+    sources: ['reports', 'synthesis'], related: ['/reference/wholesale-peptides', '/reference/where-to-buy-research-peptides', '/reference/bpc-157-vs-tb-500']
   },
   {
     path: '/reference/bpc-157-vs-tb-500', since: '2026-12-25', title: 'BPC-157 vs. TB-500: How the Two Compare', heading: 'BPC-157 vs. TB-500', card: 'Fifteen residues against seven, and why they are paired.',
@@ -297,7 +299,7 @@ const guides = [
         ['How do I compare prices?', `Divide the price by the milligrams on the label, then adjust for the amount the laboratory found. Add shipping, which we list on the <a href="/shipping-policy">shipping page</a>, and any volume discount. Our <a href="/peptides">price list</a> shows every size.`]
       ];
     },
-    sources: ['reports', 'bachem', 'ambio'], related: ['/reference/peptide-coa', '/lab-reports', '/peptides']
+    sources: ['reports', 'bachem', 'ambio'], related: ['/reference/peptide-companies', '/reference/where-to-buy-research-peptides', '/reference/peptide-coa']
   },
   {
     path: '/reference/peptide-purity', title: 'Peptide Purity and Net Peptide Content', heading: 'Peptide purity and net peptide content', card: 'Two figures that are easy to confuse.',
@@ -338,13 +340,14 @@ const guides = [
         ['How long do lyophilized peptides last?', 'No single figure is right for every peptide. It depends on the sequence, on how much moisture is left in the powder and on every hour the vial has spent warm. If a result matters and the vial is old, test the purity again. A <a href="/reference/peptide-coa">COA</a> describes the sample on the day it was tested.']
       ];
     },
-    sources: ['sigma', 'sigmaTwo'], related: ['/reference/lyophilized-peptides', '/reference/peptide-purity', '/reference/bacteriostatic-water-vs-sterile-water']
+    sources: ['sigma', 'sigmaTwo'], related: ['/reference/how-long-do-peptides-last', '/reference/lyophilized-peptides', '/reference/bacteriostatic-water-vs-sterile-water']
   },
   {
-    path: '/reference/lyophilized-peptides', title: 'Lyophilized Peptides: What Is the Powder?', heading: 'What are lyophilized peptides?', card: 'How freeze-drying works and what the powder is.',
-    description: 'What lyophilized powder and lyophilized peptides are, how freeze-drying works, why a vial can look empty, and how to make a known concentration.',
-    answer: 'Lyophilized peptides are peptides dried by freezing them and then removing the ice under vacuum. What stays in the vial is a dry powder, a thin film or a light cake. Dry peptides keep far longer than peptides in solution, which is why most research peptides are sold this way.',
+    path: '/reference/lyophilized-peptides', title: 'Lyophilized Meaning: Powder and Peptides Explained', heading: 'What does lyophilized mean?', card: 'How freeze-drying works and what the powder is.',
+    description: 'Lyophilized means freeze-dried. What lyophilized powder and peptides are, how a lyophilizer works and why a vial can look empty.',
+    answer: 'Lyophilized means freeze-dried. Lyophilized peptides are peptides dried by freezing them and then removing the ice under vacuum. What stays in the vial is a dry powder, a thin film or a light cake. Dry peptides keep far longer than peptides in solution, which is why most research peptides are sold this way.',
     sections: () => [
+      ['What is a lyophilizer?', 'A freeze dryer. It holds the frozen vials on cooled shelves in a vacuum chamber, and a much colder condenser catches the vapor as ice. Lyophilization is the name of the process, and a lyophilized vial is one that has been through it.'],
       ['What is lyophilized powder?', 'Lyophilized powder is any material dried by freeze-drying, and lyophilized simply means freeze-dried. Laboratories use it for proteins, enzymes and bacteria as well as peptides, because taking the water out at low temperature leaves fragile molecules intact.'],
       ['How does freeze-drying work?', numbered('<strong>Freezing.</strong> The peptide solution is frozen in its vial, and the water turns to ice.', '<strong>Primary drying.</strong> Under vacuum the ice becomes vapor without melting first. This is the longest step.', '<strong>Secondary drying.</strong> Gentle warmth removes most of the water still bound to the solid.'), 'The vial is then closed. The heat of ordinary drying, which can damage a peptide, is never needed.'],
       ['Why does the vial look almost empty?', 'Because a few milligrams is very little material. Ten milligrams of powder can dry as a film on the glass that is hard to see. Some makers add a filler such as mannitol to give a fuller cake, so the size of the cake tells you nothing about the amount of peptide. The amount found on a <a href="/reference/peptide-coa">lab report</a> does.'],
@@ -364,7 +367,7 @@ const guides = [
         ['Preservative', 'Benzyl alcohol, usually 0.9% (9 mg/mL)', 'None'], ['After opening', 'Up to 28 days', 'One use, then discard the rest'], ['Container', 'Multi-use', 'Single-use'],
         ['Seen by a UV detector', 'Yes. Benzyl alcohol gives its own peak', 'No'], ['Better for', 'Stocks opened several times', 'Cell culture and other assays that a preservative could affect']
       ])],
-      ['How long is bacteriostatic water good for?', '<strong>Opened, 28 days.</strong> The limit comes from USP &lt;797&gt;, the US pharmacy standard, which gives an opened multi-use container with a preservative 28 days unless its maker says otherwise. Write the opening date on the container.', '<strong>Unopened, until the date on its label.</strong> After that date the maker no longer vouches for the preservative or the seal.'],
+      ['How long is bacteriostatic water good for?', '<strong>Opened, 28 days.</strong> The limit comes from USP &lt;797&gt;, the US pharmacy standard, which gives an opened multi-use container with a preservative 28 days unless its maker says otherwise. Write the opening date on the container.', '<strong>Unopened, until the date on its label.</strong> After that date the maker no longer vouches for the preservative or the seal. See <a href="/reference/how-long-does-bacteriostatic-water-last">every case in one table</a>.'],
       ['Does bacteriostatic water expire or go bad?', 'Yes, in both senses. An unopened container has an expiry date on its label. Once it has been opened, every entry can bring in microbes, and the preservative loses the race in the end, which is why the 28-day limit applies even if the water still looks clear. Throw it away sooner if it is cloudy, has particles in it or has been left uncovered.'],
       ['Where can a laboratory buy bacteriostatic water?', 'From a laboratory supplier or a scientific distributor. Check the benzyl alcohol content, the container size and the expiry date. Our <a href="/product/bacteriostatic-water">bacteriostatic water</a> comes in 3 mL, 10 mL and 30 mL and is sold to approved US labs for research only. It is not a medical product and cannot replace one.'],
       ['Does bacteriostatic water need to be refrigerated?', 'Not before it is opened. The Hospira label, one of the main US brands, says to store it at 20 to 25 °C (68 to 77 °F). Keep it out of direct light and do not freeze it. Once you have dissolved a peptide in it, follow the <a href="/reference/peptide-storage">storage rules for that peptide</a>.'],
@@ -372,7 +375,7 @@ const guides = [
       ['When does the preservative matter in an assay?', bullets('<strong>HPLC and UV work.</strong> Benzyl alcohol absorbs UV light and shows up as a separate peak. Run a blank.', '<strong>Cell-based assays.</strong> Benzyl alcohol can affect cells on its own. Use sterile water or buffer, or include a control with the same amount.', '<strong>Enzyme assays.</strong> Check that the preservative does not change the activity you are measuring.')],
       ['Is bac water the same thing?', 'Yes. Bac water is a short name for bacteriostatic water. We sell it in <a href="/product/bacteriostatic-water">3 mL, 10 mL and 30 mL sizes</a> for laboratory research.']
     ],
-    sources: ['label', 'sigma'], related: ['/product/bacteriostatic-water', '/reference/peptide-storage', '/reference/peptide-calculator']
+    sources: ['label', 'sigma'], related: ['/reference/how-long-does-bacteriostatic-water-last', '/reference/peptide-storage', '/product/bacteriostatic-water']
   },
   {
     path: '/reference/ahk-cu-vs-ghk-cu', title: 'AHK-Cu vs. GHK-Cu: What Is the Difference?', heading: 'AHK-Cu vs. GHK-Cu', card: 'One residue apart, and why their masses disagree.',
@@ -574,6 +577,9 @@ const guides = [
     sources: ['bachem'], related: ['/reference', '/reference/peptide-purity', '/reference/peptide-coa']
   }
 ];
+const demand = require('./demand.cjs')({paragraph, bullets, numbered, signal, figures, netCharge});
+Object.assign(sources, demand.sources);
+guides.splice(guides.findIndex(guide => guide.path === '/reference/peptide-calculator'), 0, ...demand.guides);
 const priced = ({products}) => {
   const rates = products.flatMap(item => item.variants.filter(variant => / mg$/.test(variant.sizeLabel)).map(variant => variant.priceUSD / parseFloat(variant.sizeLabel))).sort((a, b) => a - b), usd = value => '$' + value.toFixed(2);
   const vials = products.flatMap(item => item.variants).map(variant => variant.priceUSD);
@@ -582,7 +588,7 @@ const priced = ({products}) => {
 const lead = (guide, data) => guide.answer || priced(data);
 for (const guide of guides) guide.text = data => plain(`<p>${lead(guide, data)}</p>` + guide.sections(data).map(([heading, ...body]) => `<h2>${heading}</h2>${body.map(paragraph).join('')}`).join(''));
 
-const titleOf = (path, products) => guides.find(guide => guide.path === path)?.heading || {'/reference': 'Every material in one table', '/lab-reports': 'Browse the lab reports', '/peptides': 'See all peptides'}[path]
+const titleOf = (path, products) => guides.find(guide => guide.path === path)?.heading || {'/reference': 'Every material in one table', '/lab-reports': 'Browse the lab reports', '/discounts': 'Every discount', '/peptides': 'See all peptides'}[path]
   || (product => `${product.heading || product.name}, ${list(product.variants.map(variant => variant.sizeLabel))}`)(products.find(product => '/product/' + product.id === path));
 const source = key => {const [label, href] = sources[key]; return href.startsWith('/') ? `<a href="${href}">${label}</a>` : outside(label, href);};
 
@@ -592,7 +598,7 @@ function guidePage(guide, data) {
 ${guide.before ? `<section class="lab-section lab-tool">${guide.before()}</section>` : ''}<div class="lab-section lab-read"><nav class="lab-contents" aria-label="On this page"><h2>On this page</h2><ul>${sections.map(([heading]) => `<li><a href="#${id(heading)}">${heading}</a></li>`).join('')}</ul></nav>
 <div class="lab-prose">${sections.map(([heading, ...parts]) => `<h2 id="${id(heading)}">${heading}</h2>${parts.map(paragraph).join('')}`).join('')}
 <h2 id="sources">Sources</h2><ul>${guide.sources.map(key => `<li>${source(key)}</li>`).join('')}</ul><p class="lab-fine">Updated ${day(guide.since || updated, 'long')}. For laboratory research only. Found a mistake? See our <a href="/corrections-policy">corrections policy</a>.</p></div></div></article>
-<section class="lab-section lab-soft"><h2>Keep reading</h2><ul class="lab-guides">${guide.related.map(path => {const other = guides.find(row => row.path === path); return `<li><a href="${path}"><strong>${esc(titleOf(path, data.products))}</strong><span>${other?.card || (path.startsWith('/product/') ? 'Sizes, prices and lab reports.' : path === '/lab-reports' ? 'Search by lot, laboratory or product.' : path === '/peptides' ? 'Every size and US price.' : 'CAS number, formula and mass.')}</span></a></li>`;}).join('')}</ul></section>`;
+<section class="lab-section lab-soft"><h2>Keep reading</h2><ul class="lab-guides">${guide.related.map(path => {const other = guides.find(row => row.path === path); return `<li><a href="${path}"><strong>${esc(titleOf(path, data.products))}</strong><span>${other?.card || (path.startsWith('/product/') ? 'Sizes, prices and lab reports.' : path === '/lab-reports' ? 'Search by lot, laboratory or product.' : path === '/peptides' ? 'Every size and US price.' : path === '/discounts' ? 'Volume, monthly and first-order savings.' : 'CAS number, formula and mass.')}</span></a></li>`;}).join('')}</ul></section>`;
   const graph = [{'@type': 'Article', '@id': url + '#article', headline: guide.title, description: guide.description, image: origin + '/assets/lab-store/share.png', inLanguage: 'en-US', datePublished: guide.since || published, dateModified: guide.since || updated,
     author: {'@id': origin + '/#organization'}, publisher: {'@id': origin + '/#organization'}, mainEntityOfPage: {'@id': url + '#webpage'}, citation: guide.sources.map(key => sources[key][1]).filter(href => href.startsWith('https'))}, crumbs(guide.path, guide.heading, ['Reference', '/reference'])];
   return {path: guide.path, title: guide.title, description: guide.description, body, graph, script: guide.script, kind: 'article'};

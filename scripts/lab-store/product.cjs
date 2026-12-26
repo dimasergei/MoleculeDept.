@@ -84,6 +84,17 @@ const approved = item => ['semaglutide', 'tirzepatide'].includes(item.id)
   : item.id === 'retatrutide' ? 'No. Retatrutide was still an investigational drug in December 2026, and the FDA says that it is not part of any approved drug. This vial is for laboratory research only.'
   : `No. ${esc(opening(item))} is not an FDA-approved drug, and we do not offer it as one. It is sold here as a laboratory material, not for human or animal use.`;
 
+// Bacteriostatic water is bought by volume and shelf life, so its page answers those first.
+function waterGuide(item) {
+  if (item.id !== 'bacteriostatic-water') return '';
+  const rows = item.variants.map(variant => {const ml = parseFloat(variant.sizeLabel); return [esc(variant.sizeLabel), money(variant.priceUSD), money(variant.priceUSD / ml), ml <= 3 ? 'One short run of work' : ml <= 10 ? 'Several stocks within 28 days' : 'A bench that opens it every day'];});
+  return `<section class="lab-section" id="choose"><h2>Which size of bac water?</h2><p>Pick the one your laboratory will finish within 28 days of opening it. After that it is thrown away, so a large container is only cheaper if you use it.</p>
+${table('Bacteriostatic water sizes', ['Size', 'Price', 'Per mL', 'Suits'], rows)}</section>
+<section class="lab-section" id="uses"><h2>Bac water for peptides in the lab</h2><p>Laboratories use it as a solvent for freeze-dried peptides when one stock will be opened several times. The 0.9% benzyl alcohol keeps bacteria from multiplying between uses. Most short peptides that dissolve in plain water dissolve in it too, and our <a href="/reference/peptide-solubility">guide to dissolving a peptide</a> says what to try when one does not.</p>
+<p>It is the wrong choice for some work. Benzyl alcohol absorbs UV light, so it shows up in HPLC, and it can affect cells. Use <a href="/reference/bacteriostatic-water-vs-sterile-water">sterile water</a> there.</p>
+<p>This is a laboratory solvent. It is not the prescription product that hospitals and pharmacies use, and it cannot replace it.</p></section>`;
+}
+
 // Every size and quantity price in one table, worked out the way the bag does it.
 function prices(item) {
   const steps = [1, ...volume.map(tier => tier.units)], weighed = item.variants.every(variant => / mg$/.test(variant.sizeLabel));
@@ -93,11 +104,29 @@ function prices(item) {
 ${table(item.name + ' prices by size and quantity', ['Size', ...(weighed ? ['Per mg'] : []), ...steps.map(units => units === 1 ? '1 vial' : `Each, from ${units}`), 'Monthly'], item.variants.map(variant => [esc(variant.sizeLabel), ...(weighed ? [money(variant.priceUSD / parseFloat(variant.sizeLabel))] : []), ...steps.map(units => cost(variant, volumeBps(units))), cost(variant, monthly.bps)]))}</section>`;
 }
 
+// How else buyers write the name. A search engine treats some of these as different words.
+const spellings = {'ghk-cu': 'GHKCu, GHK Cu', 'ahk-cu': 'AHKCu, AHK Cu', 'bpc-157': 'BPC157, BPC 157', 'tb-500': 'TB500, TB 500', 'll-37': 'LL37, LL 37', 'mots-c': 'MOTSc, MOTS c', epithalon: 'Epitalon, Epithalone', nad: 'NAD, NAD plus', 'bacteriostatic-water': 'bac water, bacterial static water'};
+// What a buyer asks about price and size. Every figure comes from the catalog, the way the bag works it out.
+function buyingAnswers(item) {
+  const name = esc(inText(item)), sorted = [...item.variants].sort((a, b) => a.priceUSD - b.priceUSD), low = sorted[0], top = volume.at(-1);
+  const amount = variant => parseFloat(variant.sizeLabel), unit = low.sizeLabel.split(' ')[1], rate = variant => variant.priceUSD / amount(variant), best = [...item.variants].sort((a, b) => rate(a) - rate(b))[0];
+  const each = variant => money(unitCents(Math.round(variant.priceUSD * 100), volumeBps(top.units)) / 100), per = value => value < .1 ? '$' + value.toFixed(3) : money(value);
+  const cost = `${sorted.map(variant => `${esc(variant.sizeLabel)} is ${money(variant.priceUSD)}`).join(', ')}. ${sorted.length > 1 ? `The lowest price per ${unit} is ${per(rate(best))}, at ${esc(best.sizeLabel)}. ` : `That is ${per(rate(low))} per ${unit}. `}From ${top.units} vials the ${esc(low.sizeLabel)} size falls to ${each(low)}.`;
+  const rows = [[`How much does ${name} cost?`, cost]];
+  if (sorted.length > 1) {
+    const large = sorted.at(-1), saved = Math.round((1 - rate(large) / rate(low)) * 100);
+    rows.push([`Should a lab order ${esc(low.sizeLabel)} or ${esc(large.sizeLabel)}?`, `${saved > 0 ? `The ${esc(large.sizeLabel)} vial costs ${saved}% less per ${unit}.` : `The ${esc(low.sizeLabel)} vial costs no more per ${unit}.`} Pick the smaller one if you would not use the rest soon after opening it, because an opened vial keeps for less time than a sealed one.`]);
+  }
+  rows.push([`Is there a discount code for ${name}?`, `Volume prices need no code: the bag takes ${percent(volume[0].bps)} off at ${volume[0].units} vials and ${percent(top.bps)} at ${top.units}. A first order can use an affiliate’s code in place of that. See <a href="/discounts">every discount</a>.`]);
+  if (spellings[item.id]) rows.push([`Is ${name} the same as ${esc(spellings[item.id].split(', ')[0])}?`, `Yes. ${esc(spellings[item.id].replace(', ', ' and ').replace(/^./, letter => letter.toUpperCase()))} are other ways to write the same name. ${item.id === 'bacteriostatic-water' ? 'Check the label for 0.9% benzyl alcohol, whatever the bottle is called.' : 'The CAS number on this page is the safer thing to compare.'}`]);
+  return rows;
+}
+
 const peaks = values => values.map(ion => `${signal(ion)} at m/z ${ion.mz.toFixed(2)}`);
 function answers(item, facts) {
   const name = esc(inText(item)), first = esc(opening(item)), own = care(item), peptide = facts.free, storage = ' Our <a href="/reference/peptide-storage">storage guide</a> has the details.';
   if (item.id === 'bacteriostatic-water') return [
-    ['How long is bacteriostatic water good for?', '28 days after it is first opened, unless its maker says otherwise. That is the limit the US pharmacy standard USP &lt;797&gt; sets for an opened container with a preservative. Unopened, it keeps until the date on its label.'],
+    ['How long is bacteriostatic water good for?', '28 days after it is first opened, unless its maker says otherwise. That is the limit the US pharmacy standard USP &lt;797&gt; sets for an opened container with a preservative. Unopened, it keeps until the date on its label. <a href="/reference/how-long-does-bacteriostatic-water-last">Every case in one table</a>.'],
     ['How is it different from sterile water?', 'Sterile water has no preservative, so it is used once and thrown away. Our guide <a href="/reference/bacteriostatic-water-vs-sterile-water">compares the two</a>.'],
     ['Does it need to be refrigerated?', 'Not before it is opened. Keep it at room temperature, out of direct light, and do not freeze it. Once a peptide is dissolved in it, follow the storage rules for that peptide.'],
     ['Can it affect an assay?', 'Yes. Benzyl alcohol absorbs UV light, so it gives its own peak in HPLC, and it can affect cells. Run a blank, or use sterile water where that matters.']
@@ -117,8 +146,8 @@ function answers(item, facts) {
 const heading = item => ['nad', 'bacteriostatic-water'].includes(item.id) ? fullName(item) : fullName(item) + ' peptide';
 
 // The guides that answer the next question about this material: its comparison first, then the general ones.
-const compared = {'ahk-cu': 'ahk-cu-vs-ghk-cu', 'ghk-cu': 'ahk-cu-vs-ghk-cu', 'tb-500': 'tb-500-vs-thymosin-beta-4', 'bpc-157': 'bpc-157-vs-tb-500', semax: 'semax-vs-selank', selank: 'semax-vs-selank', 'bacteriostatic-water': 'bacteriostatic-water-vs-sterile-water'};
-const reading = item => [compared[item.id], ...(['nad', 'glutathione', 'semaglutide', 'tirzepatide', 'retatrutide'].includes(item.id) ? ['is-it-a-peptide'] : []), 'peptide-storage', 'peptide-coa', 'peptide-solubility', 'peptide-calculator'].filter(Boolean).slice(0, 4).map(name => guides.find(guide => guide.path === '/reference/' + name));
+const compared = {pinealon: 'pinealon-vs-epitalon', epithalon: 'pinealon-vs-epitalon', 'ahk-cu': 'ahk-cu-vs-ghk-cu', 'ghk-cu': 'ahk-cu-vs-ghk-cu', 'tb-500': 'tb-500-vs-thymosin-beta-4', 'bpc-157': 'bpc-157-vs-tb-500', semax: 'semax-vs-selank', selank: 'semax-vs-selank', 'bacteriostatic-water': 'bacteriostatic-water-vs-sterile-water'};
+const reading = item => [compared[item.id], ...(item.id === 'bacteriostatic-water' ? ['how-long-does-bacteriostatic-water-last'] : ['how-long-do-peptides-last']), ...(item.id === 'nad' ? ['is-nad-a-peptide'] : []), ...(['glutathione', 'semaglutide', 'tirzepatide', 'retatrutide'].includes(item.id) ? ['is-it-a-peptide'] : []), 'peptide-storage', 'peptide-coa', 'peptide-solubility', 'peptide-calculator'].filter(Boolean).slice(0, 4).map(name => guides.find(guide => guide.path === '/reference/' + name));
 
 function product(item, reports, products) {
   const own = reports.filter(report => report.product === item.id), first = item.variants[0], facts = about(item);
@@ -130,8 +159,8 @@ ${quantities(item)}
 <button class="lab-button" type="submit" data-add>Add to bag, ${money(first.priceUSD)}</button><p role="status" data-status></p>
 <ul class="lab-notes"><li>Approved US labs only. <a href="/lab-accounts">Apply for an account</a></li><li>${own.length ? `<a href="#reports">${own.length} supplier lab ${own.length === 1 ? 'report' : 'reports'}</a> on file` : 'No lab report on file yet'}</li><li><a href="/shipping-policy">US shipping</a> is ${shipping.price}, and free from ${shipping.freeFrom}</li><li>Need more than 100? <a href="mailto:${support}?subject=${encodeURIComponent('Quote for ' + item.name)}">Ask for a quote</a></li></ul>
 <p class="lab-warning">For laboratory research only. Not for human or animal use. Not a drug, supplement, food or cosmetic.</p></form></section>
-${identityBand(item, chemistry(item))}${identity(item, facts)}${documents(item, own)}${bench(item, facts)}${prices(item)}
-<section class="lab-section lab-soft"><h2>Questions about ${esc(inText(item))}</h2>${answerGrid(answers(item, facts))}</section>
+${identityBand(item, chemistry(item))}${identity(item, facts)}${documents(item, own)}${bench(item, facts)}${waterGuide(item)}${prices(item)}
+<section class="lab-section lab-soft"><h2>Questions about ${esc(inText(item))}</h2>${answerGrid([...(studied.includes(item.id) ? [] : buyingAnswers(item)), ...answers(item, facts)])}</section>
 <section class="lab-section"><div class="lab-heading"><h2>Guides for ${esc(inText(item))}</h2><a href="/reference">All guides</a></div>${guideList(reading(item))}</section>
 <section class="lab-section"><div class="lab-heading"><h2>Next in the catalog</h2><a href="/peptides">All ${products.length} products</a></div><ul class="lab-grid">${more.map(other => card(other)).join('')}</ul></section>`;
 }
@@ -153,12 +182,13 @@ const short = item => {
   return values.length > 3 ? `${parseFloat(values[0])} to ${values.at(-1)}` : values.length === 3 ? list(values.map((value, index) => index === 2 ? value : value.replace(' ' + unit, ''))) : list(values);
 };
 function title(item) {
-  if (item.id === 'bacteriostatic-water') return `Buy Bacteriostatic Water (Bac Water), ${short(item)}`;
+  if (item.id === 'bacteriostatic-water') return `Bacteriostatic Water (Bac Water) for Sale, 3 to 30 mL`;
   if (studied.includes(item.id)) return `${item.name} Research Peptide Vials, ${short(item)}`;
-  if (item.id === 'epithalon') return `Epithalon (Epitalon) for Sale, ${short(item)}`;
+  const lowest = money(Math.min(...item.variants.map(variant => variant.priceUSD)));
+  if (item.id === 'epithalon') return `Epitalon (Epithalon) Peptide for Sale from ${lowest}`;
   // Search results cut a title near 70 characters, and the store name takes 17 of them.
-  const line = `${item.name} ${item.id === 'nad' ? 'for Sale' : 'Peptide for Sale'}, ${short(item)}`;
-  return line.length > 46 ? line : line + ' Vials';
+  const kind = item.id === 'nad' ? 'for Sale' : 'Peptide for Sale', full = `${item.name} ${kind}, ${short(item)}, from ${lowest}`;
+  return full.length <= 53 ? full : `${item.name} ${kind} from ${lowest}`;
 }
 function description(item, reports) {
   const facts = about(item), own = reports.filter(report => report.product === item.id).length;
