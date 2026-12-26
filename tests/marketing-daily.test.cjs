@@ -368,6 +368,14 @@ test('People who only have a profile are never messaged there. Their own site ma
   // Somebody without such a site is looked up once in sixty days.
   const none = await box({ leads: [{ ...social }] }); for (let day = 1; day < 4; day++) { go(DAY); await none.rest(); } assert.equal(none.searches.filter(query => /official site/.test(query)).length, 1);
 });
+test('A site without an address on its first page is asked for one, when it is their own, and then written to before anybody new is looked for', async () => {
+  const site = extra => person({ email: '', platform: 'Other', handle: '', profile_url: '', contact_verified: false, ...extra }), b = await box({ leads: [site({ id: 'own', name: 'Peptide Price Lab', url: 'https://www.peptidepricelab.com/list', source_url: 'https://www.peptidepricelab.com/list' }), site({ id: 'named', name: 'Sam Stone', url: 'https://roundups.example.org/top', source_url: 'https://roundups.example.org/top' })] });
+  const opened = []; b.deps.webFetch = async url => { opened.push(url); if (url !== 'https://www.peptidepricelab.com/contact') return { url, title: '', text: 'Nothing here.', contacts: { emails: [], profiles: [], pages: [] } }; return { url, title: '', text: 'Write to partners@peptidepricelab.com', contacts: { emails: ['partners@peptidepricelab.com'], profiles: [], pages: [] } }; };
+  await b.put(state => { delete state.tries.lookup; state.looked = {}; for (let i = 1; i <= daily.LIMITS.finds; i++) state.steps['find_' + i] = 'done'; }); await pass(b, 2);
+  const own = await b.lead('own'); assert.deepEqual([own.email, own.contact_verified], ['partners@peptidepricelab.com', true]); assert.deepEqual(b.sent.map(row => row.to[0]), ['partners@peptidepricelab.com']);
+  // Somebody else’s site that only names a person says nothing about how to reach them.
+  assert.equal((await b.lead('named')).email, ''); assert.ok(!opened.some(url => url.includes('roundups')));
+});
 test('Nothing in this file can write to anybody on a social platform', () => {
   const source = fs.readFileSync(path.join(__dirname, '../lib/marketing-daily.js'), 'utf8'); assert.doesNotMatch(source, /sendReply|privateReply|sendFile|instagram_send|browser_|puppeteer|playwright|graph\.(?:facebook|instagram)/i); assert.doesNotMatch(source, /connection_approval/);
 });
