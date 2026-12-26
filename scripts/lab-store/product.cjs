@@ -147,7 +147,9 @@ const heading = item => ['nad', 'bacteriostatic-water'].includes(item.id) ? full
 
 // The guides that answer the next question about this material: its comparison first, then the general ones.
 const compared = {pinealon: 'pinealon-vs-epitalon', epithalon: 'pinealon-vs-epitalon', 'ahk-cu': 'ahk-cu-vs-ghk-cu', 'ghk-cu': 'ahk-cu-vs-ghk-cu', 'tb-500': 'tb-500-vs-thymosin-beta-4', 'bpc-157': 'bpc-157-vs-tb-500', semax: 'semax-vs-selank', selank: 'semax-vs-selank', 'bacteriostatic-water': 'bacteriostatic-water-vs-sterile-water'};
-const reading = item => [compared[item.id], ...(item.id === 'bacteriostatic-water' ? ['how-long-does-bacteriostatic-water-last'] : ['how-long-do-peptides-last']), ...(item.id === 'nad' ? ['is-nad-a-peptide'] : []), ...(['glutathione', 'semaglutide', 'tirzepatide', 'retatrutide'].includes(item.id) ? ['is-it-a-peptide'] : []), 'peptide-storage', 'peptide-coa', 'peptide-solubility', 'peptide-calculator'].filter(Boolean).slice(0, 4).map(name => guides.find(guide => guide.path === '/reference/' + name));
+// The blend names buyers search for, on the page of each compound those blends contain.
+const blends = {'bpc-157': ['wolverine-stack', 'klow-peptide'], 'tb-500': ['wolverine-stack', 'glow-peptide'], 'ghk-cu': ['glow-peptide', 'klow-peptide'], kpv: ['klow-peptide']};
+const reading = item => [compared[item.id], ...(blends[item.id] || []), ...(item.id === 'bacteriostatic-water' ? ['how-long-does-bacteriostatic-water-last'] : ['how-long-do-peptides-last']), ...(item.id === 'nad' ? ['is-nad-a-peptide'] : []), ...(['glutathione', 'semaglutide', 'tirzepatide', 'retatrutide'].includes(item.id) ? ['is-it-a-peptide'] : []), 'peptide-storage', 'peptide-coa', 'peptide-solubility', 'peptide-calculator'].filter(Boolean).slice(0, 4).map(name => guides.find(guide => guide.path === '/reference/' + name));
 
 function product(item, reports, products) {
   const own = reports.filter(report => report.product === item.id), first = item.variants[0], facts = about(item);
